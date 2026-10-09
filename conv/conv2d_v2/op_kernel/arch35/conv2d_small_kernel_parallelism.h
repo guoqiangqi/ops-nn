@@ -20,11 +20,9 @@ constexpr uint32_t CIN_L1_SPLIT_HALF = 2;    // L1 split count for half division
 // Minimum GK0 multiplier per split for 1x1 kernel
 constexpr uint32_t MIN_GK0_MULTIPLIER_PER_SPLIT_1X1 = 2;
 
-namespace {
-static constexpr event_t EVT_WBS_DONE = static_cast<event_t>(0);
-static constexpr event_t EVT_FMAP_BUF0 = static_cast<event_t>(1);
-static constexpr event_t EVT_FMAP_BUF1 = static_cast<event_t>(2);
-} // namespace
+constexpr event_t EVT_WBS_DONE = static_cast<event_t>(0);
+constexpr event_t EVT_FMAP_BUF0 = static_cast<event_t>(1);
+constexpr event_t EVT_FMAP_BUF1 = static_cast<event_t>(2);
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half,
           bool isNHWCin = false, bool isNHWCout = false, bool IsHwMode = false>
@@ -35,7 +33,7 @@ public:
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
                                    const ExtendParams* extendParams);
 
-private:
+protected:
     using Base = Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                    ConvFormat::FRACTAL_Z, IsHwMode>;
     using Output0T = typename Base::Output0T;
@@ -46,6 +44,11 @@ private:
                                          uint32_t& padBottom, uint32_t& hiLoadOff);
     __aicore__ inline void CalcChunkFmapW(uint32_t woOff, uint32_t curWo, uint32_t& curWi, int32_t& padLeft,
                                           int32_t& padRight, uint32_t& wiLoadOff);
+    // Fmap window of the chunk at (hoOff, woOff): M-mode treats hoOff as the flattened
+    // M offset and ignores woOff (full-width window); HW-mode uses hoOff/woOff rows/cols.
+    // Shared by the cross-chunk / cross-batch preloads and the batch pre-loop (chunk 0).
+    __aicore__ inline void CalcChunkWindow(uint32_t hoOff, uint32_t woOff, uint32_t& curHi, uint32_t& hiLoadOff,
+                                           uint32_t& curWi, uint32_t& wiLoadOff);
     __aicore__ inline void LoadFmapL1ChunkHw(LocalTensor<FmapType>& al1, uint32_t curHi, uint32_t hiLoadOff,
                                              uint32_t curWi, uint32_t wiLoadOff, uint32_t cinOff, uint32_t curCin);
     __aicore__ inline void LoadFmapL1ChunkM(LocalTensor<FmapType>& al1, uint32_t curHi, uint32_t hiLoadOff,
@@ -54,28 +57,45 @@ private:
                                            uint32_t padBottom, uint32_t curWi, uint32_t wiLoadOff, uint32_t cinOff,
                                            uint32_t curCin);
     __aicore__ inline void LoadWeightL1Block(uint32_t kOff, uint32_t curK);
+    __aicore__ inline void SetFmapGmBatch(GM_ADDR x, uint32_t batchIdx, uint64_t groupChanOff);
     __aicore__ inline void SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff, uint32_t curM, uint32_t padTop,
                                                uint32_t padBottom, uint32_t woOff, int32_t padLeft, int32_t padRight,
-                                               uint32_t curWi);
+                                               uint32_t curWi, uint32_t curCin);
     __aicore__ inline uint32_t CalcKL0();
     __aicore__ inline void SetupL1SplitLayout();
+    __aicore__ inline uint32_t ApplyL1SplitLayout(uint32_t al1BufCount);
     __aicore__ inline void PrepareCinBlock(uint32_t kl1, uint32_t kernelHxW, uint32_t& cinOff, uint32_t& curCin,
                                            uint32_t& curCinOri, uint32_t& kOff, uint32_t& curKL1, uint32_t& kl1Buf,
                                            event_t& kl1Ev);
     __aicore__ inline void RunKL0Loop(LocalTensor<FmapType>& al1, LocalTensor<weightType>& bl1Full,
                                       LocalTensor<L0cT>& cl0, MmadParams& mp, uint32_t kOff, uint32_t curKL1,
-                                      uint32_t kl1, uint32_t kL0, uint32_t kL0Iters);
+                                      uint32_t kl1, uint32_t kL0, uint32_t kL0Iters, event_t kl1Ev, bool& needLoadBias,
+                                      uint32_t nOff, uint32_t curN);
+    // Preload cin block (cinBlockIdx) of the current chunk window into the given L1
+    // buffer: block 0 for chunk/batch preloads, kl1+1 for the K-axis in-loop preload.
+    __aicore__ inline void PrefetchCinBlock(uint32_t cinBlockIdx, uint32_t kernelHxW, uint32_t curHi,
+                                            uint32_t hiLoadOff, uint32_t curWi, uint32_t wiLoadOff, uint32_t l1Buf,
+                                            bool loadWeight);
+    // M/HW-axis: preload the next unit's first cin block — the next chunk of this batch,
+    // or the next batch's chunk 0 (M-mode only); nothing at the end of the last batch.
+    __aicore__ inline void PrefetchNextUnit(uint32_t setupMOff, uint32_t curM, uint32_t curHo, uint32_t curWo,
+                                            uint32_t setupWoOff, uint32_t kernelHxW, bool loadWeight,
+                                            uint32_t groupIter, GM_ADDR x);
     __aicore__ inline void ProcessCinBlocks(LocalTensor<L0cT>& cl0, MmadParams& mp, LocalTensor<weightType>& bl1Full,
                                             uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t curHi,
                                             uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff, uint32_t curWi,
                                             uint32_t wiLoadOff, uint32_t curM, uint32_t setupMOff, uint32_t setupWoOff,
-                                            int32_t padLeft, int32_t padRight, bool loadWeight);
+                                            int32_t padLeft, int32_t padRight, bool loadWeight, bool firstCinPrefetched,
+                                            const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
+                                            bool& needLoadBias, bool isLoadGroupMode, uint32_t curHo, uint32_t curWo,
+                                            GM_ADDR x, uint32_t nOff, uint32_t curN);
     __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
                                          uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
-                                         uint32_t fpDstDnStride);
+                                         uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN);
     __aicore__ inline void ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
                                          uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
-                                         LocalTensor<weightType>& bl1Full);
+                                         LocalTensor<weightType>& bl1Full, bool loadWeightFirstBatch,
+                                         bool firstCinPrefetched, GM_ADDR bias, bool& needLoadBias, GM_ADDR x);
     __aicore__ inline void ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
                                         uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
                                         LocalTensor<weightType>& bl1Full, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
@@ -86,6 +106,7 @@ private:
     uint32_t cinL1Blocks_;
     uint32_t al1BufBytes_;
     uint32_t al1ElemPerBuf_;
+    uint32_t l1Pingpong_ = 0;
 
     GlobalTensor<FmapType> fmapGm_;
     GlobalTensor<weightType> filterGm_;
@@ -148,7 +169,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         }
     }
 
-    cinL1Blocks_ = CeilDiv(this->cinAligned_, cinL1_);
+    cinL1Blocks_ = CeilDiv(AlignB(this->tiling_->singleCoreCi, this->GK0Fmap), cinL1_);
 
     uint32_t maxHoRelEnd;
     if constexpr (IsHwMode) {
@@ -166,6 +187,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * cinL1_;
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapType);
 
+    // Reuse the Cin ping-pong buffers after the current batch releases A1.
     this->SetupL1SplitLayout();
 }
 
@@ -174,27 +196,38 @@ template <typename FmapType, typename weightType, typename biasType, typename ou
 __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
                                                     isNHWCout, IsHwMode>::SetupL1SplitLayout()
 {
-    this->bl1OffBytes_ = 2 * al1BufBytes_; // 2 pingpong includes two blocks.
-
     this->bl1ElemCount_ = this->k1Total_ * this->n1PerCore_ * GN0 * this->GK0;
+    ApplyL1SplitLayout(2);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline uint32_t Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                        isNHWCout, IsHwMode>::ApplyL1SplitLayout(uint32_t al1BufCount)
+{
+    this->bl1OffBytes_ = al1BufCount * al1BufBytes_; // 2 pingpong includes two blocks.
+
     uint32_t afterBl1 = this->bl1OffBytes_ + this->bl1ElemCount_ * sizeof(weightType);
     this->biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
     uint32_t afterBias = this->tiling_->hasBias ?
                              this->biasL1OffBytes_ + this->tiling_->singleCoreCo * sizeof(int32_t) :
-                             this->biasL1OffBytes_;
+                             afterBl1;
     this->scale0L1OffBytes_ = AlignB(afterBias, ADDR_ALIGN_SIZE);
     uint32_t afterScale0 = this->tiling_->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
-                               afterBias + this->tiling_->singleCoreCo * sizeof(uint64_t) :
+                               this->scale0L1OffBytes_ + this->tiling_->singleCoreCo * sizeof(uint64_t) :
                                afterBias;
     this->reluWeight0L1OffBytes_ = AlignB(afterScale0, ADDR_ALIGN_SIZE);
     uint32_t afterReluWeight0 = this->tiling_->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
-                                    afterScale0 + this->tiling_->singleCoreCo * sizeof(float) :
+                                    this->reluWeight0L1OffBytes_ + this->tiling_->singleCoreCo * sizeof(float) :
                                     afterScale0;
     this->scale1L1OffBytes_ = AlignB(afterReluWeight0, ADDR_ALIGN_SIZE);
     uint32_t afterScale1 = this->tiling_->quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT) ?
-                               afterReluWeight0 + this->tiling_->singleCoreCo * sizeof(uint64_t) :
+                               this->scale1L1OffBytes_ + this->tiling_->singleCoreCo * sizeof(uint64_t) :
                                afterReluWeight0;
     this->reluWeight1L1OffBytes_ = AlignB(afterScale1, ADDR_ALIGN_SIZE);
+    return this->tiling_->reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU) ?
+               this->reluWeight1L1OffBytes_ + this->tiling_->singleCoreCo * sizeof(float) :
+               afterScale1;
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -228,11 +261,40 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         hiLoadOff = hiStart - this->tiling_->padTop;
     }
 
-    uint32_t needHi = hoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) + padTop +
+    uint32_t needHi = hoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) - padTop +
                       1;
     uint32_t maxGmRows = static_cast<uint32_t>(this->tiling_->hin) - hiLoadOff;
     curHi = (needHi < maxGmRows) ? needHi : maxGmRows;
     padBottom = 0;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout, IsHwMode>::CalcChunkWindow(uint32_t hoOff,
+                                                                                          uint32_t woOff,
+                                                                                          uint32_t& curHi,
+                                                                                          uint32_t& hiLoadOff,
+                                                                                          uint32_t& curWi,
+                                                                                          uint32_t& wiLoadOff)
+{
+    if constexpr (IsHwMode) {
+        uint32_t curHo = this->hoL0_ < this->actualHo_ - hoOff ? this->hoL0_ : this->actualHo_ - hoOff;
+        uint32_t curWo = this->woL0_ < this->actualWo_ - woOff ? this->woL0_ : this->actualWo_ - woOff;
+        uint32_t padTop;
+        uint32_t padBottom;
+        CalcChunkFmap(hoOff, curHo, curHi, padTop, padBottom, hiLoadOff);
+        int32_t padLeft;
+        int32_t padRight;
+        CalcChunkFmapW(woOff, curWo, curWi, padLeft, padRight, wiLoadOff);
+    } else {
+        uint32_t curM = this->hoL0_ < this->actualM_ - hoOff ? this->hoL0_ : this->actualM_ - hoOff;
+        uint32_t padTop;
+        uint32_t padBottom;
+        CalcChunkFmap(hoOff, curM, curHi, padTop, padBottom, hiLoadOff);
+        curWi = this->orgWin_;
+        wiLoadOff = 0;
+    }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -316,9 +378,8 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
 
     kOff = cinOff * kernelHxW;
     curKL1 = curCin * kernelHxW;
-
-    kl1Buf = kl1 % 2; // 2 pingpong
-    kl1Ev = (kl1Buf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+    kl1Buf = this->l1Pingpong_ % 2;
+    kl1Ev = kl1Buf == 0 ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -329,7 +390,9 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                                                                                      LocalTensor<L0cT>& cl0,
                                                                                      MmadParams& mp, uint32_t kOff,
                                                                                      uint32_t curKL1, uint32_t kl1,
-                                                                                     uint32_t kL0, uint32_t kL0Iters)
+                                                                                     uint32_t kL0, uint32_t kL0Iters,
+                                                                                     event_t kl1Ev, bool& needLoadBias,
+                                                                                     uint32_t nOff, uint32_t curN)
 {
     uint32_t kl0Start = kOff / kL0;
     uint32_t kl0End = CeilDiv(kOff + curKL1, kL0);
@@ -337,17 +400,21 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         kl0End = kL0Iters;
     }
 
-    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-    for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
-        uint32_t kOffInner = kl0 * kL0;
+    const bool isNSplit = this->tiling_->nL0 < this->tiling_->nBL1;
+    for (uint32_t kl0Iter = kl0Start; kl0Iter < kl0End; kl0Iter++) {
+        uint32_t kOffInner = kl0Iter * kL0;
         uint32_t curKInner = kL0;
+        uint32_t curKInnerKAL0 = kL0;
         if (kOffInner + curKInner > kOff + curKL1) {
             curKInner = kOff + curKL1 - kOffInner;
         }
+        if (kl0Iter == kL0Iters - 1) {
+            curKInnerKAL0 = this->kTotalFmap_ % kL0;
+            curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
+            curKInner = AlignB(curKInnerKAL0, this->GK0);
+        }
 
-        uint32_t lbuf = kl0 % 2; // 2 pingpong
+        uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
         event_t lev = static_cast<event_t>(lbuf);
 
         LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
@@ -355,14 +422,28 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
         WaitFlag<HardEvent::M_MTE1>(lev);
 
-        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInner);
-        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
+        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
+        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner, nOff, curN);
+        if (this->tiling_->hasBias) {
+            if (needLoadBias) {
+                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+            }
+            if (kl1 == 0 && kl0Iter == kl0Start && (needLoadBias || isNSplit)) {
+                this->LoadBiasToBT(nOff, curN);
+                if (needLoadBias && !isNSplit) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                }
+            }
+        }
+        needLoadBias = false;
         SetFlag<HardEvent::MTE1_M>(lev);
         WaitFlag<HardEvent::MTE1_M>(lev);
-
-        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
+        if (kl0Iter == kl0End - 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        }
+        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0Iter == kl0End - 1);
         mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-        mp.k = curKInner;
+        mp.k = curKInnerKAL0;
 
         Mmad(cl0, al0, bl0, mp);
 
@@ -370,10 +451,8 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         mp.cmatrixSource = false;
 
         SetFlag<HardEvent::M_MTE1>(lev);
+        this->l0Pingpong_++;
     }
-
-    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -529,6 +608,23 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         DataCopy(bl1, filterGm_[srcGmOff], cp);
     }
 }
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout, IsHwMode>::SetFmapGmBatch(GM_ADDR x, uint32_t batchIdx,
+                                                                                         uint64_t groupChanOff)
+{
+    if constexpr (isNHWCin) {
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx) * this->tiling_->hin * this->tiling_->win *
+                                this->tiling_->cin;
+        fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupChanOff);
+    } else {
+        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx) * this->tiling_->cin * this->tiling_->hin *
+                                this->tiling_->win;
+        uint64_t groupOff = groupChanOff * static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
+        fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupOff);
+    }
+}
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, bool IsHwMode>
@@ -536,7 +632,8 @@ __aicore__ inline void
 Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                              IsHwMode>::SetupLoad3DForChunk(uint32_t curHi, uint32_t mOff, uint32_t curM,
                                                             uint32_t padTop, uint32_t padBottom, uint32_t woOff,
-                                                            int32_t padLeft, int32_t padRight, uint32_t curWi)
+                                                            int32_t padLeft, int32_t padRight, uint32_t curWi,
+                                                            uint32_t curCin)
 {
     uint8_t padList[PAD_LIST_NUM] = {
         static_cast<uint8_t>(IsHwMode ? padLeft : static_cast<int32_t>(this->tiling_->padLeft)),
@@ -561,7 +658,7 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                           ((static_cast<uint64_t>(this->tiling_->kh) & NINTH_BIT_MASK) << KERNELH_HIGHEST_BIT_OFFSET) |
                           ((static_cast<uint64_t>(this->tiling_->dilationW) & MASK_8) << DILATIONW_OFFSET) |
                           ((static_cast<uint64_t>(this->tiling_->dilationH) & MASK_8) << DILATIONH_OFFSET) |
-                          ((static_cast<uint64_t>(cinL1_) & MASK_16) << CIN_OFFSET);
+                          ((static_cast<uint64_t>(curCin) & MASK_16) << CIN_OFFSET);
 
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
     LoadDataRepeatParamWithStride repeatParams(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0));
@@ -582,77 +679,168 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                                                          uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff,
                                                          uint32_t curWi, uint32_t wiLoadOff, uint32_t curM,
                                                          uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
-                                                         int32_t padRight, bool loadWeight)
+                                                         int32_t padRight, bool loadWeight, bool firstCinPrefetched,
+                                                         const ExtendParams* extendParams, GM_ADDR bias,
+                                                         uint32_t groupIter, bool& needLoadBias, bool isLoadGroupMode,
+                                                         uint32_t curHo, uint32_t curWo, GM_ADDR x, uint32_t nOff,
+                                                         uint32_t curN)
 {
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    // Load the first cin block only when it was not prefetched at the previous
+    // N/chunk/batch boundary. Both paths join the same ping-pong loop below.
+    uint32_t cinOff;
+    uint32_t curCinOri;
+    uint32_t curCin;
+    uint32_t kOff;
+    uint32_t curKL1;
+    uint32_t kl1Buf;
+    event_t kl1Ev;
+    if (!firstCinPrefetched) {
+        PrepareCinBlock(0, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+        WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
+        if (loadWeight) {
+            LoadWeightL1Block(kOff, curKL1);
+        }
+        SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+    }
+    if (needLoadBias) {
+        if (!isLoadGroupMode) {
+            this->LoadBiasScaleL1(bias, extendParams);
+        } else {
+            this->LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+        }
+        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+    }
 
+    // Cin blocks [0, N-1): preload the next cin block into the alternate buffer while
+    // MTE1/MMAD consume the current one — no bounds check needed inside this range.
+    for (uint32_t kl1 = 0; kl1 < cinL1Blocks_ - 1; kl1++) {
+        PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+        PrefetchCinBlock(kl1 + 1, kernelHxW, curHi, hiLoadOff, curWi, wiLoadOff, (this->l1Pingpong_ + 1) % 2,
+                         loadWeight);
+
+        WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+        uint32_t curCinOriFmap = AlignB(curCinOri, this->GK0Fmap);
+        SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
+                            curCinOriFmap);
+
+        uint32_t al1ElemCount = curHi * curWi * curCinOriFmap;
+        uint32_t al1BufOff = kl1Buf * al1BufBytes_;
+        LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+        uint32_t curKL1Fmap = curCinOriFmap * kernelHxW;
+        RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1Fmap, kl1, kL0, kL0Iters, kl1Ev, needLoadBias, nOff, curN);
+        this->l1Pingpong_++;
+    }
+
+    // Last cin block: the next N tile precedes the next spatial chunk or batch.
+    uint32_t kl1 = cinL1Blocks_ - 1;
+    PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+    if (nOff + curN < this->actualCo_) {
+        // The next N tile reuses this window before advancing M/H/W or batch.
+        PrefetchCinBlock(0, kernelHxW, curHi, hiLoadOff, curWi, wiLoadOff, (this->l1Pingpong_ + 1) % 2, false);
+    } else {
+        PrefetchNextUnit(setupMOff, curM, curHo, curWo, setupWoOff, kernelHxW, loadWeight, groupIter, x);
+    }
+
+    WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+    uint32_t curCinOriFmap = AlignB(curCinOri, this->GK0Fmap);
+    SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi, curCinOriFmap);
+
+    uint32_t al1ElemCount = curHi * curWi * curCinOriFmap;
+    uint32_t al1BufOff = kl1Buf * al1BufBytes_;
+    LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+    uint32_t curKL1Fmap = curCinOriFmap * kernelHxW;
+    RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1Fmap, kl1, kL0, kL0Iters, kl1Ev, needLoadBias, nOff, curN);
+    this->l1Pingpong_++;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin,
+                                                    isNHWCout, IsHwMode>::PrefetchCinBlock(uint32_t cinBlockIdx,
+                                                                                           uint32_t kernelHxW,
+                                                                                           uint32_t curHi,
+                                                                                           uint32_t hiLoadOff,
+                                                                                           uint32_t curWi,
+                                                                                           uint32_t wiLoadOff,
+                                                                                           uint32_t l1Buf,
+                                                                                           bool loadWeight)
+{
     uint32_t cinOff;
     uint32_t curCin;
     uint32_t curCinOri;
     uint32_t kOff;
     uint32_t curKL1;
-    uint32_t kl1Buf;
-    event_t kl1Ev;
-
-    // === Pre-loop: load first cin block (PING) into its L1 buffer ===
-    //                 Hoisted out of the loop so the kl1==0 branch is not
-    //                 re-evaluated on every iteration.
-    PrepareCinBlock(0, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
-
-    WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
-
-    LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
+    uint32_t dummyBuf; // PrepareCinBlock outputs not needed here (buffer is caller-decided)
+    event_t dummyEv;
+    PrepareCinBlock(cinBlockIdx, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, dummyBuf, dummyEv);
+    event_t pfEv = l1Buf == 0 ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
+    WaitFlag<HardEvent::MTE1_MTE2>(pfEv);
+    LoadFmapL1Chunk(l1Buf, curHi, hiLoadOff, 0, 0, curWi, wiLoadOff, cinOff, curCinOri);
     if (loadWeight) {
         LoadWeightL1Block(kOff, curKL1);
     }
+    SetFlag<HardEvent::MTE2_MTE1>(pfEv);
+}
 
-    SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-
-    for (uint32_t kl1 = 0; kl1 < cinL1Blocks_; kl1++) {
-        PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
-
-        // === Segment 2: Preload next cin block (PONG) to the alternate L1 buffer ===
-        //                 All iterations except the last; condition kl1+1 < cinL1Blocks_
-        //                 prevents out-of-bounds preload on the final iteration.
-        if (kl1 + 1 < cinL1Blocks_) {
-            uint32_t nextCinOff;
-            uint32_t nextCurCin;
-            uint32_t nextCurCinOri;
-            uint32_t nextKOff;
-            uint32_t nextCurKL1;
-            uint32_t nextKl1Buf;
-            event_t nextKl1Ev;
-            PrepareCinBlock(kl1 + 1, kernelHxW, nextCinOff, nextCurCin, nextCurCinOri, nextKOff, nextCurKL1, nextKl1Buf,
-                            nextKl1Ev);
-
-            WaitFlag<HardEvent::MTE1_MTE2>(nextKl1Ev);
-
-            LoadFmapL1Chunk(nextKl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, nextCinOff,
-                            nextCurCinOri);
-            if (loadWeight) {
-                LoadWeightL1Block(nextKOff, nextCurKL1);
-            }
-
-            SetFlag<HardEvent::MTE2_MTE1>(nextKl1Ev);
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void
+Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                             IsHwMode>::PrefetchNextUnit(uint32_t setupMOff, uint32_t curM, uint32_t curHo,
+                                                         uint32_t curWo, uint32_t setupWoOff, uint32_t kernelHxW,
+                                                         bool loadWeight, uint32_t groupIter, GM_ADDR x)
+{
+    // Preload target of the last cin block, issued before its L0 loop so the MTE2 copy
+    // overlaps the loop + Fixpipe + iteration switch:
+    //   1) the next M/HW chunk of this batch (W advances first, wrapping into H);
+    //   2) the next batch's chunk 0 when this is the batch's last chunk (M-mode only;
+    //      GM base switches to batch b+1 for the load and back; weight stays in BL1);
+    //   3) nothing at the end of the last batch.
+    uint32_t pfHoOff; // M-mode: next mOff; HW-mode: next hoOff
+    uint32_t pfWoOff; // HW-mode only
+    bool hasNextChunk;
+    if constexpr (IsHwMode) {
+        pfHoOff = setupMOff;
+        pfWoOff = setupWoOff + curWo;
+        if (pfWoOff >= this->actualWo_) {
+            pfWoOff = 0;
+            pfHoOff = setupMOff + curHo;
         }
-
-        // === Segment 3: Consume current L1 buffer — all iterations ===
-        WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-
-        SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi);
-
-        uint32_t al1ElemCount = curHi * curWi * curCin;
-        uint32_t al1BufOff = kl1Buf * al1BufBytes_;
-        LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
-
-        RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
-
-        SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        hasNextChunk = pfHoOff < this->actualHo_;
+    } else {
+        pfHoOff = setupMOff + curM;
+        pfWoOff = 0;
+        hasNextChunk = pfHoOff < this->actualM_;
     }
-
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    bool hasNextBatch = !hasNextChunk && (this->innerBatchIter_ + 1 < this->singleCoreBatch_);
+    if (!hasNextChunk && !hasNextBatch) {
+        return;
+    }
+    uint64_t pfGroupChanOff = 0;
+    uint32_t pfBatchIdx = 0;
+    if (hasNextBatch) {
+        pfHoOff = 0;
+        pfWoOff = 0;
+        pfBatchIdx = this->batchStart_ + this->innerBatchIter_ + 1;
+        if constexpr (!IsHwMode) {
+            // HW-mode has no group axis (groupIdx_ uninitialized there); its group
+            // channel offset is always 0, matching the callers' SetFmapGmBatch(x, b, 0).
+            pfGroupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
+                             static_cast<uint64_t>(this->groupCinStep_);
+        }
+        SetFmapGmBatch(x, pfBatchIdx, pfGroupChanOff);
+    }
+    uint32_t pfCurHi;
+    uint32_t pfHiLoadOff;
+    uint32_t pfCurWi = this->orgWin_;
+    uint32_t pfWiLoadOff = 0;
+    CalcChunkWindow(pfHoOff, pfWoOff, pfCurHi, pfHiLoadOff, pfCurWi, pfWiLoadOff);
+    PrefetchCinBlock(0, kernelHxW, pfCurHi, pfHiLoadOff, pfCurWi, pfWiLoadOff, (this->l1Pingpong_ + 1) % 2, loadWeight);
+    if (hasNextBatch) {
+        SetFmapGmBatch(x, this->curBatchIdx_, pfGroupChanOff);
+    }
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -662,21 +850,21 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                              IsHwMode>::CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y,
                                                       const ExtendParams* extendParams, uint32_t outOff,
                                                       uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
-                                                      uint32_t fpDstDnStride)
+                                                      uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN)
 {
     if constexpr (isNHWCout) {
         this->template DoCopyOut<Output0T, 0, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-            y, cl0, outOff, fpMSize, curMAlign, this->actualCo_, fpDnNum, fpDstDnStride);
+            y, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
         if (this->tiling_->dualOutput) {
             this->template DoCopyOut<Output1T, 1, CFG_ROW_MAJOR, CFG_ROW_MAJOR_FIXED_POINT>(
-                extendParams->y1, cl0, outOff, fpMSize, curMAlign, this->actualCo_, fpDnNum, fpDstDnStride);
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
         }
     } else {
         this->template DoCopyOut<Output0T, 0, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-            y, cl0, outOff, fpMSize, curMAlign, this->actualCo_, fpDnNum, fpDstDnStride);
+            y, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
         if (this->tiling_->dualOutput) {
             this->template DoCopyOut<Output1T, 1, CFG_COLUMN_MAJOR, CFG_COLUMN_MAJOR_FIXED_POINT>(
-                extendParams->y1, cl0, outOff, fpMSize, curMAlign, this->actualCo_, fpDnNum, fpDstDnStride);
+                extendParams->y1, cl0, outOff, fpMSize, curMAlign, curN, fpDnNum, fpDstDnStride, nOff);
         }
     }
 }
@@ -688,7 +876,9 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
                              IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
                                                       uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
                                                       const ExtendParams* extendParams,
-                                                      LocalTensor<weightType>& bl1Full)
+                                                      LocalTensor<weightType>& bl1Full, bool loadWeightFirstBatch,
+                                                      bool firstCinPrefetched, GM_ADDR bias, bool& needLoadBias,
+                                                      GM_ADDR x)
 {
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
     bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
@@ -714,29 +904,32 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
             uint32_t wiLoadOff;
             CalcChunkFmapW(woOff, curWo, curWi, padLeft, padRight, wiLoadOff);
 
-            LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
-            MmadParams mp;
-#if defined(__DAV_35_FAMILY__)
-            if constexpr (AscendC::IsSameType<FmapType, half>::value) {
-                mp.fixShiftVal = this->tiling_->fixedShiftValue;
+            for (uint32_t nOff = 0; nOff < this->actualCo_; nOff += this->tiling_->nL0) {
+                uint32_t curN = this->tiling_->nL0;
+                if (nOff + curN > this->actualCo_) {
+                    curN = this->actualCo_ - nOff;
+                }
+                uint32_t curMmadNTile = AlignB(curN, GN0);
+                LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
+                MmadParams mp;
+                this->InitMmadParams(mp, curMAlign, curMmadNTile);
+
+                bool loadWeight = firstChunk && loadWeightFirstBatch && nOff == 0;
+                // Chunk 0 of the batch is prefetched when firstCinPrefetched (batch prologue /
+                // cross-batch); later chunks by the cross-chunk preload inside ProcessCinBlocks.
+                bool chunkPrefetched = firstCinPrefetched || !firstChunk || nOff > 0;
+                ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff, curWi,
+                                 wiLoadOff, curM, hoOff, woOff, padLeft, padRight, loadWeight, chunkPrefetched,
+                                 extendParams, bias, 0, needLoadBias, false, curHo, curWo, x, nOff, curN);
+                uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
+                                  this->woIdxStart_ + woOff;
+                uint32_t fpMSize = needRowSplit ? curWo : curM;
+                uint32_t fpDnNum = needRowSplit ? curHo : 1;
+                uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
+                                                        static_cast<uint32_t>(hwOut);
+                CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride, nOff, curN);
             }
-#endif
-            mp.m = curMAlign;
-            mp.n = mmadN;
-            mp.cmatrixInitVal = !(this->tiling_->hasBias);
-            mp.cmatrixSource = (this->tiling_->hasBias != 0);
-
-            ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff, curWi,
-                             wiLoadOff, curM, hoOff, woOff, padLeft, padRight, firstChunk);
             firstChunk = false;
-
-            uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
-                              this->woIdxStart_ + woOff;
-            uint32_t fpMSize = needRowSplit ? curWo : curM;
-            uint32_t fpDnNum = needRowSplit ? curHo : 1;
-            uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
-                                                    static_cast<uint32_t>(hwOut);
-            CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
         }
     }
 }
@@ -755,6 +948,11 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 {
     // M-mode group-axis loop: each iteration reloads fmap/weight/bias for one
     // group (ORI) or one packed fweight (OPT) and runs M->cin-split->Fixpipe.
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    this->l1Pingpong_ = 0;
+    bool needLoadBias = true;
     for (uint32_t groupIter = 0; groupIter < this->singleGroupIter_; groupIter++) {
         uint32_t curActualCo = this->CalcActualCoForGroupIter(groupIter);
         if (curActualCo == INVALID_GROUP_ITER) {
@@ -766,16 +964,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         // Per-group GM buffer setup with group-axis offset.
         uint64_t groupChanOff = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
                                 static_cast<uint64_t>(this->groupCinStep_);
-        if constexpr (isNHWCin) {
-            uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->tiling_->hin * this->tiling_->win *
-                                    this->tiling_->cin;
-            fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupChanOff);
-        } else {
-            uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->tiling_->cin * this->tiling_->hin *
-                                    this->tiling_->win;
-            uint64_t groupOff = groupChanOff * static_cast<uint64_t>(this->tiling_->hin) * this->tiling_->win;
-            fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff + groupOff);
-        }
+
         uint32_t n1PerGroup = AlignB(this->groupCoutStep_, GN0) / GN0;
         uint64_t weightOneIterNz = static_cast<uint64_t>(this->k1Total_) * n1PerGroup * GN0 * this->GK0;
         uint64_t weightOffset = (static_cast<uint64_t>(this->groupIdx_) * this->groupBlockStride_ + groupIter) *
@@ -785,51 +974,98 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         // groupCoutStep_ channels, not the whole cout.
         n1Total_ = n1PerGroup;
 
+        if (this->singleCoreBatch_ <= 1) {
+            this->curBatchIdx_ = this->batchStart_;
+            SetFmapGmBatch(x, this->curBatchIdx_, groupChanOff);
+
+            for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
+                uint32_t curM = this->hoL0_;
+                if (mOff + curM > this->actualM_) {
+                    curM = this->actualM_ - mOff;
+                }
+
+                uint32_t curHi, padTop, padBottom, hiLoadOff;
+                CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
+
+                uint32_t curMAlign = AlignB(curM, GM0);
+                for (uint32_t nOff = 0; nOff < this->actualCo_; nOff += this->tiling_->nL0) {
+                    uint32_t curN = this->tiling_->nL0;
+                    if (nOff + curN > this->actualCo_) {
+                        curN = this->actualCo_ - nOff;
+                    }
+                    uint32_t curMmadNTile = AlignB(curN, GN0);
+                    LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
+
+                    MmadParams mp;
+                    this->InitMmadParams(mp, curMAlign, curMmadNTile);
+
+                    // Only chunk 0 sync-loads its first cin block; later chunks were
+                    // prefetched by the cross-M preload at the previous chunk's last cin block.
+                    ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
+                                     this->orgWin_, 0, curM, mOff, 0, 0, 0, (mOff == 0 && nOff == 0),
+                                     (mOff > 0 || nOff > 0), extendParams, bias, groupIter, needLoadBias, true, 0, 0, x,
+                                     nOff, curN);
+
+                    CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
+                                  static_cast<uint32_t>(hwOut), nOff, curN);
+                }
+            }
+        } else {
+            this->innerBatchIter_ = 0;
+            this->curBatchIdx_ = this->batchStart_;
+            SetFmapGmBatch(x, this->curBatchIdx_, groupChanOff);
+            for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
+                this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
+                SetFmapGmBatch(x, this->curBatchIdx_, groupChanOff);
+
+                bool loadWeightThisBatch = this->innerBatchIter_ == 0;
+
+                for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
+                    uint32_t curM = this->hoL0_;
+                    if (mOff + curM > this->actualM_) {
+                        curM = this->actualM_ - mOff;
+                    }
+
+                    uint32_t curHi, padTop, padBottom, hiLoadOff;
+                    CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
+
+                    uint32_t curMAlign = AlignB(curM, GM0);
+                    for (uint32_t nOff = 0; nOff < this->actualCo_; nOff += this->tiling_->nL0) {
+                        uint32_t curN = this->tiling_->nL0;
+                        if (nOff + curN > this->actualCo_) {
+                            curN = this->actualCo_ - nOff;
+                        }
+                        uint32_t curMmadNTile = AlignB(curN, GN0);
+                        LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
+
+                        MmadParams mp;
+                        this->InitMmadParams(mp, curMAlign, curMmadNTile);
+
+                        bool loadWeight = loadWeightThisBatch && (mOff == 0) && nOff == 0;
+                        // Chunk 0 of batch 0 sync-loads its first cin block; chunk 0 of later
+                        // batches and later chunks are prefetched by PrefetchNextUnit inside
+                        // ProcessCinBlocks (cross-batch / cross-M at the last cin block).
+                        bool chunkPrefetched = (this->innerBatchIter_ > 0) || (mOff > 0) || nOff > 0;
+                        ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom,
+                                         hiLoadOff, this->orgWin_, 0, curM, mOff, 0, 0, 0, loadWeight, chunkPrefetched,
+                                         extendParams, bias, groupIter, needLoadBias, true, 0, 0, x, nOff, curN);
+
+                        CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
+                                      static_cast<uint32_t>(hwOut), nOff, curN);
+                    }
+                }
+            }
+        }
+        // N tiles reread bias L1 throughout the group.
+        if (this->tiling_->hasBias && this->tiling_->nL0 < this->tiling_->nBL1) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
         // Per-group bias/scale/relu reload.
-        this->LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        if (this->tiling_->hasBias) {
-            this->LoadBiasToBT();
-        }
-
-        uint32_t curMmadN = AlignB(curActualCo, GN0);
-
-        for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
-            uint32_t curM = this->hoL0_;
-            if (mOff + curM > this->actualM_) {
-                curM = this->actualM_ - mOff;
-            }
-
-            uint32_t curHi, padTop, padBottom, hiLoadOff;
-            CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
-
-            uint32_t curMAlign = AlignB(curM, GM0);
-            LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
-
-            MmadParams mp;
-#if defined(__DAV_35_FAMILY__)
-            if constexpr (AscendC::IsSameType<FmapType, half>::value) {
-                mp.fixShiftVal = this->tiling_->fixedShiftValue;
-            }
-#endif
-            mp.m = curMAlign;
-            mp.n = curMmadN;
-            mp.cmatrixInitVal = !(this->tiling_->hasBias);
-            mp.cmatrixSource = (this->tiling_->hasBias != 0);
-
-            ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
-                             this->orgWin_, 0, curM, mOff, 0, 0, 0, (mOff == 0));
-
-            CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
-                          static_cast<uint32_t>(hwOut));
-        }
-
-        SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        needLoadBias = true;
     }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -839,45 +1075,54 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
                                                                                   GM_ADDR bias, GM_ADDR y,
                                                                                   const ExtendParams* extendParams)
 {
-    if (!this->coreActive_ || this->actualCo_ == 0) {
+    if (!this->coreActive_ || this->actualCo_ == 0 || this->singleCoreBatch_ == 0) {
         return;
     }
 
     uint32_t kL0 = CalcKL0();
-    uint32_t kL0Iters = CeilDiv(this->kTotal_, kL0);
+    uint32_t kL0Iters = CeilDiv(this->kTotalFmap_, kL0);
     uint32_t kernelHxW = this->tiling_->kh * this->tiling_->kw;
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
     uint32_t mmadN = AlignB(this->actualCo_, GN0);
     uint64_t hwOut = static_cast<uint64_t>(this->tiling_->hout) * this->tiling_->wout;
-
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+    this->l0Pingpong_ = 0;
     if constexpr (IsHwMode) {
-        // HW-mode: groups==1, load once outside the loop.
-        this->LoadBiasScaleL1(bias, extendParams);
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_WBS_DONE);
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-
-        if constexpr (isNHWCin) {
-            uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->tiling_->hin * this->tiling_->win *
-                                    this->tiling_->cin;
-            fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff);
-        } else {
-            uint64_t batchFmapOff = static_cast<uint64_t>(this->batchIdx_) * this->tiling_->cin * this->tiling_->hin *
-                                    this->tiling_->win;
-            fmapGm_.SetGlobalBuffer(reinterpret_cast<__gm__ FmapType*>(x) + batchFmapOff);
-        }
+        bool needLoadBias = true;
         filterGm_.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter));
-        if (this->tiling_->hasBias) {
-            this->LoadBiasToBT();
+        this->innerBatchIter_ = 0;
+        this->curBatchIdx_ = this->batchStart_;
+
+        SetFmapGmBatch(x, this->curBatchIdx_, 0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+        if (this->singleCoreBatch_ <= 1) {
+            ProcessHwMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, true, false, bias,
+                          needLoadBias, x);
+        } else {
+            for (this->innerBatchIter_ = 0; this->innerBatchIter_ < this->singleCoreBatch_; this->innerBatchIter_++) {
+                this->curBatchIdx_ = this->batchStart_ + this->innerBatchIter_;
+                SetFmapGmBatch(x, this->curBatchIdx_, 0);
+
+                ProcessHwMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full,
+                              this->innerBatchIter_ == 0, this->innerBatchIter_ > 0, bias, needLoadBias, x);
+            }
         }
-        ProcessHwMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+        // Only the unsplit path signals bias-consumed; HW mode has no group reload.
+        if (this->tiling_->hasBias && this->tiling_->nL0 == this->tiling_->nBL1) {
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
     } else {
         // M-mode: group-axis loop handles per-group loading inside ProcessMMode.
         ProcessMMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full, x, filter, bias);
     }
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 }
 
 #endif

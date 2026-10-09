@@ -438,7 +438,7 @@ static aclnnStatus CheckAttrs(const bool transposeX1Attr, const bool transposeX2
 {
     OP_CHECK(!transposeX1Attr,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX1", "true",
-                                                   "The value of transposeX1 can not be true"),
+                                                   "The value of transposeX1 cannot be true"),
              return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(
         transposeX2Attr,
@@ -540,7 +540,8 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(
     aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnDualLevelQuantMatmulWeightNz,
-                   DFX_IN(x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias),
+                   DFX_IN(x1, x2, x1Level0Scale, x2Level0Scale, x1Level1Scale, x2Level1Scale, optionalBias, transposeX1,
+                          transposeX2, level0GroupSize, level1GroupSize),
                    DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();

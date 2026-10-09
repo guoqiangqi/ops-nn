@@ -331,21 +331,30 @@ ge::graphStatus MaxPool3DGradTilingBase::SetAttrParams()
         inputData.dPad = 0;
         inputData.hPad = 0;
         inputData.wPad = 0;
+        inputData.dPadBack = 0;
+        inputData.hPadBack = 0;
+        inputData.wPadBack = 0;
     } else if (padModeStr == "SAME") {
         int64_t dPadNeed = std::max(int64_t{0},
                                     (inputData.dGrad - 1) * inputData.dStride + inputData.dKernel - inputData.dX);
         inputData.dPad = dPadNeed / DIGIT_TWO;
+        inputData.dPadBack = dPadNeed - inputData.dPad;
         int64_t hPadNeed = std::max(int64_t{0},
                                     (inputData.hGrad - 1) * inputData.hStride + inputData.hKernel - inputData.hX);
         inputData.hPad = hPadNeed / DIGIT_TWO;
+        inputData.hPadBack = hPadNeed - inputData.hPad;
         int64_t wPadNeed = std::max(int64_t{0},
                                     (inputData.wGrad - 1) * inputData.wStride + inputData.wKernel - inputData.wX);
         inputData.wPad = wPadNeed / DIGIT_TWO;
+        inputData.wPadBack = wPadNeed - inputData.wPad;
     } else if (padModeStr == "CALCULATED") {
         auto padsVector = attrs->GetListInt(PADS_ATTR_INDEX)->GetData();
         inputData.dPad = padsVector[0];
+        inputData.dPadBack = padsVector[1];
         inputData.hPad = padsVector[2];
+        inputData.hPadBack = padsVector[3];
         inputData.wPad = padsVector[4];
+        inputData.wPadBack = padsVector[5];
     }
 
     return ge::GRAPH_SUCCESS;
@@ -357,9 +366,6 @@ ge::graphStatus MaxPool3DGradTilingBase::CheckInputValid()
     const uint64_t kd = inputData.dKernel;
     const uint64_t kh = inputData.hKernel;
     const uint64_t kw = inputData.wKernel;
-    const uint64_t sd = inputData.dStride;
-    const uint64_t sh = inputData.hStride;
-    const uint64_t sw = inputData.wStride;
     const uint64_t pDTop = inputData.dPad;
     const uint64_t pHTop = inputData.hPad;
     const uint64_t pWTop = inputData.wPad;
@@ -434,7 +440,6 @@ ge::graphStatus MaxPool3DGradTilingBase::GetShapeAttrsInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
     if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return ge::GRAPH_PARAM_INVALID;
     }

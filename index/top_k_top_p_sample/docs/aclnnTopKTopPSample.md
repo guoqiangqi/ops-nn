@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -47,7 +47,7 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   TopK采样
 
   1. 按分段长度v采用分段topk归并排序，用{s-1}块的topK对当前{s}块的输入进行预筛选，渐进更新单batch的topK，减少冗余数据和计算。
-  2. topK[batch]对应当前batch采样的k值，有效范围为1≤topK[batch]≤min(voc_size[batch], 1024)，如果top[k]超出有效范围，则视为跳过当前batch的topK采样阶段，也同样会则跳过当前batch的排序，将输入logits[batch]直接传入下一模块。
+  2. topK[batch]对应当前batch采样的k值，有效范围为1≤topK[batch]≤min(voc_size[batch], 1024)，如果top[K]超出有效范围，则视为跳过当前batch的topK采样阶段，也同样会跳过当前batch的排序，将输入logits[batch]直接传入下一模块。
 
   * 对当前batch分割为若干子段，滚动计算topKValue[b]：
 
@@ -315,7 +315,7 @@ aclnnStatus aclnnTopKTopPSample(
         <td><ul><li>不支持空Tensor。</li><li>shape需要与`logits`前n-1维一致。</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
-        <td>1</td>
+        <td>2</td>
         <td>√</td>
       </tr>
       <tr>
@@ -526,7 +526,7 @@ aclnnStatus aclnnTopKTopPSample(
       aclTensor* topK = nullptr;
       aclTensor* topP = nullptr;
       aclTensor* q = nullptr;
-      aclTensor* logitsSelectedIdx = nullptr;
+      aclTensor* logitsSelectIdx = nullptr;
       aclTensor* logitsTopKPSelect = nullptr;
       std::vector<int16_t> logitsHostData(48 * 131072, 1);
       std::vector<int32_t> topKHostData(48, 128);
@@ -552,17 +552,17 @@ aclnnStatus aclnnTopKTopPSample(
       ret = CreateAclTensor(qHostData, logitsShape, &qDeviceAddr, aclDataType::ACL_FLOAT, &q);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsSelected aclTensor
-      ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectedIdx);
+      ret = CreateAclTensor(logitsSelectedIdxHostData, topKPShape, &logitsSelectedIdxDeviceAddr, aclDataType::ACL_INT64, &logitsSelectIdx);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
       // 创建logitsTopKPSelect aclTensor
       ret = CreateAclTensor(logitsTopKPSelectHostData, logitsShape, &logitsTopKPSelectDeviceAddr, aclDataType::ACL_FLOAT, &logitsTopKPSelect);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnTopKTopPSample第一段接口
-      ret = aclnnTopKTopPSampleGetWorkspaceSize(logits, topK, topP, q, eps, isNeedLogits, topKGuess, logitsSelectedIdx, logitsTopKPSelect, &workspaceSize, &executor);
+      ret = aclnnTopKTopPSampleGetWorkspaceSize(logits, topK, topP, q, eps, isNeedLogits, topKGuess, logitsSelectIdx, logitsTopKPSelect, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTopKTopPSampleGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       void* workspaceAddr = nullptr;
@@ -580,12 +580,12 @@ aclnnStatus aclnnTopKTopPSample(
 
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(topKPShape);
-      std::vector<float> resultData(size, 0);
+      std::vector<int64_t> resultData(size, 0);
       ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), logitsSelectedIdxDeviceAddr,
                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t i = 0; i < size; i++) {
-          LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
+          LOG_PRINT("result[%ld] is: %lld\n", i, static_cast<long long>(resultData[i]));
       }
 
       // 6. 释放aclTensor，需要根据具体API的接口定义修改
@@ -593,7 +593,7 @@ aclnnStatus aclnnTopKTopPSample(
       aclDestroyTensor(topK);
       aclDestroyTensor(topP);
       aclDestroyTensor(q);
-      aclDestroyTensor(logitsSelectedIdx);
+      aclDestroyTensor(logitsSelectIdx);
       aclDestroyTensor(logitsTopKPSelect);
       // 7. 释放Device资源，需要根据具体API的接口定义修改
       aclrtFree(logitsDeviceAddr);

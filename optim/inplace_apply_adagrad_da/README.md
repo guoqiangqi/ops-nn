@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>  |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -22,13 +22,13 @@
   g_{out}   &= g_{acc} + grad \\
   gg_{out}  &= gg_{acc} + grad^2 \\
   T         &= float(global\_step) \\
-  tmp       &= sign(g_{out}) \cdot \max(|g_{out}| - l1 \cdot T,\ 0) \quad &\text{if } l1 \neq 0 \\
-  tmp       &= g_{out} \quad &\text{if } l1 = 0 \\
+  tmp       &= sign(g_{out}) \cdot \max(|g_{out}| - l1 \cdot T,\ 0) \quad &\text{if } l1 > 0 \\
+  tmp       &= g_{out} \quad &\text{if } l1 \le 0 \\
   var_{out} &= \frac{-lr \cdot tmp}{l2 \cdot T \cdot lr + \sqrt{gg_{out}}}
   \end{aligned}
   $$
 
-  其中`lr`为学习率，`l1`为 L1 正则化系数，`l2`为 L2 正则化系数，`global_step`为训练步数，`sign(\cdot)`为符号函数（NaN保留NaN）。
+  其中`lr`为学习率，`l1`为 L1 正则化系数，`l2`为 L2 正则化系数，`global_step`为训练步数。仅当 `l1 > 0` 时执行稀疏截断；NaN/Inf输入不属于本算子保证的数值范围，传播结果取决于底层向量指令语义。
 
 ## 参数说明
 
@@ -100,14 +100,14 @@
   <tr>
     <td>global_step</td>
     <td>输入</td>
-    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。float32 时为 INT32，float16 时为 INT64。</td>
+    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。无论其他输入为 FLOAT 或 FLOAT16，均支持 INT32、INT64。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>use_locking</td>
     <td>属性</td>
-    <td>是否在更新时加锁。默认false。当前实现不强制互斥锁，仅作语义占位。</td>
+    <td>是否在更新时加锁。默认false。当前实现不支持true，传入true时Tiling阶段报错。</td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
@@ -139,7 +139,7 @@
 - var/gradient_accumulator/gradient_squared_accumulator/grad/lr/l1/l2 的数据类型必须一致
 - gradient_squared_accumulator 值应为非负（参与 sqrt 计算）
 - lr/l2/global_step 值应为正数
-- 支持任意维 ND 输入，支持动态 Shape
+- 支持0-8维 ND 输入，支持动态 Shape
 
 ## 调用说明
 

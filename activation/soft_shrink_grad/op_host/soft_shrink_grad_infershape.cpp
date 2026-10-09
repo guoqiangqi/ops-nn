@@ -15,6 +15,7 @@
  * \brief SoftShrinkGrad shape inference: output_y.shape = input_grad.shape
  */
 
+#include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
@@ -34,9 +35,17 @@ static ge::graphStatus InferShape4SoftShrinkGrad(gert::InferShapeContext* contex
     // output_y.shape = input_grad.shape
     *outputShape = *inputShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output shape=%s", Ops::Base::ToString(*outputShape).c_str());
+
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SoftShrinkGrad).InferShape(InferShape4SoftShrinkGrad);
+static ge::graphStatus InferDataType4SoftShrinkGrad(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SoftShrinkGrad).InferShape(InferShape4SoftShrinkGrad).InferDataType(InferDataType4SoftShrinkGrad);
 
 } // namespace ops

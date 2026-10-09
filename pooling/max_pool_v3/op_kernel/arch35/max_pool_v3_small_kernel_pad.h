@@ -16,6 +16,10 @@
 #define MAX_POOL_V3_SMALL_KERNEL_PAD_H_
 
 #include "max_pool_v3_common.h"
+#include "pool_utils/arch35/data_move/pool_2d_nchw_small_kernel_data_move.h"
+#include "pool_utils/arch35/index/pool_2d_nchw_small_kernel_index.h"
+#include "pool_utils/arch35/data_move/pool_2d_row_data_move.h"
+#include "pool_utils/arch35/data_move/pool_ub_strided_copy.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -31,9 +35,6 @@ public:
 private:
     template <typename M, typename U, int32_t GATHER_MODE>
     __aicore__ inline void BaseCompute();
-    __aicore__ inline void CopyInMultiRowsCompact(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen);
-    __aicore__ inline void CopyInMultiRows(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen);
-    __aicore__ inline void CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen);
     template <typename M, typename U>
     __aicore__ inline void ComputeMultiRow(int64_t n, int64_t inRows, int64_t inCols, int64_t outRows, int64_t outCols,
                                            int64_t expectRowStart, int64_t expectColStart, int64_t realRows,
@@ -54,9 +55,6 @@ private:
     __aicore__ inline void CopyAndPad(LocalTensor<M>& inLocal, int64_t n, int64_t inRows, int64_t inCols,
                                       int64_t expectRowStart, int64_t expectColStart, int64_t realRows,
                                       int64_t realCols);
-    template <typename U, int32_t GATHER_MODE>
-    __aicore__ inline void GenGatherIndex(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t batchElements,
-                                          uint32_t wIn, uint32_t hStride, uint32_t wStride, LocalTensor<U>& indexLocal);
     __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
     __aicore__ inline int64_t max(int64_t a, int64_t b) { return (a < b) ? b : a; }
     TPipe* pipe_;
@@ -131,12 +129,13 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
     uint32_t maxRows = (outUbFactorH - 1) * sH + tilingData_->kH;
     uint32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
     uint32_t batchElementsIn = static_cast<uint32_t>(maxRows * alignCols);
-    GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, alignCols, sH, sW, indexLocal);
+    PoolUtils::Index::GenGatherIndex<U, GATHER_MODE>(outUbFactorH, outUbFactorW, batchElementsIn, alignCols, sH, sW,
+                                                     tilingData_->kW, tilingData_->kH, indexLocal);
 
     if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-        GenScatterIndex<U, false>(tilingData_->wInDim, alignCols, scatterIndexLocal);
+        PoolUtils::Index::GenScatterIndex<U, false>(tilingData_->wInDim, alignCols, scatterIndexLocal);
     } else if (tilingData_->copyMode == SCATTER_SINGLE_ROW) {
-        GenScatterIndex<U, true>(tilingData_->wInDim, alignCols, scatterIndexLocal);
+        PoolUtils::Index::GenScatterIndex<U, true>(tilingData_->wInDim, alignCols, scatterIndexLocal);
     }
     for (int64_t idx = startIdx; idx < endIdx; idx++) {
         int64_t nIdx = idx / (tilingData_->hLoop * tilingData_->wLoop);
@@ -165,9 +164,11 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
         int64_t rowStart = expectRowStart >= tilingData_->tPad ? 0 : tilingData_->tPad - expectRowStart;
         int64_t colStart = expectColStart >= tilingData_->lPad ? 0 : tilingData_->lPad - expectColStart;
         if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
-            CopyInMultiRowsCompact(srcOffset, n, realRows, realCols);
+            PoolUtils::DataMove::SmallKernel::CopyInMultiRowsCompact<T, BUFFER_NUM>(
+                inputQue_, xGm_, srcOffset, n, realRows, realCols, tilingData_->wInDim, tilingData_->hInDim);
         } else {
-            CopyInMultiRows(srcOffset, n, realRows, realCols);
+            PoolUtils::DataMove::Pad::CopyInMultiRows(inputQue_, xGm_, srcOffset, n, realRows, realCols,
+                                                      tilingData_->wInDim, tilingData_->hInDim);
         }
         if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
             ComputeSingleRow<M, U>(n, expectRows, alignCols, rows, cols, rowStart, colStart, realRows, realCols);
@@ -178,108 +179,7 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::BaseCompute()
         } else {
             ComputeSingleKernel<M, U>(n, expectRows, alignCols, rows, cols, rowStart, colStart, realRows, realCols);
         }
-        CopyMaxOut(dstOffset, n, rows, cols);
-    }
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyInMultiRowsCompact(int64_t offset, int64_t n, int64_t blockCount,
-                                                                          int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-
-    LoopModeParams loopParams;
-    loopParams.loop2Size = 1;
-    loopParams.loop1Size = n;
-    loopParams.loop2SrcStride = 0;
-    loopParams.loop2DstStride = 0;
-    loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->hInDim * sizeof(T);
-    loopParams.loop1DstStride = channelStride * sizeof(T);
-    SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyInMultiRows(int64_t offset, int64_t n, int64_t blockCount,
-                                                                   int64_t blockLen)
-{
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = blockCount * Ops::Base::CeilAlign(static_cast<int32_t>(blockLen), elemNum);
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    uint32_t dstStride = 0;
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = dstStride;
-    if (n > 1) {
-        LoopModeParams loopParams;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = n;
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->hInDim * sizeof(T);
-        loopParams.loop1DstStride = channelStride * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else {
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    }
-    inputQue_.EnQue(xLocal);
-}
-
-template <typename T>
-__aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount,
-                                                              int64_t blockLen)
-{
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-    int64_t channelStride = Ops::Base::CeilAlign(static_cast<int32_t>(blockCount * blockLen), elemNum);
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
-}
-
-template <typename T>
-template <typename U, int32_t GATHER_MODE>
-__aicore__ inline void MaxPoolV3SmallPadKernel<T>::GenGatherIndex(uint32_t hFactorOut, uint32_t wFactorOut,
-                                                                  uint32_t batchElements, uint32_t wIn,
-                                                                  uint32_t hStride, uint32_t wStride,
-                                                                  LocalTensor<U>& indexLocal)
-{
-    if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        GenGatherIndexSingleRow<U>(wStride, indexLocal);
-    } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        GenGatherIndexMultiRow<U>(wFactorOut, wIn, hStride, wStride, indexLocal);
-    } else if constexpr (GATHER_MODE == GATHER_MULTI_BATCH) {
-        GenGatherIndexMultiBatch<U>(hFactorOut, wFactorOut, batchElements, wIn, hStride, wStride, indexLocal);
-    } else {
-        GenGatherIndexSingleKernel(wIn, tilingData_->kW, tilingData_->kH, indexLocal);
+        PoolUtils::DataMove::CopyMaxOut<T>(maxUBOutput_, maxGm_, dstOffset, n, rows, cols);
     }
 }
 
@@ -324,9 +224,10 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
         __VEC_SCOPE__
         {
             CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
-            CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements, dstColStride,
-                       rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+            PoolUtils::DataMove::CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride, oneChannelElements,
+                                            dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
+                                            tailPreCols, repeatElm);
         }
     } else if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
         uint32_t srcBatchStride = Ops::Base::CeilAlign(static_cast<uint32_t>(realRows * realCols), elemNum);
@@ -345,10 +246,10 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
         }
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::LoadAlign(v0, indexAddr);
+            Reg::RegTensor<U> v0;
+            Reg::LoadAlign(v0, indexAddr);
             CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
             CustomCopyByScatterMultiRows<M, U>(xLocalAddr, inLocalAddr, v0, srcBatchStride, srcRowStride,
                                                dstBatchStride, dstRowStride, dstOffset, loopN, loopRows, repeatElm,
                                                tailRepeatElm);
@@ -366,7 +267,7 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::CopyAndPad(LocalTensor<M>& in
         __VEC_SCOPE__
         {
             CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_STORE>();
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
             CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, srcColStride,
                                                oneChannelElements, dstColStride, rowOffsetInUb, colOffsetInUb,
                                                ubFactorN, hInUb, preColsLoop, totalCols, repeatElm);
@@ -417,8 +318,8 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeMultiBatch(int64_t n, 
     CopyAndPad<M, U>(inLocal, n, inRows, inCols, expectRowStart, expectColStart, realRows, realCols);
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::LoadAlign(v0, indexAddr);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
         MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inCols, oneLoopStride, oneLoopElements,
                                 tailLoopElements);
     }
@@ -468,8 +369,8 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeMultiRow(int64_t n, in
     CopyAndPad<M, U>(inLocal, n, inRows, inCols, expectRowStart, expectColStart, realRows, realCols);
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<U> v0;
-        MicroAPI::LoadAlign(v0, indexAddr);
+        Reg::RegTensor<U> v0;
+        Reg::LoadAlign(v0, indexAddr);
         MaxPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inCols,
                             oneLoopStrideH, oneLoopElements, tailLoopElements);
     }
@@ -523,8 +424,8 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeSingleRow(int64_t n, i
     if (ubFactorN == 1U) {
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<U> v0;
-            MicroAPI::LoadAlign(v0, indexAddr);
+            Reg::RegTensor<U> v0;
+            Reg::LoadAlign(v0, indexAddr);
             MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
                                 inCols, num, tailW);
         }
@@ -534,8 +435,8 @@ __aicore__ inline void MaxPoolV3SmallPadKernel<T>::ComputeSingleRow(int64_t n, i
             __ubuf__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
             __VEC_SCOPE__
             {
-                MicroAPI::RegTensor<U> v0;
-                MicroAPI::LoadAlign(v0, indexAddr);
+                Reg::RegTensor<U> v0;
+                Reg::LoadAlign(v0, indexAddr);
                 MaxPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inCols,
                                     num, tailW);
             }

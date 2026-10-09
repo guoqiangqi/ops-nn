@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,10 +10,10 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/max_pool_grad_struct.h"
-#include "arch35/max_pool_grad_simt.h"
-#include "arch35/max_pool_grad_nchw_big_kernel.h"
-#include "arch35/max_pool_grad_nchw_small_kernel.h"
+#include "../pool_grad_common/arch35/max_pool_grad_struct.h"
+#include "../pool_grad_common/arch35/max_pool_grad_simt.h"
+#include "../pool_grad_common/arch35/max_pool_grad_nchw_big_kernel.h"
+#include "../pool_grad_common/arch35/max_pool_grad_nchw_small_kernel.h"
 
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
@@ -30,6 +30,7 @@ __global__ __aicore__ void max_pool_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR
     if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
         return;
     }
+
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);

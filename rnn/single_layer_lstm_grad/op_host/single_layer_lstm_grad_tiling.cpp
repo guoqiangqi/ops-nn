@@ -18,10 +18,14 @@
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include "util/math_util.h"
 #include "tiling/tiling_api.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
+#include "single_layer_lstm_grad_tiling_arch35.h"
+#include "../op_kernel/arch35/single_layer_lstm_grad_wide_workspace.h"
+#include <limits>
 
 namespace optiling {
 const std::string OP_NAME = "SingleLayerLstmGrad";
@@ -36,6 +40,8 @@ const int64_t OPT_INPUT_Y = 3;
 const int64_t OPT_INPUT_SEQ = 16;
 const int64_t INPUT_DIM_NUM = 3;
 const int64_t DEFAULT_UB_RESERVE_SIZE = 1024;
+const int64_t REGBASE_DCACHE_SIZE = 40 * 1024;
+const uint32_t REGBASE_FALLBACK_AIC_NUM = 8;
 const int64_t BLOCK_BYTES = 32;
 const int64_t DEFAULT_ALIGNED_FP16 = 16;
 const int64_t DEFAULT_ALIGNED_FP32 = 8;
@@ -88,14 +94,26 @@ const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTI
 
 class SingleLayerLstmGradTiling {
 public:
-    explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context){};
+    explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus Init();
     ge::graphStatus GetMMTilingDataSplit();
-    ge::graphStatus GetMMTilingData();
+    ge::graphStatus GetMMDgateTiling();
+    ge::graphStatus GetMMDwTiling();
+    /* Shared context-free planning for the framework and standalone tiling tests. */
+    ge::graphStatus ComputePlan();
+    void FillTilingData();
     void SetTilingData();
+    void SetScalarTilingData();
+    void SetCutBatchTilingData(CutBatchTiling& tiling, const CutBatchTilingParam& param);
 
     bool CheckParamsDtype();
     bool CheckParamsShape();
+    bool CheckXAndInitHShape();
+    bool GetOptionalInputFlags();
+    bool ValidateInputShapes(const std::vector<int64_t>& weightDim, const std::vector<int64_t>& initDim,
+                             const std::vector<int64_t>& hiddenDim);
+    bool ValidateOutputShapes(const std::vector<int64_t>& weightDim, const std::vector<int64_t>& inputDim,
+                              const std::vector<int64_t>& initDim);
     bool CheckAttr();
     ge::graphStatus CheckAttrTiling();
     ge::graphStatus CheckAttrOps();
@@ -118,16 +136,22 @@ private:
     int64_t alignedPara_ = DEFAULT_ALIGNED_FP32;
     int64_t inputDSize_ = FP32_BYTES;
     int64_t tilingKey_ = 0;
+    int64_t workspaceSize_ = 0;
+    bool isRegbase_ = false;
+    int64_t biasComponents_ = 0;
     CutBatchTilingParam dxhInputParam_;
     CutBatchTilingParam dxhHiddenParam_;
     CutBatchTilingParam xhInputParam_;
     CutBatchTilingParam xhHiddenParam_;
+
+    friend ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& req, void* tilingBuffer,
+                                                   size_t tilingCapacity, SingleLayerLstmGradPlanResult& result);
 };
 
-ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
+ge::graphStatus SingleLayerLstmGradTiling::GetMMDgateTiling()
 {
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul1;
-    rnnParams_.usedCoreNum = context_->GetPlatformInfo()->GetCoreNum() * AIV_DOUBLE;
+    rnnParams_.usedCoreNum = rnnParams_.sysAivCoreNum;
     auto ret = rnnMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                                    matmul_tiling::DataType::DT_FLOAT);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetAType fail."),
@@ -159,9 +183,14 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 GetTiling fail."),
                     return ge::GRAPH_FAILED);
 
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SingleLayerLstmGradTiling::GetMMDwTiling()
+{
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul2;
-    ret = rnnMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
-                              matmul_tiling::DataType::DT_FLOAT, true);
+    auto ret = rnnMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
+                                   matmul_tiling::DataType::DT_FLOAT, true);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetAType fail."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
@@ -193,10 +222,23 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
+{
+    OP_TILING_CHECK(GetMMDgateTiling() != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 get tiling fail."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(GetMMDwTiling() != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 get tiling fail."), return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
 bool SingleLayerLstmGradTiling::CheckParamsDtype()
 {
     // dtype support list
     std::vector<ge::DataType> supportDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
+    if (isRegbase_) {
+        supportDtype.push_back(ge::DT_BF16);
+    }
     ge::DataType baseDtype = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
 
     // input check
@@ -275,7 +317,7 @@ bool SingleLayerLstmGradTiling::ValidateOutputShape(int index, const std::vector
     return true;
 };
 
-bool SingleLayerLstmGradTiling::CheckParamsShape()
+bool SingleLayerLstmGradTiling::CheckXAndInitHShape()
 {
     // get input shape
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
@@ -303,7 +345,11 @@ bool SingleLayerLstmGradTiling::CheckParamsShape()
         VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
                                         "SingleLayerLstmGrad tensor shape not support 0 or negtive, please check."),
         return false);
+    return true;
+}
 
+bool SingleLayerLstmGradTiling::GetOptionalInputFlags()
+{
     // get optional input
     auto biasShape = context_->GetOptionalInputShape(INPUT_BIAS_INDEX);
     auto biasDesc = context_->GetOptionalInputDesc(INPUT_BIAS_INDEX);
@@ -319,10 +365,36 @@ bool SingleLayerLstmGradTiling::CheckParamsShape()
                               seqShape->GetStorageShape().GetDimNum() != ZERO_DIM_TENSOR_FLAG) ?
                                  1 :
                                  0;
-    bool isY = (yDesc != nullptr && yShape != nullptr &&
-                yShape->GetStorageShape().GetDimNum() != ZERO_DIM_TENSOR_FLAG) ?
-                   true :
-                   false;
+    return (yDesc != nullptr && yShape != nullptr && yShape->GetStorageShape().GetDimNum() != ZERO_DIM_TENSOR_FLAG);
+}
+
+bool SingleLayerLstmGradTiling::ValidateInputShapes(const std::vector<int64_t>& weightDim,
+                                                    const std::vector<int64_t>& initDim,
+                                                    const std::vector<int64_t>& hiddenDim)
+{
+    return ValidateInputShape(INPUT_WEIGHT_INDEX, weightDim) && ValidateInputShape(INPUT_INIT_H_INDEX, initDim) &&
+           ValidateInputShape(INPUT_INIT_C_INDEX, initDim) && ValidateInputShape(INPUT_H_INDEX, hiddenDim) &&
+           ValidateInputShape(INPUT_C_INDEX, hiddenDim) && ValidateInputShape(INPUT_DY_INDEX, hiddenDim) &&
+           ValidateInputShape(INPUT_DH_INDEX, initDim) && ValidateInputShape(INPUT_DC_INDEX, initDim) &&
+           ValidateInputShape(INPUT_I_INDEX, hiddenDim) && ValidateInputShape(INPUT_J_INDEX, hiddenDim) &&
+           ValidateInputShape(INPUT_F_INDEX, hiddenDim) && ValidateInputShape(INPUT_O_INDEX, hiddenDim) &&
+           ValidateInputShape(INPUT_TANHC_INDEX, hiddenDim);
+}
+
+bool SingleLayerLstmGradTiling::ValidateOutputShapes(const std::vector<int64_t>& weightDim,
+                                                     const std::vector<int64_t>& inputDim,
+                                                     const std::vector<int64_t>& initDim)
+{
+    return ValidateOutputShape(OUTPUT_DW_INDEX, weightDim) && ValidateOutputShape(OUTPUT_DX_INDEX, inputDim) &&
+           ValidateOutputShape(OUTPUT_DINIT_H_INDEX, initDim) && ValidateOutputShape(OUTPUT_DINIT_C_INDEX, initDim);
+}
+
+bool SingleLayerLstmGradTiling::CheckParamsShape()
+{
+    if (!CheckXAndInitHShape()) {
+        return false;
+    }
+    bool isY = GetOptionalInputFlags();
 
     std::vector<int64_t> biasDim = {GATES_NUM * rnnParams_.hiddenSize};
     std::vector<int64_t> initDim = {1, rnnParams_.batch, rnnParams_.hiddenSize};
@@ -330,18 +402,18 @@ bool SingleLayerLstmGradTiling::CheckParamsShape()
     std::vector<int64_t> weightDim = {GATES_NUM * rnnParams_.hiddenSize, rnnParams_.inputSize + rnnParams_.hiddenSize};
     std::vector<int64_t> inputDim = {rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize};
     std::vector<int64_t> seqDim = {rnnParams_.timeStep, rnnParams_.batch, rnnParams_.hiddenSize};
-    bool ret = ValidateInputShape(INPUT_WEIGHT_INDEX, weightDim) && ValidateInputShape(INPUT_INIT_H_INDEX, initDim) &&
-               ValidateInputShape(INPUT_INIT_C_INDEX, initDim) && ValidateInputShape(INPUT_H_INDEX, hiddenDim) &&
-               ValidateInputShape(INPUT_C_INDEX, hiddenDim) && ValidateInputShape(INPUT_DY_INDEX, hiddenDim) &&
-               ValidateInputShape(INPUT_DH_INDEX, initDim) && ValidateInputShape(INPUT_DC_INDEX, initDim) &&
-               ValidateInputShape(INPUT_I_INDEX, hiddenDim) && ValidateInputShape(INPUT_J_INDEX, hiddenDim) &&
-               ValidateInputShape(INPUT_F_INDEX, hiddenDim) && ValidateInputShape(INPUT_O_INDEX, hiddenDim) &&
-               ValidateInputShape(INPUT_TANHC_INDEX, hiddenDim) && ValidateOutputShape(OUTPUT_DW_INDEX, weightDim) &&
-               ValidateOutputShape(OUTPUT_DX_INDEX, inputDim) && ValidateOutputShape(OUTPUT_DINIT_H_INDEX, initDim) &&
-               ValidateOutputShape(OUTPUT_DINIT_C_INDEX, initDim);
-    ret = rnnParams_.isBias ?
-              ret && ValidateInputShape(INPUT_BIAS_INDEX, biasDim) && ValidateOutputShape(OUTPUT_DB_INDEX, biasDim) :
-              ret;
+    bool ret = ValidateInputShapes(weightDim, initDim, hiddenDim) && ValidateOutputShapes(weightDim, inputDim, initDim);
+    biasComponents_ = 0;
+    if (rnnParams_.isBias) {
+        biasComponents_ = 1;
+        const auto& shape = context_->GetInputShape(INPUT_BIAS_INDEX)->GetStorageShape();
+        if (isRegbase_ && context_->GetInputDesc(INPUT_X_INDEX)->GetDataType() != ge::DT_FLOAT &&
+            shape.GetDimNum() == 1 && shape.GetDim(0) == 2 * biasDim[0]) {
+            biasComponents_ = 2;
+        }
+        ret = ret && ValidateInputShape(INPUT_BIAS_INDEX, {biasComponents_ * biasDim[0]}) &&
+              ValidateOutputShape(OUTPUT_DB_INDEX, biasDim);
+    }
     ret = rnnParams_.isSeqLength ? ret && ValidateInputShape(INPUT_SEQ_LENGTH_INDEX, seqDim) : ret;
     ret = isY ? ret && ValidateInputShape(INPUT_Y_INDEX, hiddenDim) : ret;
     return ret;
@@ -379,16 +451,6 @@ ge::graphStatus SingleLayerLstmGradTiling::CheckAttrOps()
                 return ge::GRAPH_FAILED);
     rnnParams_.direction = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingData()
-{
-    auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
-    inputDSize_ = dataType == ge::DT_FLOAT ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
-    alignedPara_ = dataType == ge::DT_FLOAT ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
-    auto ret = GetMMTilingDataSplit();
-
-    return ret;
 }
 
 void SingleLayerLstmGradTiling::VectorBlockCalculate()
@@ -523,15 +585,24 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     context_->SetScheduleMode(1);
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isRegbase_ = Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     uint32_t aicCoreNum = ascendcPlatform.GetCoreNumAic();
     OP_TILING_CHECK((aicCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
                     return ge::GRAPH_FAILED);
+    if (isRegbase_ && aicCoreNum > REGBASE_FALLBACK_AIC_NUM) {
+        // batch-mode (SyncAll) launches asking for the full MIX core set fail to schedule on
+        // Ascend950 with this runtime; a reduced block dim keeps the legacy pipeline usable
+        aicCoreNum = REGBASE_FALLBACK_AIC_NUM;
+    }
     uint32_t aivCoreNum = aicCoreNum * AIV_DOUBLE;
     OP_TILING_CHECK((aivCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
                     return ge::GRAPH_FAILED);
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    OP_TILING_CHECK(isRegbase_ && ubSizePlatForm <= REGBASE_DCACHE_SIZE + DEFAULT_UB_RESERVE_SIZE,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Ascend950 UB size is insufficient."),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check shape fail."),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!CheckParamsDtype(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check dtype fail."),
@@ -542,42 +613,75 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     // get UB L1 size
     rnnParams_.sysAicCoreNum = static_cast<int64_t>(aicCoreNum);
     rnnParams_.sysAivCoreNum = static_cast<int64_t>(aivCoreNum);
-    rnnParams_.ubSize = ubSizePlatForm;
+    rnnParams_.ubSize = isRegbase_ ? static_cast<int64_t>(ubSizePlatForm) - REGBASE_DCACHE_SIZE :
+                                     static_cast<int64_t>(ubSizePlatForm);
     // get matmul tiling data
-    OP_TILING_CHECK(GetMMTilingData() != ge::GRAPH_SUCCESS,
+    auto dataType = context_->GetInputDesc(INPUT_X_INDEX)->GetDataType();
+    const bool privateReplay = isRegbase_ && dataType != ge::DT_FLOAT;
+    LstmGradWide::Workspace replay;
+    OP_TILING_CHECK(privateReplay && (rnnParams_.isSeqLength ||
+                                      !replay.Fill(rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize,
+                                                   rnnParams_.hiddenSize, biasComponents_)),
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Invalid private replay shape or sequence input."),
+                    return ge::GRAPH_FAILED);
+    inputDSize_ = dataType == ge::DT_FLOAT || privateReplay ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
+    alignedPara_ = inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+    OP_TILING_CHECK(ComputePlan() != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "get matmul tiling data fail."),
                     return ge::GRAPH_FAILED);
+
+    if (privateReplay) {
+        workspaceSize_ = static_cast<int64_t>(replay.bytes);
+        tilingData_.set_privateBiasComponents(biasComponents_);
+    }
+    OP_TILING_CHECK(static_cast<uint64_t>(workspaceSize_) > std::numeric_limits<size_t>::max() - sysWorkspaceSize,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Workspace size overflow."), return ge::GRAPH_FAILED);
+    SetTilingData();
+    context_->SetBlockDim(rnnParams_.sysAicCoreNum);
+    context_->SetTilingKey(tilingKey_);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = static_cast<size_t>(workspaceSize_) + sysWorkspaceSize;
+    PrintTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+/* The operator's whole tiling arithmetic, with nothing read from and nothing written to the
+ * context. `sysWorkspaceSize` is deliberately NOT included in workspaceSize_ -- it is a platform
+ * number the caller adds, and the framework path adds it in Init() just as it did before. */
+ge::graphStatus SingleLayerLstmGradTiling::ComputePlan()
+{
+    auto ret = GetMMTilingDataSplit();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     VectorBlockCalculate();
     ReduceBlockCalculate();
     SplitDxhBlockCalculate();
     ConcatXhBlockCalculate();
+    FillTilingData();
 
-    SetTilingData();
-    context_->SetBlockDim(rnnParams_.sysAicCoreNum);
     int64_t mmGateKeyFlag = rnnParams_.hiddenSize * GATES_NUM > GM2L1_CHECK ? 1 : 0;
     int64_t mmWeightKeyFlag = rnnParams_.timeStep * rnnParams_.batch > GM2L1_CHECK ? MM_WEIGHT_KEY_FACTOR : 0;
     tilingKey_ = tilingKey_ + mmGateKeyFlag + mmWeightKeyFlag;
-    context_->SetTilingKey(tilingKey_);
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+
     // wFp32 + dwFp32 + dhPrevFp32 + dcPrevFp32
     int64_t workspaceFp32 = GATES_NUM * rnnParams_.hiddenSize * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
                                 FP32_BYTES * WORKSPACE_FP32_MULTIPLIER +
                             rnnParams_.batch * rnnParams_.hiddenSize * FP32_BYTES * WORKSPACE_FP32_MULTIPLIER;
 
-    // dgate + xh + dxh + sys
-    currentWorkspace[0] = rnnParams_.timeStep * rnnParams_.batch * GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES +
-                          rnnParams_.timeStep * rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
-                              FP32_BYTES +
-                          rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) * FP32_BYTES +
-                          sysWorkspaceSize;
-    currentWorkspace[0] = inputDSize_ == FP32_BYTES ? currentWorkspace[0] : currentWorkspace[0] + workspaceFp32;
-    PrintTilingData();
+    // dgate + xh + dxh
+    workspaceSize_ = rnnParams_.timeStep * rnnParams_.batch * GATES_NUM * rnnParams_.hiddenSize * FP32_BYTES +
+                     rnnParams_.timeStep * rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) *
+                         FP32_BYTES +
+                     rnnParams_.batch * (rnnParams_.hiddenSize + rnnParams_.inputSize) * FP32_BYTES;
+    workspaceSize_ = inputDSize_ == FP32_BYTES ? workspaceSize_ : workspaceSize_ + workspaceFp32;
     return ge::GRAPH_SUCCESS;
 }
 
-void SingleLayerLstmGradTiling::SetTilingData()
+void SingleLayerLstmGradTiling::SetScalarTilingData()
 {
+    tilingData_.set_privateBiasComponents(0);
     tilingData_.set_ubSize(rnnParams_.ubSize);
     tilingData_.set_timeStep(rnnParams_.timeStep);
     tilingData_.set_batch(rnnParams_.batch);
@@ -609,42 +713,33 @@ void SingleLayerLstmGradTiling::SetTilingData()
     tilingData_.set_inputSizeAligned(rnnParams_.inputSizeAligned);
     tilingData_.set_hiddenSizeAligned(rnnParams_.hiddenSizeAligned);
     tilingData_.set_oneLineAligned(rnnParams_.oneLineAligned);
-    tilingData_.dxhInputTiling.set_taskNum(dxhInputParam_.taskNum);
-    tilingData_.dxhInputTiling.set_copyMLines(dxhInputParam_.copyMLines);
-    tilingData_.dxhInputTiling.set_copyMLinesTail(dxhInputParam_.copyMLinesTail);
-    tilingData_.dxhInputTiling.set_nLoop(dxhInputParam_.nLoop);
-    tilingData_.dxhInputTiling.set_copyNLength(dxhInputParam_.copyNLength);
-    tilingData_.dxhInputTiling.set_copyNLengthTail(dxhInputParam_.copyNLengthTail);
-    tilingData_.dxhInputTiling.set_splitTaskPerCore(dxhInputParam_.splitTaskPerCore);
-    tilingData_.dxhInputTiling.set_splitPreCore(dxhInputParam_.splitPreCore);
+}
 
-    tilingData_.dxhHiddenTiling.set_taskNum(dxhHiddenParam_.taskNum);
-    tilingData_.dxhHiddenTiling.set_copyMLines(dxhHiddenParam_.copyMLines);
-    tilingData_.dxhHiddenTiling.set_copyMLinesTail(dxhHiddenParam_.copyMLinesTail);
-    tilingData_.dxhHiddenTiling.set_nLoop(dxhHiddenParam_.nLoop);
-    tilingData_.dxhHiddenTiling.set_copyNLength(dxhHiddenParam_.copyNLength);
-    tilingData_.dxhHiddenTiling.set_copyNLengthTail(dxhHiddenParam_.copyNLengthTail);
-    tilingData_.dxhHiddenTiling.set_splitTaskPerCore(dxhHiddenParam_.splitTaskPerCore);
-    tilingData_.dxhHiddenTiling.set_splitPreCore(dxhHiddenParam_.splitPreCore);
+void SingleLayerLstmGradTiling::SetCutBatchTilingData(CutBatchTiling& tiling, const CutBatchTilingParam& param)
+{
+    tiling.set_taskNum(param.taskNum);
+    tiling.set_copyMLines(param.copyMLines);
+    tiling.set_copyMLinesTail(param.copyMLinesTail);
+    tiling.set_nLoop(param.nLoop);
+    tiling.set_copyNLength(param.copyNLength);
+    tiling.set_copyNLengthTail(param.copyNLengthTail);
+    tiling.set_splitTaskPerCore(param.splitTaskPerCore);
+    tiling.set_splitPreCore(param.splitPreCore);
+}
 
-    tilingData_.xhInputTiling.set_taskNum(xhInputParam_.taskNum);
-    tilingData_.xhInputTiling.set_copyMLines(xhInputParam_.copyMLines);
-    tilingData_.xhInputTiling.set_copyMLinesTail(xhInputParam_.copyMLinesTail);
-    tilingData_.xhInputTiling.set_nLoop(xhInputParam_.nLoop);
-    tilingData_.xhInputTiling.set_copyNLength(xhInputParam_.copyNLength);
-    tilingData_.xhInputTiling.set_copyNLengthTail(xhInputParam_.copyNLengthTail);
-    tilingData_.xhInputTiling.set_splitTaskPerCore(xhInputParam_.splitTaskPerCore);
-    tilingData_.xhInputTiling.set_splitPreCore(xhInputParam_.splitPreCore);
+void SingleLayerLstmGradTiling::FillTilingData()
+{
+    SetScalarTilingData();
+    SetCutBatchTilingData(tilingData_.dxhInputTiling, dxhInputParam_);
+    SetCutBatchTilingData(tilingData_.dxhHiddenTiling, dxhHiddenParam_);
+    SetCutBatchTilingData(tilingData_.xhInputTiling, xhInputParam_);
+    SetCutBatchTilingData(tilingData_.xhHiddenTiling, xhHiddenParam_);
+}
 
-    tilingData_.xhHiddenTiling.set_taskNum(xhHiddenParam_.taskNum);
-    tilingData_.xhHiddenTiling.set_copyMLines(xhHiddenParam_.copyMLines);
-    tilingData_.xhHiddenTiling.set_copyMLinesTail(xhHiddenParam_.copyMLinesTail);
-    tilingData_.xhHiddenTiling.set_nLoop(xhHiddenParam_.nLoop);
-    tilingData_.xhHiddenTiling.set_copyNLength(xhHiddenParam_.copyNLength);
-    tilingData_.xhHiddenTiling.set_copyNLengthTail(xhHiddenParam_.copyNLengthTail);
-    tilingData_.xhHiddenTiling.set_splitTaskPerCore(xhHiddenParam_.splitTaskPerCore);
-    tilingData_.xhHiddenTiling.set_splitPreCore(xhHiddenParam_.splitPreCore);
-
+void SingleLayerLstmGradTiling::SetTilingData()
+{
+    // ComputePlan already populated the fields; refilling here would erase the
+    // private replay metadata added by Init before serialization.
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
@@ -702,8 +797,86 @@ void SingleLayerLstmGradTiling::PrintTilingData()
     OP_LOGD(nodeName_, "tiling end running");
 }
 
+/* THE CONTEXT-FREE ENTRY. Declared in single_layer_lstm_grad_tiling.h; see the comment there.
+ *
+ * It runs the same ComputePlan() the framework path runs, so the tiling bytes, the key and the
+ * workspace size are the same values by construction. The shape, dtype and attribute CHECKS are
+ * not run here -- they read the context, and a caller of this entry has the shapes in hand and is
+ * responsible for them. */
+ge::graphStatus PlanSingleLayerLstmGrad(const SingleLayerLstmGradPlanRequest& req, void* tilingBuffer,
+                                        size_t tilingCapacity, SingleLayerLstmGradPlanResult& result)
+{
+    SingleLayerLstmGradTiling tiling(nullptr);
+    tiling.rnnParams_.timeStep = req.timeStep;
+    tiling.rnnParams_.batch = req.batch;
+    tiling.rnnParams_.inputSize = req.inputSize;
+    tiling.rnnParams_.hiddenSize = req.hiddenSize;
+    tiling.rnnParams_.isBias = req.isBias;
+    tiling.rnnParams_.isSeqLength = req.isSeqLength;
+    tiling.rnnParams_.gateOrder = req.gateOrder;
+    tiling.rnnParams_.direction = req.direction;
+    tiling.rnnParams_.cellClip = req.cellClip;
+    tiling.rnnParams_.forgetBias = req.forgetBias;
+
+    int64_t aicCoreNum = req.aicCoreNum;
+    if (req.isRegbase && aicCoreNum > static_cast<int64_t>(REGBASE_FALLBACK_AIC_NUM)) {
+        aicCoreNum = static_cast<int64_t>(REGBASE_FALLBACK_AIC_NUM);
+    }
+    if (aicCoreNum <= 0) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.isRegbase_ = req.isRegbase;
+    tiling.rnnParams_.sysAicCoreNum = aicCoreNum;
+    tiling.rnnParams_.sysAivCoreNum = aicCoreNum * AIV_DOUBLE;
+    if (req.isRegbase && req.ubSizePlatForm <= REGBASE_DCACHE_SIZE) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.rnnParams_.ubSize = req.isRegbase ? req.ubSizePlatForm - REGBASE_DCACHE_SIZE : req.ubSizePlatForm;
+    const bool privateReplay = req.isRegbase && req.elemBytes == FP32_BYTES / AIV_DOUBLE;
+    LstmGradWide::Workspace replay;
+    const int64_t parts = req.isBias ? req.biasComponents : 0;
+    if (privateReplay &&
+        (req.isSeqLength || !replay.Fill(req.timeStep, req.batch, req.inputSize, req.hiddenSize, parts))) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.inputDSize_ = privateReplay ? FP32_BYTES : req.elemBytes;
+    tiling.alignedPara_ = tiling.inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
+
+    auto ret = tiling.ComputePlan();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
+    if (privateReplay) {
+        tiling.workspaceSize_ = static_cast<int64_t>(replay.bytes);
+        tiling.tilingData_.set_privateBiasComponents(parts);
+    }
+    if (req.sysWorkspaceSize < 0 ||
+        static_cast<uint64_t>(tiling.workspaceSize_) >
+            std::numeric_limits<size_t>::max() - static_cast<uint64_t>(req.sysWorkspaceSize)) {
+        return ge::GRAPH_FAILED;
+    }
+
+    result.tilingDataSize = tiling.tilingData_.GetDataSize();
+    if (tilingBuffer == nullptr || tilingCapacity < result.tilingDataSize) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling.tilingData_.SaveToBuffer(tilingBuffer, tilingCapacity);
+    result.tilingKey = tiling.tilingKey_;
+    result.blockDim = tiling.rnnParams_.sysAicCoreNum;
+    result.workspaceSize = static_cast<size_t>(tiling.workspaceSize_) + static_cast<size_t>(req.sysWorkspaceSize);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        bool handled = false;
+        ge::graphStatus ret = TilingSingleLayerLstmGrad4RegbaseSmall(context, handled);
+        if (handled || ret != ge::GRAPH_SUCCESS) {
+            return ret;
+        }
+    }
     SingleLayerLstmGradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "Tiling Init failed!");

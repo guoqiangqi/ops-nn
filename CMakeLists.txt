@@ -54,6 +54,7 @@ option(ENABLE_UT_EXEC "Enable exec ut" OFF)
 option(ENABLE_BINARY "Enable build binary" OFF)
 option(ENABLE_CUSTOM "Enable build custom" OFF)
 option(ENABLE_PACKAGE "Enable build package" OFF)
+option(ENABLE_OP_KERNEL "Enable op kernel only build (skip es package generation)" OFF)
 set(PACKAGE_TYPE "run" CACHE STRING "package type: run/rpm/deb/all")
 set_property(CACHE PACKAGE_TYPE PROPERTY STRINGS run rpm deb all)
 set(SUPPORTED_PACKAGE_TYPES run rpm deb all)
@@ -73,7 +74,6 @@ option(OP_KERNEL_UT "Enable kernel ut" OFF)
 option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
-option(DOWNLOAD_OPS_TEST_KIT "Download ops-test-kit repository" OFF)
 option(ENABLE_UT_SYMBOLIZE "Enable addr2line symbolization on kernel UT failure" ON)
 set(UT_CASE_TIMEOUT 120 CACHE STRING "Per-case timeout in seconds for kernel UT")
 set(UT_DEBUG_FLAG "-g" CACHE STRING "Debug flag for UT: -g/-g0")
@@ -97,7 +97,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend960dt;ascend960pr;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030;ascend5162a"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
@@ -119,9 +119,6 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
-if(DOWNLOAD_OPS_TEST_KIT)
-  include(cmake/third_party/ops_test_kit.cmake)
-endif()
 include(cmake/dependencies.cmake)
 init_cann_project()
 include(cmake/third_party/ops-tensor.cmake)
@@ -156,6 +153,9 @@ if(ENABLE_TEST)
     set(OP_TILING_MODULE_NAME ${PKG_NAME}_op_tiling_ut)
 
     set(OP_INFERSHAPE_MODULE_NAME ${PKG_NAME}_op_infershape_ut)
+
+    # onnx 插件（framework）解析逻辑属 host 侧，随 op_host ut 一起构建
+    set(OP_FRAMEWORK_MODULE_NAME ${PKG_NAME}_op_framework_ut)
   endif()
 
   # op api ut
@@ -182,6 +182,10 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 add_category_subdirectory()
+
+gen_allow_hf32_ini()
+
+install_allow_hf32_legacy_ini()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)

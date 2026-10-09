@@ -24,7 +24,7 @@ constexpr uint64_t MTE2_MIN_LOAD_SIZE = 32768UL;
 constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32UL * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64UL * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
-constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
+constexpr uint32_t MAX_STEPK_WITH_BL1_FULL = 8U;
 
 uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
 {
@@ -78,37 +78,49 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
     if (!ValidateInput() || !InitLeftL1Size()) {
         return false;
     }
+    bool computeResult = false;
     switch (mode) {
         case L1TilingMode::A_L1_FULL_LOAD:
             isAFullLoad_ = true;
-            return ComputeL1TilingAL1FullLoad();
+            computeResult = ComputeL1TilingAL1FullLoad();
+            break;
         case L1TilingMode::B_L1_FULL_LOAD:
             isBFullLoad_ = true;
-            return ComputeL1TilingBL1FullLoad();
+            computeResult = ComputeL1TilingBL1FullLoad();
+            break;
         case L1TilingMode::PASS_OPTIMIZED:
-            return ComputeL1TilingMmadS8S4();
+            computeResult = ComputeL1TilingMmadS8S4();
+            break;
         case L1TilingMode::PASS_OPTIMIZED_A_FULL_LOAD:
             isAFullLoad_ = true;
-            return ComputeL1TilingMmadS8S4();
+            computeResult = ComputeL1TilingMmadS8S4();
+            break;
         case L1TilingMode::PASS_OPTIMIZED_B_FULL_LOAD:
             isBFullLoad_ = true;
-            return ComputeL1TilingMmadS8S4();
+            computeResult = ComputeL1TilingMmadS8S4();
+            break;
         case L1TilingMode::PASS_OPTIMIZED_AB_FULL_LOAD:
             isAFullLoad_ = true;
             isBFullLoad_ = true;
             isABFullLoad_ = true;
-            return ComputeL1TilingMmadS8S4();
+            computeResult = ComputeL1TilingMmadS8S4();
+            break;
         case L1TilingMode::DEPTH_MAXIMIZED:
-            return ComputeL1TilingMmadS8S4LUT();
+            computeResult = ComputeL1TilingMmadS8S4LUT();
+            break;
         case L1TilingMode::DEPTH_MAXIMIZED_A_FULL_LOAD:
             isAFullLoad_ = true;
-            return ComputeL1TilingMmadS8S4LUT();
+            computeResult = ComputeL1TilingMmadS8S4LUT();
+            break;
         case L1TilingMode::STREAMK:
-            return ComputeL1TilingStreamK();
+            computeResult = ComputeL1TilingStreamK();
+            break;
         case L1TilingMode::DEFAULT:
         default:
-            return ComputeL1TilingDefault();
+            computeResult = ComputeL1TilingDefault();
+            break;
     }
+    return computeResult && ValidateOutput();
 }
 
 const L1TilingData& L1TilingDataCalculator::GetOutput() const { return l1TilingData_; }
@@ -121,6 +133,23 @@ bool L1TilingDataCalculator::ValidateInput() const
                         "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: %lu, baseK: %lu.",
                         baseM_, baseN_, baseK_),
                     return false);
+    return true;
+}
+
+bool L1TilingDataCalculator::ValidateOutput() const
+{
+    if (!inputParams_.isPerBlock) {
+        return true;
+    }
+    OP_TILING_CHECK(l1TilingData_.stepKa_ == 0UL || l1TilingData_.stepKb_ == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid perblock stepK: stepKa(%lu), stepKb(%lu).",
+                                          l1TilingData_.stepKa_, l1TilingData_.stepKb_),
+                    return false);
+    OP_TILING_CHECK(
+        l1TilingData_.stepKa_ % l1TilingData_.stepKb_ != 0UL && l1TilingData_.stepKb_ % l1TilingData_.stepKa_ != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid perblock stepK relation: stepKa(%lu), stepKb(%lu).",
+                              l1TilingData_.stepKa_, l1TilingData_.stepKb_),
+        return false);
     return true;
 }
 
@@ -339,8 +368,20 @@ bool L1TilingDataCalculator::CalStepKs()
     if (l1TilingData_.stepKb_ > l1TilingData_.stepKa_) {
         l1TilingData_.stepKb_ = l1TilingData_.stepKb_ / l1TilingData_.stepKa_ * l1TilingData_.stepKa_;
     }
-    if (inputParams_.isPerBlock || inputParams_.isMxPerGroup) {
+    if (inputParams_.isPerBlock) {
         // Limit max stepK to 4 to avoid issue queue stalls.
+        const uint64_t limitedStepKa = std::min(l1TilingData_.stepKa_, 4UL);
+        const uint64_t limitedStepKb = std::min(l1TilingData_.stepKb_, 4UL);
+        const bool isLimitedStepKDivisible = limitedStepKa % limitedStepKb == 0UL ||
+                                             limitedStepKb % limitedStepKa == 0UL;
+        // Keep the original divisible pair if limiting breaks the perblock constraint.
+        if (isLimitedStepKDivisible) {
+            l1TilingData_.stepKa_ = limitedStepKa;
+            l1TilingData_.stepKb_ = limitedStepKb;
+        }
+    }
+    if (inputParams_.isMxPerGroup) {
+        // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
         l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
         l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
     }
@@ -817,7 +858,7 @@ void L1TilingDataCalculator::L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint6
                                                      uint64_t bCacheLine)
 {
     if (aCacheLine == 0 || bCacheLine == 0) {
-        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        OP_LOGE(inputParams_.opName, "aCacheLine(%lu) or bCacheLine(%lu) must not be 0.", aCacheLine, bCacheLine);
         return;
     }
     uint32_t maxStepKWithSmallCase = 4U * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
@@ -831,7 +872,7 @@ void L1TilingDataCalculator::L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint6
             tempStepKb *= (CACHE_LINE_512B / bCacheLine);
         }
     } else {
-        if (ops::CeilDiv(inputParams_.kSize, baseK_) < MAX_STEPK_With_BL1_FULL) {
+        if (ops::CeilDiv(inputParams_.kSize, baseK_) < MAX_STEPK_WITH_BL1_FULL) {
             return;
         }
         if (!inputParams_.transA && isEnableA && (baseM_ * aCacheLine <= FULL_LOAD_DATA_SIZE_64K)) {
@@ -844,7 +885,7 @@ void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(uint64_t& tempStepKa, ui
                                                         uint64_t bCacheLine)
 {
     if (aCacheLine == 0 || bCacheLine == 0) {
-        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        OP_LOGE(inputParams_.opName, "aCacheLine(%lu) or bCacheLine(%lu) must not be 0.", aCacheLine, bCacheLine);
         return;
     }
     bool isEnableA = CACHE_LINE_512B % aCacheLine == 0UL;

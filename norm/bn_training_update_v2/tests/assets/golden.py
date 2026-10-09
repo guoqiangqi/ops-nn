@@ -32,6 +32,13 @@ casting ``y`` back to the input dtype.
 import numpy as np
 import torch
 
+try:
+    import ml_dtypes
+
+    _BF16 = np.dtype(ml_dtypes.bfloat16)
+except ImportError:  # pragma: no cover
+    _BF16 = None
+
 
 # Kernel and GEIR resolve the same snake-case operator key and share one Spec.
 __spec__ = {"bn_training_update_v2": "BNTrainingUpdateV2KernelSpec"}
@@ -74,7 +81,11 @@ def _as_tensor(value):
     """Convert a Kernel/GEIR NumPy input to a CPU Torch tensor losslessly."""
     if isinstance(value, torch.Tensor):
         return value.detach().cpu()
-    return torch.from_numpy(np.ascontiguousarray(np.asarray(value)))
+    array = np.ascontiguousarray(np.asarray(value))
+    if _BF16 is not None and array.dtype == _BF16:
+        # numpy/ml_dtypes bfloat16 → uint16 bit view → torch.bfloat16（按位无损）
+        return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(array)
 
 
 def _reference_dtype(*tensors):
@@ -298,5 +309,8 @@ def bn_training_update_v2_golden(
 # the repository provides neither op_api files nor an aclnn interface document.
 # 【不存在】e2e 通路：strings libtorch_npu.so | grep -c aclnnBNTrainingUpdateV2 = 0
 # (torch_npu 2.7.1 实测), torch_npu never invokes this operator's aclnn.
-# 【不存在】tf/onnx 端到端通路：framework/ 仅逐字 mirror canndev 的 tf plugin 注册源,
-# tf 端到端验证本次产品规格不涉及;canndev 无 onnx 插件。
+# 【tf 通路存在且已实证】framework/bn_training_update_v2_tf_plugin.cpp 注册
+# REGISTER_CUSTOM_OP("BNTrainingUpdateV2").FrameworkType(TENSORFLOW)（逐字 mirror
+# canndev 同名插件）;aclgrphParseTensorFlow 预生成 .pb 实测 18/18 PASS
+# (2026-08-26,见交付件 05_test_result/harness/tf_pathway/)。
+# 【不存在】onnx 插件：canndev 无 onnx 通路。

@@ -4,12 +4,12 @@
 
 | 产品                                                     | 是否支持 |
 | :------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                   |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-| <term>Atlas 推理系列产品</term>    |     ×    |
-| <term>Atlas 训练系列产品</term>    |     ×    |
+| <term>Ascend 950PR&950DT系列产品</term>                   |    √     |
+| <term>Atlas A3系列产品</term>|    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+| <term>Atlas推理系列产品</term>    |     ×    |
+| <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -36,23 +36,22 @@
 | y  | 输出 | <ul><li>与'out_backprop'同格式的5D张量，即公式中的$\frac{\partial L}{\partial x_{n, c_{in}, d, i, j}}$。</li></ul> | FLOAT16、BFLOAT16、FLOAT32 | NDHWC、NCDHW |
 
 - 特征图：正向卷积中的[输入特征图'x'](../conv3d_v2/README.md)。
-- <term>Ascend 950PR/Ascend 950DT处理器</term>：当'out_backprop'和'y'数据格式为NDHWC，暂不支持groups>1。
 - 不同groups取值与dtype的组合说明
 
     | groups |        dtype           | out_backprop format | filter format |     y format   |
     |--------|------------------------|---------------------|---------------|----------------|
-    | =1     |HIFLOAT8/FLOAT8_E4M3FN  |       NCDHW         |      NCDHW    |     NCDHW      |
-    | =1     |HIFLOAT8/FLOAT8_E4M3FN  |       NDHWC         |      NCDHW    |     NDHWC      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NCDHW    |     NCDHW      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NDHWC    |     NCDHW      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      DHWCN    |     NCDHW      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NDHWC    |     NDHWC      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NCDHW    |     NDHWC      |
     | =1     |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      DHWCN    |     NDHWC      |
-    | \>1    |HIFLOAT8/FLOAT8_E4M3FN  |       NCDHW         |      NCDHW    |     NCDHW      |
     | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NCDHW    |     NCDHW      |
     | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      NDHWC    |     NCDHW      |
     | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NCDHW         |      DHWCN    |     NCDHW      |
+    | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NDHWC    |     NDHWC      |
+    | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      NCDHW    |     NDHWC      |
+    | \>1    |FLOAT16/BFLOAT16/FLOAT32|       NDHWC         |      DHWCN    |     NDHWC      |
 
 ## 约束说明
 
@@ -67,16 +66,16 @@
     - H、W维度的取值范围必须在 [1,511] 之间。
 * strides
     - N和C的维度必须为1。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：H和W的维度的取值范围必须在 [1,63] 之间，D维度的取值范围必须在 [1,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：H和W的维度的取值范围必须在 [1,63] 之间，D维度的取值范围必须在 [1,255] 之间。
 * pads
     - 填充顺序为：[front, back, top, bottom, left, right]。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [0,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：D、H和W维度的取值范围必须在 [0,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [0,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：D、H和W维度的取值范围必须在 [0,255] 之间。
 * dilations
     - N与C的维度必须为1。
-    - Ascend 950PR/Ascend 950DT：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
-    - Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas A3 训练系列产品/Atlas A3 推理系列产品：H、W和D维度的取值范围必须在 [1,255] 之间。
+    - Ascend 950PR&950DT系列产品：D、H和W维度的取值范围必须在 [1,2147483647] 之间。
+    - Atlas A2系列产品、Atlas A3系列产品：H、W和D维度的取值范围必须在 [1,255] 之间。
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击 [Link](https://www.hiascend.com/support)获取技术支持。
 
 ## 调用说明

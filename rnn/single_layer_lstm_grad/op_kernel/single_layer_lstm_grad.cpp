@@ -18,6 +18,10 @@
 #include "matmul_config.h"
 using namespace AscendC;
 
+// Preserve the legacy tiling-key to template-flag mapping.
+#define LSTM_KEY_CONCAT_SMALL_FLAGS true, false
+#define LSTM_KEY_SPLIT_SMALL_FLAGS false, true
+
 #define GENERAL_OP_IMPL(templateClass, ...)                                                                        \
     do {                                                                                                           \
         templateClass<__VA_ARGS__> op;                                                                             \
@@ -48,21 +52,21 @@ extern "C" __global__ __aicore__ void single_layer_lstm_grad(GM_ADDR x, GM_ADDR 
     } else if (TILING_KEY_IS(11)) {
         GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, false, false);
     } else if (TILING_KEY_IS(100)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, true, false);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(101)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, true, false);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(110)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, true, false);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(111)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, true, false);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_CONCAT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1000)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, false, true);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1001)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, false, true);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1010)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, false, true);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1011)) {
-        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, false, true);
+        GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_HUGE_CFG, MM_HUGE_CFG, LSTM_KEY_SPLIT_SMALL_FLAGS);
     } else if (TILING_KEY_IS(1100)) {
         GENERAL_OP_IMPL(RNNGrad, DTYPE_X, MM_CFG, MM_CFG, true, true);
     } else if (TILING_KEY_IS(1101)) {

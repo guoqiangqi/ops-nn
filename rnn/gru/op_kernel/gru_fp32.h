@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
+#include "adv_api/math/tanh.h"
 #include "gru_tiling_data.h"
 #include <type_traits>
 using namespace AscendC;
@@ -67,14 +68,13 @@ public:
 
     __aicore__ inline void Process()
     {
+        this->PrefillInitHGmOut();
+
         //  计算input的matmul
         this->ProcessInputMM();
         SyncAll();
         //  如果没有初始隐藏态，初始化状态
         if (this->tiling->isInith == 0) {
-            //  确保matmul完成
-            SyncAll();
-
             //  执行一次T,生成初始隐藏态
             this->ProcessInitHZero();
             //  根据方向，更新下一时刻隐藏态
@@ -89,11 +89,11 @@ public:
             } else {
                 this->inputGm.initHGm = this->outputGm.outHGm;
             }
+            SyncAll();
         }
 
         int64_t tIdx = this->tiling->isInith == 0 ? 1 : 0;
         for (; tIdx < this->tiling->timeStep; tIdx++) {
-            SyncAll();
             //  计算hidden的matmul
             this->ProcessHiddenMM(tIdx);
 
@@ -189,6 +189,49 @@ private:
     TCubeTiling inputMMTiling;
     TCubeTiling hiddenMMTiling;
 
+    __aicore__ inline void SyncM2toV()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventId);
+        WaitFlag<HardEvent::MTE2_V>(eventId);
+    }
+
+    __aicore__ inline void SyncVtoM3()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventId);
+        WaitFlag<HardEvent::V_MTE3>(eventId);
+    }
+    __aicore__ inline void SyncVtoM2()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventId);
+        WaitFlag<HardEvent::V_MTE2>(eventId);
+    }
+    __aicore__ inline void SyncM3toV()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventId);
+        WaitFlag<HardEvent::MTE3_V>(eventId);
+    }
+    __aicore__ inline void SyncM3toM2()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE3_MTE2));
+        SetFlag<HardEvent::MTE3_MTE2>(eventId);
+        WaitFlag<HardEvent::MTE3_MTE2>(eventId);
+    }
+    __aicore__ inline void SyncVtoS()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventId);
+        WaitFlag<HardEvent::V_S>(eventId);
+    }
+    __aicore__ inline void SyncM2toS()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventId);
+        WaitFlag<HardEvent::MTE2_S>(eventId);
+    }
     __aicore__ inline int64_t Ceil(int64_t x, int64_t y)
     {
         if (y == 0) {
@@ -321,6 +364,49 @@ private:
         }
     }
 
+    __aicore__ inline void PrefillInitHGmOut()
+    {
+        if (this->tiling->direction != 1 || this->tiling->isSeqLength == 0) {
+            return;
+        }
+        int64_t rows = this->tiling->batch;
+        int64_t launchCore = (this->tiling->usedCoreNum + 1) / 2;
+        if (launchCore <= 0) {
+            return;
+        }
+        int64_t rowsPerCore = this->Ceil(rows, launchCore);
+        int64_t startRow = GetBlockIdx() * rowsPerCore;
+        if (startRow >= rows) {
+            return;
+        }
+        int64_t endRow = (startRow + rowsPerCore > rows) ? rows : startRow + rowsPerCore;
+
+        int64_t nBlk = this->Ceil(this->tiling->hiddenSize, this->tiling->baseN);
+        //  initHGm [numDir*layer, batch, hidden] -> 单层单向下，batch步长 batch*hiddenSize
+        int64_t initHGmBatchStride = this->tiling->batch * this->tiling->hiddenSize;
+        for (int64_t r = startRow; r < endRow; ++r) {
+            for (int64_t nb = 0; nb < nBlk; ++nb) {
+                int64_t allStartN = nb * this->tiling->baseN;
+                int64_t calcN = (allStartN + this->tiling->baseN > this->tiling->hiddenSize) ?
+                                    (this->tiling->hiddenSize - allStartN) :
+                                    this->tiling->baseN;
+                int64_t offset = r * this->tiling->hiddenSize + allStartN;
+                if (this->tiling->isInith == 1) {
+                    //  有初始隐态：从init_h拷贝到outHGm
+                    this->CopyFormHGm(this->ubLocal1, this->inputGm.initHGm, offset, 1, calcN, initHGmBatchStride);
+                    PipeBarrier<PIPE_ALL>();
+                } else {
+                    //  无初始隐态：置0
+                    int64_t alignedCalcN = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+                    Duplicate(this->ubLocal1, 0.0f, alignedCalcN);
+                    PipeBarrier<PIPE_V>();
+                }
+
+                this->CopyToOutput(this->outputGm.outHGm, this->ubLocal1, offset, 1, calcN, this->tiling->hiddenSize);
+                PipeBarrier<PIPE_ALL>();
+            }
+        }
+    }
     __aicore__ inline void ProcessInputMM()
     {
         if (GetBlockIdx() < this->inputMMTiling.usedCoreNum) {
@@ -460,11 +546,11 @@ private:
 
             auto ubH = this->ubFp16;
             DataCopyPad(ubH, gm[offset], dataCopyParams, padParams);
-            PipeBarrier<PIPE_ALL>();
+            SyncM2toV();
             for (int i = 0; i < calcM; i++) {
                 Cast(ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i],
                      ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i], RoundMode::CAST_NONE, calcN);
-                PipeBarrier<PIPE_ALL>();
+                SyncVtoS();
             }
         } else {
             DataCopyParams dataCopyParams;
@@ -491,7 +577,7 @@ private:
             for (int i = 0; i < calcM; i++) {
                 Cast(ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i],
                      ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i], RoundMode::CAST_RINT, calcN);
-                PipeBarrier<PIPE_ALL>();
+                SyncVtoS();
             }
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = calcM;
@@ -500,7 +586,6 @@ private:
             dataCopyParams.dstStride = (rowLen - calcN) * sizeof(half);
 
             DataCopyPad(gm[offset], ubH, dataCopyParams);
-            PipeBarrier<PIPE_ALL>();
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = calcM;
@@ -535,9 +620,9 @@ private:
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyPad(ubH[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
             }
-            PipeBarrier<PIPE_ALL>();
+            SyncM2toV();
             Cast(ub, ubH, RoundMode::CAST_NONE, calcSizeAlign);
-            PipeBarrier<PIPE_V>();
+            SyncVtoM3();
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = 1;
@@ -650,14 +735,15 @@ private:
 
         CopyGateFromWorkspace(ubInputR, this->outputGm.inputMMWorkspace, inputGateR, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenR, this->outputGm.hiddenMMWorkspace, hiddenGateR, calcM, calcN, workspaceRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign); //  r = sigmoid(i_r + h_r)  Ub3
-        PipeBarrier<PIPE_ALL>();
+        SyncVtoM3();
+        SyncVtoM2();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toM2();
         }
 
         //  更新门 z
@@ -667,14 +753,15 @@ private:
 
         CopyGateFromWorkspace(ubInputZ, this->outputGm.inputMMWorkspace, inputGateZ, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenZ, this->outputGm.hiddenMMWorkspace, hiddenGateZ, calcM, calcN, workspaceRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign); // z = sigmoid(i_z + h_z)  Ub4
-        PipeBarrier<PIPE_ALL>();
+        SyncVtoM3();
+        SyncVtoM2();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toM2();
         }
 
         //  new_gate
@@ -685,25 +772,27 @@ private:
         CopyGateFromWorkspace(ubInputN, this->outputGm.inputMMWorkspace, inputGateN, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenN, this->outputGm.hiddenMMWorkspace, hiddenGateN, calcM, calcN, workspaceRowLen);
         PipeBarrier<PIPE_ALL>();
+
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toV();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
-        Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
-        Tanh(ubNewGate, ubNewGate, calcSizeAlign); //  n = tanh(i_n + r * h_n) Ub5
-        PipeBarrier<PIPE_ALL>();
+        Add(this->ubLocal1, ubInputN, ubHiddenN, calcSizeAlign);
+        //  n = tanh(i_n + r * h_n) Ub5 —— 自适应精度版（小值域衰减场景，见 TanhAdaptive 注释）
+        TanhAdaptive(ubNewGate, this->ubLocal1, calcSizeAlign);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toM2();
         }
 
         //  h_t
         auto ubHPrev = this->ubLocal3;
         CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         auto ubHt = this->ubLocal1;
         auto ubBufTemp = this->ubLocal2;
@@ -717,12 +806,35 @@ private:
         Mul(ubHt, ubUpdateGate, ubHPrev, calcSizeAlign);
         //  (1 - z) * new_gate + z * h_t
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
-        PipeBarrier<PIPE_ALL>();
+        SyncVtoM3();
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
         PipeBarrier<PIPE_ALL>();
     }
+
+    // --------------------------------------------------------------------------------------------
+    // TanhAdaptive：自适应精度 tanh。3510 代际（Ascend950）使用
+    // adv_api/math TanhConfig{SUBSECTION_COMPENSATION} 分段补偿算法——basic Tanh（INTRINSIC）
+    // 有 ~1e-8 绝对精度底，n 门值衰减到 ~2e-5 时相对误差达 50%，经 (1-z)·δn 注入 h 形成恒定
+    // 输出噪声底，小值域精度不足；补偿版 |x|≤0.55 走 x·P(x²) minimax 拟合，其余走
+    // (e^2x-1)/(e^2x+1)，Compare+Select 硬切换。其余代际（910b/910_93 等）TanhConfig 不可用，
+    // 走通用 Tanh 实现（与 adv_api/math/tanh.h 门控一致）。
+    // ⚠ 补偿版要求 dst 与 src 不重叠（调用点源写 ubLocal1，输出写 ubNewGate）；
+    // AIC 上为空操作（本调用位于 AIV 向量段）。
+    // --------------------------------------------------------------------------------------------
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    static constexpr AscendC::TanhConfig GG_TANH_HP_CFG = {AscendC::TanhAlgo::SUBSECTION_COMPENSATION};
+
+    __aicore__ inline void TanhAdaptive(LocalTensor<float>& dst, LocalTensor<float>& src, int64_t n)
+    {
+        Tanh<float, false, GG_TANH_HP_CFG>(dst, src, static_cast<uint32_t>(n));
+    }
+#else
+    __aicore__ inline void TanhAdaptive(LocalTensor<float>& dst, LocalTensor<float>& src, int64_t n)
+    {
+        Tanh<float, false>(dst, src, static_cast<uint32_t>(n));
+    }
+#endif
 
     __aicore__ inline void ProcessVectorInitH(int64_t mIdx, int64_t nIdx, int64_t vecMIndx, int64_t vecNIndx)
     {
@@ -806,14 +918,14 @@ private:
         } else {
             Duplicate(ubHiddenR, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toM2();
         }
 
         //  sigmoid(input_z + bh)
@@ -827,14 +939,14 @@ private:
         } else {
             Duplicate(ubHiddenZ, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toV();
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toM2();
         }
 
         //  tanh(input_n)
@@ -848,20 +960,20 @@ private:
         } else {
             Duplicate(ubHiddenN, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SyncM2toS();
 
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toV();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
-        Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
-        Tanh(ubNewGate, ubNewGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        Add(this->ubLocal1, ubInputN, ubHiddenN, calcSizeAlign);
+        TanhAdaptive(ubNewGate, this->ubLocal1, calcSizeAlign);
+        SyncVtoS();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
+            SyncM3toV();
         }
 
         //  h_t = (1-z) * n
@@ -871,10 +983,9 @@ private:
         Duplicate(ubBufTemp, 1.0f, calcSizeAlign);
         Sub(ubBufTemp, ubBufTemp, ubUpdateGate, calcSizeAlign);
         Mul(ubHt, ubBufTemp, ubNewGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SyncVtoS();
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
     }
 

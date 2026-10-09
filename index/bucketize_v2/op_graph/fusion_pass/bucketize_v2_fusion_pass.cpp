@@ -17,6 +17,7 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 
@@ -77,7 +78,7 @@ bool IsTargetPlatform()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform950 = (soc == "Ascend950");
+    bool is_platform950 = (soc == "Ascend950" || ops::IsDav3510Arch());
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
     if (!is_platform950) {
         OPS_LOG_D(kPassName.c_str(), "Platform is not support, only work on Ascend950.");
@@ -99,6 +100,16 @@ bool IsShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_result)
     TensorDesc bucketize_output_desc;
     OP_LOGE_IF(bucketize_node.GetOutputDesc(0, bucketize_output_desc) != SUCCESS, false, kPassName.c_str(),
                "Get output desc failed.");
+
+    std::vector<float32_t> boundaries;
+    OP_LOGE_IF(bucketize_node.GetAttr("boundaries", boundaries) != SUCCESS, false, kPassName.c_str(),
+               "Get bucketize attr boundaries failed.");
+    ge::DataType dtype = DT_UNDEFINED;
+    OP_LOGE_IF(bucketize_io.node.GetAttr("dtype", dtype) != SUCCESS, false, kPassName.c_str(),
+               "Get bucketize attr dtype failed.");
+    bool right;
+    OP_LOGE_IF(bucketize_io.node.GetAttr("right", right) != SUCCESS, false, kPassName.c_str(),
+               "Get bucketize attr right failed.");
 
     if (bucketize_input_desc.GetDataType() == DT_DOUBLE) {
         OPS_LOG_D(kPassName.c_str(), "Not support dtype DT_DOUBLE of input.");
@@ -137,7 +148,8 @@ GraphUniqPtr BucketizeFusionPass::Replacement(const std::unique_ptr<MatchResult>
                                                bucketize_input_desc.GetShape().GetDims());
 
     std::vector<float32_t> boundaries;
-    bucketize_io.node.GetAttr("boundaries", boundaries);
+    OP_LOGE_IF(bucketize_io.node.GetAttr("boundaries", boundaries) != SUCCESS, nullptr, kPassName.c_str(),
+               "Get bucketize attr boundaries failed.");
     std::vector<int64_t> dims = {static_cast<int64_t>(boundaries.size())};
     auto boundaries_dtype = bucketize_input_desc.GetDataType();
     auto boundaries_node = replace_graph_builder.CreateConst(boundaries, dims);

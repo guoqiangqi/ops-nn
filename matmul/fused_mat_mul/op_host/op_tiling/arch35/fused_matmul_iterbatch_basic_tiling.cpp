@@ -17,7 +17,7 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace {
 using namespace optiling;
@@ -65,8 +65,8 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "gelu_erf" || opType == "gelu_tanh") {
-        OP_LOGD(args_.opName, "IterBatch model is not supported for gelu");
+    if (opType == "gelu_erf" || opType == "gelu_tanh" || opType == "scale_add") {
+        OP_LOGD(args_.opName, "IterBatch model is not supported for opType %s", opType.c_str());
         return false;
     }
     bool status = BatchMatMulV3IterBatchBasicApiTiling::IsCapable();

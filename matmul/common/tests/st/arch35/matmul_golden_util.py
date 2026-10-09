@@ -137,6 +137,8 @@ def torch_to_numpy(tensor):
         _TORCH_FP8_TO_NP[torch.hifloat8] = np_hif8
     if hasattr(torch, "float8_e8m0"):
         _TORCH_FP8_TO_NP[torch.float8_e8m0] = np_mx_scale
+    if hasattr(torch, "float8_e8m0fnu"):
+        _TORCH_FP8_TO_NP[torch.float8_e8m0fnu] = np_mx_scale
 
     np_dt = _TORCH_FP8_TO_NP.get(tensor.dtype)
     if np_dt is not None:
@@ -327,8 +329,13 @@ def write_back(dst, src):
     import torch
 
     if isinstance(dst, torch.Tensor):
-        dst.copy_(torch.from_numpy(src).to(dst.dtype))
+        if isinstance(src, torch.Tensor):
+            dst.copy_(src.to(dst.dtype))
+        else:
+            dst.copy_(torch.from_numpy(src).to(dst.dtype))
     else:
+        if isinstance(src, torch.Tensor):
+            src = src.detach().cpu().numpy()
         np.copyto(dst, src.astype(dst.dtype))
 
 
@@ -354,6 +361,17 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
     Returns:
         dict: {"pass": bool, "precision": float}
     """
+    if hasattr(npu_out, "detach"):
+        npu_out = torch_to_numpy(npu_out)
+    if hasattr(golden_out, "detach"):
+        golden_out = torch_to_numpy(golden_out)
+
+    # 空张量短路（对齐 ttk 内置比对语义）：都空→PASS；仅一方空→FAIL
+    if npu_out.size == 0 and golden_out.size == 0:
+        return {"pass": True, "precision": 100.0}
+    if npu_out.size == 0 or golden_out.size == 0:
+        return {"pass": False, "precision": 0.0}
+
     csv = compare_context.csv_fields if compare_context else {}
 
     if np.issubdtype(npu_out.dtype, np.integer):

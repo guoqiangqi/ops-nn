@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -39,7 +39,7 @@ self为输入，shape为(N,C)或者(C)，其中N表示batch size，C表示类别
   $$
 
   $$
-    l_n=\sum^C_{j,istarget[j]=1}\sum^C_{i,istarget[i]=0} \frac{max(0,1-x[j]-x[i])}{C}
+    l_n=\sum^C_{j,istarget[j]=1}\sum^C_{i,istarget[i]=0} \frac{max(0,1-x[j]+x[i])}{C}
   $$
 
   当`reduction`为`none`时
@@ -209,7 +209,7 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0pky">self的数据类型不在支持的范围之内（仅支持FLOAT/FLOAT16/BFLOAT16）。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">out或isTarget的数据类型与self不一致（aclnn路径校验out==self、isTarget==self，三者须同为同一浮点类型）。</td>
+      <td class="tg-0pky">out或isTarget的数据类型与self不一致（aclnn路径校验out==self、isTarget==self，三者须为同一浮点类型）。</td>
     </tr>
     <tr>
       <td class="tg-0pky">target的数据类型不在支持的范围之内。</td>
@@ -271,7 +271,8 @@ aclnnStatus aclnnMultilabelMarginLoss(
 - 确定性计算：
     - aclnnMultilabelMarginLoss默认非确定性实现。
 - isTarget数据类型跟随self（0/1掩码，torch契约is_target==self）；self、out、isTarget三者须一致（FLOAT/FLOAT16/BFLOAT16）。
-- 空tensor：仅支持N(batch)轴为空，即 `[0,C]`（N=0、C≥1），空进空出；类别维C=0（`[N,0]`/`[0,0]`/1D `[0]`）为非法输入，返回ACLNN_ERR_PARAM_INVALID(161002)。
+- 空tensor：仅支持N(batch)轴为空，即 `[0,C]`（N=0、C≥1）；类别维C=0（`[N,0]`/`[0,0]`/1D `[0]`）为非法输入，返回ACLNN_ERR_PARAM_INVALID(161002)。
+  `[0,C]` 时isTarget为空张量；out取值遵循归约的通用约定：`reduction=none`时out为空张量，`reduction=sum`时out为0，`reduction=mean`时out为nan（0/0）。
 
 ## 调用示例
 

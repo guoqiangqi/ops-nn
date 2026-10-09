@@ -197,7 +197,8 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* out)
 
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(gradOutput->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only don't support private format.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support private format, actual format is [%s].",
+                op::ToString(gradOutput->GetStorageFormat()).GetString());
         return false;
     }
     return true;
@@ -313,15 +314,17 @@ const aclTensor* TransGrad2CDHW(const aclTensor* gradOutput, aclOpExecutor* exec
     uint32_t coreNum = GetCurrentPlatformInfo().GetVectorCoreNum();
     int64_t usedCoreNum = 1;
     int64_t deterministicValue = 0;
-    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
-    if (aclRet != ACL_SUCCESS) {
-        deterministicValue = 0;
-    }
-    if (deterministicValue != 0) {
-        for (size_t i = coreNum; i >= 1; i--) {
-            if (mergeNC % i == 0) {
-                usedCoreNum = i;
-                break;
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+        if (aclRet != ACL_SUCCESS) {
+            deterministicValue = 0;
+        }
+        if (deterministicValue != 0) {
+            for (size_t i = coreNum; i >= 1; i--) {
+                if (mergeNC % i == 0) {
+                    usedCoreNum = i;
+                    break;
+                }
             }
         }
     }
@@ -417,7 +420,7 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     bool enableBlock = CheckEnableBlock(gradOutput);
 
     const aclTensor* gradTrans = gradCDHW;
-    if (!isOnlyT && !enableBlock) {
+    if (!isOnlyT && !enableBlock && !Ops::NN::AclnnUtil::IsRegbase()) {
         // transdata to dhwnc
         std::vector<int64_t> transPreDim = {0, 2, 3, 4, 1};
         auto permPre = uniqueExecutor.get()->AllocIntArray(transPreDim.data(), transPreDim.size());
@@ -429,12 +432,12 @@ aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
     const aclTensor* shapeOrigInput = CopyShape2OneDim(selfContiguous, uniqueExecutor.get());
     CHECK_RET(shapeOrigInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 调用l0op
-    std::string dataFormat = (isOnlyT || enableBlock) ? NCDHW_FORMAT : NDHWC_FORMAT;
+    std::string dataFormat = (isOnlyT || enableBlock || Ops::NN::AclnnUtil::IsRegbase()) ? NCDHW_FORMAT : NDHWC_FORMAT;
     auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(selfContiguous, shapeOrigInput, gradTrans, ksizeFill,
                                                        stridesFill, padsFill, ceilMode, countIncludePad,
                                                        divisorOverride, dataFormat, uniqueExecutor.get());
     CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    if (!isOnlyT && !enableBlock) {
+    if (!isOnlyT && !enableBlock && !Ops::NN::AclnnUtil::IsRegbase()) {
         // transdata to ncdhw
         std::vector<int64_t> transAfterDim = {0, 4, 1, 2, 3};
         auto permAfter = uniqueExecutor.get()->AllocIntArray(transAfterDim.data(), transAfterDim.size());

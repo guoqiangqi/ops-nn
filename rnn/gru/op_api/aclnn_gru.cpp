@@ -125,9 +125,10 @@ static const std::initializer_list<DataType> INT_DTYPE_SUPPORT_LIST = {DataType:
 auto gruNullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
-static inline bool CheckNotNull(const aclTensor* input, const aclTensorList* params, const aclTensor* hx, bool train,
-                                aclTensor* output, aclTensor* hy, aclTensorList* rOut, aclTensorList* zOut,
-                                aclTensorList* nOut, aclTensorList* hnOut, aclTensorList* hOut)
+static inline bool CheckNotNull(const aclTensor* input, const aclTensorList* params,
+                                [[maybe_unused]] const aclTensor* hx, bool train, aclTensor* output, aclTensor* hy,
+                                aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut, aclTensorList* hnOut,
+                                aclTensorList* hOut)
 {
     OP_CHECK_NULL(input, return false);
     OP_CHECK_NULL(params, return false);
@@ -144,8 +145,9 @@ static inline bool CheckNotNull(const aclTensor* input, const aclTensorList* par
 }
 
 static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* params, const aclTensor* hx, bool train,
-                                   aclTensor* output, aclTensor* hy, aclTensorList* rOut, aclTensorList* zOut,
-                                   aclTensorList* nOut, aclTensorList* hnOut, aclTensorList* hOut)
+                                   const aclTensor* output, const aclTensor* hy, const aclTensorList* rOut,
+                                   const aclTensorList* zOut, const aclTensorList* nOut, const aclTensorList* hnOut,
+                                   const aclTensorList* hOut)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
     auto data_type = input->GetDataType();
@@ -181,9 +183,10 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
 }
 
 //  校验tensorList长度
-static bool CheckDimsSize(const aclTensorList* params, const aclTensor* hx, bool hasBias, int64_t numLayers, bool train,
-                          bool bidirection, aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut,
-                          aclTensorList* hnOut, aclTensorList* hOut)
+static bool CheckDimsSize(const aclTensorList* params, [[maybe_unused]] const aclTensor* hx, bool hasBias,
+                          int64_t numLayers, bool train, bool bidirection, const aclTensorList* rOut,
+                          const aclTensorList* zOut, const aclTensorList* nOut, const aclTensorList* hnOut,
+                          const aclTensorList* hOut)
 {
     uint64_t dScale = bidirection ? 2 : 1;
     uint64_t bScale = hasBias ? 2 : 1;
@@ -233,9 +236,9 @@ static bool CheckDimsSize(const aclTensorList* params, const aclTensor* hx, bool
 
 //  校验tensor维度
 static bool CheckDims(const aclTensor* input, const aclTensorList* params, const aclTensor* hx, bool hasBias,
-                      int64_t numLayers, bool train, bool bidirection, aclTensor* output, aclTensor* hy,
-                      aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut, aclTensorList* hnOut,
-                      aclTensorList* hOut)
+                      int64_t numLayers, bool train, bool bidirection, const aclTensor* output, const aclTensor* hy,
+                      const aclTensorList* rOut, const aclTensorList* zOut, const aclTensorList* nOut,
+                      const aclTensorList* hnOut, const aclTensorList* hOut)
 {
     OP_CHECK_WRONG_DIMENSION(input, INPUT_DIMS, return false);
     uint64_t bScale = hasBias ? 2 : 1;
@@ -281,14 +284,20 @@ static bool CheckDims(const aclTensor* input, const aclTensorList* params, const
 }
 
 static bool CheckShape(const aclTensor* input, const aclTensorList* params, const aclTensor* hx, bool hasBias,
-                       int64_t numLayers, bool train, bool bidirection, bool batchFirst, aclTensor* output,
-                       aclTensor* hy, aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut,
-                       aclTensorList* hnOut, aclTensorList* hOut)
+                       int64_t numLayers, bool train, bool bidirection, bool batchFirst, const aclTensor* output,
+                       const aclTensor* hy, const aclTensorList* rOut, const aclTensorList* zOut,
+                       const aclTensorList* nOut, const aclTensorList* hnOut, const aclTensorList* hOut)
 {
     //  根据batchFirst确定T和B的位置
     auto timeStep = batchFirst ? input->GetViewShape().GetDim(1) : input->GetViewShape().GetDim(0);
     auto batchSize = batchFirst ? input->GetViewShape().GetDim(0) : input->GetViewShape().GetDim(1);
     auto inputSize = input->GetViewShape().GetDim(2);
+    //  序列长度（T）必须大于 0：T<=0 返回参数错误；B=0/I=0 为合法空输入，直接返回成功。
+    if (timeStep <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
+        return false;
+    }
     //  W_ih[0] = 3H
     auto hiddenSize = (*params)[0]->GetViewShape().GetDim(0) / GRU_GATE_NUM;
     auto curLayerInputSize = inputSize;
@@ -315,16 +324,16 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     }
 
     if (hx != nullptr) {
-        op::Shape expHxShape = {numLayers * dScale, batchSize, hiddenSize};
+        op::Shape expHxShape = {numLayers * static_cast<int64_t>(dScale), batchSize, hiddenSize};
         OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(hx, expHxShape, return false);
     }
-    op::Shape expOutputShape = {timeStep, batchSize, dScale * hiddenSize};
+    op::Shape expOutputShape = {timeStep, batchSize, static_cast<int64_t>(dScale) * hiddenSize};
     if (batchFirst) {
-        expOutputShape = {batchSize, timeStep, dScale * hiddenSize};
+        expOutputShape = {batchSize, timeStep, static_cast<int64_t>(dScale) * hiddenSize};
     }
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(output, expOutputShape, return false);
 
-    op::Shape expHyShape = {numLayers * dScale, batchSize, hiddenSize};
+    op::Shape expHyShape = {numLayers * static_cast<int64_t>(dScale), batchSize, hiddenSize};
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(hy, expHyShape, return false);
 
     if (train) {
@@ -829,8 +838,8 @@ static aclnnStatus GruDataRun(const GruDataParamsIn& inputs, GruDataInfo& info, 
 }
 
 //  PackedSequence模式入库函数
-static aclnnStatus GruDataGetWorkspaceSize(GruDataParamsIn& inputs, GruDataParamsOut& outputs, uint64_t* workspaceSize,
-                                           aclOpExecutor** executor)
+[[maybe_unused]] static aclnnStatus GruDataGetWorkspaceSize(GruDataParamsIn& inputs, GruDataParamsOut& outputs,
+                                                            uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -853,7 +862,8 @@ static aclnnStatus GruDataGetWorkspaceSize(GruDataParamsIn& inputs, GruDataParam
     //  转连续内存
     auto inputCtg = l0op::Contiguous(inputs.input, uniqueExecutor.get());
     auto paramsCtg = ProcessInputContiguous(inputs.params, uniqueExecutor.get());
-    auto hxCtg = l0op::Contiguous(inputs.hx, uniqueExecutor.get());
+    //  packed 路径 hx 判空（对齐定长路径处理；hx 为空指针时跳过连续性转换）
+    auto hxCtg = inputs.hx != nullptr ? l0op::Contiguous(inputs.hx, uniqueExecutor.get()) : nullptr;
     auto batchSizeCtg = l0op::Contiguous(inputs.batchSizes, uniqueExecutor.get());
     inputs.input = inputCtg;
     inputs.params = paramsCtg;
@@ -1006,9 +1016,9 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
 
     //  判断是否进入PackedSequence模式
     if (batchSizes != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GRU PackedSequence(variable-length) mode is not supported yet, please use "
-                                         "fixed-length 3D input with batchSizes=nullptr.");
-        return ACLNN_ERR_PARAM_INVALID;
+        GruDataParamsIn inputs = {input, params, hx, batchSizes, numLayers, hasBias, train, bidirection};
+        GruDataParamsOut outputs = {output, hy, rOut, zOut, nOut, hnOut, hOut};
+        return GruDataGetWorkspaceSize(inputs, outputs, workspaceSize, executor);
     }
 
     //  定长模式

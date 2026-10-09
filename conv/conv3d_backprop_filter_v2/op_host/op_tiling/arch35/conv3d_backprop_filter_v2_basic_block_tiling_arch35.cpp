@@ -52,6 +52,29 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion91095() { return platformInfo_.npuArch == NpuArch::DAV_3510; }
 
+bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
+{
+    if (!IsSocVersion91095()) {
+        return true;
+    }
+
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(opName_, "platformInfoPtr is null"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    uint64_t aivCoreCount = ascendcPlatform.GetCoreNumAiv();
+    uint64_t aicCoreCount = ascendcPlatform.GetCoreNumAic();
+    if (aicCoreCount == 0) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
+        return false;
+    }
+    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO_1_2) {
+        OP_LOGE(opName_, "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than 2:1",
+                aivCoreCount, aicCoreCount);
+        return false;
+    }
+    return true;
+}
+
 void Conv3DDWV2BasicBlockTilingArch35::Reset()
 {
     OP_TILING_CHECK(
@@ -156,6 +179,13 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
 
+    // 如果kernel拆分，则跳过扩维，否则可能存在跨group数据混叠风险
+    if (checkLargeSpecs()) {
+        OP_LOGD(opName_, "checkLargeSpecs success, need to disableGroupEnlarge.");
+        disableGroupEnlarge();
+        return;
+    }
+
     runInfo_.mag_factor = CalcRealGroupMagFactor(groups);
     // 判断扩维因子
     if (runInfo_.mag_factor <= 1) {
@@ -167,7 +197,6 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     int64_t coPerGroup = runInfo_.mag_factor * runInfo_.co / groups;
     ciPerGroup = Ops::Base::CeilAlign(ciPerGroup, static_cast<int64_t>(BLOCK_CUBE));
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
-
     if (!CanEnableGroupEnlarge(groups, ciPerGroup, coPerGroup)) {
         disableGroupEnlarge();
         return;
@@ -403,7 +432,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::trySplitKernelAndWo()
     // 直接将wo切块成k0，splitkernel标志置true
     blockTiling_.isSplitKernelHW = true;
     if (enableSplitW) {
-        // 切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行拦截
+        // 切Wi/Wo的NDHWC格式没有支持，通过enableSplitW进行处理
         blockTiling_.splitWo = static_cast<int32_t>(tilingData_.dwTiling.k0);
         blockTiling_.tailWo = runInfo_.wo % blockTiling_.splitWo;
         blockTiling_.splitWi = GetWiCal(blockTiling_.splitWo, blockTiling_.isSplitKernelHW);
@@ -1016,6 +1045,10 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
                                static_cast<uint64_t>(1));
     dwt.singleCoreCin = l1Cin1 * BLOCK_CUBE;
 
+    if (!CheckVectorCoreNum()) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
+        return ge::GRAPH_FAILED;
+    }
     PrintBasickBlockTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -1101,7 +1134,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckFormat()
                     return false);
     format_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filterDesc->GetStorageFormat()));
 
-    // NDHWC/DHWCN格式下D维度大于1，进行拦截
+    // NDHWC/DHWCN格式下D维度大于1，进行处理
     bool isNo2DFilterFormat = (format_.filterFormat == ge::FORMAT_NDHWC || format_.filterFormat == ge::FORMAT_DHWCN) &&
                               (runInfo_.kd != 1 || runInfo_.di != 1 || runInfo_.dout != 1);
     if (isNo2DFilterFormat) {

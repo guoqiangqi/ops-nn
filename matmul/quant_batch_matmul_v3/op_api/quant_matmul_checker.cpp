@@ -85,6 +85,8 @@ static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> L0C2UB_PERTOKEN_BIAS_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                                      op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_BF16,
                                                                                            op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_BIAS_SUPPORT_LIST = {
@@ -772,7 +774,7 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
     if (x1MDim_ == 1) {
         if (x1ScaleDim0Size != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                apiName_, GetX1ScaleName().c_str(), std::to_string(x1ScaleDim0Size).c_str(),
+                apiName_, GetX1ScaleName().c_str(), "[" + std::to_string(x1ScaleDim0Size) + "]",
                 FormatString("when %s and %s are 1D and the M dimension of x1 is 1, the shape of %s must be [1]",
                              GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), GetX1ScaleName().c_str())
                     .c_str());
@@ -782,7 +784,7 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
         if (x1ScaleDim0Size == 1 && !IsInt8Input(x1_, x2_)) { // double scale
             if (x2Scale_->GetViewShape().GetDim(0) != 1 && x2Scale_->GetViewShape().GetDim(0) != x2NDim_) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    apiName_, GetX2ScaleName().c_str(), std::to_string(x2Scale_->GetViewShape().GetDim(0)).c_str(),
+                    apiName_, GetX2ScaleName().c_str(), "[" + std::to_string(x2Scale_->GetViewShape().GetDim(0)) + "]",
                     FormatString("when the shape of %s is [1], the shape of %s must be [1] or [%ld]",
                                  GetX1ScaleName().c_str(), GetX2ScaleName().c_str(), x2NDim_)
                         .c_str());
@@ -791,7 +793,7 @@ bool QuantMatmulChecker::CheckDimValuePertokenDoubleScale() const
         } else {
             if (x1ScaleDim0Size != x1MDim_) { // pertoken
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    apiName_, GetX1ScaleName().c_str(), std::to_string(x1ScaleDim0Size).c_str(),
+                    apiName_, GetX1ScaleName().c_str(), "[" + std::to_string(x1ScaleDim0Size) + "]",
                     FormatString("when %s and %s are 1D, the shape of %s must be [%ld]", GetX1ScaleName().c_str(),
                                  GetX2ScaleName().c_str(), GetX1ScaleName().c_str(), x1MDim_)
                         .c_str());
@@ -889,7 +891,7 @@ bool QuantMatmulChecker::CheckBiasShape(const std::vector<int64_t>& batchRecord,
     if (biasDimNum == 1) {
         OP_CHECK(
             biasFirstDim == x2NDim_,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_, "bias", std::to_string(biasFirstDim).c_str(),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName_, "bias", "[" + std::to_string(biasFirstDim) + "]",
                                                   FormatString("the shape of bias must be [%ld]", x2NDim_).c_str()),
             return false);
         return true;
@@ -1240,6 +1242,15 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Fp8E4M3() const
     bool isFloatScale = x1Scale_ != nullptr && x2Scale_ != nullptr &&
                         x1Scale_->GetDataType() == op::DataType::DT_FLOAT &&
                         x2Scale_->GetDataType() == op::DataType::DT_FLOAT;
+    if (isFloatScale && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", transposeX1_ ? "true" : "false",
+            FormatString("when the format of x2 is FRACTAL_NZ, x1 and x2 are FLOAT8_E4M3FN and %s and %s are FLOAT for "
+                         "K-C/K-T quantization, transposeX1 must be false",
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
+        return false;
+    }
     if (!IsMicroScaling(x1Scale_, x2Scale_) && !isFloatScale && !isStaticX2Scale && !isPerblockFloatScale) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             apiName_, FormatString("%s, %s", GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str(),
@@ -1285,6 +1296,15 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
     bool isFloatScale = x1Scale_ != nullptr && x2Scale_ != nullptr &&
                         x1Scale_->GetDataType() == op::DataType::DT_FLOAT &&
                         x2Scale_->GetDataType() == op::DataType::DT_FLOAT;
+    if (isFloatScale && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", transposeX1_ ? "true" : "false",
+            FormatString("when the format of x2 is FRACTAL_NZ, x1 and x2 are HIFLOAT8 and %s and %s are FLOAT for "
+                         "K-C/K-T quantization, transposeX1 must be false",
+                         GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
+                .c_str());
+        return false;
+    }
     if (isPerblockFloatScale || isFloatScale) {
         return true;
     }
@@ -1767,6 +1787,17 @@ bool QuantMatmulChecker::CheckL0C2outOrL0C2ubPertokenPergroup() const
 
 bool QuantMatmulChecker::CheckDoubleScaleAndFp8Hif8PertokenPerblock() const
 {
+    const GroupSizeMNK groupSizeMnk = DecodeGroupSizeMnk(groupSize_);
+    const bool isGbOrBb = (groupSizeMnk.m == 1UL || groupSizeMnk.m == PERBLOCK_BLOCK_SIZE) &&
+                          groupSizeMnk.n == PERBLOCK_BLOCK_SIZE && groupSizeMnk.k == PERBLOCK_BLOCK_SIZE;
+    if ((IsFp8Input(x1_, x2_) || IsHif8Input(x1_, x2_)) && IsPerblock(x1_, x2_, x1Scale_, x2Scale_) &&
+        ge::GetPrimaryFormat(x2_->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ && isGbOrBb && transposeX1_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            apiName_, "transposeX1", "true",
+            "in FP8/HIFLOAT8 G-B/B-B quantization with x2 in FRACTAL_NZ format, transposeX1 must be false");
+        return false;
+    }
+
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X1SCALE_NAME, x1Scale_, op::DataType::DT_FLOAT, apiName_), false);
     CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2SCALE_NAME, x2Scale_, op::DataType::DT_FLOAT, apiName_), false);
     CHECK_RET(
@@ -1837,7 +1868,17 @@ bool QuantMatmulChecker::CheckOnlyL0c2ubPertoken() const
     if (outType_ == op::DataType::DT_FLOAT16) {
         CHECK_RET(OpCheckDtypeNotMatch(interfaceType_, X2SCALE_NAME, x2Scale_, op::DataType::DT_FLOAT, apiName_),
                   false);
-        CHECK_RET(CheckFloat16OutBiasAndOffset(), false);
+        if (bias_ != nullptr) {
+            CHECK_RET(
+                OpCheckDtypeNotSupport(interfaceType_, BIAS_NAME, bias_, L0C2UB_PERTOKEN_BIAS_SUPPORT_LIST, apiName_),
+                false);
+        }
+        if (x2Offset_ != nullptr) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                apiName_, GetX2OffsetName().c_str(), "not null",
+                FormatString("when the dtype of out is FLOAT16, %s must be null", GetX2OffsetName().c_str()).c_str());
+            return false;
+        }
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName_, GetInputName(OUT_NAME, interfaceType_).c_str(),
                                               RemoveDtInDtype(op::ToString(outType_).GetString()).c_str(),

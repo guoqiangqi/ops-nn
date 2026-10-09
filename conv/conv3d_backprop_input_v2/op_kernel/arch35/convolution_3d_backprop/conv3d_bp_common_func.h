@@ -16,7 +16,7 @@
 #ifndef CONV3D_BP_COMMON_FUNC_ADVANCE_H
 #define CONV3D_BP_COMMON_FUNC_ADVANCE_H
 
-#include "conv3d_bp_util.h"
+#include "conv3d_bp_util_arch35.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../inc/macro.h"
@@ -224,7 +224,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         UpdateLoadToB2ParamsK<Intf>(self, l0bKIdx);
     }
 
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+    if (!EnableVecGroupEnlarge(self) && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }

@@ -104,7 +104,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* scale, co
                                int64_t quantMin, int64_t quantMax, const aclTensor* out, const aclTensor* mask)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, scale, zeroPoint, out, mask), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckNotNull(self, scale, zeroPoint, out, mask), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, scale, zeroPoint, out, mask), ACLNN_ERR_PARAM_INVALID);
@@ -168,7 +168,8 @@ aclnnStatus aclnnFakeQuantPerTensorAffineCachemaskGetWorkspaceSize(const aclTens
         fakeQuantOut = const_cast<aclTensor*>(selfContiguous);
         fakeQuantMask = const_cast<aclTensor*>(GetOutputTensorWithValueTrue(out, uniqueExecutor.get()));
     } else {
-        int64_t tensorSize = (int64_t)(selfContiguous->GetViewShape().GetDim(0));
+        int64_t dimNum = selfContiguous->GetViewShape().GetDimNum();
+        int64_t tensorSize = (dimNum == 0) ? (int64_t)1 : (int64_t)(selfContiguous->GetViewShape().GetDim(0));
         int64_t tensorShape[1] = {tensorSize};
         auto expectShape = uniqueExecutor.get()->AllocIntArray(tensorShape, 1);
         CHECK_RET(expectShape != nullptr, ACLNN_ERR_INNER_NULLPTR);

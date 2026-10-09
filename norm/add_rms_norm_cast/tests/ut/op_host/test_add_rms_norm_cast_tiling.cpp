@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
 #include <fstream>
@@ -20,6 +19,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "../../../op_host/add_rms_norm_cast_tiling.h"
 
 using namespace ut_util;
 using namespace std;
@@ -31,6 +31,54 @@ protected:
 
     static void TearDownTestCase() { std::cout << "AddRmsNormCastTiling TearDown" << std::endl; }
 };
+
+TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_empty_reduction)
+{
+    gert::StorageShape inputShape = {{4, 0}, {4, 0}};
+    gert::StorageShape gammaShape = {{0}, {0}};
+    gert::StorageShape rstdShape = {{4, 1}, {4, 1}};
+
+    fe::PlatFormInfos platformInfo;
+    ASSERT_TRUE(platformInfo.Init());
+    std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platformInfo.SetPlatformRes("version", versionInfo);
+
+    optiling::AddRmsNormCastCompileInfo compileInfo{64, 245760, platform_ascendc::SocVersion::ASCEND950};
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_NE(workspaceHolder, nullptr);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("AddRmsNormCast")
+                      .NodeIoNum(3, 4)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShape, &inputShape, &gammaShape})
+                      .OutputShapes({&inputShape, &inputShape, &rstdShape, &inputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context, nullptr);
+    optiling::AddRmsNormCastRegbaseTiling regbaseTiling(context);
+    EXPECT_FALSE(regbaseTiling.CheckInputShapeValue());
+
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormCast");
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->tiling, nullptr);
+    EXPECT_EQ(opImpl->tiling(context), ge::GRAPH_FAILED);
+}
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_001)
 {
@@ -64,8 +112,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_001)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -164,8 +212,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_tiling_002)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -265,8 +313,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_100)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -372,8 +420,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_101)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -474,8 +522,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -576,8 +624,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_102)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;
@@ -683,8 +731,8 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
     platform_info.Init();
     // compile info
     struct AddRmsNormCastCompileInfo {
-        uint32_t totalCoreNum = 40;
-        uint64_t totalUbSize = 196608;
+        uint64_t totalCoreNum = 0;
+        uint64_t totalUbSize = 0;
         platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
     };
     AddRmsNormCastCompileInfo compile_info;

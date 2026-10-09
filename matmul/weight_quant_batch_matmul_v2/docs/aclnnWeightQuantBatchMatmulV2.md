@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -222,19 +222,19 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   </table>
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型；
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
     - 上表数据类型列中的角标“2”代表该系列不支持的数据类型。
 
   <!-- end id8 -->
   <!-- npu="310p" id9 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
 
     - 上表数据类型列中的角标“3”代表该系列不支持的数据类型。
 
@@ -360,7 +360,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 <!-- npu="A3,910b" id10 -->
 <details>
-<summary><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></summary>
+<summary><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></summary>
 
   - **确定性说明**：默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
@@ -393,11 +393,11 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 </details>
 <!-- end id10 -->
 
-<a id="Atlas 推理系列产品"></a>
+<a id="Atlas推理系列产品"></a>
 
 <!-- npu="310p" id11 -->
 <details>
-<summary><term>Atlas 推理系列产品</term></summary>
+<summary><term>Atlas推理系列产品</term></summary>
 
   - **确定性说明**：默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
 
@@ -428,7 +428,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
 
 <!-- npu="950" id12 -->
 <details>
-<summary><term>Ascend 950PR/Ascend 950DT</term></summary>
+<summary><term>Ascend 950PR&950DT系列产品</term></summary>
 
   - **确定性说明**：默认确定性实现。
 
@@ -478,7 +478,6 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | 0 | 与x一致 | T量化 |
     | FLOAT16/BFLOAT16 | INT4/INT32 | ND | 与x一致 | 与x一致/null | null | null | 与x一致/FLOAT（仅x为BFLOAT16）/null | pergroup: [32, k-1]且为32倍数<br>其他: 0 | 与x一致 | C & G量化 |
     | FLOAT16/BFLOAT16 | FLOAT4_E2M1/FLOAT | ND | FLOAT8_E8M0 | null | null | null | 与x一致/null | 32 | 与x一致 | MX量化 |
-    | FLOAT16/BFLOAT16 | FLOAT4_E2M1/FLOAT | ND | FLOAT16/BFLOAT16 | null | null | null | 与x一致/null | 32/64/128/256 | 与x一致 | G量化 |
 
     - x、weight、antiquantScale、antiquantOffsetOptional、biasOptional和antiquantGroupSize的取值关系：
 
@@ -513,7 +512,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 <!-- npu="950,A3,910b" id13 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
 <!-- end id13 -->
 
 A16W8调用示例：
@@ -676,7 +675,7 @@ A16W8调用示例：
       std::unique_ptr<void, aclError (*)(void*)> yFp16deviceAddrPtr(yFp16DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
@@ -751,7 +750,7 @@ A16W8调用示例：
   ```
 
 <!-- npu="950" id14 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
 <!-- end id14 -->
 
 A16MxFp4调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完成调用：
@@ -971,7 +970,7 @@ A16MxFp4调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完
       std::unique_ptr<void, aclError (*)(void*)> yFp16DeviceAddrPtr(yFp16DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       aclFormat weightFormat = aclFormat::ACL_FORMAT_ND;
       aclTensor* weightPacked = nullptr;
 
@@ -1037,7 +1036,7 @@ A16MxFp4调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完
           workspaceCastAddrPtr.reset(workspaceCastAddr);
       }
       ret = aclnnCast(workspaceCastAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast2 failed. ERROR: %d\n", ret); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
 
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);

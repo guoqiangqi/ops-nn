@@ -179,7 +179,7 @@ def to_NDC1HWC0(data, ori_format, target_shape):
 
 def is_ascend950(short_soc_version):
     """Check if the target is Ascend 950PR/950DT"""
-    return short_soc_version == "Ascend950"
+    return short_soc_version in ("Ascend950", "Ascend350")
 
 
 def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
@@ -254,6 +254,8 @@ def process_output_format_a5(out, output_format, input_format):
         out = out.transpose((0, 2, 3, 4, 1))
     elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
+    elif output_format == NDHWC_FORMAT and input_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
 
     return out
 
@@ -591,7 +593,7 @@ def conv3d_v2_golden(
     groups: int = 1,
     data_format: str = NCDHW_FORMAT,
     offset_x: int = 0,
-    pad_mod: str = "SPECIFIC",
+    pad_mode: str = "SPECIFIC",
     enable_hf32: bool = False,
     **kwargs,
 ):
@@ -693,7 +695,7 @@ def conv3d_v2_golden(
     input_pad, pad_torch = _process_conv3d_padding(
         x_np,
         pads,
-        pad_mod,
+        pad_mode,
         filter_np.shape,
         stride_d,
         stride_h,

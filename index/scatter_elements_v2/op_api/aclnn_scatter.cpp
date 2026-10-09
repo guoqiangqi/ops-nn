@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,6 +18,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "scatter_elements.h"
+#include "../common/scatter_elements_v2_low_memory_policy.h"
 #include "level0/maximum.h"
 #include "level0/minimum.h"
 #include "level0/squeeze.h"
@@ -35,7 +36,7 @@
 #include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -151,7 +152,7 @@ static const std::string& GetReduceStr(int64_t reduce)
         OP_LOGW("Mean mode is experimental!");
         return REDUCTION_MEAN;
     }
-    OP_LOGW("reduce not in {0,1,2,3,4,5}, will use reduce=0.");
+    OP_LOGW("reduce must be one of {none, add, mul, max, min, mean}; will use reduce=none.");
     return REDUCTION_NONE;
 }
 
@@ -305,7 +306,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
     // 3. 检查参数的数据格式
     if (self->GetStorageFormat() != Format::FORMAT_ND || index->GetStorageFormat() != Format::FORMAT_ND ||
         src->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGW("Format only support ND.");
+        OP_LOGW("Format only supports ND.");
     }
 
     return ACLNN_SUCCESS;
@@ -735,7 +736,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     const aclTensor* indexContiguous = InitializeTensor(index, executor);
     CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor index failed!");
 
-    CHECK_COND(selfDimNum - 1 >= 0, ACLNN_ERR_PARAM_INVALID, "self dim num must greater than 0");
+    CHECK_COND(selfDimNum - 1 >= 0, ACLNN_ERR_PARAM_INVALID, "self dim num must be greater than 0");
     std::vector<int64_t> perm(selfDimNum);
     for (size_t i = 0; i < static_cast<size_t>(selfDimNum); ++i) {
         perm[i] = i;
@@ -814,12 +815,45 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     return ret;
 }
 
+static bool IsBoundedLowMemoryLayout(const aclTensor* tensor)
+{
+    // PyTorch presents contiguous rank-three tensors as NCL. Its physical
+    // layout is the same dense row-major layout consumed by the ND kernel.
+    return tensor->GetStorageFormat() == ge::FORMAT_ND ||
+           (tensor->GetStorageFormat() == ge::FORMAT_NCL && tensor->GetViewShape().GetDimNum() == 3);
+}
+
 static aclnnStatus ExecScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
                                                      const aclTensor* src, int64_t reduce, bool includeSelf,
-                                                     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+                                                     aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor,
+                                                     bool allowBoundedLowMemory = false)
 {
     CHECK_COND(IsValidScatterReduce(reduce), ACLNN_ERR_PARAM_INVALID,
                "reduce must be one of [0(none), 1(add), 2(mul), 3(max), 4(min), 5(mean)].");
+
+    // Tensor.scatter_reduce clones self before calling ACLNN with self == out.
+    // Specialize only that bounded, contiguous FP32 sum path. Other APIs and
+    // out-of-place/view cases retain their existing dispatch and copy semantics.
+    if (allowBoundedLowMemory && self != nullptr && index != nullptr && src != nullptr && out != nullptr &&
+        ScatterElementsV2LowMemory::IsSupportedSoc(GetCurrentPlatformInfo().GetSocVersion()) && reduce == 1 &&
+        includeSelf && self->GetDataType() == op::DataType::DT_FLOAT && src->GetDataType() == op::DataType::DT_FLOAT &&
+        out->GetDataType() == op::DataType::DT_FLOAT && index->GetDataType() == op::DataType::DT_INT64 &&
+        self->GetData() == out->GetData() && self->GetViewOffset() == out->GetViewOffset() &&
+        self->GetViewShape() == out->GetViewShape() && op::IsContiguous(self) && op::IsContiguous(index) &&
+        op::IsContiguous(src) && op::IsContiguous(out) && IsBoundedLowMemoryLayout(self) &&
+        IsBoundedLowMemoryLayout(index) && IsBoundedLowMemoryLayout(src) && IsBoundedLowMemoryLayout(out) &&
+        ScatterElementsV2LowMemory::IsBoundedFirstAxisShape(self->GetViewShape(), index->GetViewShape(),
+                                                            src->GetViewShape(), dim,
+                                                            GetCurrentPlatformInfo().GetVectorCoreNum())) {
+        auto uniqueExecutor = CREATE_EXECUTOR();
+        CHECK_COND(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR, "CREATE_EXECUTOR failed!");
+        auto ret = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        OP_LOGD("ScatterReduce bounded first-axis low-memory workspace: %lu.", *workspaceSize);
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
 
     return ExecScatterGetWorkspaceSize(self, dim, index, src, reduce, out, workspaceSize, executor, includeSelf);
 }
@@ -931,7 +965,8 @@ aclnnStatus aclnnScatterReduceGetWorkspaceSize(const aclTensor* self, int64_t di
         }
     }
 
-    return ExecScatterReduceGetWorkspaceSize(self, dim, index, src, reduce, includeSelf, out, workspaceSize, executor);
+    return ExecScatterReduceGetWorkspaceSize(self, dim, index, src, reduce, includeSelf, out, workspaceSize, executor,
+                                             true);
 }
 
 aclnnStatus aclnnScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
@@ -1010,7 +1045,7 @@ aclnnStatus aclnnInplaceScatterReduceGetWorkspaceSize(aclTensor* selfRef, int64_
 
     auto out = const_cast<aclTensor*>(selfRef);
     return ExecScatterReduceGetWorkspaceSize(selfRef, dim, index, src, reduce, includeSelf, out, workspaceSize,
-                                             executor);
+                                             executor, true);
 }
 
 aclnnStatus aclnnInplaceScatterValueGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const aclTensor* index,

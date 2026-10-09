@@ -210,18 +210,19 @@ __simd_callee__ inline void FP16Convert(AscendC::Reg::RegTensor<half>& output, A
     AscendC::Reg::Duplicate(specialValueTensor, specialValue);
     AscendC::Reg::Duplicate(newMantissa, NEW_MANTISSA);
     AscendC::Reg::And(andResult, (AscendC::Reg::RegTensor<uint16_t>&)input, specialValueTensor, mask);
-    AscendC::Reg::CompareScalar<uint16_t, CMPMODE::GT>(nonzeroMask, andResult, 0, mask);
-    AscendC::Reg::CompareScalar<uint16_t, CMPMODE::LT>(specialMask, andResult, NEW_MANTISSA, mask);
-    AscendC::Reg::MaskAnd(specialMask, specialMask, nonzeroMask, mask);
+    AscendC::Reg::Compares<uint16_t, CMPMODE::GT>(nonzeroMask, andResult, 0, mask);
+    AscendC::Reg::Compares<uint16_t, CMPMODE::LT>(specialMask, andResult, NEW_MANTISSA, mask);
+    AscendC::Reg::And(specialMask, specialMask, nonzeroMask, mask);
     AscendC::Reg::Or(newValue, (AscendC::Reg::RegTensor<uint16_t>&)input, newMantissa, mask);
     AscendC::Reg::Select<uint16_t>((AscendC::Reg::RegTensor<uint16_t>&)output, newValue,
                                    (AscendC::Reg::RegTensor<uint16_t>&)input, specialMask);
 }
 
-template <typename T, bool hasTopkWeight = false, bool hasClampValue = false>
-__simd_vf__ inline void VFProcessSwigluVf(__ubuf__ T* yLocalAddr, __ubuf__ T* x0LocalAddr, __ubuf__ T* x1LocalAddr,
-                                          __ubuf__ float* topkWeightLocalAddr, uint16_t loopCount, uint32_t sregNum,
-                                          uint32_t curColNumAlign, const uint16_t curRowNum, float clampValue)
+template <typename T, bool hasTopkWeight = false, bool hasClampValue = false, bool hasOriginOutput = false>
+__simd_vf__ inline void VFProcessSwigluVf(__ubuf__ T* yLocalAddr, __ubuf__ T* yOriginLocalAddr, __ubuf__ T* x0LocalAddr,
+                                          __ubuf__ T* x1LocalAddr, __ubuf__ float* topkWeightLocalAddr,
+                                          uint16_t loopCount, uint32_t sregNum, uint32_t curColNumAlign,
+                                          const uint16_t curRowNum, float clampValue)
 {
     RegTensor<float> weight;
     RegTensor<float> x0;
@@ -246,6 +247,9 @@ __simd_vf__ inline void VFProcessSwigluVf(__ubuf__ T* yLocalAddr, __ubuf__ T* x0
                 Mins(x1, x1, clampValue, pregLoop);
             }
             VFSwiGlu(y, x0, x1, one, tmp, pregLoop);
+            if constexpr (hasOriginOutput) {
+                StoreOutputData<T>(yOriginLocalAddr, y, pregLoop, j * VL_FP32 + i * curColNumAlign);
+            }
             if constexpr (hasTopkWeight) {
                 Mul(y, y, weight, pregLoop);
             }
@@ -254,21 +258,23 @@ __simd_vf__ inline void VFProcessSwigluVf(__ubuf__ T* yLocalAddr, __ubuf__ T* x0
     }
 }
 
-template <typename T, bool hasTopkWeight = false, bool hasClampValue = false>
-__aicore__ inline void VFProcessSwiglu(const LocalTensor<T>& yLocal, const LocalTensor<T>& x0Local,
-                                       const LocalTensor<T>& x1Local, const LocalTensor<float>& topkWeightLocal,
-                                       const uint16_t curRowNum, const uint32_t curColNum, float clampValue)
+template <typename T, bool hasTopkWeight = false, bool hasClampValue = false, bool hasOriginOutput = false>
+__aicore__ inline void VFProcessSwiglu(const LocalTensor<T>& yLocal, const LocalTensor<T>& yOriginLocal,
+                                       const LocalTensor<T>& x0Local, const LocalTensor<T>& x1Local,
+                                       const LocalTensor<float>& topkWeightLocal, const uint16_t curRowNum,
+                                       const uint32_t curColNum, float clampValue)
 {
     __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* yOriginLocalAddr = hasOriginOutput ? (__ubuf__ T*)yOriginLocal.GetPhyAddr() : nullptr;
     __ubuf__ T* x0LocalAddr = (__ubuf__ T*)x0Local.GetPhyAddr();
     __ubuf__ T* x1LocalAddr = (__ubuf__ T*)x1Local.GetPhyAddr();
     __ubuf__ float* topkWeightLocalAddr = hasTopkWeight ? (__ubuf__ float*)topkWeightLocal.GetPhyAddr() : nullptr;
     uint16_t loopCount = CeilDiv(curColNum, VL_FP32);
     uint32_t sregNum = curColNum;
     uint32_t curColNumAlign = RoundUp<T>(curColNum);
-    AscendC::VF_CALL<VFProcessSwigluVf<T, hasTopkWeight, hasClampValue>>(yLocalAddr, x0LocalAddr, x1LocalAddr,
-                                                                         topkWeightLocalAddr, loopCount, sregNum,
-                                                                         curColNumAlign, curRowNum, clampValue);
+    AscendC::VF_CALL<VFProcessSwigluVf<T, hasTopkWeight, hasClampValue, hasOriginOutput>>(
+        yLocalAddr, yOriginLocalAddr, x0LocalAddr, x1LocalAddr, topkWeightLocalAddr, loopCount, sregNum, curColNumAlign,
+        curRowNum, clampValue);
 }
 
 template <typename T>
@@ -318,7 +324,7 @@ __simd_vf__ inline void VFComputeMaxExpMXFP4Vf(__ubuf__ T* srcAddr, __ubuf__ uin
         }
 
         AscendC::Reg::Max(vdMaxExp, vdExpExtract0, vdExpExtract1, scaleMask1);
-        AscendC::Reg::ReduceMaxWithDataBlock(vdMaxExp, vdMaxExp, scaleMask1);
+        AscendC::Reg::ReduceDataBlock<ReduceType::MAX>(vdMaxExp, vdMaxExp, scaleMask1);
 
         AscendC::Reg::StoreUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, vdMaxExp, u1,
                                                                                           scaleNum);
@@ -567,6 +573,10 @@ __simd_vf__ inline void VFProcessSwigluGroupQuantVf(__ubuf__ T0* yLocalAddr, __u
             }
             VFSwiGlu(xLeft, x0Left, x1Left, one, tmp, pregMain);
             VFSwiGlu(xRight, x0Right, x1Right, one, tmp, pregMain);
+            if constexpr (hasOutput) {
+                StoreOutputData<T1>(yOriginLocalAddr, xLeft, pregMain, 2 * j * VL_FP32 + i * curColNumAlign);
+                StoreOutputData<T1>(yOriginLocalAddr, xRight, pregMain, (2 * j + 1) * VL_FP32 + i * curColNumAlign);
+            }
             if constexpr (hasTopkWeight) {
                 Mul(xLeft, xLeft, weight, pregMain);
             }
@@ -575,21 +585,17 @@ __simd_vf__ inline void VFProcessSwigluGroupQuantVf(__ubuf__ T0* yLocalAddr, __u
                 Mul(xRight, xRight, weight, pregMain);
             }
             Add(xRight, xRight, zero, pregMain);
-            if constexpr (hasOutput) {
-                StoreOutputData<T1>(yOriginLocalAddr, xLeft, pregMain, 2 * j * VL_FP32 + i * curColNumAlign);
-                StoreOutputData<T1>(yOriginLocalAddr, xRight, pregMain, (2 * j + 1) * VL_FP32 + i * curColNumAlign);
-            }
             Muls(xAbsLeft, xLeft, 0.0f, pregMain);
             Compare<float, CMPMODE::NE>(compareLeft, xAbsLeft, xAbsLeft, pregMain);
-            MaskNot(compareLeft, compareLeft, pregMain);
+            Not(compareLeft, compareLeft, pregMain);
             Abs(xAbsLeft, xLeft, compareLeft);
-            ReduceMax(scale0, xAbsLeft, pregMain);
+            Reduce<ReduceType::MAX>(scale0, xAbsLeft, pregMain);
 
             Muls(xAbsRight, xRight, 0.0f, pregMain);
             Compare<float, CMPMODE::NE>(compareRight, xAbsRight, xAbsRight, pregMain);
-            MaskNot(compareRight, compareRight, pregMain);
+            Not(compareRight, compareRight, pregMain);
             Abs(xAbsRight, xRight, compareRight);
-            ReduceMax(scale1, xAbsRight, pregMain);
+            Reduce<ReduceType::MAX>(scale1, xAbsRight, pregMain);
             Max(scale, scale0, scale1, pregMerge);
             Maxs(clampScale, scale, 0.0001f, pregMerge); // amax
 
@@ -753,7 +759,7 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
         Adds(x, x, static_cast<T>(0), pregLoop);
         Add(sum, sum, x, pregMain);
     }
-    ReduceSum(sum, sum, pregMain);
+    Reduce<ReduceType::SUM>(sum, sum, pregMain);
     if (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
@@ -801,7 +807,7 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     Add(sum0, sum0, sum1, pregMain);
     Add(sum2, sum2, sum3, pregMain);
     Add(sum0, sum0, sum2, pregMain);
-    ReduceSum(sum0, sum0, pregMain);
+    Reduce<ReduceType::SUM>(sum0, sum0, pregMain);
     if (withUbReduce) {
         RegTensor<T> origin;
         LoadAlign(origin, yLocalAddr);
@@ -921,6 +927,11 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             }
             VFSwiGlu(yLayout0, x0Layout0, x1Layout0, one, tmp, pregMain0);
             VFSwiGlu(yLayout1, x0Layout1, x1Layout1, one, tmp, pregMain0);
+            if constexpr (hasOutput) {
+                Interleave(y0, y1, yLayout0, yLayout1);
+                StoreOutputData<T0>(yOriginLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignT);
+                StoreOutputData<T0>(yOriginLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
+            }
             if constexpr (hasWeight) {
                 Mul(yLayout0, yLayout0, weight, pregMain0);
                 Mul(yLayout1, yLayout1, weight, pregMain0);
@@ -929,10 +940,6 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             Add(yLayout1, yLayout1, zero, pregMain0);
             // 合并奇偶位置
             Interleave(y0, y1, yLayout0, yLayout1);
-            if constexpr (hasOutput) {
-                StoreOutputData<T0>(yOriginLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignT);
-                StoreOutputData<T0>(yOriginLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignT);
-            }
             StoreOutputData<float>(yLocalAddr, y0, pregMain0, 2 * j * VL_FP32 + i * curColNumAlignFloat);
             StoreOutputData<float>(yLocalAddr, y1, pregMain0, (2 * j + 1) * VL_FP32 + i * curColNumAlignFloat);
 
@@ -942,7 +949,7 @@ __simd_vf__ inline void VFProcessSwigluMxFp8InvScaleVf(__ubuf__ T0* yOriginLocal
             // fp32场景，32个数对应4个Block；先做一次Max，接着ReduceMaxWithBlock
             // 然后DeInterLeave并且Max，得到每4个Block的最大值
             Max(yMax0, yLayout0, yLayout1, pregMain0); // 4 --> 2
-            ReduceMaxWithDataBlock(yMax1, yMax0, pregMain0);
+            ReduceDataBlock<ReduceType::MAX>(yMax1, yMax0, pregMain0);
             DeInterleave(yMax1Layout0, yMax1Layout1, yMax1, yMax1);
 
             Max(scale, yMax1Layout0, yMax1Layout1, pregMerge);

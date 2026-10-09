@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,11 +17,13 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
+
+constexpr size_t DEFAULT_WORKSPACE_SIZE = 0;
 
 const uint32_t INPUT_PREDICT_INDEX = 0;
 const uint32_t INPUT_TARGET_INDEX = 1;
@@ -121,7 +123,13 @@ ge::graphStatus SigmoidCEWithLogitsV2TilingClass::DoOpTiling()
 
 ge::graphStatus SigmoidCEWithLogitsV2TilingClass::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus SigmoidCEWithLogitsV2TilingClass::GetWorkspaceSize() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus SigmoidCEWithLogitsV2TilingClass::GetWorkspaceSize()
+{
+    size_t* workspaceSize = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaceSize);
+    workspaceSize[0] = DEFAULT_WORKSPACE_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
 
 ge::graphStatus SigmoidCEWithLogitsV2TilingClass::PostTiling() { return ge::GRAPH_SUCCESS; }
 

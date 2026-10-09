@@ -141,6 +141,50 @@ REG_OP(Data)
     .OUTPUT(y, TensorType({DT_BOOL, DT_FLOAT, DT_INT32, DT_INT64, DT_FLOAT16, DT_BF16, DT_INT16, DT_INT8, DT_UINT8,
                            DT_DOUBLE, DT_COMPLEX128, DT_COMPLEX64, DT_STRING, DT_COMPLEX32}))
     .OP_END_FACTORY_REG(Add)
+    /**
+*@brief Add tensor with value.
+
+*@par Inputs:
+*One input, including: \n
+* x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16,int64. \n
+
+*@par Attributes:
+*value: A scale. Must be float. \n
+
+*@par Outputs:
+*y: A ND Tensor. Has the same dtype and shape as "x1". \n
+
+*@par Third-party framework compatibility:
+* Compatible with the PyTorch operator adds.
+*@attention Constraints:
+* For parameters of the float32 type, there is no precision loss. For INT32 and INT64 parameters,
+* precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
+*/
+    REG_OP(Adds)
+    .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
+    .REQUIRED_ATTR(value, Float)
+    .OP_END_FACTORY_REG(Adds)
+
+    /**
+    *@brief Computes reciprocal of square root of "x" element-wise: y = 1/sqrt{x}.
+
+    *
+    *@par Inputs:
+    * x: An ND or 5HD tensor. Must be one of the following types: bfloat16, float, double, float16,
+        * complex64, complex128.
+    *
+    *@par Outputs:
+    * y: An ND or 5HD tensor. Has the same dtype as "x".
+    *
+    *@par Third-party framework compatibility
+    *Compatible with the TensorFlow operator Rsqrt.
+    *
+    */
+    REG_OP(Rsqrt)
+    .INPUT(x, TensorType::UnaryDataType())
+    .OUTPUT(y, TensorType::UnaryDataType())
+    .OP_END_FACTORY_REG(Rsqrt)
 
     /**
     *@brief Multiply tensor with scale.

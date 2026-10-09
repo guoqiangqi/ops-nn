@@ -29,14 +29,14 @@ class ScatterNdUpdateHpKernel {
 public:
     __aicore__ inline ScatterNdUpdateHpKernel() = delete;
     __aicore__ inline ScatterNdUpdateHpKernel(GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
-                                              const ScatterNdUpdateArch32TilingData& tiling, TPipe& pipe)
+                                              const ScatterNdUpdateArch22TilingData& tiling, TPipe& pipe)
     {
         InitParams(tiling);
         InitBuffers(pipe);
         SetGmAddr(indices, updates, output);
     }
 
-    __aicore__ inline void InitParams(const ScatterNdUpdateArch32TilingData& tiling)
+    __aicore__ inline void InitParams(const ScatterNdUpdateArch22TilingData& tiling)
     {
         blockIdx_ = GetBlockIdx();
         indexDim_ = tiling.linearIndexTiling.indexDim;
@@ -82,8 +82,9 @@ public:
 
     __aicore__ inline void InitBuffers(TPipe& pipe)
     {
-        uint64_t coeff = std::is_same_v<IndicesT, int64_t> ? (2 * indexDim_ + LINEAR_INDEX_COEFF_OFFSET) :
-                                                             (indexDim_ + LINEAR_INDEX_COEFF_OFFSET);
+        uint64_t coeff = std::is_same_v<IndicesT, int64_t> ?
+                             (INT64_TO_INT_SIZE_RATIO * indexDim_ + LINEAR_INDEX_COEFF_OFFSET) :
+                             (indexDim_ + LINEAR_INDEX_COEFF_OFFSET);
         uint64_t slotBytes = rowsPerBatch_ * rowBytesAligned_;
         pipe.InitBuffer(allUbBuf_, coeff * indexTileLength_ * sizeof(int));
         pipe.InitBuffer(slotBufA_, slotBytes);

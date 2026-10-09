@@ -79,9 +79,10 @@ __aicore__ inline void GluBigShape<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR worksp
     one_process_in_stride = ny * 2;
     one_process_out_stride = ny;
 
-    pipe.InitBuffer(inQueueX1, BUFFER_NUM, BUFFER_SIZE * sizeof(float));
-    pipe.InitBuffer(inQueueX2, BUFFER_NUM, BUFFER_SIZE * sizeof(float));
-    pipe.InitBuffer(outQueue, BUFFER_NUM, BUFFER_SIZE * sizeof(float));
+    int64_t bufferSize = splitSize * sizeof(T) / sizeof(float);
+    pipe.InitBuffer(inQueueX1, BUFFER_NUM, bufferSize * sizeof(float));
+    pipe.InitBuffer(inQueueX2, BUFFER_NUM, bufferSize * sizeof(float));
+    pipe.InitBuffer(outQueue, BUFFER_NUM, bufferSize * sizeof(float));
 }
 
 template <typename T>
@@ -153,9 +154,9 @@ __aicore__ inline void GluBigShape<T>::ComputeSigmoidAndMul(const int64_t& count
     LocalTensor<T> x2Local = inQueueX2.DeQue<T>();
     LocalTensor<T> outLocal = outQueue.AllocTensor<T>();
 
-    __local_mem__ T* x1LocalPtr = (__local_mem__ T*)x1Local.GetPhyAddr();
-    __local_mem__ T* x2LocalPtr = (__local_mem__ T*)x2Local.GetPhyAddr();
-    __local_mem__ T* outLocalPtr = (__local_mem__ T*)outLocal.GetPhyAddr();
+    __ubuf__ T* x1LocalPtr = (__ubuf__ T*)x1Local.GetPhyAddr();
+    __ubuf__ T* x2LocalPtr = (__ubuf__ T*)x2Local.GetPhyAddr();
+    __ubuf__ T* outLocalPtr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
     ComputeSigmoidAndMulImpl<T>(x1LocalPtr, x2LocalPtr, outLocalPtr, count);
 

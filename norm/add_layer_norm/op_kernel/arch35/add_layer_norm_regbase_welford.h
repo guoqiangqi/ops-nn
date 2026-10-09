@@ -22,7 +22,7 @@
 
 namespace AddLayerNorm {
 template <typename X1_TYPE, typename X2_TYPE, typename GAMMA_TYPE, typename BETA_TYPE, typename BIAS_TYPE,
-          int TILING_KEY, int BUFFER_NUM = 1>
+          int TILING_KEY, int BUFFER_NUM = DOUBLE_BUFFER_NUM>
 class RegbaseWelford {
 public:
     static constexpr bool isMix = !(IsSameType<X1_TYPE, X2_TYPE>::value && IsSameType<X1_TYPE, GAMMA_TYPE>::value &&
@@ -55,6 +55,13 @@ public:
         while (powerOfTwo_ < colsPerLoop_) {
             powerOfTwo_ *= NUM_TWO;
         }
+
+        uint64_t reducePowerOfTwo = 1;
+        while (reducePowerOfTwo < static_cast<uint64_t>(cols_)) {
+            reducePowerOfTwo *= NUM_TWO;
+        }
+        reduceScale_ = 1.0f / static_cast<float>(reducePowerOfTwo);
+        reduceScaleCorrection_ = static_cast<float>(reducePowerOfTwo) / static_cast<float>(cols_);
 
         uint64_t gmOffset;
         uint64_t meanOffset;
@@ -234,7 +241,8 @@ public:
                                                           __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
                                                           uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                           uint32_t dichotomyAddLastNum, uint32_t offset,
-                                                          float reduceScale, float scale, float cnt, float eps)
+                                                          float reduceScale, float reduceScaleCorrection, float scale,
+                                                          float scaleCorrection, float cnt, float eps)
     {
         uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
         uint16_t dichotomyAddReminderLoopCount = CEIL_DIV(dichotomyAddReminder, VL_FP32);
@@ -256,8 +264,8 @@ public:
             RegTensor<float> one;
             RegTensor<float> rstd;
             MaskReg pregLoop;
-            MaskReg pregMain = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-            MaskReg pregMerge = CreateMask<float, AscendC::MicroAPI::MaskPattern::VL1>();
+            MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            MaskReg pregMerge = CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
             uint32_t sreg0 = dichotomyAddReminder;
             // 计算mean
             // PART1: 整尾块合并
@@ -268,9 +276,9 @@ public:
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
                 Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-                Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
-                StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                        pregMerge);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
+                                                                                   pregMerge);
             }
 
             // PART2: 整块剩余部分vcadd回刷UB
@@ -278,14 +286,14 @@ public:
                  i++) {
                 LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-                Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
-                StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + i, mean, pregMerge);
             }
 
             NormCommon::DichotomyAdd(mean, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-            StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean,
-                                                                                    pregMerge);
+            Muls(mean, mean, scaleCorrection, pregMerge);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanLocal + offset, mean, pregMerge);
 
             Duplicate(one, float(1.0), pregMain);
             Duplicate(mean, mean, pregMain);
@@ -310,9 +318,9 @@ public:
                 Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
                 Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-                Reduce<ReduceType::SUM>(var, sumVar, pregMain);
-                StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                        pregMerge);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
+                                                                                   pregMerge);
             }
 
             // PART2: 整块剩余部分vcadd回刷UB
@@ -325,15 +333,15 @@ public:
                 LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + dichotomyAddReminderLoopCount) * VL_FP32);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
                 Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-                Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
-                StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
+                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + i, var, pregMerge);
             }
 
             NormCommon::DichotomyAdd(var, dichotomyAddLocal, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
+            Muls(var, var, reduceScaleCorrection, pregMerge);
             NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
-            StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd,
-                                                                                    pregMerge);
+            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdLocal + offset, rstd, pregMerge);
         }
     }
 
@@ -367,7 +375,7 @@ public:
 
     __aicore__ inline void VFCalcY(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr, __ubuf__ BIAS_TYPE* biasAddr,
                                    __ubuf__ BETA_TYPE* betaAddr, __ubuf__ GAMMA_TYPE* gammaAddr, float mean, float rstd,
-                                   __ubuf__ BIAS_TYPE* yOutAddr, uint32_t colsCount)
+                                   __ubuf__ BIAS_TYPE* yOutAddr, __ubuf__ BIAS_TYPE* xOutAddr, uint32_t colsCount)
     {
         uint32_t vlFp32 = vlFp32_;
         uint16_t colsLoopCount = CEIL_DIV(colsCount, vlFp32);
@@ -385,6 +393,7 @@ public:
                 pregLoop = UpdateMask<float>(sreg0);
                 LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop,
                                                                          i * vlFp32, i * vlFp32, i * vlFp32);
+                StoreRegToOutput(xOutAddr, x, pregLoop, i * vlFp32);
                 LoadGammaBeta(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
                 Adds(x, x, mean, pregLoop);
                 Muls(y, x, rstd, pregLoop);
@@ -465,13 +474,6 @@ public:
                         x1Addr, x2Addr, biasAddr, xAddr, tmpMeanAddr, tmpVarAddr, copyLen, loopCount, scale);
                 }
 
-                // copy out x
-                if (tiling_->outputX) {
-                    xQueue_.EnQue(xLocal);
-                    xLocal = xQueue_.template DeQue<BIAS_TYPE>();
-                    CopyXToGm(xLocal, outputOffsetTemp, copyLen);
-                }
-
                 xQueue_.FreeTensor(xLocal);
                 x1Queue_.FreeTensor(x1Local);
                 x2Queue_.FreeTensor(x2Local);
@@ -484,16 +486,16 @@ public:
                 outputOffsetTemp = inputOffsetTemp;
             }
 
-            float reduceScale = float(1.0) / static_cast<float>(cols_);
             if (colsTail_ != colsPerLoop_) {
                 VFWelfordParallelFinalizeNonAlign(meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, binaryAddAddr,
                                                   colsPerLoop_, binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0,
-                                                  colsTail_, reduceScale, count - 1, eps_);
+                                                  colsTail_, reduceScale_, reduceScaleCorrection_, count - 1, eps_);
             } else {
-                float scale = float(1.0) / static_cast<float>(colsPerLoop_);
+                float scale = 1.0f / static_cast<float>(powerOfTwo_);
+                float scaleCorrection = static_cast<float>(powerOfTwo_) / static_cast<float>(colsPerLoop_);
                 VFWelfordParallelFinalizeAlign(meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, binaryAddAddr, colsPerLoop_,
-                                               binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0, reduceScale, scale,
-                                               count, eps_);
+                                               binaryAddNum_, binaryAddK_, binaryAddLastNum_, 0, reduceScale_,
+                                               reduceScaleCorrection_, scale, scaleCorrection, count, eps_);
             }
 
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -556,13 +558,23 @@ public:
                 __ubuf__ GAMMA_TYPE* gammaAddr = (__ubuf__ GAMMA_TYPE*)gammaLocal[0].GetPhyAddr();
                 __ubuf__ BIAS_TYPE* yAddr = (__ubuf__ BIAS_TYPE*)yLocal[0].GetPhyAddr();
 
-                VFCalcY(x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, mean, rstd, yAddr, copyLen);
+                LocalTensor<BIAS_TYPE> xLocal = xQueue_.template AllocTensor<BIAS_TYPE>();
+                __ubuf__ BIAS_TYPE* xAddr = (__ubuf__ BIAS_TYPE*)xLocal[0].GetPhyAddr();
+
+                VFCalcY(x1Addr, x2Addr, biasAddr, betaAddr, gammaAddr, mean, rstd, yAddr, xAddr, copyLen);
 
                 // copy out y
                 yQueue_.EnQue(yLocal);
                 yLocal = yQueue_.template DeQue<BIAS_TYPE>();
                 CopyYToGm(yLocal, outputOffsetTemp, copyLen);
                 yQueue_.FreeTensor(yLocal);
+
+                if (tiling_->outputX) {
+                    xQueue_.EnQue(xLocal);
+                    xLocal = xQueue_.template DeQue<BIAS_TYPE>();
+                    CopyXToGm(xLocal, outputOffsetTemp, copyLen);
+                }
+                xQueue_.FreeTensor(xLocal);
 
                 x1Queue_.FreeTensor(x1Local);
                 x2Queue_.FreeTensor(x2Local);
@@ -624,6 +636,8 @@ private:
     int64_t colsPerLoopAlignB16_;
     int64_t colsPerLoopAlign_;
     int64_t powerOfTwo_;
+    float reduceScale_;
+    float reduceScaleCorrection_;
     int64_t binaryAddLastNum_;
     int64_t binaryAddK_;
     int64_t binaryAddNum_;

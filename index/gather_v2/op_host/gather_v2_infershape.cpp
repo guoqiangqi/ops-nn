@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/const_util.h"
+#include "version/metadef_version.h"
 #include <string>
 #include <sstream>
 
@@ -144,7 +145,7 @@ static ge::graphStatus GatherCommonInfer(gert::InferShapeContext* context, const
     OP_CHECK_IF(x_real_dim_cnt < 1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "x dim num",
                                                       std::to_string(x_real_dim_cnt).c_str(),
-                                                      "The value of x dim num must be greater than 1"),
+                                                      "The value of x dim num must be greater than or equal to 1"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!CheckAndUpdateAxis(context, batch_dims, axis, gather_info),
@@ -214,6 +215,12 @@ static ge::graphStatus InferShapeForGather(gert::InferShapeContext* context)
     return GatherCommonInfer(context, x_shape, indies_shape, out_shape, gatherinfo);
 }
 
-IMPL_OP_INFERSHAPE(GatherV2).InferShape(InferShapeForGatherV2).InputsDataDependency({INPUT_IDX_AXIS});
+IMPL_OP_INFERSHAPE(GatherV2)
+    .InferShape(InferShapeForGatherV2)
+    .InputsDataDependency({INPUT_IDX_AXIS})
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+    .SetSupportPcieThrough()
+#endif
+    ;
 IMPL_OP_INFERSHAPE(Gather).InferShape(InferShapeForGather);
 } // namespace ops

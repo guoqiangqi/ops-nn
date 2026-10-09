@@ -13,6 +13,7 @@
  * \brief
  */
 #pragma once
+#include <climits>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -26,16 +27,18 @@ constexpr size_t INPUT_X1_IDX = 0UL;
 constexpr size_t INPUT_X2_IDX = 1UL;
 constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
-constexpr size_t OUTPUT_Y_IDX = 4UL;
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
 constexpr size_t ATTR_ENABLE_HF32_IDX = 2UL;
 constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
 constexpr size_t ATTR_INNER_PRECISE_IDX = 4UL;
+constexpr size_t ATTR_ALPHA_IDX = 5UL;
+constexpr size_t ATTR_BETA_IDX = 6UL;
 
 constexpr size_t TRANS_MODE_BIT_WIDTH = 4UL;
 constexpr size_t FUSED_MATMUL_MATMUL_DIM_NUM = 2UL;
+constexpr size_t FUSED_MATMUL_BATCH_MATMUL_DIM_NUM = 3UL;
 constexpr int64_t INNER_PRECISE_HIGH_PRECISION = 0L;
 constexpr int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1L;
 
@@ -56,6 +59,7 @@ enum class FusedOpType : std::uint8_t {
     CAST32 = F_OPTYPE_16CAST32,
     QUANT = F_OPTYPE_QUANT,
     RELU_QUANT = F_OPTYPE_RELU_QUANT,
+    SCALE_ADD = F_OPTYPE_SCALE_ADD,
 };
 
 enum class FusedInnerPrecise : std::uint8_t {
@@ -71,9 +75,10 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"relu", FusedOpType::RELU},
                                                               {"16cast32", FusedOpType::CAST32},
                                                               {"quant", FusedOpType::QUANT},
-                                                              {"relu_quant", FusedOpType::RELU_QUANT}};
+                                                              {"relu_quant", FusedOpType::RELU_QUANT},
+                                                              {"scale_add", FusedOpType::SCALE_ADD}};
 
-const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul"};
+const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
 
 inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
 
@@ -94,6 +99,44 @@ inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShap
         }
     }
     return false;
+}
+
+// When x2 has no effective batch, all x1 batch axes can be merged into M.
+inline bool CanReluMergeBatchAndMAxis(const gert::TilingContext* context)
+{
+    const auto* attrs = context->GetAttrs();
+    if (attrs == nullptr || attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) == nullptr ||
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != "relu" ||
+        attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX) == nullptr || *attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX)) {
+        return false;
+    }
+    const auto& a = context->GetInputShape(INPUT_X1_IDX)->GetOriginShape();
+    const auto& b = context->GetInputShape(INPUT_X2_IDX)->GetOriginShape();
+    const size_t aDimNum = a.GetDimNum();
+    const size_t bDimNum = b.GetDimNum();
+    if (aDimNum <= FUSED_MATMUL_MATMUL_DIM_NUM || bDimNum < FUSED_MATMUL_MATMUL_DIM_NUM) {
+        return false;
+    }
+    for (size_t i = 0; i + FUSED_MATMUL_MATMUL_DIM_NUM < bDimNum; ++i) {
+        if (b.GetDim(i) != 1) {
+            return false;
+        }
+    }
+
+    const int64_t m = a.GetDim(aDimNum - FUSED_MATMUL_MATMUL_DIM_NUM);
+    if (m <= 0) {
+        return false;
+    }
+    uint64_t mergedM = static_cast<uint64_t>(m);
+    const uint64_t maxMergedM = static_cast<uint64_t>(INT32_MAX);
+    for (size_t i = 0; i + FUSED_MATMUL_MATMUL_DIM_NUM < aDimNum; ++i) {
+        const int64_t batchDim = a.GetDim(i);
+        if (batchDim <= 0 || static_cast<uint64_t>(batchDim) > maxMergedM / mergedM) {
+            return false;
+        }
+        mergedM *= static_cast<uint64_t>(batchDim);
+    }
+    return true;
 }
 
 inline bool IsFusedMatMulBmmShape(const gert::TilingContext* context)

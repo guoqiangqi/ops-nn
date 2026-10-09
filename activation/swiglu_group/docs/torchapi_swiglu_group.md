@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -54,7 +54,7 @@ cann_ops_nn.swiglu_group(
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | `x` | Tensor | 必选 | SwiGLU输入，最后一维会被均分为两部分。 | `torch.float16`、`torch.bfloat16`、`torch.float32` | 1-8维，最后一维为偶数 |
-| `weight` | Tensor | 可选 | 逐token权重，非空时乘到SwiGLU结果上。 | `torch.float32` | 元素个数等于`x`除最后一维外的元素个数 |
+| `weight` | Tensor | 可选 | 逐token权重，非空时乘到SwiGLU结果上。 | `torch.float32` | 1-8维，元素个数等于`x`除最后一维外的元素个数 |
 | `group_index` | Tensor | 可选 | count模式分组token 数。 | `torch.int64` | 1维 |
 | `clamp_limit` | float | 可选 | 在激活前对A、B进行截断，默认值-1.0，传入-1.0表示不进行截断，启用截断时必须传入大于0的值。 | - | - |
 
@@ -62,14 +62,15 @@ cann_ops_nn.swiglu_group(
 
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
-| `y` | Tensor | SwiGLU激活结果。 | 与`x`相同 | 与`x`相同，但最后一维为`x.shape[-1] // 2` |
+| `y` | Tensor | SwiGLU激活结果 | 与`x`相同 | 最后一维为`x.shape[-1] // 2`，其余维度与`x`相同 |
 
 ## 约束说明
 
 - 该接口支持单算子模式和TorchAir图模式调用。
 - `x`、`weight`、`group_index`均需为NPU Tensor；可选Tensor可以传 `None`。
 - `x`的最后一维必须为偶数。
-- 不支持空Tensor和非连续Tensor。
+- `x`、`weight`支持空Tensor，group_index不支持单独为空Tensor。
+- 不支持非连续Tensor。
 - `group_index`表示每个group的token数，所有元素需大于等于0。
 
 ## 确定性计算

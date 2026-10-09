@@ -47,6 +47,7 @@ struct QuantBatchMatmulV4TestParam {
 
 struct QuantBatchMatmulV4SpecialTestParam {
     string caseName;
+    string socVersion;
     vector<int64_t> x1;
     aclDataType x1Type;
     aclFormat x1Format;
@@ -224,6 +225,7 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
         }
         QuantBatchMatmulV4SpecialTestParam p;
         p.caseName = row.caseName;
+        p.socVersion = row.socVersion;
         p.x1 = row.x1;
         p.x1Type = row.x1Type;
         p.x1Format = row.x1Format;
@@ -286,6 +288,13 @@ protected:
 
 static void TestOneParamCase(const QuantBatchMatmulV4TestParam& param)
 {
+    SocVersion socVersion = SocVersion::ASCEND950;
+    if (param.socVersion == "Ascend310P3") {
+        socVersion = SocVersion::ASCEND310P;
+    } else if (param.socVersion == "Ascend910B2") {
+        socVersion = SocVersion::ASCEND910B;
+    }
+    op::SocVersionManager socVersionManager(socVersion);
     TensorDesc x1_desc = TensorDesc(param.x1, ACL_INT8, ACL_FORMAT_ND, param.x1_stride);
     TensorDesc x2_desc = TensorDesc(param.x2, ACL_INT8, ACL_FORMAT_ND, param.x2_stride);
     TensorDesc scale_desc = TensorDesc(param.scale, param.scaleType, ACL_FORMAT_ND);
@@ -342,6 +351,13 @@ TEST_P(l2_QuantBatchMatmulV4_test_950, ascend950_generalTest)
 TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
 {
     const auto& param = GetParam();
+    SocVersion socVersion = SocVersion::ASCEND910B;
+    if (param.socVersion == "Ascend310P3") {
+        socVersion = SocVersion::ASCEND310P;
+    } else if (param.socVersion == "Ascend950") {
+        socVersion = SocVersion::ASCEND950;
+    }
+    op::SocVersionManager socVersionManager(socVersion);
     TensorDesc x1_desc = param.x1StorageShape.empty() ?
                              TensorDesc(param.x1, param.x1Type, param.x1Format).ValueRange(-1, 1) :
                              TensorDesc(param.x1, param.x1Type, param.x1Format, {1, 1}, 0, param.x1StorageShape)
@@ -445,4 +461,81 @@ TEST_F(l2_QuantBatchMatmulV4_test_950, ascend950_multi_thread)
 {
     const auto& params950 = GetParams950Cache();
     TestMultiThread(params950.data(), params950.size(), 3);
+}
+
+static aclnnStatus Run310PPertokenBiasCase(aclDataType biasType)
+{
+    TensorDesc x1Desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2Desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 32}).ValueRange(-1, 1);
+    TensorDesc scaleDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
+    TensorDesc pertokenDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
+    TensorDesc biasDesc = TensorDesc({16}, biasType, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc outDesc = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    uint64_t workspaceSize = 0;
+    auto ut = OP_API_UT(aclnnQuantMatmulV4,
+                        INPUT(x1Desc, x2Desc, scaleDesc, nullptr, pertokenDesc, biasDesc, false, true),
+                        OUTPUT(outDesc));
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
+TEST(QuantBatchMatmulV4EmptyTensor, NzZeroNReturnsEmptyOutputWithoutWorkspace)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    for (bool transposeX2 : {false, true}) {
+        SCOPED_TRACE(testing::Message() << "transposeX2=" << transposeX2);
+        std::vector<int64_t> x2Shape = transposeX2 ? std::vector<int64_t>{0, 32} : std::vector<int64_t>{32, 0};
+        std::vector<int64_t> x2StorageShape = transposeX2 ? std::vector<int64_t>{1, 0, 16, 32} :
+                                                            std::vector<int64_t>{0, 2, 16, 32};
+        TensorDesc x1Desc({4, 32}, ACL_INT8, ACL_FORMAT_ND);
+        TensorDesc x2Desc(x2Shape, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, x2StorageShape);
+        TensorDesc scaleDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+        TensorDesc pertokenDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+        TensorDesc outDesc({4, 0}, ACL_BF16, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnQuantMatmulV4,
+                            INPUT(x1Desc, x2Desc, scaleDesc, nullptr, pertokenDesc, nullptr, false, transposeX2),
+                            OUTPUT(outDesc));
+        uint64_t workspaceSize = 1;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+TEST(l2_QuantBatchMatmulV4_310P_pertoken, bias_fp32_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND310P);
+    EXPECT_EQ(Run310PPertokenBiasCase(ACL_FLOAT), ACLNN_SUCCESS);
+}
+
+TEST(l2_QuantBatchMatmulV4_310P_pertoken, bias_int32_success)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND310P);
+    EXPECT_EQ(Run310PPertokenBiasCase(ACL_INT32), ACLNN_SUCCESS);
+}
+
+TEST(l2_QuantBatchMatmulV4_310P_pertoken, bias_bf16_invalid)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND310P);
+    EXPECT_EQ(Run310PPertokenBiasCase(ACL_BF16), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST(l2_QuantBatchMatmulV4_310P_pertoken, soc_version_invalid)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910);
+    EXPECT_EQ(Run310PPertokenBiasCase(ACL_BF16), ACLNN_ERR_RUNTIME_ERROR);
+}
+
+TEST(l2_QuantBatchMatmulV4_310P_pertoken, pp_matmul)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND310P);
+    TensorDesc x1Desc = TensorDesc({1024, 32}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc x2Desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 32}).ValueRange(-1, 1);
+    TensorDesc scaleDesc = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
+    TensorDesc pertokenDesc = TensorDesc({1024}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-5, 5);
+    TensorDesc biasDesc = TensorDesc({16}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
+    TensorDesc outDesc = TensorDesc({1024, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    uint64_t workspaceSize = 0;
+    auto ut = OP_API_UT(aclnnQuantMatmulV4,
+                        INPUT(x1Desc, x2Desc, scaleDesc, nullptr, pertokenDesc, biasDesc, false, true),
+                        OUTPUT(outDesc));
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
 }

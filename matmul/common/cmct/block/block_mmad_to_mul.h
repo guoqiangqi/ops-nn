@@ -91,7 +91,7 @@ public:
                                    const AscendC::LocalTensor<float>& aubLocal)
     {
         if (dataCopyMode_) {
-            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
+            AscendC::NdDmaParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 0;
             ndDmaParams.loopInfo.loopSrcStride[1] = 1;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -104,7 +104,7 @@ public:
             ndDmaParams.loopInfo.loopRpSize[1] = 0;
             AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
         } else {
-            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
+            AscendC::NdDmaParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 1;
             ndDmaParams.loopInfo.loopSrcStride[1] = 0;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -199,6 +199,7 @@ public:
             currentK_ = (j + 1 == loopK_) ? tailK_ : baseK_;
             if (j == loopK_ - 1) {
                 // 尾轮不允许脏数据污染
+                AscendC::Duplicate<float>(ubLocal_[ubOffsetA[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
                 AscendC::Duplicate<float>(ubLocal_[ubOffsetB[j & 0x1]], 0, static_cast<int32_t>(baseMN_ * baseK_));
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG1);

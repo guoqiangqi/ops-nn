@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -11,7 +11,7 @@
 #include "add_layer_norm_quant.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
@@ -52,12 +52,12 @@ static inline bool CheckPlatform()
     return true;
 }
 
-static inline bool CheckOptInputDtype(const aclTensor* tensorPtr, op::DataType dtype)
+static inline bool CheckOptInputDtype(const aclTensor* quantTensor, op::DataType quantDtype)
 {
-    if (tensorPtr == nullptr) {
+    if (quantTensor == nullptr) {
         return true;
     }
-    OP_CHECK_DTYPE_NOT_MATCH(tensorPtr, dtype, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(quantTensor, quantDtype, return false);
     return true;
 }
 
@@ -396,12 +396,13 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
                            zeroPoints2Optional, y1Out, y2Out, xOut, outScales1Out, outScales2Out, quantMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
+    bool isDynQuant = IsDynamicQuant(quantMode);
+    bool regbaseEmptySkip = (isDynQuant && outScales1Out->IsEmpty()) || ((!isDynQuant) && x1->IsEmpty());
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty() || outScales1Out->IsEmpty() ||
                           outScales2Out->IsEmpty();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) ||
-        (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        (regbaseEmptySkip && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         OP_LOGW("Got empty tensor in aclnnAddLayerNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);

@@ -15,7 +15,7 @@
 #include <memory>
 #include <vector>
 
-#include "../../common/graph_fusion/cube_utils/cube_utils.h"
+#include "cube_utils/cube_utils.h"
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/soc_spec.h"
@@ -31,6 +31,7 @@ const ge::AscendString RINT = "rint";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
+    {"Ascend350", NpuArch::DAV_3510},
 };
 const std::string FUSION_NAME = "Conv3DDequantToQuantConv3DFusionPass";
 
