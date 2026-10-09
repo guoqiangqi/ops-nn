@@ -13,7 +13,6 @@
  * \brief
  */
 #include "weight_quant_batch_matmul_v2_tiling_tool.h"
-using namespace platform_ascendc;
 
 namespace optiling {
 
