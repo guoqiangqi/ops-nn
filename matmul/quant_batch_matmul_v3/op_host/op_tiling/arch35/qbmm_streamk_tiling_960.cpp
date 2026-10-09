@@ -103,16 +103,16 @@ bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
     tilingData_.matmulTiling.baseM = baseBlockStreamk.baseM;
     tilingData_.matmulTiling.baseN = baseBlockStreamk.baseN;
     tilingData_.matmulTiling.baseK = baseBlockStreamk.baseK;
-    kCnt_ = baseBlockStreamk.kCnt;
+    tilingData_.streamKTiling.kCnt = static_cast<uint32_t>(baseBlockStreamk.kCnt);
     tilingData_.streamKTiling.singleCoreK = baseBlockStreamk.skSingleCoreK;
 
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, tilingData_.matmulTiling.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, tilingData_.matmulTiling.baseN);
     uint64_t totalCnt = mCnt * nCnt;
 
-    tilingData_.streamKTiling.usedCoreNum = totalCnt * kCnt_ > compileInfo_.aicNum ?
+    tilingData_.streamKTiling.usedCoreNum = totalCnt * tilingData_.streamKTiling.kCnt > compileInfo_.aicNum ?
                                                 static_cast<uint32_t>(compileInfo_.aicNum) :
-                                                static_cast<uint32_t>(totalCnt * kCnt_);
+                                                static_cast<uint32_t>(totalCnt * tilingData_.streamKTiling.kCnt);
 
     tilingData_.matmulTiling.nBufferNum = static_cast<uint8_t>(DB_SIZE);
     tilingData_.matmulTiling.isBias = 0;
@@ -121,7 +121,7 @@ bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 
 bool QBMMV3StreamKTiling960::IsProfilingBetter()
 {
-    if (kCnt_ <= 1) {
+    if (tilingData_.streamKTiling.kCnt <= 1) {
         return false;
     }
 
@@ -158,7 +158,8 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
     const auto& skMt = tilingData_.matmulTiling;
     uint64_t skMCnt = MathUtil::CeilDivision(inputParams_.mSize, skMt.baseM);
     uint64_t skNCnt = MathUtil::CeilDivision(inputParams_.nSize, skMt.baseN);
-    uint64_t skUsedCoreNum = std::min(skMCnt * skNCnt * kCnt_, static_cast<uint64_t>(compileInfo_.aicNum));
+    uint64_t skUsedCoreNum = std::min(skMCnt * skNCnt * tilingData_.streamKTiling.kCnt,
+                                      static_cast<uint64_t>(compileInfo_.aicNum));
     CaseInfo skCaseInfo{inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, skMt.baseM,
                         skMt.baseN,         skMt.baseK,         skUsedCoreNum,      tilingData_.streamKTiling.kL1,
                         cDtypeBytes};
@@ -235,7 +236,6 @@ void QBMMV3StreamKTiling960::Reset()
 {
     isBf16Opt_ = false;
     isUbQuant_ = false;
-    kCnt_ = 1UL;
 
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData();
