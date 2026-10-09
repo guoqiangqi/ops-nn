@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v4_pergroup_tiling.h
  * \brief
  */
-#ifndef QUANT_BATCHMATMUL_V4_PERGROUP_TILING_H
-#define QUANT_BATCHMATMUL_V4_PERGROUP_TILING_H
+#pragma once
 
 #include "quant_batch_matmul_v4_tiling.h"
 #include "quant_batch_matmul_v4_polling_tiling.h"
@@ -100,4 +99,3 @@ private:
     ge::graphStatus AnalyzeContext();
 };
 }  // namespace optiling
-#endif // QUANT_BATCHMATMUL_V4_PERGROUP_TILING_H
