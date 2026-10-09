@@ -498,9 +498,9 @@ bool Conv3DDXV2SmallKernelTiling::ValidateLoadB1Copy() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_)) {
-        return false;
-    }
+    // if (!IsSocVersionFuse(context_)) {
+    //     return false;
+    // }
 
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
         !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
