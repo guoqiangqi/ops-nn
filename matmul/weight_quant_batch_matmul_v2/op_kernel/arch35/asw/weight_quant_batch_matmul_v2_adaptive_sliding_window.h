@@ -19,8 +19,7 @@
  * \brief
  */
 
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H
+#pragma once
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
@@ -688,4 +687,3 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     SetFlag<HardEvent::MTE3_V>(MTE_SYNC_DB_FLAG_IDS_1[roundIndex & 1]);
 }
 }
-#endif // WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_H

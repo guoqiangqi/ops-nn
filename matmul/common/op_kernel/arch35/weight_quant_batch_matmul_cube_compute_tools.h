@@ -18,8 +18,7 @@
  * \file weight_quant_batch_matmul_cube_compute_tools.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_CUBE_COMPUTE_TOOLS_H
-#define WEIGHT_QUANT_BATCH_MATMUL_CUBE_COMPUTE_TOOLS_H
+#pragma once
 
 #include "kernel_operator.h"
 #include "kernel_utils.h"
@@ -500,4 +499,3 @@ __aicore__ inline void FixL0CToDst(
 }
 
 } // namespace WeightQuantBatchMatmul::Arch35
-#endif
