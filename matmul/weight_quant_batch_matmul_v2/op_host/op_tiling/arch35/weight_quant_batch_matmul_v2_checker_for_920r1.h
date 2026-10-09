@@ -18,8 +18,7 @@
  * \file weight_quant_batch_matmul_v2_checker_for_920r1.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_CHECKER_FOR_920R1_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_CHECKER_FOR_920R1_H
+#pragma once
 #include "../weight_quant_batch_matmul_v2_tiling.h"
 
 namespace optiling {
@@ -53,4 +52,3 @@ private:
     WeightQuantBatchMatmulInfo inputParams_;
 };
 }  // namespace optiling
-#endif  // WEIGHT_QUANT_BATCH_MATMUL_V2_CHECKER_FOR_920R1_H

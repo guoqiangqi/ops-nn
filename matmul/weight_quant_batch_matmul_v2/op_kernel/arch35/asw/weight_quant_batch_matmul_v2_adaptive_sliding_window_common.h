@@ -19,8 +19,7 @@
  * \brief
  */
 
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_COMMON_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_COMMON_H
+#pragma once
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
@@ -87,4 +86,3 @@ __aicore__ inline void NotifyCube()
 }
 
 }  // namespace WeightQuantBatchMatmulV2::Arch35
-#endif  // WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_COMMON_H

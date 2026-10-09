@@ -12,8 +12,7 @@
  * \file math_util.h
  * \brief
  */
-#ifndef OP_COMMON_OP_KERNEL_MATH_UTIL_H
-#define OP_COMMON_OP_KERNEL_MATH_UTIL_H
+#pragma once
 
 namespace Ops {
 namespace NN {
@@ -47,4 +46,3 @@ __aicore__ inline T FloorAlign(T a, T b)
 
 } // namespace Base
 } // namespace Ops
-#endif // OP_COMMON_OP_KERNEL_MATH_UTIL_H

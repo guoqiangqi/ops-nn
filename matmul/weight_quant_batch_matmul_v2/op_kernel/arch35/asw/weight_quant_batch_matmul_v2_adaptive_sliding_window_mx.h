@@ -19,8 +19,7 @@
  * \brief
  */
 
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_MX_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_MX_H
+#pragma once
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
@@ -480,4 +479,3 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMxKernel<LOCAL_TEMPLATE_FUNC_P
 }
 
 }  // namespace WeightQuantBatchMatmulV2::Arch35
-#endif  // WEIGHT_QUANT_BATCH_MATMUL_V2_ADAPTIVE_SLIDING_WINDOW_MX_H
