@@ -85,20 +85,21 @@ public:
                                     FwdTransformGM2L1Queue<T>& gm2l1Que, FwdTransformUB2L1Queue<T>& ub2l1Que,
                                     uint32_t watermarkResidentC, uint32_t residentCBound,
                                     uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum,
-                                    uint16_t residentSingleShapeC)
+                                    const BlockConfig::RtTiling& rtTiling)
     {
         using BlockConfig::InputTensor;
         constexpr InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
         constexpr InputTensor TensorT0 = ResidentTarget != InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
         constexpr InputTensor TensorT1 = ResidentTarget == InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
 
+        rtTiling_ = rtTiling;
+
         StreamTaskInfo streamT0;
         ComputeT0TaskInfo<TensorT0>(localBlock, streamT0);
 
         StreamTaskInfo streamT1;
         ResidentTaskInfo residentT1;
-        ComputeT1TaskInfo<TensorT1>(localBlock, residentCBound, watermarkResidentC, residentSingleShapeC, streamT1,
-                                    residentT1);
+        ComputeT1TaskInfo<TensorT1>(localBlock, residentCBound, watermarkResidentC, streamT1, residentT1);
 
         uint32_t residentTaskOffset = 0;
         while (kIter.More()) {
@@ -154,7 +155,7 @@ private:
 
     template <BlockConfig::InputTensor TensorT1>
     __aicore__ inline void ComputeT1TaskInfo(const CoutCinRange& localBlock, uint32_t residentCBound,
-                                             uint32_t watermarkResidentC, uint16_t residentSingleShapeC,
+                                             uint32_t watermarkResidentC,
                                              StreamTaskInfo& stream, ResidentTaskInfo& resident) const
     {
         uint32_t localCIdx = localBlock.GetIdx<TensorT1>();
@@ -173,13 +174,15 @@ private:
             // 错位后会产生永远无人写入的缺口通道，MMAD读到未初始化workspace（输出0或者NaN）。
             // 例：cout=192调节为48分块时，按64分块只覆盖[0,32)/[64,96)/[128,160)，
             // 而48块的驻留半区为[0,32)/[48,80)/[96,128)/[144,176)，缺口[48,64)/[96,128)/[160,176)。
+            const uint16_t singleShapeC = TensorT1 == BlockConfig::InputTensor::FMAP ?
+                                          rtTiling_.singleShapeCin : rtTiling_.singleShapeCout;
             uint32_t t1FullCLen = residentCBound - watermarkResidentC;
-            uint32_t t1MainCBlk = t1FullCLen / residentSingleShapeC;
-            uint16_t t1TailCLen = t1FullCLen % residentSingleShapeC;
+            uint32_t t1MainCBlk = t1FullCLen / singleShapeC;
+            uint16_t t1TailCLen = t1FullCLen % singleShapeC;
 
             resident.cIdx = watermarkResidentC;
-            resident.singleShapeC = residentSingleShapeC;
-            resident.taskPerBlock = Ops::Base::CeilDiv(Std::min(residentSingleShapeC, SingleShapeResidentC),
+            resident.singleShapeC = singleShapeC;
+            resident.taskPerBlock = Ops::Base::CeilDiv(Std::min(singleShapeC, SingleShapeResidentC),
                                                        SingleShapeTransformC);
             resident.singleShapeTailC = t1TailCLen;
             resident.tailCTaskCnt = Ops::Base::CeilDiv(Std::min(t1TailCLen, SingleShapeResidentC),
@@ -412,6 +415,10 @@ private:
 
     static constexpr uint16_t SingleShapeResidentC = BlockConfig::SingleShapeResidentC<TilingT>();
     static constexpr uint16_t SingleShapeTransformC = BlockConfig::SingleTransformC1<TilingT>() * C0<T>();
+
+    // 运行时C轴分块（CalRtSingleShapeBlock结果，IterateK入口写入），
+    // 驻留任务切分与BlockIterator共用同一份分块大小
+    BlockConfig::RtTiling rtTiling_{};
 
     const WinoFmapFwdTransformer<T, TilingT>& fmapFwd_;
     const WinoDyFwdTransformer<T, TilingT>& dyFwd_;
