@@ -124,7 +124,7 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
                             const aclTensor* zeroPoints2Optional, const aclTensor* y1Out, const aclTensor* y2Out,
                             const aclTensor* xOut)
 {
-    // 保留 master 的逐 Tensor dtype 范围检查，确保非 Ascend 950 产品行为不变。
+    // Check each Tensor range before the product-specific output restrictions.
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(gamma, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
@@ -144,6 +144,8 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
 
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_CHECK_DTYPE_NOT_MATCH(y1Out, op::DataType::DT_INT8, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(y2Out, op::DataType::DT_INT8, return false);
         return true;
     }
 

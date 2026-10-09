@@ -349,7 +349,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     </tr>
     <tr>
       <td>
-      输入或输出的数据类型不在支持的范围之内。
+      输入或输出的数据类型不在支持范围内，rank 或维长超出接口限制，或参数组合不受当前产品支持。
       </td>
     </tr>
   </tbody></table>
@@ -399,6 +399,11 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 ## 约束说明
 
+- 本接口接收具体的 Tensor shape，rank 为1-8；动态 shape/rank 的 `-1`、`[-2]` 属于 GE 图定义，调用本接口前必须具体化。rank=0标量不在支持范围内。
+- `scales2Optional` 与 `zeroPoints2Optional` 同时为空指针时，第二路量化未启用。`y2Out` 仍须满足参数表的非空、shape、dtype约束，但不写入有效量化结果，不应作为有效输出读取。图模式对应 `y2` 为 shape `[1]` 的占位输出。
+- 参数表中标注支持非连续的输入由本接口连续化，启用的输出回写到调用者提供的视图；GE 图通路的布局约定参见[算子说明](../README.md)。
+
+- Ascend 950 的 RMS 归约覆盖 `gamma` 对应的完整归一化尾轴；`axis=-1` 不把多维 `gamma` 的归约限制为最后一维。元素值约束（如除法量化的 scale 非零）由调用方保证，API 不逐元素扫描 Tensor 并返回专用参数错误码。
 - 参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的shape中每一维大小都不大于INT32的最大值2147483647。
 
 <!-- npu="950" id13 -->
