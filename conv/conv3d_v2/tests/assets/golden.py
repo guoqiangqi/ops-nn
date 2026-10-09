@@ -179,7 +179,10 @@ def to_NDC1HWC0(data, ori_format, target_shape):
 
 def is_ascend950_or_960(short_soc_version):
     """Check if the target is Ascend 950PR/950DT or 960PR/960DT"""
-    return short_soc_version in ("Ascend950", "Ascend350") or short_soc_version.startswith("Ascend960")
+    return short_soc_version in (
+        "Ascend950",
+        "Ascend350",
+    ) or short_soc_version.startswith("Ascend960")
 
 
 def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
