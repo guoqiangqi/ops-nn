@@ -175,6 +175,8 @@ public:
 #endif
 
         auto ubLocal = epilogueOp.GetTensor();
+        // 核配比由tiling层下发(3510=2即1:2, v121=1即1:1), 驱动同步flag路由与subBlockId路由(参考flat_quant的ratio泛化)
+        uint64_t aivNumRatio = params.schParams.tilingData->aivNumRatio;
         for (int64_t tileIdx = curBlockIdx, roundIdx = 0; tileIdx < tileNum; tileIdx += blockNum, roundIdx++) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             int64_t offset = bs.GetOffset(tileIdx);
@@ -182,38 +184,25 @@ public:
             int64_t blkM = Get<MNK_M>(blockShape);
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
-#else
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
-                        (roundIdx & 1) == 1 ? SYNC_AIV_AIC_FLAG : SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
-#endif
+                    // 等待上一round的AIV(subBlockIdx=(roundIdx-1)%ratio)完成量化搬出、释放UB
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG +
+                                                                     ((roundIdx - 1) % aivNumRatio) * FLAG_ID_MAX);
                 }
+                // Fixpipe按subBlockId路由到本轮目标AIV的UB窗口
+                uint8_t subBlockId = static_cast<uint8_t>(roundIdx % aivNumRatio);
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
-                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
-#else
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((roundIdx & 1) == 0 ? SYNC_AIV_AIC_FLAG :
-                                                                                      SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
-#endif
+                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum, subBlockId);
+                // 通知本轮目标AIV(subBlockIdx=roundIdx%ratio)读取Fixpipe写入UB的数据
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + subBlockId * FLAG_ID_MAX);
             }
             if ASCEND_IS_AIV {
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
-                epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
-                if (tileIdx + blockNum < tileNum) {
-                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-                }
-#else
-                if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
+                if ((roundIdx % aivNumRatio) == AscendC::GetSubBlockIdx()) {
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
                     epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
                     if (tileIdx + blockNum < tileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                     }
                 }
-#endif
             }
         }
 
