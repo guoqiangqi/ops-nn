@@ -78,14 +78,14 @@ struct FusedTilingParam {
     string compileInfo = kS8S4CompileInfo;
 };
 
-uint64_t ExpectedAswKey(bool transA, bool transB, bool hasBias)
+uint64_t ExpectedAswKey(bool transA, bool transB, bool hasBias, bool isBiasInt32 = false)
 {
     // 与 kernel 侧 ASCENDC_TPL_SEL 一致的编码：mc62 + FIXPIPE_ANTIQUANT + ASW + PerChannel +
-    // 无量化输入（quantType 取默认 PER_TENSOR）+ 无 offset + weight ND + relu
+    // 无量化输入（quantType 取默认 PER_TENSOR）+ 无 offset + bias{有无 × dtype} + weight ND + relu
     return GET_TPL_TILING_KEY(FWQM_SOC_SUPPORT_MMAD_S8S4, FWQM_DEFAULT, FWQM_DEFAULT, FWQM_ALGO_FIXPIPE_ANTIQUANT,
                               FWQM_SUB_ALGO_ASW, FWQM_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2, 0, transA, transB,
-                              FWQM_ANTIQUANT_TYPE_PER_CHANNEL, FWQM_QUANT_TYPE_PER_TENSOR, false, hasBias, false,
-                              false, FWQM_FUSED_OPTYPE_RELU);
+                              FWQM_ANTIQUANT_TYPE_PER_CHANNEL, FWQM_QUANT_TYPE_PER_TENSOR, false, hasBias,
+                              isBiasInt32, false, FWQM_FUSED_OPTYPE_RELU);
 }
 
 struct FusedTilingResult {
@@ -230,14 +230,17 @@ TEST_P(TestFusedWeightQuantMatMulTiling, generalTest)
     auto tilingKey = result.tilingKey;
     // FUSED_OPTYPE 位（第 36 位，2bit 字段）编码 RELU(1)
     ASSERT_EQ((tilingKey >> 36) & 0x3, 1UL) << "tiling key: " << tilingKey;
+    // bias dtype 位（第 34 位，IS_BIAS_INT32）：bias 为 INT32 时置 1（单 binary 双 dtype 由该位承载）
+    bool isBiasInt32 = param.hasBias && param.biasDtype == ge::DT_INT32;
+    ASSERT_EQ((tilingKey >> 34) & 0x1, isBiasInt32 ? 1UL : 0UL) << "tiling key: " << tilingKey;
     if (!param.transA && !param.transB) {
         // 2D 无 batch 场景由 ASW 模板承接，校验 key 与 ASCENDC_TPL_SEL 声明一致（host/kernel 编码一致性）
-        ASSERT_EQ(tilingKey, ExpectedAswKey(param.transA, param.transB, param.hasBias))
+        ASSERT_EQ(tilingKey, ExpectedAswKey(param.transA, param.transB, param.hasBias, isBiasInt32))
             << "tiling key: " << tilingKey;
     }
 }
 
-// 正向：A16W8 PerChannel × trans × bias{fp16,int32,无}
+// 正向：A16W8 PerChannel × trans × bias{fp16,int32,无} × y{fp16,int8}
 static vector<FusedTilingParam> genPositiveCases()
 {
     vector<FusedTilingParam> cases;
@@ -249,10 +252,22 @@ static vector<FusedTilingParam> genPositiveCases()
     cases.push_back({"trans_ab_bias_128_128_128", 128, 128, 128, true, ge::DT_FLOAT16, true, true});
     cases.push_back({"llm_shape_3072_2048_4096", 3072, 2048, 4096, false});
     cases.push_back({"llm_shape_bias_3072_2048_4096", 3072, 2048, 4096, true, ge::DT_FLOAT16});
+    // y INT8（输出量化，合并编码契约）：key 值域与 y FP16 相同（y dtype 不参与 tiling key 编码，
+    // VREQ8/REQ8 由 def dtype 组合层的 DTYPE_Y 承载）
+    FusedTilingParam yInt8Basic;
+    yInt8Basic.caseName = "y_int8_output_basic";
+    yInt8Basic.yDtype = ge::DT_INT8;
+    cases.push_back(yInt8Basic);
+    FusedTilingParam yInt8Bias;
+    yInt8Bias.caseName = "y_int8_output_bias_int32";
+    yInt8Bias.hasBias = true;
+    yInt8Bias.biasDtype = ge::DT_INT32;
+    yInt8Bias.yDtype = ge::DT_INT8;
+    cases.push_back(yInt8Bias);
     return cases;
 }
 
-// 非法：一期 checker 收紧项全部拒绝
+// 非法：checker 收紧项全部拒绝（y INT8 为合法输出，2026-10-09 放开后移入正向用例）
 static vector<FusedTilingParam> genNegativeCases()
 {
     vector<FusedTilingParam> cases;
@@ -274,10 +289,10 @@ static vector<FusedTilingParam> genNegativeCases()
     fp32Scale.scaleDtype = ge::DT_FLOAT;
     cases.push_back(fp32Scale);
 
-    FusedTilingParam yInt8 = base;
-    yInt8.caseName = "neg_y_int8";
-    yInt8.yDtype = ge::DT_INT8;
-    cases.push_back(yInt8);
+    FusedTilingParam yBf16 = base;
+    yBf16.caseName = "neg_y_bf16";
+    yBf16.yDtype = ge::DT_BF16;
+    cases.push_back(yBf16);
 
     FusedTilingParam biasFp32 = base;
     biasFp32.caseName = "neg_bias_fp32";

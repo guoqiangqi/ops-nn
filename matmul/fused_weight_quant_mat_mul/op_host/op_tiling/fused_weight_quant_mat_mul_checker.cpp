@@ -10,14 +10,17 @@
 
 /*!
  * \file fused_weight_quant_mat_mul_checker.cpp
- * \brief 一期 dtype/shape 约束（A16W8 PerChannel + 纯 relu，与底座 mc62 能力对齐）：
- *        1. x 仅 FP16，weight 仅 INT8，antiquant_scale 仅 UINT64（FP32 为 A16W4 通路，一期未放开）
- *        2. y 仅 FP16（一期无输出量化，INT8 输出绑定 quant_scale 场景后续阶段放开）
+ * \brief dtype/shape 约束（A16W8 PerChannel + relu，与底座 mc62 能力对齐）：
+ *        1. x 仅 FP16，weight 仅 INT8，antiquant_scale 仅 UINT64（FP32 为 A16W4 通路，未放开）
+ *        2. y ∈ {FP16, INT8}（2026-10-09 增补 INT8 输出量化）——**合并编码契约**：y INT8 时
+ *           antiquant_scale 的 uint64 编码为"反量化 ÷ 输出量化"合并 scale（s_w/s_q，由融合
+ *           pass 常量折叠生成，与底座 wqbmm_v2 的 y=INT8 契约一致）；y FP16 时为纯反量化 scale
  *        3. bias 仅 FP16/INT32
  *        4. antiquant 仅 PerChannel（scale shape (n)/(1,n)/(n,1)，group_size == 0）
- *        5. antiquant_offset/quant_scale/quant_offset 必须为空（与底座 mc62 行为一致）
+ *        5. antiquant_offset/quant_scale/quant_offset 必须为空（quant 输入为后续独立通路
+ *           的预留槽位，当前不支持）
  *        6. x/weight 仅 ND 格式
- *        7. fused_op_type 仅 "relu"
+ *        7. fused_op_type 仅 "relu"（输出量化由 y dtype 承载，不占 fused_op_type）
  */
 
 #include <cstring>
@@ -78,10 +81,13 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str()),
                     return false);
 
-    OP_TILING_CHECK(inputParams_.cDtype != ge::DT_FLOAT16,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Output y dtype must be FLOAT16, but is [%s]",
-                                                    ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams_.cDtype != ge::DT_FLOAT16 && inputParams_.cDtype != ge::DT_INT8,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Output y dtype must be FLOAT16/INT8, but is [%s]",
+                                        ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
+        return false);
+    // 合并编码契约：y INT8 时 antiquant_scale 为"反量化 ÷ 输出量化"合并编码（pass 折叠生成），
+    // 仅由融合 pass 产生；checker 不区分编码来源（与底座 y=INT8 行为一致）
 
     auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
     if (biasDesc != nullptr) {
@@ -282,7 +288,8 @@ bool FusedWeightQuantMatMulChecker::CheckShape()
         return false);
     OP_TILING_CHECK(!CheckAntiQuantShape(antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check antiquant shape failed"), return false);
-    // 一期不支持输出量化：quant_scale/quant_offset 必须为空（与底座 mc62 checker 行为一致）
+    // quant_scale/quant_offset 必须为空（y INT8 的输出量化由 pass 常量折叠进 antiquant_scale
+    // 合并编码承载，不走独立 quant 输入；独立通路为后续阶段预留）
     OP_TILING_CHECK(quantScaleShape != nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Quant scale should be nullptr"),
                     return false);

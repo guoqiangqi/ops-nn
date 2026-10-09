@@ -50,11 +50,12 @@ uint64_t FusedWeightQuantMatMulASWTiling::GetTilingKey() const
     uint64_t quantType = static_cast<uint64_t>(matmulInfoPtr_->quantType);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = matmulInfoPtr_->hasBias;
-    bool isBiasFp32 = matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias;
+    // bias dtype 由 tiling key 位 34 承载（binary 组合去重不含 optional 输入 dtype，见 tilingkey.h）
+    bool isBiasInt32 = matmulInfoPtr_->biasDtype == ge::DT_INT32 && matmulInfoPtr_->hasBias;
     bool isWeightNz = false;
     uint64_t tilingKey = GET_TPL_TILING_KEY(socVersionType, subSocVersionType, antiquantScenario, algorithm,
                                             subAlgorithm, templateCustom, apiConstexpr, transA, transB, antiquantType,
-                                            quantType, hasAntiquantOffset, hasBias, isBiasFp32, isWeightNz,
+                                            quantType, hasAntiquantOffset, hasBias, isBiasInt32, isWeightNz,
                                             fusedOpType_);
     return tilingKey;
 }

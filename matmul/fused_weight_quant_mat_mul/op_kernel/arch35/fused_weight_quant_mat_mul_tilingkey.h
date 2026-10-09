@@ -14,10 +14,14 @@
  *        模板参数 = 底座 15 个 + FUSED_OPTYPE；FWQM_* 宏取值与底座
  *        weight_quant_batch_matmul_v2_arch35_tiling_key.h 的 WQBMMV2_* 宏显式对齐
  *        （避免 include 底座 tiling key 造成同名 TPL 声明冲突）。
- *        一期取值域（由 checker/融合 pass 保证）：
+ *        取值域（由 checker/融合 pass 保证）：
  *        ANTIQUANT_TYPE 仅 PER_CHANNEL、QUANT_TYPE 沿用底座无量化输入时的 PER_TENSOR 默认值、
- *        HAS_ANTIQUANT_OFFSET=0、IS_WEIGHT_NZ=0、IS_BIAS_FP32=0（bias 仅 FP16/INT32）、
- *        FUSED_OPTYPE 仅 RELU。
+ *        HAS_ANTIQUANT_OFFSET=0、IS_WEIGHT_NZ=0、FUSED_OPTYPE 仅 RELU。
+ *        位 34（底座 IS_BIAS_FP32 位置）语义重定义为 IS_BIAS_INT32：bias dtype ∈ {FP16, INT32}
+ *        由 tiling key 运行时选择（2026-10-09 增补）——binary 生成时 optional 输入（bias）的
+ *        dtype 不参与组合去重（ascendc_bin_param_build.py 按 required 输入去重），单 binary
+ *        无法区分 bias dtype，须由 tiling key 位承载（对齐底座 IS_BIAS_FP32 机制，
+ *        底座 conditional_t 模式见 weight_quant_batch_matmul_v2.cpp:155）。
  */
 
 #ifndef OPS_MATMUL_FUSED_WEIGHT_QUANT_MAT_MUL_TILING_KEY_H
@@ -107,16 +111,17 @@ ASCENDC_TPL_ARGS_DECL(
         HAS_ANTIQUANT_OFFSET, 0, 1),
     ASCENDC_TPL_BOOL_DECL( // 可选输入
         HAS_BIAS, 0, 1),
-    ASCENDC_TPL_BOOL_DECL( // 可选输入
-        IS_BIAS_FP32, 0, 1),
+    ASCENDC_TPL_BOOL_DECL( // bias dtype 为 INT32（位 34，底座 IS_BIAS_FP32 位置语义重定义）
+        IS_BIAS_INT32, 0, 1),
     ASCENDC_TPL_BOOL_DECL( // weight的格式
         IS_WEIGHT_NZ, 0, 1),
     ASCENDC_TPL_UINT_DECL( // 融合epilogue类型
         FUSED_OPTYPE, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, FWQM_FUSED_OPTYPE_NONE, FWQM_FUSED_OPTYPE_RELU), );
 
-// 一期实例化范围：mc62（MMAD_S8S4）+ FIXPIPE_ANTIQUANT + ASW/ITERBATCH(+NO_BATCH_OUT) +
+// 实例化范围：mc62（MMAD_S8S4）+ FIXPIPE_ANTIQUANT + ASW/ITERBATCH(+NO_BATCH_OUT) +
 // PerChannel + 无量化输入（quantType 取底座默认 PER_TENSOR）+ 无 antiquant_offset +
-// bias 有无 + weight ND + relu
+// bias 有无 × bias dtype{fp16,int32}（tiling key 位 34 承载，kernel 侧 conditional_t 分派）+
+// weight ND + relu
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
@@ -132,7 +137,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(ANTIQUANT_TYPE, ASCENDC_TPL_UI_LIST, FWQM_ANTIQUANT_TYPE_PER_CHANNEL),
         ASCENDC_TPL_UINT_SEL(QUANT_TYPE, ASCENDC_TPL_UI_LIST, FWQM_QUANT_TYPE_PER_TENSOR),
         ASCENDC_TPL_BOOL_SEL(HAS_ANTIQUANT_OFFSET, 0), ASCENDC_TPL_BOOL_SEL(HAS_BIAS, 0, 1),
-        ASCENDC_TPL_BOOL_SEL(IS_BIAS_FP32, 0), ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
+        ASCENDC_TPL_BOOL_SEL(IS_BIAS_INT32, 0, 1), ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
         ASCENDC_TPL_UINT_SEL(FUSED_OPTYPE, ASCENDC_TPL_UI_LIST, FWQM_FUSED_OPTYPE_RELU)), );
 
 #endif // OPS_MATMUL_FUSED_WEIGHT_QUANT_MAT_MUL_TILING_KEY_H

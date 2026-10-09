@@ -59,24 +59,28 @@ constexpr MatmulConfig MM_CFG_RELU_MULTI_BATCH_NO_BATCH_OUT = [] {
     return cfg;
 }();
 
-// ASW kernel（SUB_ALGO_ASW）：tiling/输入布局与底座一致，仅追加 FusedOpType::RELU 模板参数
+// ASW kernel（SUB_ALGO_ASW）：tiling/输入布局与底座一致，仅追加 FusedOpType::RELU 模板参数。
+// bias dtype 由 tiling key 位 34（IS_BIAS_INT32）在编译期条件分派（对齐底座
+// weight_quant_batch_matmul_v2.cpp:155 的 conditional_t 模式）——binary 组合去重不含
+// optional 输入（bias）的 dtype，DTYPE_BIAS 宏不可靠，单 binary 双 dtype 由此承载
 #define INVOKE_FUSED_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams, tilingDataIn, \
-                                    tiling);                                                                         \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                   \
+                                     tiling);                                                                         \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                                    \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,             \
                 &tilingDataIn);                                                                                      \
         op.Process();                                                                                                \
     } while (0)
 
-// ITERBATCH kernel：tiling/输入布局与底座一致，mmCfg 换用 enableRelu 的 cfg
+// ITERBATCH kernel：tiling/输入布局与底座一致，mmCfg 换用 enableRelu 的 cfg；
+// bias dtype 同样由 IS_BIAS_INT32 位条件分派
 #define INVOKE_FUSED_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                             \
     do {                                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn, \
-                                    tiling);                                                                   \
+                                     tiling);                                                                   \
         AscendC::TPipe tPipe;                                                                                  \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                             \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                              \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,       \
                 &tilingDataIn, &tPipe);                                                                        \
         op.Process();                                                                                          \
@@ -84,7 +88,7 @@ constexpr MatmulConfig MM_CFG_RELU_MULTI_BATCH_NO_BATCH_OUT = [] {
 
 template <int SOC_VERSION_TYPE, int SUB_SOC_VERSION_TYPE, int ANTIQUANT_SCENARIO, int ALGORITHM, int SUB_ALGORITHM,
           int TEMPLATE_CUSTOM, int API_CONSTEXPR, bool TRANS_A, bool TRANS_B, int ANTIQUANT_TYPE, int QUANT_TYPE,
-          bool HAS_ANTIQUANT_OFFSET, bool HAS_BIAS, bool IS_BIAS_FP32, bool IS_WEIGHT_NZ, int FUSED_OPTYPE>
+          bool HAS_ANTIQUANT_OFFSET, bool HAS_BIAS, bool IS_BIAS_INT32, bool IS_WEIGHT_NZ, int FUSED_OPTYPE>
 __global__ __aicore__ void fused_weight_quant_mat_mul(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale,
                                                       GM_ADDR antiquantOffset, GM_ADDR quantScale,
                                                       GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
@@ -96,7 +100,9 @@ __global__ __aicore__ void fused_weight_quant_mat_mul(GM_ADDR x, GM_ADDR weight,
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
 #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
     // SEL 已限定：mc62 + FIXPIPE_ANTIQUANT + PER_CHANNEL + 无量化输入（quantType 取底座默认 PER_TENSOR）+
-    // 无 antiquant_offset + weight ND + relu；此处按 SUB_ALGORITHM 分发，antiQuantType/quantType 取模板参数
+    // 无 antiquant_offset + weight ND + relu；此处按 SUB_ALGORITHM 分发，antiQuantType/quantType 取模板参数。
+    // bias dtype：IS_BIAS_INT32 位条件分派（fp16 / int32），DTYPE_BIAS 宏不参与实例化
+    using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_INT32, int32_t, DTYPE_X>;
     constexpr QuantType antiQuantType = static_cast<QuantType>(ANTIQUANT_TYPE);
     constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
     if constexpr (FUSED_OPTYPE == FWQM_FUSED_OPTYPE_RELU && SOC_VERSION_TYPE == FWQM_SOC_SUPPORT_MMAD_S8S4 &&
