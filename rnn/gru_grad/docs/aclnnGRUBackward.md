@@ -58,7 +58,7 @@
    const aclTensorList *n,
    const aclTensorList *hn,
    const aclTensorList *h,
-   const aclTensor     *batchSizesOptional,
+   const aclTensor     *batchSizes,
    bool                hasBias,
    int64_t             numLayers,
    bool                bidirection,
@@ -227,7 +227,7 @@
        <td>√</td>
      </tr>
      <tr>
-       <td>batchSizesOptional</td>
+       <td>#6418</td>
        <td>输入</td>
        <td>变长GRU输入序列各个时刻的有效序列batch数。</td>
        <td><ul><li>变长序列时支持。</li></ul></td>
