@@ -362,8 +362,17 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    if (blockBase == 0) {
-        if (sub == 0) {
+    /* PARALLEL W RESTAGE (ported from block_lstm's phase-0 fix): the rows of W are
+     * striped across ALL AIV workers instead of running on cluster0/sub0 alone while
+     * every other cluster idles at the phase-0 SyncAll. Workers write disjoint dstRow
+     * ranges, so the split is race-free. No cluster is ever idle here (L.b is the
+     * PADDED batch = blockDim*mClus), so all blockDim*2 workers reach this point.
+     * Measured on the perf-bar shapes: this restage was 45% (238_odd) / 66%
+     * (397_base) / 22% (122_odd) / 17% (027_odd) of the whole kernel. */
+    const uint32_t wWorkers = tdp.blockDim * 2u;
+    const uint32_t wId = cluster * 2u + sub;
+    {
+        {
             /* w: [I+H, 4H] (IT) -> [padI+padH, 4*padH] (CT).
              * Row mapping: real Wx row r (< I) -> padW row r; real Whh row q -> padI+q.
              * Per-gate repack when padH > H: the raw row is flat [g0|g1|g2|g3]. */
@@ -373,9 +382,42 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             const uint32_t rowsPad = padI + padH;
             const uint32_t wTensEnd = (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(IT));
             const uint32_t rowDstW = oddW ? (itElems + blg::ALIGN_SLACK) : 0;
+            /* Stripe boundaries are kept on GM cache-line boundaries. Two workers
+             * writing the SAME line can lose one of them: a partial-line write fetches
+             * the line first, and the later ENTIRE_DATA_CACHE write-back then pushes the
+             * fetcher's stale half over whatever the neighbour landed there. padW's row
+             * pitch is wRow*sizeof(CT) bytes, so a row starts on a 512B line every
+             * P = 512/gcd(pitch,512) rows; rounding rowsPerW up to a multiple of P makes
+             * every boundary line-aligned. P is 1 or 2 on the perf-bar shapes, so the
+             * rounding costs no measurable parallelism.
+             * PREVENTIVE, not a bug fix: with the boundaries deliberately left
+             * unaligned, w_grad came out bit-identical to the aligned form on every case
+             * of the 32-case verify set, so this hazard does not currently fire here. It
+             * is kept because the write-back semantics make it load- and shape-dependent
+             * rather than impossible. (An earlier w_grad mare difference that looked like
+             * this hazard turned out to be a test-harness artifact: TTK draws inputs from
+             * one seeded RNG stream shared by the whole batch, so the same case gets
+             * different input values when run alone vs inside a batch.) */
+            const uint32_t rowPitchB = wRow * (uint32_t)sizeof(CT);
+            uint32_t gcdA = rowPitchB, gcdB = 512u;
+            while (gcdB != 0u) {
+                const uint32_t t = gcdA % gcdB;
+                gcdA = gcdB;
+                gcdB = t;
+            }
+            const uint32_t lineRows = (gcdA > 0u) ? (512u / gcdA) : 1u;
+            uint32_t rowsPerW = (rowsReal + wWorkers - 1u) / wWorkers;
+            rowsPerW = ((rowsPerW + lineRows - 1u) / lineRows) * lineRows;
+            const uint32_t rowLo = wId * rowsPerW;
+            const uint32_t rowHi = (rowLo + rowsPerW < rowsReal) ? (rowLo + rowsPerW) : rowsReal;
+            /* The two padW row GAPS sit adjacent to dst rows I-1 and padI+H-1, so they
+             * belong to the workers owning those rows -- not to a fixed worker, which
+             * would re-introduce the shared-line hazard at both gap edges. */
+            const uint32_t gapAOwner = (I > 0u) ? ((I - 1u) / rowsPerW) : 0u;
+            const uint32_t gapBOwner = (rowsReal > 0u) ? ((rowsReal - 1u) / rowsPerW) : 0u;
             if (wSlab) {
                 /* block-slabbed w restage (H >= ~4K): per (row, gate, block) the. */
-                for (uint32_t row = 0; row < rowsReal; ++row) {
+                for (uint32_t row = rowLo; row < rowHi; ++row) {
                     const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
                     for (uint32_t g = 0; g < blg::GATES; ++g) {
                         for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
@@ -424,10 +466,12 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                         }
                     }
                 }
-                if (padI > I || padH > H) {
+                /* each gap is written only by the worker owning the adjacent real row;
+                 * the bounds degenerate to an empty range for the gap it does not own. */
+                if ((padI > I || padH > H) && (wId == gapAOwner || wId == gapBOwner)) {
                     AscendC::Duplicate<CT>(ctStage, static_cast<CT>(0), nsW);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                    for (uint32_t row = I; row < padI; ++row) {
+                    for (uint32_t row = (wId == gapAOwner) ? I : padI; row < ((wId == gapAOwner) ? padI : I); ++row) {
                         for (uint32_t g = 0; g < blg::GATES; ++g) {
                             for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
                                 const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
@@ -436,7 +480,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                             }
                         }
                     }
-                    for (uint32_t row = padI + H; row < rowsPad; ++row) {
+                    for (uint32_t row = (wId == gapBOwner) ? (padI + H) : rowsPad; row < rowsPad; ++row) {
                         for (uint32_t g = 0; g < blg::GATES; ++g) {
                             for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
                                 const uint32_t wW = (padH - cb0 < nsW) ? (padH - cb0) : nsW;
@@ -450,7 +494,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             /* peephole weights: [3, H] (IT) -> [3, padH] (CT).
              * : this block used to be the ELSE of `if (wSlab)` -- i.e. it
              */
-            {
+            if (wId == 1) {
                 const AscendC::GlobalTensor<IT>* srcPeep[3] = {&wciReal, &wcfReal, &wcoReal};
                 AscendC::GlobalTensor<CT> dst;
                 dst.SetGlobalBuffer(ws + tdp.offPadPeep);
@@ -504,8 +548,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     const uint32_t chunkBase = 0;               /* raw flat rows */
                     const uint32_t slotBase = ch::CeilAlign(kw * wRawW + blg::ALIGN_SLACK, 32 / sizeof(IT)); /* padded rows, 32B-aligned (see the budget note) */
                     const uint32_t tailW = padH - H;
-                    for (uint32_t row0 = 0; row0 < rowsReal; row0 += kw) {
-                        const uint32_t rk = (rowsReal - row0 < kw) ? (rowsReal - row0) : kw;
+                    for (uint32_t row0 = rowLo; row0 < rowHi; row0 += kw) {
+                        const uint32_t rk = (rowHi - row0 < kw) ? (rowHi - row0) : kw;
                         /* ONE aligned-chunk MTE2 covering the rk flat rows */
                         {
                             const uint64_t byteStart = (uint64_t)row0 * wRawW * sizeof(IT);
@@ -586,7 +630,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                  * pipe, which the flag pair DOES fence -- the same discipline as PadTBW
                  * and the wSlab branch above. */
                 const uint32_t castN = (H + 15) & ~15u;
-                for (uint32_t row = 0; row < rowsReal; ++row) {
+                for (uint32_t row = rowLo; row < rowHi; ++row) {
                     const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
                     for (uint32_t g = 0; g < blg::GATES; ++g) {
                         if (oddW) {
@@ -623,16 +667,21 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     }
                 }
                 }
-                /* zero-fill BOTH gaps: rows [I, padI) and [padI+H, padI+padH) */
+                /* zero-fill BOTH gaps: rows [I, padI) and [padI+H, padI+padH) -- each gap
+                 * is written by the worker that owns the adjacent real row (see gapAOwner).
+                 * The bounds below degenerate to an empty range for the gap this worker
+                 * does NOT own (padI >= I and rowsPad >= padI+H always hold). */
+                if (wId == gapAOwner || wId == gapBOwner) {
                 AscendC::Duplicate<CT>(ctStage, static_cast<CT>(0), wRow);
                 AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t row = I; row < padI; ++row) {
+                for (uint32_t row = (wId == gapAOwner) ? I : padI; row < ((wId == gapAOwner) ? padI : I); ++row) {
                     PadOut(dst[(size_t)row * wRow], ctStage, wRow);
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
-                for (uint32_t row = padI + H; row < rowsPad; ++row) {
+                for (uint32_t row = (wId == gapBOwner) ? (padI + H) : rowsPad; row < rowsPad; ++row) {
                     PadOut(dst[(size_t)row * wRow], ctStage, wRow);
                     AscendC::PipeBarrier<PIPE_ALL>();
+                }
                 }
             }
         }
