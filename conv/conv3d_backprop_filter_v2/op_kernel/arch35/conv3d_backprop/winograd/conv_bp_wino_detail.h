@@ -50,14 +50,13 @@ public:
     static constexpr uint8_t BUF_CNT = BlockConfig::SingleTransformBufCnt<TilingT>();
 
     __aicore__ inline AivFwdTransformer(const WinoFmapFwdTransformer<T, TilingT>& fmapFwd,
-                                        const WinoDyFwdTransformer<T, TilingT>& dyFwd)
-        : fmapFwd_(fmapFwd), dyFwd_(dyFwd)
+                                        const WinoDyFwdTransformer<T, TilingT>& dyFwd,
+                                        const BlockConfig::RtTiling& rtTiling)
+        : fmapFwd_(fmapFwd), dyFwd_(dyFwd), rtTiling_(rtTiling)
     {}
 
     __aicore__ inline void Init()
     {
-        // 驻留任务切分使用的运行时分块：与IterateAll内BlockIterator共用同一份CalRtSingleShapeBlock结果
-        BlockConfig::CalRtSingleShapeBlock<TilingT>(rtTiling_, dyFwd_.SrcC(), fmapFwd_.SrcC());
         constexpr BlockConfig::InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
         taskPerSingleResidentC_ = Ops::Base::CeilDiv(
             Std::min(BlockConfig::SingleShapeC(rtTiling_, ResidentTarget), SingleShapeResidentC),
@@ -411,15 +410,15 @@ private:
     static constexpr uint16_t SingleShapeResidentC = BlockConfig::SingleShapeResidentC<TilingT>();
     static constexpr uint16_t SingleShapeTransformC = BlockConfig::SingleTransformC1<TilingT>() * C0<T>();
 
-    // 运行时C轴分块（Init时由CalRtSingleShapeBlock按dyFwd/fmapFwd的SrcC计算），
-    // 驻留任务切分与BlockIterator共用同一份分块大小，避免两套块边界错位
-    BlockConfig::RtTiling rtTiling_{};
     // 每个C轴分块产生的驻留任务数：块宽不足驻留长度时（如16档位）整块驻留，仅产生1个任务，
     // 避免按64分块的"每块2个任务"在窄块上越界写下一个块的范围
     uint16_t taskPerSingleResidentC_ = 0;
 
     const WinoFmapFwdTransformer<T, TilingT>& fmapFwd_;
     const WinoDyFwdTransformer<T, TilingT>& dyFwd_;
+    // 运行时C轴分块（Conv2dDwWinograd::Init统一计算，构造时以const引用传入），
+    // 驻留任务切分与BlockIterator共用同一份分块大小，避免两套块边界错位
+    const BlockConfig::RtTiling& rtTiling_;
 
     LocalTensor<T> transformFwdTmpVBuf_;
     LocalTensor<T> transformFwdSrcVBuf_;
