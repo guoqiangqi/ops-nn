@@ -11,9 +11,9 @@
 /*!
  * \file qbmm_streamk_tiling_960.h
  * \brief StreamK tiling implementation for Ascend960DT/PR(DAV_9201/9202) QuantBatchMatmulV3,
- *        ported from ops-nn-dev cann_out. Uses CMCT BasicAPI StreamK kernels.
- *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze StreamK共用布局），
- *        按SocVersion注册调度。
+ *        ported from ops-nn-dev cann_out. 960DT所有量化走Blaze（复用QbmmMxStreamKBasicApiKernel），
+ *        960PR走CMCT BasicAPI。tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData
+ *        （与3510 Blaze StreamK共用布局），按SocVersion注册调度。
  */
 #ifndef QBMM_STREAMK_TILING_960_H
 #define QBMM_STREAMK_TILING_960_H
