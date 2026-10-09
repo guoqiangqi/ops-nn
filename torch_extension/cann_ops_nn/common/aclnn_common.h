@@ -965,6 +965,29 @@ using InitHugeMemThreadLocal = int (*)(void*, bool);
 using UnInitHugeMemThreadLocal = void (*)(void*, bool);
 using ReleaseHugeMem = void (*)(void*, bool);
 
+// HugeMem线程局部状态RAII守卫：任务lambda无论正常返回还是抛出异常，都保证Release/UnInit与Init配对执行，
+// 避免复用的任务线程残留poolIndex_导致内存池耗尽
+struct HugeMemGuard {
+    HugeMemGuard(UnInitHugeMemThreadLocal un_init_func, ReleaseHugeMem release_func)
+        : un_init_func_(un_init_func), release_func_(release_func)
+    {}
+    ~HugeMemGuard() noexcept
+    {
+        if (release_func_) {
+            release_func_(nullptr, false);
+        }
+        if (un_init_func_) {
+            un_init_func_(nullptr, false);
+        }
+    }
+    HugeMemGuard(const HugeMemGuard&) = delete;
+    HugeMemGuard& operator=(const HugeMemGuard&) = delete;
+
+private:
+    UnInitHugeMemThreadLocal un_init_func_;
+    ReleaseHugeMem release_func_;
+};
+
 /**
  * 判断参数是否为 at::Tensor
  */
@@ -1154,9 +1177,17 @@ inline c10::optional<AsyncTensorParam> CopyTypeForAsync(const c10::optional<at::
     return c10::nullopt;
 }
 
+template <size_t N>
+std::string CopyTypeForAsync(const char (&value)[N])
+{
+    return std::string(value);
+}
+
 template <typename T>
 T CopyTypeForAsync(const T& value)
 {
+    static_assert(!std::is_pointer_v<std::decay_t<T>>,
+                  "async dispatch requires value-semantic params; wrap pointers into std::string/std::vector first");
     return value;
 }
 
@@ -1207,6 +1238,9 @@ auto ConvertTypesForAsync(const std::tuple<Ts...>& copied_params, uint64_t* work
             }                                                                                                         \
             ApplyDeterministicConfig(deterministic_algorithms_status, deterministic_level);                           \
             InitHugeMemThreadLocal init_mem_func = reinterpret_cast<InitHugeMemThreadLocal>(init_mem_addr);           \
+            UnInitHugeMemThreadLocal un_init_mem_func = reinterpret_cast<UnInitHugeMemThreadLocal>(un_init_mem_addr); \
+            ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                     \
+            HugeMemGuard huge_mem_guard(un_init_mem_func, release_mem_func);                                          \
             if (init_mem_func) {                                                                                      \
                 init_mem_func(nullptr, false);                                                                        \
             }                                                                                                         \
@@ -1234,14 +1268,6 @@ auto ConvertTypesForAsync(const std::tuple<Ts...>& copied_params, uint64_t* work
             OpApiFunc op_api_func = reinterpret_cast<OpApiFunc>(op_api_func_addr);                                    \
             auto api_ret = op_api_func(workspace_addr, workspace_size, executor, acl_stream);                         \
             ReleaseConvertTypes(converted_params);                                                                    \
-            ReleaseHugeMem release_mem_func = reinterpret_cast<ReleaseHugeMem>(release_mem_addr);                     \
-            if (release_mem_func) {                                                                                   \
-                release_mem_func(nullptr, false);                                                                     \
-            }                                                                                                         \
-            UnInitHugeMemThreadLocal un_init_mem_func = reinterpret_cast<UnInitHugeMemThreadLocal>(un_init_mem_addr); \
-            if (un_init_mem_func) {                                                                                   \
-                un_init_mem_func(nullptr, false);                                                                     \
-            }                                                                                                         \
             TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                   \
             return api_ret;                                                                                           \
         };                                                                                                            \
