@@ -41,6 +41,12 @@ constexpr uint32_t FP32_DATA_SIZE = 4;
 constexpr int32_t FMAP_H_NUM = 2;
 constexpr int32_t BUFFER_NUM_DB = 2;
 
+// DataCopyPad 硬件约束
+// 详情见：https://asc.gitcode.com/api/SIMD-API/basic_api/cube_compute_ISASI/cube_compute_load/DataCopyPad_GMToL1.html
+constexpr uint64_t MAX_DATA_COPY_BLOCK_COUNT = 4095;  // blockCount: 2^12 - 1
+constexpr uint64_t MAX_DATA_COPY_BLOCK_LEN = 2097151; // blockLen(bytes): 2^21 - 1
+constexpr uint64_t MAX_DATA_COPY_SRC_STRIDE = (1ULL << 40) - 1;
+
 const size_t Y_INDEX = 0;
 const size_t INPUT_SIZE_INDEX = 0;
 const size_t FILTER_INDEX = 1;
@@ -109,6 +115,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
     bool GetShapeFormatInfo();
+    bool IsLoadB1FractalZ() const;
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
     void SetFuseTilingRunInfo();
@@ -152,8 +159,38 @@ protected:
     void CloseL0PingPong(L0TilingParams& l0Params);
     uint64_t GetCVRation();
     bool CheckVectorCoreNum();
+    size_t GetSysWorkspaceSize();
 
     bool GetTilingFromRepo();
+    struct LocalWAttemptState {
+        TilingRunInfo tilingRunInfo;
+        int32_t initOutputFlag;
+        uint8_t loadB1Condition;
+        uint8_t loadB2Condition;
+        uint8_t kernelSplitMode;
+        uint8_t groupConvMode;
+        bool a1DbFlag;
+        bool b1DbFlag;
+        int32_t isBiasFullLoad;
+        uint32_t singleIterateDk;
+        bool enableLocalWSplit;
+        uint64_t localWSplitTileW;
+    };
+    LocalWAttemptState SnapshotLocalWAttempt() const;
+    void RestoreLocalWAttempt(const LocalWAttemptState& state);
+    bool IsOneDimSplitInputAdmitted() const;
+    bool IsJointLocalWSplitCapable() const;
+    bool IsLocalWWAxisBoundsValid() const;
+    bool IsLocalWDepthwiseAdmitted() const;
+    bool IsLocalWGroupOneAdmitted() const;
+    bool ChooseLocalWTile(const L0TilingParams& l0Params);
+    bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
+    bool TryJointLocalWSplit();
+    uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
+    bool IsBalancedMSplitCapable();
+    bool IsBalancedMBusinessAdmitted() const;
+    void InitLocalWBaseMNK(L0TilingParams& l0Params);
+    bool ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     std::shared_ptr<tuningtiling::TuningTilingDef> GetKnowledgeTiling();
     bool GetTilingInputArgs(std::shared_ptr<void>& inputArgs, std::size_t& inputArgsSize);
     void TranslateRunInfoData();
@@ -183,9 +220,12 @@ protected:
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;
     uint8_t groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    bool enableLocalWSplit_ = false;
+    uint64_t localWSplitTileW_ = 0;
     int32_t coreNum_ = 1;
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
+    uint64_t usrSpaceSize = 0;
 
     int32_t blockSize_ = 16;
     uint32_t dtypeByteL0a_ = 2;
@@ -224,6 +264,8 @@ private:
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);
+    bool ValidateLoadB1Copy(const L1TilingParams& l1Params, const L0TilingParams& l0Params,
+                            uint64_t& bMatrixByteSize) const;
     bool AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
                           const ge::DataType filterDtype, const ge::DataType yDtype) const;
     DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,

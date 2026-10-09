@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -26,7 +26,7 @@
 - 算子功能：完成ModulateBackward反向传播中参数的计算，进行梯度更新。
 - 计算公式：
 
-    设输入self的shape为[B, L, D]计算公式如下：
+    设输入input的shape为[B, L, D]计算公式如下：
     公式：
 
     $$
@@ -62,7 +62,7 @@ aclnnStatus aclnnModulateBackwardGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnModulateBackward(
-    void*          workspaceAddr,
+    void*          workspace,
     uint64_t       workspaceSize,
     aclOpExecutor* executor,
     aclrtStream    stream)
@@ -204,18 +204,18 @@ aclnnStatus aclnnModulateBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的self或out是空指针。</td>
+      <td>传入的grad_output或input等入参是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>self、scaleOptional、shiftOptional的数据类型和数据格式不在支持的范围之内。</td>
+      <td>grad_output、input、scale、shift的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self、scaleOptional、shiftOptional之间的shape不满足约束。</td>
+      <td>grad_output、input、scale、shift之间的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>self为空tensor，且scale或shift不为空tensor。</td>
+      <td>input为空tensor，且scale或shift不为空tensor。</td>
     </tr>
   </tbody>
   </table>
@@ -295,7 +295,11 @@ aclnnStatus aclnnModulateBackward(
   - aclnnModulateBackward默认确定性实现。
 
 - scale和shift是二维向量，第一维需要和input的第一维shape相同，第二维需要和input的第三维shape相同。
-- 输入grad_output的shape需要和输入input的shape保持一致。
+- 输入grad_output的shape需要和输入input的shape保持一致，均为3维 [B, L, D]。
+- 数据格式仅支持ND；各tensor的dtype必须一致（FLOAT16/FLOAT/BFLOAT16）。
+- scale和shift为可选输入：未提供scale/shift时，对应的grad_scale/grad_shift不输出。
+- 支持空Tensor（B/L/D任一为0）：直接返回对应shape的空输出；此时scale和shift必须为空或缺失。
+- 支持动态shape（含-1维度）：tiling在运行期按实际shape计算多核与UB切分，无需重新编译；rank固定为3。
 
 ## 调用示例
 
@@ -443,7 +447,7 @@ int main()
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    // 调用aclnnModulate第一段接口
+    // 调用aclnnModulateBackward第一段接口
     ret = aclnnModulateBackwardGetWorkspaceSize(grad_output, input, scale, shift, grad_input, grad_scale, grad_shift, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnModulateBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -452,7 +456,7 @@ int main()
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-    // 调用aclnnModulate第二段接口
+    // 调用aclnnModulateBackward第二段接口
     ret = aclnnModulateBackward(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnModulateBackward failed. ERROR: %d\n", ret); return ret);
 
