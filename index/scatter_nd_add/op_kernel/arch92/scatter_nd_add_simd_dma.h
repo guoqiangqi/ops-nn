@@ -19,26 +19,24 @@
 namespace ScatterNdAdd {
 using namespace AscendC;
 
-constexpr MicroAPI::CastTrait castTraitB322B64 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::UNKNOWN};
 
 template <typename T, typename U, bool isCastIndices, bool isSplitCol>
 class ScatterNdAddDma {
 public:
     using OffsetType = typename std::conditional<isCastIndices, int64_t, U>::type;
     using IndexRegType = typename std::conditional<
-        IsSameType<U, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<uint64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<uint32_t>>::type;
+        IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<uint32_t>>::type;
     using CalRegType = typename std::conditional<
-        IsSameType<U, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+        IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<int32_t>>::type;
 
     using OffsetRegType = typename std::conditional<
         isCastIndices || IsSameType<U, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+        typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<int32_t>>::type;
 
     __aicore__ inline ScatterNdAddDma(const ScatterNdAddRegBaseTilingData& tilingData, TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
@@ -145,6 +143,57 @@ __aicore__ inline void ScatterNdAddDma<T, U, isCastIndices, isSplitCol>::CopyOut
     SetAtomicNone();
 }
 
+template <typename U, typename OffsetType, typename OffsetRegType, typename CalRegType, typename IndexRegType,
+          bool isCastIndices>
+__simd_vf__ inline void ComputeOffsetVF(__ubuf__ U* strideLocalAddr, __ubuf__ U* indicesLocalPtr,
+                                        __ubuf__ OffsetType* offsetAddr, OffsetType afterAxisBytes,
+                                        OffsetType colStartBytes, uint32_t dataLen, uint32_t indexLen, uint32_t vfLen,
+                                        uint32_t loopCnt, int32_t rankSize)
+{
+    OffsetRegType inReg;
+    OffsetRegType outReg;
+    OffsetRegType tmpReg;
+    CalRegType orderReg;
+    IndexRegType indexReg;
+    Reg::MaskReg pregIndex;
+    Reg::MaskReg pregLoop;
+    uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
+    for (uint16_t i = 0; i < static_cast<uint16_t>(loopCnt); i++) {
+        if constexpr (IsSameType<U, int32_t>::value && !isCastIndices) {
+            pregLoop = Reg::UpdateMask<int32_t>(dataLen);
+        } else {
+            pregLoop = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(dataLen);
+        }
+        if constexpr (IsSameType<U, int32_t>::value) {
+            pregIndex = Reg::UpdateMask<int32_t>(indexLen);
+        } else {
+            pregIndex = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(indexLen);
+        }
+        Reg::Duplicate(outReg, 0, pregLoop);
+        // order/index 用 int32 计算 (indices 是 int32, Gather 要求 b32 src + u32 index),
+        // Gather 结果 Cast 到 int64 累加
+        Reg::Arange(orderReg, i * vfLen);
+        Reg::Muls(orderReg, orderReg, rankSize, pregIndex);
+        for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
+            OffsetType strideValue = static_cast<OffsetType>(strideLocalAddr[dim]);
+            indexReg = (IndexRegType&)orderReg;
+            if constexpr (IsSameType<U, int32_t>::value && isCastIndices) {
+                Reg::RegTensor<int32_t> castReg;
+                Reg::Gather(castReg, indicesLocalPtr, indexReg, pregIndex);
+                Reg::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
+            } else {
+                Reg::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
+            }
+            Reg::Muls(inReg, inReg, strideValue, pregLoop);
+            Reg::Add(outReg, inReg, outReg, pregLoop);
+            Reg::Adds(orderReg, orderReg, (U)(1), pregIndex);
+        }
+        Reg::Muls(tmpReg, outReg, afterAxisBytes, pregLoop);
+        Reg::Adds(outReg, tmpReg, colStartBytes, pregLoop);
+        Reg::StoreAlign(offsetAddr + i * vfLen, outReg, pregLoop);
+    }
+}
+
 template <typename T, typename U, bool isCastIndices, bool isSplitCol>
 __aicore__ inline void ScatterNdAddDma<T, U, isCastIndices, isSplitCol>::ComputeOffset(
     LocalTensor<U> indicesLocal, LocalTensor<OffsetType> offsetLocal, int32_t indicesLen, int32_t rankSize)
@@ -153,8 +202,9 @@ __aicore__ inline void ScatterNdAddDma<T, U, isCastIndices, isSplitCol>::Compute
     // ScatterDataCopy 的 offset 参数为字节偏移, 故此处直接计算字节地址
     // isCastIndices=true 时用 int64 寄存器; isCastIndices=false 时用 U 类型寄存器(int32 性能更好)
     LocalTensor<U> strideLocal = strideBuf_.Get<U>();
-    __local_mem__ U* indicesLocalPtr = (__local_mem__ U*)indicesLocal.GetPhyAddr();
-    __local_mem__ OffsetType* offsetAddr = (__local_mem__ OffsetType*)offsetLocal.GetPhyAddr();
+    __ubuf__ U* indicesLocalPtr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
+    __ubuf__ OffsetType* offsetAddr = (__ubuf__ OffsetType*)offsetLocal.GetPhyAddr();
+    __ubuf__ U* strideLocalAddr = (__ubuf__ U*)strideLocal.GetPhyAddr();
     OffsetType afterAxisBytes = static_cast<OffsetType>(tilingData_.afterAxis * sizeof(T));
     OffsetType colStartBytes = static_cast<OffsetType>(colStart_ * sizeof(T));
 
@@ -162,52 +212,10 @@ __aicore__ inline void ScatterNdAddDma<T, U, isCastIndices, isSplitCol>::Compute
     uint32_t indexLen = indicesLen;
     uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
     uint32_t loopCnt = ops::CeilDiv(dataLen, vfLen);
-    uint16_t rankSizeLoops = static_cast<uint16_t>(rankSize);
 
-    __VEC_SCOPE__
-    {
-        OffsetRegType inReg;
-        OffsetRegType outReg;
-        OffsetRegType tmpReg;
-        CalRegType orderReg;
-        IndexRegType indexReg;
-        MicroAPI::MaskReg pregIndex;
-        MicroAPI::MaskReg pregLoop;
-        for (uint16_t i = 0; i < static_cast<uint16_t>(loopCnt); i++) {
-            if constexpr (IsSameType<U, int32_t>::value && !isCastIndices) {
-                pregLoop = MicroAPI::UpdateMask<int32_t>(dataLen);
-            } else {
-                pregLoop = MicroAPI::UpdateMask<int64_t, MicroAPI::RegTraitNumTwo>(dataLen);
-            }
-            if constexpr (IsSameType<U, int32_t>::value) {
-                pregIndex = MicroAPI::UpdateMask<int32_t>(indexLen);
-            } else {
-                pregIndex = MicroAPI::UpdateMask<int64_t, MicroAPI::RegTraitNumTwo>(indexLen);
-            }
-            MicroAPI::Duplicate(outReg, 0, pregLoop);
-            // order/index 用 int32 计算 (indices 是 int32, Gather 要求 b32 src + u32 index),
-            // Gather 结果 Cast 到 int64 累加
-            MicroAPI::Arange(orderReg, i * vfLen);
-            MicroAPI::Muls(orderReg, orderReg, rankSize, pregIndex);
-            for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
-                OffsetType strideValue = static_cast<OffsetType>(strideLocal(dim));
-                indexReg = (IndexRegType&)orderReg;
-                if constexpr (IsSameType<U, int32_t>::value && isCastIndices) {
-                    MicroAPI::RegTensor<int32_t> castReg;
-                    MicroAPI::DataCopyGather(castReg, indicesLocalPtr, indexReg, pregIndex);
-                    MicroAPI::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
-                } else {
-                    MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop);
-                }
-                MicroAPI::Muls(inReg, inReg, strideValue, pregLoop);
-                MicroAPI::Add(outReg, inReg, outReg, pregLoop);
-                MicroAPI::Adds(orderReg, orderReg, (U)(1), pregIndex);
-            }
-            MicroAPI::Muls(tmpReg, outReg, afterAxisBytes, pregLoop);
-            MicroAPI::Adds(outReg, tmpReg, colStartBytes, pregLoop);
-            MicroAPI::DataCopy(offsetAddr + i * vfLen, outReg, pregLoop);
-        }
-    }
+    ComputeOffsetVF<U, OffsetType, OffsetRegType, CalRegType, IndexRegType, isCastIndices>(
+        strideLocalAddr, indicesLocalPtr, offsetAddr, afterAxisBytes, colStartBytes, dataLen, indexLen, vfLen, loopCnt,
+        rankSize);
 }
 
 template <typename T, typename U, bool isCastIndices, bool isSplitCol>
