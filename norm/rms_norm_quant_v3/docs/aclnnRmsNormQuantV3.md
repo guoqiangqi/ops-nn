@@ -132,7 +132,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>可选输入</td>
       <td>表示量化过程中得到y进行的offset张量，对应公式中的`offset`。</td>
       <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape需要与`scale`保持一致。</li><li>数据类型约束详见约束说明。</li></ul></td>
-      <td>FLOAT32、FLOAT16、BFLOAT16、INT8</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -170,8 +170,8 @@ aclnnStatus aclnnRmsNormQuantV3(
     <tr>
       <td>outputRstd（bool）</td>
       <td>输入</td>
-      <td>表示指定是否输出有效的rstdOut。</td>
-      <td><ul><li>支持True和False。</li><li>当outputRstd为False时，rstdOut为无效输出。</li></ul></td>
+      <td>表示指定是否输出有效的rstd。</td>
+      <td><ul><li>支持True和False。</li><li>当outputRstd为False时，rstd为无效输出。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -191,10 +191,10 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>当outputRstd为True时，不支持空Tensor，shape与入参x的shape前几维保持一致，前几维指x的维度减去1，表示不需要norm的维度，rstdOut的-1轴是1。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
+      <td><ul><li>当outputRstd为True时，不支持空Tensor；shape与x相同，并将尾轴大小改为1。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -242,44 +242,31 @@ aclnnStatus aclnnRmsNormQuantV3(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>传入的x、gamma、scale、和y是空指针。</td>
+      <td>传入的x、gamma、scale或y是空指针。</td>
     </tr>
     <tr>
       <td>当outputRstd为True时，传入rstd是空指针。</td>
     </tr>
-  <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
-      <td>当输出yDtype为int32时，y的尾轴大小不等于x的尾轴大小的1/8，并且x的尾轴不能被8整除。</td>
-    </tr>
-        <tr>
-      <td>gamma不满足维度数为1-2维，beta(若存在)不满足维度数为1-2维，scale不满足维度数为1维。</td>
+    <tr>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
+      <td>gamma的维度数不为1-2，或scale的维度数不为1。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_INNER_NULLPTR</td>
-      <td rowspan="7">561103</td>
-      <td>输入或输出参数的维度数和数据类型不在范围之内。</td>
+      <td>当y为INT32时，x的尾轴大小不能被8整除，或者y的尾轴大小不等于x尾轴大小的1/8。</td>
     </tr>
     <tr>
-      <td>输入或输出参数的数据类型组合不在约束说明之内。</td>
+      <td>x、gamma、scale、y、offset（若存在）、beta（若存在）为空Tensor，或outputRstd为True时rstd为空Tensor。</td>
     </tr>
     <tr>
-      <td>输入x和输出y的shape不是完全相同的shape。</td>
-    </tr>
-    <tr>
-      <td>当输出yDtype为int4时，x的尾轴大小不是偶数。</td>
-    </tr>
-    <tr>
-      <td>gamma、beta(若存在)的尾轴不相同的，或尾轴长不等于x的尾轴大小，或者类型不相同。</td>
-    </tr>
-    <tr>
-      <td>rstdOut的维度和x的维度不相同，或rstdOut对应shape与入参x的shape前几维不一致，前几维指x的维度减去1，或rstdOut的尾轴不为1。</td>
-    </tr>
-    <tr>
-      <td>scale、offset(若存在)的shape不是完全相同的shape，或轴长不等于1或x的尾轴大小，或者类型不满足下列约束说明。</td>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>内部Tensor构造、连续化、计算任务构建或结果拷贝返回空指针。</td>
     </tr>
 
   </tbody></table>
+
+  `outputRstd`为False时，不校验无效输出`rstd`的shape和数据类型，允许空指针或空Tensor占位；这不改变有效输出`y`的校验要求。
 
 ## aclnnRmsNormQuantV3
 
