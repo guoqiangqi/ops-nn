@@ -96,39 +96,85 @@ uint64_t CeilAlign(uint64_t value, uint64_t align)
 ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
                                  int64_t& expertNum, int64_t& n)
 {
-    const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
-    const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
-    const gert::Shape& xShapeOrig = xShape->GetOriginShape();
-    const gert::Shape& wShapeOrig = wShape->GetOriginShape();
-    OP_CHECK_IF(xShapeOrig.GetDimNum() != 2UL, OP_LOGE(opName, "x must be 2D (totalM, K)."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(wShapeOrig.GetDimNum() != 3UL, OP_LOGE(opName, "weight must be 3D (E, K, N)."),
-                return ge::GRAPH_FAILED);
-    totalM = xShapeOrig.GetDim(0);
-    k = xShapeOrig.GetDim(1);
-    expertNum = wShapeOrig.GetDim(0);
-    const int64_t wK = wShapeOrig.GetDim(1);
-    n = wShapeOrig.GetDim(2);
+    // const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
+    // const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
+    // const gert::Shape& xShapeOrig = xShape->GetOriginShape();
+    // const gert::Shape& wShapeOrig = wShape->GetOriginShape();
+    const gert::Tensor* xTensor = context->GetInputTensor(X_INDEX);
+    const gert::Tensor* wTensor = context->GetInputTensor(WEIGHT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wTensor);
+    const gert::Shape& xShapeOrig = xTensor->GetOriginShape();
+    const gert::Shape& wShapeOrig = wTensor->GetOriginShape();
+    int64_t wK = 0;
+    // OP_CHECK_IF(xShapeOrig.GetDimNum() != 2UL, OP_LOGE(opName, "x must be 2D (totalM, K)."),
+    //             return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(wShapeOrig.GetDimNum() != 3UL, OP_LOGE(opName, "weight must be 3D (E, K, N)."),
+    //             return ge::GRAPH_FAILED);
+    // totalM = xShapeOrig.GetDim(0);
+    // k = xShapeOrig.GetDim(1);
+    // expertNum = wShapeOrig.GetDim(0);
+    // const int64_t wK = wShapeOrig.GetDim(1);
+    // n = wShapeOrig.GetDim(2);
+    // OP_CHECK_IF(k != wK,
+    //             OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
+    //                     static_cast<long long>(wK)),
+    //             return ge::GRAPH_FAILED);
+
+    if (wShapeOrig.GetDimNum() == 3UL) {
+        expertNum = wShapeOrig.GetDim(0);
+        wK = wShapeOrig.GetDim(1);
+        n = wShapeOrig.GetDim(2);
+    } else if (wShapeOrig.GetDimNum() == 5UL) {
+        expertNum = wShapeOrig.GetDim(0);
+        n = wShapeOrig.GetDim(1) * 64L;
+        wK = wShapeOrig.GetDim(2) * 16L;
+    } else {
+            OP_LOGE(opName, "weight rank must be 3 (E, K, N) or 5(NZ), got %zu.",
+                    wShapeOrig.GetDimNum());
+            return ge::GRAPH_FAILED;
+    }
+
+    if (xShapeOrig.GetDimNum() == 2UL) {
+        totalM = xShapeOrig.GetDim(0);
+        k = xShapeOrig.GetDim(1);
+    } else if (xShapeOrig.GetDimNum() == 1UL) {
+        k = wK;
+        totalM = (k > 0) ? (xShapeOrig.GetShapeSize() / k) : 0;
+    } else {
+        OP_LOGE(opName, "x rank must be 2 (totalM, K) or 1 (collapsed storage), got %zu.", 
+                xShapeOrig.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
     OP_CHECK_IF(k != wK,
-                OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
-                        static_cast<long long>(wK)),
-                return ge::GRAPH_FAILED);
+            OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
+                    static_cast<long long>(wK)),
+            return ge::GRAPH_FAILED);
     OP_CHECK_IF(n % 2 != 0, OP_LOGE(opName, "weight N (%lld) must be even.", static_cast<long long>(n)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(totalM < 0 || k <= 0 || n <= 0 || expertNum <= 0, OP_LOGE(opName, "invalid shape values."),
                 return ge::GRAPH_FAILED);
 
-    const gert::StorageShape* scaleShape = context->GetInputShape(DEQ_SCALE_INDEX);
-    const gert::StorageShape* perTokenShape = context->GetInputShape(PER_TOKEN_SCALE_INDEX);
-    const gert::StorageShape* groupListShape = context->GetInputShape(GROUP_LIST_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, perTokenShape);
-    OP_CHECK_NULL_WITH_CONTEXT(context, groupListShape);
-    const gert::Shape& scaleOrig = scaleShape->GetOriginShape();
-    const gert::Shape& perTokenOrig = perTokenShape->GetOriginShape();
-    const gert::Shape& groupListOrig = groupListShape->GetOriginShape();
+    // const gert::StorageShape* scaleShape = context->GetInputShape(DEQ_SCALE_INDEX);
+    // const gert::StorageShape* perTokenShape = context->GetInputShape(PER_TOKEN_SCALE_INDEX);
+    // const gert::StorageShape* groupListShape = context->GetInputShape(GROUP_LIST_INDEX);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, perTokenShape);
+    // OP_CHECK_NULL_WITH_CONTEXT(context, groupListShape);
+    // const gert::Shape& scaleOrig = scaleShape->GetOriginShape();
+    // const gert::Shape& perTokenOrig = perTokenShape->GetOriginShape();
+    // const gert::Shape& groupListOrig = groupListShape->GetOriginShape();
+    const gert::Tensor* scaleTensor = context->GetInputTensor(DEQ_SCALE_INDEX);
+    const gert::Tensor* perTokenTensor = context->GetInputTensor(PER_TOKEN_SCALE_INDEX);
+    const gert::Tensor* groupListTensor = context->GetInputTensor(GROUP_LIST_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleTensor);
+    OP_CHECK_NULL_WITH_CONTEXT(context, perTokenTensor);
+    OP_CHECK_NULL_WITH_CONTEXT(context, groupListTensor);
+    const gert::Shape& scaleOrig = scaleTensor->GetOriginShape();
+    const gert::Shape& perTokenOrig = perTokenTensor->GetOriginShape();
+    const gert::Shape& groupListOrig = groupListTensor->GetOriginShape();
     const int64_t scaleNumel = scaleOrig.GetShapeSize();
     OP_CHECK_IF(scaleNumel != expertNum * n,
                 OP_LOGE(opName, "deq_scale numel (%lld) must equal E*N (%lld).",
@@ -181,7 +227,7 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     int64_t expertNum = 0;
     int64_t n = 0;
     OP_CHECK_IF(ParseInputShapes(context, opName, totalM, k, expertNum, n) != ge::GRAPH_SUCCESS,
-                OP_LOGE(opName, "ParseInputShapes failed."); return ge::GRAPH_FAILED;);
+                OP_LOGE(opName, "ParseInputShapes failed."), return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);

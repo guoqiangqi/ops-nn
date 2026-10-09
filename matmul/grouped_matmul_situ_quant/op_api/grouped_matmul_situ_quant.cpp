@@ -65,10 +65,14 @@ const std::array<aclTensor*, GROUPED_MATMUL_SITU_QUANT_OUT_NUM> GroupedMatmulSit
         return {nullptr, nullptr};
     }
 
+    // Float attrs must be packed as float: the tiling reads them via GetAttrPointer<float>,
+    // and a raw double arrives as DT_DOUBLE, which fails the attr fetch (561103).
+    const float betaFloat = static_cast<float>(beta);
+    const float linearBetaFloat = static_cast<float>(linearBeta);
     ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupedMatmulSituQuant,
                                       OP_INPUT(x, weight, deqScale, perTokenScale, groupList),
                                       OP_OUTPUT(yOut, yScaleOut),
-                                      OP_ATTR(beta, linearBeta, activateLeft, groupListType));
+                                      OP_ATTR(betaFloat, linearBetaFloat, activateLeft, groupListType));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr};

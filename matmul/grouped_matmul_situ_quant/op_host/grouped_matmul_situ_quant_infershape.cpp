@@ -57,15 +57,17 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
     OP_CHECK_IF(context == nullptr, OP_LOGE(OP_NAME, "InferShapeContext is null!"), return ge::GRAPH_FAILED);
     const char* opName = GetValidOpName(context);
 
-    const gert::Shape* xShape = context->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    const gert::Shape* wShape = context->GetInputShape(WEIGHT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
+    const gert::Tensor* xTensor = context->GetInputTensor(X_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
+    const gert::Tensor* wTensor = context->GetInputTensor(WEIGHT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, wTensor);
+    const gert::Shape& xShape = xTensor->GetOriginShape();
+    const gert::Shape& wShape = wTensor->GetOriginShape();
 
     // Unknown rank support.
-    if (xShape->GetDimNum() == 0 || wShape->GetDimNum() == 0 ||
-        xShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM) ||
-        wShape->GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
+    if (xShape.GetDimNum() == 0 || wShape.GetDimNum() == 0 ||
+        xShape.GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM) ||
+        wShape.GetDimNum() == static_cast<size_t>(UNKNOWN_DIM_NUM)) {
         auto* yShape = context->GetOutputShape(Y_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
         auto* yScaleShape = context->GetOutputShape(Y_SCALE_INDEX);
@@ -77,17 +79,46 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(xShape->GetDimNum() != GMSQ_MIN_X_RANK,
-                OP_LOGE(opName, "x rank must be 2 (totalM, K), got %zu.", xShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(wShape->GetDimNum() != GMSQ_WEIGHT_RANK,
-                OP_LOGE(opName, "weight rank must be 3 (E, K, N), got %zu.", wShape->GetDimNum()),
-                return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(xShape.GetDimNum() != GMSQ_MIN_X_RANK,
+    //             OP_LOGE(opName, "x rank must be 2 (totalM, K), got %zu.", xShape.GetDimNum()),
+    //             return ge::GRAPH_FAILED);
+    // OP_CHECK_IF(wShape->GetDimNum() != GMSQ_WEIGHT_RANK,
+    //             OP_LOGE(opName, "weight rank must be 3 (E, K, N), got %zu.", wShape->GetDimNum()),
+    //             return ge::GRAPH_FAILED);
 
-    const int64_t totalM = xShape->GetDim(0);
-    const int64_t k = xShape->GetDim(1);
-    const int64_t wK = wShape->GetDim(1);
-    const int64_t n = wShape->GetDim(2);
+    // const int64_t totalM = xShape->GetDim(0);
+    // const int64_t k = xShape->GetDim(1);
+    // const int64_t wK = wShape->GetDim(1);
+    // const int64_t n = wShape->GetDim(2);
+    // NZ storage (E, ceil(N/64), ceil(K/16), 16, 64); derive (E, K, N)
+
+    int64_t n = 0;
+    int64_t wK = 0;
+    if (wShape.GetDimNum() == GMSQ_WEIGHT_RANK) {
+        wK = wShape.GetDim(1);
+        n = wShape.GetDim(2);
+    } else if (wShape.GetDimNum() == 5UL) {
+        wK = wShape.GetDim(2) * 16L;
+        n = wShape.GetDim(1) * 64L;
+    } else {
+        OP_LOGE(opName, "weight rank must be 3 or 5, got %zu.", wShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    // const int64_t totalM = xShape.GetDim(0);
+    // const int64_t k = xShape.GetDim(1);
+    int64_t totalM = 0;
+    int64_t k = 0;
+    if (xShape.GetDimNum() == GMSQ_MIN_X_RANK) {
+        totalM = xShape.GetDim(0);
+        k = xShape.GetDim(1);
+    } else if (xShape.GetDimNum() == 1UL) {
+        k = wK;
+        totalM = (k > 0) ? (xShape.GetShapeSize() / k) : 0;
+    } else {
+        OP_LOGE(opName, "x rank must be 2 (totalM, K) or 1 (collapsed storage), got %zu.", 
+                xShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
     OP_CHECK_IF(k != wK,
                 OP_LOGE(opName, "x dim1 (K=%lld) must equal weight dim1 (K=%lld).", static_cast<long long>(k),
                         static_cast<long long>(wK)),

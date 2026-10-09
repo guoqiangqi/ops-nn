@@ -18,6 +18,7 @@
  *        inline case with the business shape; extend via GetParams/ValuesIn when needed).
  */
 #include <cstddef>
+#include <gtest/gtest.h>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -25,15 +26,12 @@
 #include <vector>
 
 #include "log/log.h"
-
-#define protected public
-#define private public
-#include "op_host/tiling_templates_registry.h"
+#include "test_cube_util.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "exe_graph/runtime/tiling_parse_context.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
+#include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/grouped_matmul_situ_quant/op_host/op_tiling/grouped_matmul_situ_quant_tiling.h"
 #include "matmul/grouped_matmul_situ_quant/op_kernel/arch35/grouped_matmul_situ_quant_tiling_data.h"
@@ -76,7 +74,7 @@ static void SetupTilingParse(const string& opType, const string& compileInfoStr,
                             .Build();
 
     ASSERT_NE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), nullptr);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -112,27 +110,13 @@ TEST_F(TestGroupedMatmulSituQuantTiling, businessShapeTiling)
     const int64_t nDim = 6144;
     const int64_t experts = 14;
 
-    gert::StorageShape xShape;
-    xShape.MutableOriginShape() = ge::Shape({totalM, kDim});
-    xShape.MutableStorageShape() = ge::Shape({totalM, kDim});
-    gert::StorageShape wShape;
-    wShape.MutableOriginShape() = ge::Shape({experts, kDim, nDim});
-    wShape.MutableStorageShape() = ge::Shape({experts, kDim, nDim});
-    gert::StorageShape sShape;
-    sShape.MutableOriginShape() = ge::Shape({experts, 1, nDim});
-    sShape.MutableStorageShape() = ge::Shape({experts, 1, nDim});
-    gert::StorageShape pShape;
-    pShape.MutableOriginShape() = ge::Shape({totalM});
-    pShape.MutableStorageShape() = ge::Shape({totalM});
-    gert::StorageShape glShape;
-    glShape.MutableOriginShape() = ge::Shape({experts});
-    glShape.MutableStorageShape() = ge::Shape({experts});
-    gert::StorageShape yShape;
-    yShape.MutableOriginShape() = ge::Shape({totalM, nDim / 2});
-    yShape.MutableStorageShape() = ge::Shape({totalM, nDim / 2});
-    gert::StorageShape ysShape;
-    ysShape.MutableOriginShape() = ge::Shape({totalM});
-    ysShape.MutableStorageShape() = ge::Shape({totalM});
+    gert::StorageShape xShape = {{totalM, kDim}, {totalM, kDim}};
+    gert::StorageShape wShape = {{experts, kDim, nDim}, {experts, kDim, nDim}};
+    gert::StorageShape sShape = {{experts, 1, nDim}, {experts, 1, nDim}};
+    gert::StorageShape pShape = {{totalM}, {totalM}};
+    gert::StorageShape glShape = {{experts}, {experts}};
+    gert::StorageShape yShape = {{totalM, nDim / 2}, {totalM, nDim / 2}};
+    gert::StorageShape ysShape = {{totalM}, {totalM}};
 
     fe::PlatFormInfos platformInfo;
     GMSQ_HOST::GmsqCompileInfo compileInfo;
@@ -223,27 +207,13 @@ TEST_F(TestGroupedMatmulSituQuantTiling, businessShapeTiling)
 TEST_F(TestGroupedMatmulSituQuantTiling, oddWeightNRejected)
 {
     const string opType = "GroupedMatmulSituQuant";
-    gert::StorageShape xShape;
-    xShape.MutableOriginShape() = ge::Shape({4, 64});
-    xShape.MutableStorageShape() = ge::Shape({4, 64});
-    gert::StorageShape wShape;
-    wShape.MutableOriginShape() = ge::Shape({2, 64, 33}); // odd N must be rejected
-    wShape.MutableStorageShape() = ge::Shape({2, 64, 33});
-    gert::StorageShape sShape;
-    sShape.MutableOriginShape() = ge::Shape({2, 1, 33});
-    sShape.MutableStorageShape() = ge::Shape({2, 1, 33});
-    gert::StorageShape pShape;
-    pShape.MutableOriginShape() = ge::Shape({4});
-    pShape.MutableStorageShape() = ge::Shape({4});
-    gert::StorageShape glShape;
-    glShape.MutableOriginShape() = ge::Shape({2});
-    glShape.MutableStorageShape() = ge::Shape({2});
-    gert::StorageShape yShape;
-    yShape.MutableOriginShape() = ge::Shape({4, 16});
-    yShape.MutableStorageShape() = ge::Shape({4, 16});
-    gert::StorageShape ysShape;
-    ysShape.MutableOriginShape() = ge::Shape({4});
-    ysShape.MutableStorageShape() = ge::Shape({4});
+    gert::StorageShape xShape = {{4, 64}, {4, 64}};
+    gert::StorageShape wShape = {{2, 64, 33}, {2, 64, 33}}; // odd N must be rejected
+    gert::StorageShape sShape = {{2, 1, 33}, {2, 1, 33}};
+    gert::StorageShape pShape = {{4}, {4}};
+    gert::StorageShape glShape = {{2}, {2}};
+    gert::StorageShape yShape = {{4, 16}, {4, 16}};
+    gert::StorageShape ysShape = {{4}, {4}};
 
     fe::PlatFormInfos platformInfo;
     GMSQ_HOST::GmsqCompileInfo compileInfo;

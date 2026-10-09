@@ -78,6 +78,16 @@ uint64_t EncodeFixpipeScale(float scaleF32)
     // bit46 selects the M1 quantization mode; low 32 bits hold the fp32 scale.
     return (0x4000ULL << 32) | static_cast<uint64_t>(bits);
 }
+
+// Contiguous row-major strides of a logical view shape (elements).
+std::vector<int64_t> ContiguousStrides(const std::vector<int64_t>& shape)
+{
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+        strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
+    }
+    return strides;
+}
 } // namespace
 
 int32_t main()
@@ -117,7 +127,10 @@ int32_t main()
     std::vector<int64_t> groupListHost(static_cast<size_t>(e), m / e); // length type
 
     // Pack w8 into the legacy C0=64 KN-NZ int4 carrier:
-    // int32 5D (E, ceil(N/64), ceil(K/16), 16, 8) with low nibble at the even element index.
+    // int32 5D (E, ceil(N/64), ceil(K/16), 16, 8). Each k0 row (16 rows per K block)
+    // holds 64 int4 values packed into 8 uint32s (8 nibbles each, little-endian);
+    // element nn sits at nibble nn%8 of word nn/8, i.e. the even element takes the
+    // low nibble of its byte. Matches the kernel's ConvertNzTile (K0=16, N0=64) read order.
     const int64_t n1 = (n + 63) / 64;
     const int64_t k2 = (k + 15) / 16;
     std::vector<uint32_t> weightCarrier(static_cast<size_t>(e * n1 * k2 * 16 * 8), 0);
@@ -132,8 +145,10 @@ int32_t main()
                         const int64_t w0 = (kk < k && nn < n) ? w8Host[static_cast<size_t>((g * k + kk) * n + nn)] : 0;
                         const int64_t w1 =
                             (kk < k && nn + 1 < n) ? w8Host[static_cast<size_t>((g * k + kk) * n + nn + 1)] : 0;
-                        const size_t slot = static_cast<size_t>((((g * n1 + nb) * k2 + kb) * 16 + r) * 8 + c / 2);
-                        weightCarrier[slot] = PackInt4(static_cast<int8_t>(w0)) | (PackInt4(static_cast<int8_t>(w1)) << 4);
+                        const size_t slot = static_cast<size_t>((((g * n1 + nb) * k2 + kb) * 16 + r) * 8 + c / 8);
+                        const uint32_t shift = static_cast<uint32_t>((c % 8) * 4U);
+                        weightCarrier[slot] |= PackInt4(static_cast<int8_t>(w0)) << shift;
+                        weightCarrier[slot] |= PackInt4(static_cast<int8_t>(w1)) << (shift + 4U);
                     }
                 }
             }
@@ -210,7 +225,10 @@ int32_t main()
     CHECK_CONT(aclrtMemcpy(groupListDev, groupListHost.size() * sizeof(int64_t), groupListHost.data(),
                            groupListHost.size() * sizeof(int64_t), ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS, "copy gl");
 
-    // aclTensors. weight uses the logical 3D shape with INT4 dtype over the carrier bytes.
+    // aclTensors. weight carries the logical 3D view (E, K, N) with INT4 dtype; its
+    // storage shape must be given explicitly as the physical NZ layout
+    // (E, ceil(N/64), ceil(K/16), 16, 64) -- C0=64 for INT4. All tensors pass explicit
+    // contiguous strides (nullptr strides / storageDims break the launcher in CANN 9.2).
     const std::vector<int64_t> xShape = {m, k};
     const std::vector<int64_t> wShape = {e, k, n};
     const std::vector<int64_t> scaleShape = {e, 1, n};
@@ -218,20 +236,28 @@ int32_t main()
     const std::vector<int64_t> glShape = {e};
     const std::vector<int64_t> yShape = {m, h};
     const std::vector<int64_t> ysShape = {m};
-    auto xTensor = aclCreateTensor(xShape.data(), xShape.size(), ACL_INT8, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
-                                   xDev);
-    auto wTensor = aclCreateTensor(wShape.data(), wShape.size(), ACL_INT4, nullptr, 0, ACL_FORMAT_FRACTAL_NZ, nullptr,
-                                   0, weightDev);
-    auto sTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_UINT64, nullptr, 0, ACL_FORMAT_ND,
-                                   nullptr, 0, deqScaleDev);
-    auto pTensor = aclCreateTensor(ptsShape.data(), ptsShape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
-                                   perTokenDev);
-    auto glTensor = aclCreateTensor(glShape.data(), glShape.size(), ACL_INT64, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
-                                    groupListDev);
-    auto yTensor = aclCreateTensor(yShape.data(), yShape.size(), ACL_INT8, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
-                                   yDev);
-    auto ysTensor = aclCreateTensor(ysShape.data(), ysShape.size(), ACL_FLOAT, nullptr, 0, ACL_FORMAT_ND, nullptr, 0,
-                                    yScaleDev);
+    const std::vector<int64_t> wStorageShape = {e, n1, k2, 16, 64}; // int4 elements
+    const std::vector<int64_t> xStrides = ContiguousStrides(xShape);
+    const std::vector<int64_t> wStrides = ContiguousStrides(wShape);
+    const std::vector<int64_t> scaleStrides = ContiguousStrides(scaleShape);
+    const std::vector<int64_t> ptsStrides = ContiguousStrides(ptsShape);
+    const std::vector<int64_t> glStrides = ContiguousStrides(glShape);
+    const std::vector<int64_t> yStrides = ContiguousStrides(yShape);
+    const std::vector<int64_t> ysStrides = ContiguousStrides(ysShape);
+    auto xTensor = aclCreateTensor(xShape.data(), xShape.size(), ACL_INT8, xStrides.data(), 0, ACL_FORMAT_ND,
+                                   xShape.data(), xShape.size(), xDev);
+    auto wTensor = aclCreateTensor(wShape.data(), wShape.size(), ACL_INT4, wStrides.data(), 0,
+                                   ACL_FORMAT_FRACTAL_NZ, wStorageShape.data(), wStorageShape.size(), weightDev);
+    auto sTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_UINT64, scaleStrides.data(), 0,
+                                   ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), deqScaleDev);
+    auto pTensor = aclCreateTensor(ptsShape.data(), ptsShape.size(), ACL_FLOAT, ptsStrides.data(), 0, ACL_FORMAT_ND,
+                                   ptsShape.data(), ptsShape.size(), perTokenDev);
+    auto glTensor = aclCreateTensor(glShape.data(), glShape.size(), ACL_INT64, glStrides.data(), 0, ACL_FORMAT_ND,
+                                    glShape.data(), glShape.size(), groupListDev);
+    auto yTensor = aclCreateTensor(yShape.data(), yShape.size(), ACL_INT8, yStrides.data(), 0, ACL_FORMAT_ND,
+                                   yShape.data(), yShape.size(), yDev);
+    auto ysTensor = aclCreateTensor(ysShape.data(), ysShape.size(), ACL_FLOAT, ysStrides.data(), 0, ACL_FORMAT_ND,
+                                    ysShape.data(), ysShape.size(), yScaleDev);
 
     // 5. launch ------------------------------------------------------------------
     uint64_t workspaceSize = 0;
