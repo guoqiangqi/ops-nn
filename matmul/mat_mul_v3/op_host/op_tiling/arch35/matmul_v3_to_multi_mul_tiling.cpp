@@ -9,14 +9,14 @@
  */
 
 /* !
- * \file matmul_v3_to_multi_mul_tiling.cc
+ * \file matmul_v3_to_multi_mul_tiling.cpp
  * \brief
  */
 
 #include "matmul_v3_to_multi_mul_tiling.h"
 #include "matmul_tiling_registry.h"
 #include "matmul_v3_tiling_strategy.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -101,7 +101,7 @@ ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
     }
     mCore = ops::CeilDiv(m, runInfo_.baseM);
     nCore = ops::CeilDiv(n, runInfo_.baseN);
-    runInfo_.usedCoreNum = mCore * nCore;
+    runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aivNum);
     return ge::GRAPH_SUCCESS;
 }
 

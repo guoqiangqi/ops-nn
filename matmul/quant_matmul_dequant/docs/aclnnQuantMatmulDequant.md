@@ -62,7 +62,7 @@
 
     $$
     scale_{weight} = scale_{weight} * scale_{x} \\
-    scale_{weight} = torch.tensor(np.frombuffer(scale_{weight}.numpy().astype(np.float32). \\tobytes(), dtype=np.int32).astype(np.int64))
+    scale_{weight} = torch.tensor(np.frombuffer(scale_{weight}.numpy().astype(np.float32).tobytes(), dtype=np.int32).astype(np.int64))
     $$
 
 ## 函数原型
@@ -475,7 +475,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 

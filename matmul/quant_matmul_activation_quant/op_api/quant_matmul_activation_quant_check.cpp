@@ -54,7 +54,8 @@ op::Shape GetWeightNzShape(const aclTensor* input, bool transpose)
     int64_t n = transpose ? input->GetViewShape().GetDim(viewDimNum - LAST_SECOND_DIM_INDEX) :
                             input->GetViewShape().GetDim(viewDimNum - 1);
 
-    int64_t nz_k0_value_trans = NZ_K0_VALUE_INT8_TRANS;
+    bool isMXFP4 = input->GetDataType() == DataType::DT_FLOAT4_E2M1;
+    int64_t nz_k0_value_trans = isMXFP4 ? NZ_K0_VALUE_INT4_TRANS : NZ_K0_VALUE_INT8_TRANS;
     int64_t k1 = transpose ? CeilDiv(k, nz_k0_value_trans) : CeilDiv(k, NZ_K0_VALUE_BMM_BLOCK_NUM);
     int64_t n1 = transpose ? CeilDiv(n, NZ_K0_VALUE_BMM_BLOCK_NUM) : CeilDiv(n, nz_k0_value_trans);
 
@@ -122,6 +123,7 @@ bool TensorContiguousProcess(const aclTensor*& contiguousTensor, bool& transpose
     if (transposeFlag) {
         contiguousTensor = executor->CreateView(contiguousTensor, SwapLastTwoDimValue(contiguousTensor->GetViewShape()),
                                                 contiguousTensor->GetViewOffset());
+        CHECK_RET(contiguousTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         transpose = !transpose;
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
@@ -155,24 +157,30 @@ aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* executor)
     auto viewShape = input->GetViewShape();
     viewShape[viewShape.GetDimNum() - 1] = viewShape[viewShape.GetDimNum() - 1] * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
+    if (inputTemp == nullptr) {
+        return nullptr;
+    }
     inputTemp->SetDataType(DataType::DT_INT4);
     OP_LOGD("The conversion from int32 to int4 is completed.");
     return inputTemp;
 }
 
-void InputPreProcessA4W4(const aclTensor*& x1, const aclTensor*& x2, aclOpExecutor* executor)
+aclnnStatus InputPreProcessA4W4(const aclTensor*& x1, const aclTensor*& x2, aclOpExecutor* executor)
 {
     if (x2->GetDataType() == DataType::DT_INT32) {
         x2 = ConvertTensorToInt4(x2, executor);
+        CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     if (x1->GetDataType() == DataType::DT_INT32) {
         x1 = ConvertTensorToInt4(x1, executor);
+        CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
+    return ACLNN_SUCCESS;
 }
 
 aclnnStatus A4W4CaseProcess(const aclTensor*& x1, const aclTensor*& x2, aclOpExecutor* executor)
 {
-    InputPreProcessA4W4(x1, x2, executor);
+    CHECK_RET(InputPreProcessA4W4(x1, x2, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 

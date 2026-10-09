@@ -22,11 +22,6 @@ using namespace Ops::Base;
 
 constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t ONE_DIM = 1;
-constexpr uint32_t B32_BLOCK_NUM = 8;
-constexpr uint32_t BLOCK_SIZE = 32;
-constexpr uint32_t FLOAT_NUM = 64;
-constexpr uint32_t ALIGN_FACTOR_512 = 512;
-constexpr uint32_t ONCE_VECTOR_SIZE = 256;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
@@ -113,6 +108,47 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOptionalInput()
     if (scales2Shape == nullptr && zeroPoints2Shape != nullptr) {
         OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present.");
         return false;
+    }
+    return true;
+}
+
+bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckInputOutputShapeSize.");
+    const std::vector<std::pair<const gert::StorageShape*, const char*>> tensorShapes = {
+        {context_->GetInputShape(X_INDEX), "x"},
+        {context_->GetInputShape(GAMMA_INDEX), "gamma"},
+        {context_->GetInputShape(SCALES1_INDEX), "scales1"},
+        {context_->GetOptionalInputShape(SCALES2_INDEX), "scales2"},
+        {context_->GetOptionalInputShape(ZERO_POINTS1_INDEX), "zero_points1"},
+        {context_->GetOptionalInputShape(ZERO_POINTS2_INDEX), "zero_points2"},
+        {context_->GetOptionalInputShape(BETA_INDEX), "beta"},
+        {context_->GetOutputShape(Y1_INDEX), "y1"},
+        {context_->GetOutputShape(Y2_INDEX), "y2"},
+    };
+    for (const auto& [tensorShape, tensorName] : tensorShapes) {
+        if (tensorShape != nullptr && tensorShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), tensorName, "0",
+                                                      "RmsNormQuantV2 and RmsNormQuantV3 do not support empty "
+                                                      "tensors on Ascend 950");
+            return false;
+        }
+    }
+
+    const gert::RuntimeAttrs* attrs = context_->GetAttrs();
+    bool outputRstd = false;
+    if (attrs != nullptr && attrs->GetAttrNum() > static_cast<size_t>(OUTPUT_RSTD_ATTR_INDEX)) {
+        const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+        outputRstd = outputRstdPtr != nullptr && *outputRstdPtr;
+    }
+    if (outputRstd) {
+        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+        if (rstdShape != nullptr && rstdShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "rstd", "0",
+                                                      "RmsNormQuantV3 does not support an empty rstd tensor when "
+                                                      "output_rstd is true");
+            return false;
+        }
     }
     return true;
 }
@@ -470,7 +506,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputDtype()
     if (tilingParams.hasZeroPoints1) {
         zeroPoints1Dtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
     }
-    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { //没有scales2就不用有zeropoints2
+    if (tilingParams.hasScales2 && tilingParams.hasZeroPoints2) { // 没有scales2就不用有zeropoints2
         zeroPoints2Dtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
     }
     if (tilingParams.hasZeroPoints1) {
@@ -604,14 +640,6 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     tilingParams.r = 1;
     tilingParams.q = 1;
 
-    for (size_t i = 0; i < xDimNum; i++) {
-        if (0 == xShape.GetDim(i)) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x",
-                                                      std::to_string(xShape.GetDim(i)).c_str(),
-                                                      "Input x does not support empty tensor");
-            return ge::GRAPH_FAILED;
-        }
-    }
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         tilingParams.a *= xShape.GetDim(i);
     }
@@ -621,37 +649,31 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     for (size_t i = 0; i < scales1DimNum; i++) {
         tilingParams.q *= scales1Shape.GetDim(i);
     }
-    if (0 == tilingParams.r) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "gamma",
-                                                  std::to_string(tilingParams.r).c_str(),
-                                                  "Input gamma does not support empty tensor");
-        return ge::GRAPH_FAILED;
-    }
-
     // Set input dtype
     auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
     auto scaleDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
     tilingParams.dstDtype = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
     tilingParams.xDtypeSize = GetSizeByDataType(xDataType);
     tilingParams.scaleDtypeSize = GetSizeByDataType(scaleDataType);
-    tilingParams.xDtypeAlignNum = BLOCK_SIZE / tilingParams.xDtypeSize; // 一个block能容纳x类型的数据个数
-    tilingParams.scaleDtypeAlignNum = BLOCK_SIZE / tilingParams.scaleDtypeSize; // 一个block能容纳的scales类型的数据个数
+    tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
+    tilingParams.xDtypeAlignNum = tilingParams.ubBlockSize / tilingParams.xDtypeSize; // 一个block能容纳x类型的数据个数
+    tilingParams.scaleDtypeAlignNum = tilingParams.ubBlockSize /
+                                      tilingParams.scaleDtypeSize; // 一个block能容纳的scales类型的数据个数
     if (tilingParams.hasZeroPoints1) {
         auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS1_INDEX)->GetDataType();
         tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
-        tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE /
+        tilingParams.zeroPointDtypeAlignNum = tilingParams.ubBlockSize /
                                               tilingParams
                                                   .zeroPointDtypeSize; // 一个block能容纳的zeropoints类型的数据个数
     } else if (tilingParams.hasZeroPoints2) {
         auto zeroPointDtype = context_->GetOptionalInputTensor(ZERO_POINTS2_INDEX)->GetDataType();
         tilingParams.zeroPointDtypeSize = GetSizeByDataType(zeroPointDtype);
-        tilingParams.zeroPointDtypeAlignNum = BLOCK_SIZE /
+        tilingParams.zeroPointDtypeAlignNum = tilingParams.ubBlockSize /
                                               tilingParams
                                                   .zeroPointDtypeSize; // 一个block能容纳的zeropoints类型的数据个数
     }
 
     tilingParams.vecLength = Ops::Base::GetVRegSize(context_) / sizeof(float);
-    tilingParams.ubBlockSize = Ops::Base::GetUbBlockSize(context_);
 
     // Set input attr
     auto attrs = context_->GetAttrs();
@@ -666,9 +688,12 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
                                (static_cast<uint64_t>(tilingParams.q == 1 ? 1 : 0) << 4));
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX); // 添加类型判断
     tilingParams.divMode = (divModePtr == nullptr) ? DEFAULT_DIVMODE : *divModePtr;
-    // 读取 output_rstd 属性（V2 无此属性返回 nullptr，rstdFlag=0；V3 有此属性）
-    const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
-    tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+    // V2 registers three attributes; V3 adds output_rstd as the fourth attribute.
+    tilingParams.rstdFlag = 0;
+    if (attrs->GetAttrNum() > static_cast<size_t>(OUTPUT_RSTD_ATTR_INDEX)) {
+        const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+        tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -681,6 +706,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(!CheckOptionalInput(),
                 OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShapeSize(), , return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(context_->GetNodeName(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid."),
@@ -691,7 +717,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckOutputDtype(), OP_LOGE(context_->GetNodeName(), "The output dtype is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOutputShape(), OP_LOGE(context_->GetNodeName(), "Set Output shape failed."),
+    OP_CHECK_IF(!CheckOutputShape(), OP_LOGE(context_->GetNodeName(), "The output shape is invalid."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

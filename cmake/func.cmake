@@ -133,20 +133,40 @@ function(add_tiling_modules)
       add_dependencies(${OPHOST_NAME}_tiling_obj json)
     endif()
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
+    # 始终编译 QueryBank 知识库查询实现相关源文件（file GLOB 不存在的文件会被静默跳过）
+    file(GLOB RUNTIME_KB_SRC ${OPS_NN_DIR}/common/src/op_host/bank_mgr/*.cpp)
+    if(RUNTIME_KB_SRC)
+      target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${RUNTIME_KB_SRC})
+    endif()
+
+    # 子包模式：额外编译需要 LegacyCommonMgr 的源文件
     set(ENABLE_DLOPEN_LEGACY OFF)
     if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
       file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/*.cpp ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       if(UT_TEST_ALL OR OP_HOST_UT)  # ut场景下LegacyCommonMgr要打桩，通过环境变量查找legacy so
         file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       endif()
+      list(REMOVE_ITEM COMMON_SRC ${RUNTIME_KB_SRC})
       target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${COMMON_SRC})
       set(ENABLE_DLOPEN_LEGACY ON)
     endif()
+
+    foreach(op_category ${OP_CATEGORY_LIST})
+      if(ENABLE_EXPERIMENTAL)
+        set(op_category_dir ${OPS_NN_DIR}/experimental/${op_category})
+      else()
+        set(op_category_dir ${OPS_NN_DIR}/${op_category})
+      endif()
+      if (IS_DIRECTORY ${op_category_dir})
+        target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${op_category_dir})
+      endif()
+    endforeach()
 
     target_compile_definitions(
       ${OPHOST_NAME}_tiling_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="OP_TILING" OP_SUBMOD_NAME="OPS_NN"
                                         $<$<BOOL:${ENABLE_TEST}>:ASCEND_OPTILING_UT> LOG_CPP
                                         $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
+                                        ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
       )
     target_compile_options(
       ${OPHOST_NAME}_tiling_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
@@ -194,6 +214,7 @@ function(add_opapi_modules)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
                                LOG_CPP
                                $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
+                               ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
     )
     target_link_libraries(
       ${OPHOST_NAME}_opapi_obj
@@ -297,6 +318,7 @@ function(add_aicpu_host_kernel_modules host_target_name)
       ${host_target_name} PRIVATE
                     _FORTIFY_SOURCE=2
                     google=ascend_private
+                    OPS_NN_AICPU_HOST_KERNEL
     )
     target_compile_options(
       ${host_target_name} PRIVATE
@@ -333,7 +355,7 @@ function(add_graph_plugin_modules)
       ${OP_PROTO_INCLUDE}
       ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
-      ${PROJECT_SOURCE_DIR}/common/graph_fusion
+      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
       ${ASCEND_DIR}/include
       ${ASCEND_DIR}/include/external
       ${ASCEND_DIR}/include/exe_graph
@@ -475,19 +497,21 @@ function(add_tiling_sources source_dir tiling_dir disable_in_opp)
   if (OPTILING_SRCS OR SUB_OPTILING_SRC)
     add_tiling_modules()
     target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${OPTILING_SRCS} ${SUB_OPTILING_SRC})
-    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir}/../../ ${source_dir})
+    target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${source_dir})
   endif()
 endfunction()
 
-# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
+# usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
-# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
+# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
+# ALLOW_HF32 配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution，
+#            配置后记录OPTYPE对应的算子并按OPTYPE去重，用于生成ops_allow_hf32_nn.ini
 # 需一一对应
 function(add_modules_sources)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DIR)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP ALLOW_HF32 HOSTCPU)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
   if(MODULE_DIR)
@@ -513,7 +537,10 @@ function(add_modules_sources)
 
   # op_api目录已移出的算子，SOURCE_DIR为算子根目录路径，路径不以op_host结尾；移出前SOURCE_DIR为算子op_host目录路径
   if(NOT "${SOURCE_DIR}" MATCHES "/op_host$")
+    set(_OP_ROOT ${SOURCE_DIR})
     set(SOURCE_DIR ${SOURCE_DIR}/op_host)
+  else()
+    get_filename_component(_OP_ROOT ${SOURCE_DIR} DIRECTORY)
   endif()
 
   # 获取算子层级目录名称
@@ -533,7 +560,18 @@ function(add_modules_sources)
   endif()
 
   add_tf_plugin_sources()
-  add_graph_plugin_sources()
+
+  # op_graph: 从算子根目录下的 op_graph/ 递归收集所有 .cpp
+  file(GLOB_RECURSE OP_GRAPH_SRCS ${_OP_ROOT}/op_graph/*.cpp)
+  if(OP_GRAPH_SRCS)
+    add_graph_plugin_modules()
+    target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${OP_GRAPH_SRCS})
+  endif()
+  file(GLOB OP_GRAPH_PROTO_HEADERS ${_OP_ROOT}/op_graph/*_proto*.h)
+  if(OP_GRAPH_PROTO_HEADERS)
+    target_sources(${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE ${OP_GRAPH_PROTO_HEADERS})
+  endif()
+
   add_onnx_plugin_sources()
 
   file(GLOB OPINFER_SRCS ${SOURCE_DIR}/*_infershape*.cpp)
@@ -550,6 +588,15 @@ function(add_modules_sources)
   if(AICPU_SRCS)
     add_aicpu_kernel_modules()
     target_sources(${OPHOST_NAME}_aicpu_obj PRIVATE ${AICPU_SRCS})
+  endif()
+
+  if(MODULE_HOSTCPU AND BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_CUSTOM)
+    file(GLOB AICPU_HOST_SRCS ${_OP_ROOT}/op_kernel_aicpu/*_aicpu.cpp)
+    if(AICPU_HOST_SRCS)
+      set(HOST_OBJ_NAME ${OP_NAME}_host_const_obj)
+      add_aicpu_host_kernel_modules(${HOST_OBJ_NAME})
+      target_sources(${HOST_OBJ_NAME} PRIVATE ${AICPU_HOST_SRCS})
+    endif()
   endif()
 
   if(MODULE_OPTYPE)
@@ -570,6 +617,9 @@ function(add_modules_sources)
         if(NOT ${MODULE_EXT} STREQUAL "")
             file(GLOB OPDEF_EXT_SRCS ${MODULE_EXT}/${op_category}/${OP_NAME}/op_host/${OpType}*_def*.cpp)
             list(APPEND OPDEF_SRCS ${OPDEF_EXT_SRCS})
+        endif()
+        if(MODULE_ALLOW_HF32)
+          record_allow_hf32_ops("${OpType}" "${MODULE_ALLOW_HF32}" "${OPDEF_SRCS}")
         endif()
         if(OPDEF_SRCS)
           target_sources(${OPHOST_NAME}_opdef_${AclnnType}_obj INTERFACE ${OPDEF_SRCS})
@@ -593,6 +643,85 @@ function(add_modules_sources)
   endif()
 endfunction()
 
+# 记录配置了ALLOW_HF32的算子，以注册的OpType（从*_def.cpp的OP_ADD解析，大写驼峰）为键去重，用于生成ops_allow_hf32_nn.ini
+# usage: record_allow_hf32_ops(op_type allow_hf32_value def_files) op_type 为add_modules_sources传入的OPTYPE（snake_case算子目录名），def_files 为对应*_def.cpp文件列表
+function(record_allow_hf32_ops op_type allow_hf32_value def_files)
+  if(NOT allow_hf32_value MATCHES "^enable_(hi_)?float_32_execution$")
+    message(FATAL_ERROR "ALLOW_HF32 only supports enable_hi_float_32_execution or enable_float_32_execution, but got: ${allow_hf32_value}")
+  endif()
+  get_op_type_from_def_files("${def_files}" registered_type)
+  if(NOT registered_type)
+    message(WARNING "record_allow_hf32_ops: cannot resolve registered op type from def files of ${op_type}, skip recording")
+    return()
+  endif()
+  set(recorded FALSE)
+  foreach(entry ${ALLOW_HF32_NN_OPS})
+    if(entry MATCHES "^${registered_type}=")
+      set(recorded TRUE)
+      break()
+    endif()
+  endforeach()
+  if(NOT recorded)
+    list(APPEND ALLOW_HF32_NN_OPS "${registered_type}=${allow_hf32_value}")
+    set(ALLOW_HF32_NN_OPS "${ALLOW_HF32_NN_OPS}" CACHE INTERNAL "ops which allow hf32" FORCE)
+  endif()
+endfunction()
+
+# 安装待迁移的legacy impl_mode ini文件（scripts/package/legacy）到opp/built-in/op_impl/ai_core/tbe/impl_mode，与生成的ops_allow_hf32_nn.ini同目录
+# 背景：allow_hf32_matmul_*_conv_*.ini从canndev仓迁移至此，canndev仓后续会删除这四个文件；
+# 存量环境带有canndev安装的同名文件，安装时不覆盖、卸载时不删除（见OpsNNInfo.xml与opp_install.sh），
+# 过渡期后随存量环境消化删除相应保护逻辑
+function(install_allow_hf32_legacy_ini)
+  if(ENABLE_CUSTOM)
+    return()
+  endif()
+  install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/legacy/"
+      DESTINATION ${OPP_PREFIX}/built-in/op_impl/ai_core/tbe/impl_mode
+  )
+endfunction()
+
+# 汇总ALLOW_HF32配置，生成ops_allow_hf32_nn.ini并安装到opp/built-in/op_impl/ai_core/tbe/impl_mode，在顶层CMakeLists的add_category_subdirectory之后调用
+# ops_allow_hf32_nn.ini为本仓新增的默认读取文件（替代canndev迁移来的allow_hf32_matmul_*_conv_*.ini四个文件）
+# ini一定会生成：未通过ALLOW_HF32配置的算子从默认legacy文件allow_hf32_matmul_f_conv_t.ini补充
+function(gen_allow_hf32_ini)
+  if(ENABLE_CUSTOM)
+    return()
+  endif()
+  set(allow_hf32_ops ${ALLOW_HF32_NN_OPS})
+  set(legacy_ini "${CMAKE_CURRENT_SOURCE_DIR}/scripts/package/legacy/allow_hf32_matmul_f_conv_t.ini")
+  if(EXISTS "${legacy_ini}")
+    file(STRINGS "${legacy_ini}" legacy_lines)
+    foreach(line ${legacy_lines})
+      if(line MATCHES "^([A-Za-z0-9_]+)=(.+)$")
+        set(type "${CMAKE_MATCH_1}")
+        set(value "${CMAKE_MATCH_2}")
+        set(recorded FALSE)
+        foreach(entry ${allow_hf32_ops})
+          if(entry MATCHES "^${type}=")
+            set(recorded TRUE)
+            break()
+          endif()
+        endforeach()
+        if(NOT recorded)
+          list(APPEND allow_hf32_ops "${type}=${value}")
+        endif()
+      endif()
+    endforeach()
+  else()
+    message(WARNING "gen_allow_hf32_ini: legacy ini ${legacy_ini} not found, ops_allow_hf32_nn.ini only contains ALLOW_HF32 configured ops")
+  endif()
+  if(NOT allow_hf32_ops)
+    return()
+  endif()
+  list(REMOVE_DUPLICATES allow_hf32_ops)
+  list(SORT allow_hf32_ops)
+  string(JOIN "\n" allow_hf32_content ${allow_hf32_ops})
+  file(WRITE "${ASCEND_KERNEL_CONF_DST}/ops_allow_hf32_nn.ini" "${allow_hf32_content}\n")
+  install(FILES "${ASCEND_KERNEL_CONF_DST}/ops_allow_hf32_nn.ini"
+      DESTINATION ${OPP_PREFIX}/built-in/op_impl/ai_core/tbe/impl_mode
+  )
+endfunction()
+
 # ######################################################################################################################
 # get op_type from *_def.cpp
 # ######################################################################################################################
@@ -612,6 +741,21 @@ function(get_op_type_from_op_name OP_NAME OP_TYPE)
       ${op_type}
       PARENT_SCOPE
     )
+endfunction()
+
+# 从def文件列表解析注册的OpType（OP_ADD参数，大写驼峰），解析失败输出空串
+function(get_op_type_from_def_files DEF_FILES OP_TYPE)
+  set(registered_type "")
+  foreach(def_file ${DEF_FILES})
+    if(EXISTS "${def_file}")
+      file(READ "${def_file}" def_content)
+      if(def_content MATCHES "OP_ADD\\([ \t\r\n]*([A-Za-z0-9_]+)")
+        set(registered_type "${CMAKE_MATCH_1}")
+        break()
+      endif()
+    endif()
+  endforeach()
+  set(${OP_TYPE} "${registered_type}" PARENT_SCOPE)
 endfunction()
 
 # usage: add_kernel_sources(OPTYPE)
@@ -744,11 +888,7 @@ function(add_graph_plugin_sources)
   get_filename_component(PARENT_DIR ${SOURCE_DIR} DIRECTORY)
   get_filename_component(OP_NAME ${PARENT_DIR} NAME)
 
-  if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
-    file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/*_fallback.cpp ${SOURCE_DIR}/fusion_pass/*_pass.cpp)
-  else()
-    file(GLOB GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*_graph*.cpp ${SOURCE_DIR}/*_fallback.cpp)
-  endif()
+  file(GLOB_RECURSE GRAPH_PLUGIN_SRCS ${SOURCE_DIR}/*.cpp)
   if(GRAPH_PLUGIN_SRCS)
     add_graph_plugin_modules()
     target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${GRAPH_PLUGIN_SRCS})
@@ -969,7 +1109,7 @@ function(add_cube_utils_plugin_modules)
     target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
       ${OP_PROTO_INCLUDE}
       ${ASCEND_DIR}/include
-      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
       ${PROJECT_SOURCE_DIR}/common/inc
     )
 
@@ -1096,10 +1236,8 @@ endfunction()
 
 # 添加 cube_utils 插件源文件
 macro(add_cube_utils_plugin_sources)
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-
-  # 收集所有 cube_utils/*.cc 文件
-  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${SOURCE_DIR}/cube_utils/*.cc)
+  # 收集当前目录（cube_utils 源码目录）下所有 .cc 文件
+  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
   if(CUBE_UTILS_PLUGIN_SRCS)
     add_cube_utils_plugin_modules()
     target_sources(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE ${CUBE_UTILS_PLUGIN_SRCS})
@@ -1265,8 +1403,9 @@ endmacro()
 # [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
+# [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
 macro(add_all_modules_sources)
-  set(oneValueArgs DISABLE_IN_OPP)
+  set(oneValueArgs DISABLE_IN_OPP HOSTCPU ALLOW_HF32)
   set(multiValueArgs OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR)
 
   cmake_parse_arguments(MODULE "" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1287,7 +1426,9 @@ macro(add_all_modules_sources)
 
   add_modules_sources(DIR ${_HOST_DIR} OPTYPE ${MODULE_OPTYPE} ACLNNTYPE ${MODULE_ACLNNTYPE}
       DEPENDENCIES ${MODULE_DEPENDENCIES} COMPUTE_UNIT ${MODULE_COMPUTE_UNIT}
-      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP})
+      TILING_DIR ${MODULE_TILING_DIR} DISABLE_IN_OPP ${MODULE_DISABLE_IN_OPP}
+      HOSTCPU ${MODULE_HOSTCPU}
+      ALLOW_HF32 ${MODULE_ALLOW_HF32})
 
   add_all_ut_sources(OP_NAME ${_OP_NAME})
   unset(_HOST_DIR)
@@ -1318,6 +1459,10 @@ macro(add_all_ut_sources)
     if(EXISTS "${_UT_ROOT}/op_host")
       add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
       add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/op_host)
+    endif()
+    # onnx 插件（framework）解析逻辑属 host 侧，目录结构与 tiling/infershape 逻辑类似
+    if(DEFINED OP_FRAMEWORK_MODULE_NAME AND EXISTS "${_UT_ROOT}/framework")
+      add_modules_ut_sources(HOSTNAME ${OP_FRAMEWORK_MODULE_NAME} MODE PRIVATE DIR ${_UT_ROOT}/framework)
     endif()
   endif()
 

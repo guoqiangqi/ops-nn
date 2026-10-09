@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
+| <term>Ascend 950PR&950DT系列产品</term>                             |    √     |
+| <term>Atlas A3系列产品</term>     |    √     |
+| <term>Atlas A2系列产品</term> |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -70,7 +70,7 @@
         <td>self</td>
         <td>输入</td>
         <td>计算公式中的x。</td>
-        <td>支持空Tensor（任意维度为0）。此时out为空，meanOut填充为0，rstdOut填充为NAN。</td>
+        <td>支持空Tensor：N（第0维）与C（第1维）需大于0，其余维度可为0。此时out为空，meanOut填充为0，rstdOut填充为NAN。</td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2-8，其中第0维为N，第1维为C</td>
@@ -144,7 +144,7 @@
         <td>INT8</td>
         <td>ND</td>
         <td>与self一致</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>meanOut</td>
@@ -154,7 +154,7 @@
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>rstdOut</td>
@@ -164,7 +164,7 @@
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>(N, group)</td>
-        <td>x</td>
+        <td>√</td>
     </tr>
     <tr>
         <td>workspaceSize</td>
@@ -196,5 +196,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_group_norm_silu_quant.cpp](examples/test_aclnn_group_norm_silu_quant.cpp) | 通过[aclnnGroupNormSiluQuant.md](docs/aclnnGroupNormSiluQuant.md)接口方式调用GroupNormSiluQuant算子。 |
+| aclnn接口  | [test_aclnn_group_norm_silu_quant.cpp](examples/arch22/test_aclnn_group_norm_silu_quant.cpp) | 通过[aclnnGroupNormSiluQuant.md](docs/aclnnGroupNormSiluQuant.md)接口方式调用GroupNormSiluQuant算子。 |
 | 图模式调用 | [test_geir_group_norm_silu_quant.cpp](examples/arch35/test_geir_group_norm_silu_quant.cpp) | 通过[算子IR](op_graph/group_norm_silu_quant_proto.h)构图方式调用GroupNormSiluQuant算子。 |

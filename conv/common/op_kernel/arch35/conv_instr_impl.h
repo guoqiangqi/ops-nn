@@ -95,13 +95,13 @@ public:
                           self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
             }
             if constexpr (Intf::groupOptPreloadFlag) {
-                offset += self_->ctx.groupOptIter * currentNL0_;
+                offset += self_->ctx.groupOptIter * self_->ctx.biasL1BlockStride;
             }
         }
 
         // fixed-point multiplication should set cvt_mode = 2 and fix_val, which is encapsulated by basic api.
         DataCopyParams biasBtCopyParams(1, currentNL0_ * Intf::sizeOfBias / BT_BLOCK_SIZE, 0, 0);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
         if constexpr (Intf::isFixedPoint) {
             biasBtCopyParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
         }

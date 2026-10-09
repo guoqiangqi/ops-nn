@@ -24,6 +24,7 @@ static constexpr int64_t BLOCK_SIZE = 32;
 static constexpr int64_t FLOAT_BLOCK_ELEM = 8;
 static constexpr int64_t RESERVED_WORKSPACE_SIZE_910B = 16 * 1024 * 1024;
 static constexpr int64_t ROW_FACTOR = 16;
+static constexpr int64_t PER_TENSOR_GAMMA_RANK = 2; // per-tensor gamma keeps the 2-D [1, hidden] shape
 
 // Dtype Tiling: 1, 2, 3
 static constexpr uint64_t TILING_DATATYPE_FP16 = 1000; // 3
@@ -75,7 +76,7 @@ auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const size_t idx, const T&
 {
     const T* attrPtr = attrs->GetAttrPointer<T>(idx);
     if (nullptr == attrPtr) {
-        OP_LOGD("GetOptionalAttr", "attr[%zu] get unsuccess, use default value", idx);
+        OP_LOGD("GetOptionalAttr", "attr[%zu] get unsuccessful, use default value", idx);
     }
     T outValue = (nullptr == attrPtr) ? defaultValue : (*attrPtr);
     return outValue;
@@ -400,25 +401,54 @@ static inline void SetFusedAxisTiling(TilingDataT* tiling, int32_t numRow, int32
     tiling->set_dstRepStrideFp32(dstRepStrideFp32);
 }
 
-static inline void ComputeFusedAxis(gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow,
+static inline bool ComputeFusedAxis(gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, int32_t& numRow,
                                     int32_t& numCol, int64_t& dtSize)
 {
-    numRow = 1;
-    for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
-        numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
+    auto inputShape = context->GetInputShape(0);
+    if (inputShape == nullptr) {
+        OP_LOGE(context, "Input shape of x1 is nullptr");
+        return false;
     }
-    numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    const auto& storageShape = inputShape->GetStorageShape();
+    size_t dimNum = storageShape.GetDimNum();
+    if (dimNum == 0) {
+        OP_LOGE(context, "x1 is a scalar, dimNum is 0");
+        return false;
+    }
+    numRow = 1;
+    for (size_t i = 0; i < dimNum - 1; i++) {
+        numRow *= storageShape.GetDim(i);
+    }
+    numCol = storageShape.GetDim(dimNum - 1);
     SetFusedAxisTiling(tiling, numRow, numCol, dtSize);
+    return true;
 }
 
 static inline bool ComputeFusedAxisV2(gert::TilingContext* context, AddLayerNormQuantV2TilingData* tiling,
                                       int32_t& numRow, int32_t& numCol, int64_t& dtSize)
 {
-    auto xShape = context->GetInputShape(X1_IDX)->GetStorageShape();
-    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+    auto xInputShape = context->GetInputShape(X1_IDX);
+    auto gammaInputShape = context->GetInputShape(GAMMA_IDX);
+    if (xInputShape == nullptr) {
+        OP_LOGE(context, "Input shape of x1 is nullptr");
+        return false;
+    }
+    if (gammaInputShape == nullptr) {
+        OP_LOGE(context, "Input shape of gamma is nullptr");
+        return false;
+    }
+    const auto& xShape = xInputShape->GetStorageShape();
+    const auto& gammaShape = gammaInputShape->GetStorageShape();
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
+    if (xDimNum == 0) {
+        OP_LOGE(context, "x1 is a scalar, dimNum is 0");
+        return false;
+    }
+    if (gammaDimNum == 0) {
+        OP_LOGE(context, "gamma is a scalar, dimNum is 0");
+        return false;
+    }
     size_t normDimNum = gammaDimNum;
     if (tiling->get_isPerTensor() == 1) {
         normDimNum = gammaDimNum - 1;
@@ -522,7 +552,7 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2Membase(gert::TilingContext* co
     tiling.set_isPerTensor(0);
     if (!isDynamicQuant && (nullptr != scales1Shape)) {
         auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
-        if (gammaShape.GetDimNum() == 2 && gammaShape.GetDim(0) == 1 &&
+        if (gammaShape.GetDimNum() == PER_TENSOR_GAMMA_RANK && gammaShape.GetDim(0) == 1 &&
             scales1Shape->GetStorageShape().GetShapeSize() == 1) {
             tiling.set_isPerTensor(1);
             OP_LOGD(context, "AddLayerNormQuantV2 PerTensor Mode Open. ");
@@ -609,7 +639,8 @@ static ge::graphStatus Tiling4AddLayerNormQuantMembase(gert::TilingContext* cont
     uint32_t firstdimPerCore = 1;
     uint32_t numCore = 1;
     int32_t nlFirstdimPerCoreNum = 1;
-    ComputeFusedAxis(context, &tiling, numRow, numCol, dtSize);
+    OP_CHECK_IF(!ComputeFusedAxis(context, &tiling, numRow, numCol, dtSize),
+                OP_LOGE(context, "ComputeFusedAxis failed"), return ge::GRAPH_FAILED);
     DoBlockTiling(context, &tiling, maxCoreNum, numRow, firstdimPerCore, numCore, nlFirstdimPerCoreNum);
 
     uint32_t rowPerTime;

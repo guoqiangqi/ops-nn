@@ -47,9 +47,12 @@ constexpr char kAttrAdjX1[] = "adj_x1";
 constexpr char kAttrAdjX2[] = "adj_x2";
 constexpr char kAttrTransposeX1[] = "transpose_x1";
 constexpr char kAttrTransposeX2[] = "transpose_x2";
+constexpr char kAttrOffsetX[] = "offset_x";
 constexpr int32_t kTargetGeCompilerVersion = 90100000;
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
+
+bool IsNpuArch3510Series();
 
 int32_t GetGeCompilerVersionNum();
 
@@ -68,6 +71,8 @@ std::vector<ge::fusion::PatternUniqPtr> BuildMatMulPatterns(const std::string& p
 std::vector<ge::fusion::PatternUniqPtr> BuildMatMulV2Patterns(const std::string& prefix);
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulPatterns(const std::string& prefix);
 std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::string& prefix);
+
+bool GetTransposePermFromConst(const ge::GNode& transposeNode, std::vector<int64_t>& permValue);
 
 } // namespace ops
 

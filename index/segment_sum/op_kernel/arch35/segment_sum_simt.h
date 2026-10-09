@@ -104,51 +104,49 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
     uint32_t offset = platform::GetUbBlockSize() / sizeof(Index);
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg;
-        AscendC::MicroAPI::RegTensor<int32_t> selReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesReg;
-        AscendC::MicroAPI::RegTensor<Index> indicesShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask;
-        AscendC::MicroAPI::MaskReg maskRegUpdate;
-        AscendC::MicroAPI::UnalignReg u0;
-        MicroAPI::UnalignReg ureg;
-        AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+        AscendC::Reg::RegTensor<int32_t> orderReg;
+        AscendC::Reg::RegTensor<int32_t> selReg;
+        AscendC::Reg::RegTensor<Index> indicesReg;
+        AscendC::Reg::RegTensor<Index> indicesShiftOneReg;
+        AscendC::Reg::MaskReg cmpMask;
+        AscendC::Reg::MaskReg maskRegUpdate;
+        AscendC::Reg::UnalignRegForLoad u0;
+        Reg::UnalignRegForStore ureg;
+        AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
         int32_t vciStart = 0;
         for (uint16_t i = 0; i < loopCnt; ++i) {
             vciStart = i * vl;
             auto segIdsOffset = segmentIdsAddr + offset + i * vl;
-            AscendC::MicroAPI::Arange(orderReg, vciStart);
-            maskRegUpdate = AscendC::MicroAPI::UpdateMask<Index>(maskCount);
-            AscendC::MicroAPI::DataCopy(indicesReg, segIdsOffset);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, segIdsOffset - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<Index>(indicesShiftOneReg, u0, segIdsOffset - 1);
-            AscendC::MicroAPI::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);
+            AscendC::Reg::Arange(orderReg, vciStart);
+            maskRegUpdate = AscendC::Reg::UpdateMask<Index>(maskCount);
+            AscendC::Reg::LoadAlign(indicesReg, segIdsOffset);
+            AscendC::Reg::LoadUnAlignPre(u0, segIdsOffset - 1);
+            AscendC::Reg::LoadUnAlign<Index>(indicesShiftOneReg, u0, segIdsOffset - 1);
+            AscendC::Reg::Compare<Index, CMPMODE::NE>(cmpMask, indicesReg, indicesShiftOneReg, maskRegUpdate);
 
             if constexpr (IsSameType<Index, int64_t>::value) {
-                AscendC::MicroAPI::MaskReg maskHalf;
-                AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
+                AscendC::Reg::MaskReg maskHalf;
+                AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
                 // vSQZ
-                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     maskHalf);
+                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
             } else {
                 // vSQZ
-                AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     cmpMask);
+                AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
             }
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(segIdsPosAddr,
-                                                                                                          selReg, ureg);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(segIdsPosAddr, selReg,
+                                                                                             ureg);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(segIdsPosAddr, ureg);
+        AscendC::Reg::StoreUnAlignPost(segIdsPosAddr, ureg);
     }
-    return ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
+    return ((AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t));
 }
 
 template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(__gm__ TX* xAddr, __gm__ Index* segmentIdsAddr,
                                                                   __gm__ TX* outputAddr,
-                                                                  __local_mem__ uint32_t* uniqueIdPosAddr,
-                                                                  uint32_t colSize, uint32_t uniqueIdNum,
-                                                                  uint32_t baseOffset, uint32_t idsNum)
+                                                                  __ubuf__ uint32_t* uniqueIdPosAddr, uint32_t colSize,
+                                                                  uint32_t uniqueIdNum, uint32_t baseOffset,
+                                                                  uint32_t idsNum)
 {
     for (uint32_t i = threadIdx.y; i < uniqueIdNum; i += blockDim.y) {
         TX res = 0;
@@ -169,7 +167,7 @@ __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(__gm__ TX* xAd
 
 template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void ComputeForDeterminstic(
-    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, __local_mem__ uint32_t* uniqueIdPosAddr,
+    __gm__ TX* xAddr, __gm__ Index* segmentIdsAddr, __gm__ TX* outputAddr, __ubuf__ uint32_t* uniqueIdPosAddr,
     __gm__ TX* tmpRowWs, __gm__ Index* tmpIdWs, uint32_t colSize, uint32_t uniqueIdNum, uint32_t baseOffset,
     uint32_t idsNum)
 {
@@ -238,7 +236,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoop(uint32_t segme
     uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
     asc_vf_call<Compute<TX, Index>>(dim3{threadNum, threadBlock}, (__gm__ TX*)xGm.GetPhyAddr(),
                                     (__gm__ Index*)segmentIdsGm.GetPhyAddr(), (__gm__ TX*)outputGm.GetPhyAddr(),
-                                    (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()), tilingData_->innerDim,
+                                    (__ubuf__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()), tilingData_->innerDim,
                                     uniqueIdNum, baseOffset, segmentIdsNum);
 }
 
@@ -253,7 +251,7 @@ __aicore__ inline void SegmentSumSimt<TX, Index>::ProcessEachLoopForDeterminstic
     uint32_t uniqueIdNum = GetUniqueSegIdCount(segmentIdsNum);
     asc_vf_call<ComputeForDeterminstic<TX, Index>>(
         dim3{threadNum, threadBlock}, (__gm__ TX*)xGm.GetPhyAddr(), (__gm__ Index*)segmentIdsGm.GetPhyAddr(),
-        (__gm__ TX*)outputGm.GetPhyAddr(), (__local_mem__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
+        (__gm__ TX*)outputGm.GetPhyAddr(), (__ubuf__ uint32_t*)(uniqueIdPosLocal.GetPhyAddr()),
         (__gm__ TX*)tmpRowWs.GetPhyAddr(), (__gm__ Index*)tmpIdWs.GetPhyAddr(), tilingData_->innerDim, uniqueIdNum,
         baseOffset, segmentIdsNum);
     SyncAll(); // wait for all core write ws

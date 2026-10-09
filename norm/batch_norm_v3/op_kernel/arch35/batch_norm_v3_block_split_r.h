@@ -22,15 +22,15 @@
 
 namespace BatchNormV3Ops {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3BlockSplitR {
@@ -89,14 +89,14 @@ public:
         pipe.InitBuffer(yQueue, DOUBLE_BUFFER, tilingData->rUbFactor * tilingData->aUbFactor * sizeof(T));
         // gamma/beta 同生命周期,合并为一个 que:一次 alloc,beta 在 gamma 之上按 32B 对齐偏移
         gammaBetaHalf = CEIL_ALIGN(tilingData->aUbFactor, BLOCK_SIZE / sizeof(T_GAMMA));
-        pipe.InitBuffer(gammaBetaQueue, 1, 2 * gammaBetaHalf * sizeof(T_GAMMA));
+        pipe.InitBuffer(gammaBetaQueue, 1, MERGED_QUE_NODE_NUM * gammaBetaHalf * sizeof(T_GAMMA));
         // batchMean/batchRstd 同生命周期(stage1 finalize 与 stage2 输出),合并为一个 VECOUT que
         batchMeanRstdHalf = CEIL_ALIGN(tilingData->aUbFactor, FP32_BLOCK_ALIGN_SIZE);
-        pipe.InitBuffer(batchMeanRstdQueue, 1, 2 * batchMeanRstdHalf * sizeof(float));
+        pipe.InitBuffer(batchMeanRstdQueue, 1, MERGED_QUE_NODE_NUM * batchMeanRstdHalf * sizeof(float));
         // running mean/var 的 in 对、out 对各自同生命周期,分别合并为一个 que;var 在 mean 之上对齐偏移
         runningHalf = CEIL_ALIGN(tilingData->aUbFactor, BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
-        pipe.InitBuffer(runningMeanVarInQueue, 1, 2 * runningHalf * sizeof(T_RUNNING_MEAN));
-        pipe.InitBuffer(runningMeanVarOutQueue, 1, 2 * runningHalf * sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarInQueue, 1, MERGED_QUE_NODE_NUM * runningHalf * sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarOutQueue, 1, MERGED_QUE_NODE_NUM * runningHalf * sizeof(T_RUNNING_MEAN));
         pipe.InitBuffer(tmpTbuf1, tilingData->tBufUbFactor * tilingData->aUbFactor * sizeof(float));
         pipe.InitBuffer(tmpTbuf2, tilingData->tBufUbFactor * tilingData->aUbFactor * sizeof(float));
         pipe.InitBuffer(tmpTbuf3, tilingData->tBufUbFactor * tilingData->aUbFactor * sizeof(float));
@@ -106,7 +106,7 @@ public:
         pipe.InitBuffer(countTbuf2, usedCoreNumAlign * sizeof(float));
         // 跨核 partial mean/var 同生命周期,合并为一个 VECIN 队列,DOUBLE_BUFFER 做跨块预取;var 在 mean 之上偏移
         allMeanVarHalf = usedCoreNumAlign * tilingData->aUbFactor; // usedCoreNumAlign 为 8 倍数,*4B 天然 32B 对齐
-        pipe.InitBuffer(allMeanVarQueue, DOUBLE_BUFFER, 2 * allMeanVarHalf * sizeof(float));
+        pipe.InitBuffer(allMeanVarQueue, DOUBLE_BUFFER, MERGED_QUE_NODE_NUM * allMeanVarHalf * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -232,8 +232,8 @@ public:
 private:
     __aicore__ inline void CaculateCountBuf(LocalTensor<float>& tCountTensor1, LocalTensor<float>& tCountTensor2)
     {
-        __local_mem__ float* tmpCountLocal1 = (__local_mem__ float*)tCountTensor1.GetPhyAddr();
-        __local_mem__ float* tmpCountLocal2 = (__local_mem__ float*)tCountTensor2.GetPhyAddr();
+        __ubuf__ float* tmpCountLocal1 = (__ubuf__ float*)tCountTensor1.GetPhyAddr();
+        __ubuf__ float* tmpCountLocal2 = (__ubuf__ float*)tCountTensor2.GetPhyAddr();
         float baseAddCount = static_cast<float>(this->rLoop);
         float tailAddCount = static_cast<float>(this->rLoop + 1);
         uint32_t baseNum = tilingData->rUbFactor;
@@ -301,9 +301,9 @@ private:
         // ---------
         count += 1;
         float scale = (float)1.0 / static_cast<float>(count);
-        __local_mem__ float* meanTensorAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* m2TensorAddr = (__local_mem__ float*)m2Tensor.GetPhyAddr();
-        __local_mem__ T* xTensorAddr = (__local_mem__ T*)xTensor.GetPhyAddr();
+        __ubuf__ float* meanTensorAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* m2TensorAddr = (__ubuf__ float*)m2Tensor.GetPhyAddr();
+        __ubuf__ T* xTensorAddr = (__ubuf__ T*)xTensor.GetPhyAddr();
         uint16_t loopCount = CEIL_DIV(len, VL_F32);
         __VEC_SCOPE__
         {
@@ -315,20 +315,19 @@ private:
             MaskReg mask0;
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {
-                mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                 // x 读 / mean 读写 / M2 读写 五处访存共用同一个偏移 i*VL_F32(单层循环 → 一维地址寄存器)。
                 // stride 单位是各自元素数,x 是 T、mean/M2 是 float,故按元素宽度分别建。
-                AscendC::MicroAPI::AddrReg fAddr = AscendC::MicroAPI::CreateAddrReg<float>(i, VL_F32);
+                AscendC::Reg::AddrReg fAddr = AscendC::Reg::CreateAddrReg<float>(i, VL_F32);
                 if constexpr (IsSameType<T, half>::value) {
                     RegTensor<half> xFp16;
                     AscendC::Reg::LoadAlign<half, LoadDist::DIST_UNPACK_B16>(
-                        xFp16, (__ubuf__ half*)xTensorAddr, AscendC::MicroAPI::CreateAddrReg<half>(i, VL_F32));
+                        xFp16, (__ubuf__ half*)xTensorAddr, AscendC::Reg::CreateAddrReg<half>(i, VL_F32));
                     Cast<float, half, NormCommon::castTraitB162B32>(x1, xFp16, mask0);
                 } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                     RegTensor<bfloat16_t> xBf16;
                     AscendC::Reg::LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(
-                        xBf16, (__ubuf__ bfloat16_t*)xTensorAddr,
-                        AscendC::MicroAPI::CreateAddrReg<bfloat16_t>(i, VL_F32));
+                        xBf16, (__ubuf__ bfloat16_t*)xTensorAddr, AscendC::Reg::CreateAddrReg<bfloat16_t>(i, VL_F32));
                     Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(x1, xBf16, mask0);
                 } else {
                     AscendC::Reg::LoadAlign(x1, (__ubuf__ float*)xTensorAddr, fAddr);
@@ -355,12 +354,12 @@ private:
                                                   LocalTensor<float>& finalVarTensor, LocalTensor<float>& tmpTensor)
 
     {
-        __local_mem__ float* tmpMeanLocal = (__local_mem__ float*)meanTensor.GetPhyAddr();
-        __local_mem__ float* tmpVarLocal = (__local_mem__ float*)m2Tensor.GetPhyAddr();
-        __local_mem__ float* tmpCountLocal = (__local_mem__ float*)countTensor.GetPhyAddr();
-        __local_mem__ float* batchMeanInUbAddr = (__local_mem__ float*)finalMeanTensor.GetPhyAddr();
-        __local_mem__ float* batchRstdInUbAddr = (__local_mem__ float*)finalVarTensor.GetPhyAddr();
-        __local_mem__ float* tmpUbAddr = (__local_mem__ float*)tmpTensor.GetPhyAddr();
+        __ubuf__ float* tmpMeanLocal = (__ubuf__ float*)meanTensor.GetPhyAddr();
+        __ubuf__ float* tmpVarLocal = (__ubuf__ float*)m2Tensor.GetPhyAddr();
+        __ubuf__ float* tmpCountLocal = (__ubuf__ float*)countTensor.GetPhyAddr();
+        __ubuf__ float* batchMeanInUbAddr = (__ubuf__ float*)finalMeanTensor.GetPhyAddr();
+        __ubuf__ float* batchRstdInUbAddr = (__ubuf__ float*)finalVarTensor.GetPhyAddr();
+        __ubuf__ float* tmpUbAddr = (__ubuf__ float*)tmpTensor.GetPhyAddr();
         WelfordFinalizeVF<false>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr,
                                  tmpUbAddr);
         WelfordFinalizeVF<true>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr,
@@ -459,10 +458,9 @@ private:
     // 寻址分工:行/count 的载入维持 post-increment(一个自增指针要连推 4/8 次访存,自增把地址推进折进
     // load 里最划算);只有每组产出一行的 bin 输出、以及 BinaryAddVF 内部,用地址寄存器(VAG)按循环计数器生成。
     template <bool CALC_VAR>
-    __aicore__ inline void WelfordFinalizeVF(__local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-                                             __local_mem__ float* tmpCountLocal, __local_mem__ float* batchMeanInUbAddr,
-                                             __local_mem__ float* batchRstdInUbAddr,
-                                             __local_mem__ float* binaryAddTmpAddr)
+    __aicore__ inline void WelfordFinalizeVF(__ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
+                                             __ubuf__ float* tmpCountLocal, __ubuf__ float* batchMeanInUbAddr,
+                                             __ubuf__ float* batchRstdInUbAddr, __ubuf__ float* binaryAddTmpAddr)
     {
         uint16_t aLoopCount = CEIL_DIV(currentA, VL_F32);
         int32_t rLoopStride = static_cast<int32_t>(currentAAlign);
@@ -478,7 +476,7 @@ private:
         float numScale = this->nFactor;
         float scaleCorrection = this->nCorrectionFactor;
         uint32_t sreg0 = currentA;
-        __local_mem__ float* resultAddr = CALC_VAR ? batchRstdInUbAddr : batchMeanInUbAddr;
+        __ubuf__ float* resultAddr = CALC_VAR ? batchRstdInUbAddr : batchMeanInUbAddr;
         __VEC_SCOPE__
         {
             RegTensor<float> saveMean;
@@ -487,9 +485,9 @@ private:
             MaskReg pregLoop;
             for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
                 uint32_t aLoopOffset = aIndex * VL_F32;
-                pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
+                pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
                 if constexpr (CALC_VAR) {
-                    DataCopy(saveMean, ((__local_mem__ float*)batchMeanInUbAddr + aLoopOffset));
+                    LoadAlign(saveMean, ((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset));
                 }
                 __ubuf__ float* quotPtr = (__ubuf__ float*)(tmpMeanLocal + aLoopOffset);
                 __ubuf__ float* remPtr = (__ubuf__ float*)(tmpMeanLocal + remainderOffset + aLoopOffset);
@@ -513,8 +511,7 @@ private:
                     Add(r2, r2, t2, pregLoop);
                     Add(r3, r3, t3, pregLoop);
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    AscendC::MicroAPI::AddrReg binAddr = AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i,
-                                                                                                 rLoopStride);
+                    AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
                     AscendC::Reg::StoreAlign((__ubuf__ float*)binaryAddTmpAddr, r0, binAddr, pregLoop);
                 }
                 // 纯主行组:4 主行 → 1
@@ -526,17 +523,16 @@ private:
                         LoadWeightMean4(quotPtr, quotCntPtr, rLoopStride, numScale, pregLoop, r0, r1, r2, r3);
                     }
                     Radix4Add(r0, r1, r2, r3, pregLoop);
-                    AscendC::MicroAPI::AddrReg binAddr = AscendC::MicroAPI::CreateAddrReg<float>(aIndex, VL_F32, i,
-                                                                                                 rLoopStride);
+                    AscendC::Reg::AddrReg binAddr = AscendC::Reg::CreateAddrReg<float>(aIndex, VL_F32, i, rLoopStride);
                     AscendC::Reg::StoreAlign((__ubuf__ float*)(binaryAddTmpAddr + quotBinOffset), r0, binAddr,
                                              pregLoop);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                                   pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
-                DataCopy(r0, ((__local_mem__ float*)binaryAddTmpAddr + aLoopOffset));
+                LoadAlign(r0, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
                 Muls(r0, r0, scaleCorrection, pregLoop);
-                DataCopy(((__local_mem__ float*)resultAddr + aLoopOffset), r0, pregLoop);
+                StoreAlign(((__ubuf__ float*)resultAddr + aLoopOffset), r0, pregLoop);
             }
         }
     }
@@ -562,12 +558,12 @@ private:
                                  LocalTensor<T_GAMMA>& gammaTensor, LocalTensor<T_GAMMA>& betaTensor,
                                  LocalTensor<T>& xTensor, LocalTensor<T>& yTensor)
     {
-        __local_mem__ float* batchMeanTensorAddr = (__local_mem__ float*)batchMeanTensor.GetPhyAddr();
-        __local_mem__ float* batchRstdTensorAddr = (__local_mem__ float*)batchRstdTensor.GetPhyAddr();
-        __local_mem__ T* xTensorAddr = (__local_mem__ T*)xTensor.GetPhyAddr();
-        __local_mem__ T* yTensorAddr = (__local_mem__ T*)yTensor.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaTensorAddr = (__local_mem__ T_GAMMA*)gammaTensor.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaTensorAddr = (__local_mem__ T_GAMMA*)betaTensor.GetPhyAddr();
+        __ubuf__ float* batchMeanTensorAddr = (__ubuf__ float*)batchMeanTensor.GetPhyAddr();
+        __ubuf__ float* batchRstdTensorAddr = (__ubuf__ float*)batchRstdTensor.GetPhyAddr();
+        __ubuf__ T* xTensorAddr = (__ubuf__ T*)xTensor.GetPhyAddr();
+        __ubuf__ T* yTensorAddr = (__ubuf__ T*)yTensor.GetPhyAddr();
+        __ubuf__ T_GAMMA* gammaTensorAddr = (__ubuf__ T_GAMMA*)gammaTensor.GetPhyAddr();
+        __ubuf__ T_GAMMA* betaTensorAddr = (__ubuf__ T_GAMMA*)betaTensor.GetPhyAddr();
         uint16_t numLoop = CEIL_DIV(currentA, VL_F32);
         uint16_t lineLoop = currentR;
         __VEC_SCOPE__
@@ -580,9 +576,9 @@ private:
             MaskReg mask0;
             uint32_t sreg0 = currentA;
             for (uint16_t i = 0; i < numLoop; i++) {
-                mask0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                DataCopy(mean, batchMeanTensorAddr + i * VL_F32);
-                DataCopy(rstd, batchRstdTensorAddr + i * VL_F32);
+                mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
+                LoadAlign(mean, batchMeanTensorAddr + i * VL_F32);
+                LoadAlign(rstd, batchRstdTensorAddr + i * VL_F32);
                 LoadOneTensorForDtypeT(gammaTensorAddr, gamma, mask0, i * VL_F32);
                 LoadOneTensorForDtypeT(betaTensorAddr, beta, mask0, i * VL_F32);
                 for (uint16_t j = 0; j < lineLoop; j++) {
@@ -592,8 +588,8 @@ private:
                     //      少给会编译报 "arguments of VAG intrinsic exceeds the loop nesting depth";
                     //   2) stride 单位是 T 的元素数,不是字节;
                     //   3) index 参数按位置与由外到内的循环计数器绑定,顺序不能与实际嵌套顺序对调。
-                    AscendC::MicroAPI::AddrReg xyAddr = AscendC::MicroAPI::CreateAddrReg<T>(
-                        i, VL_F32, j, static_cast<uint32_t>(currentAAlign));
+                    AscendC::Reg::AddrReg xyAddr = AscendC::Reg::CreateAddrReg<T>(i, VL_F32, j,
+                                                                                  static_cast<uint32_t>(currentAAlign));
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> xFp16;
                         AscendC::Reg::LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)xTensorAddr,
@@ -611,7 +607,7 @@ private:
                     Mul(x1, x1, rstd, mask0);
                     // 保持原分组 ((x-mean)*rstd)*gamma+beta,仅把最后的乘加融成一条 FusedMulDstAdd(dst=dst*gamma+beta):
                     // gamma 仍乘在 (x-mean)*rstd 上,gamma=0 且该值为 inf 时融合乘内部 0*inf 照样得 nan,inf/nan 行为不变
-                    FusedMulDstAdd(x1, gamma, beta, mask0);
+                    MulDstAdd(x1, gamma, beta, mask0);
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, NormCommon::castTraitB322B16>(yFp16, x1, mask0);

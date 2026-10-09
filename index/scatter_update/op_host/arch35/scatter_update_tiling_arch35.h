@@ -25,8 +25,10 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "op_host/tiling_base.h"
+#include "op_host/pcie_through_util.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
+#include "op_common/op_host/tiling_base_util.h"
 #include "index/scatter_update/op_kernel/arch35/scatter_update_struct.h"
 
 namespace optiling {
@@ -165,6 +167,8 @@ private:
     uint64_t rowTileNum_{0}; // 行切片数量
     uint64_t colTileNum_{0}; // 列切片数量
     ge::DataType dataType_{ge::DataType::DT_FLOAT};
+
+    bool isPcieThrough_ = false;
 
     void AutoTiling();
     std::set<uint64_t> FindUniqueCut();

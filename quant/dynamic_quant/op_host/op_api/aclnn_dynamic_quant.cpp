@@ -224,12 +224,12 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
                     dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastToSecondDimInput,
                     ACLNN_ERR_PARAM_INVALID,
                     "If quantMode is perchannel, the second to last dim[%ld] of x and the last dim[%ld] of "
-                    "smooth_scales shoule be equal.",
+                    "smooth_scales should be equal.",
                     xLastToSecondDimInput, dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             } else {
                 CHECK_COND(dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastDimInput,
                            ACLNN_ERR_PARAM_INVALID,
-                           "The last dim[%ld] of x and the dim[%ld] of smooth_scales shoule be equal.", xLastDimInput,
+                           "The last dim[%ld] of x and the dim[%ld] of smooth_scales should be equal.", xLastDimInput,
                            dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             }
         }
@@ -463,7 +463,7 @@ aclnnStatus aclnnDynamicQuant(void* workspace, uint64_t workspaceSize, aclOpExec
     L2_DFX_PHASE_2(aclnnDynamicQuant);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuant launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -490,7 +490,7 @@ aclnnStatus aclnnDynamicQuantV2(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV2);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV2 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -519,7 +519,7 @@ aclnnStatus aclnnDynamicQuantV3(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV3);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -533,7 +533,7 @@ aclnnStatus aclnnDynamicQuantV4GetWorkspaceSize(const aclTensor* x, const aclTen
                                                 aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnDynamicQuantV4,
-                   DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
+                   DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode, dstTypeMax),
                    DFX_OUT(yOut, scaleOut, offsetOut));
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support socVersion Ascend950");
@@ -557,7 +557,7 @@ aclnnStatus aclnnDynamicQuantV4(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV4);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;

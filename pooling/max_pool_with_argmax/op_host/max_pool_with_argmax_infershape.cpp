@@ -45,7 +45,8 @@ static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
 inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
 {
-    OP_CHECK_IF(output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
+    OP_CHECK_IF(output_shape == nullptr,
+                OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccessful"),
                 return ge::GRAPH_FAILED);
     output_shape->SetDimNum(rank);
     for (int64_t i = 0; i < rank; ++i) {
@@ -168,6 +169,13 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
         // NCHW
         h_dim = INDEX_TWO;
         w_dim = INDEX_THREE;
+    }
+    if (strides_data[h_dim] <= 0 || strides_data[w_dim] <= 0) {
+        std::string attrMsg = "[" + std::to_string(strides_data[h_dim]) + ", " + std::to_string(strides_data[w_dim]) +
+                              "]";
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "strides[h_dim, w_dim]", attrMsg.c_str(),
+                                               "strides of H and W dimensions should be greater than 0");
+        return GRAPH_FAILED;
     }
     if (padStr == "SAME") {
         int64_t outH = (in_shape->GetDim(h_dim) + strides_data[h_dim] - 1) / strides_data[h_dim];

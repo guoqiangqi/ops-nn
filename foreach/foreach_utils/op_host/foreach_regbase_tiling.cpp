@@ -365,8 +365,9 @@ uint64_t ForeachRegbaseTiling::GetTilingKey() const
 ge::graphStatus ForeachRegbaseTiling::CheckOutput()
 {
     size_t outputCount = context_->GetComputeNodeOutputNum();
-    // In-place foreach ops declare no output (x serves as both input and output); skip the
-    // output validation for them. Non-in-place ops keep the original {x, y} count/dtype/shape checks.
+    // In-place foreach ops come in two shapes: those that mirror the in-place parameter with an IR
+    // output of the same name (ref pairing) go through the checks below like any other op; those that
+    // declare no output at all have nothing to validate. Non-in-place ops keep the {x, y} checks.
     if (outputCount == 0) {
         return ge::GRAPH_SUCCESS;
     }
@@ -390,12 +391,13 @@ ge::graphStatus ForeachRegbaseTiling::CheckOutput()
         auto dstShape = context_->GetOutputShape(j);
         OP_CHECK_IF(dstShape == nullptr, OP_LOGE(context_, "The output %u shape is null.", j), return ge::GRAPH_FAILED);
         // check max dim
-        OP_CHECK_IF(
-            dstShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                context_->GetNodeName(), "y", std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
-                ("The " + std::to_string(j) + "th tensor in tensor list y must be less than or equal to 8").c_str()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(dstShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context_->GetNodeName(), "y", std::to_string(dstShape->GetStorageShape().GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(j) +
+                         "th tensor in tensor list y must be less than or equal to 8")
+                            .c_str()),
+                    return ge::GRAPH_FAILED);
 
         if (srcShape->GetStorageShape() != dstShape->GetStorageShape() &&
             srcShape->GetStorageShape().GetShapeSize() > dstShape->GetStorageShape().GetShapeSize()) {

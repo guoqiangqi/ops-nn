@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -26,7 +26,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
 
@@ -47,8 +47,9 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+        Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -86,12 +87,13 @@ static bool CheckReduction(int64_t reduction, const aclTensor* out)
 {
     // 如果reduction != None，out的shape应为Scalar
     if ((reduction != 0) && (out->GetViewShape().GetDimNum() != 0)) {
-        OP_LOGW("Reduction is %ld, out shape must be [1].", reduction);
+        OP_LOGW("Reduction is %ld, out shape must be scalar, but got %s.", reduction,
+                op::ToString(out->GetViewShape()).GetString());
     }
 
     // 判断reduction取值是否合法
     if ((reduction < 0) || (reduction > REDUCTION_MAX_NUM)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction only support [0, 1, 2].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Reduction only support [0, 1, 2], but got %ld.", reduction);
         return false;
     }
 

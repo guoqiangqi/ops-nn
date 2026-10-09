@@ -32,6 +32,13 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 
+namespace Ops {
+namespace NN {
+aclnnStatus ExecAddmmGraph(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2, const aclScalar* beta,
+                           const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor);
+} // namespace NN
+} // namespace Ops
+
 using namespace Ops::NN;
 using namespace op;
 
@@ -64,7 +71,7 @@ static inline bool CheckFormat(const aclTensor* A, const aclTensor* B, const acl
     return true;
 }
 
-static inline bool CheckDtypeValid(const aclTensor* C, const aclTensor* A, const aclTensor* B, const aclTensor* out)
+static inline bool CheckDtypeValid(const aclTensor* A, const aclTensor* B, const aclTensor* C, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(A, dtypeSupportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(B, dtypeSupportList, return false);
@@ -120,6 +127,7 @@ static inline bool CheckBroadcast(const aclTensor* A, const aclTensor* B, const 
 static inline bool CheckOutShape(const aclTensor* A, const aclTensor* B, int64_t transA, int64_t transB,
                                  const aclTensor* out)
 {
+    OP_CHECK_WRONG_DIMENSION(out, 2, return false); // 2 is the expected dimension of out
     auto mDim = static_cast<bool>(transA) ? A->GetViewShape().GetDim(1) : A->GetViewShape().GetDim(0);
     auto nDim = static_cast<bool>(transB) ? B->GetViewShape().GetDim(0) : B->GetViewShape().GetDim(1);
 
@@ -144,7 +152,7 @@ static aclnnStatus CheckParams(const aclTensor* A, const aclTensor* B, const acl
                                int64_t transB, const aclTensor* out, int8_t cubeMathType)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(A, B, C, out), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckNotNull(A, B, C, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(A, B, C, out), ACLNN_ERR_PARAM_INVALID);
@@ -200,6 +208,19 @@ static aclnnStatus GemmMulEmptyProcess(const aclTensor* C, float beta, aclTensor
     return ACLNN_SUCCESS;
 }
 
+static const aclTensor* CreateTransposeViewForAddmm(const aclTensor* tensor, int64_t transpose, aclOpExecutor* executor)
+{
+    if (!static_cast<bool>(transpose)) {
+        return tensor;
+    }
+
+    auto viewShape = SwapLastTwoDimValue(tensor->GetViewShape());
+    auto viewStrides = tensor->GetViewStrides();
+    std::swap(viewStrides[0], viewStrides[1]);
+
+    return executor->CreateView(tensor, viewShape, tensor->GetStorageShape(), viewStrides, tensor->GetViewOffset());
+}
+
 static const aclTensor* AddProcess(const aclTensor* mulOut, const aclTensor* matmulOut, float alpha,
                                    aclOpExecutor* executor)
 {
@@ -226,18 +247,38 @@ aclnnStatus aclnnGemmGetWorkspaceSize(const aclTensor* A, const aclTensor* B, co
 {
     L2_DFX_PHASE_1(aclnnGemm, DFX_IN(A, B, C, alpha, beta, transA, transB, cubeMathType), DFX_OUT(out));
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
     // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
     cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     auto ret = CheckParams(A, B, C, transA, transB, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
     // 如果C是空tensor，返回空tensor。如果A 和B是空tensor，则乘积也是空tensor，返回空tensor
     if (C->IsEmpty() || CheckMulResIsEmpty(A, B, transA, transB)) {
         *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    // 950系列将Gemm的转置属性转换成tensor view后，复用Addmm的校验和计算图。
+    if (IsNpuArch3510Series()) {
+        OP_LOGI("Gemm routes to Addmm on Ascend 950 series.");
+        auto mat1 = CreateTransposeViewForAddmm(A, transA, uniqueExecutor.get());
+        CHECK_RET(mat1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2 = CreateTransposeViewForAddmm(B, transB, uniqueExecutor.get());
+        CHECK_RET(mat2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto betaScalar = uniqueExecutor->AllocScalar(beta);
+        CHECK_RET(betaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto alphaScalar = uniqueExecutor->AllocScalar(alpha);
+        CHECK_RET(alphaScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        auto addmmStatus = Ops::NN::ExecAddmmGraph(C, mat1, mat2, betaScalar, alphaScalar, out, cubeMathType,
+                                                   uniqueExecutor.get());
+        CHECK_RET(addmmStatus == ACLNN_SUCCESS, addmmStatus);
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

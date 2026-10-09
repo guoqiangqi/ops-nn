@@ -14,8 +14,16 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "op_host/tiling_util.h"
+
+using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
 namespace optiling {
+namespace add_layer_norm_grad_arch35 {
+ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context);
+ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context);
+} // namespace add_layer_norm_grad_arch35
+
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
 static constexpr uint32_t FLOAT16_DTYPE_KEY = 2;
 static constexpr uint32_t BFLOAT16_DTYPE_KEY = 3;
@@ -99,6 +107,54 @@ static inline void ComputeCoexistFactor(const bool hasDxInput, uint32_t& coexist
     }
 }
 
+static void CalcFloatDtypeTiling(const uint32_t actualAvailUb, int32_t& ndAvailUb, bool& cutDPath,
+                                 TilingStruct& tilingStruct, const uint32_t coexistTensorInput32WithN)
+{
+    tilingStruct.dInnerLength = tilingStruct.numLastDim;
+    ndAvailUb = actualAvailUb / sizeof(float) -
+                ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_ONLY_D;
+    tilingStruct.nAvailInUb = ndAvailUb / (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistTensorInput32WithN +
+                                           ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1);
+    if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
+        cutDPath = true;
+        tilingStruct.nAvailInUb = 1;
+        ndAvailUb = actualAvailUb / sizeof(float) - ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1;
+        tilingStruct.dInnerLength = ndAvailUb / (COEXIST_TENSOR_INPUT32_ONLY_D + coexistTensorInput32WithN);
+        tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER); // 6120
+    }
+}
+
+static void CalcFp16Bf16DtypeTiling(const uint32_t actualAvailUb, int32_t& ndAvailUb, bool& cutDPath,
+                                    TilingStruct& tilingStruct, const uint32_t coexistFp32TensorInput16WithN,
+                                    const uint32_t coexistFp16TensorInput16WithN)
+{
+    tilingStruct.dInnerLength = tilingStruct.numLastDim;
+    ndAvailUb = actualAvailUb -
+                (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_ONLY_D * sizeof(float) +
+                 ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_ONLY_D *
+                     SIZE_OF_BF16_FP16);
+    tilingStruct.nAvailInUb = ndAvailUb /
+                              (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
+                               ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16 +
+                               ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistFp32TensorInput16WithN *
+                                   sizeof(float) +
+                               ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) * coexistFp16TensorInput16WithN *
+                                   SIZE_OF_BF16_FP16);
+    if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
+        cutDPath = true;
+        tilingStruct.nAvailInUb = 1;
+        ndAvailUb = actualAvailUb -
+                    (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
+                     ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16);
+        tilingStruct.dInnerLength = actualAvailUb /
+                                    ((coexistFp16TensorInput16WithN + COEXIST_FP16_TENSOR_INPUT16_ONLY_D) *
+                                         SIZE_OF_BF16_FP16 +
+                                     (coexistFp32TensorInput16WithN + COEXIST_FP32_TENSOR_INPUT16_ONLY_D) *
+                                         sizeof(float));
+        tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656
+    }
+}
+
 void AddLayerNormGradTilingImpl(const uint32_t dtypeKey, const uint32_t actualAvailUb, int32_t& ndAvailUb,
                                 bool& cutDPath, TilingStruct& tilingStruct, const bool hasDxInput)
 {
@@ -138,53 +194,16 @@ void AddLayerNormGradTilingImpl(const uint32_t dtypeKey, const uint32_t actualAv
     ComputeCoexistFactor(hasDxInput, coexistTensorInput32WithN, coexistFp32TensorInput16WithN,
                          coexistFp16TensorInput16WithN);
     if (dtypeKey == FLOAT_DTYPE_KEY) {
-        tilingStruct.dInnerLength = tilingStruct.numLastDim;
-        ndAvailUb = actualAvailUb / sizeof(float) -
-                    ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_ONLY_D;
-        tilingStruct.nAvailInUb = ndAvailUb /
-                                  (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistTensorInput32WithN +
-                                   ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1);
-        if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
-            cutDPath = true;
-            tilingStruct.nAvailInUb = 1;
-            ndAvailUb = actualAvailUb / sizeof(float) - ROUND_UP(1, BLOCK_NUMBER) * COEXIST_TENSOR_INPUT32_D_1;
-            tilingStruct.dInnerLength = ndAvailUb / (COEXIST_TENSOR_INPUT32_ONLY_D + coexistTensorInput32WithN);
-            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER); // 6120
-        }
+        CalcFloatDtypeTiling(actualAvailUb, ndAvailUb, cutDPath, tilingStruct, coexistTensorInput32WithN);
     } else if (dtypeKey == FLOAT16_DTYPE_KEY || dtypeKey == BFLOAT16_DTYPE_KEY) {
-        tilingStruct.dInnerLength = tilingStruct.numLastDim;
-        ndAvailUb = actualAvailUb - (ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) *
-                                         COEXIST_FP32_TENSOR_INPUT16_ONLY_D * sizeof(float) +
-                                     ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) *
-                                         COEXIST_FP16_TENSOR_INPUT16_ONLY_D * SIZE_OF_BF16_FP16);
-        tilingStruct.nAvailInUb = ndAvailUb /
-                                  (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
-                                   ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 *
-                                       SIZE_OF_BF16_FP16 +
-                                   ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER) * coexistFp32TensorInput16WithN *
-                                       sizeof(float) +
-                                   ROUND_UP(tilingStruct.numLastDim, BLOCK_NUMBER_FP16) *
-                                       coexistFp16TensorInput16WithN * SIZE_OF_BF16_FP16);
-        if (tilingStruct.nAvailInUb < 1 || ndAvailUb < 0) {
-            cutDPath = true;
-            tilingStruct.nAvailInUb = 1;
-            ndAvailUb = actualAvailUb -
-                        (ROUND_UP(1, BLOCK_NUMBER) * COEXIST_FP32_TENSOR_INPUT16_D_1 * sizeof(float) +
-                         ROUND_UP(1, BLOCK_NUMBER_FP16) * COEXIST_FP16_TENSOR_INPUT16_D_1 * SIZE_OF_BF16_FP16);
-            tilingStruct.dInnerLength = actualAvailUb /
-                                        ((coexistFp16TensorInput16WithN + COEXIST_FP16_TENSOR_INPUT16_ONLY_D) *
-                                             SIZE_OF_BF16_FP16 +
-                                         (coexistFp32TensorInput16WithN + COEXIST_FP32_TENSOR_INPUT16_ONLY_D) *
-                                             sizeof(float));
-            tilingStruct.dInnerLength = ROUND_DOWN(tilingStruct.dInnerLength, BLOCK_NUMBER_FP16); // 4656
-        }
+        CalcFp16Bf16DtypeTiling(actualAvailUb, ndAvailUb, cutDPath, tilingStruct, coexistFp32TensorInput16WithN,
+                                coexistFp16TensorInput16WithN);
     } else {
         cutDPath = true;
         tilingStruct.nAvailInUb = 1;
         tilingStruct.dInnerLength = REDUCE_AXIS_IN_UB_MAX;
     }
 }
-
 void AddLayerNormGradGetTilingKey(GetTilingKeyParam& tilingKeyParam, const TilingStruct& tilingStruct,
                                   const bool hasDxInput)
 {
@@ -238,17 +257,17 @@ static bool CheckAllNotNull(std::initializer_list<T> ptrList)
 }
 
 template <typename T>
-static inline bool CheckEqualsAll(std::initializer_list<T> eleList)
+static inline bool CheckEqualsAll(std::initializer_list<T> gradElements)
 {
-    bool ret = true;
-    if (eleList.size() > 0) {
-        const T* fontPtr = eleList.begin();
-        for (const T* curtPtr = eleList.begin(); curtPtr != eleList.end(); curtPtr++) {
-            ret = ret && (*(curtPtr) == *(fontPtr));
-            fontPtr = curtPtr;
+    bool gradEqual = true;
+    if (gradElements.size() > 0) {
+        const T* gradFirstPtr = gradElements.begin();
+        for (const T* gradCurrentPtr = gradElements.begin(); gradCurrentPtr != gradElements.end(); gradCurrentPtr++) {
+            gradEqual = gradEqual && (*(gradCurrentPtr) == *(gradFirstPtr));
+            gradFirstPtr = gradCurrentPtr;
         }
     }
-    return ret;
+    return gradEqual;
 }
 
 static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim)
@@ -515,7 +534,7 @@ static inline void SetSocInfo(gert::TilingContext* context, uint64_t& maxUbSize,
     maxCoreNum = ascendcPlatform.GetCoreNumAiv();
 }
 
-static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+static ge::graphStatus Tiling4AddLayerNormGradMembase(gert::TilingContext* context)
 {
     AddLayerNormGradTilingData tiling;
     TilingStruct tilingStruct;
@@ -588,13 +607,29 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4AddLayerNormGradMembase(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<AddLayerNormGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::Tiling4AddLayerNormGrad(context);
+    }
+    return Tiling4AddLayerNormGradMembase(context);
+}
+
+static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::TilingPrepare4AddLayerNormGrad(context);
+    }
+    return TilingPrepare4AddLayerNormGradMembase(context);
 }
 
 IMPL_OP_OPTILING(AddLayerNormGrad)

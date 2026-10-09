@@ -16,8 +16,8 @@
 #ifndef CONV3D_V2_COMMON_FUNC_H
 #define CONV3D_V2_COMMON_FUNC_H
 
-#include "../../common/arch35/conv_common_func.h"
-#include "../../common/arch35/conv_framework_util.h"
+#include "../../common/arch35/conv_common_func_arch35.h"
+#include "../../common/arch35/conv_framework_util_arch35.h"
 #include "../../common/arch35/conv_instr.h"
 #include "conv3d_v2_config.h"
 #include "conv3d_v2_dequant_impl.h"
@@ -272,6 +272,7 @@ struct SetOptGroupParams {
         self->ctx.singleCoreCi = singleGroups * self->ctx.ciPerGroup;
 
         if ASCEND_IS_AIC_CONV {
+            Init<Intf, ImplType>::InitL1LoadParams(self);
             InitKDirectionValue<Intf>(self);
             if constexpr (Intf::groupOptFlag) {
                 OptGroupCalcBL1LoadTimes<Intf>(self);

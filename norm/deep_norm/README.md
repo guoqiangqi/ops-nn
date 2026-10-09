@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Kirin X90 处理器系列产品</term> | √ |
-|  <term>Kirin 9030 处理器系列产品</term> | √ |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     √    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Kirin X90处理器系列产品</term> | √ |
+|  <term>Kirin 9030处理器系列产品</term> | √ |
 
 ## 功能说明
 
@@ -109,13 +109,18 @@
     </tr>
   </tbody></table>
 
-  - <term>Atlas 推理系列产品</term>：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
 
-  - Kirin X90/Kirin 9030处理器系列产品：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
+  - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：所有输入参数和输出参数y的数据类型不支持BFLOAT16。
 
 ## 约束说明
 
-无。
+- `x` 维度数支持 2-8，`gamma` 维度数支持 1-7，且必须小于 `x` 的维度数。
+- `x`、`gx`、`beta`、`gamma`、`y` 的 dtype 必须一致，只支持 `FLOAT32`、`FLOAT16`、`BFLOAT16`；`mean`、`rstd` 固定为 `FLOAT32`。
+- `gx`、`y` 的 shape 必须与 `x` 一致；`beta`、`gamma` 的 shape 必须与 `x` 的尾部维一致。
+- `mean`、`rstd` 的 shape 必须与 `x` 的前导维一致，归一化对应的尾部维必须全部为 `1`，且 `mean` 与 `rstd` 的 shape 必须一致。
+- `x` 的各维度必须大于 0，tiling 侧会对 `numRow/numColAlign` 以及 shape 乘积做范围检查，超出 `uint32` 的输入会被拒绝。
+- arch35 tiling 会根据 reduce 维长度和 UB 空间在 full-load / partial-load 两条路径间切换；partial-load 场景需要额外 workspace。
 
 ## 调用说明
 

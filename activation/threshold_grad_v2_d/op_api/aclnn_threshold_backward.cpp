@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,6 +12,9 @@
 #include "threshold_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "level0/greater.h"
+#include "level0/select.h"
+#include "level0/zero_op.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -22,7 +25,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -145,7 +148,21 @@ aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(const aclTensor* gradOutput, 
 
     // 调用 ReluGrad or ThresholdGradV2D 算子kernel
     const aclTensor* opOut;
-    if (IsFloatEqual(thresholdVal_, 0.0)) {
+    auto selfDtype = selfContiguous->GetDataType();
+
+    bool isIntegerType = (selfDtype == DataType::DT_INT32 || selfDtype == DataType::DT_INT8 ||
+                          selfDtype == DataType::DT_UINT8 || selfDtype == DataType::DT_INT64);
+    if (isIntegerType) {
+        auto thresholdTensor = uniqueExecutor->ConvertToTensor(threshold, selfContiguous->GetDataType());
+        CHECK_RET(thresholdTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 整数减法在dtype边界会回绕导致符号翻转，改用直接比较得到mask，任意整型均精确
+        auto mask = l0op::Greater(selfContiguous, thresholdTensor, uniqueExecutor.get());
+        CHECK_RET(mask != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto zeroTensor = l0op::ZerosLike(gradOutputContiguous, uniqueExecutor.get());
+        CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        opOut = l0op::SelectV2(mask, gradOutputContiguous, zeroTensor, uniqueExecutor.get());
+        CHECK_RET(opOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if (IsFloatEqual(thresholdVal_, 0.0)) {
         opOut = l0op::ReluGrad(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
     } else {
         opOut = l0op::ThresholdGradV2D(gradOutputContiguous, selfContiguous, thresholdVal_, uniqueExecutor.get());

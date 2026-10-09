@@ -10,9 +10,8 @@
 
 #pragma once
 
-#include "blaze/gemm/kernel/kernel_batch_matmul_iterbatch_broadcast.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_iterbatch_broadcast.h"
 #include "blaze/gemm/block/block_scheduler_iterbatch_broadcast.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
@@ -32,7 +31,7 @@ __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(GM_ADDR aGM, GM_ADDR 
     using LayoutC = C_LAYOUT;
     using LayoutBias = LayoutC;
 
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerIterBatchBroadcast<ProblemShape>;
 

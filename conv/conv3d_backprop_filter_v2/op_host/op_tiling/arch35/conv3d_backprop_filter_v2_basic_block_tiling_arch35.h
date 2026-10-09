@@ -20,7 +20,6 @@
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_base.h"
-#include "tbe_tiling_api.h"
 #include "conv3d_backprop_filter_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
 #include "../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
@@ -135,6 +134,8 @@ protected:
 
     bool IsSocVersion91095();
 
+    bool CheckVectorCoreNum();
+
     ge::graphStatus SetPlatformCompileInfo();
 
     bool CheckAttrs();
@@ -161,6 +162,8 @@ protected:
     int32_t CalcRealGroupMagFactor(int32_t groups);
 
     void CalcRealGroup();
+
+    bool CanEnableGroupEnlarge(int32_t groups, int64_t ciPerGroup, int64_t coPerGroup);
 
     void disableGroupEnlarge();
 

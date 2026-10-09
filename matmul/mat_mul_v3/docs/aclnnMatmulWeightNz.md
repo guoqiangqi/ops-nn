@@ -267,7 +267,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
   <!-- npu="910,310p" id11 -->
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
-    - 当开启强一致性计算功能时，计算结果时确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
+    - 当开启强一致性计算功能时，计算结果是确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
     - aclnnMatmulWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
@@ -424,8 +424,8 @@ aclnnStatus aclnnMatmulWeightNz(
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
+    std::vector<uint16_t> selfHostData(512, 0x3C00); // float16 的 1.0 用 0x3C00 表示
+    std::vector<uint16_t> mat2HostData(512, 0x3C00); // float16 的 1.0 用 0x3C00 表示
     std::vector<uint16_t> outHostData(256, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
@@ -437,7 +437,7 @@ aclnnStatus aclnnMatmulWeightNz(
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     int8_t cubeMathType = 1;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
@@ -665,7 +665,7 @@ aclnnStatus aclnnMatmulWeightNz(
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT16, &out);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       int8_t cubeMathType = 1;
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
@@ -888,8 +888,8 @@ aclnnStatus aclnnMatmulWeightNz(
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, srcDtype, &out);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
-      int8_t cubeMathType = 1;
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
+      int8_t cubeMathType = 0; // 0：KEEP_DTYPE，保持输入的数据类型进行计算
       aclOpExecutor* executor = nullptr;
 
       // weight tensor ND转NZ，调用npu_format_cast接口
@@ -902,8 +902,8 @@ aclnnStatus aclnnMatmulWeightNz(
       uint64_t workspaceSizeMm = 0;
       void* workspaceAddrMm = nullptr;
 
-      // 计算目标tensor的shape和format
-      ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
+      // 计算目标tensor的shape和format，目标format为NZ
+      ret = aclnnNpuFormatCastCalculateSizeAndFormat(mat2, ACL_FORMAT_FRACTAL_NZ, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
 
       ret = CreateAclTensorWithFormat(dstTensorHostData, mat2Shape, &dstShape, &dstShapeSize, &dstDeviceAddr, srcDtype, &mat2NZ, static_cast<aclFormat>(actualFormat));

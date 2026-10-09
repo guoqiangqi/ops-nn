@@ -20,6 +20,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_common.h"
 #include "conv_util.h"
+#include "../../inc/macro.h"
 
 namespace conv {
 using namespace AscendC;
@@ -130,7 +131,7 @@ struct GetDstType<float> {
 
 template <>
 struct GetDstType<half> {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
     using Type = int32_t;
 #else
     using Type = float;
@@ -372,6 +373,7 @@ public:
 
         uint64_t multiKAL1 = 1;
         uint64_t multiKBL1 = 1;
+        uint32_t biasL1BlockStride = 0; // biasL1 全量预载的块步长
         uint64_t maxKAL1Iter = 0;
         uint64_t maxKBL1Iter = 0;
         uint64_t maxNBL1Iter = 0;

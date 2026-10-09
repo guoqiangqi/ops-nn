@@ -90,6 +90,16 @@ static __aicore__ inline uint32_t DivHkWk(Intf* self, uint32_t a)
 }
 
 template <class Intf>
+static __aicore__ inline bool UseLocalWWindow(const Intf* self)
+{
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1) {
+        return self->ctx.isLocalW_;
+    } else {
+        return false;
+    }
+}
+
+template <class Intf>
 static __aicore__ inline uint32_t DivCeilHkWk(Intf* self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
@@ -128,16 +138,44 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
     }
     if constexpr (std::is_same<SrcType, hifloat8_t>::value || std::is_same<SrcType, fp8_e4m3fn_t>::value ||
                   std::is_same<SrcType, int8_t>::value) {
-        InitConstValue(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, padValue});
+        Fill(buf.template ReinterpretCast<uint16_t>(), {1, static_cast<uint16_t>(len >> 5), 0, padValue});
     } else {
         AscendC::InitConstValueParams<SrcType> initConstValueParams;
         initConstValueParams.repeatTimes = 1;
         initConstValueParams.blockNum = len >> 5;
         initConstValueParams.dstGap = 0;
         initConstValueParams.initValue = (SrcType)(0);
-        InitConstValue(buf, initConstValueParams);
+        Fill(buf, initConstValueParams);
     }
     PipeBarrier<PIPE_MTE2>();
+}
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
+{
+    bool b1PingPongFlag = true;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        b1PingPongFlag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    }
+    LocalTensor<typename Intf::SrcBT> useB1Tbuf;
+    if (b1PingPongFlag) {
+        useB1Tbuf = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
+    } else {
+        useB1Tbuf = self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
+    }
+    return useB1Tbuf;
+}
+
+// ENLARGE 且非 fractal_z 直搬时需 AIV 组内转置。
+__aicore__ inline bool EnableVecGroupEnlarge(const uint8_t groupMode, const Conv3DBackpropInputArch35TilingData* tiling)
+{
+    return groupMode == TPL_GROUP_MODE_ENLARGE && tiling->loadB1FractalZ == 0;
+}
+
+template <class Intf>
+__aicore__ inline bool EnableVecGroupEnlarge(Intf* self)
+{
+    return EnableVecGroupEnlarge(Intf::conv3dConfig.groupMode, self->ctx.tiling_);
 }
 
 } // namespace Convolution3DBackpropFunc

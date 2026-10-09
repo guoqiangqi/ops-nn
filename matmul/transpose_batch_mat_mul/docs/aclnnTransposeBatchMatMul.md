@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数列进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
+- 接口功能：完成张量x1与张量x2的矩阵乘计算。仅支持三维的Tensor传入。Tensor支持转置，转置序列根据传入的数组进行变更。permX1代表张量x1的转置序列，permX2代表张量x2的转置序列，序列值为0的是batch维度，其余两个维度做矩阵乘法。
 
 - 示例：
   - x1的shape是(B, M, K)，x2的shape是(B, K, N)，scale为None，batchSplitFactor等于1时，计算输出out的shape是(M, B, N)。
@@ -211,7 +211,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>用于指定矩阵乘输出矩阵中B维的切分大小，Host侧的整型。</td>
         <td>
         <ul>
-          <li>取值范围为[1, B]且能被B整除。</li>
+          <li>取值范围为[1, B]且B能被batchSplitFactor整除。</li>
           <li>当scale不为空时，batchSplitFactor只能等于1。</li>
         </ul>
         </td>
@@ -232,8 +232,8 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <ul>
           <li>当batchSplitFactor大于1时，out的输出shape为(batchSplitFactor, M, B * N / batchSplitFactor)。</li>
           <ul>
-            <li> 示例一: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
-            <li> 示例二: M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
+            <li> 示例一：M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 2时，out的输出shape大小为(2, 32, 1024)。</li>
+            <li> 示例二：M, K, N, B = 32, 512, 128, 16；batchSplitFactor = 4时，out的输出shape大小为(4, 32, 512)。</li>
           </ul>
         </ul>
         </td>
@@ -270,8 +270,8 @@ aclnnStatus aclnnTransposeBatchMatMul(
       <td>传入的x1、x2或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -339,9 +339,9 @@ aclnnStatus aclnnTransposeBatchMatMul(
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
     - B的取值范围为[1, 65536)，N的取值范围为[1, 65536)。
-    - 当x1的输入shape为(B, M, K)时，需要K <= 65535;当x1的输入shape为(M, B, K)且B * K > 65535时，不支持传入scale，并且batchSplitFactor只能等于1, permX1必须为[1, 0, 2]。
-    - 当permX2输入为[0, 2, 1]时，不支持传入scale，并且batchSplitFactor只能等于1, permX1必须为[1, 0, 2]。
-    - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536,且仅支持输入为FLOAT16和输出为INT8的类型推导。
+    - 当x1的输入shape为(B, M, K)时，需要K <= 65535；当x1的输入shape为(M, B, K)且B * K > 65535时，不支持传入scale，并且batchSplitFactor只能等于1，permX1必须为[1, 0, 2]。
+    - 当permX2输入为[0, 2, 1]时，不支持传入scale，并且batchSplitFactor只能等于1，permX1必须为[1, 0, 2]。
+    - 当scale不为空时，batchSplitFactor只能等于1，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
 <!-- end id7 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：

@@ -15,66 +15,20 @@
 #define __MULTILABEL_MARGIN_LOSS_H__
 
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "../multilabel_margin_loss_tiling_data.h"
+#include "multilabel_margin_loss_row_base.h"
 #include "../multilabel_margin_loss_tiling_key.h"
-#include <type_traits>
 
 namespace NsMultilabelMarginLoss {
-using namespace AscendC;
-
-constexpr int32_t RED_NONE = 0;
-constexpr int32_t RED_MEAN = 1;
-constexpr int32_t RED_SUM = 2;
-
 // T = x/self dtype(float/half/bf16);IsTgtT = is_target 输出 dtype。
 // is_target 是 target 派生的 0/1 掩码,与 self 无关:GE 图路径为 int32(对齐 A2),
 // aclnn 路径为 float(免 int32->float Cast)。int32/float 同 4 字节,buffer 尺寸不变。
 template <typename T, typename IsTgtT>
-class KernelMultilabelMarginLoss {
-private:
-    TPipe pipe;
-
-    TQue<TPosition::VECIN, 1> inputQueue;
-    TQue<TPosition::VECIN, 1> targetQueue;
-    TQue<TPosition::VECIN, 1> partialsInQueue;
-    TQue<TPosition::VECOUT, 1> isTargetOutQueue;
-    TQue<TPosition::VECOUT, 1> workspaceOutQueue;
-    TQue<TPosition::VECOUT, 1> outputQueue;
-
-    TBuf<TPosition::VECCALC> xRowBuf;
-    TBuf<TPosition::VECCALC> isPosBuf;
-    TBuf<TPosition::VECCALC> reduceBuf;  // accVec: per-row accumulator over target labels (float)
-    TBuf<TPosition::VECCALC> workBuf;    // ReduceSum work buffer
-    TBuf<TPosition::VECCALC> tmpBuf;     // per-label margin scratch (float)
-    TBuf<TPosition::VECCALC> maskBuf;    // non-target select mask (uint8 bitmask)
-    TBuf<TPosition::VECCALC> posMaskBuf; // margin>0 select mask (uint8 bitmask); strict >0 excludes nan (torch z>0)
-    TBuf<TPosition::VECCALC> outCastBuf;
-    TBuf<TPosition::VECCALC> rowLossBuf;   // this core's row losses (float), staged before atomic add
-    TBuf<TPosition::VECCALC> gatherBuf;    // core 0: full float workspace read-back (<= N floats)
-    TBuf<TPosition::VECCALC> gatherOutBuf; // core 0: cast-to-T output vector (<= N elems)
-
-    GlobalTensor<T> inputGm;
-    GlobalTensor<int32_t> targetGm;
-    GlobalTensor<T> outputGm;
-    GlobalTensor<IsTgtT> isTargetGm;
-    GlobalTensor<float> workspaceGm;
-
-    uint32_t N;
-    uint32_t C;
-    uint32_t basePerCore;
-    uint32_t pivot;
-    uint32_t usedCoreNum;
-    int32_t reduction;
-    uint32_t myRows;
-    uint32_t myStartRow;
-    uint32_t programId;
-
+class KernelMultilabelMarginLoss : public MultilabelMarginLossRowBase<T, IsTgtT> {
 public:
     __aicore__ inline KernelMultilabelMarginLoss() {}
 
     __aicore__ inline void Init(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR isTarget, GM_ADDR workspace,
-                                const MultilabelMarginLossTilingData* tilingData)
+                                const MultilabelMarginLossArch35TilingData* tilingData)
     {
         this->N = tilingData->N;
         this->C = tilingData->C;
@@ -82,382 +36,283 @@ public:
         this->pivot = tilingData->pivot;
         this->usedCoreNum = tilingData->usedCoreNum;
         this->reduction = tilingData->reduction;
+        this->ubFactor = tilingData->ubFactor;
+        this->wsCoreStride = tilingData->wsCoreStride;
+        this->partialUbElems = tilingData->partialUbElems;
+        this->cFactor = (tilingData->cFactor == 0u) ? this->C : tilingData->cFactor;
+        this->splitC = (this->cFactor < this->C);
+        this->rowElems = this->splitC ? this->cFactor : this->C;
         this->programId = static_cast<uint32_t>(GetBlockIdx());
 
-        this->myRows = basePerCore + (this->programId < pivot ? 1u : 0u);
-        this->myStartRow = this->programId * basePerCore + (this->programId < pivot ? this->programId : pivot);
+        this->myRows = this->basePerCore + (this->programId < this->pivot ? 1u : 0u);
+        this->myStartRow = this->programId * this->basePerCore +
+                           (this->programId < this->pivot ? this->programId : this->pivot);
 
-        InitGlobalBuffers(input, target, y, isTarget, workspace);
-        InitLocalBuffers();
+        this->InitGlobalBuffers(input, target, y, isTarget, workspace);
+        this->InitLocalBuffers();
     }
 
     // Multi-core-safe output write.
     // Each y element (per-row for reduction=none, the single scalar for mean/sum) is produced by
     // exactly one core. Writing it directly with a sub-32B DataCopyPad races across cores, because
     // several cores land in the same 32B GM block and the block-granular RMW clobbers neighbours.
-    // Fix (same pattern as l2_loss): accumulate into a zero-initialised FLOAT workspace via atomic
-    // add (atomic RMW is race-free; add-to-zero == value), then core 0 casts to T and writes the
-    // whole y tensor contiguously (single writer -> no race, and float staging avoids fp16/bf16
-    // atomic which is unsupported).
+    // Fix: 先落 FLOAT 工作区,再由核 0 统一 cast 成 T 连续写出(单写者 -> 无竞争,
+    // 且 float 暂存规避 fp16/bf16 不支持原子加)。工作区两种布局:
+    //   reduction=none —— 每行一个槽,由所属核原子加写入(add-to-zero == value,RMW 无竞争);
+    //   mean/sum       —— 每核一个 32B 独占槽(this->wsCoreStride),不用原子加,
+    //                     核 0 按固定的 blockIdx 顺序 Kahan 合并 -> 结果可复现且更准。
     __aicore__ inline void Process()
     {
-        uint32_t wsElems = (this->reduction == RED_NONE) ? this->N : 1u;
+        uint32_t wsElems = (this->reduction == RED_NONE) ? this->N : (this->usedCoreNum * this->wsCoreStride);
 
         if (this->programId == 0u && wsElems > 0u) {
-            InitGlobalMemory(workspaceGm, wsElems, 0.0f);
+            InitGlobalMemory(this->workspaceGm, wsElems, 0.0f);
         }
         SyncAll();
 
         if (this->reduction == RED_NONE) {
-            if (this->myRows > 0u) {
-                LocalTensor<float> lossVec = rowLossBuf.Get<float>();
-                for (uint32_t r = 0; r < this->myRows; r++) {
-                    lossVec.SetValue(r, ProcessRow(this->myStartRow + r));
-                }
-                PipeBarrier<HardEvent::S_MTE3>();
-                SetAtomicAdd<float>();
-                DataCopyExtParams cpWs{1, this->myRows * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-                DataCopyPad(workspaceGm[this->myStartRow], lossVec, cpWs);
-                SetAtomicNone();
-            }
+            StageRowLosses();
         } else {
-            float coreSum = 0.0f;
-            for (uint32_t r = 0; r < this->myRows; r++) {
-                coreSum += ProcessRow(this->myStartRow + r);
-            }
-            // Fold mean's 1/N into each core's contribution so sum-of-partials == mean; FinalizeOutput
-            // then only casts+writes (sum(coreSum_c / N) == total / N).
-            float coreVal = (this->reduction == RED_MEAN && this->N != 0u) ?
-                                (coreSum / static_cast<float>(static_cast<int32_t>(this->N))) :
-                                coreSum;
-            LocalTensor<float> one = rowLossBuf.Get<float>();
-            one.SetValue(0, coreVal);
-            PipeBarrier<HardEvent::S_MTE3>();
-            SetAtomicAdd<float>();
-            DataCopyExtParams cpWs{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-            DataCopyPad(workspaceGm[0], one, cpWs);
-            SetAtomicNone();
+            StageCorePartial();
         }
 
         SyncAll();
 
         if (this->programId == 0u) {
-            FinalizeOutput(wsElems);
+            if (this->reduction == RED_NONE) {
+                FinalizeOutput(wsElems);
+            } else {
+                FinalizeReduced();
+            }
         }
     }
 
 private:
-    // Per-row byte size: max of 32B-aligned pad length and 16-element-aligned cast length.
-    template <typename U>
-    __aicore__ inline uint32_t RowBytes()
+    // reduction=none: 逐行算 loss 暂存后原子加写进每行独占的 float 工作区槽。
+    __aicore__ inline void StageRowLosses()
     {
-        uint32_t padBytes = ((C * sizeof(U) + 31u) / 32u) * 32u;
-        uint32_t castBytes = ((C + 15u) / 16u) * 16u * sizeof(U);
-        return (padBytes > castBytes) ? padBytes : castBytes;
-    }
-
-    __aicore__ inline void InitGlobalBuffers(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR isTarget,
-                                             GM_ADDR workspace)
-    {
-        uint64_t outputElems = (reduction == RED_NONE) ? static_cast<uint64_t>(N) : 1ULL;
-        uint64_t nc = static_cast<uint64_t>(N) * static_cast<uint64_t>(C);
-        inputGm.SetGlobalBuffer((__gm__ T*)input, nc);
-        targetGm.SetGlobalBuffer((__gm__ int32_t*)target, nc);
-        outputGm.SetGlobalBuffer((__gm__ T*)y, outputElems);
-        isTargetGm.SetGlobalBuffer((__gm__ IsTgtT*)isTarget, nc);
-        // Float accumulation workspace: N slots for reduction=none (per-row loss), else 1 (scalar).
-        uint64_t wsElems = (reduction == RED_NONE) ? static_cast<uint64_t>(N) : 1ULL;
-        if (wsElems == 0ULL) {
-            wsElems = 1ULL;
-        }
-        workspaceGm.SetGlobalBuffer((__gm__ float*)workspace, wsElems);
-    }
-
-    __aicore__ inline void InitLocalBuffers()
-    {
-        uint32_t inputRowBytes = RowBytes<T>();
-        uint32_t intRowBytes = RowBytes<int32_t>();
-        uint32_t fRowBytes = RowBytes<float>();
-        // VF 工作 buffer 按向量寄存器宽度(VLF=VECTOR_REG_WIDTH/4)对齐: 内层 full-VL load
-        // DataCopy(reg, addr+i*VL) 末块读满 VL 个元素, buffer 须 >= ceil(C/VL)*VL 才不越界。
-        // 这是向量化访问的正当内存布局(同 cross_entropy_loss), 非"补 pad 算垃圾"规避——
-        // 尾块无效 lane 由 UpdateMask 屏蔽, 不参与计算, 归约只读 [0,C)。VLF 取自权威设备常量。
-        constexpr uint32_t VLF = VECTOR_REG_WIDTH / sizeof(float);
-        uint32_t vfRowBytes = (((this->C + VLF - 1u) / VLF) * VLF) * sizeof(float);
-        if (vfRowBytes < fRowBytes)
-            vfRowBytes = fRowBytes;
-        if (vfRowBytes < 32u)
-            vfRowBytes = 32u;
-
-        uint32_t partialsBytes = ((usedCoreNum * sizeof(float) + 31u) / 32u) * 32u;
-        if (partialsBytes < 32u)
-            partialsBytes = 32u;
-        uint32_t scalarBytes = 32u;
-
-        pipe.InitBuffer(inputQueue, 1, inputRowBytes);
-        pipe.InitBuffer(targetQueue, 1, intRowBytes);
-        pipe.InitBuffer(partialsInQueue, 1, partialsBytes);
-        pipe.InitBuffer(isTargetOutQueue, 1, RowBytes<IsTgtT>());
-        pipe.InitBuffer(workspaceOutQueue, 1, scalarBytes);
-        pipe.InitBuffer(outputQueue, 1, scalarBytes);
-
-        pipe.InitBuffer(xRowBuf, vfRowBytes);
-        pipe.InitBuffer(isPosBuf, vfRowBytes);
-        pipe.InitBuffer(reduceBuf, vfRowBytes);
-        pipe.InitBuffer(workBuf, fRowBytes);
-        pipe.InitBuffer(tmpBuf, fRowBytes);
-        pipe.InitBuffer(maskBuf, fRowBytes);
-        pipe.InitBuffer(posMaskBuf, fRowBytes);
-        pipe.InitBuffer(outCastBuf, scalarBytes);
-
-        // This core stages its (basePerCore+1) row losses before one atomic add to the workspace.
-        uint32_t rowLossBytes = (((this->basePerCore + 1u + 7u) / 8u) * 8u) * sizeof(float);
-        if (rowLossBytes < 32u)
-            rowLossBytes = 32u;
-        // Core 0 reads back up to N float slots and casts them to N T elements for the final write.
-        uint32_t nFloatBytes = (((this->N + 7u) / 8u) * 8u) * sizeof(float);
-        if (nFloatBytes < 32u)
-            nFloatBytes = 32u;
-        uint32_t nTBytes = (((this->N + 15u) / 16u) * 16u) * sizeof(T);
-        if (nTBytes < 32u)
-            nTBytes = 32u;
-        pipe.InitBuffer(rowLossBuf, rowLossBytes);
-        pipe.InitBuffer(gatherBuf, nFloatBytes);
-        pipe.InitBuffer(gatherOutBuf, nTBytes);
-    }
-
-    __aicore__ inline void CastInputToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t cnt)
-    {
-        if constexpr (std::is_same<T, float>::value) {
-            uint32_t cnt8 = ((cnt + 7u) / 8u) * 8u;
-            DataCopy(dst, src, cnt8);
-        } else {
-            Cast(dst, src, RoundMode::CAST_NONE, cnt);
-        }
-    }
-
-    __aicore__ inline void StoreScalarAsInput(LocalTensor<T>& outLocal, float value)
-    {
-        if constexpr (std::is_same<T, float>::value) {
-            outLocal.SetValue(0, value);
-        } else {
-            LocalTensor<float> stage = outCastBuf.Get<float>();
-            stage.SetValue(0, value);
-            PipeBarrier<HardEvent::S_V>();
-            if constexpr (std::is_same<T, bfloat16_t>::value) {
-                Cast(outLocal, stage, RoundMode::CAST_RINT, 1);
-            } else {
-                Cast(outLocal, stage, RoundMode::CAST_NONE, 1);
+        if (this->myRows > 0u) {
+            // 按 this->ubFactor 分块暂存+写出:UB 占用定长,不随本核行数增长。
+            LocalTensor<float> lossVec = this->rowLossBuf.template Get<float>();
+            for (uint32_t base = 0; base < this->myRows; base += this->ubFactor) {
+                uint32_t cur = this->myRows - base;
+                if (cur > this->ubFactor) {
+                    cur = this->ubFactor;
+                }
+                for (uint32_t r = 0; r < cur; r++) {
+                    lossVec.SetValue(r, this->ProcessRow(this->myStartRow + base + r));
+                }
+                PipeBarrier<HardEvent::S_MTE3>();
+                SetAtomicAdd<float>();
+                DataCopyExtParams cpWs{1, cur * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+                DataCopyPad(this->workspaceGm[this->myStartRow + base], lossVec, cpWs);
+                SetAtomicNone();
+                PipeBarrier<HardEvent::MTE3_S>(); // 下一块 SetValue 复写前,等本块搬出完成
             }
-            PipeBarrier<HardEvent::V_S>();
         }
     }
 
-    // Single-event pipe barrier (e.g. HardEvent::V_S) to order scalar/vector accesses.
-    template <HardEvent evt>
-    __aicore__ inline void PipeBarrier()
+    // reduction=sum/mean: 本核各行 Kahan 累加成一个 partial, 写进本核独占的 32B 槽。
+    __aicore__ inline void StageCorePartial()
     {
-        event_t ev = static_cast<event_t>(GetTPipePtr()->FetchEventID(evt));
-        SetFlag<evt>(ev);
-        WaitFlag<evt>(ev);
+        // Kahan 补偿累加:裸的 coreSum += p 每加一次都把加数末位舍掉,误差随行数线性累积。
+        //     y = p - comp             先补上轮丢的
+        //     t = coreSum + y          这一步会丢零头
+        //     comp = (t - coreSum) - y 实际加进去的 减 本来要加的 = 这次丢的零头
+        float coreSum = 0.0f;
+        float comp = 0.0f;
+        for (uint32_t r = 0; r < this->myRows; r++) {
+            float y = this->ProcessRowSum(this->myStartRow + r) - comp;
+            float t = coreSum + y;
+            comp = (t - coreSum) - y;
+            if (__isinf(t) || __isnan(t)) { // t 非有限: 补偿项 inf-inf=NaN 会污染后续行, 清零
+                comp = 0.0f;
+            }
+            coreSum = t;
+        }
+        // 只写本核原始 partial,不再各自先除 N:sum(coreSum_c / N) 每核都舍一次,
+        // 改由 FinalizeReduced 合并后统一除一次。独占槽位 -> 不用原子加。
+        // 写整槽(coreSum + 其余补 0): 跨核 GM 写本就是 32B 粒度, 补零后 FinalizeReduced 能
+        // 一次连续读入直接矢量累加(补零车道加 0 不改变结果), 不必逐核 GetValue。
+        LocalTensor<float> one = this->rowLossBuf.template Get<float>();
+        for (uint32_t k = 0; k < this->wsCoreStride; k++) {
+            one.SetValue(k, 0.0f);
+        }
+        one.SetValue(0, coreSum);
+        PipeBarrier<HardEvent::S_MTE3>();
+        DataCopyExtParams cpWs{1, static_cast<uint32_t>(this->wsCoreStride * sizeof(float)), 0, 0, 0};
+        DataCopyPad(this->workspaceGm[this->programId * this->wsCoreStride], one, cpWs);
     }
-
-    // Copy one row of input and target from GM into local tensors (already DeQue'd).
-    __aicore__ inline void CopyInRow(uint32_t row, uint32_t cnt, LocalTensor<T>& xRowIn, LocalTensor<int32_t>& tgtIn)
+    __aicore__ inline void FinalizeReduced()
     {
-        LocalTensor<T> inputLocal = inputQueue.AllocTensor<T>();
-        LocalTensor<int32_t> targetLocal = targetQueue.AllocTensor<int32_t>();
+        uint32_t wsElems = this->usedCoreNum * this->wsCoreStride;
+        for (uint32_t off = 0; off < wsElems; off += this->wsCoreStride) {
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                this->workspaceGm[off]);
+        }
+        LocalTensor<float> partials = this->partialsInQueue.template AllocTensor<float>();
+        DataCopyExtParams cpIn{1, wsElems * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        DataCopyPadExtParams<float> padIn{false, 0, 0, 0};
+        DataCopyPad(partials, this->workspaceGm[0], cpIn, padIn);
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
-        uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
-
-        // Explicit cast: cnt * sizeof(...) is unsigned long; cast to uint32_t avoids the
-        // brace-init narrowing (-Wc++11-narrowing) on DataCopyExtParams.blockLen.
-        DataCopyExtParams cpInExt{1, static_cast<uint32_t>(cnt * sizeof(T)), 0, 0, 0};
-        DataCopyPadExtParams<T> padInExt{false, 0, 0, 0};
-        DataCopyPad(inputLocal, inputGm[rowOff], cpInExt, padInExt);
-
-        DataCopyExtParams cpTgtExt{1, static_cast<uint32_t>(cnt * sizeof(int32_t)), 0, 0, 0};
-        DataCopyPadExtParams<int32_t> padTgtExt{false, 0, 0, 0};
-        DataCopyPad(targetLocal, targetGm[rowOff], cpTgtExt, padTgtExt);
-
-        inputQueue.EnQue(inputLocal);
-        targetQueue.EnQue(targetLocal);
-        xRowIn = inputQueue.DeQue<T>();
-        tgtIn = targetQueue.DeQue<int32_t>();
-    }
-
-    // Build is_pos from the target row and copy out the is_target row to GM.
-    __aicore__ inline void BuildMasks(uint32_t row, uint32_t cnt, LocalTensor<int32_t>& tgtIn,
-                                      LocalTensor<float>& isPos)
-    {
-        Duplicate(isPos, 0.0f, cnt);
-        LocalTensor<IsTgtT> isTargetLocal = isTargetOutQueue.AllocTensor<IsTgtT>();
-        Duplicate(isTargetLocal, static_cast<IsTgtT>(0), cnt);
-
-        // V->S: scalar GetValue/SetValue below depends on Duplicate to isPos.
-        PipeBarrier<HardEvent::V_S>();
-
-        // Walk target with -1 sentinel break (PyTorch MultiLabelMarginLoss semantics).
-        // tt is the class index; guard against out-of-range labels before using it as offset.
-        for (uint32_t t = 0; t < cnt; t++) {
-            int32_t tt = tgtIn.GetValue(t);
-            if (tt == -1)
-                break;
-            if (tt < 0 || static_cast<uint32_t>(tt) >= cnt)
-                continue;
-            isPos.SetValue(static_cast<uint32_t>(tt), 1.0f);
-            isTargetLocal.SetValue(static_cast<uint32_t>(tt), static_cast<IsTgtT>(1));
+        const uint16_t mmlRounds = static_cast<uint16_t>(this->partialUbElems / MML_VL_FP32);
+        // 只清**补零区**: 矢量合并整轮读满 MML_VL_FP32 车道、收尾标量循环也按 stride 读满
+        // MML_VL_FP32/this->wsCoreStride 条车道, 而 DataCopyPad 只搬入 wsElems 个元素; 余下车道若不清零
+        // 读到的是 UB 残留(可能含 ±inf/NaN), 会被当作 partial 累加 —— 核数越少无效车道越多。
+        // 放在搬入之后只清尾巴, 省一次 V->MTE2 同步和大部分清零量; Duplicate 与下面的矢量循环
+        // 同为 V 流水, 按序发射无需额外同步。
+        if (this->partialUbElems > wsElems) {
+            Duplicate(partials[wsElems], 0.0f, static_cast<int32_t>(this->partialUbElems - wsElems));
         }
 
-        // CopyOut is_target row to GM (every reduction mode).
-        isTargetOutQueue.EnQue(isTargetLocal);
-        LocalTensor<IsTgtT> isTargetDeq = isTargetOutQueue.DeQue<IsTgtT>();
-        uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
-        DataCopyExtParams cpIsTgt{1, static_cast<uint32_t>(cnt * sizeof(IsTgtT)), 0, 0, 0};
-        DataCopyPad(isTargetGm[rowOff], isTargetDeq, cpIsTgt);
-        isTargetOutQueue.FreeTensor(isTargetDeq);
-    }
-
-    // Row loss = sum_{k in target labels} sum_{i not in target} max(0, 1 - x[k] + x[i]), matching PyTorch
-    // MultiLabelMarginLoss. Outer scalar loop over valid target labels (data-dependent length, -1 sentinel
-    // break, out-of-range guard); inner work fully VECTORISED over all C classes:
-    //   margin[i] = relu((1 - x[k]) + x[i])   via Adds + CompareScalar(>0) + Select (strict >0 = torch z>0, nan-safe)
-    //   drop target positions (i in T) with Select on the non-target mask, NOT a multiply by (1 - isPos):
-    //     x[i] = +/-inf at a target position would give inf*0 = NaN and corrupt the sum; Select replaces
-    //     the value (no arithmetic), so target slots become an exact 0 and non-target inf/nan propagate
-    //     as torch's IEEE result.
-    // Accumulate each label's masked margins into accVec, then one ReduceSum per row (sum_k sum_i == sum_i sum_k).
-    // arch35 regbase(MicroAPI VF)实现: 外层 target 标量循环(数据依赖,-1 哨兵 break + 越界守卫),
-    // 内层按 C 用 RegTensor 硬件向量循环(VF, 尾块 UpdateMask)。语义与 A2 完全一致:
-    //   margin[i] = relu((1 - x[k]) + x[i]) 严格 >0 select(nan-safe,对齐 torch `if(z>0)`),
-    //   非目标位用 Select 屏蔽(非乘法,避免 target 位 inf*0=NaN)。逐 k 累加进 UB 的 accVec,
-    //   最后跨块 masked-add 汇到 sumReg 再 ReduceSum(sum_k sum_i == sum_i sum_k)。
-    __aicore__ inline float AccumulateRowLoss(uint32_t cnt, LocalTensor<float>& xRow, LocalTensor<int32_t>& tgtIn,
-                                              LocalTensor<float>& isPos)
-    {
-        if (cnt == 0u) {
-            return 0.0f;
-        }
-        using namespace AscendC::MicroAPI;
-        LocalTensor<float> accVec = reduceBuf.Get<float>();
-        auto accAddr = (__ubuf__ float*)accVec.GetPhyAddr();
-        auto xAddr = (__ubuf__ float*)xRow.GetPhyAddr();
-        auto posAddr = (__ubuf__ float*)isPos.GetPhyAddr();
-
-        // VF 必须包在 __VEC_SCOPE__ 内(否则后端 "Do not know how to split the result")。
-        // 尾块用 UpdateMask 逐迭代处理(只算有效 lane, 不算 padding 垃圾); 工作 buffer 已按向量寄存器
-        // 宽度(cAlign, host tiling 计算)对齐, 使 full-VL load 不越界——正式对齐, 非 kernel 侧补 pad 规避。
-        constexpr uint16_t VL = VECTOR_REG_WIDTH / sizeof(float);
-        uint16_t repeatTimes = static_cast<uint16_t>((cnt + VL - 1u) / VL);
-
-        // accVec[0..cnt) = 0
+        // ── 跨核合并: **矢量(regbase)形态的 Kahan 补偿累加** ───────────────────────────
+        // 每核占一个 this->wsCoreStride 槽(首元素有效、其余为 0), 一次寄存器载入(64 车道)覆盖
+        // 64/this->wsCoreStride 个核; 车道并行做 Kahan, 补偿项覆盖各车道的顺序步数。补零车道不产生补偿量。
+        // 原写法是核 0 上串行 this->usedCoreNum(最多 64)次的标量循环。
+        // inf/nan: 补偿量 c = (mmlNext - sum) - mmlLaneVal 在 mmlNext 为 ±inf 时算出 NaN, 会污染后续每一轮, 把本该 inf
+        // 的和变成 nan。自比 Compare<EQ>(c, c) + Select 清掉 NaN 车道的补偿量, 只清补偿、不动 sum,
+        // 真 nan 仍如实传播。(同款写法见 norm/instance_norm_grad。)
+        __local_mem__ float* mmlUbAddr = (__local_mem__ float*)partials.GetPhyAddr();
         {
-            uint32_t sreg = cnt;
+            AscendC::Reg::RegTensor<float> mmlSum;
+            AscendC::Reg::RegTensor<float> mmlComp;
+            AscendC::Reg::RegTensor<float> mmlZero;
+            AscendC::Reg::RegTensor<float> mmlPartialReg;
+            AscendC::Reg::RegTensor<float> mmlErr;
+            AscendC::Reg::RegTensor<float> mmlAcc;
+            AscendC::Reg::RegTensor<float> mmlDelta;
+            AscendC::Reg::MaskReg mmlMask;
+            AscendC::Reg::MaskReg mmlFiniteMask;
+            uint32_t mmlLaneCnt = static_cast<uint32_t>(mmlRounds) * MML_VL_FP32;
             __VEC_SCOPE__
             {
-                RegTensor<float> z;
-                MaskReg preg;
-                for (uint16_t i = 0; i < repeatTimes; i++) {
-                    preg = UpdateMask<float>(sreg);
-                    Duplicate(z, 0.0f, preg);
-                    DataCopy(accAddr + i * VL, z, preg);
+                mmlMask = AscendC::Reg::UpdateMask<float>(mmlLaneCnt);
+                AscendC::Reg::Duplicate(mmlSum, 0.0f, mmlMask);
+                AscendC::Reg::Duplicate(mmlComp, 0.0f, mmlMask);
+                AscendC::Reg::Duplicate(mmlZero, 0.0f, mmlMask);
+                for (uint16_t mmlR = 0; mmlR < mmlRounds; ++mmlR) {
+                    AscendC::Reg::DataCopy(mmlPartialReg, mmlUbAddr + mmlR * MML_VL_FP32);
+                    AscendC::Reg::Sub(mmlErr, mmlPartialReg, mmlComp, mmlMask);
+                    AscendC::Reg::Add(mmlAcc, mmlSum, mmlErr, mmlMask);
+                    AscendC::Reg::Sub(mmlDelta, mmlAcc, mmlSum, mmlMask);
+                    AscendC::Reg::Sub(mmlComp, mmlDelta, mmlErr, mmlMask);
+                    AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(mmlFiniteMask, mmlComp, mmlComp, mmlMask);
+                    AscendC::Reg::Select(mmlComp, mmlComp, mmlZero, mmlFiniteMask);
+                    AscendC::Reg::Move(mmlSum, mmlAcc, mmlMask);
                 }
+                // 车道总账与欠账都写回: 收尾要按 (tot - comp) 再做一次标量 Kahan
+                AscendC::Reg::Sub(mmlAcc, mmlSum, mmlComp, mmlMask);
+                AscendC::Reg::DataCopy(mmlUbAddr, mmlAcc, mmlMask);
             }
         }
-        PipeBarrier<HardEvent::V_S>(); // V->S: 下面读 x[k] 标量依赖 Cast 产出的 xRow
-
-        // 外层 target 标量循环(数据依赖, -1 哨兵 break + 越界守卫); 内层按 C 向量化累加进 accVec。
-        for (uint32_t t = 0; t < cnt; t++) {
-            int32_t tt = tgtIn.GetValue(t);
-            if (tt == -1)
-                break;
-            if (tt < 0 || static_cast<uint32_t>(tt) >= cnt)
-                continue;
-            float s = 1.0f - xRow.GetValue(static_cast<uint32_t>(tt));
-            uint32_t sreg = cnt;
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xr, posr, accr, tmp, zero;
-                MaskReg preg, posM, tgtM;
-                for (uint16_t i = 0; i < repeatTimes; i++) {
-                    preg = UpdateMask<float>(sreg);
-                    DataCopy(xr, xAddr + i * VL);
-                    DataCopy(posr, posAddr + i * VL);
-                    DataCopy(accr, accAddr + i * VL);
-                    Duplicate(zero, 0.0f, preg);
-                    Adds(tmp, xr, s, preg);                                   // (1 - x[k]) + x[i]
-                    CompareScalar<float, CMPMODE::GT>(posM, tmp, 0.0f, preg); // tmp > 0 (严格)
-                    Select(tmp, tmp, zero, posM); // relu 严格 >0 (nan/负 -> 0, +inf 保留)
-                    CompareScalar<float, CMPMODE::GT>(tgtM, posr, 0.5f, preg); // isPos > 0.5 (目标位)
-                    Select(tmp, zero, tmp, tgtM);                              // 目标位 -> 0, 非目标位保留 tmp
-                    Add(accr, accr, tmp, preg);
-                    DataCopy(accAddr + i * VL, accr, preg);
-                }
+        // 收尾: 只对 MML_VL_FP32/this->wsCoreStride 条有效车道做标量 Kahan(核数 64 时是 8 步, 不是原来的 64 步)。
+        // 车道内已补偿过各自的顺序累加, 这里再补偿车道之间 —— 实测(同一批 partial 配对比较)
+        // 与原标量 Kahan 6 例中 5 例逐位相同; 若这里改用无补偿的树形规约, 会有 3/6 变差。
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        float mmlTotal = 0.0f;
+        float mmlCarry = 0.0f;
+        for (int32_t mmlLane = 0; mmlLane < MML_VL_FP32; mmlLane += static_cast<int32_t>(this->wsCoreStride)) {
+            float mmlLaneVal = partials.GetValue(mmlLane) - mmlCarry;
+            float mmlNext = mmlTotal + mmlLaneVal;
+            mmlCarry = (mmlNext - mmlTotal) - mmlLaneVal;
+            if (__isinf(mmlNext) || __isnan(mmlNext)) {
+                mmlCarry = 0.0f;
             }
+            mmlTotal = mmlNext;
         }
-        PipeBarrier<HardEvent::V_S>();
+        this->partialsInQueue.FreeTensor(partials);
 
-        // 行损失 = sum_i accVec[i] (只读有效 [0,cnt))。
-        float total = 0.0f;
-        for (uint32_t i = 0; i < cnt; i++) {
-            total += accVec.GetValue(i);
-        }
-        return total;
+        WriteScalarOutput(ApplyReductionDivisor(mmlTotal));
     }
 
-    __aicore__ inline float ProcessRow(uint32_t row)
+    // 对合并后的总和施加 reduction 除数。loss = Σ_all margin / C(sum) 或 /(C·N)(mean)。
+    // 关键:mean 必须**一次**除完。拆成 /C 再 /N 会双重舍入 —— 实测 12x40、15x25 两例都因此
+    // 偏正确舍入 1 格,而竞品(同为 fp32)命中;换成单次除 C·N 后离线复算即落在正确舍入上。
+    // 同理不用乘倒数(1/C、1/N 在 fp32 多半存不下,又是先舍一次乘时再舍一次)。
+    // C·N > 2^24 时 fp32 存不下该整数除数,除数本身先失真,此时退回两次除法反而更准。
+    // C==0 或 N==0(空 tensor)不做除法,保持原语义(输出 0)。
+    __aicore__ inline float ApplyReductionDivisor(float total)
     {
-        const uint32_t cnt = this->C;
-
-        LocalTensor<T> xRowIn;
-        LocalTensor<int32_t> tgtIn;
-        CopyInRow(row, cnt, xRowIn, tgtIn);
-
-        LocalTensor<float> xRow = xRowBuf.Get<float>();
-        LocalTensor<float> isPos = isPosBuf.Get<float>();
-
-        CastInputToFloat(xRow, xRowIn, cnt);
-        BuildMasks(row, cnt, tgtIn, isPos);
-
-        float rowLoss = AccumulateRowLoss(cnt, xRow, tgtIn, isPos);
-        rowLoss = (this->C == 0u) ? 0.0f : (rowLoss / static_cast<float>(static_cast<int32_t>(this->C)));
-
-        inputQueue.FreeTensor(xRowIn);
-        targetQueue.FreeTensor(tgtIn);
-        return rowLoss;
+        if (this->C == 0u) {
+            return total;
+        }
+        if (this->reduction != RED_MEAN) { // RED_SUM:只除 C
+            return total / static_cast<float>(static_cast<int32_t>(this->C));
+        }
+        if (this->N == 0u) {
+            // 空 tensor 的 mean 按标准是 0/0=nan(与 torch .mean() 一致), 不是 0。
+            // 走 GE 图直下 kernel 时由这里保证; aclnn 通路在 L2 层空分支已按同一标准填值。
+            return total / 0.0f;
+        }
+        uint64_t denom = static_cast<uint64_t>(this->C) * static_cast<uint64_t>(this->N);
+        constexpr uint64_t FP32_EXACT_INT_MAX = 1ULL << 24;
+        if (denom <= FP32_EXACT_INT_MAX) {
+            return total / static_cast<float>(static_cast<int32_t>(denom));
+        }
+        return total / static_cast<float>(static_cast<int32_t>(this->C)) /
+               static_cast<float>(static_cast<int32_t>(this->N));
     }
 
-    // Core 0 only: read the accumulated float workspace, apply mean division, cast to T, and write
-    // the whole y tensor in one contiguous copy (single writer -> no multi-core race).
-    // wsElems == N for reduction=none (per-row losses), or 1 for mean/sum (the reduced scalar).
+    // float 暂存 -> cast 成 T -> 写单元素 y(mean/sum 的输出恒为标量)。
+    __aicore__ inline void WriteScalarOutput(float v)
+    {
+        LocalTensor<float> acc = this->gatherBuf.template Get<float>();
+        acc.SetValue(0, v);
+        PipeBarrier<HardEvent::S_V>();
+        LocalTensor<T> outVec = this->gatherOutBuf.template Get<T>();
+        if constexpr (std::is_same<T, float>::value) {
+            Adds(outVec, acc, 0.0f, 1);
+        } else if constexpr (std::is_same<T, bfloat16_t>::value) {
+            Cast(outVec, acc, RoundMode::CAST_RINT, 1);
+        } else {
+            Cast(outVec, acc, RoundMode::CAST_NONE, 1);
+        }
+        PipeBarrier<HardEvent::V_MTE3>();
+        DataCopyExtParams cpOut{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        DataCopyPad(this->outputGm[0], outVec, cpOut);
+    }
+
     __aicore__ inline void FinalizeOutput(uint32_t wsElems)
     {
         if (wsElems == 0u) {
             return;
         }
-        // Invalidate core 0's cached view of the workspace it zero-initialised, so the read below
-        // sees the values other cores atomic-added (stride 8 floats = 32B covers any cache line).
-        for (uint32_t off = 0; off < wsElems; off += 8u) {
-            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(workspaceGm[off]);
-        }
-        LocalTensor<float> acc = gatherBuf.Get<float>();
-        DataCopyExtParams cpIn{1, wsElems * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPadExtParams<float> padIn{false, 0, 0, 0};
-        DataCopyPad(acc, workspaceGm[0], cpIn, padIn);
-        PipeBarrier<HardEvent::MTE2_V>();
+        LocalTensor<float> acc = this->gatherBuf.template Get<float>();
+        LocalTensor<T> outVec = this->gatherOutBuf.template Get<T>();
+        // 按 this->ubFactor 分块回读+写出:UB 占用定长,不随 N 增长。
+        for (uint32_t base = 0; base < wsElems; base += this->ubFactor) {
+            uint32_t cur = wsElems - base;
+            if (cur > this->ubFactor) {
+                cur = this->ubFactor;
+            }
+            // Invalidate core 0's cached view of the workspace it zero-initialised, so the read below
+            // sees the values other cores atomic-added (stride 8 floats = 32B covers any cache line).
+            for (uint32_t off = base; off < base + cur; off += 8u) {
+                DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                    this->workspaceGm[off]);
+            }
+            DataCopyExtParams cpIn{1, cur * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+            DataCopyPadExtParams<float> padIn{false, 0, 0, 0};
+            DataCopyPad(acc, this->workspaceGm[base], cpIn, padIn);
+            PipeBarrier<HardEvent::MTE2_V>();
 
-        LocalTensor<T> outVec = gatherOutBuf.Get<T>();
-        if constexpr (std::is_same<T, float>::value) {
-            Adds(outVec, acc, 0.0f, wsElems);
-        } else if constexpr (std::is_same<T, bfloat16_t>::value) {
-            Cast(outVec, acc, RoundMode::CAST_RINT, wsElems);
-        } else {
-            Cast(outVec, acc, RoundMode::CAST_NONE, wsElems);
-        }
-        PipeBarrier<HardEvent::V_MTE3>();
+            if constexpr (std::is_same<T, float>::value) {
+                Adds(outVec, acc, 0.0f, cur);
+            } else if constexpr (std::is_same<T, bfloat16_t>::value) {
+                Cast(outVec, acc, RoundMode::CAST_RINT, cur);
+            } else {
+                Cast(outVec, acc, RoundMode::CAST_NONE, cur);
+            }
+            PipeBarrier<HardEvent::V_MTE3>();
 
-        DataCopyExtParams cpOut{1, wsElems * static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
-        DataCopyPad(outputGm[0], outVec, cpOut);
+            DataCopyExtParams cpOut{1, cur * static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+            DataCopyPad(this->outputGm[base], outVec, cpOut);
+            PipeBarrier<HardEvent::MTE3_V>(); // 下一块 Cast 复写 outVec 前,等本块搬出完成
+            PipeBarrier<HardEvent::V_MTE2>(); // 下一块搬入 acc 前,等本块 Cast 读完
+        }
     }
 };
 

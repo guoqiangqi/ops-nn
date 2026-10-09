@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,7 +15,7 @@
 #include "weight_quant_batch_matmul_v2_weight_nz_tiling.h"
 
 #include "op_cache_tiling.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "op_host/tiling_key.h"
 #include "platform/platform_infos_def.h"
@@ -472,7 +472,7 @@ bool WeightQuantBatchMatmulV2WeightNz::AnalyzeBiasShape(const gert::StorageShape
                 biasDims != outDims,
                 VECTOR_INNER_ERR_REPORT_TILIING(
                     inputParams_.opName,
-                    "when bias with batch, bias shape dim number [%lu] should equal out shape dim numder [%lu]",
+                    "when bias with batch, bias shape dim number [%lu] should equal out shape dim number [%lu]",
                     biasDims, outDims),
                 return false);
             OP_TILING_CHECK(
@@ -811,7 +811,7 @@ void WeightQuantBatchMatmulV2WeightNz::InitCompileInfo()
                                                                                WeightQuantBatchMatmulV2CompileInfo());
     OP_TILING_CHECK(compileInfoPtr_ == nullptr,
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to instantiate compile info"),
-                    return );
+                    return);
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();

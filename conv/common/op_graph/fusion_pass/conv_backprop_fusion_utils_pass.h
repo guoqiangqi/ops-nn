@@ -83,7 +83,8 @@ struct UnsqueezeNodeInfo {
 };
 
 // 支持的SOC列表
-const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}};
+const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
+                                                         {"Ascend350", NpuArch::DAV_3510}};
 
 // Transpose排列常量
 const std::vector<int32_t> FILTER_TRANSPOSE_PERM = {4, 3, 0, 1, 2}; // DHWCN -> NCDHW
@@ -121,6 +122,8 @@ public:
 
     static bool CheckSocAndIntrinsic(const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch);
 
+    static bool IsArch35();
+
     static bool GetNodeName(const ge::GNode& node, std::string& nodeName);
 
     static int64_t GetAiCoreCount();
@@ -130,6 +133,10 @@ public:
     static bool CreateTransposeNode(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
                                     ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
                                     const ge::AscendString& opType);
+
+    static bool CreateTransposeDNode(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
+                                     ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
+                                     const ge::TensorDesc& inputDesc, const ge::AscendString& opType);
 
     static int32_t GetExpandAxis(ge::Format format2D);
     static ge::Format Get3DFormat(ge::Format format2D);
@@ -146,6 +153,12 @@ public:
                             std::string& dataFormat, std::vector<int64_t>* outputPadding = nullptr);
 
     static void ExpandOutputDesc(const ge::TensorDesc& output2DDesc, ge::TensorDesc& output3DDesc);
+
+private:
+    static bool CreateTransposeNodeImpl(ge::es::EsGraphBuilder& builder, const TransposeNodeConfig& config,
+                                        ge::es::EsTensorHolder& output, ge::TensorDesc& outDesc,
+                                        const ge::TensorDesc* inDescOverride, bool isTransposeD,
+                                        const ge::AscendString& opType);
 };
 
 } // namespace ConvBackpropFusionUtils

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file matmul_v3_tiling_helper.cc
+ * \file matmul_v3_tiling_helper.cpp
  * \brief
  */
 
@@ -17,7 +17,7 @@
 #include <cstdlib>
 #include <cmath>
 #include "matmul_v3_tiling_helper.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
 
 using Ops::NN::MathUtil;
@@ -203,10 +203,10 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMu
     if (isRightMatrix && args.hasBias) {
         maxBaseBlock = std::min(maxBaseBlock, compileInfo.btSize / DB_SIZE / DATA_SIZE_FP32);
     }
-    // K内轴时，要求kL1至少256B对齐,目前batchmatmul固定内轴512B对齐
+    // K内轴时，要求kL1至少256B对齐；有效batch为1时按照MatMul处理
     uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
-                              (isMemoryBound && args.batchInfo == nullptr ? BASIC_BLOCK_K_256_BYTE :
-                                                                            BASIC_BLOCK_K_512_BYTE) /
+                              (isMemoryBound && IsMatMulTiling(args) ? BASIC_BLOCK_K_256_BYTE :
+                                                                       BASIC_BLOCK_K_512_BYTE) /
                                   args.aDtypeSize :
                               BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseMNWithKInner = compileInfo.l1Size /
@@ -223,7 +223,7 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMu
 static double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
 {
     // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
-    uint64_t batch = args.batchInfo == nullptr ? 1 : args.batchInfo->batchA;
+    uint64_t batch = IsMatMulTiling(args) ? 1UL : args.batchInfo->batchA;
     uint64_t totalRound = batch * MathUtil::CeilDivision(args.mValue, baseM) *
                           MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
@@ -234,8 +234,7 @@ static double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCore
     if (args.nValue <= BASIC_BLOCK_SIZE_16) {
         baseN = args.nValue;
     }
-    if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE ||
-        args.batchInfo != nullptr) {
+    if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE || !IsMatMulTiling(args)) {
         return (static_cast<double>(batch) * args.mValue * args.nValue / usedCoreNum) /
                ((mainRound + 1) * baseM * baseN);
     }
@@ -273,6 +272,12 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
 
 namespace optiling {
 namespace matmul_v3_advanced {
+bool IsMatMulTiling(const MatMulV3Args& args)
+{
+    return args.batchInfo == nullptr ||
+           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
+}
+
 void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                      MatMulV3RunInfo& runInfo)
 {
@@ -308,8 +313,8 @@ bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* contex
     size_t selfDimNum = selfShape.GetDimNum();
     size_t mat2DimNum = mat2Shape.GetDimNum();
     // createView with TensorV2 & storageShape 1d ->  non contiguous
-    return (context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE && selfDimNum == NUM_THREE &&
-            mat2DimNum == NUM_TWO);
+    return context->InputIsView(0) && selfStorageShape.GetDimNum() == NUM_ONE &&
+           (selfDimNum == NUM_THREE && mat2DimNum == NUM_TWO);
 }
 
 bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* context, uint64_t idx)
@@ -363,6 +368,27 @@ bool MatMulV3TilingHelper::IsContiguousStride(StrideIndexPairs& strideIndexPairs
     return true;
 }
 
+MatMulV3TilingHelper::SliceInfo MatMulV3TilingHelper::GetSliceInfo(const gert::TilingContext* context, uint32_t baseM,
+                                                                   bool isATrans)
+{
+    auto selfViewShape = context->GetInputShape(0)->GetOriginShape();
+    auto mat2Shape = context->GetInputShape(1)->GetOriginShape();
+    auto selfStorageShape = context->GetInputShape(0)->GetStorageShape();
+    auto selfViewStride = context->GetInputStride(0);
+    if (context->InputIsView(0) && (selfViewShape.GetDimNum() == NUM_THREE || selfViewShape.GetDimNum() == NUM_TWO) &&
+        mat2Shape.GetDimNum() == NUM_TWO && selfStorageShape.GetDimNum() == NUM_ONE) {
+        if (selfViewShape.GetDimNum() == NUM_THREE) {
+            return {static_cast<uint32_t>(selfViewShape[1]), static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(1))};
+        } else {
+            return {1, static_cast<uint32_t>(selfViewStride->GetStride(0)),
+                    static_cast<uint32_t>(selfViewStride->GetStride(0))};
+        }
+    }
+    uint32_t rowStride = isATrans ? 1 : static_cast<uint32_t>(selfViewShape.GetDim(selfViewShape.GetDimNum() - 1));
+    return {baseM, 1, rowStride};
+}
+
 void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                              MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
@@ -389,7 +415,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                      compileInfo.l0CSize :
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
 
-    uint64_t batchNum = args.batchInfo == nullptr ? 1 : args.batchInfo->batchA;
+    uint64_t batchNum = IsMatMulTiling(args) ? 1UL : args.batchInfo->batchA;
     double l2CacheUsage = std::max(
         static_cast<double>(batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize) /
             compileInfo.l2Size,
@@ -434,10 +460,11 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                             curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;
             // FP32 cubeBound 场景且mCnt*nCnt大于核数时，baseM/baseN需大于64
-            skipCond |= isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
+            skipCond = skipCond ||
+                       (isFP32 && curCubeBoundParam < runInfo.cubeBoundEdge &&
                         ((curBaseM < FP32_MIN_BASE_BLOCK || curBaseN < FP32_MIN_BASE_BLOCK) &&
                          MathUtil::CeilDivision(args.mValue, curBaseM) * MathUtil::CeilDivision(args.nValue, curBaseN) >
-                             compileInfo.aicNum);
+                             compileInfo.aicNum));
             if (skipCond) {
                 continue;
             }

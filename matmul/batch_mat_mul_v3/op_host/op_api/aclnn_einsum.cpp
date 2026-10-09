@@ -126,14 +126,14 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
     CHECK_RET((*tensors)[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET((*tensors)[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
     OP_CHECK_WRONG_DIMENSION((*tensors)[0], 4,
                              return ACLNN_ERR_PARAM_INVALID); // 校验tensorList中第1个Tensor的dimNum为4
     OP_CHECK_WRONG_DIMENSION((*tensors)[1], 5,
                              return ACLNN_ERR_PARAM_INVALID); // 校验tensorList中第2个Tensor的dimNum为5
     OP_CHECK_WRONG_DIMENSION(output, 4, return ACLNN_ERR_PARAM_INVALID); // 校验Tensor output的dimNum为4
+
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = CheckABCDxABCED2ABCE(tensors, output);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -142,24 +142,24 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
                             0 :
                             g_useFP16;
 
-    auto tensor0Contigous = l0op::Contiguous((*tensors)[0], uniqueExecutor.get());
-    auto tensor1Contigous = l0op::Contiguous((*tensors)[1], uniqueExecutor.get());
-    CHECK_RET(tensor0Contigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(tensor1Contigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto tensor0Contiguous = l0op::Contiguous((*tensors)[0], uniqueExecutor.get());
+    auto tensor1Contiguous = l0op::Contiguous((*tensors)[1], uniqueExecutor.get());
+    CHECK_RET(tensor0Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(tensor1Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    const aclTensor* tensor0Cast = tensor0Contigous;
-    const aclTensor* tensor1Cast = tensor1Contigous;
+    const aclTensor* tensor0Cast = tensor0Contiguous;
+    const aclTensor* tensor1Cast = tensor1Contiguous;
     const aclTensor* outputCast = output;
 
     auto inputDtype = (*tensors)[0]->GetDataType();
     if (inputDtype != op::DataType::DT_FLOAT && inputDtype != op::DataType::DT_FLOAT16) {
-        tensor0Cast = l0op::Cast(tensor0Contigous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        tensor0Cast = l0op::Cast(tensor0Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
         CHECK_RET(tensor0Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensor1Cast = l0op::Cast(tensor1Contigous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        tensor1Cast = l0op::Cast(tensor1Contiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
         CHECK_RET(tensor1Cast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto outputContigous = l0op::Contiguous(output, uniqueExecutor.get());
-        CHECK_RET(outputContigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        outputCast = l0op::Cast(outputContigous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
+        auto outputContiguous = l0op::Contiguous(output, uniqueExecutor.get());
+        CHECK_RET(outputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        outputCast = l0op::Cast(outputContiguous, op::DataType::DT_FLOAT16, uniqueExecutor.get());
         CHECK_RET(outputCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto expandA = l0op::UnsqueezeNd(tensor0Cast, DIM_FOUR, uniqueExecutor.get());
@@ -181,6 +181,35 @@ aclnnStatus HandleABCDxABCED2ABCE(const aclTensorList* tensors, aclTensor* outpu
     return ACLNN_SUCCESS;
 }
 
+aclnnStatus CheckAxB2AB(const aclTensorList* tensors, const aclTensor* output)
+{
+    auto const& tensor0Shape = (*tensors)[0]->GetViewShape();
+    auto const& tensor1Shape = (*tensors)[1]->GetViewShape();
+    auto const& outputShape = output->GetViewShape();
+    if (tensor0Shape.GetDim(DIM_ZERO) != outputShape.GetDim(DIM_ZERO)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tensor0 shape dim0 [%ld] and output shape dim0 [%ld] should be same",
+                tensor0Shape.GetDim(DIM_ZERO), outputShape.GetDim(DIM_ZERO));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (tensor1Shape.GetDim(DIM_ZERO) != outputShape.GetDim(DIM_ONE)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tensor1 shape dim0 [%ld] and output shape dim1 [%ld] should be same",
+                tensor1Shape.GetDim(DIM_ZERO), outputShape.GetDim(DIM_ONE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    for (size_t i = 0; i < tensor0Shape.GetDimNum(); i++) {
+        if (tensor0Shape.GetDim(i) == DIM_ZERO) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tensor0 shape dim%ld [0] should not be zero", i);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (tensor1Shape.GetDim(DIM_ZERO) == DIM_ZERO) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "tensor1 shape dim0 [0] should not be zero");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus HandleAxB2AB(const aclTensorList* tensors, aclTensor* output, uint64_t* workspaceSize,
                          aclOpExecutor** executor)
 {
@@ -188,23 +217,29 @@ aclnnStatus HandleAxB2AB(const aclTensorList* tensors, aclTensor* output, uint64
     CHECK_RET((*tensors)[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET((*tensors)[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(output != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-
     OP_CHECK_WRONG_DIMENSION((*tensors)[0], 1,
                              return ACLNN_ERR_PARAM_INVALID); // 校验tensorList中第1个Tensor的dimNum为1
     OP_CHECK_WRONG_DIMENSION((*tensors)[1], 1,
                              return ACLNN_ERR_PARAM_INVALID); // 校验tensorList中第2个Tensor的dimNum为1
     OP_CHECK_WRONG_DIMENSION(output, 2, return ACLNN_ERR_PARAM_INVALID); // 校验Tensor output的dimNum为2
 
-    auto tensor0Contigous = l0op::Contiguous((*tensors)[0], uniqueExecutor.get());
-    CHECK_RET(tensor0Contigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto tensor1Contigous = l0op::Contiguous((*tensors)[1], uniqueExecutor.get());
-    CHECK_RET(tensor1Contigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto leftMatrix = l0op::UnsqueezeNd(tensor0Contigous, DIM_ONE, uniqueExecutor.get());
-    auto rightMatrix = l0op::UnsqueezeNd(tensor1Contigous, DIM_ZERO, uniqueExecutor.get());
+    auto ret = CheckAxB2AB(tensors, output);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    auto tensor0Contiguous = l0op::Contiguous((*tensors)[0], uniqueExecutor.get());
+    CHECK_RET(tensor0Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto tensor1Contiguous = l0op::Contiguous((*tensors)[1], uniqueExecutor.get());
+    CHECK_RET(tensor1Contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto leftMatrix = l0op::UnsqueezeNd(tensor0Contiguous, DIM_ONE, uniqueExecutor.get());
+    CHECK_RET(leftMatrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto rightMatrix = l0op::UnsqueezeNd(tensor1Contiguous, DIM_ZERO, uniqueExecutor.get());
+    CHECK_RET(rightMatrix != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto result = l0op::Mul(leftMatrix, rightMatrix, uniqueExecutor.get());
+    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出 output output可能是非连续的tensor
     auto viewCopyResult = l0op::ViewCopy(result, output, uniqueExecutor.get());
@@ -238,7 +273,7 @@ static bool CheckNotNull(const aclTensorList* tensors, aclTensor* output, const 
     }
     OP_CHECK_NULL(output, return false);
     if (equation == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The equation cannot be nullptr");
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "The equation cannot be nullptr");
         return false;
     }
     return true;
@@ -290,7 +325,7 @@ static inline bool CheckTensorValid(const aclTensorList* tensors, const aclTenso
     auto input1Dtype = (*tensors)[1]->GetDataType();
     auto outputDtype = output->GetDataType();
     if ((input0Dtype != input1Dtype) || (input0Dtype != outputDtype)) { // 校验三个tensor的数据类型一致
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "all inputs dtype is not equal, please check.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "all inputs dtype are not equal, please check.");
         return false;
     }
     return true;

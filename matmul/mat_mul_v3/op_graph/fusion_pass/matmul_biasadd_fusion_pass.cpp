@@ -33,6 +33,7 @@
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/compliant_node_builder.h"
+#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -42,11 +43,28 @@ using namespace fe;
 namespace ops {
 namespace {
 
-constexpr char kPassName[] = "MatMulBiasAddFusionPass";
+constexpr char kPassName[] = "MatMulBiasAddOpenFusionPass";
 constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
+
+bool IsSupportedPlatform()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get platform info, skip fusion.");
+        return false;
+    }
+    bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+    if (!supportL12btBf16) {
+        OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform.");
+        return false;
+    }
+    return true;
+}
 
 bool IsTargetVersion()
 {
@@ -111,6 +129,35 @@ bool HasOffsetWInput(const AscendString& opTypeStr)
     return opTypeStr == kOpTypeMatMulV2 || opTypeStr == kOpTypeBatchMatMulV2;
 }
 
+bool Check2DBiasShape(const GNode& matmulOpNode, const GNode& addOpNode)
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    std::string npuArch;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        GRAPH_SUCCESS) {
+        return false;
+    }
+    platformInfo.GetPlatformRes("version", "NpuArch", npuArch);
+    if (npuArch != "3510") {
+        return false;
+    }
+    const int32_t biasIdx = IsMatMulType(addOpNode.GetInDataNodesAndPortIndexs(0).first) ? 1 : 0;
+    TensorDesc biasDesc;
+    TensorDesc matmulDesc;
+    if (addOpNode.GetInputDesc(biasIdx, biasDesc) != GRAPH_SUCCESS ||
+        matmulOpNode.GetOutputDesc(0, matmulDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    const auto biasShape = biasDesc.GetShape().GetDims();
+    const auto outputShape = matmulDesc.GetShape().GetDims();
+    if (biasShape.size() != k2D || biasShape[0] != 1 || outputShape.empty() || biasShape[1] != outputShape.back()) {
+        OPS_LOG_I(kPassName, "2D bias must be [1, N] with N matching the matmul output.");
+        return false;
+    }
+    return true;
+}
+
 bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
 {
     TensorDesc input0Desc;
@@ -123,8 +170,7 @@ bool CheckAddDtype(const GNode& matmulOpNode, const GNode& addOpNode)
     auto firstShape = input0Desc.GetShape().GetDims();
     auto secondShape = input1Desc.GetShape().GetDims();
     if (firstShape.size() != 1 && secondShape.size() != 1) {
-        OPS_LOG_I(kPassName, "Added input is not equaled to 1");
-        return false;
+        return Check2DBiasShape(matmulOpNode, addOpNode);
     }
 
     int64_t biasDim = 0;
@@ -219,15 +265,18 @@ bool ValidateFusionPreconditions(const GNode& matmulOpNode, const GNode& addOpNo
     return true;
 }
 
-void LinkMatMulEdges(Graph& rawGraph, const GNode& matmulOpNode, GNode& biasDataNode, GNode& newNode)
+Status LinkMatMulEdges(Graph& rawGraph, const GNode& matmulOpNode, GNode& biasDataNode, GNode& newNode)
 {
     for (int64_t idx = 0; idx < kBaseNodeNum; idx++) {
         auto [srcPtr, srcPort] = matmulOpNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(idx));
-        if (srcPtr != nullptr) {
-            ge::es::AddEdgeAndUpdatePeerDesc(rawGraph, *srcPtr, srcPort, newNode, static_cast<int32_t>(idx));
+        if (srcPtr == nullptr) {
+            OPS_LOG_E(kPassName, "matmul input %lld source node is null, abort fusion.", static_cast<long long>(idx));
+            return GRAPH_FAILED;
         }
+        ge::es::AddEdgeAndUpdatePeerDesc(rawGraph, *srcPtr, srcPort, newNode, static_cast<int32_t>(idx));
     }
     ge::es::AddEdgeAndUpdatePeerDesc(rawGraph, biasDataNode, 0, newNode, static_cast<int32_t>(kBiasInputIdx));
+    return SUCCESS;
 }
 
 void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, GNode& biasDataNode, const AscendString& opTypeStr,
@@ -249,6 +298,13 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, GNode& biasDataNode, const
     }
     newNode.SetAttr(transAttr1, transX1);
     newNode.SetAttr(transAttr2, transX2);
+
+    int64_t offsetX = 0;
+    if (matmulOpNode.GetAttr(kAttrOffsetX, offsetX) == GRAPH_SUCCESS) {
+        newNode.SetAttr(kAttrOffsetX, offsetX);
+        OPS_LOG_D(kPassName, "Copy offset_x = %lld to new node.", static_cast<long long>(offsetX));
+    }
+
     CopyOtherAttrs(matmulOpNode, newNode, kPassName);
 
     TensorDesc desc;
@@ -280,7 +336,7 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
     AscendString targetOpTypeStr = opTypeStr;
     if (opTypeStr == kOpTypeBatchMatMul) {
         targetOpTypeStr = kOpTypeBatchMatMulV2;
-        OPS_LOG_I(kPassName, "Switch BatchMatMul to BatchMatMulV2 for bias fusion, name=%s.", matmulName.GetString());
+        OPS_LOG_I(kPassName, "Switch BatchMatMul to BatchMatMulV2 for bias fusion.");
     }
 
     bool isBatch = IsBatchOpType(targetOpTypeStr);
@@ -302,7 +358,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
         {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
     };
     if (hasOffsetW) {
-        attrs.push_back({"offset_x", ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+        attrs.push_back({kAttrOffsetX, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+                         ge::es::CreateFrom(static_cast<int64_t>(0))});
     }
 
     auto* rawGraph = graph.get();
@@ -314,7 +371,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
                   .IrDefAttrs(attrs)
                   .Build();
 
-    LinkMatMulEdges(*rawGraph, matmulOpNode, biasDataNode, newNode);
+    FUSION_PASS_CHECK(LinkMatMulEdges(*rawGraph, matmulOpNode, biasDataNode, newNode) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Link matmul edges failed."), return GRAPH_FAILED);
     CopyNodeAttrsAndDescs(matmulOpNode, biasDataNode, targetOpTypeStr, newNode);
 
     bool hasBias = true;
@@ -354,6 +412,7 @@ void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmul
     auto outPairs = addOpNode.GetOutDataNodesAndPortIndexs(0);
     for (auto& [dstOpNodePtr, dstPort] : outPairs) {
         if (dstOpNodePtr == nullptr) {
+            OPS_LOG_W(kPassName, "addOp output dst node is null, skip relink.");
             continue;
         }
         GNode dstOpNode = *dstOpNodePtr;
@@ -365,14 +424,18 @@ void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& newMatmul
 void TransferCtrlEdges(const GraphPtr& graph, const GNode& addOpNode, GNode& newMatmulOpNode)
 {
     for (auto& srcNodePtr : addOpNode.GetInControlNodes()) {
-        if (srcNodePtr != nullptr) {
-            graph->AddControlEdge(*srcNodePtr, newMatmulOpNode);
+        if (srcNodePtr == nullptr) {
+            OPS_LOG_W(kPassName, "addOp in control node is null, skip transfer.");
+            continue;
         }
+        graph->AddControlEdge(*srcNodePtr, newMatmulOpNode);
     }
     for (auto& dstNodePtr : addOpNode.GetOutControlNodes()) {
-        if (dstNodePtr != nullptr) {
-            graph->AddControlEdge(newMatmulOpNode, *dstNodePtr);
+        if (dstNodePtr == nullptr) {
+            OPS_LOG_W(kPassName, "addOp out control node is null, skip transfer.");
+            continue;
         }
+        graph->AddControlEdge(newMatmulOpNode, *dstNodePtr);
     }
 }
 
@@ -385,9 +448,12 @@ void RemoveFusedNodes(const GraphPtr& graph, GNode& oldMatmulOpNode, GNode& addO
 
     for (int64_t idx = 0; idx < kBaseNodeNum; idx++) {
         auto [srcPtr, srcPort] = oldMatmulOpNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(idx));
-        if (srcPtr != nullptr) {
-            graph->RemoveEdge(*srcPtr, srcPort, oldMatmulOpNode, static_cast<int32_t>(idx));
+        if (srcPtr == nullptr) {
+            OPS_LOG_W(kPassName, "matmul input %lld source node is null, skip removing edge.",
+                      static_cast<long long>(idx));
+            continue;
         }
+        graph->RemoveEdge(*srcPtr, srcPort, oldMatmulOpNode, static_cast<int32_t>(idx));
     }
     graph->RemoveNode(oldMatmulOpNode);
 }
@@ -410,11 +476,6 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
     GNode newMatmulOpNode;
     FUSION_PASS_CHECK(CreateMatMulNodeWithBias(graph, oldMatmulOpNode, biasDataNode, newMatmulOpNode) != SUCCESS,
                       OPS_LOG_E(kPassName, "Create matmul node with bias failed."), return GRAPH_FAILED);
-
-    TensorDesc outputDesc;
-    if (addOpNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
-        newMatmulOpNode.UpdateOutputDesc(0, outputDesc);
-    }
 
     RelinkOutputEdges(graph, addOpNode, newMatmulOpNode);
 
@@ -442,11 +503,16 @@ Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& addOpNode, CustomPassCon
 
 } // namespace
 
-Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
+Status MatMulBiasAddOpenFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPass Run.");
+    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddOpenFusionPass Run.");
     if (graph == nullptr || !graph->IsValid()) {
         OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
+        return GRAPH_NOT_CHANGED;
+    }
+
+    if (!IsSupportedPlatform()) {
+        OPS_LOG_D(kPassName, "Platform not supported, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -479,12 +545,12 @@ Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passCont
         }
     }
 
-    OPS_LOG_D(kPassName, "Exit MatMulBiasAddFusionPass.");
+    OPS_LOG_D(kPassName, "Exit MatMulBiasAddOpenFusionPass.");
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatMulBiasAddFusionPass)
+REG_FUSION_PASS(MatMulBiasAddOpenFusionPass)
     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 #endif
 

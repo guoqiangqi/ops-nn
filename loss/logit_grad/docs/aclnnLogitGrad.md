@@ -126,7 +126,7 @@ aclnnStatus aclnnLogitGrad(
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
      <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -358,7 +358,7 @@ int main() {
   ret = CreateAclTensor(dxHostData, dxShape, &dxDeviceAddr, aclDataType::ACL_FLOAT, &dx);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 16 * 1024 * 1024;
   aclOpExecutor* executor;
 

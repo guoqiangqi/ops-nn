@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,9 +13,10 @@
  * \brief
  */
 #include "matmul_v3_basic_aswt_tiling.h"
+#include "matmul_v3_tiling_helper.h"
 #include "matmul_v3_tiling_strategy.h"
 #include "./matmul_tiling_registry.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 
 using Ops::NN::MathUtil;
 
@@ -44,6 +45,14 @@ void MatMulV3BasicAswtTiling::ResetFullLoadLoadBalance()
 
 bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 {
+    // batch一致性下a全载不支持核内切k
+    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+        return false;
+    }
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持Fixpipe优化
     if (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY) {
         return false;
@@ -56,7 +65,9 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (nCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (nCnt < compileInfo_.aicNum || (!isKAligned && nCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不支持Fixp Bound多轮场景
@@ -78,15 +89,25 @@ bool MatMulV3BasicAswtTiling::CheckAL1FullLoad() const
 
 bool MatMulV3BasicAswtTiling::CheckBL1FullLoad() const
 {
+    // batch一致性下b全载不支持核内切k
+    if (context_->GetDeterministicLevel() > 1 && CheckFp32SplitK()) {
+        return false;
+    }
+    // 非连续slice不支持全载
+    if (isSlice_) {
+        return false;
+    }
     // 不支持CubeBound
     if (runInfo_.cubeBoundParam <= runInfo_.cubeBoundEdge) {
-        OP_LOGD(args_.opName, "The shape already cubebound, no need do al1 full load.");
+        OP_LOGD(args_.opName, "The shape already cubebound, no need do bl1 full load.");
         return false;
     }
     // 不支持搬运量无减少
     uint64_t mCnt = MathUtil::CeilDivision(args_.mValue, runInfo_.singleCoreM);
     uint64_t nCnt = MathUtil::CeilDivision(args_.nValue, runInfo_.singleCoreN);
-    if (mCnt <= compileInfo_.aicNum) {
+    bool isKInner = !args_.isATrans && args_.isBTrans;
+    bool isKAligned = isKInner && (args_.kValue * args_.aDtypeSize % BASIC_BLOCK_K_512_BYTE == 0);
+    if (mCnt < compileInfo_.aicNum || (!isKAligned && mCnt == compileInfo_.aicNum)) {
         return false;
     }
     // 不超L1 Buffer
@@ -150,7 +171,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
     uint64_t maxBaseNWithL1 = remainL1Size / (runInfo_.baseK * args_.bDtypeSize * DB_SIZE);
     uint64_t maxBaseNWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseM * DATA_SIZE_FP32 * DB_SIZE);
     uint64_t maxBaseN = ops::FloorAlign(std::min(maxBaseNWithL1, maxBaseNWithL0cDb), BASIC_BLOCK_SIZE_16);
-    uint64_t balanceBaseN = args_.batchInfo != nullptr ?
+    uint64_t balanceBaseN = !IsMatMulTiling(args_) ?
                                 maxBaseN :
                                 ops::CeilAlign(MathUtil::CeilDivision(args_.nValue, compileInfo_.aicNum),
                                                BASIC_BLOCK_SIZE_16);
@@ -202,7 +223,7 @@ void MatMulV3BasicAswtTiling::DoAL1FullLoad()
                                                                                               BASIC_L1_BUFFER_NUM;
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     uint64_t nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
-    uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
+    uint64_t batchNum = IsMatMulTiling(args_) ? 1UL : args_.batchInfo->batchC;
     runInfo_.usedCoreNum = std::min(nCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockAL1Full();
     fullLoad_ = MatMulV3FullLoad::A_FULL_LOAD;
@@ -225,7 +246,7 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     uint64_t maxBaseMWithL1 = remainL1Size / (runInfo_.baseK * args_.aDtypeSize * DB_SIZE);
     uint64_t maxBaseMWithL0cDb = compileInfo_.l0CSize / (runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE);
     uint64_t maxBaseM = ops::FloorAlign(std::min(maxBaseMWithL1, maxBaseMWithL0cDb), BASIC_BLOCK_SIZE_16);
-    uint64_t balanceBaseM = args_.batchInfo != nullptr ?
+    uint64_t balanceBaseM = !IsMatMulTiling(args_) ?
                                 maxBaseM :
                                 ops::CeilAlign(MathUtil::CeilDivision(args_.mValue, compileInfo_.aicNum),
                                                BASIC_BLOCK_SIZE_16);
@@ -274,37 +295,32 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
     uint64_t mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
-    uint64_t batchNum = args_.batchInfo == nullptr ? 1 : args_.batchInfo->batchC;
+    uint64_t batchNum = IsMatMulTiling(args_) ? 1UL : args_.batchInfo->batchC;
     runInfo_.usedCoreNum = std::min(mCore * batchNum, compileInfo_.aicNum);
     CalcTailBasicBlockBL1Full();
     fullLoad_ = MatMulV3FullLoad::B_FULL_LOAD;
     return;
 }
 
-void MatMulV3BasicAswtTiling::CheckFp32SplitK()
+bool MatMulV3BasicAswtTiling::CheckFp32SplitK() const
 {
     // FP32切K判断
     bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
     bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
     // 连续且非全载场景才支持切K
-    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD) &&
-        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
-        model_ = MatMulV3Model::BASIC_SPLIT_K;
+    if (!isSlice_ && isFp32 && !args_.isHf32 && isNdFormat && (args_.kValue >= FP32_SPLIT_K_THRESHOLD)) {
+        return true;
     }
+    return false;
 }
 
 void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
-    bool isTensorApiUnsupportedSlice = isSlice_ && (fullLoad_ != MatMulV3FullLoad::NONE_FULL_LOAD ||
-                                                    l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
-    // Tensor API仅支持非全载、OnTheFly的非连续Slice场景，其余场景回退基础API
-    if (isTensorApiUnsupportedSlice) {
-        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-        model_ = MatMulV3Model::BASIC;
-        OP_LOGD(args_.opName, "Non-contiguous slice with full load or Fixpipe falls back to Basic API.");
-    } else if (isSlice_) {
+    // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
+    auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
+    if (isSlice_ && selfDimNum == NUM_THREE) {
         model_ = MatMulV3Model::SLICE;
     }
 
@@ -323,7 +339,6 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
-        CheckFp32SplitK();
         CheckApiLevelAndModel();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
@@ -337,11 +352,15 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
         runInfo_.stepKb = runInfo_.stepKa; // has bias, adjust stepK to suitable value
         runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
         runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
-        CheckFp32SplitK();
+        if (CheckFp32SplitK()) {
+            model_ = MatMulV3Model::BASIC_SPLIT_K;
+        }
         CheckApiLevelAndModel();
     } else {
         // fixpipe优化场景
-        CheckApiLevelAndModel();
+        if (!isSlice_) {
+            CheckApiLevelAndModel();
+        }
     }
     return ge::GRAPH_SUCCESS;
 }

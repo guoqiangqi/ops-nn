@@ -23,8 +23,9 @@
  *   fp16/fp32/int32 原 dtype 直算，无 workspace（workspaceSize=0）。
  *   6*scale 阈值由 Host（Tiling）计算，按 kernel dtype T 以标量下发。
  *
- * 模板参数（全 4 dtype，单一模板实例覆盖）：
- *   - T ∈ {half, bfloat16_t, float, int32_t}，由 kernel 入口 D_T_X 经 ASCENDC_TPL_SEL_PARAM 选定。
+ * 模板参数（全 4 dtype，单一模板实现覆盖）：
+ *   - T ∈ {half, bfloat16_t, float, int32_t}，由 relu6_d_def.cpp 的输入 dtype profile
+ *     为 kernel 入口注入 DTYPE_X 后选定。
  *     fp16/bf16 为对应半精度浮点标量；fp32 精确表示 6*scale；
  *     int32 阈值 static_cast<int32_t>(6*scale) 截断向零。
  *
@@ -70,11 +71,11 @@ __simd_vf__ inline void Relu6DVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, T low
 
 // bf16 cast trait：
 //   widen：bf16→fp32（无舍入）；narrow：fp32→bf16（CAST_RINT 就近舍入，输出边界处唯一一次降精度）。
-constexpr static AscendC::MicroAPI::CastTrait g_relu6dCastWiden = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr static AscendC::Reg::CastTrait g_relu6dCastWiden = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN};
-constexpr static AscendC::MicroAPI::CastTrait g_relu6dCastNarrow = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr static AscendC::Reg::CastTrait g_relu6dCastNarrow = {
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
 
 // RegBase VF 两步 clamp —— bf16 cast-compute 路径：
@@ -85,23 +86,22 @@ constexpr static AscendC::MicroAPI::CastTrait g_relu6dCastNarrow = {
 __simd_vf__ inline void Relu6DVFBf16(__ubuf__ bfloat16_t* dstAddr, __ubuf__ bfloat16_t* srcAddr, float lowerBound,
                                      float upperThr, uint32_t count, uint32_t fp32Lane, uint16_t repeatTimes)
 {
-    AscendC::MicroAPI::RegTensor<bfloat16_t> srcRegB, dstRegB;
-    AscendC::MicroAPI::RegTensor<float> regF;
-    AscendC::MicroAPI::MaskReg mask;
+    AscendC::Reg::RegTensor<bfloat16_t> srcRegB, dstRegB;
+    AscendC::Reg::RegTensor<float> regF;
+    AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         uint32_t rem = count - static_cast<uint32_t>(i) * fp32Lane;
-        mask = AscendC::MicroAPI::UpdateMask<float>(rem);
+        mask = AscendC::Reg::UpdateMask<float>(rem);
         // 载入 bf16(2B) 到 fp32 lane 布局 → widen 到 fp32
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(srcRegB,
-                                                                                              srcAddr + i * fp32Lane);
-        AscendC::MicroAPI::Cast<float, bfloat16_t, g_relu6dCastWiden>(regF, srcRegB, mask);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcRegB, srcAddr + i * fp32Lane);
+        AscendC::Reg::Cast<float, bfloat16_t, g_relu6dCastWiden>(regF, srcRegB, mask);
         // fp32 两步 clamp（float 标量，backend 原生支持）
-        AscendC::MicroAPI::Maxs(regF, regF, lowerBound, mask); // Step 1: max(x, 0)
-        AscendC::MicroAPI::Mins(regF, regF, upperThr, mask);   // Step 2: min(·, 6*scale)
+        AscendC::Reg::Maxs(regF, regF, lowerBound, mask); // Step 1: max(x, 0)
+        AscendC::Reg::Mins(regF, regF, upperThr, mask);   // Step 2: min(·, 6*scale)
         // narrow 回 bf16（CAST_RINT）→ 存回 2B
-        AscendC::MicroAPI::Cast<bfloat16_t, float, g_relu6dCastNarrow>(dstRegB, regF, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
-                                                                                             dstRegB, mask);
+        AscendC::Reg::Cast<bfloat16_t, float, g_relu6dCastNarrow>(dstRegB, regF, mask);
+        AscendC::Reg::DataCopy<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane, dstRegB,
+                                                                                   mask);
     }
 }
 

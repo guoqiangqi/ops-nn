@@ -62,8 +62,8 @@ constexpr int64_t VFLEN_UINT8 = platform::GetVRegSize() / sizeof(uint8_t);
 constexpr int64_t VFLEN_UINT8HALFHALF = platform::GetVRegSize() / sizeof(uint8_t) / FOUR;
 constexpr uint32_t U8_MAX = 255;
 
-constexpr MicroAPI::CastTrait castTraitB322B64 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::UNKNOWN};
 
 static constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
@@ -161,13 +161,11 @@ public:
     TQue<QuePosition::VECOUT, 1> updateSumQue_;
 
     using IndexRegType = typename std::conditional<
-        IsSameType<U, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<uint64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<uint32_t>>::type;
+        IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<uint32_t>>::type;
     using InnerRegType = typename std::conditional<
-        IsSameType<OFFSET_T, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+        IsSameType<OFFSET_T, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<int32_t>>::type;
 
     using selRegType = typename std::conditional<IsSameType<T, bool>::value, int8_t, T>::type;
 
@@ -239,49 +237,48 @@ public:
         InnerRegType orderReg;
         InnerRegType selectReg;
         IndexRegType indexReg;
-        AscendC::MicroAPI::MaskReg pregLoop;
-        AscendC::MicroAPI::MaskReg cmpMask;
-        AscendC::MicroAPI::MaskReg invalidMask;
+        AscendC::Reg::MaskReg pregLoop;
+        AscendC::Reg::MaskReg cmpMask;
+        AscendC::Reg::MaskReg invalidMask;
 
         for (uint16_t i = 0; i < loopCnt; i++) {
             if constexpr (IsSameType<OFFSET_T, int64_t>::value) {
-                pregLoop = AscendC::MicroAPI::UpdateMask<OFFSET_T, AscendC::MicroAPI::RegTraitNumTwo>(dataLen);
-                invalidMask = AscendC::MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALLF,
-                                                            AscendC::MicroAPI::RegTraitNumTwo>();
+                pregLoop = AscendC::Reg::UpdateMask<OFFSET_T, AscendC::Reg::RegTraitNumTwo>(dataLen);
+                invalidMask = AscendC::Reg::CreateMask<OFFSET_T, Reg::MaskPattern::ALLF,
+                                                       AscendC::Reg::RegTraitNumTwo>();
             } else {
-                pregLoop = AscendC::MicroAPI::UpdateMask<OFFSET_T>(dataLen);
-                invalidMask = AscendC::MicroAPI::CreateMask<OFFSET_T, MicroAPI::MaskPattern::ALLF>();
+                pregLoop = AscendC::Reg::UpdateMask<OFFSET_T>(dataLen);
+                invalidMask = AscendC::Reg::CreateMask<OFFSET_T, Reg::MaskPattern::ALLF>();
             }
-            AscendC::MicroAPI::Duplicate(outReg, 0, pregLoop);
-            AscendC::MicroAPI::Arange(orderReg, i * vfLen);
-            AscendC::MicroAPI::Muls(orderReg, orderReg, rankSize, pregLoop);
+            AscendC::Reg::Duplicate(outReg, 0, pregLoop);
+            AscendC::Reg::Arange(orderReg, i * vfLen);
+            AscendC::Reg::Muls(orderReg, orderReg, rankSize, pregLoop);
             for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
                 OFFSET_T strideValue = strideLocalPtr[dim];
                 U outputShapeValue = outputShapeLocalPtr[dim];
                 indexReg = (IndexRegType&)orderReg;
 
                 if constexpr (IsSameType<U, int32_t>::value && IsSameType<OFFSET_T, int64_t>::value) {
-                    AscendC::MicroAPI::RegTensor<int32_t> castReg;
-                    AscendC::MicroAPI::DataCopyGather(castReg, indicesLocalPtr, indexReg, pregLoop);
-                    MicroAPI::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
+                    AscendC::Reg::RegTensor<int32_t> castReg;
+                    AscendC::Reg::Gather(castReg, indicesLocalPtr, indexReg, pregLoop);
+                    Reg::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
                 } else {
-                    AscendC::MicroAPI::DataCopyGather(inReg, indicesLocalPtr, indexReg, pregLoop);
+                    AscendC::Reg::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
                 }
-                AscendC::MicroAPI::CompareScalar<OFFSET_T, CMPMODE::LT>(cmpMask, inReg, static_cast<OFFSET_T>(0),
-                                                                        pregLoop);
-                AscendC::MicroAPI::Or(invalidMask, invalidMask, cmpMask, pregLoop);
-                AscendC::MicroAPI::CompareScalar<OFFSET_T, CMPMODE::GE>(
-                    cmpMask, inReg, static_cast<OFFSET_T>(outputShapeValue), pregLoop);
-                AscendC::MicroAPI::Or(invalidMask, invalidMask, cmpMask, pregLoop);
+                AscendC::Reg::Compares<OFFSET_T, CMPMODE::LT>(cmpMask, inReg, static_cast<OFFSET_T>(0), pregLoop);
+                AscendC::Reg::Or(invalidMask, invalidMask, cmpMask, pregLoop);
+                AscendC::Reg::Compares<OFFSET_T, CMPMODE::GE>(cmpMask, inReg, static_cast<OFFSET_T>(outputShapeValue),
+                                                              pregLoop);
+                AscendC::Reg::Or(invalidMask, invalidMask, cmpMask, pregLoop);
 
-                AscendC::MicroAPI::Muls(inReg, inReg, strideValue, pregLoop);
-                AscendC::MicroAPI::Add(outReg, inReg, outReg, pregLoop);
-                AscendC::MicroAPI::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
+                AscendC::Reg::Muls(inReg, inReg, strideValue, pregLoop);
+                AscendC::Reg::Add(outReg, inReg, outReg, pregLoop);
+                AscendC::Reg::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
             }
-            AscendC::MicroAPI::Duplicate(selectReg, static_cast<OFFSET_T>(-2), pregLoop);
-            AscendC::MicroAPI::Select(outReg, selectReg, outReg, invalidMask);
+            AscendC::Reg::Duplicate(selectReg, static_cast<OFFSET_T>(-2), pregLoop);
+            AscendC::Reg::Select(outReg, selectReg, outReg, invalidMask);
             auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-            AscendC::MicroAPI::DataCopy(outOfstAddr, outReg, pregLoop);
+            AscendC::Reg::StoreAlign(outOfstAddr, outReg, pregLoop);
         }
     }
 
@@ -291,10 +288,10 @@ public:
         LocalTensor<OFFSET_T> strideLocal = strideBuf_.Get<OFFSET_T>();
         LocalTensor<U> outputShapeLocal = outputShapeBuf_.Get<U>();
 
-        __local_mem__ U* indicesLocalPtr = ((__local_mem__ U*)indicesLocal.GetPhyAddr());
-        __local_mem__ OFFSET_T* outOfstLocalPtr = ((__local_mem__ OFFSET_T*)outOfstLocal.GetPhyAddr());
-        __local_mem__ OFFSET_T* strideLocalPtr = ((__local_mem__ OFFSET_T*)strideLocal.GetPhyAddr());
-        __local_mem__ U* outputShapeLocalPtr = ((__local_mem__ U*)outputShapeLocal.GetPhyAddr());
+        __ubuf__ U* indicesLocalPtr = ((__ubuf__ U*)indicesLocal.GetPhyAddr());
+        __ubuf__ OFFSET_T* outOfstLocalPtr = ((__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr());
+        __ubuf__ OFFSET_T* strideLocalPtr = ((__ubuf__ OFFSET_T*)strideLocal.GetPhyAddr());
+        __ubuf__ U* outputShapeLocalPtr = ((__ubuf__ U*)outputShapeLocal.GetPhyAddr());
 
         uint32_t dataLen = indicesLen;
         uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
@@ -307,140 +304,136 @@ public:
         return;
     }
 
-    __simd_callee__ inline void ComputeUniqueIdNumInt64(__local_mem__ CAST_T* indicesAddr,
-                                                        __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ CAST_T* indicesAddr,
+                                                        __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                         int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg, selReg;
-        AscendC::MicroAPI::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask, maskReg, maskHalf;
-        AscendC::MicroAPI::UnalignReg u0, uOut;
+        AscendC::Reg::RegTensor<int32_t> orderReg, selReg;
+        AscendC::Reg::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
+        AscendC::Reg::MaskReg cmpMask, maskReg, maskHalf;
+        AscendC::Reg::UnalignRegForLoad u0;
+        AscendC::Reg::UnalignRegForStore uOut;
         for (uint16_t i = 0; i < loopCnt; ++i) {
-            AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT64);
-            maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
+            AscendC::Reg::Arange(orderReg, i * VFLEN_INT64);
+            maskReg = AscendC::Reg::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT64;
-            DataCopy(sortedIdxReg, startAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
-            AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-            AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskHalf);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
+            AscendC::Reg::LoadAlign(sortedIdxReg, startAddr);
+            AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
+            AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+            AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+            AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
+        AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __simd_callee__ inline void ComputeUniqueIdNumInt32(__local_mem__ CAST_T* indicesAddr,
-                                                        __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ CAST_T* indicesAddr,
+                                                        __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                         int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg, selReg;
-        AscendC::MicroAPI::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask, maskReg;
-        AscendC::MicroAPI::UnalignReg u0, uOut;
+        AscendC::Reg::RegTensor<int32_t> orderReg, selReg;
+        AscendC::Reg::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
+        AscendC::Reg::MaskReg cmpMask, maskReg;
+        AscendC::Reg::UnalignRegForLoad u0;
+        AscendC::Reg::UnalignRegForStore uOut;
         for (uint16_t i = 0; i < loopCnt; ++i) {
-            AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT32);
-            maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
+            AscendC::Reg::Arange(orderReg, i * VFLEN_INT32);
+            maskReg = AscendC::Reg::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT32;
-            DataCopy(sortedIdxReg, startAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
-            AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 cmpMask);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
+            AscendC::Reg::LoadAlign(sortedIdxReg, startAddr);
+            AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
+            AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+            AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
+        AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __simd_callee__ inline void ComputeUniqueIdNumInt16(__local_mem__ CAST_T* indicesAddr,
-                                                        __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __simd_callee__ inline void ComputeUniqueIdNumInt16(__ubuf__ CAST_T* indicesAddr,
+                                                        __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                         int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg, orderReg2, selReg, selReg2;
-        AscendC::MicroAPI::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask, maskReg, maskDouble1, maskDouble2;
-        AscendC::MicroAPI::UnalignReg u0, uOut;
+        AscendC::Reg::RegTensor<int32_t> orderReg, orderReg2, selReg, selReg2;
+        AscendC::Reg::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
+        AscendC::Reg::MaskReg cmpMask, maskReg, maskDouble1, maskDouble2;
+        AscendC::Reg::UnalignRegForLoad u0;
+        AscendC::Reg::UnalignRegForStore uOut;
         for (uint16_t i = 0; i < loopCnt; ++i) {
-            AscendC::MicroAPI::Arange(orderReg, i * VFLEN_INT16);
-            AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
-            maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
+            AscendC::Reg::Arange(orderReg, i * VFLEN_INT16);
+            AscendC::Reg::Arange(orderReg2, i * VFLEN_INT16 + VFLEN_INT16HALF);
+            maskReg = AscendC::Reg::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_INT16;
-            DataCopy(sortedIdxReg, startAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
-            AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskDouble1, cmpMask);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskDouble2, cmpMask);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskDouble1);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                                 maskDouble2);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg2, uOut);
+            AscendC::Reg::LoadAlign(sortedIdxReg, startAddr);
+            AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
+            AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+            AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskDouble1, cmpMask);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskDouble2, cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskDouble1);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskDouble2);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg2, uOut);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
+        AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
-    __simd_callee__ inline void ComputeUniqueIdNumUint8(__local_mem__ CAST_T* indicesAddr,
-                                                        __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
+    __simd_callee__ inline void ComputeUniqueIdNumUint8(__ubuf__ CAST_T* indicesAddr,
+                                                        __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt,
                                                         int64_t dataLen)
     {
         uint32_t counter = dataLen + 1;
-        AscendC::MicroAPI::RegTensor<int32_t> orderReg, orderReg2, orderReg3, orderReg4;
-        AscendC::MicroAPI::RegTensor<int32_t> selReg, selReg2, selReg3, selReg4;
-        AscendC::MicroAPI::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
-        AscendC::MicroAPI::MaskReg cmpMask, maskReg, maskFour1, maskFour2, maskFour3, maskFour4;
-        AscendC::MicroAPI::UnalignReg u0, uOut;
+        AscendC::Reg::RegTensor<int32_t> orderReg, orderReg2, orderReg3, orderReg4;
+        AscendC::Reg::RegTensor<int32_t> selReg, selReg2, selReg3, selReg4;
+        AscendC::Reg::RegTensor<CAST_T> sortedIdxReg, sortedIdxShiftOneReg;
+        AscendC::Reg::MaskReg cmpMask, maskReg, maskFour1, maskFour2, maskFour3, maskFour4;
+        AscendC::Reg::UnalignRegForLoad u0;
+        AscendC::Reg::UnalignRegForStore uOut;
         for (uint16_t i = 0; i < loopCnt; ++i) {
-            AscendC::MicroAPI::Arange(orderReg, i * VFLEN_UINT8);
-            AscendC::MicroAPI::Arange(orderReg2, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF);
-            AscendC::MicroAPI::Arange(orderReg3, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * TWO);
-            AscendC::MicroAPI::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
-            maskReg = AscendC::MicroAPI::UpdateMask<CAST_T>(counter);
+            AscendC::Reg::Arange(orderReg, i * VFLEN_UINT8);
+            AscendC::Reg::Arange(orderReg2, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF);
+            AscendC::Reg::Arange(orderReg3, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * TWO);
+            AscendC::Reg::Arange(orderReg4, i * VFLEN_UINT8 + VFLEN_UINT8HALFHALF * THREE);
+            maskReg = AscendC::Reg::UpdateMask<CAST_T>(counter);
             auto startAddr = indicesAddr + i * VFLEN_UINT8;
-            DataCopy(sortedIdxReg, startAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(u0, startAddr - 1);
-            AscendC::MicroAPI::DataCopyUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
-            AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskFour3, cmpMask);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskFour4, cmpMask);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskFour1, maskFour3);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskFour2, maskFour3);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskFour3, maskFour4);
-            AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskFour4, maskFour4);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskFour1);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg, uOut);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                                 maskFour2);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg2, uOut);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg3, orderReg3,
-                                                                                                 maskFour3);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg3, uOut);
-            AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg4, orderReg4,
-                                                                                                 maskFour4);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                uniqueIdCountsAddr, selReg4, uOut);
+            AscendC::Reg::LoadAlign(sortedIdxReg, startAddr);
+            AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
+            AscendC::Reg::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+            AscendC::Reg::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskFour3, cmpMask);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskFour4, cmpMask);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskFour1, maskFour3);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskFour2, maskFour3);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(maskFour3, maskFour4);
+            AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(maskFour4, maskFour4);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskFour1);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                             uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskFour2);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg2, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg3, orderReg3, maskFour3);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg3, uOut);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg4, orderReg4, maskFour4);
+            AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                             selReg4, uOut);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
+        AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
     }
 
     __simd_vf__ inline void ComputeUniqueIdNumVF(__ubuf__ CAST_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr,
                                                  int64_t dataLen, uint16_t loopCnt)
     {
-        AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+        AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
         if constexpr (std::is_same<int64_t, CAST_T>::value) {
             ComputeUniqueIdNumInt64(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
         } else if constexpr (std::is_same<int32_t, CAST_T>::value) {
@@ -455,42 +448,41 @@ public:
     __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<CAST_T> indicesLocal,
                                                   LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
-        __local_mem__ CAST_T* indicesAddr = (__local_mem__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))]
-                                                .GetPhyAddr();
-        __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ CAST_T* indicesAddr = (__ubuf__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))].GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
         int64_t vfLen = platform::GetVRegSize() / sizeof(CAST_T);
         uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
 
         ComputeUniqueIdNumVF(indicesAddr, uniqueIdCountsAddr, dataLen, loopCnt);
 
-        uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
+        uint32_t uniqueIdNum = ((AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
         return uniqueIdNum;
     }
 
     __simd_vf__ inline void ComputeUinqueIdTimesVF(__ubuf__ int32_t* uniqueIdCountsAddr, uint32_t uniqueIdNum,
                                                    uint32_t vfLen, uint16_t loopSize)
     {
-        AscendC::MicroAPI::RegTensor<int32_t> preReg;
-        AscendC::MicroAPI::RegTensor<int32_t> postReg;
-        AscendC::MicroAPI::RegTensor<int32_t> subReg;
-        AscendC::MicroAPI::UnalignReg uIn;
-        AscendC::MicroAPI::MaskReg maskReg;
+        AscendC::Reg::RegTensor<int32_t> preReg;
+        AscendC::Reg::RegTensor<int32_t> postReg;
+        AscendC::Reg::RegTensor<int32_t> subReg;
+        AscendC::Reg::UnalignRegForLoad uIn;
+        AscendC::Reg::MaskReg maskReg;
         for (uint16_t i = 0; i < loopSize; ++i) {
-            maskReg = AscendC::MicroAPI::UpdateMask<int32_t>(uniqueIdNum);
+            maskReg = AscendC::Reg::UpdateMask<int32_t>(uniqueIdNum);
             auto startAddr = uniqueIdCountsAddr + i * vfLen;
             auto startAddrOfstOne = startAddr + 1;
-            DataCopy(preReg, startAddr);
-            AscendC::MicroAPI::DataCopyUnAlignPre(uIn, startAddrOfstOne);
-            AscendC::MicroAPI::DataCopyUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
-            AscendC::MicroAPI::Sub(subReg, postReg, preReg, maskReg);
-            DataCopy(startAddr, subReg, maskReg);
+            AscendC::Reg::LoadAlign(preReg, startAddr);
+            AscendC::Reg::LoadUnAlignPre(uIn, startAddrOfstOne);
+            AscendC::Reg::LoadUnAlign<int32_t>(postReg, uIn, startAddrOfstOne, vfLen);
+            AscendC::Reg::Sub(subReg, postReg, preReg, maskReg);
+            AscendC::Reg::StoreAlign(startAddr, subReg, maskReg);
         }
     }
 
     __aicore__ inline void ComputeUinqueIdTimes(LocalTensor<int32_t> uniqueIdCountLocal, uint32_t uniqueIdNum)
     {
-        __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
         uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
         uint16_t loopSize = ops::CeilDiv(uniqueIdNum, vfLen);
         ComputeUinqueIdTimesVF(uniqueIdCountsAddr, uniqueIdNum, vfLen, loopSize);
@@ -526,27 +518,27 @@ public:
                                                     int32_t idLocation, int64_t colLenAlignSize, selRegType dupNum)
     {
         for (uint16_t i = 0; i < static_cast<uint16_t>(uniqueIdNum); i++) {
-            AscendC::MicroAPI::RegTensor<selRegType> sumReg;
-            AscendC::MicroAPI::RegTensor<selRegType> updateReg;
-            AscendC::MicroAPI::MaskReg maskReg;
-            AscendC::MicroAPI::MaskReg zeroMask = AscendC::MicroAPI::CreateMask<selRegType>();
+            AscendC::Reg::RegTensor<selRegType> sumReg;
+            AscendC::Reg::RegTensor<selRegType> updateReg;
+            AscendC::Reg::MaskReg maskReg;
+            AscendC::Reg::MaskReg zeroMask = AscendC::Reg::CreateMask<selRegType>();
             uint32_t maskLen = static_cast<uint32_t>(colLen);
             uint16_t idRepeatTimes = static_cast<uint16_t>(uniqueIdCountAddr[i]);
             for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
-                maskReg = AscendC::MicroAPI::UpdateMask<selRegType>(maskLen);
-                AscendC::MicroAPI::Duplicate(sumReg, dupNum, zeroMask);
+                maskReg = AscendC::Reg::UpdateMask<selRegType>(maskLen);
+                AscendC::Reg::Duplicate(sumReg, dupNum, zeroMask);
                 for (uint16_t k = 0; k < idRepeatTimes; k++) {
                     auto updatesOffet = updatesOriginIdexAddr[idLocation + k] * colLenAlignSize + j * vfLen;
                     auto startAddr = updatesAddr + updatesOffet;
-                    AscendC::MicroAPI::DataCopy(updateReg, startAddr);
+                    AscendC::Reg::LoadAlign(updateReg, startAddr);
                     if constexpr (Mode == MODE_MAX) {
-                        AscendC::MicroAPI::Max(sumReg, sumReg, updateReg, maskReg);
+                        AscendC::Reg::Max(sumReg, sumReg, updateReg, maskReg);
                     } else {
-                        AscendC::MicroAPI::Min(sumReg, sumReg, updateReg, maskReg);
+                        AscendC::Reg::Min(sumReg, sumReg, updateReg, maskReg);
                     }
                 }
                 auto updateSumAddrOfst = updateSumAddr + i * colLenAlignSize + j * vfLen;
-                AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+                AscendC::Reg::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
             }
             idLocation += idRepeatTimes;
         }
@@ -557,10 +549,10 @@ public:
                                                  LocalTensor<T> updatesLocal, LocalTensor<T> updateSumLocal,
                                                  uint32_t uniqueIdNum, int64_t colLen)
     {
-        __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-        __local_mem__ selRegType* updateSumAddr = (__local_mem__ selRegType*)updateSumLocal.GetPhyAddr();
-        __local_mem__ int32_t* uniqueIdCountAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
-        __local_mem__ uint32_t* updatesOriginIdexAddr = (__local_mem__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
+        __ubuf__ selRegType* updatesAddr = (__ubuf__ selRegType*)updatesLocal.GetPhyAddr();
+        __ubuf__ selRegType* updateSumAddr = (__ubuf__ selRegType*)updateSumLocal.GetPhyAddr();
+        __ubuf__ int32_t* uniqueIdCountAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
+        __ubuf__ uint32_t* updatesOriginIdexAddr = (__ubuf__ uint32_t*)updatesOriginIdexLocal.GetPhyAddr();
 
         uint32_t vfLen = platform::GetVRegSize() / sizeof(selRegType);
         int32_t loopSize = (colLen + vfLen - 1) / vfLen;
@@ -700,29 +692,29 @@ public:
     __simd_vf__ inline void SingleColAddVF(__ubuf__ selRegType* updatesAddr, __ubuf__ COMPUTE_TYPE* updateSumAddr,
                                            int64_t colLen, uint32_t vfLen, int32_t loopSize)
     {
-        AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> sumReg;
-        AscendC::MicroAPI::RegTensor<COMPUTE_TYPE> updateReg;
-        AscendC::MicroAPI::MaskReg maskReg;
+        AscendC::Reg::RegTensor<COMPUTE_TYPE> sumReg;
+        AscendC::Reg::RegTensor<COMPUTE_TYPE> updateReg;
+        AscendC::Reg::MaskReg maskReg;
         uint32_t maskLen = static_cast<uint32_t>(colLen);
         for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
-            maskReg = AscendC::MicroAPI::UpdateMask<COMPUTE_TYPE>(maskLen);
-            AscendC::MicroAPI::DataCopy(sumReg, updateSumAddr + j * vfLen);
-            AscendC::MicroAPI::DataCopy(updateReg, updatesAddr + j * vfLen);
+            maskReg = AscendC::Reg::UpdateMask<COMPUTE_TYPE>(maskLen);
+            AscendC::Reg::LoadAlign(sumReg, updateSumAddr + j * vfLen);
+            AscendC::Reg::LoadAlign(updateReg, updatesAddr + j * vfLen);
             if constexpr (Mode == MODE_MAX) {
-                AscendC::MicroAPI::Max(sumReg, sumReg, updateReg, maskReg);
+                AscendC::Reg::Max(sumReg, sumReg, updateReg, maskReg);
             } else {
-                AscendC::MicroAPI::Min(sumReg, sumReg, updateReg, maskReg);
+                AscendC::Reg::Min(sumReg, sumReg, updateReg, maskReg);
             }
             auto updateSumAddrOfst = updateSumAddr + j * vfLen;
-            AscendC::MicroAPI::DataCopy(updateSumAddrOfst, sumReg, maskReg);
+            AscendC::Reg::StoreAlign(updateSumAddrOfst, sumReg, maskReg);
         }
     }
 
     __aicore__ inline void SingleColAdd(LocalTensor<COMPUTE_TYPE> updateSumLocal, int64_t colLen)
     {
         LocalTensor<T> updatesLocal = dataQueue_.DeQue<T>();
-        __local_mem__ selRegType* updatesAddr = (__local_mem__ selRegType*)updatesLocal.GetPhyAddr();
-        __local_mem__ COMPUTE_TYPE* updateSumAddr = (__local_mem__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
+        __ubuf__ selRegType* updatesAddr = (__ubuf__ selRegType*)updatesLocal.GetPhyAddr();
+        __ubuf__ COMPUTE_TYPE* updateSumAddr = (__ubuf__ COMPUTE_TYPE*)updateSumLocal.GetPhyAddr();
         uint32_t vfLen = platform::GetVRegSize() / sizeof(COMPUTE_TYPE);
         int32_t loopSize = (colLen + vfLen - 1) / vfLen;
         SingleColAddVF(updatesAddr, updateSumAddr, colLen, vfLen, loopSize);

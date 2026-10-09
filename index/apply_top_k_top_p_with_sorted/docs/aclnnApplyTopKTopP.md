@@ -15,7 +15,7 @@
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas 推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：不支持
@@ -67,7 +67,7 @@
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnApplyTopKTopPGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnApplyTopKTopP”接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(
   const aclTensor* logits,
   const aclTensor* p,
@@ -77,7 +77,7 @@ aclnnStatus aclnnApplyTopKTopPGetWorkspaceSize(
   aclOpExecutor**  executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnApplyTopKTopP(
   void*          workspace,
   uint64_t       workspaceSize,
@@ -135,7 +135,7 @@ aclnnStatus aclnnApplyTopKTopP(
       <td>k</td>
       <td>输入</td>
       <td>表示top-k的阈值，公式中的k。</td>
-      <td>值域为[1, logits.size(1)]。<br>shape需要与logits.size(0)一致。</td>
+      <td>k小于等于0或大于等于logits.size(1)时，视为不进行top-k过滤。<br>shape需要与logits.size(0)一致。</td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -261,7 +261,7 @@ aclnnStatus aclnnApplyTopKTopP(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -359,7 +359,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnApplyTopKTopP第一段接口

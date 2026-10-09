@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -28,14 +28,14 @@
 #include "op_api/scatter_update.h"
 #include "../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
 #include "../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
-#include "../../linear_index/op_host/op_api/linear_index.h"
+#include "../../linear_index/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -151,7 +151,7 @@ static const std::string& GetReduceStr(int64_t reduce)
         OP_LOGW("Mean mode is experimental!");
         return REDUCTION_MEAN;
     }
-    OP_LOGW("reduce not in {0,1,2,3,4,5}, will use reduce=0.");
+    OP_LOGW("reduce must be one of {none, add, mul, max, min, mean}; will use reduce=none.");
     return REDUCTION_NONE;
 }
 
@@ -305,7 +305,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
     // 3. 检查参数的数据格式
     if (self->GetStorageFormat() != Format::FORMAT_ND || index->GetStorageFormat() != Format::FORMAT_ND ||
         src->GetStorageFormat() != Format::FORMAT_ND || out->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGW("Format only support ND.");
+        OP_LOGW("Format only supports ND.");
     }
 
     return ACLNN_SUCCESS;
@@ -735,7 +735,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     const aclTensor* indexContiguous = InitializeTensor(index, executor);
     CHECK_COND(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR, "InitializeTensor index failed!");
 
-    CHECK_COND(selfDimNum - 1 >= 0, ACLNN_ERR_PARAM_INVALID, "self dim num must greater than 0");
+    CHECK_COND(selfDimNum - 1 >= 0, ACLNN_ERR_PARAM_INVALID, "self dim num must be greater than 0");
     std::vector<int64_t> perm(selfDimNum);
     for (size_t i = 0; i < static_cast<size_t>(selfDimNum); ++i) {
         perm[i] = i;
@@ -808,6 +808,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ret;

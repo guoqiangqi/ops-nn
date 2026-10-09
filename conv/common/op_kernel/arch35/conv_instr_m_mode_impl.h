@@ -95,7 +95,25 @@ public:
                         (self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1) %
                             self_->ctx.convTilingData->orgWo;
         xm_.bf.mExtension_ = currentML0_ & MASK_16;
-        xm_.bf.mStartPt_ = posM & MASK_16;
+        if constexpr (!Intf::isNoPad && !Intf::isInnerBatchFlag) {
+            uint64_t currentM = self_->ctx.mStartPos + self_->ctx.mAL1Iter * self_->ctx.mAL1;
+            uint64_t currentML1 = (self_->ctx.mAL1Iter == self_->ctx.maxMAL1Iter) ? self_->ctx.mAL1Tail :
+                                                                                    self_->ctx.mAL1;
+            uint64_t hoStartIdx = currentM / self_->ctx.convTilingData->orgWo;
+            uint64_t hoEndIdx = CeilDiv(currentM + currentML1, self_->ctx.convTilingData->orgWo);
+            uint64_t hiLoadL1 = ((hoEndIdx - hoStartIdx) - 1) * self_->ctx.convTilingData->strideH +
+                                self_->ctx.dilatedKernelH;
+            uint64_t hiStartIdxWithPad = hoStartIdx * self_->ctx.convTilingData->strideH;
+            uint64_t hiEndIdxWithPad = hiStartIdxWithPad + hiLoadL1;
+            if (hiEndIdxWithPad <= self_->ctx.convTilingData->padTop ||
+                hiStartIdxWithPad >= self_->ctx.convTilingData->orgHi + self_->ctx.convTilingData->padTop) {
+                xm_.bf.mStartPt_ = 0;
+            } else {
+                xm_.bf.mStartPt_ = posM & MASK_16;
+            }
+        } else {
+            xm_.bf.mStartPt_ = posM & MASK_16;
+        }
 
         xt_.n = static_cast<uint64_t>(self_->ctx.convTilingData->unionDataXt);
         xt_.bf.channelSize = channelSize_;
@@ -186,8 +204,8 @@ public:
         if constexpr (Intf::isInnerBatchFlag) {
             CopyOutInnerBatch<TensorTypeT, config.format, config>(output, offset, ubInfo);
         } else {
-            FixpipeParamsC310<config.format> intriParams;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+            FixpipeParamsArch3510<config.format> intriParams;
+#if defined(__DAV_35_FAMILY__)
             if constexpr (Intf::isFixedPoint) {
                 intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
             }
@@ -223,8 +241,8 @@ private:
     __aicore__ inline void CopyOutInnerBatch(const TensorTypeT<OutputT>& output, uint64_t offset,
                                              CopyUbInfo* ubInfo = nullptr)
     {
-        FixpipeParamsC310<format> intriParams;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        FixpipeParamsArch3510<format> intriParams;
+#if defined(__DAV_35_FAMILY__)
         if constexpr (Intf::isFixedPoint) {
             intriParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - self_->ctx.convTilingData->fixedShiftValue;
         }
@@ -255,7 +273,7 @@ private:
         }
     }
 
-    __aicore__ inline void InnerBatchParamsCHW(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& intriParams)
+    __aicore__ inline void InnerBatchParamsCHW(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& intriParams)
     {
         intriParams.mSize = currentML0_;
         intriParams.nSize = currentNL0_;
@@ -278,7 +296,7 @@ private:
         intriParams.dstStride = valueHoWo_;
     }
 
-    __aicore__ inline void InnerBatchParamsHWC(FixpipeParamsC310<CO2Layout::ROW_MAJOR>& intriParams)
+    __aicore__ inline void InnerBatchParamsHWC(FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>& intriParams)
     {
         intriParams.mSize = currentML0_;
         intriParams.nSize = currentNL0_;
@@ -294,7 +312,7 @@ private:
         intriParams.dstStride = self_->ctx.convTilingData->orgCo;
     }
 
-    __aicore__ inline void SetFixpipeIntriParamsHWC(FixpipeParamsC310<CO2Layout::ROW_MAJOR>& intriParams)
+    __aicore__ inline void SetFixpipeIntriParamsHWC(FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>& intriParams)
     {
         intriParams.nSize = currentNL0_;
         intriParams.mSize = currentML0_;
@@ -306,7 +324,7 @@ private:
         SetBaseParams<CO2Layout::ROW_MAJOR>(intriParams);
     }
 
-    __aicore__ inline void SetFixpipeIntriParams(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& intriParams)
+    __aicore__ inline void SetFixpipeIntriParams(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& intriParams)
     {
         intriParams.nSize = currentNL0_;
         intriParams.mSize = currentML0_;
@@ -355,7 +373,7 @@ private:
     }
 
     template <CO2Layout format>
-    __aicore__ inline void SetBaseParams(FixpipeParamsC310<format>& intriParams)
+    __aicore__ inline void SetBaseParams(FixpipeParamsArch3510<format>& intriParams)
     {
         intriParams.quantPre = GetQuantPre<Intf, OutputT, FixpipeIdx>(self_);
         if (self_->ctx.convTilingData->hasScale == 0) {
@@ -364,7 +382,7 @@ private:
         if constexpr (Intf::isExtendConv2d) {
             if constexpr (FixpipeIdx == 0) {
                 intriParams.reluEn = self_->ctx.convTilingData->reluMode0 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
                 intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode0);
                 if (self_->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar0;
@@ -375,7 +393,7 @@ private:
                 intriParams.deqScalar = self_->ctx.deqScalar0;
             } else {
                 intriParams.reluEn = self_->ctx.convTilingData->reluMode1 != 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if defined(__DAV_35_FAMILY__)
                 intriParams.preReluMode = static_cast<ReluMode>(self_->ctx.convTilingData->reluMode1);
                 if (self_->ctx.convTilingData->reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
                     intriParams.reluScalar = self_->ctx.preReluScalar1;
@@ -408,7 +426,8 @@ private:
     }
 
     template <CO2Layout format>
-    __aicore__ inline void SetFixpipeIntriParamsUb(FixpipeParamsC310<format>& intriParams, CopyUbInfo* ubInfo = nullptr)
+    __aicore__ inline void SetFixpipeIntriParamsUb(FixpipeParamsArch3510<format>& intriParams,
+                                                   CopyUbInfo* ubInfo = nullptr)
     {
         if (ubInfo == nullptr) {
             return;
@@ -500,7 +519,7 @@ private:
 
     template <template <typename> class TensorTypeT, const FixpipeConfig& config>
     __aicore__ inline void ExtendConv2DFixpipe(const TensorTypeT<OutputT>& output,
-                                               FixpipeParamsC310<config.format>& intriParams, uint64_t offset)
+                                               FixpipeParamsArch3510<config.format>& intriParams, uint64_t offset)
     {
         if (!self_->ctx.enableVectorQuant) {
             Fixpipe<OutputT, typename Intf::L0cT, config>(output[offset], self_->ctx.cl0, intriParams);

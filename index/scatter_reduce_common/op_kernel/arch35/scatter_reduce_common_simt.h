@@ -28,12 +28,11 @@ namespace ScatterReduceCommon {
 using namespace AscendC;
 
 // sliceSize==1 scalar-path cap: M + varFirstDim must fit the single-core UB staging (idx+upd+var+acc). Above
-// this, the sort + scalar row-fold path takes over (no UB limit). 8192 covers every realistic 1-D case (test
+// this, the sort + scalar row-fold path takes over (no UB limit). 分片阈值不写死, 由 host 按 UB 反解下发 (test
 // set maxes at M=4096, varFirstDim=1000) with margin and stays UB-safe even for int64 indices.
-constexpr uint32_t SCALAR_SLICE1_CAP = 8192;
 constexpr SortConfig scatterSortConfig{SortType::RADIX_SORT, false}; // radix sort of int32 index keys
 
-// Subword (int8/uint8) <-> int32 conversion via MicroAPI. High-level Cast<int32,int8> is broken on
+// Subword (int8/uint8) <-> int32 conversion via Reg. High-level Cast<int32,int8> is broken on
 // dav_3510 (produces garbage for signed int8); the established ops-nn pattern is UNPACK4_B8 (widen,
 // sign-correct by the RegTensor<T> type) and PACK4_B32 (narrow, low-byte/wrapping). Mirrors
 // scatter_add_common.h CastToInt32 / CastToOrigin.
@@ -46,16 +45,16 @@ __aicore__ inline void SubwordWidenToI32(const LocalTensor<int32_t>& dst, const 
     uint16_t loopTimes = (n + VL_B32 - 1) / VL_B32;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<T> srcValue;
-        MicroAPI::MaskReg preg;
+        Reg::RegTensor<T> srcValue;
+        Reg::MaskReg preg;
         uint32_t sregMask = n;
         for (uint16_t i = 0; i < loopTimes; i++) {
-            auto dstReg = MicroAPI::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
-            auto srcReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
-            preg = MicroAPI::UpdateMask<int32_t>(sregMask);
-            MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
-            MicroAPI::DataCopy<int32_t, MicroAPI::StoreDist::DIST_NORM>(
-                dstAddr, (MicroAPI::RegTensor<int32_t>&)srcValue, dstReg, preg);
+            auto dstReg = Reg::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
+            auto srcReg = Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
+            preg = Reg::UpdateMask<int32_t>(sregMask);
+            Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
+            Reg::DataCopy<int32_t, Reg::StoreDist::DIST_NORM>(dstAddr, (Reg::RegTensor<int32_t>&)srcValue, dstReg,
+                                                              preg);
         }
     }
 }
@@ -69,16 +68,15 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
     uint16_t loopTimes = (n + VL_B32 - 1) / VL_B32;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<int32_t> srcValue;
-        MicroAPI::MaskReg preg;
+        Reg::RegTensor<int32_t> srcValue;
+        Reg::MaskReg preg;
         uint32_t sregMask = n;
         for (uint16_t i = 0; i < loopTimes; i++) {
-            auto srcReg = MicroAPI::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
-            auto dstReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
-            preg = MicroAPI::UpdateMask<int32_t>(sregMask);
-            MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
-            MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
-                                                                       dstReg, preg);
+            auto srcReg = Reg::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
+            auto dstReg = Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
+            preg = Reg::UpdateMask<int32_t>(sregMask);
+            Reg::DataCopy<int32_t, Reg::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
+            Reg::DataCopy<T, Reg::StoreDist::DIST_PACK4_B32>(dstAddr, (Reg::RegTensor<T>&)srcValue, dstReg, preg);
         }
     }
 }
@@ -102,6 +100,12 @@ public:
     using AccT = typename Conditional<
         sizeof(PARAMS_T) == 4, PARAMS_T,
         typename Conditional<AscendC::IsSameType<PARAMS_T, half>::value, float, int32_t>::type>::type;
+    // 更新行的深预取深度: 散列搬入是延迟受限的, 多留几笔在途。AHEAD 少一笔, 留给正在折叠的那行。
+    // UB_BLOCK_BYTES 定义在 struct.h(host/kernel 共用, 不便引 AscendC 命名空间), 在此绑定校验。
+    static_assert(ScatterReduceCommon::UB_BLOCK_BYTES == AscendC::ONE_BLK_SIZE,
+                  "UB_BLOCK_BYTES 必须与 AscendC::ONE_BLK_SIZE 一致");
+    static constexpr int32_t PREFETCH_DEPTH = 8;
+    static constexpr int32_t PREFETCH_AHEAD = PREFETCH_DEPTH - 1;
     // sort-based POSITION-split reducer for MUL/MAX/MIN (defined in scatter_reduce_common_sort.h): core 0
     // globally sorts indices into workspace, SyncAll, then every core reduces a count-balanced range of sorted
     // segments (each segment = one var row) with sliceSize column-tiling and a cross-core partial combine
@@ -116,12 +120,12 @@ public:
                                            ADDR_T varFirstDim, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign,
                                            LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb,
                                            LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
-                                           TQue<QuePosition::VECIN, 8>& updQue, event_t evMV0, event_t evVM3,
-                                           event_t evM3M2, const DataCopyExtParams& cp, const DataCopyExtParams& cpAcc,
-                                           const DataCopyPadExtParams<PARAMS_T>& pad, int32_t& ownerSplitRow,
-                                           ADDR_T& ownerSplitEnd);
+                                           TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, event_t evMV0,
+                                           event_t evVM3, event_t evM3M2, const DataCopyExtParams& cp,
+                                           const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad,
+                                           ADDR_T& ownerSplitRow, ADDR_T& ownerSplitEnd);
     __aicore__ inline void SortPhase3bCombine(ADDR_T M, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign,
-                                              int32_t ownerSplitRow, ADDR_T ownerSplitEnd, LocalTensor<AccT>& accUb,
+                                              ADDR_T ownerSplitRow, ADDR_T ownerSplitEnd, LocalTensor<AccT>& accUb,
                                               LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb,
                                               LocalTensor<int32_t>& tmp, event_t evMV0, event_t evVM3, event_t evM3M2,
                                               event_t evVM2, const DataCopyExtParams& cp,
@@ -140,24 +144,39 @@ public:
     __aicore__ inline void SortScalarSliceSize1(ADDR_T M, ADDR_T varFirstDim);
     // Phase 1 of both sort reducers: core 0 sorts indices into sortedIdx/originPos workspace, then SyncAll.
     __aicore__ inline void SortIndices(ADDR_T M);
+    // 取排序槽 k 对应的**完整**行号。窄档直接读 sortedIdx(它就是完整 index); 宽档 sortedIdx 只存
+    // lo(低 30 位), 完整值由 originPos 回读原始 int64 索引得到 —— 这样消费者无需桶边界表, 也天然
+    // 避免"跨桶 lo 相同被误判为同一行"的坑。
+    __aicore__ inline ADDR_T RowOf(ADDR_T k);
     // SortIndices sub-phases (pure code-motion split of SortIndices; same execution order, same sync pairing):
-    //   SortIndicesSmallM  : M<=SORT_TILE fast path -- core 0 single AscendC::Sort + collective DCCI + SyncAll.
+    //   SortIndicesSmallM  : M<=tiling_.sortTile fast path -- core 0 single AscendC::Sort + collective DCCI + SyncAll.
     //   SortLocalRuns      : large-M phase 2 -- each core sorts its runLen0-wide chunks (pad tail with SENT),
     //                        writes them into the curSel buffer, then the collective DCCI + SyncAll.
     //   SortMergeTree      : large-M merge tree -- each round each core emits its merge-path slice; flips curSel.
     __aicore__ inline void SortIndicesSmallM(ADDR_T M);
     __aicore__ inline void SortLocalRuns(ADDR_T M, ADDR_T P2, ADDR_T runLen0, int curSel);
     __aicore__ inline void SortMergeTree(ADDR_T M, ADDR_T P2, ADDR_T runLen0, ADDR_T nRounds, int curSel);
-    // CHUNK_MAX = widest phase-3 column chunk that fits its UB budget; sliceSize is tiled into CHUNK_MAX columns.
-    // (Phase-1 sort UB is bounded by SORT_TILE, not M -- the tiled merge-sort means there is no M gate at all.)
-    static constexpr uint32_t P3_COL_BYTES = 2u * sizeof(AccT) + (8u + 1u) * sizeof(PARAMS_T);
-    static constexpr ADDR_T CHUNK_MAX = static_cast<ADDR_T>(((176u * 1024u) / P3_COL_BYTES) / 32u * 32u);
+    // 左边缘段的折叠(定义在 scatter_reduce_common_sort.h): 只算范围内部分, 落 partial 供 3b 合并。
+    __aicore__ inline void FoldSpilledLeftEdge(
+        ADDR_T& k, ADDR_T posEnd, ADDR_T varFirstDim, ADDR_T sliceSize, ADDR_T c0, ADDR_T chunkW, ADDR_T sAlign,
+        LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+        TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, event_t evMV0, event_t evVM3, event_t evM3M2,
+        const DataCopyExtParams& cp, const DataCopyExtParams& cpAcc, const DataCopyPadExtParams<PARAMS_T>& pad);
+    // 跳过归前一个核的左边缘段(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline ADDR_T SkipSpilledLeftEdge(ADDR_T k, ADDR_T M);
+    // 本核是否整体接管该段(定义在 scatter_reduce_common_sort.h)。
+    __aicore__ inline bool TakeSegmentWhole(ADDR_T segEnd, ADDR_T posEnd);
+    // 取较小值。
+    __aicore__ inline ADDR_T MinAddr(ADDR_T a, ADDR_T b);
+    // phase-3 的列切分上限不在 kernel 侧定死: host 用 GetCoreMemSize 取到 UB 实测容量, 按类型折算
+    // 每列存活开销(accUb+rowAccUb+varUb+updQue深度8+tmp)后反解, 经 tiling 的 ubChunkMax 下发。
+    // sliceSize 只是被切成若干个这样的 chunk, 不构成上限, 故任一轴再大也不会不支持。
     // Shared deep-prefetch fold skeleton for MUL and MAX/MIN (defined in scatter_reduce_common_sort.h): primes
     // the scattered loads, keeps AHEAD in flight, and applies the Mode-selected fold (MUL product / MAX/MIN
     // max-min) per row with each path's exact PipeBarrier rhythm. MulRangeIntoAcc / MaxMinRangeIntoAcc are thin
     // wrappers over it; `tmp` is read only by the MAX/MIN int8 sign-extend (may be empty on the MUL path).
     __aicore__ inline void FoldRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
-                                            LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue,
+                                            LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue,
                                             ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
                                             const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
     // Deep-prefetch LOAD-MANAGEMENT shared by the fold (FoldRangeIntoAcc) and the divide (DivRangeIntoVar)
@@ -166,16 +185,16 @@ public:
     // in each caller so each path keeps its own barrier rhythm untouched.
     //   PrimePrefetch  : prime the first `primed` (= min(cnt, AHEAD)) scattered loads before the consume loop.
     //   PrefetchAhead  : inside the consume loop, prefetch the row AHEAD ahead of `j` while it is still in range.
-    __aicore__ inline void PrimePrefetch(TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T primed,
+    __aicore__ inline void PrimePrefetch(TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, ADDR_T startJ, ADDR_T primed,
                                          ADDR_T rowStride, ADDR_T colOff, const DataCopyExtParams& cp,
                                          const DataCopyPadExtParams<PARAMS_T>& pad);
-    __aicore__ inline void PrefetchAhead(TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T j, ADDR_T cnt,
-                                         ADDR_T AHEAD, ADDR_T rowStride, ADDR_T colOff, const DataCopyExtParams& cp,
-                                         const DataCopyPadExtParams<PARAMS_T>& pad);
+    __aicore__ inline void PrefetchAhead(TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, ADDR_T startJ, ADDR_T j,
+                                         ADDR_T cnt, ADDR_T AHEAD, ADDR_T rowStride, ADDR_T colOff,
+                                         const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
     // Deep-prefetch multiply of updates[originPos[startJ..endJ)] columns [colOff,colOff+width) INTO accUb
     // (already initialised by caller). rowStride is the full row width (updates rows are rowStride apart).
     __aicore__ inline void MulRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
-                                           LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue,
+                                           LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue,
                                            ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
                                            const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
     // DivRangeIntoVar divides accUb (= var[row], in the ACC type) by the segment's updates in place. INTEGER
@@ -183,7 +202,7 @@ public:
     // and integer division stays order-independent); FLOAT divides in fp32 (/0 -> inf). updAcc holds the
     // widened update, tmp is the int 0->1 scratch.
     __aicore__ inline void DivRangeIntoVar(LocalTensor<AccT>& accUb, LocalTensor<AccT>& updAcc,
-                                           LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue,
+                                           LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue,
                                            ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
                                            const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
     // MaxMinRangeIntoAcc folds the segment's updates into accUb (already seeded) by Mode's max/min -- the
@@ -192,8 +211,9 @@ public:
     // the per-update widen scratch; tmp the int8 sign-extend scratch. max/min combine across cores, so this is
     // used for both whole segments and per-core partials.
     __aicore__ inline void MaxMinRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
-                                              LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue,
-                                              ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
+                                              LocalTensor<int32_t>& tmp,
+                                              TQue<QuePosition::VECIN, PREFETCH_DEPTH>& updQue, ADDR_T startJ,
+                                              ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
                                               const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
     // load srcGm[off..] (PARAMS_T) into accUb, widening subword/fp16 to the ACC type.
     __aicore__ inline void LoadWiden(LocalTensor<AccT>& accUb, LocalTensor<PARAMS_T>& varUb,
@@ -208,12 +228,12 @@ private:
     const ScatterReduceSimtTilingData& tiling_;
     TPipe& pipe_;
     GlobalTensor<INDICES_T> idxGm_;
-    GlobalTensor<PARAMS_T> xGm_;          // updates
-    GlobalTensor<PARAMS_T> outputGm_;     // var (in-place reduce target)
-    GlobalTensor<int32_t> sortedIdxGm_;   // workspace: sorted index values [M]
-    GlobalTensor<uint32_t> originPosGm_;  // workspace: original update position per sorted slot [M]
-    GlobalTensor<int32_t> scratchKeysGm_; // workspace: K pre-merge sorted index runs [M] (tiled merge-sort)
-    GlobalTensor<uint32_t> scratchPosGm_; // workspace: K pre-merge sorted position runs [M] (tiled merge-sort)
+    GlobalTensor<PARAMS_T> xGm_;            // updates
+    GlobalTensor<PARAMS_T> outputGm_;       // var (in-place reduce target)
+    GlobalTensor<INDICES_T> sortedIdxGm_;   // workspace: sorted index values [M] (key = 索引真值)
+    GlobalTensor<int64_t> originPosGm_;     // workspace: original update position per sorted slot [M]
+    GlobalTensor<INDICES_T> scratchKeysGm_; // workspace: K pre-merge sorted index runs [M] (tiled merge-sort)
+    GlobalTensor<int64_t> scratchPosGm_;    // workspace: K pre-merge sorted position runs [M] (tiled merge-sort)
     // split-combine scratch: when one var row's segment spans several cores, each covering core writes its
     // in-range partial product to partialGm_[core] (one CHUNK-wide slot); the row's owner reads back the
     // consecutive covering cores' partials and combines (4 bytes per elem, reinterpreted to the ACC type).
@@ -256,18 +276,21 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
             return;
         }
         // The parallel merge-sort (SortIndices) pads M up to padM = P2*runLen0, where P2 is raised PAST
-        // blockNum until runLen0 = ceil(M/P2) <= SORT_TILE. padM - M can reach ~P2 (thousands for M > ~1M),
+        // blockNum until runLen0 = ceil(M/P2) <= tiling_.sortTile. padM - M can reach ~P2 (thousands for M > ~1M),
         // so each region MUST be padM wide. The old "+128" margin assumed padM - M <= coreNum, which is FALSE
         // once P2 grows past coreNum -- the sort then wrote into the next region -> VEC_ERROR / wrong output on
         // large-index cases. Compute the exact padM here (mirrors SortIndices and the host tiling).
-        constexpr ADDR_T SORT_TILE_LOCAL = 8192; // MUST match SORT_TILE in scatter_reduce_common_sort.h
+        // 分片阈值必须与 SortIndices 同源: 都读 host 下发的 tiling_.sortTile(host 按 UB 实测容量反解)。
+        // 写死常量会与 SortIndices 算出不同的 padM(阈值越小 -> P2 越大 -> padM 越大), 差值可达 P2 量级,
+        // 远超下面 +128 的余量, 于是各子区基址错位、排序写出区间重叠 -> 越界写/静默错值。
+        const ADDR_T sortTile = static_cast<ADDR_T>(tiling_.sortTile);
         ADDR_T padM = totalIdxn_;
-        if (totalIdxn_ > SORT_TILE_LOCAL) {
+        if (totalIdxn_ > sortTile) {
             ADDR_T p2 = 1;
             while (p2 * 2 <= static_cast<ADDR_T>(tiling_.blockNum)) {
                 p2 *= 2;
             }
-            while ((totalIdxn_ + p2 - 1) / p2 > SORT_TILE_LOCAL) {
+            while ((totalIdxn_ + p2 - 1) / p2 > sortTile) {
                 p2 *= 2;
             }
             padM = p2 * ((totalIdxn_ + p2 - 1) / p2);
@@ -276,11 +299,16 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
         // layout: sortedIdx[M] | originPos[M] | scratchKeys[M] | scratchPos[M] | per-core partials.
         // scratchKeys/scratchPos hold the K pre-merge sorted runs that the tiled merge-sort folds into
         // sortedIdx/originPos (they are free during phase 3, where only partials are used).
-        sortedIdxGm_.SetGlobalBuffer((__gm__ int32_t*)userWs);
-        originPosGm_.SetGlobalBuffer((__gm__ uint32_t*)(userWs + mAlign * sizeof(int32_t)));
-        scratchKeysGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + 2 * mAlign * sizeof(int32_t)));
-        scratchPosGm_.SetGlobalBuffer((__gm__ uint32_t*)(userWs + 3 * mAlign * sizeof(int32_t)));
-        partialGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + 4 * mAlign * sizeof(int32_t)));
+        // layout: sortedIdx[mAlign x sizeof(INDICES_T)] | originPos[mAlign x 4]
+        //       | scratchKeys[mAlign x sizeof(INDICES_T)] | scratchPos[mAlign x 4] | partials
+        // key 是索引真值, 故两个 key 区按索引类型宽度计; host 的 workspace 公式必须同源。
+        constexpr ADDR_T KEY_SZ = static_cast<ADDR_T>(sizeof(INDICES_T));
+        constexpr ADDR_T POS_SZ = static_cast<ADDR_T>(sizeof(int64_t));
+        sortedIdxGm_.SetGlobalBuffer((__gm__ INDICES_T*)userWs);
+        originPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * KEY_SZ));
+        scratchKeysGm_.SetGlobalBuffer((__gm__ INDICES_T*)(userWs + mAlign * (KEY_SZ + POS_SZ)));
+        scratchPosGm_.SetGlobalBuffer((__gm__ int64_t*)(userWs + mAlign * (2 * KEY_SZ + POS_SZ)));
+        partialGm_.SetGlobalBuffer((__gm__ int32_t*)(userWs + mAlign * 2 * (KEY_SZ + POS_SZ)));
     }
 }
 
@@ -305,8 +333,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
         // sliceSize==1, small (M + varFirstDim fit single-core UB): 1D scalar reduce (product/max/min). One core
         // stages it all in UB and scalar-folds in fp32 -- crisply bounded, beats the multi-core sort's setup for
         // the tiny work. Cap is UB capacity (not a magic 256), so all realistic 1-D cases land here.
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 &&
-            (totalIdxn_ + varFirstDim) <= static_cast<ADDR_T>(SCALAR_SLICE1_CAP)) {
+        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
             if (blockIdx_ == 0) {
                 ScalarReduce1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,
                                                                   varFirstDim);
@@ -329,8 +356,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
     if constexpr (Mode == MODE_DIV) {
         // sliceSize==1 small -> single-core scalar sequential divide (ScalarDiv1D: /0 keeps var for int, ->inf
         // for float, reference-exact). Large -> sort + scalar row-fold (sequential divide, same /0 rule).
-        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 &&
-            (totalIdxn_ + varFirstDim) <= static_cast<ADDR_T>(SCALAR_SLICE1_CAP)) {
+        if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0 && tiling_.scalarPath != 0) {
             if (blockIdx_ == 0) {
                 ScalarDiv1D<PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim);
             }

@@ -23,6 +23,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -44,8 +45,9 @@ static const int64_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+           Ops::NN::AclnnUtil::IsRegbase();
 }
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output)
@@ -53,7 +55,7 @@ static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output
     // 检查self的数据类型是否在add算子的支持列表内
     if (!CheckSocVersionIsSupportBf16() && (gradOutput->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Input dtype of aclnnSoftMaxBackward is not support bfloat16 in current socversion.");
+                "Input dtype of aclnnSoftmaxBackward is not support bfloat16 in current socversion.");
         return false;
     }
 
@@ -80,7 +82,7 @@ static bool CheckDim(const aclTensor* self, int64_t dim)
     return true;
 }
 
-static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, aclTensor* out)
+static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(gradOutput, AXIS_LIMIT, return false);
 
@@ -95,10 +97,12 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* out
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, output, out), ACLNN_ERR_PARAM_NULLPTR);
-    // 空tensor直接返回
-    if ((gradOutput->IsEmpty()) || (output->IsEmpty())) {
+
+    // 非regbase场景空tensor直接返回，regbase场景走正常校验流程
+    if (!Ops::NN::AclnnUtil::IsRegbase() && ((gradOutput->IsEmpty()) || (output->IsEmpty()))) {
         return ACLNN_SUCCESS;
     }
+
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, output), ACLNN_ERR_PARAM_INVALID);
 

@@ -227,7 +227,7 @@ aclnnStatus aclnnScatterDiv(
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
 - updates值域：数据类型为整数（INT32、INT8、UINT8）时，updates中的元素不能为0。
 - 确定性计算：
-  - aclnnScatterDiv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnScatterDiv默认确定性实现。
 
 ## 调用示例
 
@@ -325,7 +325,7 @@ int main() {
   ret = CreateAclTensor(updatesHostData, updatesShape, &updatesDeviceAddr, aclDataType::ACL_FLOAT, &updates);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnScatterDiv第一段接口

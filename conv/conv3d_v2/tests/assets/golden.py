@@ -256,6 +256,8 @@ def process_output_format_a5(out, output_format, input_format):
         out = out.transpose((0, 2, 3, 4, 1))
     elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
+    elif output_format == NDHWC_FORMAT and input_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
 
     return out
 
@@ -593,7 +595,7 @@ def conv3d_v2_golden(
     groups: int = 1,
     data_format: str = NCDHW_FORMAT,
     offset_x: int = 0,
-    pad_mod: str = "SPECIFIC",
+    pad_mode: str = "SPECIFIC",
     enable_hf32: bool = False,
     **kwargs,
 ):
@@ -646,9 +648,13 @@ def conv3d_v2_golden(
     else:
         scale_np = None
 
+    input_data_format = input_formats[0]
     if isinstance(strides, (list, tuple)):
         if len(strides) == 5:
-            stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
+            if input_data_format == NDHWC_FORMAT:
+                stride_d, stride_h, stride_w = strides[1], strides[2], strides[3]
+            else:
+                stride_d, stride_h, stride_w = strides[2], strides[3], strides[4]
         elif len(strides) == 3:
             stride_d, stride_h, stride_w = strides[0], strides[1], strides[2]
         else:
@@ -658,11 +664,18 @@ def conv3d_v2_golden(
 
     if isinstance(dilations, (list, tuple)):
         if len(dilations) == 5:
-            dilation_d, dilation_h, dilation_w = (
-                dilations[2],
-                dilations[3],
-                dilations[4],
-            )
+            if input_data_format == NDHWC_FORMAT:
+                dilation_d, dilation_h, dilation_w = (
+                    dilations[1],
+                    dilations[2],
+                    dilations[3],
+                )
+            else:
+                dilation_d, dilation_h, dilation_w = (
+                    dilations[2],
+                    dilations[3],
+                    dilations[4],
+                )
         elif len(dilations) == 3:
             dilation_d, dilation_h, dilation_w = (
                 dilations[0],
@@ -684,7 +697,7 @@ def conv3d_v2_golden(
     input_pad, pad_torch = _process_conv3d_padding(
         x_np,
         pads,
-        pad_mod,
+        pad_mode,
         filter_np.shape,
         stride_d,
         stride_h,

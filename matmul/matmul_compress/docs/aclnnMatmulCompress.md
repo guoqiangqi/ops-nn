@@ -304,6 +304,7 @@ aclnnStatus aclnnMatmulCompress(
     from msmodelslim.pytorch.weight_compression import CompressConfig, Compressor
 
     compress_config = CompressConfig(do_pseudo_sparse=False, sparse_ratio=1)
+    weight_path = "./data/weight.npy"  # gen_data.py生成的权重文件路径
     compressor = Compressor(compress_config, weight_path=weight_path)
 
     compress_weight, compress_index, compress_info = compressor.run()
@@ -486,7 +487,7 @@ aclnnStatus aclnnMatmulCompress(
 
       int32_t offsetX = 0;
 
-      // 3. 调用CANN算子库API，需要修改为具体的Api名称
+      // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnMatmulCompress第一段接口

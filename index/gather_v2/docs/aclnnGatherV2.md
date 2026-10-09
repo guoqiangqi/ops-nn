@@ -329,7 +329,7 @@ int main() {
   aclTensor* index = nullptr;
   aclTensor* out = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3};
-  std::vector<int64_t> indexHostData = {-2, -1, 0, 1};
+  std::vector<int64_t> indexHostData = {0, 1, 0, 1};
   std::vector<float> outHostData = {0, 0, 0, 0, 0, 0, 0, 0};
   int64_t dim = 0;
   // 创建self aclTensor
@@ -342,7 +342,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnGatherV2第一段接口

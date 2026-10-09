@@ -17,6 +17,8 @@
 
 #include "copy_pad_impl.h"
 #include "pool_3d_common.h"
+#include "pool_3d_ndhwc_gather_index_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_result_data_move.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
@@ -42,8 +44,6 @@ private:
     __aicore__ inline void GenIndexInfo(CopyPad::CopyPadShapeInfo& padInfo, uint32_t& realOneRowElements,
                                         uint32_t& realOnePlaneElements, uint32_t& realOneBatchElements);
     __aicore__ inline void CopyInMultiRows(int64_t offset, const TensorDescInfo& inputInfo);
-    __aicore__ inline void CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount, int64_t blockLen,
-                                      int64_t channels);
     template <typename M, typename U, bool USE_TRAIT_TWO>
     __aicore__ inline void ComputeMultiRow(const CopyPad::CopyPadShapeInfo dstUbInfo, const ShapeInfo& outInfo,
                                            const Pool3dParam& paramInfo);
@@ -56,9 +56,6 @@ private:
     template <typename M, typename U, bool USE_TRAIT_TWO>
     __aicore__ inline void ComputeMultiBatch(const CopyPad::CopyPadShapeInfo dstUbInfo, const ShapeInfo& outInfo,
                                              const Pool3dParam& paramInfo);
-    template <typename U, int32_t GATHER_MODE>
-    __aicore__ inline void GenGatherIndex(const GatherIndexImpl::ShapeInfo& param, LocalTensor<U>& indexLocal,
-                                          uint16_t loopNum = 1);
     template <typename M, typename U>
     __aicore__ inline void CopyPadData(LocalTensor<T>& inLocal, LocalTensor<T>& outLocal,
                                        const CopyPad::CopyPadShapeInfo& padInfo);
@@ -66,7 +63,7 @@ private:
     __aicore__ inline void Compute(const CopyPad::CopyPadShapeInfo dstUbInfo, const ShapeInfo& outInfo,
                                    const Pool3dParam& paramInfo);
     __aicore__ inline void ComputeDivisor(int64_t start, int64_t num);
-    __aicore__ inline void DivCompute(__local_mem__ T* dstAddr, __local_mem__ float32_t* srcAddr, uint32_t num);
+    __aicore__ inline void DivCompute(__ubuf__ T* dstAddr, __ubuf__ float32_t* srcAddr, uint32_t num);
     __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
@@ -218,7 +215,7 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::GenIndexI
         {1, sW, sH, sD, 1}                               // stride
     };
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
-    GenGatherIndex<U, GATHER_MODE>(info, indexLocal, 2);
+    Pool3D::GenNdhwcSmallGatherIndex<U, GATHER_MODE>(info, indexLocal, 2);
 
     ScatterIndexImpl::ScatterShapeInfo shapeInfo = {
         {inDim0Size, inDim1Size, inDim2Size, inDim3Size, 1},
@@ -356,7 +353,7 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::BaseCompu
         } else {
             Compute<M, U, GATHER_MODE, false>(padInfo, outInfo, paramInfo);
         }
-        CopyMaxOut(dstOffset, n * deps, rows, cols, channels);
+        PoolUtils::DataMove::CopyMaxOutNdhwcSmall<T>(maxUBOutput_, maxGm_, dstOffset, n * deps, rows, cols, channels);
     }
 }
 
@@ -437,37 +434,6 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyInMul
 }
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
-__aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyMaxOut(int64_t offset, int64_t n,
-                                                                                  int64_t blockCount, int64_t blockLen,
-                                                                                  int64_t channels)
-{
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen * channels) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
-}
-
-template <typename T, int32_t OP_TYPE, bool OUT_DIV>
-template <typename U, int32_t GATHER_MODE>
-__aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::GenGatherIndex(
-    const GatherIndexImpl::ShapeInfo& param, LocalTensor<U>& indexLocal, uint16_t loopNum)
-{
-    if constexpr (GATHER_MODE == GATHER_SINGLE_ROW) {
-        GatherIndexImpl::GenGatherIndex<U, GatherIndexImpl::TWO>(param, indexLocal, loopNum);
-    } else if constexpr (GATHER_MODE == GATHER_MULTI_ROW) {
-        GatherIndexImpl::GenGatherIndex<U, GatherIndexImpl::THREE>(param, indexLocal, loopNum);
-    } else if constexpr (GATHER_MODE == GATHER_MULTI_PLANE) {
-        GatherIndexImpl::GenGatherIndex<U, GatherIndexImpl::FOUR>(param, indexLocal, loopNum);
-    } else {
-        GatherIndexImpl::GenGatherIndex<U, GatherIndexImpl::FIVE>(param, indexLocal, loopNum);
-    }
-}
-
-template <typename T, int32_t OP_TYPE, bool OUT_DIV>
 template <typename M, typename U>
 __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyPadData(
     LocalTensor<T>& inLocal, LocalTensor<T>& outLocal, const CopyPad::CopyPadShapeInfo& padInfo)
@@ -490,10 +456,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     LocalTensor<M> xLocal = tmpBuf_.Get<M>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T) == B16 && OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D, float32_t,
                                         T>::type;
-    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __ubuf__ Z* dstLocalAddr = (__ubuf__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
     CopyPadData<M, U>(inLocal, xLocal, dstUbInfo);
     uint16_t repeatElm = oneRepeatNum_ / sizeof(U);
@@ -518,7 +484,7 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
         dstLocalAddr, xLocalAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb, oneLoopElements,
         tailLoopElements, oneLoopStride, loopN, paramInfo.divisor);
     if constexpr (OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D) {
-        __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+        __ubuf__ T* newDstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = outInfo.n * outInfo.depth * outInfo.width * outInfo.height;
         DivCompute(newDstAddr, dstLocalAddr, totalOut);
     }
@@ -536,10 +502,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     LocalTensor<M> xLocal = tmpBuf_.Get<M>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T) == B16 && OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D, float32_t,
                                         T>::type;
-    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __ubuf__ Z* dstLocalAddr = (__ubuf__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
     CopyPadData<M, U>(inLocal, xLocal, dstUbInfo);
     uint16_t repeatElm = oneRepeatNum_ / sizeof(U);
@@ -561,14 +527,14 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     U colStrideInUb = static_cast<U>(tilingData_->channels * paramInfo.dilation[0]);
 
     for (int i = 0; i < outInfo.n; i++) {
-        __local_mem__ T* srcAddr = xLocalAddr + i * dstUbInfo.dstStride[3];
-        __local_mem__ Z* dstAddr = dstLocalAddr + i * outInfo.depth * outInfo.height * outInfo.width;
+        __ubuf__ T* srcAddr = xLocalAddr + i * dstUbInfo.dstStride[3];
+        __ubuf__ Z* dstAddr = dstLocalAddr + i * outInfo.depth * outInfo.height * outInfo.width;
         Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
             dstAddr, xLocalAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb, oneLoopElements,
             tailLoopElements, oneLoopStride, loopD, paramInfo.divisor);
     }
     if constexpr (OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D) {
-        __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+        __ubuf__ T* newDstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = outInfo.n * outInfo.depth * outInfo.width * outInfo.height;
         DivCompute(newDstAddr, dstLocalAddr, totalOut);
     }
@@ -586,10 +552,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     LocalTensor<M> xLocal = tmpBuf_.Get<M>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T) == B16 && OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D, float32_t,
                                         T>::type;
-    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __ubuf__ Z* dstLocalAddr = (__ubuf__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
     CopyPadData<M, U>(inLocal, xLocal, dstUbInfo);
     uint32_t channels = tilingData_->channels;
@@ -614,15 +580,15 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeMu
     uint32_t tailLoopElements = static_cast<uint32_t>(tailH * outInfo.width * channels);
     for (uint16_t nIdx = 0; nIdx < outInfo.n; nIdx++) {
         for (uint16_t dIdx = 0; dIdx < outInfo.depth; dIdx++) {
-            __local_mem__ T* srcAddr = xLocalAddr + nIdx * oneBatchElements + dIdx * oneLoopStrideD;
-            __local_mem__ Z* dstAddr = dstLocalAddr + nIdx * oneBatchOutElements + dIdx * oneDepOutElements;
+            __ubuf__ T* srcAddr = xLocalAddr + nIdx * oneBatchElements + dIdx * oneLoopStrideD;
+            __ubuf__ Z* dstAddr = dstLocalAddr + nIdx * oneBatchOutElements + dIdx * oneDepOutElements;
             Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
                 dstAddr, srcAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb, oneLoopElements,
                 tailLoopElements, oneLoopStrideH, loopH, paramInfo.divisor);
         }
     }
     if constexpr (OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D) {
-        __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+        __ubuf__ T* newDstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = outInfo.n * outInfo.depth * outInfo.width * outInfo.height;
         DivCompute(newDstAddr, dstLocalAddr, totalOut);
     }
@@ -640,10 +606,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeSi
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     LocalTensor<M> xLocal = tmpBuf_.Get<M>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
+    __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T) == B16 && OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D, float32_t,
                                         T>::type;
-    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __ubuf__ Z* dstLocalAddr = (__ubuf__ Z*)(maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
 
     CopyPadData<M, U>(inLocal, xLocal, dstUbInfo);
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
@@ -666,11 +632,11 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeSi
     for (uint16_t i = 0; i < outInfo.n; i++) {
         for (uint16_t dIdx = 0; dIdx < outInfo.depth; dIdx++) {
             for (uint16_t hIdx = 0; hIdx < outInfo.height; hIdx++) {
-                __local_mem__ T* srcAddr = xLocalAddr + i * dstUbInfo.dstStride[3] +
-                                           dIdx * paramInfo.stride[2] * dstUbInfo.dstStride[2] +
-                                           hIdx * paramInfo.stride[1] * dstUbInfo.dstStride[1];
-                __local_mem__ Z* dstAddr = dstLocalAddr + i * oneBatchOutElements + dIdx * oneDepOutElements +
-                                           hIdx * outInfo.width * outInfo.channel;
+                __ubuf__ T* srcAddr = xLocalAddr + i * dstUbInfo.dstStride[3] +
+                                      dIdx * paramInfo.stride[2] * dstUbInfo.dstStride[2] +
+                                      hIdx * paramInfo.stride[1] * dstUbInfo.dstStride[1];
+                __ubuf__ Z* dstAddr = dstLocalAddr + i * oneBatchOutElements + dIdx * oneDepOutElements +
+                                      hIdx * outInfo.width * outInfo.channel;
                 Pool3DWithOneLoop<T, U, Z, OP_TYPE, OUT_DIV, USE_TRAIT_TWO>(
                     dstAddr, srcAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb,
                     oneLoopElements, tailLoopElements, oneLoopStrideW, loopW, paramInfo.divisor);
@@ -678,7 +644,7 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeSi
         }
     }
     if constexpr (OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D) {
-        __local_mem__ T* newDstAddr = (__local_mem__ T*)maxOutLocal.GetPhyAddr();
+        __ubuf__ T* newDstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
         uint32_t totalOut = outInfo.n * outInfo.depth * outInfo.width * outInfo.height;
         DivCompute(newDstAddr, dstLocalAddr, totalOut);
     }
@@ -695,19 +661,19 @@ __aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::ComputeDi
         tilingData_->lPad,   tilingData_->rPad,   tilingData_->dOutDim, tilingData_->hOutDim, tilingData_->wOutDim,
         tilingData_->dInDim, tilingData_->hInDim, tilingData_->wInDim};
     LocalTensor<float> divisorLocal = divisorBuf_.Get<float>();
-    auto dstAddr = (__local_mem__ float*)divisorLocal.GetPhyAddr();
+    auto dstAddr = (__ubuf__ float*)divisorLocal.GetPhyAddr();
     // 0b000  -> (int32/int64, includepad/no_include, need_clac_multi_batch/no_need)
     ComputeDivisorCommon(tilingData_->divisorMode, dstAddr, param, start, num);
 }
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
-__aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::DivCompute(__local_mem__ T* dstAddr,
-                                                                                  __local_mem__ float32_t* srcAddr,
+__aicore__ inline void Pool3dNDHWCSmallKernelPad<T, OP_TYPE, OUT_DIV>::DivCompute(__ubuf__ T* dstAddr,
+                                                                                  __ubuf__ float32_t* srcAddr,
                                                                                   uint32_t num)
 {
     if constexpr (OUT_DIV && OP_TYPE == OP_TYPE_AVG_POOL_3D) {
         LocalTensor<float> divisorLocal = divisorBuf_.Get<float>();
-        auto divAddr = (__local_mem__ float*)divisorLocal.GetPhyAddr();
+        auto divAddr = (__ubuf__ float*)divisorLocal.GetPhyAddr();
         uint32_t channels = tilingData_->channels;
         if (tilingData_->splitMode == SPLIT_BATCHS) {
             uint32_t batchElement = tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim;

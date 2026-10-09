@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -65,6 +65,8 @@ static const std::initializer_list<op::DataType> NORMAL_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                   op::DataType::DT_FLOAT16};
 
+static const std::initializer_list<op::DataType> FP16_ONLY_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
+
 static bool IsSocVersion310P()
 {
     if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND310P) {
@@ -97,7 +99,7 @@ static bool CheckDtypeValid(AddRmsNormInputTensor& inputTensor, AddRmsNormOutput
     if (mode == AddRmsNormACLNN::PRE_RMS_NORM_MODE || mode == AddRmsNormACLNN::POST_RMS_NORM_MODE) {
         DTYPE_SUPPORT_LIST = EXTEND_ATB_DTYPE_SUPPORT_LIST;
         if (IsSocVersion310P()) {
-            DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16};
+            DTYPE_SUPPORT_LIST = FP16_ONLY_DTYPE_SUPPORT_LIST;
         }
     }
 

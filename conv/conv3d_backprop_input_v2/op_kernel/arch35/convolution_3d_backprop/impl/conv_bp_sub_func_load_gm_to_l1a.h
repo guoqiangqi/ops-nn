@@ -76,7 +76,11 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf* self, uint32_t fmapH, u
             self->ctx.load3d_.padList[2] = 0;
         }
 
-        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+        if (UseLocalWWindow<Intf>(self)) {
+            self->ctx.load3d_.padList[0] = self->ctx.localPadLeft_;
+            self->ctx.load3d_.padList[1] = self->ctx.localPadRight_;
+            self->ctx.load3d_.padList[2] = 0;
+        } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
             self->ctx.load3d_.padList[0] = self->ctx.curWoLeftIdx_ < 0 ? abs(self->ctx.curWoLeftIdx_) : 0;
             self->ctx.load3d_.padList[1] = self->ctx.curWoRightIdx_ > 0 ? abs(self->ctx.curWoRightIdx_) : 0;
         }
@@ -171,7 +175,19 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
         }
     }
-    if (self->ctx.tiling_->backpropPadLeft == 0) {
+
+    // 负 W pad 按当前子 kernel 的 subPad 分别裁剪。
+    bool isNegativeWPad = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
+    if (isNegativeWPad) {
+        uint32_t leftCrop = self->ctx.subPadLeftList_[splitIndex] < 0 ?
+                                static_cast<uint32_t>(-self->ctx.subPadLeftList_[splitIndex]) :
+                                0;
+        uint32_t rightCrop = self->ctx.subPadRightList_[splitIndex] < 0 ?
+                                 static_cast<uint32_t>(-self->ctx.subPadRightList_[splitIndex]) :
+                                 0;
+        woOffset += leftCrop;
+        realWo -= leftCrop + rightCrop;
+    } else if (self->ctx.tiling_->backpropPadLeft == 0) {
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             woOffset -= self->ctx.subPadLeftList_[splitIndex];
         }
@@ -182,8 +198,10 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
-    // 目前只支持各方向pad相等，只判断左pad，简化计算，kernel=1*1 只需要搬第一块子dedy，不用分开搬运
-    if (self->ctx.tiling_->backpropPadLeft == 0 && (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1)) {
+    // W 裁剪后 GM 行不连续，按 H 行搬运并保持原始 wo 行跨度。
+    bool needRowByRowCopy = isNegativeWPad || (self->ctx.tiling_->backpropPadLeft == 0 &&
+                                               (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1));
+    if (needRowByRowCopy) {
         dn2NzParams.dnNum = curHoSize;
         dn2NzParams.nValue = realWo;
         dn2NzParams.dValue = curCoutSize;
@@ -241,7 +259,11 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf* self, const uint32_t stri
         out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << self->ctx.tiling_->c0BitsA;
     }
 
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+    if (UseLocalWWindow<Intf>(self)) {
+        loadToA1HLoop = 1;
+        out2A1DstAddrOffset = 0;
+        woExpand = self->ctx.localL1W_;
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         loadToA1HLoop = 1; // 此时只需加载一行
         uint32_t allWoExpand = woExpand;
         woExpand = ((self->ctx.realWoSize_ - 1) * self->ctx.tiling_->strideW) + 1;
@@ -421,10 +443,15 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+    if (UseLocalWWindow<Intf>(self)) {
+        woOffset += self->ctx.localWoStart_;
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
     } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+        // HW-split 已按 subPadLeft 处理，避免重复叠加全局左偏移。
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+            woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+        }
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
@@ -477,7 +504,9 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t woOffset = 0;
-    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+    if (UseLocalWWindow<Intf>(self)) {
+        woOffset = static_cast<uint64_t>(self->ctx.localWoStart_) * self->ctx.tiling_->cout;
+    } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset = (self->ctx.curWoLeftIdx_ <= 0 ?
                         0 :
                         DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
@@ -503,16 +532,14 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-    event_t a1EventId = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
-    WaitFlag<HardEvent::MTE1_MTE2>(a1EventId);
+    LocalTensor<typename Intf::SrcAT> useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, useA1Buf, kIdx, curDoutIdx);
     } else {
         LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, useA1Buf, kIdx, curDoutIdx);
     }
-    SetFlag<HardEvent::MTE2_MTE1>(a1EventId);
+    self->ctx.inQueL1A_.EnQue(useA1Buf);
 }
 } // namespace Convolution3DBackpropFunc
 
