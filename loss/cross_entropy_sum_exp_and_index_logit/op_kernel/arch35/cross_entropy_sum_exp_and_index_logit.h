@@ -127,7 +127,11 @@ private:
         pI.blockLen = static_cast<uint32_t>(curN * sizeof(int32_t));
         pI.srcStride = 0;
         pI.dstStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+        DataCopyPad(tgt, targetGm_[baseRow], pI, padI, true); // target[curN] → UB，开启pre-allocation
+#else
         DataCopyPad(tgt, targetGm_[baseRow], pI, padI); // target[curN] → UB
+#endif
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             LocalTensor<T> gmaxIn = globalMaxInBuf_.template Get<T>();
             DataCopyPadExtParams<T> padD{false, 0, 0, 0};
@@ -136,7 +140,11 @@ private:
             pD.blockLen = static_cast<uint32_t>(curN * sizeof(T));
             pD.srcStride = 0;
             pD.dstStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+            DataCopyPad(gmaxIn, globalMaxGm_[baseRow], pD, padD, true); // global_max(BF16) → UB，开启pre-allocation
+#else
             DataCopyPad(gmaxIn, globalMaxGm_[baseRow], pD, padD); // global_max(BF16) → UB
+#endif
             SetWaitFlag<HardEvent::MTE2_V>();
             Cast(gmax, gmaxIn, RoundMode::CAST_NONE, AlignUp32<float>(curN)); // BF16→FP32
             SetWaitFlag<HardEvent::V_S>();                                    // gmax 供标量读
@@ -147,7 +155,11 @@ private:
             pD.blockLen = static_cast<uint32_t>(curN * sizeof(float));
             pD.srcStride = 0;
             pD.dstStride = 0;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+            DataCopyPad(gmax, globalMaxGm_[baseRow], pD, padD, true); // global_max(FP32) → UB，开启pre-allocation
+#else
             DataCopyPad(gmax, globalMaxGm_[baseRow], pD, padD); // global_max(FP32) → UB
+#endif
         }
         SetWaitFlag<HardEvent::MTE2_S>(); // gmax 供标量读
         SetWaitFlag<HardEvent::MTE2_V>(); // target 供向量读（VF1 LoadAlign）
@@ -261,16 +273,7 @@ private:
             inParams.blockLen = static_cast<uint32_t>(curV * sizeof(T));
             inParams.srcStride = static_cast<uint32_t>((vLocal_ - curV) * sizeof(T));
             inParams.dstStride = 0;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
-            // ascend960dt（NpuArch=9201）专属：PreAllocation 末参 enablePreReadIgnoreSync=true，
-            // 读 GM 越过同步点提前发出填满 outstanding（该特性仅 960 支持）。安全性：logits 为纯
-            // 输入 tensor（GM 读=输入/写=输出零交集，无同一数据 UB→GM→UB 往返）；UB 目的 buffer
-            // 双缓冲复用 WAR 由硬件"数据返回仍维持依赖关系"保证。target/gmax 1D 小搬入因
-            // NDDMA+ALIGN_V2 混用判据不开启。
-            DataCopyPad(xin, logitsGm_[baseRow * vLocal_ + vOff], inParams, padParams, true);
-#else
             DataCopyPad(xin, logitsGm_[baseRow * vLocal_ + vOff], inParams, padParams);
-#endif
             inQue_.EnQue(xin);
             xin = inQue_.template DeQue<T>();
 
