@@ -58,7 +58,7 @@
    const aclTensorList *n,
    const aclTensorList *h_n,
    const aclTensorList *h,
-   const aclTensor     *batchSizesOptional,
+   const aclTensor     *batchSizes,
    bool                hasBias,
    int64_t             numLayers,
    bool                bidirection,
@@ -112,8 +112,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, input_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -146,8 +146,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size * D];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size * D];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -169,8 +169,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -182,8 +182,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -195,8 +195,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -208,8 +208,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -221,13 +221,13 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizesOptional，为[time_step * batch_size, hidden_size];</li>
-       <li>若传入空指针batchSizesOptional，为[time_step, batch_size, hidden_size]</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
+       <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
      <tr>
-       <td>batchSizesOptional</td>
+       <td>batchSizes</td>
        <td>输入</td>
        <td>变长GRU输入序列各个时刻的有效序列batch数。</td>
        <td><ul><li>变长序列时支持。</li></ul></td>
@@ -284,8 +284,8 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-        <li>若传入有效batchSizesOptional，为[time_step * batch_size, input_size];</li>
-        <li>若传入空指针batchSizesOptional，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
+        <li>若传入有效batchSizes，为[time_step * batch_size, input_size];</li>
+        <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
         <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
@@ -352,7 +352,7 @@
      <tr>
        <td>ACLNN_ERR_PARAM_NULLPTR</td>
        <td>161001</td>
-       <td>如果传入参数为aclTensor或aclTensorList且非batchSizesOptional，是空指针。</td>
+       <td>如果传入参数为aclTensor或aclTensorList且非batchSizes，是空指针。</td>
      </tr>
      <tr>
        <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
