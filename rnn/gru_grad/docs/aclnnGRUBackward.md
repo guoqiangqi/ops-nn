@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品 </term>：不支持
+- <term>Atlas推理系列产品 </term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -33,7 +33,7 @@
   * $\text{上游总梯度：} \quad dh_t = dy_t + dh_{next} \quad $($dy_t$为上层梯度，$dh_{next}$为t+1时刻传回的梯度)
   * $\text{更新门梯度：} \quad dz_t = dh_t * (h_{t-1} - \tilde{h}_t) * z_t * (1 - z_t)$
   * $\text{候选态梯度：} \quad dh_{\tilde{h}t} = dh_t * (1 - z_t) * (1 - \tilde{h}_t^2)$
-  * $\text{重置门梯度：} \quad dr_t = dh_{\tilde{h}t} * lin_{hh}[2*hidden\_size:3*hidden\_size] * r_t * (1 - r_t)$
+  * $\text{重置门梯度：} \quad dr_t = dh_{\tilde{h}t} * W_{hr} * r_t * (1 - r_t)$
   * $\text{线性变换梯度拆分：}$
     $\quad dlin_{ih} = [dr_t; dz_t; dh_{\tilde{h}t}], \quad dlin_{hh} = [dr_t; dz_t; dh_{\tilde{h}t} * r_t]$
   * $\text{输入梯度（传给下层）：} \quad dx_t = W_{ih}^T @ dlin_{ih}$
@@ -112,7 +112,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizes，为[totalSteps, input_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, input_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -125,28 +125,28 @@
        <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>weight_ih: [3*hidden_size, cur_input_size]<br>weight_hh: [3*hidden_size, hidden_size]<br>bias_ih: [3*hidden_size]<br>bias_hh: [3*hidden_size]</td>
+       <td>weight_ih: [3*hidden_size, cur_input_size]<br>weight_hh: [3*hidden_size, hidden_size]<br>bias_ih: [3*hidden_size]<br>bias_hh: [3*hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
        <td>hx</td>
        <td>输入</td>
-       <td>GRU每层的初始hidden状态。对应0时刻的h(t-1)。</td>
+       <td>GRU每层的初始隐藏状态。对应0时刻的h(t-1)。</td>
        <td><ul><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>每个tensor shape为[numLayers * D, batch_size, hidden_size]</td>
+       <td>每个tensor shape为[numLayers * D, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
        <td>dy</td>
        <td>输入</td>
-       <td>GRU正向最后一层输出hidden的梯度。对应公式中的∂L/∂h^(l)。</td>
+       <td>GRU正向最后一层输出隐藏状态的梯度。对应公式中的∂L/∂h^(l)。</td>
        <td><ul><li>双向时数据沿最后一维按前后向排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizes，为[totalSteps, hidden_size * D]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size * D];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -154,11 +154,11 @@
      <tr>
        <td>dh</td>
        <td>输入</td>
-       <td>GRU正向每层输出hidden在T时刻从下一个时间步传来的梯度。对应δh_next。</td>
+       <td>GRU正向每层输出隐藏状态在T时刻从下一个时间步传来的梯度。对应δh_next。</td>
        <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>[numLayers * D, batch_size, hidden_size]</td>
+       <td>[numLayers * D, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -169,7 +169,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>列表中每个shape：若传入有效batchSizes，为[totalSteps, hidden_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -182,7 +182,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>列表中每个shape：若传入有效batchSizes，为[totalSteps, hidden_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -195,7 +195,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>列表中每个shape：若传入有效batchSizes，为[totalSteps, hidden_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -208,7 +208,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>列表中每个shape：若传入有效batchSizes，为[totalSteps, hidden_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -221,7 +221,7 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>列表中每个shape：若传入有效batchSizes，为[totalSteps, hidden_size]，其中totalSteps等于batchSizes各元素之和；</li>
+       <li>若传入有效batchSizes，为[time_step * batch_size, hidden_size];</li>
        <li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size]</li>
        <li>不支持空tensor</li></ul></td>
        <td>√</td>
@@ -229,7 +229,7 @@
      <tr>
        <td>batchSizes</td>
        <td>输入</td>
-       <td>变长GRU输入序列各个时刻的有效序列batch数。传入有效tensor时启用变长（packed）模式，此时input/dy及门控中间量输入为compact二维排布；传入空指针时为定长模式。</td>
+       <td>变长GRU输入序列各个时刻的有效序列batch数。</td>
        <td><ul><li>变长序列时支持。</li></ul></td>
        <td>INT64</td>
        <td>ND</td>
@@ -269,7 +269,7 @@
      <tr>
        <td>batchFirst</td>
        <td>输入</td>
-        <td>表示定长模式下输入input、dy（及输出dxOut）的batch维是否在第一维。传入有效batchSizes（变长模式）时该属性被忽略，数据按compact时间主序处理。</td>
+       <td>表示输入数据input、hx、dy格式是否是batch在第一维。</td>
        <td>-</td>
        <td>BOOL</td>
        <td>-</td>
@@ -284,29 +284,29 @@
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
        <td><ul>
-       <li>若传入有效batchSizes，为[totalSteps, input_size]，其中totalSteps等于batchSizes各元素之和；</li>
-       <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
-       <li>不支持空tensor</li></ul></td>
+        <li>若传入有效batchSizes，为[time_step * batch_size, input_size];</li>
+        <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]</li>
+        <li>不支持空tensor</li></ul></td>
        <td>√</td>
      </tr>
      <tr>
        <td>dhPrevOut(grad_h_prev)</td>
        <td>输出</td>
-       <td>GRU每层初始hidden的梯度，对应t=0时的δh_prev。</td>
+       <td>GRU每层初始隐藏状态的梯度，对应t=0时的δh_prev。</td>
        <td><ul><li>多层双向时数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>[D * num_layers, batch_size, hidden_size]</td>
+       <td>[D * num_layers, batch_size, hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
        <td>dparamsOut(total_grad_w_ih, total_grad_w_hh)</td>
        <td>输出</td>
        <td>权重和偏置的梯度张量列表。对应公式中的δw和δb。</td>
-        <td><ul><li>列表长度为 D * B * num_layers * 2，与输入params一致。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
+        <td><ul><li>列表长度为 D * B * num_layers * 2。</li><li>排布与输入params一致。</li><li>数据类型与input一致。</li></ul></td>
        <td>FLOAT32、FLOAT16</td>
        <td>ND</td>
-       <td>dweight_ih: [3*hidden_size, cur_input_size]<br>dweight_hh: [3*hidden_size, hidden_size]<br>dbias: [3*hidden_size]</td>
+       <td>dweight_ih: [3*hidden_size, cur_input_size]<br>dweight_hh: [3*hidden_size, hidden_size]<br>dbias: [3*hidden_size]<br>不支持空tensor</td>
        <td>√</td>
      </tr>
      <tr>
@@ -355,8 +355,8 @@
        <td>如果传入参数为aclTensor或aclTensorList且非batchSizes，是空指针。</td>
      </tr>
      <tr>
-       <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-       <td rowspan="6">161002</td>
+       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
+       <td rowspan="7">161002</td>
        <td>如果传入参数为aclTensor或aclTensorList，数据类型不在支持的范围之内。</td>
      </tr>
      <tr>
@@ -369,10 +369,13 @@
        <td>如果传入参数类型为aclTensor或aclTensorList，shape不满足对应的shape要求。</td>
      </tr>
      <tr>
-       <td>如果传入的batchSizes为空指针（定长模式）时input不是3维，或batchSizes非空指针（变长模式）时input不是2维。</td>
+       <td>如果传入的batchSizes为空指针时input不是3维，或batchSizes非空指针时input不是2维。</td>
      </tr>
      <tr>
        <td>time_step、batch_size、input_size、hidden_size任一不大于0。</td>
+     </tr>
+     <tr>
+       <td>numLayers不满足>0。</td>
      </tr>
    </tbody>
    </table>
@@ -421,13 +424,9 @@
 
 ## 约束说明
 
-- 确定性计算：
-
   - aclnnGRUBackward默认确定性实现。
-  - 支持FP16/FP32，所有输入的数据类型需保持一致；FP16输入时，内部所有中间计算以FP32精度执行，输出写回时降回FP16。
-  - 输入numLayers大于等于3层时，可能会导致超时。
-  - 门控中间量r、z须为前向sigmoid激活输出（取值域(0,1)），n、hn须为前向tanh相关中间量（取值域(-1,1)）、h须为前向隐藏状态，取值域不符时梯度结果无效。
-  - 不支持空tensor：time_step、batch_size、input_size、hidden_size任一为0时报错161002。
+  - 支持FP16/FP32，所有输入的数据类型需保持一致。
+  - 当 W = numLayers・D・T・B・H・(I+H)  ≥  9,622,080时，可能产生超时现象。
 
 ## 调用示例
 
