@@ -369,6 +369,15 @@ __aicore__ inline void FusedMatMulMergeBatch(const FusedMatMulKernelArgs& args)
     }
 }
 
+template <int8_t OPTYPE>
+__aicore__ inline void FusedMatMulTensorDispatch(const FusedMatMulKernelArgs& args)
+{
+    static_assert(OPTYPE == F_OPTYPE_SCALE_ADD, "Tensor API only supports scale_add");
+    GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, args.tilingGM);
+    FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(args.x1GM, args.x2GM, args.x3GM, args.yGM,
+                                                                         args.workspaceGM, tilingData);
+}
+
 template <int8_t BATCH_ITER_MODEL, int8_t MODEL, int8_t FULL_LOAD, int8_t L0C2OUT_MODEL, int8_t OPTYPE,
           int8_t INNER_PRECISE, typename LayoutX1, typename LayoutX2>
 __aicore__ inline void FusedMatMulBasicDispatch(const FusedMatMulKernelArgs& args)
@@ -409,13 +418,10 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
     using bLayout = std::conditional_t<bTran, layout::ColumnMajor, layout::RowMajor>;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
+    const FusedMatMulKernelArgs args{x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM, userWorkspaceGM};
     if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD, "Tensor API only supports scale_add");
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
-                                                                             tilingData);
+        FusedMatMulTensorDispatch<OPTYPE>(args);
     } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) {
-        const FusedMatMulKernelArgs args{x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM, userWorkspaceGM};
         FusedMatMulBasicDispatch<BATCH_ITER_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE, aLayout,
                                  bLayout>(args);
     }
