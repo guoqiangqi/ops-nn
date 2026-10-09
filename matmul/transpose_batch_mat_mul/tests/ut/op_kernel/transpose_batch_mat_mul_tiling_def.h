@@ -11,12 +11,46 @@
 #ifndef _TRANSPOSE_BATCH_MAT_MUL_TILING_DEF_H_
 #define _TRANSPOSE_BATCH_MAT_MUL_TILING_DEF_H_
 
+#include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
-#include "transpose_batch_mat_mul_tiling_data.h"
+#include "stub_fun.h"
+#include "kernel_operator.h"
+#include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
-inline void InitTbmmTilingData(void* tiling, void* const_data, size_t size) { memcpy(const_data, tiling, size); }
+#ifndef __biasbuf__
+#define __biasbuf__
+#endif
 
-#define GET_TILING_DATA_WITH_STRUCT(tiling_struct_type, tiling_var_name, tiling_arg) \
-    tiling_struct_type tiling_var_name;                                              \
-    InitTbmmTilingData((tiling_arg), &tiling_var_name, sizeof(tiling_struct_type))
+using float8_e4m3_t = fp8_e4m3fn_t;
+using float8_e5m2_t = fp8_e5m2_t;
+using float4_e1m2x2_t = fp4x2_e1m2_t;
+using float4_e2m1x2_t = fp4x2_e2m1_t;
+using float8_e8m0_t = fp8_e8m0_t;
+
+// copy_gm_to_cbuf_v2 9参数重载 (带 cache_mode 参数)
+// CANN stub_fun.h 只提供了 8 参数版本，tensor_api 的 asc_copy_gm2l1_impl 需要此重载
+#ifndef COPY_GM_TO_CBUF_V2_WITH_CACHE_MODE
+#define COPY_GM_TO_CBUF_V2_WITH_CACHE_MODE
+inline void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t n_burst, uint32_t len_burst,
+                               uint8_t pad_func_mode, uint8_t cache_mode, uint64_t src_stride, uint32_t dst_stride)
+{}
+#endif
+
+#ifndef POS_LOWEST
+constexpr int32_t POS_LOWEST = 0;
+#endif
+
+#ifndef POS_HIGHEST
+constexpr int32_t POS_HIGHEST = 1;
+#endif
+
+inline void InitTbmmTilingData(void* tiling, void* const_data, size_t size)
+{
+    memcpy(const_data, tiling, size);
+}
+
+#define REGISTER_TILING_DEFAULT(tiling_struct)
+#define GET_TILING_DATA(tiling_data, tiling_arg)                                      \
+    BatchMatMulV3TilingData tiling_data;                                              \
+    InitTbmmTilingData((tiling_arg), &tiling_data, sizeof(BatchMatMulV3TilingData));
 #endif

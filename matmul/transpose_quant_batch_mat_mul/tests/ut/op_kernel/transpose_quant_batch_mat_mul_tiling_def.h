@@ -11,28 +11,30 @@
 #ifndef _TRANSPOSE_QUANT_BATCH_MAT_MUL_TILING_DEF_H_
 #define _TRANSPOSE_QUANT_BATCH_MAT_MUL_TILING_DEF_H_
 
+#include <cstdint>
 #include "kernel_tiling/kernel_tiling.h"
+#include "stub_fun.h"
+#include "kernel_operator.h"
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
-namespace AscendC {
-namespace Te {
-struct NDExtLayoutPtn {};
-struct DNExtLayoutPtn {};
-struct ZNLayoutPtn {};
-struct NZLayoutPtn {};
-} // namespace Te
-} // namespace AscendC
+#ifndef __biasbuf__
+#define __biasbuf__
+#endif
 
-namespace Blaze {
-namespace Gemm {
-enum class NoContiguousType { NON_CONTIGUOUS_TYPE_PERM_X1 = 0 };
-} // namespace Gemm
-} // namespace Blaze
+using float8_e4m3_t = fp8_e4m3fn_t;
+using float8_e5m2_t = fp8_e5m2_t;
+using float4_e1m2x2_t = fp4x2_e1m2_t;
+using float4_e2m1x2_t = fp4x2_e2m1_t;
+using float8_e8m0_t = fp8_e8m0_t;
 
-template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
-          class cLayout, uint64_t = 0, uint64_t = 0, uint64_t = 0>
-inline void TqbmmMxTensorApiKernel(int, int, int, int, int, int, int)
+// copy_gm_to_cbuf_v2 9参数重载 (带 cache_mode 参数)
+// CANN stub_fun.h 只提供了 8 参数版本，tensor_api 的 asc_copy_gm2l1_impl 需要此重载
+#ifndef COPY_GM_TO_CBUF_V2_WITH_CACHE_MODE
+#define COPY_GM_TO_CBUF_V2_WITH_CACHE_MODE
+inline void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t n_burst, uint32_t len_burst,
+                               uint8_t pad_func_mode, uint8_t cache_mode, uint64_t src_stride, uint32_t dst_stride)
 {}
+#endif
 
 #ifndef POS_LOWEST
 constexpr int32_t POS_LOWEST = 0;
@@ -42,21 +44,18 @@ constexpr int32_t POS_LOWEST = 0;
 constexpr int32_t POS_HIGHEST = 1;
 #endif
 
+template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
+          class cLayout, uint64_t = 0, uint64_t = 0, uint64_t = 0>
+inline void TqbmmMxTensorApiKernel(int, int, int, int, int, int, int)
+{}
+
 inline void InitTqbmmTilingData(void* tiling, void* const_data)
 {
     memcpy(const_data, tiling, sizeof(BatchMatMulV3TilingData));
 }
 
+#define REGISTER_TILING_DEFAULT(tiling_struct)
 #define GET_TILING_DATA(tiling_data, tiling_arg) \
     BatchMatMulV3TilingData tiling_data;         \
     InitTqbmmTilingData(tiling_arg, &tiling_data);
 #endif
-
-#define TQBMM_IMPL_CLASS_COMMON_TRANS(transposeX1, transposeX2, templateClass, ...)                         \
-    do {                                                                                                    \
-        templateClass<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_BIAS, DTYPE_X1_SCALE, DTYPE_Y, transposeX1, \
-                      transposeX2, DTYPE_LOC_LOCAL, __VA_ARGS__>                                            \
-            op;                                                                                             \
-        op.Init(aGM, bGM, x2_scaleGM, x1_scaleGM, cGM, user, &tilingData, &pipe);                           \
-        op.Process();                                                                                       \
-    } while (0)

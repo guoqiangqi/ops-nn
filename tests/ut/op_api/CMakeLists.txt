@@ -72,6 +72,7 @@ if(UT_TEST_ALL OR OP_API_UT)
           register
           opp_registry
           rt2_registry
+          dl
           )
   ## exec ophost ut exe
   if(ENABLE_UT_EXEC)

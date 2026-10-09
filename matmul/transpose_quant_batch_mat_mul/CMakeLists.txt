@@ -46,6 +46,11 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         opkernel_test_transpose_quant_batch_mat_mul_mxfp4)
         if (TARGET ${_tqbmm_ut_target})
             add_dependencies(${_tqbmm_ut_target} tqbmm_stub_blaze_h)
+            # 优先使用 ops-tensor 子模块自带 tensor_api，避开 CANN asc/tensor_api 与 tikicpulib stub 的接口不兼容
+            target_include_directories(${_tqbmm_ut_target} BEFORE PRIVATE
+                ${OPTENSOR_SOURCE_PATH}/include/tensor_api/include
+                ${OPTENSOR_SOURCE_PATH}/include/tensor_api
+            )
         endif()
     endforeach()
 endif()

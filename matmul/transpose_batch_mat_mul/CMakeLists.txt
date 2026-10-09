@@ -27,8 +27,15 @@ add_kernel_sources(
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
-        "ascend910B1"
+        "ascend950pr_9599"
         "-DKFC_L1_RESERVER_SIZE=0 -DDTYPE_X1=half -DDTYPE_X2=half -DDTYPE_BIAS=half -DDTYPE_Y=half"
         mat_mul_v3 batch_mat_mul_v3
     )
+    if (TARGET opkernel_transpose_batch_mat_mul)
+        # 优先使用 ops-tensor 子模块自带 tensor_api，避开 CANN asc/tensor_api 与 tikicpulib stub 的接口不兼容
+        target_include_directories(opkernel_transpose_batch_mat_mul BEFORE PRIVATE
+            ${OPTENSOR_SOURCE_PATH}/include/tensor_api/include
+            ${OPTENSOR_SOURCE_PATH}/include/tensor_api
+        )
+    endif()
 endif()

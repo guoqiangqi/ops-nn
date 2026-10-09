@@ -48,6 +48,7 @@ if(UT_TEST_ALL OR OP_KERNEL_UT)
                 opp_registry
                 metadef
                 register
+                dl
                 )
 
         if(ENABLE_UT_EXEC)
