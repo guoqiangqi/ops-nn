@@ -743,7 +743,7 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
 // 解出 0 的空切分。totalBytes 随 factor 单调递增，取最后一个不超 UB 的；一个都装不下返回 0。
 static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int64_t binaryRows, int64_t dtypeSize,
                                          int64_t weightDtypeSize, uint64_t blockSize, uint64_t ubSize,
-                                         int64_t& loopFactorAligned)
+                                         int64_t& loopFactorAligned, int64_t vectorChannels = 0)
 {
     int64_t loopFactor = 0;
     loopFactorAligned = 0;
@@ -759,6 +759,17 @@ static int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int6
         }
         loopFactor = factor;
         loopFactorAligned = factorAligned;
+    }
+    // Prefer full fp32 vectors when a narrower vector-aligned tile needs no
+    // extra C loops. This is a performance choice after the exact UB check.
+    if (vectorChannels > 0 && loopFactor < blockFactor) {
+        int64_t vectorFactor = loopFactor / vectorChannels * vectorChannels;
+        if (vectorFactor > 0 && Ops::Base::CeilDiv(blockFactor, vectorFactor) ==
+                Ops::Base::CeilDiv(blockFactor, loopFactor)) {
+            loopFactor = vectorFactor;
+            loopFactorAligned = static_cast<int64_t>(
+                Ops::Base::CeilDiv(static_cast<uint64_t>(loopFactor * dtypeSize), blockSize) * blockSize) / dtypeSize;
+        }
     }
     return loopFactor;
 }
@@ -803,14 +814,22 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
     aBlockFactor = Ops::Base::CeilDiv(aDim, numBlocks);
     // power2k 与 DoOpTiling 同式；r1Dim<=1 时 __builtin_clzl(0) 未定义，单独取 1
     int64_t power2k = (r1Dim <= 1) ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(r1Dim - 1)));
+    // Match InitBuffer: each reduction scratch tensor has P/2 rows; R<=4
+    // reduces entirely in registers and allocates no scratch tensors.
+    int64_t binaryRows = r1Dim > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
     int64_t aLoopFactorAligned = 0;
-    int64_t aLoopFactor = CalcRAFullLoadALoopFactor(aBlockFactor, r1Dim, power2k, dtypeSize, weightDtypeSize,
-                                                    blockSize, ubSize, aLoopFactorAligned);
+    int64_t aLoopFactor = CalcRAFullLoadALoopFactor(aBlockFactor, r1Dim, binaryRows, dtypeSize, weightDtypeSize,
+                                                    blockSize, ubSize, aLoopFactorAligned, vlFp32);
     if (aLoopFactor <= 0) {
         return false; // 一个通道的整条 R 都装不下，全载无解
     }
     if (aLoopFactor >= aBlockFactor) {
         return true; // 整核份额一次装下(aLoopTimes==1)，全载恒优
+    }
+    // A very narrow C tile leaves most vector lanes idle and repeats DMA setup
+    // across a wide per-core block. Prefer recompute independently of dtype/R.
+    if (aLoopFactor < static_cast<int64_t>(vlFp32) / TWO && aBlockFactor > static_cast<int64_t>(vlFp32)) {
+        return false;
     }
     // aBlockFactor 不是 32B 对齐粒度的整数倍时，recompute 把整个 UB tile 补齐到 aFactorAligned，
     // 且两遍 GM 都搬这份补齐；全载按 aLoopFactor 切子块，只有尾块带零头。补齐哪怕只有 1.3%，
@@ -871,11 +890,12 @@ void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize
 {
     int64_t mainALoopFactorAligned = 0;
     int64_t tailALoopFactorAligned = 0;
+    int64_t binaryRows = rDim_ > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
 
-    int64_t mainALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_mainBlockFactor(), rDim_, power2k, dtypeSize,
-                                                        weightDtypeSize, blockSize, ubSize, mainALoopFactorAligned);
-    int64_t tailALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_tailBlockFactor(), rDim_, power2k, dtypeSize,
-                                                        weightDtypeSize, blockSize, ubSize, tailALoopFactorAligned);
+    int64_t mainALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_mainBlockFactor(), rDim_, binaryRows, dtypeSize,
+        weightDtypeSize, blockSize, ubSize, mainALoopFactorAligned, vlFp32);
+    int64_t tailALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_tailBlockFactor(), rDim_, binaryRows, dtypeSize,
+        weightDtypeSize, blockSize, ubSize, tailALoopFactorAligned, vlFp32);
 
     tilingData.set_mainALoopFactor(mainALoopFactor);
     tilingData.set_mainALoopFactorAligned(mainALoopFactorAligned);
