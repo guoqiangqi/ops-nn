@@ -92,7 +92,7 @@ public:
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
             // 主轮不切K，cout整个轴在搬出时不做交织切分
-            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, tiling);
+            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false);
 
             blockIter.Next();
             watermarkResidentC = Std::max(watermarkResidentC, residentCBound);
@@ -115,7 +115,7 @@ public:
 
         IterateK<true>(localBlock, kIter, residentCBound, watermarkResidentC, splitKState,
                        // 切k不均衡时要补一轮同步
-                       splitKState.kLength < splitKState.kMaxLength, tiling);
+                       splitKState.kLength < splitKState.kMaxLength);
 
         if ASCEND_IS_AIV {
             dwInv_.TailInterleaveWrite(localBlock, cin_, splitKState.kGroups, splitKState.kGroupIdx,
@@ -127,8 +127,7 @@ private:
     template <bool IsTailSplitK = false>
     inline __aicore__ void IterateK(const CoutCinRange& localBlock, WinoDetail::BatchTileKIterator<TilingT>& kIter,
                                     uint32_t residentCBound, uint32_t watermarkResidentC,
-                                    const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync,
-                                    const BlockConfig::RtTiling& rtTiling)
+                                    const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync)
     {
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
         constexpr uint32_t singleShapeTileW = BlockConfig::SingleShapeTileW<TilingT>();
@@ -160,7 +159,7 @@ private:
             if ASCEND_IS_AIV {
                 dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC, residentCBound,
                                 IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), rtTiling);
+                                IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum());
 
                 if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
                     for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
