@@ -15,7 +15,7 @@
 
 #include "quant_batch_matmul_v4_basic_block_tiling.h"
 #include "../../../../common/op_host/math_util_nn.h"
-#include "../../../../weight_quant_batch_matmul_v2/op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_tool.h"
+#include "../../../../common/op_host/op_tiling/weight_quant_batch_matmul_tiling_tool.h"
 
 namespace optiling {
 using namespace matmul_v4;

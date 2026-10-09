@@ -9,12 +9,10 @@
  */
 
 /*!
- * \file weight_quant_batch_matmul_v2_tiling_tool.h
+ * \file weight_quant_batch_matmul_tiling_tool.h
  * \brief
  */
 #pragma once
-
-// TODO 放到common下？
 
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_templates_registry.h"
@@ -51,6 +49,8 @@ bool CheckOptionalInputByShape(const gert::StorageShape* storageShape);
 matmul_tiling::DataType GetMatmulTilingDtype(ge::DataType dtype);
 
 ge::Format GetInputStorageFormat(const gert::TilingContext* context, size_t id);
+
+bool Is4BitDtype(ge::DataType dtype); 
 
 bool isNpuArch92(NpuArch npuArch);
 } // namespace optiling
