@@ -16,6 +16,7 @@
 #include "platform/platform_info.h"
 #include "op_host/tiling_templates_registry.h"
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
+#include "../../pool_grad_common/op_host/arch35/pool_grad_tiling_split_helper.h"
 
 namespace optiling {
 static constexpr int64_t FLOAT16_SIZE = 2;
@@ -362,6 +363,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DynamicAdjustmentDWH()
 void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
 {
     splitData.isCheckRange = 0;
+    splitData.isStrideAligned = 0;
     if (TrySplitNC()) {
         splitData.isFull = 1;
         return;
@@ -371,14 +373,17 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
     }
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignD()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignH()) {
+            splitData.isStrideAligned = 1;
             return;
         }
 
         if (TrySplitAlignW()) {
+            splitData.isStrideAligned = 1;
             return;
         }
     }
@@ -395,7 +400,10 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoUBTiling()
     } else {
         DoBufferCalculate();
     }
+}
 
+void MaxPool3DGradWithArgmaxNCDHWTiling::DoBlockTiling()
+{
     splitData.wOutputOuter = Ops::Base::CeilDiv(inputData.wX, splitData.wOutputInner);
     int64_t tempWOutputTail = inputData.wX % splitData.wOutputInner;
     splitData.wOutputTail = tempWOutputTail == 0 ? splitData.wOutputInner : tempWOutputTail;
@@ -411,16 +419,40 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoUBTiling()
     splitData.highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
     int64_t tempHighAxisTail = baseData.inputNCSize % splitData.highAxisInner;
     splitData.highAxisTail = tempHighAxisTail == 0 ? splitData.highAxisInner : tempHighAxisTail;
-}
 
-void MaxPool3DGradWithArgmaxNCDHWTiling::DoBlockTiling()
-{
     splitData.totalBaseBlockNum = splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter *
                                   splitData.dOutputOuter;
     splitData.normalCoreProcessNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
     splitData.usedCoreNum = Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum = splitData.totalBaseBlockNum -
                                    splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
+}
+
+void MaxPool3DGradWithArgmaxNCDHWTiling::AdjustInnerSplitForMultiCore()
+{
+    auto recalcBlock = [this]() { DoBlockTiling(); };
+    auto getNormalCore = [this]() { return splitData.normalCoreProcessNum; };
+
+    DoBlockTiling();
+
+    if (splitData.usedCoreNum >= baseData.totalCoreNum) {
+        return;
+    }
+
+    if (splitData.isFull == 1) {
+        PoolGradTiling::SearchOuterSingle(splitData.highAxisInner, 1, recalcBlock, getNormalCore);
+        DoBufferCalculateNC();
+        return;
+    }
+
+    PoolGradTiling::PoolGradAxisSplit axes[] = {
+        {&splitData.dOutputInner, splitData.isStrideAligned ? inputData.dStride : 1},
+        {&splitData.hOutputInner, splitData.isStrideAligned ? inputData.hStride : 1},
+        {&splitData.wOutputInner, splitData.isStrideAligned ? inputData.wStride : 1}};
+    PoolGradTiling::AdjustInnerSplitForMultiCore(
+        axes, sizeof(axes) / sizeof(axes[0]), recalcBlock, getNormalCore, [this]() { return splitData.usedCoreNum; },
+        [this]() { return baseData.totalCoreNum; });
+    DoBufferCalculate();
 }
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::PrintBaseData() const
@@ -453,6 +485,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::PrintSplitData() const
 
     std::ostringstream info;
     info << "splitData.isCheckRange: " << splitData.isCheckRange << std::endl;
+    info << "splitData.isStrideAligned: " << splitData.isStrideAligned << std::endl;
 
     info << "splitData.highAxisInner: " << splitData.highAxisInner << std::endl;
     info << "splitData.highAxisTail: " << splitData.highAxisTail << std::endl;
@@ -529,6 +562,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SetTilingData()
 ge::graphStatus MaxPool3DGradWithArgmaxNCDHWTiling::DoOpTiling()
 {
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
     DoBlockTiling();
     SetTilingData();
     PrintBaseData();

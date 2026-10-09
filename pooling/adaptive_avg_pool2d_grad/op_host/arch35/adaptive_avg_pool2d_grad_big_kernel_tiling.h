@@ -110,6 +110,7 @@ protected:
     void SplitAlignDHW();
     void DynamicAdjustmentAlignDWH();
     void DoBlockTiling();
+    void AdjustInnerSplitForMultiCore();
     ge::graphStatus SetTilingData();
 
 public:
