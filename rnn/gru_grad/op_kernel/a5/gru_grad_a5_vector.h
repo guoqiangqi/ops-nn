@@ -503,22 +503,25 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
         }
         if (!this->tiling->isSeqLength) {
             int64_t pfBTiles = (mCnt + bTile - 1) / bTile;
-            for (int64_t bt = 0; bt < pfBTiles; bt++) {
-                int64_t bRows = bTile;
-                int64_t bOff = bt * bTile;
-                if (bt == pfBTiles - 1) {
-                    bRows = mCnt - bOff;
-                }
-                CopyInRow(this->inputGm.updateGateGm, this->ubNUpdate, nextGhOff + (mStart + bOff) * H, bRows,
-                          H, H, 0);
-                CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + (mStart + bOff) * H, bRows, H, H, 0);
-                CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + (mStart + bOff) * H, bRows,
-                          H, H, 0);
-                CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + (mStart + bOff) * H, bRows, H, H, 0);
+            // ⚠ 预取仅限单 bTile 且整行落 UB 预算:
+            //   1) pfBTiles>=2 时各 tile 重复写 ubN*[0] 互踩——消费端(LoadGatesAndHPrev/LoadGradH)
+            //      恒从缓冲头读 bRows 行, 后一 tile 覆盖前一 tile 首行 → 本 AIV 首行门控错
+            //      (H2048B128/H4096B63 fp32 rel~1.2, 坏行=mStart+0 实证);
+            //   2) bRows*H 超 allocLength 时 MTE2 越界写 UB(原 R21 预算门)。
+            const int64_t hAlignedFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+            const int64_t pfRows = (mCnt < bTile) ? mCnt : bTile;
+            if (pfBTiles == 1 && pfRows * hAlignedFull <= this->allocLength) {
+                CopyInRow(this->inputGm.updateGateGm, this->ubNUpdate, nextGhOff + mStart * H, mCnt, this->H,
+                          hAlignedFull, 0);
+                CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + mStart * H, mCnt, this->H,
+                          hAlignedFull, 0);
+                CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + mStart * H, mCnt, this->H,
+                          hAlignedFull, 0);
+                CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
                 // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
-                CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + (mStart + bOff) * H, bRows, H, H, 0);
+                CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+                this->gatesPrefetched = true;
             }
-            this->gatesPrefetched = true;
         }
     }
 }
@@ -748,7 +751,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                                          rows * FLOAT_BYTES - TRANS_GROUP * FLOAT_BYTES, 0);
                     DataCopyPad(dstGm[c0 * rows + r0], this->ubTmp[STAGE_OFF + k * TRANS_GROUP * TILE_C], cp);
                 }
-                SyncM3toM2();   // 主循环 MTE3 读 ubTmp → 尾列 CopyInRow(MTE2 重写) WAR
+                SyncM3toM2();   // [BISECT2] 全排空版
             } else {
                 // ⚠ 逐列回退(与尾列循环同款 PROVEN 路径): 原 tile 内标量读 ubTmp[r*8+c] 落在
                 // 非 32B 对齐位(c∈[1,8)),I=520 实证全奇数 dst 行错(378/768);逐列 staging 使
@@ -772,17 +775,62 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                 }
             }
         }
-        // 尾列（band 非 8 整除时）：per-column MTE3 路径(与 rows%16 回退同款 PROVEN 实现)。
-        // 原 SetValue 标量 GM 写实证不可靠(H=42/85/86/129/170/171 + TS%16==0: 尾列任务 16 元
-        // 窗口零化/错位, dwHh 错而 dwIh/dx/dh0 全对实证)。
+        // 尾列（band 非 8 整除时）：MTE3 写出(SetValue 标量 GM 写实证不可靠——H=42/85/86/129/
+        // 170/171 + TS%16==0 尾列 16 元窗口零化/错位, dwHh 错而 dwIh/dx/dh0 全对)。
+        constexpr int64_t TAIL_GRP = 8;
+        const int64_t slotElems = TRANS_GROUP * this->alignPara;
+        int64_t pendCnt[TAIL_GRP];
+        int64_t pendR0[TAIL_GRP];
+        int64_t pendM[TAIL_GRP];
+        int64_t staged = 0;
         for (int64_t task = localIdx; task < groups * tailCols; task += pairStride) {
             const int64_t g = task / tailCols;
             const int64_t m = colStart + fullColTiles * TILE_C + task % tailCols;
             const int64_t r0 = g * TRANS_GROUP;
             const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
-            CopyInRow(srcGm, this->ubTmp3, r0 * cols + m, rCnt, 1, this->alignPara, cols - 1);
-            SyncM2toV();
-            CopyOutRow(dstGm, this->ubTmp3, m * rows + r0, rCnt, 1, 0, this->alignPara);
+            // [性能] 批量中继: 组内 8 列各占独立槽位(staged 顺序发射裸 MTE2), 一次 MTE2->MTE3
+            // 直通窄事件后顺序发射裸 MTE3 写出, 组尾一次 MTE3->MTE2 排空(护下组槽位复用)。
+            // 原泛化期逐列 CopyInRow+SyncM2toV+CopyOutRow(SyncVtoM3)+SyncM3toM2 = 3 事件/列,
+            // hPrevT(H=256,band=10)尾 2 列 × 400 行组/簇 ÷ 2 AIV = 400 列/AIV ≈ 3-4ms
+            // (bench 7.3→11.7ms 主因); SetValue 旧版快但标量 GM 写实证不可靠(H=42/85/86/
+            // 129/170/171 尾列 16 元窗口零化/错位)——保持 MTE3 写出语义, 仅重组事件结构。
+            if (staged == TAIL_GRP) {
+                // 纯 MTE 中继: MTE2->MTE3 直通窄事件。V 标量紧致化(GetValue/SetValue)两式实证
+                // 均非确定竞态(492 rel 0.2-0.8 / 219 rel 7e+13, 加 PIPE_ALL 无效——标量写 UB
+                // 对 MTE3 读疑似可见性问题非定序问题), 弃用; 16 条 4B 微事务/列为已证安全代价。
+                SyncM2toM3();
+                for (int64_t i = 0; i < staged; ++i) {
+                    const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
+                    for (int64_t r = 0; r < pendCnt[i]; ++r) {
+                        DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
+                        DataCopyPad(dstGm[pendM[i] * rows + pendR0[i] + r], slot[r * this->alignPara], cp);
+                    }
+                }
+                SyncM3toM2();
+                staged = 0;
+            }
+            {
+                const LocalTensor<float> slot = this->ubTmp3[staged * slotElems];
+                for (int64_t r = 0; r < rCnt; ++r) {
+                    DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
+                    DataCopyPadExtParams<float> pp(true, 0, 0, 0);
+                    DataCopyPad(slot[r * this->alignPara], srcGm[r0 * cols + m + r * cols], cp, pp);
+                }
+                pendCnt[staged] = rCnt;
+                pendR0[staged] = r0;
+                pendM[staged] = m;
+                ++staged;
+            }
+        }
+        if (staged > 0) {
+            SyncM2toM3();
+            for (int64_t i = 0; i < staged; ++i) {
+                const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
+                for (int64_t r = 0; r < pendCnt[i]; ++r) {
+                    DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
+                    DataCopyPad(dstGm[pendM[i] * rows + pendR0[i] + r], slot[r * this->alignPara], cp);
+                }
+            }
             SyncM3toM2();
         }
         // 纪律 5：本核写过的 dst 行带（[colStart, colEnd) x [0, rows) 连续区），终轮 V2C 前一次刷新
@@ -859,10 +907,27 @@ __aicore__ inline void ConvertOnePlane(GlobalTensor<float>& srcGm, GlobalTensor<
     // 原 fp32 逐行 3 事件 × ~12.8K 行/核是尾部大头之一）。
     // ⚠ 仅 fp32：fp16 的 CopyInRow/CopyOutRow 多行 staging 存在 pitch 错配（half 暂存行距
     // pitchBytes/dSize=2*cols 与 Cast 的连续读模式不符），保持逐行。
+    // ⚠ 宽行(cols>allocLength, 即 I>4096)：rowsPerBlock=allocLength/cAl=0 → 首块 rCnt<0 直接
+    // break, 平面从未回投(I=4112 dx 全滞留 dxF32, rel~1.0 实证)；fp16 逐行同宽越界 ubTmp。
+    // 修复: 列方向按 chunk(allocLength 内 alignPara 倍数)分块, 单行单块逐块回投。
+    const int64_t cAl = (cols + this->alignMask) / this->alignPara * this->alignPara;
+    if (cAl > this->allocLength) {
+        const int64_t chunk = (this->allocLength / this->alignPara) * this->alignPara;
+        for (int64_t r = rowStart + localIdx; r < rowEnd; r += pairStride) {
+            for (int64_t c0 = 0; c0 < cols; c0 += chunk) {
+                const int64_t cCnt = (cols - c0 < chunk) ? (cols - c0) : chunk;
+                const int64_t cAligned = ((cCnt + this->alignMask) / this->alignPara) * this->alignPara;
+                CopyInRow(srcGm, this->ubTmp, r * cols + c0, 1, cCnt, cAligned, 0);
+                SyncM2toV();
+                CopyOutRow(dstGm, this->ubTmp, r * cols + c0, 1, cCnt, 0, cAligned);
+                SyncM3toM2();
+            }
+        }
+        return;
+    }
     if constexpr (sizeof(DTYPE) == 4) {
         // ⚠ UB 行距必须 32B 对齐: 原rowAlign=cols 在 cols%8≠0 时多行慢路径 ub[cols*r] 未对齐
         // → MTE 未对齐 UB 访问 → AIV 陷阱 → AIC 等待超时(507015, I=37/51/67 CSV 实证)。
-        const int64_t cAl = (cols + this->alignMask) / this->alignPara * this->alignPara;
         const int64_t rowsPerBlock = this->allocLength / (cAl > 0 ? cAl : 1);
         const int64_t blockStride = rowsPerBlock * pairStride;
         for (int64_t r0 = rowStart + localIdx * rowsPerBlock; r0 < rowEnd; r0 += blockStride) {

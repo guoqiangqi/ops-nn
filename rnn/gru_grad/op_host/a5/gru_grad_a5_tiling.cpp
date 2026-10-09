@@ -86,6 +86,9 @@ ge::graphStatus GruGradA5Tiling::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo_);
 
     sysAicCoreNum_ = static_cast<int64_t>(compileInfo_->aicCoreNum);
+    if (getenv("GG_DEBUG_TILING")) {
+        fprintf(stderr, "[GGDBG] sysAicCoreNum=%ld\n", (long)sysAicCoreNum_);
+    }
     sysAivCoreNum_ = static_cast<int64_t>(compileInfo_->aivCoreNum);
     tilingData_.ubSize = compileInfo_->ubSizePlatForm;
 
@@ -224,6 +227,14 @@ ge::graphStatus GruGradA5Tiling::GetWorkspaceSize()
     int64_t r6 = B * H;                      // dhFromHGm
     int64_t r7 = TS * I;                     // xT (A5: dwIh^T GEMM 的 A 侧转置物化 [I,TS])
     int64_t r8 = TS * H;                     // hPrevT (A5: dwHh^T GEMM 的 A 侧转置物化 [H,TS])
+    // master f30f597ef 同构垫片: dGh/dGi +16*3H, dhPrevWs +16*H——16 行分形整装的 GM 读越界
+    // (Mmad mSub 对齐装载) 落入段尾 slack 而非越过 workspace 末段(H4097 族 507015 实证)。
+    // kernel InitWorkBuffers 分段偏移不含垫(段间读越界进下段头, 数据面无害; 写路径无越界)。
+    const int64_t padDgate = 16 * H * GG_A5_GATES_NUM;
+    const int64_t padDhPrev = 16 * H;
+    r1 += padDgate;
+    r2 += padDgate;
+    r5 += padDhPrev;
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) * inputDSize_;
     int64_t ws2 = (B * H + GG_A5_GATES_NUM * H * I + GG_A5_GATES_NUM * H * H + TS * I) * GG_A5_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
 
