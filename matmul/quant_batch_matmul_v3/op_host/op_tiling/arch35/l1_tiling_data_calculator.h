@@ -40,7 +40,9 @@ enum class L1TilingMode {
     PASS_OPTIMIZED_AB_FULL_LOAD, // 多遍优化模式 + A和B均全载，stepK和depthK均为1
     DEPTH_MAXIMIZED, // depth最大化模式：LUT查表场景，stepK固定为1，depth尽可能用满L1空间
     DEPTH_MAXIMIZED_A_FULL_LOAD, // depth最大化模式 + A矩阵全载，剩余L1空间用于最大化B的depth
-    STREAMK                      // MX StreamK模式：独立计算singleCoreK内的L1切分
+    STREAMK,                     // MX StreamK模式：独立计算singleCoreK内的L1切分
+    STREAMK_MODE // 960(DAV_9201/9202)算法（源自ops-nn-dev cann_out）：两段式depth搜索+512B对齐，
+                 // 自带leftL1Size初始化（bias/scale不乘双缓冲），供960 StreamK/ASWT收益评估使用
 };
 
 class L1TilingDataCalculator {
@@ -66,6 +68,14 @@ private:
                              bool requireKAxisTailMte2Align);
     bool TryApplyStreamKL1Step(uint64_t stepK, uint64_t targetK, uint64_t baseASize, uint64_t baseBSize,
                                bool requireKAxisTailMte2Align);
+    // ---- 960(DAV_9201/9202) L1切分算法（源自ops-nn-dev cann_out，与上方3510算法独立）----
+    bool ComputeL1TilingStreamkMode();
+    void InitStreamkModeLeftL1Size();
+    uint64_t GetStreamkModeDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
+    void CalStreamkModeStepKs();
+    void CalStreamkModeScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize,
+                                    uint64_t baseScaleBSize);
+    bool isA8W8GB() const;
     bool CalStepKs();
     bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize);
     bool CalScaleFactorsStreamK(uint64_t baseASize, uint64_t baseBSize, uint64_t targetK);

@@ -21,6 +21,8 @@
 namespace {
 
 constexpr uint64_t MTE2_MIN_LOAD_SIZE = 32768UL;
+// 960(DAV_9201/9202)算法专属（源自ops-nn-dev cann_out）
+constexpr uint64_t HIF4_GROUP_SIZE = 64UL;
 constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32UL * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64UL * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
@@ -75,7 +77,15 @@ L1TilingDataCalculator::L1TilingDataCalculator(const QuantBatchMatmulInfo& input
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
 {
     l1TilingData_ = L1TilingData();
-    if (!ValidateInput() || !InitLeftL1Size()) {
+    if (!ValidateInput()) {
+        return false;
+    }
+    // STREAMK_MODE(960)自带leftL1Size初始化（bias/scale不乘双缓冲、无下溢检查，保持cann_out语义），
+    // 早返回跳过3510的InitLeftL1Size与ValidateOutput校验链。
+    if (mode == L1TilingMode::STREAMK_MODE) {
+        return ComputeL1TilingStreamkMode();
+    }
+    if (!InitLeftL1Size()) {
         return false;
     }
     bool computeResult = false;
@@ -929,6 +939,182 @@ void L1TilingDataCalculator::PostCacheLinePass(uint64_t leftL1Size, uint64_t max
     }
     l1TilingData_.stepKa_ = tempStepKa;
     l1TilingData_.stepKb_ = tempStepKb;
+}
+
+// ================= 960(DAV_9201/9202) L1切分算法（源自ops-nn-dev cann_out）=================
+
+bool L1TilingDataCalculator::ComputeL1TilingStreamkMode()
+{
+    InitStreamkModeLeftL1Size();
+    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || isA8W8GB()) {
+        uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+        uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+
+        uint64_t baseScaleK = inputParams_.isMxPerGroup ?
+                                  ops::CeilAlign(
+                                      ops::CeilDiv(static_cast<uint64_t>(baseK_), qmmv3_tiling_const::MX_GROUP_SIZE),
+                                      qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE) :
+                                  ops::CeilDiv(static_cast<uint64_t>(baseK_), HIF4_GROUP_SIZE);
+        uint64_t baseScaleASize = GetSizeWithDataType(baseScaleK * baseM_, inputParams_.perTokenScaleDtype);
+        uint64_t baseScaleBSize = GetSizeWithDataType(baseScaleK * baseN_, inputParams_.scaleDtype);
+        uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
+
+        uint64_t depthInit = GetStreamkModeDepthA1B1(leftL1Size_, baseL1Size, 1UL);
+        uint64_t leftL1SizeByDepthInit = leftL1Size_ - depthInit * (baseL1Size);
+        uint64_t depthASec = GetStreamkModeDepthA1B1(leftL1SizeByDepthInit, (baseASize + baseScaleASize) * depthInit,
+                                                     depthInit);
+        uint64_t depthBSec = GetStreamkModeDepthA1B1(leftL1SizeByDepthInit, (baseBSize + baseScaleBSize) * depthInit,
+                                                     depthInit);
+
+        l1TilingData_.depthKa_ = std::max(depthASec, depthBSec);
+        l1TilingData_.depthKb_ = l1TilingData_.depthKa_;
+        if (l1TilingData_.depthKa_ * baseL1Size > leftL1Size_) {
+            l1TilingData_.depthKa_ = depthASec >= depthBSec ? depthASec : depthInit;
+            l1TilingData_.depthKb_ = depthASec < depthBSec ? depthBSec : depthInit;
+        }
+        CalStreamkModeStepKs();
+        CalStreamkModeScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
+    } else {
+        uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+        uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+        uint64_t baseL1Size = baseASize + baseBSize;
+        uint64_t depthInit = GetStreamkModeDepthA1B1(leftL1Size_, baseL1Size, 1UL);
+        uint64_t leftL1SizeByDepthInit = leftL1Size_ - depthInit * (baseL1Size);
+        uint64_t depthASec = GetStreamkModeDepthA1B1(leftL1SizeByDepthInit, baseASize * depthInit, depthInit);
+        uint64_t depthBSec = GetStreamkModeDepthA1B1(leftL1SizeByDepthInit, baseBSize * depthInit, depthInit);
+        l1TilingData_.depthKa_ = std::max(depthASec, depthBSec);
+        l1TilingData_.depthKb_ = l1TilingData_.depthKa_;
+        if (l1TilingData_.depthKa_ * baseL1Size > leftL1Size_) {
+            l1TilingData_.depthKa_ = depthASec >= depthBSec ? depthASec : depthInit;
+            l1TilingData_.depthKb_ = depthASec < depthBSec ? depthBSec : depthInit;
+        }
+        CalStreamkModeStepKs();
+    }
+    return true;
+}
+
+void L1TilingDataCalculator::InitStreamkModeLeftL1Size()
+{
+    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
+    uint64_t scaleDtypeSize = ge::GetSizeByDataType(inputParams_.scaleDtype);
+    if (inputParams_.cDtype == ge::DT_INT32) {
+        scaleDtypeSize = 0;
+    }
+    uint64_t totalL1Size = compileInfo_.l1Size;
+    uint64_t singleCoreBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
+    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize : 0UL;
+    leftL1Size_ = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
+}
+
+uint64_t L1TilingDataCalculator::GetStreamkModeDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit)
+{
+    if (depthInit > 1UL && perDepthSize > qmmv3_tiling_const::DOUBLE_BUFFER_NUM * MTE2_MIN_LOAD_SIZE) {
+        return depthInit;
+    }
+    uint64_t depthScale = leftSize / perDepthSize;
+    if (depthInit > 1UL) {
+        uint64_t baseKSize = GetSizeWithDataType(static_cast<uint64_t>(baseK_), inputParams_.aDtype);
+        while ((depthScale * baseKSize) % CACHE_LINE_512B != 0UL && (depthScale * baseKSize) > CACHE_LINE_512B) {
+            depthScale -= 1UL;
+        }
+        if ((depthScale * baseKSize) % CACHE_LINE_512B != 0UL &&
+            (depthScale * baseKSize) >= qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
+            depthScale = qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 / baseKSize;
+        }
+        depthScale = std::max(depthScale, static_cast<uint64_t>(1));
+    } else {
+        constexpr uint64_t index = 2UL; // 2: depth的值是2的幂
+        depthScale = 1UL;
+        while (depthScale * (perDepthSize) < leftSize) {
+            depthScale *= index;
+        }
+        depthScale = depthScale == 1UL ? depthScale : depthScale / index;
+    }
+    return depthInit * depthScale;
+}
+
+void L1TilingDataCalculator::CalStreamkModeStepKs()
+{
+    l1TilingData_.stepKa_ = l1TilingData_.depthKa_ / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    l1TilingData_.stepKb_ = l1TilingData_.depthKb_ / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+
+    if (static_cast<uint64_t>(l1TilingData_.stepKa_ * baseK_) > inputParams_.kSize) {
+        l1TilingData_.stepKa_ = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(baseK_));
+    }
+
+    if (static_cast<uint64_t>(l1TilingData_.stepKb_ * baseK_) > inputParams_.kSize) {
+        l1TilingData_.stepKb_ = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(baseK_));
+    }
+
+    if (l1TilingData_.stepKa_ > l1TilingData_.stepKb_) {
+        l1TilingData_.stepKa_ = l1TilingData_.stepKa_ / l1TilingData_.stepKb_ * l1TilingData_.stepKb_;
+    }
+    if (l1TilingData_.stepKb_ > l1TilingData_.stepKa_) {
+        l1TilingData_.stepKb_ = l1TilingData_.stepKb_ / l1TilingData_.stepKa_ * l1TilingData_.stepKa_;
+    }
+    if ((inputParams_.isMxPerGroup &&
+         (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2))) {
+        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_,
+                                         static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
+        l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_,
+                                         static_cast<uint64_t>(4)); // 限制stepKb最大为4, 防止issue queue阻塞
+    }
+    l1TilingData_.depthKa_ = l1TilingData_.stepKa_ * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    l1TilingData_.depthKb_ = l1TilingData_.stepKb_ * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+}
+
+void L1TilingDataCalculator::CalStreamkModeScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize,
+                                                        uint64_t baseScaleBSize)
+{
+    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
+    uint64_t baseBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0;
+
+    // 计算scaleFactorA, scaleFactorB
+    // 来自K轴的约束
+    uint64_t scaleFactorAMax = std::min(MTE2_MIN_LOAD_SIZE / baseScaleASize,
+                                        static_cast<uint64_t>(qmmv3_tiling_const::SCALER_FACTOR_MAX));
+    uint64_t scaleFactorBMax = std::min(MTE2_MIN_LOAD_SIZE / baseScaleBSize,
+                                        static_cast<uint64_t>(qmmv3_tiling_const::SCALER_FACTOR_MAX));
+    uint64_t scaleFactorA = inputParams_.kSize / (l1TilingData_.stepKa_ * baseK_);
+    uint64_t scaleFactorB = inputParams_.kSize / (l1TilingData_.stepKb_ * baseK_);
+    l1TilingData_.scaleFactorA_ = std::max(static_cast<uint64_t>(qmmv3_tiling_const::SCALER_FACTOR_MIN), scaleFactorA);
+    l1TilingData_.scaleFactorB_ = std::max(static_cast<uint64_t>(qmmv3_tiling_const::SCALER_FACTOR_MIN), scaleFactorB);
+    l1TilingData_.scaleFactorA_ = std::min(scaleFactorAMax, l1TilingData_.scaleFactorA_);
+    l1TilingData_.scaleFactorB_ = std::min(scaleFactorBMax, l1TilingData_.scaleFactorB_);
+
+    // 来自L1 size 的约束
+    uint64_t leftL1sie = compileInfo_.l1Size -
+                         (l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize + baseBiasSize);
+    uint64_t scaleInit = leftL1sie /
+                         (l1TilingData_.depthKa_ * baseScaleASize + l1TilingData_.depthKb_ * baseScaleBSize);
+    if (l1TilingData_.scaleFactorA_ <= scaleInit && l1TilingData_.scaleFactorB_ > scaleInit) {
+        leftL1sie -= (l1TilingData_.scaleFactorA_ * l1TilingData_.depthKa_ * baseScaleASize);
+        l1TilingData_.scaleFactorB_ = std::min(leftL1sie / (l1TilingData_.depthKb_ * baseScaleBSize),
+                                               l1TilingData_.scaleFactorB_);
+    } else if (l1TilingData_.scaleFactorB_ <= scaleInit && l1TilingData_.scaleFactorA_ > scaleInit) {
+        leftL1sie -= (l1TilingData_.scaleFactorB_ * l1TilingData_.depthKb_ * baseScaleBSize);
+        l1TilingData_.scaleFactorA_ = std::min(leftL1sie / (l1TilingData_.depthKa_ * baseScaleASize),
+                                               l1TilingData_.scaleFactorA_);
+    } else if (l1TilingData_.scaleFactorA_ > scaleInit && l1TilingData_.scaleFactorB_ > scaleInit) {
+        leftL1sie -= (scaleInit * l1TilingData_.depthKb_ * baseScaleBSize +
+                      scaleInit * l1TilingData_.depthKb_ * baseScaleASize);
+        uint64_t scaleASec = std::min(leftL1sie / (l1TilingData_.depthKa_ * baseScaleASize),
+                                      l1TilingData_.scaleFactorA_ - scaleInit);
+        uint64_t scaleBSec = std::min(leftL1sie / (l1TilingData_.depthKb_ * baseScaleBSize),
+                                      l1TilingData_.scaleFactorB_ - scaleInit);
+        l1TilingData_.scaleFactorA_ = scaleASec >= scaleBSec ? (scaleASec + scaleInit) : scaleInit;
+        l1TilingData_.scaleFactorB_ = scaleASec < scaleBSec ? (scaleBSec + scaleInit) : scaleInit;
+    }
+}
+
+bool L1TilingDataCalculator::isA8W8GB() const
+{
+    // 检查是否符合A8W8GB量化场景
+    return compileInfo_.npuArch == NpuArch::DAV_3510 && inputParams_.aDtype == ge::DT_INT8 &&
+           inputParams_.bDtype == ge::DT_INT8 && inputParams_.perTokenScaleDtype == ge::DT_FLOAT &&
+           inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.cDtype == ge::DT_BF16 &&
+           ((inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT) || !inputParams_.hasBias) &&
+           inputParams_.isPerBlock;
 }
 
 } // namespace optiling
