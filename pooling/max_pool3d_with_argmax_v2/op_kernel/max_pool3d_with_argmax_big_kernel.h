@@ -525,6 +525,10 @@ __aicore__ inline int32_t MaxPool3DWithArgmaxBigKernel<T1, T2, IS_MASK, MaskType
             GetIndexWithLastNan(maskNanLocal, dataCount, index);
         }
     }
+    // 标量读 maxUB(GetValue)完成后，必须等其完成再让后续向量指令(下一轮 ReduceMax / bf16 Cast)覆写 maxUB，
+    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(eventIDSToV);
+    WaitFlag<HardEvent::S_V>(eventIDSToV);
     inputQue.FreeTensor<T1>(xLocal);
 
     return index;
