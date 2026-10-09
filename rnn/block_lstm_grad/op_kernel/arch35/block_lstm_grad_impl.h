@@ -2187,7 +2187,16 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
         const uint32_t iSz = (L.in - i0 < L.iChunk) ? (L.in - i0) : L.iChunk;
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
-            ch::CopyInNd2Nz<T>(b1, wGM[i0 * L.n4 + gCol[g] * L.hid], iSz, L.hid, L.n4, L.iChunk);
+            /* parentRows MUST be iSz, not L.iChunk: SplitBFromNK below derives the L1
+             * source stride from iSz (CeilDiv(iSz, CUBE_BLOCK)), while CopyInNd2Nz lays the
+             * NZ tile out with dstNzC0Stride = CeilAlign(parentRows, CUBE_BLOCK). Passing
+             * iChunk here makes the two disagree on every SHORT LAST CHUNK (iSz < iChunk),
+             * which only happens when iChunk does not divide padI -- so the mismatch is
+             * invisible while the divisibility gate is up, and shows up as dx/dcs_prev
+             * error the moment it is lifted. The K-streamed path above already passes iSz
+             * on both sides. The L1 region stays budgeted at the full iChunk, so the
+             * smaller footprint only wastes space, never overruns. */
+            ch::CopyInNd2Nz<T>(b1, wGM[i0 * L.n4 + gCol[g] * L.hid], iSz, L.hid, L.n4, iSz);
         }
         sh::WaitMte2ToMte1();
 

@@ -67,7 +67,6 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
      * padI=2056=8*257), which multiplied the per-i0 handshake rounds by 257 and
      * measured as the dX phase's dominant cost. */
     for (uint32_t ic = I; ic >= c0Step && !foundB; ic -= c0Step) {
-        if (I % ic != 0) { continue; } /* DIAG: restore old divisibility */
 
         for (uint32_t tc = T; tc >= 1; --tc) {
             /* minM gates the RUNTIME first-block width; with minM == 1 (the GEMV path
