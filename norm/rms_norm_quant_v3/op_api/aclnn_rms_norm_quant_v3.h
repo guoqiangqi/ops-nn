@@ -51,7 +51,9 @@ extern "C" {
  * @param [in] outputRstd: bool 类型，表示指定是否输出有效的rstd，当为false时，rstd为无效输出。默认值为false。
  * @param [out] y:
  * 公式中的输出y，量化后的输出张量。
- * 数据类型支持INT8、INT4、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN，shape需要与x一致。
+ * 数据类型支持INT8、INT4、INT32、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+ * INT32用于存储打包后的INT4量化结果，每个INT32包含8个INT4元素；x的尾轴大小必须是8的倍数，
+ * y除尾轴外的维度与x一致，尾轴大小为x尾轴大小的1/8。其他输出数据类型的shape需要与x一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] rstd:
  * 公式中的输出rstd，RMS归一化的标准差倒数。数据类型支持FLOAT32。

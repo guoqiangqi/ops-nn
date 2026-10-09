@@ -53,8 +53,8 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *gamma,
   const aclTensor *scale,
-  const aclTensor *offsetOptional,
-  const aclTensor *betaOptional,
+  const aclTensor *offset,
+  const aclTensor *beta,
   double           epsilon,
   bool             divMode,
   bool             outputRstd,
@@ -98,7 +98,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x（aclTensor*）</td>
+      <td>x（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x`。</td>
       <td><ul><li>不支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>scale（aclTensor*）</td>
+      <td>scale（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到y进行的scale张量，对应公式中的`scale`。</td>
       <td><ul><li>不支持空Tensor。</li><li>维度为1。shape大小为1或者为x的最后一维的维度。</li><li>数据类型约束详见约束说明。</li><li>该参数的值不能为0。</li></ul></td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>offsetOptional（aclTensor*）</td>
+      <td>offset（const aclTensor*）</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y进行的offset张量，对应公式中的`offset`。</td>
       <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape需要与`scale`保持一致。</li><li>数据类型约束详见约束说明。</li></ul></td>
@@ -138,7 +138,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>√</td>
     </tr>
     <tr>
-      <td>betaOptional（aclTensor*）</td>
+      <td>beta（const aclTensor*）</td>
       <td>可选输入</td>
       <td>表示标准化过程中的偏移张量。对应公式中的`beta`。</td>
       <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
@@ -181,8 +181,8 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>表示最终量化输出Tensor，对应公式中的`y`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x`一致。</li></ul></td>
-      <td>INT8、INT32、INT4、FLOAT8、HIF8</td>
+      <td><ul><li>不支持空Tensor。</li><li>INT32用于存储打包后的INT4量化结果，每个INT32包含8个INT4元素。</li><li>数据类型不为INT32时，shape需要与输入`x`一致；数据类型为INT32时，除尾轴外的维度与`x`一致，尾轴大小为`x`尾轴大小的1/8。</li></ul></td>
+      <td>INT8、INT32、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -276,7 +276,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstdOut的维度和x的维度不相同，或rstdOut对应shape与入参x的shape前几维不一致，前几维指x的维度减去1，或rstdOut的尾轴不为1。</td>
     </tr>
     <tr>
-      <td>scale、offsetOptional(若存在)的shape不是完全相同的shape，或轴长不等于1或x的尾轴大小，或者类型不满足下列约束说明。</td>
+      <td>scale、offset(若存在)的shape不是完全相同的shape，或轴长不等于1或x的尾轴大小，或者类型不满足下列约束说明。</td>
     </tr>
 
   </tbody></table>
@@ -330,24 +330,24 @@ aclnnStatus aclnnRmsNormQuantV3(
 - <term>Ascend 950PR&950DT系列产品</term>：当`y`的数据类型为INT4时，`x`、`gamma`以及`beta`的最后一维必须为偶数。
 <!-- end id7 -->
 <!-- npu="950" id8 -->
-- <term>Ascend 950PR&950DT系列产品</term>：当`y`的数据类型为INT32时，`y`的最后一维必须是`x`最后一维的1/8。
+- <term>Ascend 950PR&950DT系列产品</term>：当`y`的数据类型为INT32时，`x`的尾轴大小必须是8的倍数。
 <!-- end id8 -->
 - 各产品型号支持数据类型说明：
 
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    | x数据类型 | gamma数据类型 | scale数据类型 | offsetOptional数据类型 | betaOptional数据类型 |epsilon数据类型 | y数据类型 | rstd数据类型 |
+    | x数据类型 | gamma数据类型 | scale数据类型 | offset数据类型 | beta数据类型 |epsilon数据类型 | y数据类型 | rstd数据类型 |
     | --------- | ------------- |  ------------- | -------------- |------------- | --------- |--------- |--------- |
-    | FLOAT16   | FLOAT16       |  FLOAT16       | INT8           |FLOAT16       | DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | BFLOAT16   | BFLOAT16       |  BFLOAT16       | INT8           | BFLOAT16       |DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | FLOAT16   | FLOAT16       |  FLOAT16       | FLOAT16           | FLOAT16       |DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | BFLOAT16   | BFLOAT16       |  BFLOAT16       | BFLOAT16           |BFLOAT16       | DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | FLOAT32   | FLOAT32       |  FLOAT32       | FLOAT32           |FLOAT32       | DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | FLOAT16   | FLOAT16       |  FLOAT32       | INT32           |FLOAT16       |DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | BFLOAT16   | BFLOAT16       |  FLOAT32      | INT32           |BFLOAT16       | DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | FLOAT16   | FLOAT16       |  FLOAT32       | FLOAT32           | FLOAT16       |DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
-    | BFLOAT16   | BFLOAT16       |  FLOAT32       | FLOAT32           | BFLOAT16       |DOUBLE      |INT8、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8     | FLOAT32       |
+    | FLOAT16   | FLOAT16       |  FLOAT16       | INT8           |FLOAT16       | DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | BFLOAT16   | BFLOAT16       |  BFLOAT16       | INT8           | BFLOAT16       |DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | FLOAT16   | FLOAT16       |  FLOAT16       | FLOAT16           | FLOAT16       |DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | BFLOAT16   | BFLOAT16       |  BFLOAT16       | BFLOAT16           |BFLOAT16       | DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | FLOAT32   | FLOAT32       |  FLOAT32       | FLOAT32           |FLOAT32       | DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | FLOAT16   | FLOAT16       |  FLOAT32       | INT32           |FLOAT16       |DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | BFLOAT16   | BFLOAT16       |  FLOAT32      | INT32           |BFLOAT16       | DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | FLOAT16   | FLOAT16       |  FLOAT32       | FLOAT32           | FLOAT16       |DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8      | FLOAT32       |
+    | BFLOAT16   | BFLOAT16       |  FLOAT32       | FLOAT32           | BFLOAT16       |DOUBLE      |INT8、INT4、INT32、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8     | FLOAT32       |
   <!-- end id9 -->
 
 - 确定性计算：
