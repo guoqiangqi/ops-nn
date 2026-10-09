@@ -165,9 +165,27 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 
     // 通路由 x/filter/y dtype 与两张可选 scale 表共同决定。A16W8 的 x C0=16，
     // filter/mid C0=32，因此几何必须分别携带各类张量的元素宽度。
-    const auto* xDesc = context->GetRequiredInputDesc(0);
-    const auto* f1Desc = context->GetRequiredInputDesc(1);
-    const auto* f2Desc = context->GetRequiredInputDesc(3);
+    // IR 序号。filters 是一个 DYNAMIC list，占**一个** IR 位置、两个实例，
+    // 所以它后面所有输入的 IR 序号都比旧版（x filter1 bias1 filter2 bias2 ...）小 1。
+    constexpr size_t IR_X = 0;
+    constexpr size_t IR_FILTERS = 1;   // DYNAMIC: 0 = conv1, 1 = conv2
+    constexpr size_t IR_BIAS1 = 2;
+    constexpr size_t IR_BIAS2 = 3;
+    constexpr size_t IR_DEQUANT_SCALE2 = 4;
+    constexpr size_t IR_QUANT_SCALE1 = 5;
+    constexpr size_t IR_QUANT_SCALE2 = 6;
+    // 本算子固定融两层，所以实例数必须正好是 2。多了少了都当非法形状拒掉 ——
+    // 否则 GetDynamicInputShape(IR_FILTERS, 1) 返回 nullptr，错误会漂到更远的地方。
+    const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
+    if (filtersInfo == nullptr || filtersInfo->GetInstanceNum() != 2) {
+        OP_LOGE(context->GetNodeName(),
+                "fused_conv2d: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu",
+                filtersInfo == nullptr ? static_cast<size_t>(0) : filtersInfo->GetInstanceNum());
+        return ge::GRAPH_FAILED;
+    }
+    const auto* xDesc = context->GetRequiredInputDesc(IR_X);
+    const auto* f1Desc = context->GetDynamicInputDesc(IR_FILTERS, 0);
+    const auto* f2Desc = context->GetDynamicInputDesc(IR_FILTERS, 1);
     if (xDesc == nullptr || f1Desc == nullptr || f2Desc == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -192,27 +210,30 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const ge::DataType yDtype = yDesc->GetDataType();
 
     // 输入顺序钉死（fused_conv2d_def.cpp）：
-    //   0 x, 1 filter1, 2 bias1, 3 filter2, 4 bias2,
-    //   5 dequant_scale2, 6 quant_scale1, 7 quant_scale2  ->  y
+    //   0 x, 1 filters(DYNAMIC: 0=conv1 1=conv2), 2 bias1, 3 bias2,
+    //   4 dequant_scale2, 5 quant_scale1, 6 quant_scale2  ->  y
     //
     // **必须用 GetRequiredInputShape，不能用 GetInputShape。** 两者的下标语义不同：
     //   GetInputShape(i)          i 是**实际传进来的**输入的序号
     //   GetRequiredInputShape(i)  i 是 **IR 原型里的**序号
     //   GetOptionalInputShape(i)  同上，没实例化时返回 nullptr
     // （exe_graph/runtime/tiling_context.h:63 / 108 / 119）
-    // bias1 不传时，filter2 的实际序号就从 3 变成 2 —— 用 GetInputShape(3) 会读到
-    // bias2 的槽位甚至越界，而 fp16 通路正好是不带 bias 的那条。
-    const gert::StorageShape* xShape = context->GetRequiredInputShape(0);
-    const gert::StorageShape* f1Shape = context->GetRequiredInputShape(1);
-    const gert::StorageShape* b1Shape = context->GetOptionalInputShape(2);
-    const gert::StorageShape* f2Shape = context->GetRequiredInputShape(3);
-    const gert::StorageShape* b2Shape = context->GetOptionalInputShape(4);
+    // bias1 不传时，摊平后的序号会整体前移 —— 用 GetInputShape(i) 会读到别人的
+    // 槽位甚至越界，而 fp16 通路正好是不带 bias 的那条。
+    //   GetDynamicInputShape(ir, rel)  ir 是 IR 序号，rel 是 list 内的实例号
+    // （tiling_context.h:135；它和 GetRequiredInput*/GetOptionalInput* 是同一族，
+    //  后两者就是 rel 固定为 0 的特例，见 extended_kernel_context.h:37/45/54）
+    const gert::StorageShape* xShape = context->GetRequiredInputShape(IR_X);
+    const gert::StorageShape* f1Shape = context->GetDynamicInputShape(IR_FILTERS, 0);
+    const gert::StorageShape* f2Shape = context->GetDynamicInputShape(IR_FILTERS, 1);
+    const gert::StorageShape* b1Shape = context->GetOptionalInputShape(IR_BIAS1);
+    const gert::StorageShape* b2Shape = context->GetOptionalInputShape(IR_BIAS2);
     // 传了它就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无来选，不另加属性。
-    const gert::StorageShape* dq2Shape = context->GetOptionalInputShape(5);
+    const gert::StorageShape* dq2Shape = context->GetOptionalInputShape(IR_DEQUANT_SCALE2);
     // conv1 的逐通道 VREQ8 表；所有 int8 mid 路径都必须传入。
-    const gert::StorageShape* q1Shape = context->GetOptionalInputShape(6);
+    const gert::StorageShape* q1Shape = context->GetOptionalInputShape(IR_QUANT_SCALE1);
     // int8 y 的逐通道 VREQ8 表；只在全 int8 路径存在。
-    const gert::StorageShape* q2Shape = context->GetOptionalInputShape(7);
+    const gert::StorageShape* q2Shape = context->GetOptionalInputShape(IR_QUANT_SCALE2);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
@@ -245,8 +266,8 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
 
     const ge::DataType wantBias = allFp16 ? ge::DT_FLOAT16 : ge::DT_INT32;
-    const auto* b1Desc = context->GetOptionalInputDesc(2);
-    const auto* b2Desc = context->GetOptionalInputDesc(4);
+    const auto* b1Desc = context->GetOptionalInputDesc(IR_BIAS1);
+    const auto* b2Desc = context->GetOptionalInputDesc(IR_BIAS2);
     if ((b1Desc != nullptr && b1Desc->GetDataType() != wantBias) ||
         (b2Desc != nullptr && b2Desc->GetDataType() != wantBias)) {
         OP_LOGE(context->GetNodeName(), "fused_conv2d: bias dtype must be %d for this path",
@@ -451,8 +472,9 @@ namespace ops {
 static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context)
 {
     // 同样的下标语义问题，见上面 TilingForFusedConv2d 里那段注释。
+    // filters 是 DYNAMIC list，conv2 的核是它的 instance 1（infer_shape_context.h:76）。
     const gert::Shape* xShape = context->GetRequiredInputShape(0);
-    const gert::Shape* f2Shape = context->GetRequiredInputShape(3);
+    const gert::Shape* f2Shape = context->GetDynamicInputShape(1, 1);
     gert::Shape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
@@ -504,10 +526,12 @@ static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* c
     //
     // GetOptionalInputDataType 的下标是 **IR 原型里的**下标，而且在该输入没有
     // 实例化时返回 DT_UNDEFINED（infer_datatype_context.h:43）—— 「传没传」这件事
-    // 就是这么问出来的。用 GetInputDataType(5) 是错的：那个下标是实际传进来的
+    // 就是这么问出来的。用 GetInputDataType(4) 是错的：那个下标是实际传进来的
     // 输入的序号，bias 不传时会整体前移。
     const ge::DataType xDt = context->GetRequiredInputDataType(0);
-    const bool hasDeqScale2 = (context->GetOptionalInputDataType(5) != ge::DT_UNDEFINED);
+    // dequant_scale2 的 IR 序号从 5 变成 4：filter1/filter2 合成一个 DYNAMIC list
+    // 之后，它后面每个输入的 IR 序号都少 1。
+    const bool hasDeqScale2 = (context->GetOptionalInputDataType(4) != ge::DT_UNDEFINED);
     context->SetOutputDataType(0, (xDt == ge::DT_INT8 && !hasDeqScale2) ? ge::DT_INT8 : ge::DT_FLOAT16);
     return ge::GRAPH_SUCCESS;
 }

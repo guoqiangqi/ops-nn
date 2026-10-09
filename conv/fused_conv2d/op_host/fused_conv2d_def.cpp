@@ -20,8 +20,15 @@
  *
  * THE ABI IS PINNED -- op_kernel/fused_conv2d.cpp and the kernel UT must agree
  * with this list, in this order:
- *   x, filter1, bias1, filter2, bias2, dequant_scale2,
+ *   x, filters(DYNAMIC), bias1, bias2, dequant_scale2,
  *   quant_scale1, quant_scale2, y.
+ *
+ * `filters` is ONE dynamic input list, not two inputs: instance 0 is conv1's
+ * kernel, instance 1 is conv2's. Flattened for the kernel entry that is
+ *   x, filters0, filters1, bias1, bias2, dq2, q1, q2, y
+ * -- the same 8 slots as before, but bias1 now comes AFTER filter2 because
+ * a list's instances are contiguous. The point of the list is that fusing a
+ * third conv layer then costs one more instance instead of a new IR input.
  * Scale tensors are optional in the IR but conditionally required by dtype:
  * q1 for every int8 mid, q2 for int8 y, and dq2 for fp16 y from int8 mid.
  */
@@ -60,9 +67,22 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // 例如 [9, 4, 16, 32] int8 对应 [64, 32, 3, 3] 的 FRACTAL_Z。
-        this->Input("filter1")
-            .ParamType(REQUIRED)
+        // 两层卷积的核合成**一个 DYNAMIC list**：instance 0 是 conv1 的，
+        // instance 1 是 conv2 的。例如 int8 下 [9, 4, 16, 32] 对应 conv1 的
+        // [64, 32, 3, 3] FRACTAL_Z，[18, 6, 16, 32] 对应 conv2 的 [96, 64, 3, 3]。
+        //
+        // 为什么是 list 而不是两个输入：再融一层卷积就只是多一个实例，
+        // 不用改 IR、不用改 kernel 签名、不用改下游所有按序号取输入的地方。
+        //
+        // 为什么 filter 和 bias 必须是**两个**独立 list（不能合成一个）：
+        // 一个 DYNAMIC 输入只拿到一张 dtype 模板，list 内所有实例同 dtype；
+        // filter 是 int8 而 bias 是 int32，塞进同一个 list 表达不了。
+        // 不同 list 之间 dtype 可以不同（fused_adamw_def.cpp:30 vs :65 实证），
+        // 所以拆成两个 list 不需要任何妥协。
+        //
+        // 这里两个 filter 的 dtype 模板本来就逐字相同，合并无损。
+        this->Input("filters")
+            .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
@@ -74,12 +94,6 @@ public:
         this->Input("bias1")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // 例如 [18, 4, 16, 32] int8 对应 [64, 64, 3, 3] 的 FRACTAL_Z。
-        this->Input("filter2")
-            .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         // [96] int32。和 bias1 走同一条路:经 BT（C2）表进 L0C 当累加初值。于是

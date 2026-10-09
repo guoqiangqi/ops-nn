@@ -49,7 +49,13 @@ using namespace AscendC;
 // 注意 UT 侧要跟着用 SetKernelMode(AIC_MODE)。
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
+// **一个 DYNAMIC list 在 kernel 侧是一个形参，不是摊平成 N 个指针。** 所以这里是
+// 10 个实参而不是 11 个 —— 两层的核合并成了 `filters` 一个参数。这不是推测，是
+// opc 生成的 wrapper 直接给出的（上一次构建的报错逐字如此）：
+//   fused_conv2d(x_in__, filters_in__, bias1_in__, bias2_in__, dequant_scale2_in__,
+//                quant_scale1_in__, quant_scale2_in__, y_out_, usrWorkspace, tiling);
+//   note: candidate function not viable: requires 11 arguments, but 10 were provided
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias1,
                                                    GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
                                                    GM_ADDR quant_scale2, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling)
@@ -58,6 +64,20 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
         return;
     }
     SetSysWorkspace(workspace);
+
+    // TensorList 的 GM 布局：首个 uint64 是**到地址表的字节偏移**，>>3 换成 uint64
+    // 为单位，表里每个实例一个基址。公式照抄仓里现成的 DYNAMIC 算子，SIMT 和
+    // 非 SIMT 两个版本逐字相同：
+    //   foreach/foreach_cosh/op_kernel/arch35/foreach_cosh_simt.h:39-45
+    //   foreach/foreach_utils/op_kernel/foreach_int_to_float_unary.h:208-214
+    // 纯标量读，不占 UB，所以 AIC_ONLY 下也成立。
+    //
+    // **不要写成 filters[0] / filters[1]。** 地址表不在块首，中间有描述符头；
+    // 少了这一层间接会读到描述符当地址用，解引用到任意地址。
+    __gm__ uint64_t* filterDesc = reinterpret_cast<__gm__ uint64_t*>(filters);
+    __gm__ uint64_t* filterPtrs = filterDesc + (*filterDesc >> 3);
+    GM_ADDR filter1 = reinterpret_cast<GM_ADDR>(filterPtrs[0]);
+    GM_ADDR filter2 = reinterpret_cast<GM_ADDR>(filterPtrs[1]);
 
     GET_TILING_DATA(tilingData, tiling);
 

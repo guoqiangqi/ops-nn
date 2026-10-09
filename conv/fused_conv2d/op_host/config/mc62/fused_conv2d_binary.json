@@ -16,16 +16,18 @@
             -2
           ]
         },
-        {
-          "name": "filter1",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
+        [
+          {
+            "name": "filters",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
         {
           "name": "bias1",
           "index": 2,
@@ -37,18 +39,8 @@
           ]
         },
         {
-          "name": "filter2",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
-        {
           "name": "bias2",
-          "index": 4,
+          "index": 3,
           "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
@@ -58,7 +50,7 @@
         },
         {
           "name": "dequant_scale2",
-          "index": 5,
+          "index": 4,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -68,7 +60,7 @@
         },
         {
           "name": "quant_scale1",
-          "index": 6,
+          "index": 5,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -78,7 +70,7 @@
         },
         {
           "name": "quant_scale2",
-          "index": 7,
+          "index": 6,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -164,16 +156,18 @@
             -2
           ]
         },
-        {
-          "name": "filter1",
-          "index": 1,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
+        [
+          {
+            "name": "filters",
+            "index": 1,
+            "dtype": "int8",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
         {
           "name": "bias1",
           "index": 2,
@@ -185,18 +179,8 @@
           ]
         },
         {
-          "name": "filter2",
-          "index": 3,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
-        {
           "name": "bias2",
-          "index": 4,
+          "index": 3,
           "dtype": "int32",
           "format": "ND",
           "paramType": "optional",
@@ -206,7 +190,7 @@
         },
         {
           "name": "dequant_scale2",
-          "index": 5,
+          "index": 4,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -216,7 +200,7 @@
         },
         {
           "name": "quant_scale1",
-          "index": 6,
+          "index": 5,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -226,7 +210,7 @@
         },
         {
           "name": "quant_scale2",
-          "index": 7,
+          "index": 6,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -312,16 +296,18 @@
             -2
           ]
         },
-        {
-          "name": "filter1",
-          "index": 1,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
+        [
+          {
+            "name": "filters",
+            "index": 1,
+            "dtype": "int8",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
         {
           "name": "bias1",
           "index": 2,
@@ -333,18 +319,8 @@
           ]
         },
         {
-          "name": "filter2",
-          "index": 3,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ]
-        },
-        {
           "name": "bias2",
-          "index": 4,
+          "index": 3,
           "dtype": "int32",
           "format": "ND",
           "paramType": "optional",
@@ -354,7 +330,7 @@
         },
         {
           "name": "dequant_scale2",
-          "index": 5,
+          "index": 4,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -364,7 +340,7 @@
         },
         {
           "name": "quant_scale1",
-          "index": 6,
+          "index": 5,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -374,7 +350,7 @@
         },
         {
           "name": "quant_scale2",
-          "index": 7,
+          "index": 6,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
@@ -456,63 +432,71 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
-        {
-          "name": "filter1",
-          "index": 1,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [-2]
-        },
+        [
+          {
+            "name": "filters",
+            "index": 1,
+            "dtype": "int8",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
         {
           "name": "bias1",
           "index": 2,
           "dtype": "int32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
-        },
-        {
-          "name": "filter2",
-          "index": 3,
-          "dtype": "int8",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "bias2",
-          "index": 4,
+          "index": 3,
           "dtype": "int32",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
           "name": "dequant_scale2",
+          "index": 4,
+          "dtype": "uint64",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "quant_scale1",
           "index": 5,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         },
         {
-          "name": "quant_scale1",
+          "name": "quant_scale2",
           "index": 6,
           "dtype": "uint64",
           "format": "ND",
           "paramType": "optional",
-          "shape": [-2]
-        },
-        {
-          "name": "quant_scale2",
-          "index": 7,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -522,18 +506,61 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2]
+          "shape": [
+            -2
+          ]
         }
       ],
       "attrs": [
-        {"name": "fixed_shift1", "dtype": "int", "value": null},
-        {"name": "fixed_shift2", "dtype": "int", "value": null},
-        {"name": "relu1", "dtype": "bool", "value": true},
-        {"name": "relu2", "dtype": "bool", "value": true},
-        {"name": "kernel_size", "dtype": "list_int", "value": [3, 3]},
-        {"name": "strides", "dtype": "list_int", "value": [1, 2]},
-        {"name": "pads", "dtype": "list_int", "value": [1, 1]},
-        {"name": "a16w8_shift1", "dtype": "int", "value": 29}
+        {
+          "name": "fixed_shift1",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "fixed_shift2",
+          "dtype": "int",
+          "value": null
+        },
+        {
+          "name": "relu1",
+          "dtype": "bool",
+          "value": true
+        },
+        {
+          "name": "relu2",
+          "dtype": "bool",
+          "value": true
+        },
+        {
+          "name": "kernel_size",
+          "dtype": "list_int",
+          "value": [
+            3,
+            3
+          ]
+        },
+        {
+          "name": "strides",
+          "dtype": "list_int",
+          "value": [
+            1,
+            2
+          ]
+        },
+        {
+          "name": "pads",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
+        },
+        {
+          "name": "a16w8_shift1",
+          "dtype": "int",
+          "value": 29
+        }
       ]
     }
   ]

@@ -101,13 +101,49 @@ namespace S = FusedConv2dShape;
 //
 // dtype 由构建按 binary.json 里的组合定义成**类型名**（conv2d_v2.cpp:104 就是
 // 这个写法）。可选输入缺省时对应的宏根本不定义，所以要判 defined 而不是判值。
+// **例外：DYNAMIC 输入拿到的是 ORIG_DTYPE_<名> 且值是枚举码，不是类型** —— 见下面
+// filter 那一段。
 // 缺省回落到 fp16，这样单独编这个头（比如 UT 的搬运探针）不用额外传宏。
 // ---------------------------------------------------------------------------
 #ifndef DTYPE_X
 #define DTYPE_X half
 #endif
+// filter 的 dtype。**DYNAMIC 输入这一族宏和别的不一样，别照着 DTYPE_X 推。**
+//
+// 构建对 dynamic 参数发的是 ORIG_DTYPE_<名字大写>（名字取 param_name 去掉 "_in"
+// 转大写，所以是 ORIG_DTYPE_FILTERS），而且它的值是 **dtype 枚举码**而不是类型：
+//   #define ORIG_DTYPE_FILTERS DT_INT8    而 kernel_type.h:26 是 #define DT_INT8 2
+// 对比静态参数那一族，DTYPE_X / DTYPE_Y 的值是**类型名**（half / int8_t）。
+// 直接拿 ORIG_DTYPE_FILTERS 当模板实参会报
+//   error: template argument for template type parameter must be a type
+// 生成的地方：asc_op_compile_base/asc_op_compiler/ascendc_compile_gen_code.py:176-181
+// 的 add_dtype_fmt_option_single，以及只对 param_type == "dynamic" 才发它的
+// get_dtype_fmt_options。类型形式的 DTYPE_FILTERS **不存在**（实测把构建发出的
+// 所有宏都列过了，只有 ORIG_ 那个）。所以这里把码映射回类型。
+//
+// **没有兜底是故意的。** 码对不上就是编译错误（不完整类型），不会静默退化。
+// 要避免的恰恰是「构建全绿但 filter 按错的 dtype 编」：s8f16 和 a16w8 两条通路
+// x 是 fp16 而 filter 是 int8，退化成 DTYPE_X 不报任何错，只是上板数值不对，
+// 而且会被归因到 kernel 算法而不是一个宏名。
 #ifndef DTYPE_FILTER1
+#ifdef ORIG_DTYPE_FILTERS
+template <int Code>
+struct FilterTypeOf;   // 没有定义：未映射的码在这里就编不过
+template <>
+struct FilterTypeOf<DT_FLOAT16> {
+    using T = half;
+};
+template <>
+struct FilterTypeOf<DT_INT8> {
+    using T = int8_t;
+};
+template <int Code>
+using FilterTypeOfT = typename FilterTypeOf<Code>::T;
+#define DTYPE_FILTER1 FilterTypeOfT<ORIG_DTYPE_FILTERS>
+#else
+// 这条只给自带 Cfg 的 UT 构建用（kernel UT 走普通 g++，看不到 ORIG_DTYPE_*）。
 #define DTYPE_FILTER1 DTYPE_X
+#endif
 #endif
 #ifndef DTYPE_FILTER2
 #define DTYPE_FILTER2 DTYPE_FILTER1
