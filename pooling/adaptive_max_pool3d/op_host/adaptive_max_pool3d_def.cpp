@@ -79,6 +79,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "adaptive_max_pool3d_apt");
         this->AICore().AddConfig("ascend950", aicore_config_950);
+        this->AICore().AddConfig("ascend960dt", aicore_config_950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
