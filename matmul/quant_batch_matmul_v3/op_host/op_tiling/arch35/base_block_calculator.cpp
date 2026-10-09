@@ -93,7 +93,6 @@ constexpr uint32_t BASIC_BLOCK_LIMIT_ONE_VECTOR = 32768; // 128*256
 constexpr uint64_t MAX_BASEM_ONE_VECTOR = 128UL;
 
 constexpr uint32_t NUM_HALF = 2U;
-constexpr uint32_t NUM_THREE = 3U;
 constexpr uint32_t DB_SIZE = 2U;
 
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
@@ -350,8 +349,6 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             break;
         case BaseBlockMode::LOAD_BALANCE_MODE:
             return ComputeBaseBlockLoadBalance();
-        case BaseBlockMode::STREAMK_MODE:
-            return ComputeStreamkModeBaseBlock();
         case BaseBlockMode::DEFAULT:
         default:
             ComputeBaseBlockDefault();
@@ -469,10 +466,22 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
 
 bool BaseBlockCalculator::InitStreamKBaseBlock()
 {
-    baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseMAlignSize());
-    baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
+    // 泛化基本块初始化（源自960）：baseMax由min(l0c,ub)资源决定，较大维度可超过256，较小维度256起步，
+    // K内轴按32B对齐。batchCoreCnt_参与分核计数，供多batch场景。
+    const uint64_t baseMax = ops::FloorAlign(
+        std::min(compileInfo_.l0cSize, compileInfo_.ubSize) /
+            (qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 * qmmv3_tiling_const::DATA_SIZE_L0C),
+        GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype));
+    baseBlockRes_.baseM = ops::CeilAlign(
+        std::min(inputParams_.mSize, static_cast<uint64_t>(inputParams_.mSize >= inputParams_.nSize ?
+                                                               baseMax :
+                                                               qmmv3_tiling_const::BASIC_BLOCK_SIZE_256)),
+        GetBaseMAlignSize());
+    baseBlockRes_.baseN = ops::CeilAlign(
+        std::min(inputParams_.nSize, static_cast<uint64_t>(inputParams_.mSize < inputParams_.nSize ?
+                                                               baseMax :
+                                                               qmmv3_tiling_const::BASIC_BLOCK_SIZE_256)),
+        GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
     OP_TILING_CHECK(baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK base divisor: baseM(%lu), baseN(%lu).",
                                           baseBlockRes_.baseM, baseBlockRes_.baseN),
@@ -1437,106 +1446,6 @@ uint64_t BaseBlockCalculator::CalMaxBasicBlockLimited(uint64_t shapeSize, uint64
     // 由输入Shape限制更新
     maxBaseBlock = std::min(ops::CeilAlign(shapeSize, CUBE_BLOCK), ops::FloorAlign(maxBaseBlock, alignUnit));
     return maxBaseBlock;
-}
-
-uint64_t BaseBlockCalculator::AdjustBaseBlockToFitL0AForK(BaseBlockRes& baseBlockInit, uint64_t& skSingleCoreK,
-                                                          uint64_t baseKAlignNum, uint64_t baseMAlignNum,
-                                                          uint64_t baseNAlignNum)
-{
-    uint64_t l0aPerK = compileInfo_.l0aSize / DB_SIZE / baseKAlignNum;
-    baseBlockInit.baseM = std::min(ops::FloorAlign(l0aPerK, baseMAlignNum), baseBlockInit.baseM);
-    baseBlockInit.baseN = std::min(ops::FloorAlign(l0aPerK, baseNAlignNum), baseBlockInit.baseN);
-    uint64_t baseKValueMax = ops::FloorAlign(
-        compileInfo_.l0aSize / DB_SIZE /
-            GetSizeWithDataType(std::max(baseBlockInit.baseM, baseBlockInit.baseN), inputParams_.aDtype),
-        baseKAlignNum);
-    uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, baseBlockInit.baseM);
-    uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, baseBlockInit.baseN);
-    uint64_t totalCnt = mCnt * nCnt;
-    uint64_t kCnt = ops::FloorDiv(static_cast<uint64_t>(compileInfo_.aicNum), totalCnt);
-    skSingleCoreK = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.kSize, kCnt), baseKAlignNum);
-    return baseKValueMax;
-}
-
-bool BaseBlockCalculator::ComputeStreamkModeBaseBlock()
-{
-    if (!inputParams_.isMxPerGroup && !inputParams_.isHif4PerGroup && !inputParams_.isPerTensor &&
-        !inputParams_.isDoubleScale) {
-        OP_LOGD(inputParams_.opName, "ComputeBaseBlockStreamk isn't supported on this quantmode.");
-        return false;
-    }
-
-    uint64_t baseKAlignNum = GetBaseKAlignUnit();
-    uint64_t baseMAlignNum = GetBaseMAlignSize();
-    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
-    uint64_t baseMax = ops::FloorAlign(
-        std::min(compileInfo_.l0cSize, compileInfo_.ubSize) / (BASIC_BLOCK_SIZE_256 * DATA_SIZE_L0C),
-        GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
-
-    BaseBlockRes baseBlockInit;
-
-    baseBlockInit.baseM = std::min(
-        inputParams_.mSize,
-        static_cast<uint64_t>(inputParams_.mSize >= inputParams_.nSize ? baseMax : BASIC_BLOCK_SIZE_256));
-    baseBlockInit.baseM = ops::CeilAlign(baseBlockInit.baseM, GetBaseMAlignSize());
-    baseBlockInit.baseN = std::min(
-        inputParams_.nSize,
-        static_cast<uint64_t>(inputParams_.mSize < inputParams_.nSize ? baseMax : BASIC_BLOCK_SIZE_256));
-    baseBlockInit.baseN = ops::CeilAlign(baseBlockInit.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
-
-    uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, baseBlockInit.baseM);
-    uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, baseBlockInit.baseN);
-    uint64_t totalCnt = mCnt * nCnt;
-
-    uint64_t skSingleCoreK = inputParams_.kSize;
-    uint64_t kCnt = 1UL;
-    if (totalCnt % compileInfo_.aicNum == 0) {
-        //  m,n 分核数刚好共所有核计算整轮。
-        OP_LOGD(inputParams_.opName, "ComputeBaseBlockStreamk isn't suitable on this case.");
-        return false;
-    }
-
-    if (totalCnt <= compileInfo_.aicNum / NUM_HALF) {
-        if (mCnt > compileInfo_.aicNum / NUM_THREE && mCnt < compileInfo_.aicNum / NUM_HALF) {
-            mCnt = compileInfo_.aicNum / NUM_HALF;
-        }
-
-        if (nCnt > compileInfo_.aicNum / NUM_THREE && nCnt < compileInfo_.aicNum / NUM_HALF) {
-            nCnt = compileInfo_.aicNum / NUM_HALF;
-        }
-    }
-    totalCnt = mCnt * nCnt;
-    baseBlockInit.baseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCnt), baseMAlignNum);
-    baseBlockInit.baseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, nCnt), baseNAlignNum);
-    kCnt = ops::FloorDiv(static_cast<uint64_t>(compileInfo_.aicNum), totalCnt % compileInfo_.aicNum);
-    skSingleCoreK = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.kSize, kCnt), baseKAlignNum);
-
-    // 当min(l0c,ub)>256KB时 baseMax初始值可能大于256，K内轴有baseK 128对齐的限制，会导致下边ops::FloorAlign得到值为0
-    uint64_t baseKValueMax = ops::FloorAlign(
-        compileInfo_.l0aSize / DB_SIZE /
-            GetSizeWithDataType(std::max(baseBlockInit.baseM, baseBlockInit.baseN), inputParams_.aDtype),
-        baseKAlignNum);
-    // 当MN方向分块数未占满半数核时，对不足半核的mCnt/nCnt向上取整至半核，再用剩余核均分K方向并重算baseM/baseN
-    // 当baseM/baseN取值过大导致L0A中给basek的空间为0，反向计算 M/N 方向最大能分配多少，然后基于缩减后的 baseM/baseN
-    // 重新计算 baseKValueMax
-    if (baseKValueMax == 0) {
-        baseKValueMax = AdjustBaseBlockToFitL0AForK(baseBlockInit, skSingleCoreK, baseKAlignNum, baseMAlignNum,
-                                                    baseNAlignNum);
-    }
-    baseBlockInit.baseK = std::min(baseKValueMax, static_cast<uint64_t>(skSingleCoreK));
-
-    OP_TILING_CHECK(baseBlockInit.baseM == 0UL || baseBlockInit.baseN == 0UL || baseBlockInit.baseK == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "BaseM, baseN and baseK should be greater than 0, but baseM: %lu, baseN: "
-                                          "%lu, baseK: %lu, and skSingleCoreK: %lu",
-                                          baseBlockInit.baseM, baseBlockInit.baseN, baseBlockInit.baseK, skSingleCoreK),
-                    return false);
-
-    kCnt = MathUtil::CeilDivision(inputParams_.kSize, skSingleCoreK);
-    baseBlockInit.streamKCnt = kCnt;
-    baseBlockInit.singleCoreK = skSingleCoreK;
-    baseBlockRes_ = baseBlockInit;
-    return true;
 }
 
 uint64_t BaseBlockCalculator::GetBaseKAlignUnit() const
