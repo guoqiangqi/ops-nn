@@ -160,8 +160,9 @@ static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
 struct StreamKBasicAPIParams {
     uint32_t singleCoreK = 0;
     uint32_t kL1 = 0;
+    // Ascend960 CMCT StreamK scheduler使用；3510 Blaze StreamK不消费该字段。
+    uint32_t usedCoreNum = 0;
     uint32_t reserved0 = 0;
-    uint32_t reserved1 = 0;
 };
 #pragma pack(pop)
 
@@ -175,44 +176,6 @@ struct QuantBatchMatmulV3StreamKBasicAPITilingData {
 };
 static_assert(sizeof(QuantBatchMatmulV3StreamKBasicAPITilingData) % 8U == 0U,
               "QuantBatchMatmulV3StreamKBasicAPITilingData must be 8-byte aligned.");
-#pragma pack(pop)
-
-// Ascend960DT/PR(DAV_9201/9202) CMCT BasicAPI StreamK tiling data.
-#pragma pack(push, 8)
-struct BasicAPIStreamkTiling {
-    uint32_t m = 0;
-    uint32_t n = 0;
-    uint32_t k = 0;
-
-    uint32_t baseM = 0;
-    uint32_t baseN = 0;
-    uint32_t baseK = 0;
-
-    uint32_t mL1 = 0;
-    uint32_t nL1 = 0;
-    uint32_t kL1 = 0;
-    uint32_t scaleKL1 = 0;
-
-    uint32_t skSingleCoreK = 0;
-    uint32_t kCnt = 0;
-    uint32_t usedCoreNum = 0;
-    uint32_t weightMustHitL2 = 1;
-    uint32_t reserved = 1;
-
-    uint8_t isBias = 0;
-    uint8_t nBufferNum = 0;
-    uint8_t dbL0C = 0;
-    uint8_t dbUB = 0;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-struct QuantBatchMatmulV3StreamkTilingData {
-    QuantBatchMatmulV3BasicAPIDataParams params;
-    BasicAPIStreamkTiling matmulTiling;
-};
-static_assert(sizeof(QuantBatchMatmulV3StreamkTilingData) % 8U == 0U,
-              "QuantBatchMatmulV3StreamkTilingData must be 8-byte aligned.");
 #pragma pack(pop)
 
 #pragma pack(push, 8)

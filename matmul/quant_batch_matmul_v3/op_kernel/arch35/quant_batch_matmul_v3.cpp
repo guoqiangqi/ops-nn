@@ -280,7 +280,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 // Ascend960(DAV_9201/9202) CMCT BasicAPI StreamK: MX per-group path.
 #define QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                                     \
     do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamkTilingData, tilingData, tiling);            \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \
         QBMMStreamKMXKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, aLayout, bLayout,                  \
                             Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, &tilingData, \
                                                           0);                                                        \
@@ -288,7 +288,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 // Ascend960(DAV_9201/9202) CMCT BasicAPI StreamK: per-tensor fixpipe quant path.
 #define QUANT_BMMV3_FIXPIPE_QUANT_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                       \
     do {                                                                                                          \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamkTilingData, tilingData, tiling);         \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
         QBMMStreamKFixpipeQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, aLayout, bLayout,     \
                                       Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, \
                                                                     &tilingData, 0);                              \
@@ -298,11 +298,11 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
     (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
 // Ascend960DT(DAV_9201) HIF4 per-group StreamK: Blaze path.
-#define QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)               \
-    do {                                                                                                   \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamkTilingData, tilingData, tiling);  \
-        QbmmMxStreamKBlaze960Kernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
-            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                    \
+#define QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
+    do {                                                                                                          \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
+        QbmmMxStreamKBlaze960Kernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(        \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                           \
     } while (0)
 #endif
 

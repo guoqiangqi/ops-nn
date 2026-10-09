@@ -73,9 +73,6 @@ public:
     AicTimeCost Evaluate(const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData,
                          const QuantBatchMatmulInfo& inputInfo, const QuantBatchMatmulV3CompileInfo& compileInfo);
 
-    StreamKTimeCost Evaluate(const DequantBmm::QuantBatchMatmulV3StreamkTilingData& tilingData,
-                             const QuantBatchMatmulInfo& inputInfo, const QuantBatchMatmulV3CompileInfo& compileInfo);
-
     void EvaluateAicTime(const CaseInfo& caseInfo, const QuantBatchMatmulInfo& inputInfo,
                          const QuantBatchMatmulV3CompileInfo& compileInfo, AicTimeCost& res);
 

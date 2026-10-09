@@ -72,9 +72,9 @@ __aicore__ inline void QBMMStreamKFixpipeQuantKernel(GM_ADDR aGM, GM_ADDR bGM, G
     // 定义Kernel类型
     using MatmulKernel = Kernel::KernelQBMMStreamk<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3StreamkTilingData*
-        tilingDataAll = static_cast<const DequantBmm::QuantBatchMatmulV3StreamkTilingData*>(tilingData);
-    DequantBmm::BasicAPIStreamkTiling matmulTiling = tilingDataAll->matmulTiling;
+    const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*
+        tilingDataAll = static_cast<const DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData*>(tilingData);
+    DequantBmm::BasicAPICubeTiling matmulTiling = tilingDataAll->matmulTiling;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{tilingDataAll->params.batchA1,
                           tilingDataAll->params.batchA2,
@@ -96,11 +96,11 @@ __aicore__ inline void QBMMStreamKFixpipeQuantKernel(GM_ADDR aGM, GM_ADDR bGM, G
 
     Params params = {{matmulTiling.m, matmulTiling.n, matmulTiling.k, 1},       // problemshape
                      {aGM, bGM, cGM, workspaceGM, biasGM, pertokenGM, scaleGM}, // mmadParams
-                     {matmulTiling.kL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum,
+                     {tilingDataAll->streamKTiling.kL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum,
                       tilingDataAll->params.x1QuantMode, tilingDataAll->params.x2QuantMode}, // l1Params
                      {cGM, workspaceGM},                                                     // epilogueParams
-                     {matmulTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-                      matmulTiling.skSingleCoreK, matmulTiling.kL1},
+                     {tilingDataAll->streamKTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN,
+                      matmulTiling.baseK, tilingDataAll->streamKTiling.singleCoreK, tilingDataAll->streamKTiling.kL1},
                      qbmmParams};
 
     MatmulKernel mm;
