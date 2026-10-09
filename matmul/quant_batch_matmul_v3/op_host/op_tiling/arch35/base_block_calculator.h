@@ -39,9 +39,9 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-// LOAD_BALANCE_MODE/STREAMK_MODE为960(DAV_9201/9202)算法（源自ops-nn-dev cann_out），
-// 与3510的STREAMK模式相互独立，勿混用。
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_MODE, STREAMK_MODE };
+// STREAMK为3510/960共用的StreamK基块模式（初始化已泛化：baseMax由l0c/ub资源决定）；
+// LOAD_BALANCE_MODE为960(DAV_9201/9202)负载均衡基块（源自ops-nn-dev cann_out）。
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_MODE };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
@@ -119,7 +119,6 @@ private:
     bool IsMxBackwardTrans() const;
 
     // ---- 960(DAV_9201/9202) StreamK/负载均衡基块（源自ops-nn-dev cann_out，与上方3510算法独立）----
-    bool ComputeStreamkModeBaseBlock();
     bool ComputeBaseBlockLoadBalance();
     BaseBlockRes ComputeBaseBlockPlain();
     bool RearrangeBasicBlock(BaseBlockRes baseBlockInit);
@@ -134,8 +133,6 @@ private:
     uint32_t CalShortWinLen() const;
     uint64_t CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
                                      bool isSplite) const;
-    uint64_t AdjustBaseBlockToFitL0AForK(BaseBlockRes& baseBlockInit, uint64_t& skSingleCoreK, uint64_t baseKAlignNum,
-                                         uint64_t baseMAlignNum, uint64_t baseNAlignNum);
     uint64_t GetBaseKAlignUnit() const;
     uint64_t GetBatchCoreCnt() const { return isUsingBasicApi_ ? inputParams_.batchC : 1UL; }
 

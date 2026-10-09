@@ -102,7 +102,7 @@ ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
 bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 {
     BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, context_->GetPlatformInfo());
-    bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK_MODE);
+    bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK);
     if (!isValid) {
         return false;
     }
