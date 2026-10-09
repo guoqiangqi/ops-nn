@@ -107,6 +107,25 @@ bool GetCapturedSumNode(const std::unique_ptr<MatchResult>& match_result, GNode&
     return true;
 }
 
+// 与 canndev 源 pass 一致：被替换的 Sub 节点出度必须为 1（出度!=1 时不融合）。
+bool CheckSubOutDegree(const std::unique_ptr<MatchResult>& match_result)
+{
+    for (const auto& matched_node : match_result->GetMatchedNodes()) {
+        AscendString node_type;
+        if (matched_node.GetType(node_type) != GRAPH_SUCCESS || node_type != "Sub") {
+            continue;
+        }
+        const auto out_nodes = matched_node.GetOutDataNodesAndPortIndexs(kNodeOutputIdx);
+        if (out_nodes.size() != 1U) {
+            OPS_LOG_D(kPassName.c_str(), "Sub node out-degree is %zu (expect 1), skip fusion.", out_nodes.size());
+            return false;
+        }
+        return true;
+    }
+    OPS_LOG_E(kPassName.c_str(), "Matched Sub node not found for out-degree check.");
+    return false;
+}
+
 // ReduceSum 在新 IR 中 `axes` 为第 1 个 const 输入，`keep_dims` 为属性。
 bool GetAxisFromReduceSum(const GNode& sum_node, int64_t& axis_value, bool& keep_dims)
 {
@@ -364,6 +383,10 @@ bool ZConfusionSoftmaxGradFusionPass::MeetRequirements(const std::unique_ptr<Mat
     GNode sum_node;
     OP_LOGE_IF(!GetCapturedSumNode(match_result, sum_node), false, kPassName.c_str(),
                "Get captured ReduceSum node failed.");
+
+    if (!CheckSubOutDegree(match_result)) {
+        return false;
+    }
 
     if (!IsLegalDtype(sum_node)) {
         return false;
