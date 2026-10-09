@@ -9,15 +9,16 @@
  */
 
 /* !
- * \file group_norm_grad_base.h
- * \brief
+ * \file group_norm_grad_mix_base.h
+ * \brief mix 系列模板（g_full_load/c_full_load/recompute/small_ng）的公共kernel基类
  */
-#ifndef GROUP_NORM_GRAD_BASE_H
-#define GROUP_NORM_GRAD_BASE_H
+#ifndef GROUP_NORM_GRAD_MIX_BASE_H
+#define GROUP_NORM_GRAD_MIX_BASE_H
 
 #pragma once
 
 #include "kernel_operator.h"
+#include "group_norm_grad_clean_base.h"
 #include "group_norm_grad_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
 
@@ -27,10 +28,10 @@ using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
 template <typename T, typename U>
-class GroupNormGradBase {
+class GroupNormGradMixBase : public GroupNormGradBase {
 public:
-    __aicore__ inline GroupNormGradBase(){};
-    __aicore__ inline ~GroupNormGradBase(){};
+    __aicore__ inline GroupNormGradMixBase(){};
+    __aicore__ inline ~GroupNormGradMixBase(){};
 
 protected:
     __aicore__ inline void InitCommon(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
@@ -234,15 +235,12 @@ protected:
     int64_t cTailMainBlock;
     int32_t resultCacheId;
 
-    const uint32_t PF32_PER_BLOCK = GetUbBlockSize() / sizeof(float);
-    const uint32_t BLOCK_BYTES = GetUbBlockSize();
     const uint32_t CACHE_BUFF_SIZE = 256;
     const uint32_t MAX_CACHE_DEPTH = 3;
     const uint32_t CACHE_LEVEL0_IDX = 0;
     const uint32_t CACHE_LEVEL1_IDX = CACHE_BUFF_SIZE;
     const uint32_t CACHE_LEVEL2_IDX = 2 * CACHE_BUFF_SIZE;
     const uint32_t SPLIT_COUNT = 2;
-    constexpr static uint32_t VecLen_ = GetVRegSize() / sizeof(float);
     const int32_t STAGE2_MODE_1 = 1;
     const int32_t STAGE2_MODE_2 = 2;
     const int64_t SCALE_COEF_TWO = 2;
@@ -266,10 +264,9 @@ protected:
 };
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::InitCommon(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
-                                                           GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-                                                           GM_ADDR workspace,
-                                                           const GroupNormGradRegBaseTilingData* __restrict tilingData)
+__aicore__ inline void GroupNormGradMixBase<T, U>::InitCommon(
+    GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
+    GM_ADDR workspace, const GroupNormGradRegBaseTilingData* __restrict tilingData)
 {
     ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
     this->curBlockIdx_ = GetBlockIdx();
@@ -294,7 +291,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitCommon(GM_ADDR dy, GM_ADDR m
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ParseTilingData(const GroupNormGradRegBaseTilingData* tilingData)
+__aicore__ inline void GroupNormGradMixBase<T, U>::ParseTilingData(const GroupNormGradRegBaseTilingData* tilingData)
 {
     this->N_ = tilingData->gNGBaseParams.N;
     this->C_ = tilingData->gNGBaseParams.C;
@@ -351,7 +348,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::ParseTilingData(const GroupNormG
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::GetStage2Mode2TilingData(
+__aicore__ inline void GroupNormGradMixBase<T, U>::GetStage2Mode2TilingData(
     const GroupNormGradRegBaseTilingData* tilingData)
 {
     this->cFactorStage2Mode2 = tilingData->gNGKernel2Params.cFactorStage2Mode2;
@@ -373,7 +370,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::GetStage2Mode2TilingData(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
+__aicore__ inline void GroupNormGradMixBase<T, U>::InitOutPutOrWorkSpace()
 {
     // init output or dgamma_workspace
     auto clrBlockOffset = this->clrBlockSize_ * this->curBlockIdx_;
@@ -395,7 +392,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitOutPutOrWorkSpace()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::Stage2Process()
+__aicore__ inline void GroupNormGradMixBase<T, U>::Stage2Process()
 {
     if (this->N_ > 1) {
         // wait core
@@ -429,8 +426,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::Stage2Process()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CustomReduceSum(const LocalTensor<float>& dstTensor,
-                                                                const LocalTensor<float>& srcTensor, const uint32_t idx)
+__aicore__ inline void GroupNormGradMixBase<T, U>::CustomReduceSum(const LocalTensor<float>& dstTensor,
+                                                                   const LocalTensor<float>& srcTensor,
+                                                                   const uint32_t idx)
 {
     __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
     __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
@@ -461,21 +459,21 @@ __aicore__ inline void GroupNormGradBase<T, U>::CustomReduceSum(const LocalTenso
 }
 
 template <typename T, typename U>
-__aicore__ inline bool GroupNormGradBase<T, U>::IsNeedUpdateLevel1Cache(const int64_t basicBlockIdx)
+__aicore__ inline bool GroupNormGradMixBase<T, U>::IsNeedUpdateLevel1Cache(const int64_t basicBlockIdx)
 {
     return ((basicBlockIdx + 1) & 0xff) == 0;
 }
 
 template <typename T, typename U>
-__aicore__ inline bool GroupNormGradBase<T, U>::IsNeedUpdateLevel2Cache(const int64_t basicBlockIdx)
+__aicore__ inline bool GroupNormGradMixBase<T, U>::IsNeedUpdateLevel2Cache(const int64_t basicBlockIdx)
 {
     return ((basicBlockIdx + 1) & 0xffff) == 0;
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::UpdateCache(const int64_t basicBlockIdx,
-                                                            const LocalTensor<float>& cacheDbeta,
-                                                            const LocalTensor<float>& cacheDgamma)
+__aicore__ inline void GroupNormGradMixBase<T, U>::UpdateCache(const int64_t basicBlockIdx,
+                                                               const LocalTensor<float>& cacheDbeta,
+                                                               const LocalTensor<float>& cacheDgamma)
 {
     if (IsNeedUpdateLevel1Cache(basicBlockIdx)) {
         CustomReduceSum(cacheDbeta[CACHE_LEVEL1_IDX], cacheDbeta[CACHE_LEVEL0_IDX], (basicBlockIdx & 0Xff00) >> 8);
@@ -488,7 +486,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::UpdateCache(const int64_t basicB
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::LoadMeanRstd(int32_t taskIdx)
+__aicore__ inline void GroupNormGradMixBase<T, U>::LoadMeanRstd(int32_t taskIdx)
 {
     if constexpr (IsSameType<U, bfloat16_t>::value) {
         this->meanScalar_ = ToFloat(this->meanGm_.GetValue(taskIdx));
@@ -506,9 +504,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::LoadMeanRstd(int32_t taskIdx)
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::LoadDataToUb(TQue<TPosition::VECIN, 1>& inQue,
-                                                             TBuf<TPosition::VECCALC>& tbuf, const GlobalTensor<U>& gm,
-                                                             const int64_t gmOffset, const uint32_t count)
+__aicore__ inline void GroupNormGradMixBase<T, U>::LoadDataToUb(TQue<TPosition::VECIN, 1>& inQue,
+                                                                TBuf<TPosition::VECCALC>& tbuf,
+                                                                const GlobalTensor<U>& gm, const int64_t gmOffset,
+                                                                const uint32_t count)
 {
     DataCopyExtParams params;
     params.blockCount = 1;
@@ -533,9 +532,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::LoadDataToUb(TQue<TPosition::VEC
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CopyInDyAndX(const LocalTensor<T>& dyTensor,
-                                                             const LocalTensor<T>& xTensor, const int64_t offset,
-                                                             const uint32_t burstLen)
+__aicore__ inline void GroupNormGradMixBase<T, U>::CopyInDyAndX(const LocalTensor<T>& dyTensor,
+                                                                const LocalTensor<T>& xTensor, const int64_t offset,
+                                                                const uint32_t burstLen)
 {
     DataCopyExtParams params;
     params.blockCount = 1;
@@ -549,8 +548,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::CopyInDyAndX(const LocalTensor<T
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(TQue<TPosition::VECOUT, 1>& outQue, const int64_t gmOffset,
-                                                            const uint32_t count)
+__aicore__ inline void GroupNormGradMixBase<T, U>::StoreDxToGm(TQue<TPosition::VECOUT, 1>& outQue,
+                                                               const int64_t gmOffset, const uint32_t count)
 {
     LocalTensor<T> out = outQue.DeQue<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
@@ -563,10 +562,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDxToGm(TQue<TPosition::VECO
 */
 template <typename T, typename U>
 template <typename OUT>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut,
-                                                            const LocalTensor<float>& dsTensor,
-                                                            const LocalTensor<float>& dbetaTensor, const float mean,
-                                                            const float rstd)
+__aicore__ inline void GroupNormGradMixBase<T, U>::StoreDgamma(int64_t channelIdx, const GlobalTensor<OUT>& dgammaOut,
+                                                               const LocalTensor<float>& dsTensor,
+                                                               const LocalTensor<float>& dbetaTensor, const float mean,
+                                                               const float rstd)
 {
     auto rstdScalar = rstd;
     auto negMeanScalar = -mean;
@@ -604,11 +603,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDgamma(int64_t channelIdx, 
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(int64_t channelIdx, GlobalTensor<float>& dgammaOut,
-                                                                   const LocalTensor<float>& dsTensor,
-                                                                   GlobalTensor<float>& dbetaOut,
-                                                                   const LocalTensor<float>& dbetaTensor,
-                                                                   const float mean, const float rstd)
+__aicore__ inline void GroupNormGradMixBase<T, U>::Fp32DgammaDbeta2GM(
+    int64_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dsTensor,
+    GlobalTensor<float>& dbetaOut, const LocalTensor<float>& dbetaTensor, const float mean, const float rstd)
 {
     if (dbetaIsRequire_) {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->C_G_ * sizeof(float)), 0, 0, 0};
@@ -625,10 +622,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::Fp32DgammaDbeta2GM(int64_t chann
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(int64_t channelIdx,
-                                                                      const LocalTensor<float>& dsTensor,
-                                                                      const LocalTensor<float>& dbetaTensor,
-                                                                      const float mean, const float rstd)
+__aicore__ inline void GroupNormGradMixBase<T, U>::NonFp32DgammaDbeta2GM(int64_t channelIdx,
+                                                                         const LocalTensor<float>& dsTensor,
+                                                                         const LocalTensor<float>& dbetaTensor,
+                                                                         const float mean, const float rstd)
 {
     if (dbetaIsRequire_) {
         LocalTensor<U> dbeta_temp = tBufDbeta_.Get<U>();
@@ -654,10 +651,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::NonFp32DgammaDbeta2GM(int64_t ch
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(const int32_t taskIdx,
-                                                                 const LocalTensor<float>& dsTensor,
-                                                                 const LocalTensor<float>& dbetaTensor,
-                                                                 const float mean, const float rstd)
+__aicore__ inline void GroupNormGradMixBase<T, U>::StoreDgammaDbeta(const int32_t taskIdx,
+                                                                    const LocalTensor<float>& dsTensor,
+                                                                    const LocalTensor<float>& dbetaTensor,
+                                                                    const float mean, const float rstd)
 {
     int64_t cIdx;
     // When N <= 1, directly written to the GM, workSpace is not required.
@@ -680,10 +677,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::StoreDgammaDbeta(const int32_t t
   sum2 = reduceSum(dbeta * gamma)
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(const LocalTensor<float>& dbetaTensor,
-                                                                            const LocalTensor<float>& dsTensor,
-                                                                            const LocalTensor<float>& gammaTensor,
-                                                                            float& sum1, float& sum2)
+__aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeBinaryFoldSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                               const LocalTensor<float>& dsTensor,
+                                                                               const LocalTensor<float>& gammaTensor,
+                                                                               float& sum1, float& sum2)
 {
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDgamma = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -826,10 +823,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeBinaryFoldSum1Sum2(cons
     sum2 = Reduce<AscendC::Reg::ReduceType::SUM>(dbeta * gamma) / D * HxW
 */
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
-                                                                  const LocalTensor<float>& dsTensor,
-                                                                  const LocalTensor<float>& gammaTensor, float& sum1,
-                                                                  float& sum2)
+__aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                     const LocalTensor<float>& dsTensor,
+                                                                     const LocalTensor<float>& gammaTensor, float& sum1,
+                                                                     float& sum2)
 {
     __ubuf__ float* ubDbeta = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
@@ -879,10 +876,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeSum1Sum2(const LocalTen
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
-                                                                const LocalTensor<float>& dsTensor,
-                                                                const LocalTensor<float>& gammaTensor, float& sum1,
-                                                                float& sum2)
+__aicore__ inline void GroupNormGradMixBase<T, U>::ComputeSum1Sum2(const LocalTensor<float>& dbetaTensor,
+                                                                   const LocalTensor<float>& dsTensor,
+                                                                   const LocalTensor<float>& gammaTensor, float& sum1,
+                                                                   float& sum2)
 {
     if (this->C_G_ == 1) {
         TEventID eventIDSToV0 = GetTPipePtr()->FetchEventID(HardEvent::S_V);
@@ -904,7 +901,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::ComputeSum1Sum2(const LocalTenso
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::InitStage2Mode2Buffer()
+__aicore__ inline void GroupNormGradMixBase<T, U>::InitStage2Mode2Buffer()
 {
     pipe->InitBuffer(inQueDgammaChannel_, TRIPLE_BUFFER,
                      this->nFactorStage2Mode2 * this->cFactorStage2Mode2 * sizeof(float));
@@ -913,7 +910,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitStage2Mode2Buffer()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::InitStage2Mode1Buffer()
+__aicore__ inline void GroupNormGradMixBase<T, U>::InitStage2Mode1Buffer()
 {
     uint32_t cFactorAlign = (((this->cFactor_ * sizeof(U) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(U);
     uint32_t tempSize = CeilDiv(reduceNCnt_, SCALE_COEF_EIGHT) * cFactorAlign * sizeof(float);
@@ -932,7 +929,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::InitStage2Mode1Buffer()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1Process(int64_t cOffset, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::stage2Mode1Process(int64_t cOffset, uint32_t currentCNum)
 {
     if (dgammaIsRequire_) {
         if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
@@ -955,9 +952,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1Process(int64_t cOffs
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
-                                                                   const GlobalTensor<float>& workspace,
-                                                                   int64_t gmOffset, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
+                                                                      const GlobalTensor<float>& workspace,
+                                                                      int64_t gmOffset, uint32_t currentCNum)
 {
     LocalTensor<float> vecInTensor = vecInQue.AllocTensor<float>();
     uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -977,7 +974,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1Wsp2Ub(TQue<QuePosit
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1B32Compute(
+__aicore__ inline void GroupNormGradMixBase<T, U>::stage2Mode1B32Compute(
     TQue<QuePosition::VECIN, 1>& inQue, TQue<QuePosition::VECOUT, 1>& calQue, TBuf<TPosition::VECCALC>& outTbuf,
     TBuf<TPosition::VECCALC>& tempTbuf, const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut, int64_t cOffset,
     uint32_t currentCNum)
@@ -1007,7 +1004,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1B32Compute(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1B16Compute(
+__aicore__ inline void GroupNormGradMixBase<T, U>::stage2Mode1B16Compute(
     TQue<QuePosition::VECIN, 1>& inQue, TQue<QuePosition::VECOUT, 1>& calQue, TBuf<TPosition::VECCALC>& outTbuf,
     TBuf<TPosition::VECCALC>& tempTbuf, const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut, int64_t cOffset,
     uint32_t currentCNum)
@@ -1040,8 +1037,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::stage2Mode1B16Compute(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2(const GlobalTensor<float>& workspace,
-                                                                   const GlobalTensor<U>& gmOut)
+__aicore__ inline void GroupNormGradMixBase<T, U>::ProcessStage2Mode2(const GlobalTensor<float>& workspace,
+                                                                      const GlobalTensor<U>& gmOut)
 {
     for (int64_t i = 0; i < this->cBlockLoop - 1; i++) {
         ProcessStage2Mode2Once(i, this->cFactorStage2Mode2, workspace, gmOut);
@@ -1050,9 +1047,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2(const GlobalT
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(int64_t ubTimes, int64_t currentCNum,
-                                                                       const GlobalTensor<float>& workspace,
-                                                                       const GlobalTensor<U>& gmOut)
+__aicore__ inline void GroupNormGradMixBase<T, U>::ProcessStage2Mode2Once(int64_t ubTimes, int64_t currentCNum,
+                                                                          const GlobalTensor<float>& workspace,
+                                                                          const GlobalTensor<U>& gmOut)
 {
     int64_t baseOffset = ((this->cLoopMainBlock - 1) * this->cFactorStage2Mode2 + this->cTailMainBlock) * curBlockIdx_;
     int64_t resultOffset = baseOffset + ubTimes * this->cFactorStage2Mode2;
@@ -1116,8 +1113,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::ProcessStage2Mode2Once(int64_t u
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan2(__ubuf__ float* inUbAddr,
-                                                                      __ubuf__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::reduceNMode1LessThan2(__ubuf__ float* inUbAddr,
+                                                                         __ubuf__ float* calUbAddr,
+                                                                         uint32_t currentCNum)
 {
     uint32_t rStride = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(float);
     uint16_t rLoopCount = static_cast<uint16_t>(reduceNCnt_);
@@ -1143,8 +1141,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan2(__ubuf__ f
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(__ubuf__ float* inUbAddr,
-                                                                      __ubuf__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::reduceNMode1LessThan4(__ubuf__ float* inUbAddr,
+                                                                         __ubuf__ float* calUbAddr,
+                                                                         uint32_t currentCNum)
 {
     uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
                                 sizeof(float);
@@ -1182,8 +1181,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan4(__ubuf__ f
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(__ubuf__ float* inUbAddr,
-                                                                      __ubuf__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::reduceNMode1LessThan8(__ubuf__ float* inUbAddr,
+                                                                         __ubuf__ float* calUbAddr,
+                                                                         uint32_t currentCNum)
 {
     uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
                                 sizeof(float);
@@ -1230,9 +1230,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1LessThan8(__ubuf__ f
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(__ubuf__ float* inUbAddr,
-                                                                      __ubuf__ float* tempUbAddr,
-                                                                      __ubuf__ float* calUbAddr, uint32_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::reduceNMode1MoreThan8(__ubuf__ float* inUbAddr,
+                                                                         __ubuf__ float* tempUbAddr,
+                                                                         __ubuf__ float* calUbAddr,
+                                                                         uint32_t currentCNum)
 {
     uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
                                 sizeof(float);
@@ -1374,11 +1375,11 @@ __aicore__ inline void GroupNormGradBase<T, U>::reduceNMode1MoreThan8(__ubuf__ f
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAddWithTail(RegTensor<float>& dst, __ubuf__ float* input,
-                                                                  MaskReg& preg, uint32_t offset1, uint32_t offset2,
-                                                                  uint32_t offset3, uint32_t offset4,
-                                                                  RegTensor<float>& rem, RegTensor<float>& nextRow,
-                                                                  RegTensor<float>& remNextRow)
+__aicore__ inline void GroupNormGradMixBase<T, U>::TwoRowAddWithTail(RegTensor<float>& dst, __ubuf__ float* input,
+                                                                     MaskReg& preg, uint32_t offset1, uint32_t offset2,
+                                                                     uint32_t offset3, uint32_t offset4,
+                                                                     RegTensor<float>& rem, RegTensor<float>& nextRow,
+                                                                     RegTensor<float>& remNextRow)
 {
     LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
     LoadAlign(rem, ((__ubuf__ float*)(input) + (offset2)));
@@ -1390,8 +1391,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::TwoRowAddWithTail(RegTensor<floa
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::TwoRowAdd(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
-                                                          uint32_t offset1, uint32_t offset2, RegTensor<float>& nextRow)
+__aicore__ inline void GroupNormGradMixBase<T, U>::TwoRowAdd(RegTensor<float>& dst, __ubuf__ float* input,
+                                                             MaskReg& preg, uint32_t offset1, uint32_t offset2,
+                                                             RegTensor<float>& nextRow)
 {
     LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
     LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset2)));
@@ -1399,9 +1401,9 @@ __aicore__ inline void GroupNormGradBase<T, U>::TwoRowAdd(RegTensor<float>& dst,
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue,
-                                                                  const GlobalTensor<float>& inGm, int64_t offset,
-                                                                  int64_t currentNNum, int64_t currentCNum)
+__aicore__ inline void GroupNormGradMixBase<T, U>::CopyInStage2Mode2(TQue<QuePosition::VECIN, 1>& inQueue,
+                                                                     const GlobalTensor<float>& inGm, int64_t offset,
+                                                                     int64_t currentNNum, int64_t currentCNum)
 {
     DataCopyExtParams dataCopyExtParams;
     dataCopyExtParams.blockCount = currentNNum;
@@ -1415,7 +1417,8 @@ __aicore__ inline void GroupNormGradBase<T, U>::CopyInStage2Mode2(TQue<QuePositi
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__ubuf__ float* src1, __ubuf__ float* src2, int32_t num)
+__aicore__ inline void GroupNormGradMixBase<T, U>::FlodSumDgammaVF(__ubuf__ float* src1, __ubuf__ float* src2,
+                                                                   int32_t num)
 {
     uint16_t vlFp32 = GetVRegSize() / sizeof(float);
     __VEC_SCOPE__
@@ -1439,7 +1442,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::FlodSumDgammaVF(__ubuf__ float* 
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
+__aicore__ inline void GroupNormGradMixBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
     const LocalTensor<T>& x, const LocalTensor<T>& dy, const LocalTensor<float>& dbeta,
     const LocalTensor<float>& dgamma, const uint32_t outputOffset, const uint32_t curCNum)
 {
@@ -1585,7 +1588,7 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFDbetaDgammaBinaryFoldCommon(
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
+__aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeMode1DxCommon(
     const LocalTensor<T>& dstTensor, const LocalTensor<T>& xTensor, const LocalTensor<T>& dyTensor,
     const LocalTensor<float>& gammaTensor, const float C2, const float C3, const uint32_t gammaOffset,
     const uint32_t curCNum)

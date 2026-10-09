@@ -17,7 +17,7 @@
 #pragma once
 
 #include "kernel_operator.h"
-#include "group_norm_grad_base.h"
+#include "group_norm_grad_mix_base.h"
 #include "group_norm_grad_common.h"
 
 namespace GroupNormGrad {
@@ -29,9 +29,9 @@ struct ComputeDxParams {
 };
 
 template <typename T, typename U>
-class GroupNormGradReCompute : public GroupNormGradBase<T, U> {
+class GroupNormGradReCompute : public GroupNormGradMixBase<T, U> {
 public:
-    __aicore__ inline GroupNormGradReCompute() : GroupNormGradBase<T, U>(){};
+    __aicore__ inline GroupNormGradReCompute() : GroupNormGradMixBase<T, U>(){};
     __aicore__ inline ~GroupNormGradReCompute(){};
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
