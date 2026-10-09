@@ -73,10 +73,14 @@ private:
     int64_t GetCacheID(const int64_t idx);
 
 private:
+    const char* opName = "GroupNormGrad";
     GroupNormGradRegBaseTilingData tilingData;
+    uint32_t modeKey_ = -1;
     uint32_t blockSize_ = 0;
     uint32_t reserveSpace_ = 0;
     uint32_t tTypeBytes_ = 0;
+    uint32_t sysWorkspaceSize_ = 0;
+    int64_t workSpaceSize_ = 0;
     uint32_t stage0CoreUsed_ = 0;
     uint32_t stage0TailCore_ = 0;
     uint32_t stage1CoreUsed_ = 0;
@@ -119,9 +123,6 @@ private:
     uint32_t tailcNumMode2PerCore_ = 0;
     int64_t stage2LoopCnt_ = 0;
     int64_t stage2FactorN_ = 0;
-    bool dxIsRequire_ = false;
-    bool dgammaIsRequire_ = false;
-    bool dbetaIsRequire_ = false;
 
     // Stage2Mode2 Use
     int64_t cTileNum_ = 0;

@@ -15,6 +15,12 @@
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
+static constexpr uint16_t INPUT_IDX_DY = 0;
+static constexpr uint16_t DX_IS_REQUIRE_IDX = 2;
+static constexpr uint16_t DGAMMA_IS_REQUIRE_IDX = 3;
+static constexpr uint16_t DBETA_IS_REQUIRE_IDX = 4;
+static constexpr uint16_t DIM0 = 0;
+static constexpr uint16_t DIM1 = 1;
 static constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 static constexpr uint16_t BFLOAT16_DTYPE_BYTES = 2;
 static constexpr uint16_t FLOAT16_DTYPE_BYTES = 2;
@@ -51,7 +57,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 {
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
-    tTypeStr_ = dyDesc->GetDataType();
+    commonParams.tTypeStr = dyDesc->GetDataType();
     auto dyShape = context_->GetInputShape(INPUT_IDX_DY)->GetStorageShape();
     OP_TILING_CHECK(InputCheck(dyShape) == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Input check failed."),
                     return ge::GRAPH_FAILED);
@@ -61,32 +67,32 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     // Get ATTR
     const bool* dxRequire = attrs->GetAttrPointer<bool>(DX_IS_REQUIRE_IDX);
-    dxIsRequire_ = (dxRequire == nullptr) ? true : *dxRequire;
+    commonParams.dxIsRequire = (dxRequire == nullptr) ? true : *dxRequire;
     const bool* dgammaRequire = attrs->GetAttrPointer<bool>(DGAMMA_IS_REQUIRE_IDX);
-    dgammaIsRequire_ = (dgammaRequire == nullptr) ? true : *dgammaRequire;
+    commonParams.dgammaIsRequire = (dgammaRequire == nullptr) ? true : *dgammaRequire;
     const bool* dbetaRequire = attrs->GetAttrPointer<bool>(DBETA_IS_REQUIRE_IDX);
-    dbetaIsRequire_ = (dbetaRequire == nullptr) ? true : *dbetaRequire;
+    commonParams.dbetaIsRequire = (dbetaRequire == nullptr) ? true : *dbetaRequire;
     const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gValue);
     OP_TILING_CHECK((*gValue <= 0),
                     OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(),
                                               "bigger than 0"),
                     return ge::GRAPH_FAILED);
-    G_ = static_cast<int64_t>(*gValue);
-    N_ = dyShape.GetDim(DIM0);
-    C_ = dyShape.GetDim(DIM1);
+    commonParams.G = static_cast<int64_t>(*gValue);
+    commonParams.N = dyShape.GetDim(DIM0);
+    commonParams.C = dyShape.GetDim(DIM1);
     OP_TILING_CHECK(
-        (this->N_ <= 0 || this->C_ <= 0),
+        (this->commonParams.N <= 0 || this->commonParams.C <= 0),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
             "The N-dimension and C-dimension of dy must be greater than 0, where N-dimension is the first dim and "
             "C-dimension is the second dim"),
         return ge::GRAPH_FAILED);
-    NxG_ = N_ * G_;
-    NxC_ = N_ * C_;
-    CPerG_ = C_ / G_;
+    NxG_ = commonParams.N * commonParams.G;
+    NxC_ = commonParams.N * commonParams.C;
+    commonParams.CPerG = commonParams.C / commonParams.G;
     for (uint32_t dimIdx = 2; dimIdx < dimNum; dimIdx++) {
-        HxW_ *= dyShape.GetDim(dimIdx);
+        commonParams.HxW *= dyShape.GetDim(dimIdx);
     }
     OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
                     return ge::GRAPH_FAILED);
@@ -95,27 +101,27 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 
 bool GroupNormGradRegBaseMixTiling::IsCapable()
 {
-    CalBinaryParams(this->HxW_, binaryAddQuotient_, binaryAddK_, binaryAddLastNum_);
-    CalBinaryParams(this->CPerG_, binaryCGQuotient_, binaryCGK_, binaryCGLastNum_);
+    CalBinaryParams(this->commonParams.HxW, binaryAddQuotient_, binaryAddK_, binaryAddLastNum_);
+    CalBinaryParams(this->commonParams.CPerG, binaryCGQuotient_, binaryCGK_, binaryCGLastNum_);
     return true;
 }
 
 void GroupNormGradRegBaseMixTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
                                                     uint32_t& binaryLastNum)
 {
-    binaryQuotient = vectorLen_;
+    binaryQuotient = commonParams.vectorLen;
     while (binaryQuotient < reduceNum) {
         binaryQuotient *= BINARY_ADD_COEF;
     }
     binaryQuotient /= BINARY_ADD_COEF;                      // 二分折叠之后的长度
-    int64_t quotientVcaddNum = binaryQuotient / vectorLen_; // 预留空间大小，存放二分折叠临时变量
-    if (quotientVcaddNum <= vectorLen_) {
+    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLen; // 预留空间大小，存放二分折叠临时变量
+    if (quotientVcaddNum <= commonParams.vectorLen) {
         binaryLastNum = static_cast<uint32_t>(quotientVcaddNum);
         binaryK = 0;
     } else {
-        auto binaryAddNum = quotientVcaddNum / vectorLen_;
+        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLen;
         binaryK = __builtin_ctzl(binaryAddNum);
-        binaryLastNum = vectorLen_;
+        binaryLastNum = commonParams.vectorLen;
     }
 }
 
@@ -138,23 +144,23 @@ uint32_t GroupNormGradRegBaseMixTiling::GetTypeSize(ge::DataType dtypeStr) const
 
 ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
 {
-    this->tTypeBytes_ = GetTypeSize(this->tTypeStr_);
+    this->tTypeBytes_ = GetTypeSize(this->commonParams.tTypeStr);
     OP_TILING_CHECK(this->tTypeBytes_ == 0, OP_LOGE(context_->GetNodeName(), "Calculated tTypeBytes_ is zero"),
                     return ge::GRAPH_FAILED);
 
-    int64_t cGFloatAlign = Ops::Base::CeilAlign(CPerG_, static_cast<int64_t>(this->blockSize_ / FLOAT_DTYPE_BYTES));
-    int64_t cGHalfAlign = Ops::Base::CeilAlign(CPerG_, static_cast<int64_t>(this->blockSize_ / FLOAT16_DTYPE_BYTES));
+    int64_t cGFloatAlign = Ops::Base::CeilAlign(commonParams.CPerG, static_cast<int64_t>(this->blockSize_ / FLOAT_DTYPE_BYTES));
+    int64_t cGHalfAlign = Ops::Base::CeilAlign(commonParams.CPerG, static_cast<int64_t>(this->blockSize_ / FLOAT16_DTYPE_BYTES));
     int64_t cGtempSpace = 0;
     // CGNum(4+2): gamma, dbeta, dgamma, ds, input_db, input_ds
     int64_t cgAllocSpace = 0;
     if (NxG_ <= SMALL_NG) {
         cgAllocSpace = cGFloatAlign * FLOAT_DTYPE_BYTES * (UB_COPIES_4 + UB_COPIES_2);
-        if (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16) {
+        if (commonParams.uTypeStr == ge::DT_FLOAT16 || commonParams.uTypeStr == ge::DT_BF16) {
             cGtempSpace = cGHalfAlign * FLOAT16_DTYPE_BYTES; // tBufGamma
         }
     } else {
         cgAllocSpace = cGFloatAlign * FLOAT_DTYPE_BYTES * UB_COPIES_4;
-        if (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16) {
+        if (commonParams.uTypeStr == ge::DT_FLOAT16 || commonParams.uTypeStr == ge::DT_BF16) {
             cGtempSpace = cGHalfAlign * UB_COPIES_2 * FLOAT16_DTYPE_BYTES; // tBufGamma, tBufDbeta
         }
     }
@@ -163,7 +169,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
 
     // Allocate computing core
     if (NxG_ <= SMALL_NG) {
-        stage0TaskNumPerCore_ = Ops::Base::CeilDiv(NxC_, static_cast<int64_t>(coreNum_));
+        stage0TaskNumPerCore_ = Ops::Base::CeilDiv(NxC_, static_cast<int64_t>(commonParams.coreNum));
         if (stage0TaskNumPerCore_ == 0) {
             OP_LOGE(context_->GetNodeName(), "stage0TaskNumPerCore_ is zero");
             return ge::GRAPH_FAILED;
@@ -177,7 +183,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
         }
     }
 
-    taskNumPerCore_ = Ops::Base::CeilAlign(NxG_, static_cast<int64_t>(coreNum_)) / coreNum_;
+    taskNumPerCore_ = Ops::Base::CeilAlign(NxG_, static_cast<int64_t>(commonParams.coreNum)) / commonParams.coreNum;
     stage1CoreUsed_ = (NxG_ - 1) / taskNumPerCore_ + 1;
     taskNumPerTailCore_ = taskNumPerCore_;
     tailCore_ = stage1CoreUsed_;
@@ -191,24 +197,24 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
 
 ge::graphStatus GroupNormGradRegBaseMixTiling::UbTiling()
 {
-    OP_TILING_CHECK(ubSize_ < (reserveSpace_),
+    OP_TILING_CHECK(commonParams.ubSizePlatForm < (reserveSpace_),
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
                     return ge::GRAPH_FAILED);
-    auto canUseUbSize = (ubSize_ - reserveSpace_) / DOUBLE_BUFFER;
+    auto canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_) / DOUBLE_BUFFER;
     // mode0 x, dy 全部load成float32数据类型，放在UB中计算完dx 和 dgamma, dbeta
     int64_t tAlignFactor = this->blockSize_ / this->tTypeBytes_;
-    int64_t mode0xDyDxSize = static_cast<int64_t>(Ops::Base::CeilAlign(CPerG_ * HxW_, tAlignFactor)) *
+    int64_t mode0xDyDxSize = static_cast<int64_t>(Ops::Base::CeilAlign(commonParams.CPerG * commonParams.HxW, tAlignFactor)) *
                              this->tTypeBytes_ * UB_COPIES_3;
     // mode0 mean, rstd需要额外的空间
     mode0UbCapGNum_ = canUseUbSize / (mode0xDyDxSize + this->blockSize_ * UB_COPIES_2);
-    mode1UbCapCNum_ = canUseUbSize / (static_cast<int64_t>(Ops::Base::CeilAlign(HxW_, tAlignFactor)) *
+    mode1UbCapCNum_ = canUseUbSize / (static_cast<int64_t>(Ops::Base::CeilAlign(commonParams.HxW, tAlignFactor)) *
                                       this->tTypeBytes_ * UB_COPIES_3);
     // the conditions for branch small_ng
     if (mode0UbCapGNum_ > 0) {
         modeKey_ = MODE_0;
     } else if (mode1UbCapCNum_ > 0) {
         bool smallNGCase = (NxG_ <= SMALL_NG) && (stage0TaskNumPerCore_ >= STAGE0_C_PER_CORE) &&
-                           ((N_ * (CPerG_ / mode1UbCapCNum_)) >= SMALL_NG_ND_CHAT);
+                           ((commonParams.N * (commonParams.CPerG / mode1UbCapCNum_)) >= SMALL_NG_ND_CHAT);
         if (smallNGCase && (NxC_ <= MAX_C_SIZE)) {
             modeKey_ = MODE_3;
         } else {
@@ -225,19 +231,19 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
 {
     // cache level is 3
     auto reserveCacheSize = CACHE_BUFF_SIZE * 3 * UB_COPIES_2 * sizeof(float);
-    OP_TILING_CHECK(ubSize_ < (reserveSpace_ + reserveCacheSize),
+    OP_TILING_CHECK(commonParams.ubSizePlatForm < (reserveSpace_ + reserveCacheSize),
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
                     return ge::GRAPH_FAILED);
-    uint32_t canUseUbSize = (ubSize_ - reserveSpace_ - reserveCacheSize) / DOUBLE_BUFFER;
+    uint32_t canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_ - reserveCacheSize) / DOUBLE_BUFFER;
     mode2UbCapEle_ = Ops::Base::FloorAlign(canUseUbSize / (this->tTypeBytes_ * UB_COPIES_3), this->blockSize_);
     // Loop Size vector Len align
-    mode2OneLoopSize_ = this->vectorLen_;
+    mode2OneLoopSize_ = this->commonParams.vectorLen;
     while (mode2OneLoopSize_ < (mode2UbCapEle_ / BINARY_ADD_COEF)) { // loop need split main/fold part
         mode2OneLoopSize_ *= BINARY_ADD_COEF;
     }
     mode2OneLoopSize_ /= BINARY_ADD_COEF;
     mode2MainLoopCnt_ = Ops::Base::CeilDiv(this->binaryAddQuotient_, static_cast<int64_t>(this->mode2OneLoopSize_));
-    mode2FoldLoopCnt_ = Ops::Base::CeilDiv((this->HxW_ - this->binaryAddQuotient_),
+    mode2FoldLoopCnt_ = Ops::Base::CeilDiv((this->commonParams.HxW - this->binaryAddQuotient_),
                                            static_cast<int64_t>(this->mode2OneLoopSize_));
     OP_TILING_CHECK(
         this->binaryAddQuotient_ % this->mode2OneLoopSize_ != 0,
@@ -245,9 +251,9 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
                 "Error:[UbTiling] the main block can't have tail. binaryAddQuotient = %ld, mode2OneLoopSize = %u.",
                 this->binaryAddQuotient_, this->mode2OneLoopSize_),
         return ge::GRAPH_FAILED);
-    mode2FoldTail_ = (this->HxW_ - this->binaryAddQuotient_) % this->mode2OneLoopSize_ == 0 ?
+    mode2FoldTail_ = (this->commonParams.HxW - this->binaryAddQuotient_) % this->mode2OneLoopSize_ == 0 ?
                          this->mode2OneLoopSize_ :
-                         (this->HxW_ - this->binaryAddQuotient_) % this->mode2OneLoopSize_;
+                         (this->commonParams.HxW - this->binaryAddQuotient_) % this->mode2OneLoopSize_;
     OP_TILING_CHECK(
         this->mode2MainLoopCnt_ < 1 || this->mode2FoldLoopCnt_ < 1,
         OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] mode2MainLoopCnt or mode2FoldLoopCnt less than 1"),
@@ -257,9 +263,9 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
         OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] mode2UbCapEle_ less than 1");
         return ge::GRAPH_FAILED;
     }
-    mode2UbIterNum_ = Ops::Base::CeilAlign(HxW_, static_cast<int64_t>(mode2UbCapEle_)) / mode2UbCapEle_;
-    mode2UbTailNum_ = (HxW_ - mode2UbIterNum_ * mode2UbCapEle_ == 0) ? mode2UbCapEle_ :
-                                                                       (HxW_ - (mode2UbIterNum_ - 1) * mode2UbCapEle_);
+    mode2UbIterNum_ = Ops::Base::CeilAlign(commonParams.HxW, static_cast<int64_t>(mode2UbCapEle_)) / mode2UbCapEle_;
+    mode2UbTailNum_ = (commonParams.HxW - mode2UbIterNum_ * mode2UbCapEle_ == 0) ? mode2UbCapEle_ :
+                                                                       (commonParams.HxW - (mode2UbIterNum_ - 1) * mode2UbCapEle_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -291,15 +297,15 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
     int16_t blockLenFp32 = this->blockSize_ / dTypeSize;
     int64_t cBlockFactorBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
     int64_t cBlockFactorAlignBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
-    if (C_ <= blockLenFp32) {
+    if (commonParams.C <= blockLenFp32) {
         cBlockFactorBase = blockLenFp32;
         cBlockFactorAlignBase = blockLenFp32;
     }
-    int64_t cBlockFactor = Ops::Base::CeilDiv(C_, static_cast<int64_t>(coreNum_));
+    int64_t cBlockFactor = Ops::Base::CeilDiv(commonParams.C, static_cast<int64_t>(commonParams.coreNum));
     cBlockFactor = Ops::Base::CeilDiv(cBlockFactor, cBlockFactorAlignBase) * cBlockFactorAlignBase;
     cBlockFactor = std::max(cBlockFactorBase, cBlockFactor);
-    stage2CoreUsed_ = Ops::Base::CeilDiv(C_, cBlockFactor);
-    int64_t cTileBlockFactor = C_ - (stage2CoreUsed_ - 1) * cBlockFactor;
+    stage2CoreUsed_ = Ops::Base::CeilDiv(commonParams.C, cBlockFactor);
+    int64_t cTileBlockFactor = commonParams.C - (stage2CoreUsed_ - 1) * cBlockFactor;
     int64_t cTileNumBase = TILE_NUM_BASE_LEN_B32 / dTypeSize;
     if (cTileNumBase > cBlockFactor) {
         cTileNumBase = cBlockFactor;
@@ -324,7 +330,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
         }
 
         int64_t cTileNum = 0;
-        cTileNum = (ubSize_ - FLOAT16_DTYPE_BYTES * UB_COPIES_4) /
+        cTileNum = (commonParams.ubSizePlatForm - FLOAT16_DTYPE_BYTES * UB_COPIES_4) /
                    (CONST_THREE * nTileNum + CONST_TWO + cacheBufferCount) / sizeof(float);
         cTileNum = cTileNum / cTileNumBase * cTileNumBase;
 
@@ -359,16 +365,16 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
 ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Tiling()
 {
     uint32_t elemSize = FLOAT_DTYPE_BYTES;
-    if (uTypeStr_ == ge::DT_FLOAT16 || uTypeStr_ == ge::DT_BF16) {
+    if (commonParams.uTypeStr == ge::DT_FLOAT16 || commonParams.uTypeStr == ge::DT_BF16) {
         elemSize = FLOAT16_DTYPE_BYTES;
     }
 
     if (this->modeKey_ == MODE_3) {
-        reduceNCnt_ = N_;
+        reduceNCnt_ = commonParams.N;
     } else {
-        reduceNCnt_ = Ops::Base::CeilDiv(N_, static_cast<int64_t>(SPLIT_COUNT));
+        reduceNCnt_ = Ops::Base::CeilDiv(commonParams.N, static_cast<int64_t>(SPLIT_COUNT));
     }
-    size_t ubCanUseSize = (((ubSize_ / SPLIT_COUNT / DOUBLE_BUFFER) / this->blockSize_) * this->blockSize_);
+    size_t ubCanUseSize = (((commonParams.ubSizePlatForm / SPLIT_COUNT / DOUBLE_BUFFER) / this->blockSize_) * this->blockSize_);
 
     auto ubSizePerC = (reduceNCnt_ + 1) * FLOAT_DTYPE_BYTES + FLOAT_DTYPE_BYTES + elemSize;
     if (reduceNCnt_ > SCALE_COEF_EIGHT) {
@@ -379,10 +385,10 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Tiling()
     stage2Mode_ = (cFactorAlign_ >= 1) ? STAGE2_MODE_1 : STAGE2_MODE_2;
     if (stage2Mode_ == STAGE2_MODE_1) {
         uint32_t theLeastAPerCore = this->blockSize_ / elemSize;
-        cBlockFactor_ = (C_ + coreNum_ - 1) / coreNum_;
-        cBlockFactor_ = (cBlockFactor_ < theLeastAPerCore) ? theLeastAPerCore : (C_ + coreNum_ - 1) / coreNum_;
-        stage2CoreUsed_ = (C_ + cBlockFactor_ - 1) / cBlockFactor_;
-        cTailBlockFactor_ = C_ - cBlockFactor_ * (stage2CoreUsed_ - 1);
+        cBlockFactor_ = (commonParams.C + commonParams.coreNum - 1) / commonParams.coreNum;
+        cBlockFactor_ = (cBlockFactor_ < theLeastAPerCore) ? theLeastAPerCore : (commonParams.C + commonParams.coreNum - 1) / commonParams.coreNum;
+        stage2CoreUsed_ = (commonParams.C + cBlockFactor_ - 1) / cBlockFactor_;
+        cTailBlockFactor_ = commonParams.C - cBlockFactor_ * (stage2CoreUsed_ - 1);
         if (reduceNCnt_ <= RA_BINARY_ADD_THRESHOLD) {
             return ge::GRAPH_SUCCESS;
         }
@@ -410,7 +416,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::DoOpTiling()
                     OP_LOGE(context_->GetNodeName(), "fail to calculate block Tiling"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(UbTiling() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "fail to calculate UB Tiling"),
                     return ge::GRAPH_FAILED);
-    if (N_ > 1 || this->modeKey_ == MODE_3) {
+    if (commonParams.N > 1 || this->modeKey_ == MODE_3) {
         OP_TILING_CHECK(Stage2Tiling() != ge::GRAPH_SUCCESS,
                         OP_LOGE(context_->GetNodeName(), "fail to calculate regbase Stage2 Tiling"),
                         return ge::GRAPH_FAILED);
@@ -421,18 +427,18 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::DoOpTiling()
 uint64_t GroupNormGradRegBaseMixTiling::GetTilingKey() const
 {
     uint64_t tilingKey = this->modeKey_;
-    if (tTypeStr_ == ge::DataType::DT_FLOAT) {
+    if (commonParams.tTypeStr == ge::DataType::DT_FLOAT) {
         tilingKey += static_cast<uint64_t>(GNGDtypeKey::FLOAT_FLOAT);
-    } else if (tTypeStr_ == ge::DataType::DT_FLOAT16) {
-        if (uTypeStr_ == ge::DataType::DT_FLOAT16) {
+    } else if (commonParams.tTypeStr == ge::DataType::DT_FLOAT16) {
+        if (commonParams.uTypeStr == ge::DataType::DT_FLOAT16) {
             tilingKey += static_cast<uint64_t>(GNGDtypeKey::HALF_HALF);
-        } else if (uTypeStr_ == ge::DataType::DT_FLOAT) {
+        } else if (commonParams.uTypeStr == ge::DataType::DT_FLOAT) {
             tilingKey += static_cast<uint64_t>(GNGDtypeKey::HALF_FLOAT);
         }
-    } else if (tTypeStr_ == ge::DataType::DT_BF16) {
-        if (uTypeStr_ == ge::DataType::DT_BF16) {
+    } else if (commonParams.tTypeStr == ge::DataType::DT_BF16) {
+        if (commonParams.uTypeStr == ge::DataType::DT_BF16) {
             tilingKey += static_cast<uint64_t>(GNGDtypeKey::BF16_BF16);
-        } else if (uTypeStr_ == ge::DataType::DT_FLOAT) {
+        } else if (commonParams.uTypeStr == ge::DataType::DT_FLOAT) {
             tilingKey += static_cast<uint64_t>(GNGDtypeKey::BF16_FLOAT);
         }
     }
@@ -443,16 +449,16 @@ uint64_t GroupNormGradRegBaseMixTiling::GetTilingKey() const
 ge::graphStatus GroupNormGradRegBaseMixTiling::GetWorkspaceSize()
 {
     if (this->modeKey_ == MODE_3) {
-        workSpaceSize_ = N_ * C_;
+        workSpaceSize_ = commonParams.N * commonParams.C;
     } else {
-        workSpaceSize_ = Ops::Base::CeilDiv(N_, static_cast<int64_t>(SPLIT_COUNT)) * C_;
+        workSpaceSize_ = Ops::Base::CeilDiv(commonParams.N, static_cast<int64_t>(SPLIT_COUNT)) * commonParams.C;
     }
     auto workspaces = context_->GetWorkspaceSizes(1);
     auto usrWorkspaceSize = WORKSPACE_COPIES * workSpaceSize_ * FLOAT_DTYPE_BYTES;
     workspaces[0] = sysWorkspaceSize_ + usrWorkspaceSize;
 
     auto alignFactor = this->blockSize_ / FLOAT_DTYPE_BYTES;
-    auto clrBlockFactor = Ops::Base::CeilDiv(workSpaceSize_, static_cast<int64_t>(coreNum_));
+    auto clrBlockFactor = Ops::Base::CeilDiv(workSpaceSize_, static_cast<int64_t>(commonParams.coreNum));
     auto clrBlockAlignFactor = Ops::Base::CeilDiv(clrBlockFactor, static_cast<int64_t>(alignFactor)) * alignFactor;
     clrBlockSize_ = std::max(static_cast<int64_t>(clrBlockAlignFactor), static_cast<int64_t>(MIN_BLOCK_SIZE));
     clrBlockNum_ = Ops::Base::CeilDiv(workSpaceSize_, clrBlockSize_);
@@ -488,10 +494,10 @@ void GroupNormGradRegBaseMixTiling::SetTilingData()
 void GroupNormGradRegBaseMixTiling::SetBaseTilingData()
 {
     OP_LOGD(opName, "Tiling start.");
-    tilingData.gNGBaseParams.set_N(N_);                                               // 1
-    tilingData.gNGBaseParams.set_C(C_);                                               // 2
-    tilingData.gNGBaseParams.set_HXW(HxW_);                                           // 3
-    tilingData.gNGBaseParams.set_G(G_);                                               // 4
+    tilingData.gNGBaseParams.set_N(commonParams.N);                                               // 1
+    tilingData.gNGBaseParams.set_C(commonParams.C);                                               // 2
+    tilingData.gNGBaseParams.set_HXW(commonParams.HxW);                                           // 3
+    tilingData.gNGBaseParams.set_G(commonParams.G);                                               // 4
     tilingData.gNGBaseParams.set_clrBlockSize(clrBlockSize_);                         // 5
     tilingData.gNGBaseParams.set_clrTailBlockSize(clrTailBlockSize_);                 // 6
     tilingData.gNGBaseParams.set_clrBlockNum(clrBlockNum_);                           // 7
@@ -509,9 +515,9 @@ void GroupNormGradRegBaseMixTiling::SetBaseTilingData()
     tilingData.gNGBaseParams.set_mode2OneLoopSize(mode2OneLoopSize_);                 // 19
     tilingData.gNGBaseParams.set_mode2FoldTail(mode2FoldTail_);                       // 20
     tilingData.gNGBaseParams.set_workSpaceSize(workSpaceSize_);                       // 21
-    tilingData.gNGBaseParams.set_dxIsRequire(dxIsRequire_);                           // 22
-    tilingData.gNGBaseParams.set_dgammaIsRequire(dgammaIsRequire_);                   // 23
-    tilingData.gNGBaseParams.set_dbetaIsRequire(dbetaIsRequire_);                     // 24
+    tilingData.gNGBaseParams.set_dxIsRequire(commonParams.dxIsRequire);                           // 22
+    tilingData.gNGBaseParams.set_dgammaIsRequire(commonParams.dgammaIsRequire);                   // 23
+    tilingData.gNGBaseParams.set_dbetaIsRequire(commonParams.dbetaIsRequire);                     // 24
     tilingData.gNGBaseParams.set_stage0TaskNumPerCore(stage0TaskNumPerCore_);         // 25
     tilingData.gNGBaseParams.set_stage0TaskNumPerTailCore(stage0TaskNumPerTailCore_); // 26
     tilingData.gNGBaseParams.set_stage0TailCore(stage0TailCore_);                     // 27
@@ -560,12 +566,12 @@ void GroupNormGradRegBaseMixTiling::SetKernel2TilingData()
 
 void GroupNormGradRegBaseMixTiling::PrintTilingData() const
 {
-    OP_LOGD(opName, "N:                       %ld.", N_);
-    OP_LOGD(opName, "C:                       %ld.", C_);
-    OP_LOGD(opName, "HXW:                     %ld.", HxW_);
-    OP_LOGD(opName, "G:                       %ld.", G_);
+    OP_LOGD(opName, "N:                       %ld.", commonParams.N);
+    OP_LOGD(opName, "C:                       %ld.", commonParams.C);
+    OP_LOGD(opName, "HXW:                     %ld.", commonParams.HxW);
+    OP_LOGD(opName, "G:                       %ld.", commonParams.G);
     OP_LOGD(opName, "NXG:                     %ld.", NxG_);
-    OP_LOGD(opName, "CPerG:                   %ld.", CPerG_);
+    OP_LOGD(opName, "CPerG:                   %ld.", commonParams.CPerG);
     OP_LOGD(opName, "clrBlockSize_:           %ld.", clrBlockSize_);
     OP_LOGD(opName, "clrTailBlockSize_:       %ld.", clrTailBlockSize_);
     OP_LOGD(opName, "clrBlockNum_:            %d.", clrBlockNum_);
@@ -602,9 +608,9 @@ void GroupNormGradRegBaseMixTiling::PrintTilingData() const
     OP_LOGD(opName, "tailcNumMode2PerCore:    %d.", tailcNumMode2PerCore_);
     OP_LOGD(opName, "stage2LoopCnt:           %ld.", stage2LoopCnt_);
     OP_LOGD(opName, "stage2FactorN:           %ld.", stage2FactorN_);
-    OP_LOGD(opName, "dxIsRequire:             %d.", dxIsRequire_);
-    OP_LOGD(opName, "dgammaIsRequire:         %d.", dgammaIsRequire_);
-    OP_LOGD(opName, "dbetaIsRequire:          %d.", dbetaIsRequire_);
+    OP_LOGD(opName, "dxIsRequire:             %d.", commonParams.dxIsRequire);
+    OP_LOGD(opName, "dgammaIsRequire:         %d.", commonParams.dgammaIsRequire);
+    OP_LOGD(opName, "dbetaIsRequire:          %d.", commonParams.dbetaIsRequire);
     OP_LOGD(opName, "modeKey_:                %ld.", this->modeKey_);
     OP_LOGD(opName, "cFactorStage2Mode2       %ld.", cTileNum_);
     OP_LOGD(opName, "nFactorStage2Mode2       %ld.", nTileNum_);

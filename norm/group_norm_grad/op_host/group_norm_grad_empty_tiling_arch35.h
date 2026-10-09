@@ -52,7 +52,10 @@ private:
     const gert::Shape& EnsureNotScalar(const gert::Shape& inShape);
 
 private:
+    const char* opName = "GroupNormGrad";
     GroupNormGradEmptyTilingData tilingData;
+    uint32_t modeKey_ = -1;
+    int64_t workSpaceSize_ = 0;
     uint64_t rows_;
     uint64_t cols_;
     uint64_t usedCoreNumDG_;
