@@ -38,6 +38,11 @@ public:
     {
         LocalTensor<T> maxOutLocal = maxUB.Get<T>();
         LocalTensor<T> workLocal = workLocalUB.Get<T>();
+        // maxUB 先被标量读(GetValue 取 max 值/索引)，再由本轮/下一轮 ReduceMax 向量覆写；
+        // 矢量写之前必须等所有先前标量读完成，否则构成 WAR hazard
+        event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventIDSToV);
+        WaitFlag<HardEvent::S_V>(eventIDSToV);
         ReduceMax<T>(maxOutLocal, xLocal, workLocal, dataCount, true);
         PipeBarrier<PIPE_V>();
     }
@@ -67,6 +72,11 @@ public:
         LocalTensor<float> workLocal = workLocalUB.Get<float>();
         Cast(castToFP32, xLocal, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
+        // maxUB 先被标量读(GetValue 取 max 值/索引)，再由本轮/下一轮 ReduceMax 向量覆写；
+        // 矢量写之前必须等所有先前标量读完成，否则构成 WAR hazard
+        event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventIDSToV);
+        WaitFlag<HardEvent::S_V>(eventIDSToV);
         ReduceMax<float>(maxOutLocal, castToFP32, workLocal, dataCount, true);
         PipeBarrier<PIPE_V>();
     }
@@ -525,10 +535,6 @@ __aicore__ inline int32_t MaxPool3DWithArgmaxBigKernel<T1, T2, IS_MASK, MaskType
             GetIndexWithLastNan(maskNanLocal, dataCount, index);
         }
     }
-    // 标量读 maxUB(GetValue)完成后，必须等其完成再让后续向量指令(下一轮 ReduceMax / bf16 Cast)覆写 maxUB，
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
     inputQue.FreeTensor<T1>(xLocal);
 
     return index;
