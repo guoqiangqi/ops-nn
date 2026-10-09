@@ -635,7 +635,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank9201<QBMM_BLOCK_EPILOGUE_PERTI
         static constexpr AscendC::Reg::CastTrait castTrait = {AscendC::Reg::RegLayout::ZERO,
                                                               AscendC::Reg::SatMode::NO_SAT,
                                                               AscendC::Reg::MaskMergeMode::ZEROING,
-                                                              AscendC::Reg::RoundMode::CAST_RINT};
+                                                              AscendC::RoundMode::CAST_RINT};
         uint32_t floatStride = 512;       // 512: m1_0 和m2_0 之间相差2KB，即512个float32元素
         uint32_t writeStride = 128;  // 128: 相邻两行的写出地址相差128 个YType元素
         uint64_t mmAddUbAddr = reinterpret_cast<uint64_t>(mmAddUb.GetPhyAddr());
