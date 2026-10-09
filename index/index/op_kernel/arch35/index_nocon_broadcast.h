@@ -468,11 +468,27 @@ __aicore__ inline void KernelIndexNoConBroadcast<T, F, P, T2>::ComputeRowPath(In
     const T2 divLimit = sizeof(T2) == sizeof(uint32_t) ? static_cast<T2>(0x7FFFFFFFu) :
                                                          static_cast<T2>(0x7FFFFFFFFFFFFFFFULL);
     T2 tailLen = static_cast<T2>(tailShape);
+    // 行空间整除性校验：inputPara（非索引维）结构性必为 tailLen 整倍数（尾轴恒为其内层维），
+    // 此处防御性校验，越界即禁用行路径。
+    for (uint32_t i = 0; i < tailSlot; i++) {
+        if (calcParamsPtr_->inputPara[i] % tailLen != 0) {
+            return;
+        }
+    }
     uint32_t safe = 1;
     T2 m;
     T2 shift;
     for (uint16_t i = 0; i < broadcastDimNum_; i++) {
-        T2 para = calcParamsPtr_->indexPara[i] / tailLen;
+        T2 para = calcParamsPtr_->indexPara[i];
+        // 末尾索引组且 B 乘积为 1 时（inputParaDiv_[tailSlot]==1 守卫已强制索引组内侧乘积为 1，
+        // B 维坐标恒 0），indexPara=1 不可被 tailLen 整除：行空间 para 取 1 使
+        // remLength = length - length*1 = 0、indexFactor 恒 0，保持行路径启用且数学正确，
+        // 不依赖 tiling 侧广播 stride 归零规则。
+        if (para % tailLen != 0) {
+            para = 1;
+        } else {
+            para /= tailLen;
+        }
         T2 div = para / static_cast<T2>(tilingData.broadcastShape[i]);
         calcParamsPtr_->indexParaRow_[i] = para;
         calcParamsPtr_->indexParaDivRow_[i] = div;
