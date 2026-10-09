@@ -1142,12 +1142,12 @@ BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
     curBaseBlock.baseM = std::min(inputParams_.mSize, inputParams_.mSize > inputParams_.nSize ?
                                                           baseMax :
                                                           static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignUnit());
+    curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignSize());
 
     curBaseBlock.baseN = std::min(inputParams_.nSize, inputParams_.mSize > inputParams_.nSize ?
                                                           static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) :
                                                           baseMax);
-    curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignUnit());
+    curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
 
     uint64_t baseKDefaultSize = static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype));
     curBaseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignUnit());
@@ -1232,8 +1232,8 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         baseBlockRes_ = baseBlockInit;
         return true;
     }
-    uint64_t baseMAlign = GetBaseMAlignUnit();
-    uint64_t baseNAlign = GetBaseNAlignUnit();
+    uint64_t baseMAlign = GetBaseMAlignSize();
+    uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
     bool mIsSplite = inputParams_.mSize >= inputParams_.nSize &&
                      (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup);
     bool nIsSplite = inputParams_.mSize < inputParams_.nSize &&
@@ -1277,8 +1277,8 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
                                (IsDoubleEqual(curCubeBoundParam / curBalanceRate, cubeBoundParam / balanceRate) &&
                                 curBalanceRate > balanceRate);
             if (cubeBoundCond || balanceCond) {
-                baseBlockInit.baseM = ops::CeilAlign(curBaseM, GetBaseMAlignUnit());
-                baseBlockInit.baseN = ops::CeilAlign(curBaseN, GetBaseNAlignUnit());
+                baseBlockInit.baseM = ops::CeilAlign(curBaseM, GetBaseMAlignSize());
+                baseBlockInit.baseN = ops::CeilAlign(curBaseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
                 cubeBoundParam = curCubeBoundParam;
                 balanceRate = curBalanceRate;
             }
@@ -1467,8 +1467,8 @@ bool BaseBlockCalculator::ComputeStreamkModeBaseBlock()
     }
 
     uint64_t baseKAlignNum = GetBaseKAlignUnit();
-    uint64_t baseMAlignNum = GetBaseMAlignUnit();
-    uint64_t baseNAlignNum = GetBaseNAlignUnit();
+    uint64_t baseMAlignNum = GetBaseMAlignSize();
+    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
     uint64_t baseMax = ops::FloorAlign(
         std::min(compileInfo_.l0cSize, compileInfo_.ubSize) / (BASIC_BLOCK_SIZE_256 * DATA_SIZE_L0C),
         GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype));
@@ -1478,11 +1478,11 @@ bool BaseBlockCalculator::ComputeStreamkModeBaseBlock()
     baseBlockInit.baseM = std::min(
         inputParams_.mSize,
         static_cast<uint64_t>(inputParams_.mSize >= inputParams_.nSize ? baseMax : BASIC_BLOCK_SIZE_256));
-    baseBlockInit.baseM = ops::CeilAlign(baseBlockInit.baseM, GetBaseMAlignUnit());
+    baseBlockInit.baseM = ops::CeilAlign(baseBlockInit.baseM, GetBaseMAlignSize());
     baseBlockInit.baseN = std::min(
         inputParams_.nSize,
         static_cast<uint64_t>(inputParams_.mSize < inputParams_.nSize ? baseMax : BASIC_BLOCK_SIZE_256));
-    baseBlockInit.baseN = ops::CeilAlign(baseBlockInit.baseN, GetBaseNAlignUnit());
+    baseBlockInit.baseN = ops::CeilAlign(baseBlockInit.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
 
     uint64_t mCnt = MathUtil::CeilDivision(inputParams_.mSize, baseBlockInit.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(inputParams_.nSize, baseBlockInit.baseN);
@@ -1537,16 +1537,6 @@ bool BaseBlockCalculator::ComputeStreamkModeBaseBlock()
     baseBlockInit.singleCoreK = skSingleCoreK;
     baseBlockRes_ = baseBlockInit;
     return true;
-}
-
-uint64_t BaseBlockCalculator::GetBaseMAlignUnit() const
-{ // M 为外轴时，baseM需要16对齐；M为内轴时，baseM需要32B对齐
-    return !inputParams_.transA ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype);
-}
-
-uint64_t BaseBlockCalculator::GetBaseNAlignUnit() const
-{ // N 为外轴时，baseN需16对齐，N为内轴时，baseN 需32B对齐
-    return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
 }
 
 uint64_t BaseBlockCalculator::GetBaseKAlignUnit() const

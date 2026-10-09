@@ -136,8 +136,6 @@ private:
                                      bool isSplite) const;
     uint64_t AdjustBaseBlockToFitL0AForK(BaseBlockRes& baseBlockInit, uint64_t& skSingleCoreK, uint64_t baseKAlignNum,
                                          uint64_t baseMAlignNum, uint64_t baseNAlignNum);
-    uint64_t GetBaseMAlignUnit() const;
-    uint64_t GetBaseNAlignUnit() const;
     uint64_t GetBaseKAlignUnit() const;
     uint64_t GetBatchCoreCnt() const { return isUsingBasicApi_ ? inputParams_.batchC : 1UL; }
 
