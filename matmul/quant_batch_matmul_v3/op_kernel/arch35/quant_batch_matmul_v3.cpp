@@ -53,7 +53,9 @@
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
 #include "qbmm_pertensor_streamk_tensor_api_blaze.h"
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+// MX(E8M0)与960DT HIF4(HIFLOAT4_SCALE)构建均需Blaze MX kernel：9201所有量化的StreamK统一走Blaze，
+// HIF4直接复用QbmmMxStreamKBasicApiKernel（tiling data已统一为StreamKBasicAPITilingData）。
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_l0c_pingpong.h"
 #include "qbmm_mx_streamk_tensor_api_blaze.h"
@@ -63,12 +65,6 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
 #include "qbmm_fixpipe_quant_streamk.h"
 #include "qbmm_mx_streamk.h"
-#endif
-
-// Ascend960DT(9201) HIF4 StreamK走Blaze路径：依赖blaze库的HIF4(hifloat4x2_t/hif4_scale) mmad与反量化支持。
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
-    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
-#include "qbmm_mx_streamk_tensor_api_blaze_960.h"
 #endif
 
 #ifdef IS_A4W4I
@@ -172,7 +168,10 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
-#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 && IS_BLAZE
+// MX Blaze宏组：MX(E8M0)原生使用；960DT
+// HIF4构建下QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS被StreamK复用（仅解析，非streamk宏不实例化）。
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 || ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE) && \
+    IS_BLAZE
 #define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -292,17 +291,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         QBMMStreamKFixpipeQuantKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, aLayout, bLayout,     \
                                       Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, \
                                                                     &tilingData, 0);                              \
-    } while (0)
-#endif
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201) && IS_BLAZE && (SUPPORT_STREAMK) && defined(ORIG_DTYPE_SCALE) && \
-    (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
-// Ascend960DT(DAV_9201) HIF4 per-group StreamK: Blaze path.
-#define QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                      \
-    do {                                                                                                          \
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
-        QbmmMxStreamKBlaze960Kernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(        \
-            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                           \
     } while (0)
 #endif
 
@@ -546,8 +534,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            // hif4 streamk weightNz, blaze
-            QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+            // hif4 streamk weightNz, blaze：直接复用Blaze MX StreamK kernel
+            QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
         }
 #endif
 #else
@@ -615,8 +603,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-            // hif4 streamk, blaze
-            QUANT_BMMV3_MX_STREAMK_BLAZE_960_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+            // hif4 streamk, blaze：直接复用Blaze MX StreamK kernel
+            QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
         }
 #endif
 #endif

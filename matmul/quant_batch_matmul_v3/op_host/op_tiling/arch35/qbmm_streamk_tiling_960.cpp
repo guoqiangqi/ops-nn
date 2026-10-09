@@ -200,9 +200,10 @@ uint64_t QBMMV3StreamKTiling960::GetKernelType() const { return TPL_VEC_EPILOGUE
 
 uint64_t QBMMV3StreamKTiling960::GetApiLevel(NpuArch npuArch) const
 {
-    // Ascend960DT(9201)的HIF4 per-group走Blaze路径（需运行时tensorapi支持，blaze库需具备HIF4 mmad/反量化能力）；
-    // 其余场景（MX per-group、960PR、tensorapi不可用）走CMCT BasicAPI。
-    if (IsTensorapiCapable() && inputParams_.isHif4PerGroup && npuArch == NpuArch::DAV_9201) {
+    // 960DT(9201)所有量化（MX per-group/HIF4 per-group）统一走Blaze路径：直接复用3510的
+    // QbmmMxStreamKBasicApiKernel（tiling data已统一），需运行时tensorapi支持，
+    // 不可用时回退CMCT BasicAPI；960PR(9202)所有StreamK走CMCT BasicAPI。
+    if (IsTensorapiCapable() && npuArch == NpuArch::DAV_9201) {
         return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
     }
     return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
