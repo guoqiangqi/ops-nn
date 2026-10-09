@@ -19,7 +19,7 @@
 using namespace AscendC;
 using namespace RmsNorm;
 
-template <typename T, int32_t MODE>
+template <typename T, int32_t MODE, int32_t IS_BATCH_INVARIANT>
 class KernelAddRmsNormSingleN {
     static constexpr int32_t MAXBUFFER = 195584;
 
@@ -86,8 +86,20 @@ private:
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
         SetFlag<HardEvent::MTE2_V>(eventMTE2V2);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Add(x1Local, x1Local, x2Local, numCol);
-        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BATCH_INVARIANT != 0) {
+            // batch invariant: add in fp32, round to T, then use the rounded sum
+            Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
+            PipeBarrier<PIPE_V>();
+            Cast(sqxLocal, x2Local, RoundMode::CAST_NONE, numCol);
+            PipeBarrier<PIPE_V>();
+            Add(xFp32Local, xFp32Local, sqxLocal, numCol);
+            PipeBarrier<PIPE_V>();
+            Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+            PipeBarrier<PIPE_V>();
+        } else {
+            Add(x1Local, x1Local, x2Local, numCol);
+            PipeBarrier<PIPE_V>();
+        }
 
         // copy gamma
         event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -143,10 +155,21 @@ private:
         Muls(xFp32Local, xFp32Local, rstdValueFp32, this->numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
-        Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, this->numCol);
-        PipeBarrier<PIPE_V>();
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Mul(x1Local, x1Local, x2Local, this->numCol);
+        if constexpr (IS_BATCH_INVARIANT != 0) {
+            // batch invariant: multiply gamma in fp32, round only once at the end
+            WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
+            Cast(sqxLocal, x2Local, RoundMode::CAST_NONE, this->numCol);
+            PipeBarrier<PIPE_V>();
+            Mul(xFp32Local, xFp32Local, sqxLocal, this->numCol);
+            PipeBarrier<PIPE_V>();
+            Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, this->numCol);
+            PipeBarrier<PIPE_V>();
+        } else {
+            Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, this->numCol);
+            PipeBarrier<PIPE_V>();
+            WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
+            Mul(x1Local, x1Local, x2Local, this->numCol);
+        }
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
         DataCopyCustom<T>(yGm, x1Local, this->numCol);
@@ -310,10 +333,12 @@ private:
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3V_BF16_0);
-        Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
-        PipeBarrier<PIPE_V>();
-        Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
-        PipeBarrier<PIPE_V>();
+        if constexpr (IS_BATCH_INVARIANT == 0) {
+            Cast(x1Local, xFp32Local, RoundMode::CAST_RINT, numCol);
+            PipeBarrier<PIPE_V>();
+            Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
+            PipeBarrier<PIPE_V>();
+        }
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2_BF16_1);
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
