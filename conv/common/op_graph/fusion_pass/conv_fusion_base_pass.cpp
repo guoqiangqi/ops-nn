@@ -63,6 +63,20 @@ bool ConvFusionBasePass::ReportFuseNodes(const std::vector<GNode>& nodesBeforeFu
     return true;
 }
 
+bool ConvFusionBasePass::ReportMatchNodes(const std::vector<GNode>& matchedNodes, CustomPassContext& passContext)
+{
+#if GE_COMPILER_VERSION_NUM >= 90200000U
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch == nullptr) {
+        return true;
+    }
+    if (ge::fusion::GraphFuseInspectorUtils::ReportMatch(matchedNodes, passContext) != SUCCESS) {
+        OP_LOGE(convDescInfo.nodeNameStr, "ReportMatch failed.");
+        return false;
+    }
+#endif
+    return true;
+}
+
 bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, CustomPassContext& passContext)
 {
     auto boundary = ConstructBoundary(convNode);
@@ -112,6 +126,7 @@ Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
             continue;
         }
         FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(node, convDescInfo), return FAILED);
+        FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes({node}, pass_context), return FAILED);
 
         if (!MeetRequirements(node)) {
             OP_LOGD(fusionName, "%s is not meet requirements, skip.", convDescInfo.nodeNameStr.c_str());
