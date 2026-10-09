@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_GENERAL_H
-#define QUANT_BATCH_MATMUL_V4_GENERAL_H
+#pragma once
 
 #include "lib/matmul_intf.h"
 #include "../../common/arch35/weight_quant_batch_matmul_cube_compute_tools.h"
@@ -712,4 +711,3 @@ __aicore__ inline void QuantBatchMatmulV4GeneralKernel<LOCAL_TEMPLATE_FUNC_PARAM
 }
 
 }  // namespace QuantBatchMatmulV4
-#endif  // QUANT_BATCH_MATMUL_V4_GENERAL_H

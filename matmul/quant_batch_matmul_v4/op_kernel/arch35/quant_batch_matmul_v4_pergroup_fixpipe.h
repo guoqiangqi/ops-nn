@@ -13,11 +13,9 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_PERGROUP_FIXPIPE_H
-#define QUANT_BATCH_MATMUL_V4_PERGROUP_FIXPIPE_H
+#pragma once
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "kernel_basic_intf.h"
 #include "lib/matmul_intf.h"
 #include "tool.h"
 
@@ -777,4 +775,3 @@ __aicore__ inline void QuantBatchMatmulV4PerGroupFixpipeKernel<LOCAL_TEMPLATE_FU
     DataCopy(yGlobal_[outOffset], resUbTensor_, dataCopyParams);
 }
 }  // namespace QuantBatchMatmulV4
-#endif  // QUANT_BATCH_MATMUL_V4_PERGROUP_FIXPIPE_H

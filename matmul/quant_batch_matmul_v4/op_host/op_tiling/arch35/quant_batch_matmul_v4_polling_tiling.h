@@ -12,8 +12,7 @@
  * \file quant_batch_matmul_v4_polling_tiling.h
  * \brief
  */
-#ifndef QUANT_BATCHMATMUL_V4_POLLING_TILING_H
-#define QUANT_BATCHMATMUL_V4_POLLING_TILING_H
+#pragma once
 
 #include <cstdint>
 #include <vector>
@@ -174,4 +173,3 @@ private:
     bool ClosePreAllocCond();
 };
 }  // namespace optiling
-#endif // QUANT_BATCHMATMUL_V4_POLLING_TILING_H
