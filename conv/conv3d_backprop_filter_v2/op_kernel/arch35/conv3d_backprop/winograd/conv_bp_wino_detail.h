@@ -56,6 +56,13 @@ public:
 
     __aicore__ inline void Init()
     {
+        // 驻留任务切分使用的运行时分块：与IterateAll内BlockIterator共用同一份CalRtSingleShapeBlock结果
+        BlockConfig::CalRtSingleShapeBlock<TilingT>(rtTiling_, dyFwd_.SrcC(), fmapFwd_.SrcC());
+        constexpr BlockConfig::InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
+        taskPerSingleResidentC_ = Ops::Base::CeilDiv(Std::min(BlockConfig::SingleShapeC(rtTiling_, ResidentTarget),
+                                                              SingleShapeResidentC),
+                                                     SingleShapeTransformC);
+
         constexpr uint32_t fwdTmpBufSize = GetFwdTmpBufSize() * sizeof(T);
         constexpr uint32_t fwdSrcBufSize = GetFwdSrcBufSize() * sizeof(T) * BUF_CNT;
         constexpr uint32_t fwdOutBufSize = GetFwdOutBufSize() * sizeof(T) * BUF_CNT;
@@ -84,15 +91,12 @@ public:
     __aicore__ inline void IterateK(const CoutCinRange& localBlock, SegmentTileKIterator<TilingT>& kIter,
                                     FwdTransformGM2L1Queue<T>& gm2l1Que, FwdTransformUB2L1Queue<T>& ub2l1Que,
                                     uint32_t watermarkResidentC, uint32_t residentCBound,
-                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum,
-                                    const BlockConfig::RtTiling& rtTiling)
+                                    uint16_t residentKGroupStartCoreIdx, uint16_t residentKGroupCoreNum)
     {
         using BlockConfig::InputTensor;
         constexpr InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
         constexpr InputTensor TensorT0 = ResidentTarget != InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
         constexpr InputTensor TensorT1 = ResidentTarget == InputTensor::FMAP ? InputTensor::FMAP : InputTensor::DY;
-
-        rtTiling_ = rtTiling;
 
         StreamTaskInfo streamT0;
         ComputeT0TaskInfo<TensorT0>(localBlock, streamT0);
@@ -155,8 +159,8 @@ private:
 
     template <BlockConfig::InputTensor TensorT1>
     __aicore__ inline void ComputeT1TaskInfo(const CoutCinRange& localBlock, uint32_t residentCBound,
-                                             uint32_t watermarkResidentC,
-                                             StreamTaskInfo& stream, ResidentTaskInfo& resident) const
+                                             uint32_t watermarkResidentC, StreamTaskInfo& stream,
+                                             ResidentTaskInfo& resident) const
     {
         uint32_t localCIdx = localBlock.GetIdx<TensorT1>();
         uint16_t localCLen = localBlock.GetLen<TensorT1>();
@@ -174,20 +178,16 @@ private:
             // 错位后会产生永远无人写入的缺口通道，MMAD读到未初始化workspace（输出0或者NaN）。
             // 例：cout=192调节为48分块时，按64分块只覆盖[0,32)/[64,96)/[128,160)，
             // 而48块的驻留半区为[0,32)/[48,80)/[96,128)/[144,176)，缺口[48,64)/[96,128)/[160,176)。
-            const uint16_t singleShapeC = TensorT1 == BlockConfig::InputTensor::FMAP ?
-                                          rtTiling_.singleShapeCin : rtTiling_.singleShapeCout;
+            const uint16_t singleShapeC = BlockConfig::SingleShapeC(rtTiling_, TensorT1);
             uint32_t t1FullCLen = residentCBound - watermarkResidentC;
             uint32_t t1MainCBlk = t1FullCLen / singleShapeC;
             uint16_t t1TailCLen = t1FullCLen % singleShapeC;
 
             resident.cIdx = watermarkResidentC;
-            resident.singleShapeC = singleShapeC;
-            resident.taskPerBlock = Ops::Base::CeilDiv(Std::min(singleShapeC, SingleShapeResidentC),
-                                                       SingleShapeTransformC);
             resident.singleShapeTailC = t1TailCLen;
             resident.tailCTaskCnt = Ops::Base::CeilDiv(Std::min(t1TailCLen, SingleShapeResidentC),
                                                        SingleShapeTransformC);
-            resident.cTaskCnt = resident.tailCTaskCnt + t1MainCBlk * resident.taskPerBlock;
+            resident.cTaskCnt = resident.tailCTaskCnt + t1MainCBlk * taskPerSingleResidentC_;
         }
     }
 
@@ -254,12 +254,6 @@ private:
     struct ResidentTaskInfo {
         uint32_t cIdx;
         uint32_t cTaskCnt;
-        // 驻留任务切分使用的C轴分块大小，必须与BlockIterator的运行时分块保持一致（见ComputeT1TaskInfo），
-        // ResidentDY方向cout分块可能被CalRtSingleShapeBlock运行时调节为48/32/16（模板值固定为64）
-        uint16_t singleShapeC;
-        // 每个C轴分块产生的驻留任务数：块宽不足驻留长度时（如16档位）整块驻留，仅产生1个任务，
-        // 避免按64分块的"每块2个任务"在窄块上越界写下一个块的范围
-        uint16_t taskPerBlock;
         uint16_t singleShapeTailC;
         uint16_t tailCTaskCnt;
     };
@@ -275,17 +269,18 @@ private:
 
         const uint32_t coreId = AivCoreId() - residentKGroupStartCoreIdx * AivNumInBlock();
         const uint32_t stride = residentKGroupCoreNum * AivNumInBlock();
+        const uint16_t singleShapeC = BlockConfig::SingleShapeC(rtTiling_, TransformType);
 
         for (uint32_t taskId = (coreId + stride - taskOffset) % stride; taskId < task.cTaskCnt; taskId += stride) {
             // 任务编码/解码与ComputeT1TaskInfo保持对应：按运行时分块大小解算块偏移，
             // 保证驻留区写入的块边界与BlockIterator的读取块边界一致
-            uint32_t cBlockIdx = taskId / task.taskPerBlock;
-            uint32_t taskIdxInCBlock = taskId % task.taskPerBlock;
+            uint32_t cBlockIdx = taskId / taskPerSingleResidentC_;
+            uint32_t taskIdxInCBlock = taskId % taskPerSingleResidentC_;
 
-            uint32_t cBlockOffset = cBlockIdx * task.singleShapeC;
+            uint32_t cBlockOffset = cBlockIdx * singleShapeC;
             uint32_t offsetInCBlock = taskIdxInCBlock * SingleShapeTransformC;
             bool isTailTask = taskId >= task.cTaskCnt - task.tailCTaskCnt;
-            uint32_t cLengthInBlock = Std::min(task.singleShapeC, SingleShapeResidentC);
+            uint32_t cLengthInBlock = Std::min(singleShapeC, SingleShapeResidentC);
             if (isTailTask) {
                 cLengthInBlock = Std::min(SingleShapeResidentC, task.singleShapeTailC);
             }
@@ -416,9 +411,12 @@ private:
     static constexpr uint16_t SingleShapeResidentC = BlockConfig::SingleShapeResidentC<TilingT>();
     static constexpr uint16_t SingleShapeTransformC = BlockConfig::SingleTransformC1<TilingT>() * C0<T>();
 
-    // 运行时C轴分块（CalRtSingleShapeBlock结果，IterateK入口写入），
-    // 驻留任务切分与BlockIterator共用同一份分块大小
+    // 运行时C轴分块（Init时由CalRtSingleShapeBlock按dyFwd/fmapFwd的SrcC计算），
+    // 驻留任务切分与BlockIterator共用同一份分块大小，避免两套块边界错位
     BlockConfig::RtTiling rtTiling_{};
+    // 每个C轴分块产生的驻留任务数：块宽不足驻留长度时（如16档位）整块驻留，仅产生1个任务，
+    // 避免按64分块的"每块2个任务"在窄块上越界写下一个块的范围
+    uint16_t taskPerSingleResidentC_ = 0;
 
     const WinoFmapFwdTransformer<T, TilingT>& fmapFwd_;
     const WinoDyFwdTransformer<T, TilingT>& dyFwd_;
