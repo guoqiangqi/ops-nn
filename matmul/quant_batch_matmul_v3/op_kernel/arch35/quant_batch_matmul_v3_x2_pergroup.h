@@ -96,6 +96,7 @@
 
 #include "../../inc/macro.h"
 #include "../quant_batch_matmul_v3_base.h"
+#include "utils/std/algorithm.h"
 #include "quant_batch_matmul_v3_tiling_data.h"
 
 namespace QuantBatchMatmulV3 {
@@ -123,6 +124,10 @@ constexpr uint32_t X2PG_L0_SPLIT = 2;     // M0 = baseM / 2; must equal host X2_
 constexpr uint32_t X2PG_BLOCK_CUBE = 16;  // fractal m0 / n1 / transposed-LoadData step base
 constexpr uint32_t X2PG_B8_MIN_STEP = 2;  // two K16 blocks become one K32 L0B row (int8 transpose)
 constexpr uint32_t X2PG_C0_BYTES = 32;    // K0_INT8 = AuxGetC0Size<int8_t>() for A/B
+
+// Same UnitFlag values as cmct/utils/quant_batch_matmul_constant.h.
+constexpr uint8_t X2PG_NON_FINAL_ACCUMULATION = 2;
+constexpr uint8_t X2PG_FINAL_ACCUMULATION = 3;
 
 static_assert(X2PG_DEPTH == 2, "per-group ring slot parity (g & 1) assumes a depth-2 ring");
 
@@ -415,8 +420,8 @@ private:
             mmadParams.disableGemv = true;
             mmadParams.cmatrixSource = false; // 3-arg Mmad, no bias (F4: bias lives on the AIV)
             // Single-buffer UnitFlag retains the block until the final chunk hands it to Fixpipe.
-            mmadParams.unitFlag = (dbL0c_ == 2) ? 0 : (ci + 1 == chunkCnt ? FINAL_ACCUMULATION
-                                                                        : NON_FINAL_ACCUMULATION);
+            mmadParams.unitFlag = (dbL0c_ == 2) ? 0 : (ci + 1 == chunkCnt ? X2PG_FINAL_ACCUMULATION
+                                                                        : X2PG_NON_FINAL_ACCUMULATION);
             mmadParams.cmatrixInitVal = (ci == 0); // per-GROUP init (N1), chunks accumulate within
             AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0AOff], bL0Local_[l0BOff],
                          mmadParams);
@@ -433,7 +438,7 @@ private:
         intriParams.dstStride = nTileActual; // ring slot rows are packed (32B-mult rows)
         intriParams.srcStride = DequantBmm::Align(mActual, X2PG_BLOCK_CUBE);
         intriParams.quantPre = QuantMode_t::VDEQF16; // L0C is int32, output dtype is half (cmct verbatim)
-        intriParams.unitFlag = (dbL0c_ == 2) ? 0 : FINAL_ACCUMULATION; // release single-buffer UnitFlag
+        intriParams.unitFlag = (dbL0c_ == 2) ? 0 : X2PG_FINAL_ACCUMULATION; // release single-buffer UnitFlag
         intriParams.params = {1, 1, 1};
         AscendC::Fixpipe(ringGm[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[L1ScaleOff(l1Buf, ringSlot)], intriParams);
@@ -554,8 +559,8 @@ private:
     uint64_t ringSlotHalfs_ = 0;
     uint64_t ringPerCoreHalfs_ = 0;
 
-    AscendC::LocalTensor<AType> aL0Local_{AscendC::TPosition::A2, 0, L0A_SIZE};
-    AscendC::LocalTensor<BType> bL0Local_{AscendC::TPosition::B2, 0, L0B_SIZE};
+    AscendC::LocalTensor<AType> aL0Local_{AscendC::TPosition::A2, 0, AscendC::TOTAL_L0A_SIZE};
+    AscendC::LocalTensor<BType> bL0Local_{AscendC::TPosition::B2, 0, AscendC::TOTAL_L0B_SIZE};
     AscendC::LocalTensor<AccType> c1Local_{AscendC::TPosition::CO1, 0, TOTAL_L0C_SIZE / sizeof(AccType)};
     AscendC::LocalTensor<AType> aL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
     AscendC::LocalTensor<BType> bL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
