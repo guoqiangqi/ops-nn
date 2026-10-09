@@ -2339,16 +2339,32 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
     cp.srcStride = 0;
     cp.dstStride = 0;
 
+    /* x half. xW is the staged tile's row pitch: L.in for the full-width tile, L.xhtBlk for
+     * the column-blocked one (see Layout::xhtBlk for why the blocked form exists). The
+     * transpose itself is identical either way -- one column at a time into `gat`, which is
+     * the MTE3 source and is 32B-aligned by construction -- so blocking only changes how
+     * much of the row is resident and how the tile is loaded. */
+    const uint32_t xW = (L.xhtBlk != 0u) ? L.xhtBlk : L.in;
     for (uint32_t t = 0; t < L.seqMax; ++t) {
-        AscendC::DataCopy(tmp, xGM[(t * L.mAll + gRow) * L.in], stripe.count * L.in);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        for (uint32_t j = 0; j < L.in; ++j) {
-            for (uint32_t r = 0; r < stripe.count; ++r) {
-                gat.SetValue(r, tmp.GetValue(r * L.in + j));
+        for (uint32_t j0 = 0; j0 < L.in; j0 += xW) {
+            const uint32_t n = (L.in - j0 < xW) ? (L.in - j0) : xW;
+            if (L.xhtBlk != 0u) {
+                /* one strided MTE2 per block: `count` rows of `n` columns out of a [., L.in]
+                 * plane. n is a multiple of 8 and sizeof(T) == 4 here, so n*sizeof(T) is a
+                 * whole number of 32B units, which is what Slab2D's blockLen counts. */
+                Slab2D<T>(xGM[(t * L.mAll + gRow) * L.in + j0], L.in, tmp, stripe.count, n, true);
+            } else {
+                AscendC::DataCopy(tmp, xGM[(t * L.mAll + gRow) * L.in], stripe.count * L.in);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopyPad(xhTGM[j * L.kTot + t * L.mClus + clusRel + stripe.base], gat, cp);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            for (uint32_t j = 0; j < n; ++j) {
+                for (uint32_t r = 0; r < stripe.count; ++r) {
+                    gat.SetValue(r, tmp.GetValue(r * n + j));
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::DataCopyPad(xhTGM[(j0 + j) * L.kTot + t * L.mClus + clusRel + stripe.base], gat, cp);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
         }
         /* h_{t-1}: the `h_prev` INPUT at t == 0, the forward's saved `h` plane afterwards.
          * at slab scale the [count, H] load would overflow the [count, recHS]-sized

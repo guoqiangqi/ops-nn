@@ -104,6 +104,12 @@ constexpr uint32_t REC_VEC_TAIL_MAX = 48; /* scalar tree-fold bound on the post-
 constexpr uint32_t NUM_VEC_PLANES = 11;   /* phase-A vector planes */
 constexpr uint32_t NUM_PEEP_BUFS = 6;     /* dwci, dwcf, dwco, wci, wcf, wco */
 constexpr uint32_t UB_BUF_PER_PLANE = 16; /* UB words per vector-plane row */
+constexpr uint32_t UB_VEC_PLANES = 11;    /* dh dc cprev gi gf gg go gco t1 t2 t3 */
+/* Column-block width for the BLOCKED xh^T staging (see MakeLayout's xhtBlocked). Kept
+ * small on purpose: the blocked path exists only to let mBlk stay large on wide-I shapes,
+ * not to be faster than the full-width tile -- so it is used ONLY when full width does not
+ * fit (PickGradRowChunk tries full width first). */
+constexpr uint32_t XHT_BLK = 256;
 constexpr uint32_t UB_EXTRA_BUFS = 12;    /* db, zbuf, xtmp, xgat + alignment slack */
 constexpr uint32_t ALIGN_SLACK = 16;      /* scalar-safe alignment margin */
 constexpr uint32_t CT_REPACK_SLACK = 32;  /* CT repack staging guard */
@@ -215,7 +221,19 @@ struct Layout {
     bool recVec;         // recurrence carry on the VECTOR side (small shapes)
                          /* split-K segment count (non-slab only; 1 = single chain). */
     uint32_t dxSplit;    // same for the dX GEMM (dxCub[seg])
-    uint32_t xtmp, xgat; // xh^T staging: [rowsMax, max(I,H)] and a [rowsMax] gather
+    uint32_t xtmp, xgat; // xh^T staging: [rowsMax, xhtBlk or max(I,H)] and a [rowsMax] gather
+    /* 0 = BuildXhT stages the FULL [count, in] row (one contiguous MTE2). Non-zero = it
+     * stages [count, xhtBlk] column blocks (one strided MTE2 per block). Full width is
+     * always preferred; the blocked form exists because the full-width tile is
+     * rowsMax*padI floats, which on wide-I shapes is what caps mBlk: at I=4097 it is
+     * 19*4104*4 = 312 KB, more than the whole UB, so PickGradRowChunk had to reject every
+     * mBlk above 2. mBlk=2 then costs twice over -- the dX cube runs M = tc*mBlk = 2 rows
+     * in a 16-row fractal (12.5% utilisation; dX measured at 50.3% of 027_odd's kernel),
+     * and BuildXhT's per-column MTE3 carries ONE element (4 bytes) for (padI+padH) columns
+     * x rowChunks = 87,856 four-byte stores per worker (35.8%). Decoupling the staging
+     * width from I is the same move as the paradigm's UB/sM decoupling
+     * (arch35-rnn-tiling-strategy.md 1.3.2). */
+    uint32_t xhtBlk;
     uint32_t db;         // [GATES*H] -- survives all three phases
     uint32_t zbuf;       // max(I, H) zeros -- ditto
     uint32_t dh, dc, cprev, gi, gf, gg, go, gco, t1, t2, t3; // phase A planes
@@ -233,7 +251,7 @@ struct Layout {
  * tiling blob, overriding only seqMax with the runtime seq_len_max value. */
 CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn, uint32_t smIn, uint32_t mBlkIn,
                           uint32_t tcXIn, uint32_t iChunkIn, uint32_t tcWIn, uint32_t jChunkIn, uint32_t mClusIn,
-                          uint32_t rowChunksIn, uint32_t recKCIn, uint32_t bRealIn = 0)
+                          uint32_t rowChunksIn, uint32_t recKCIn, uint32_t bRealIn = 0, bool xhtBlocked = false)
 {
     Layout l{};
     l.b = bIn;
@@ -306,6 +324,7 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         bool& recVec = l.recVec;
         uint32_t& dxSplit = l.dxSplit;
         uint32_t& xtmp = l.xtmp;
+        uint32_t& xhtBlk = l.xhtBlk;
         uint32_t& xgat = l.xgat;
         uint32_t& db = l.db;
         uint32_t& zbuf = l.zbuf;
@@ -376,8 +395,16 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                     recBOff[g] = l1.TakeT<float>(recB); // W_hh, gate by gate, RESIDENT
                 }
             } else {
-                /* gate: the streamed mode still keeps the WHOLE [mBlk, 4H] dG. */
-                if (recA1 * sizeof(float) > ch::CAP_L1 - ch::CAP_L0B) {
+                /* gate: the streamed mode still keeps the WHOLE [mBlk, 4H] dG.
+                 * The slab path is ALSO required when the non-slab vector planes would not
+                 * fit UB on their own. The old test looked only at L1, so a shape whose
+                 * recA1 fits L1 but whose 11 [rowsMax, hid] planes do not fit UB was routed
+                 * to the non-slab branch and rejected outright -- that is how I=255/H=513/
+                 * B=513 landed at mBlk=1 (L1 399 KB < 448 KB passes the old test;
+                 * 11*10*520*4 = 229 KB > 248 KB/2 fails the budget). Slabbing makes the
+                 * planes [rowsMax, recHS], decoupled from hid. */
+                const uint64_t nonSlabPlanes = (uint64_t)UB_VEC_PLANES * rowsMax * hid * sizeof(float);
+                if (recA1 * sizeof(float) > ch::CAP_L1 - ch::CAP_L0B || nonSlabPlanes > ch::CAP_UB / 2) {
                     const uint32_t rowsAlign = ch::CeilAlign(mBlk, ch::CUBE_BLOCK);
                     /* recHS: bounded by L0C (rowsAlign x recHS <= 64K elems) and the UB.
                      * recHS must be a CUBE_BLOCK (16) MULTIPLE and so must every slab
@@ -680,7 +707,8 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         dxSplit = 1;
         db = ub.TakeT<float>(recSlab ? GATES * recHS : n4 * accInter); // below every phase's scratch
         zbuf = ub.TakeT<float>(Max2(in, hid));                         // a row of zeros, for the x_grad tail
-        xtmp = ub.TakeT<float>(rowsMax * Max2(in, paW));
+        xhtBlk = xhtBlocked ? XHT_BLK : 0u;
+        xtmp = ub.TakeT<float>(rowsMax * (xhtBlocked ? Max2(XHT_BLK, paW) : Max2(in, paW)));
         xgat = ub.TakeT<float>(rowsMax);
         const uint32_t ubBase = ub.cur;
 

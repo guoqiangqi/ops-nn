@@ -40,7 +40,7 @@ namespace blg {
  */
 inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax, uint32_t mBlk,
                            uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW, uint32_t* jChunk, uint32_t c0Step = C0F,
-                           uint32_t minM = 1, uint32_t minK = 1, uint32_t mClusIn = 0)
+                           uint32_t minM = 1, uint32_t minK = 1, uint32_t mClusIn = 0, bool xhtBlocked = false)
 {
     *tcX = 0;
     *iChunk = 0;
@@ -76,7 +76,7 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             if (tcEff * mBlk < minM) {
                 break;
             }
-            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn, 1, 0);
+            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, tc, ic, 1, C0F, mClusIn, 1, 0, 0, xhtBlocked);
             if (probe.ok) {
                 *tcX = tc;
                 *iChunk = ic;
@@ -96,7 +96,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             if (tc * mBlk < minK) {
                 break;
             }
-            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0);
+            const Layout probe =
+                MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0, 0, xhtBlocked);
             if (probe.ok) {
                 *tcW = tc;
                 *jChunk = jc;
@@ -119,7 +120,7 @@ inline bool RecurrenceFits(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
 /* row-chunked large-B support ------------------------------------------------. */
 inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint32_t seqMax, uint32_t mBlkFull,
                              uint32_t* mBlkOut, uint32_t* tcX, uint32_t* iChunk, uint32_t* tcW, uint32_t* jChunk,
-                             uint32_t c0Step = C0F)
+                             uint32_t c0Step = C0F, bool* xhtBlockedOut = nullptr)
 {
     /* mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the.
      * mBlkFull is NOT always a power of two: PickRowsPerBlock returns b/nb for the
@@ -132,9 +133,21 @@ inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uin
         const Layout slabProbe = MakeLayout(B, I, H, T, seqMax, m, T, I, 1, C0F, mBlkFull, 1, 0);
         const uint32_t minM = (m == mBlkFull || m == 1 || !slabProbe.recSlab) ? 1 : 2;
         const uint32_t minK = 1;
-        if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM, minK, mBlkFull)) {
-            *mBlkOut = m;
-            return true;
+        /* FULL WIDTH FIRST, blocked only as the fallback. Shrinking the xh^T staging frees
+         * UB, and the phase-B search spends every byte it is given on a wider iChunk (and
+         * sometimes a larger dxSplit) -- measured SLOWER on shapes that already fit full
+         * width (419_base iChunk 992->1360 gave 0.78x, 399_base dxSplit 1->2 gave 0.87x).
+         * Trying full width first keeps those shapes' layouts bit-identical to before and
+         * only buys the extra mBlk where full width genuinely does not fit. */
+        for (int blk = 0; blk < 2; ++blk) {
+            if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM, minK, mBlkFull,
+                               blk == 1)) {
+                *mBlkOut = m;
+                if (xhtBlockedOut != nullptr) {
+                    *xhtBlockedOut = (blk == 1);
+                }
+                return true;
+            }
         }
     }
     return false;

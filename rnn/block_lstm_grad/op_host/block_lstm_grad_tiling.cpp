@@ -366,7 +366,9 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     /* Find the largest UB-feasible CHUNK mBlk (a divisor of mBlkFull, so a cluster tiles
      * into exact chunks; the LAST cluster's ragged remainder is clamped in the kernel). */
-    OP_CHECK_IF(!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk, &tcW, &jChunk, c0),
+    bool xhtBlocked = false;
+    OP_CHECK_IF(!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mBlkFull, &mBlk, &tcX, &iChunk, &tcW, &jChunk, c0,
+                                       &xhtBlocked),
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstmGrad] no row-chunked tiling fits on chip (even with the K-streamed recurrence)"),
                 return ge::GRAPH_FAILED);
@@ -395,7 +397,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * seqMax with the runtime seq_len_max value (sizes are T-driven, so any
      * runtime seqLenMax <= T stays in budget). */
     td->layout = blg::MakeLayout(paddedB, padI, padH, T, seqLenMax, mBlk, tcX, iChunk, tcW, jChunk, mBlkFull, rowChunks,
-                                 0, B);
+                                 0, B, xhtBlocked);
     OP_CHECK_IF(!td->layout.ok,
                 OP_LOGE(context->GetNodeName(), "[BlockLstmGrad] the on-chip layout does not fit (recheck)"),
                 return ge::GRAPH_FAILED);
