@@ -1,0 +1,589 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file gru_grad_a5_tiling.cpp
+ * \brief GRU 反向 A5 (ascend950/dav_3510) Tiling —— 拷贝自基线 gru_grad_tiling.cpp 并做 A5 适配。
+ *
+ * 与基线的差异：
+ *  1. 类名加 A5 后缀（GruGradA5Tiling）；CompileInfo 复用基线 GruGradCompileInfo（字段一致）。
+ *     IMPL_OP_OPTILING(GruGrad) 全工程唯一注册点在 rnn/gru_grad/op_host/gru_grad_tiling.cpp——
+ *     host 构建不按 SoC 选源（add_modules_sources 的 COMPUTE_UNIT/TILING_DIR 机制在多 SoC 构建下
+ *     find_value_by_key 对组合值直接 FATAL），a3/a5 两套实现以单 TU 收编（本文件被注册点
+ *     #include），运行时按 Ops::Base::IsRegbaseSocVersion 分派（与仓内 clipped_swiglu 等
+ *     arch35 适配算子同模式）。故本文件的 TilingPrepareForGruGradA5 删除（Prepare 统一走基线实现），
+ *     仅保留 TilingFunc4GruGradA5 供注册点分派调用。
+ *  2. ClampDepth：四路 MM GetTiling 成功后对 dgateMMParam/dwIhMMParam/dwHhMMParam/dxMMParam 的
+ *     depthA1/depthB1 钳制为 2（大 H 时 KFC 槽位规划会超 TPipe 64 槽位上限，PR357 §3.4；
+ *     A5 kernel 为基础 API 裸路径，不消费 TPipe 槽位，钳制保留为字段语义不变量）。
+ *  3. GetWorkspaceSize 扩展：基线六段 workspace（dGhGm/dGiGm 各 [TS,3H] + hPrevWs [TS,H] +
+ *     xRevWs [TS,I] + dhPrevWs/dhFromH 各 [B,H]，输入 dtype）之后，追加基础 API 路径扩展段：
+ *     dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] + dwHF32 [3H,H] +
+ *     dxF32 [TS,I]（fp32）。段序与 kernel a5/gru_grad_a5.h 的 InitWorkBuffers 逐段对齐（已核对：
+ *     dGhGm→dGiGm→hPrevWs→xRevWs→dhPrevWs→dhFromH→xT[I,TS]→hPrevT[H,TS]→dhPrevF32→dwIF32→dwHF32→dxF32）。
+ *     总 workspace 仍含 GetLibApiWorkSpaceSize() 系统段：A5 kernel 无 KFC、不调 GetSysWorkSpacePtr，
+ *     系统段预留无害（kernel 从 workspace 起始地址消费用户段）。
+ *  4. 命名空间级常量加 GG_A5_ 前缀（与本文件被 #include 进注册点 TU 后的基线 a3 常量防冲突）。
+ *  5. include 指向 a3/a5 公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
+ *     （GruGradTilingData/CutBatchTiling，经 gru_grad_a5_tiling.h 引入）。
+ *
+ * 其他与基线的行为差异：
+ *  - DoOpTiling 不再调用 context_->SetScheduleMode(1)：调度模式是 KFC（Matmul 高阶 API）的
+ *    框架握手概念，A5 kernel 为基础 API 手驱实现（无 REGIST_MATMUL_OBJ / GetSysWorkSpacePtr），
+ *    跨核同步由 a5/gru_grad_a5_sync.h 的显式事件对承担，与调度模式无关，故移除。
+ */
+
+#include "gru_grad_a5_tiling.h"
+#include <iostream>
+#include "register/op_impl_registry.h"
+#include "register/tilingdata_base.h"
+#include "op_host/tiling_templates_registry.h"
+#include "util/math_util.h"
+#include "tiling/tiling_api.h"
+#include "error_util.h"
+#include "platform/platform_infos_def.h"
+
+namespace optiling {
+
+const int64_t GG_A5_GATES_NUM = 3;
+const int64_t GG_A5_AIV_DOUBLE = 2;
+const int64_t GG_A5_FP32_BYTES = 4;
+const int64_t GG_A5_INPUT_DIM_NUM = 3;
+const int64_t GG_A5_INPUT_DIM_NUM_COMPACT = 2;
+const int64_t GG_A5_DEFAULT_UB_RESERVE_SIZE = 1024;
+const int64_t GG_A5_DEFAULT_ALIGNED_FP16 = 16;
+const int64_t GG_A5_DEFAULT_ALIGNED_FP32 = 8;
+const int64_t GG_A5_DEFAULT_BUFFER_SPACE = -1;
+const int64_t GG_A5_DEFAULT_SPLIT_FACTOR = 4;
+const int64_t GG_A5_DEFAULT_REDUCE_N_LIMIT = 128;
+const int64_t GG_A5_DEFAULT_COPY_FACTOR_FP32 = 4;
+const int64_t GG_A5_DEFAULT_COPY_FACTOR_FP16 = 6;
+const int64_t GG_A5_DEFAULT_ELEMENTS_PER_PART = 4096;
+// A5：四路 MM tiling 的 L1 双缓冲深度上限（大 H TPipe 槽位 65>64 规避，PR357 §3.4）
+const int64_t GRU_GRAD_A5_MAX_DEPTH = 2;
+
+const int64_t GG_A5_INPUT_X = 0, GG_A5_INPUT_WI = 1, GG_A5_INPUT_WH = 2, GG_A5_INPUT_H0 = 3;
+const int64_t GG_A5_INPUT_H = 4, GG_A5_INPUT_R = 5, GG_A5_INPUT_Z = 6, GG_A5_INPUT_N = 7, GG_A5_INPUT_HN = 8, GG_A5_INPUT_DY = 9, GG_A5_INPUT_DH = 10,
+              GG_A5_INPUT_BS = 11;
+const int64_t GG_A5_OUT_DX = 0, GG_A5_OUT_DHP = 1, GG_A5_OUT_DWI = 2, GG_A5_OUT_DWH = 3, GG_A5_OUT_DBI = 4, GG_A5_OUT_DBH = 5;
+const int64_t GG_A5_T_IDX = 0, GG_A5_B_IDX = 1, GG_A5_S_IDX = 2;
+
+const std::vector<std::string> GG_A5_SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
+
+bool GruGradA5Tiling::IsCapable() { return true; }
+
+ge::graphStatus GruGradA5Tiling::GetPlatformInfo()
+{
+    OP_LOGD(nodeName_, "GruGradA5Tiling GetPlatformInfo.");
+    compileInfo_ = static_cast<const GruGradCompileInfo*>(context_->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo_);
+
+    sysAicCoreNum_ = static_cast<int64_t>(compileInfo_->aicCoreNum);
+    sysAivCoreNum_ = static_cast<int64_t>(compileInfo_->aivCoreNum);
+    tilingData_.ubSize = compileInfo_->ubSizePlatForm;
+
+    auto dataType = context_->GetInputDesc(GG_A5_INPUT_X)->GetDataType();
+    inputDSize_ = dataType == ge::DT_FLOAT ? GG_A5_FP32_BYTES : GG_A5_FP32_BYTES / GG_A5_AIV_DOUBLE;
+    alignedPara_ = dataType == ge::DT_FLOAT ? GG_A5_DEFAULT_ALIGNED_FP32 : GG_A5_DEFAULT_ALIGNED_FP16;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GruGradA5Tiling::GetShapeAttrsInfo()
+{
+    nodeName_ = context_->GetNodeName();
+    auto xIn = context_->GetInputShape(GG_A5_INPUT_X);
+    OP_CHECK_IF(xIn == nullptr, OP_LOGE(nodeName_, "x nullptr"), return ge::GRAPH_FAILED);
+    auto xS = xIn->GetStorageShape();
+
+    auto h0In = context_->GetInputShape(GG_A5_INPUT_H0);
+    OP_CHECK_IF(h0In == nullptr, OP_LOGE(nodeName_, "h0 nullptr"), return ge::GRAPH_FAILED);
+    auto h0S = h0In->GetStorageShape();
+
+    auto wiIn = context_->GetInputShape(GG_A5_INPUT_WI);
+    OP_CHECK_IF(wiIn == nullptr, OP_LOGE(nodeName_, "wi nullptr"), return ge::GRAPH_FAILED);
+
+    auto whIn = context_->GetInputShape(GG_A5_INPUT_WH);
+    OP_CHECK_IF(whIn == nullptr, OP_LOGE(nodeName_, "wh nullptr"), return ge::GRAPH_FAILED);
+
+    auto bsS = context_->GetOptionalInputShape(GG_A5_INPUT_BS);
+    auto bsD = context_->GetOptionalInputDesc(GG_A5_INPUT_BS);
+    tilingData_.isSeqLength = (bsD && bsS && bsS->GetStorageShape().GetDimNum() != 0) ? 1 : 0;
+
+    if (tilingData_.isSeqLength) {
+        OP_CHECK_IF(xS.GetDimNum() != GG_A5_INPUT_DIM_NUM_COMPACT, OP_LOGE(nodeName_, "x must 2D for seq_length mode"),
+                    return ge::GRAPH_FAILED);
+        tilingData_.totalSteps = xS.GetDim(GG_A5_T_IDX);  // dim 0
+        tilingData_.inputSize = xS.GetDim(GG_A5_B_IDX);   // dim 1 = I (2D: [totalSteps, I])
+        tilingData_.hiddenSize = h0S.GetDim(GG_A5_S_IDX); // h0 is [1, B, H]
+        tilingData_.batch = h0S.GetDim(GG_A5_B_IDX);      // from init_h dim 1
+        tilingData_.timeStep = bsS->GetStorageShape().GetDim(0);
+    } else {
+        OP_CHECK_IF(xS.GetDimNum() != GG_A5_INPUT_DIM_NUM, OP_LOGE(nodeName_, "x must 3D for fixed-length mode"),
+                    return ge::GRAPH_FAILED);
+        tilingData_.timeStep = xS.GetDim(GG_A5_T_IDX);
+        tilingData_.batch = xS.GetDim(GG_A5_B_IDX);
+        tilingData_.inputSize = xS.GetDim(GG_A5_S_IDX);
+        tilingData_.hiddenSize = h0S.GetDim(GG_A5_S_IDX);
+        tilingData_.totalSteps = tilingData_.timeStep * tilingData_.batch;
+    }
+
+    OP_TILING_CHECK(tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
+                        tilingData_.batch <= 0,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape<=0"), return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!CheckAttr(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "attr fail"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GruGradA5Tiling::DoOpTiling()
+{
+    // A5 差异：基线在此调用 context_->SetScheduleMode(1)；本 kernel 为基础 API 手驱实现（无 KFC），
+    // 调度模式不参与任何握手/同步路径，故移除（见文件头注释"其他与基线的行为差异"）。
+
+    int64_t elementsPerPart = GG_A5_DEFAULT_ELEMENTS_PER_PART;
+
+    int64_t D_aligned = (tilingData_.hiddenSize + alignedPara_ - 1) / alignedPara_ * alignedPara_;
+
+    int64_t B_per_core = (tilingData_.batch + sysAivCoreNum_ - 1) / sysAivCoreNum_;
+
+    int64_t B_tile_max = elementsPerPart / D_aligned;
+    int64_t B_tile = 0;
+    int64_t B_tile_tail = 0;
+    int64_t B_tile_cnt = 0;
+    int64_t D_tile = 0;
+    int64_t D_tile_tail = 0;
+    int64_t D_tile_cnt = 0;
+
+    if (B_tile_max >= 1) {
+        B_tile = B_tile_max < B_per_core ? B_tile_max : B_per_core;
+        B_tile_cnt = (B_per_core + B_tile - 1) / B_tile;
+        B_tile_tail = B_per_core - (B_tile_cnt - 1) * B_tile;
+        D_tile = D_aligned;
+        D_tile_cnt = 1;
+        D_tile_tail = D_aligned;
+    } else {
+        B_tile = 1;
+        B_tile_cnt = B_per_core;
+        B_tile_tail = 1;
+        D_tile = (elementsPerPart / alignedPara_) * alignedPara_;
+        D_tile_cnt = (D_aligned + D_tile - 1) / D_tile;
+        D_tile_tail = D_aligned - (D_tile_cnt - 1) * D_tile;
+    }
+
+    tilingData_.singleCoreM = B_tile;
+    tilingData_.singleCoreMTail = B_tile_tail;
+    tilingData_.singleCoreN = D_tile;
+    tilingData_.singleCoreNTail = D_tile_tail;
+    tilingData_.baseN = elementsPerPart;
+    tilingData_.baseM = 0;
+    tilingData_.mCnt = B_tile_cnt;
+    tilingData_.nCnt = D_tile_cnt;
+
+    GetMatmulTiling();
+    ReduceBlockCalculate();
+    SplitDxhBlockCalculate();
+    ConcatXhBlockCalculate();
+
+    tilingData_.inputSizeAligned = (tilingData_.inputSize + alignedPara_ - 1) / alignedPara_ * alignedPara_;
+    tilingData_.hiddenSizeAligned = D_aligned;
+    tilingData_.oneLineAligned = tilingData_.inputSizeAligned + tilingData_.hiddenSizeAligned;
+
+    SetTilingData();
+    context_->SetBlockDim(sysAicCoreNum_);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus GruGradA5Tiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus GruGradA5Tiling::PostTiling() { return ge::GRAPH_SUCCESS; }
+
+ge::graphStatus GruGradA5Tiling::GetWorkspaceSize()
+{
+    // 段序与 kernel gru_grad_a5.h InitWorkBuffers 逐段一致（字节级契约，勿调整段序/元素数）：
+    //  前六段（输入 dtype）：dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H] + xRevWs [TS,I]（kernel 未消费，
+    //    段位保留）+ dhPrevWs/dhFromH 各 [B,H]
+    //  A5 扩展段：dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] +
+    //    dwHF32 [3H,H] + dxF32 [TS,I]（fp32）
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
+    int64_t H = tilingData_.hiddenSize;
+    int64_t B = tilingData_.batch;
+    int64_t I = tilingData_.inputSize;
+    int64_t r1 = TS * GG_A5_GATES_NUM * H;         // dGhGm
+    int64_t r2 = TS * GG_A5_GATES_NUM * H;         // dGiGm
+    int64_t r3 = TS * H;                     // hPrevWsGm
+    int64_t r4 = TS * I;                     // xRevWsGm
+    int64_t r5 = B * H;                      // dhPrevWsGm (per-batch, independent of time)
+    int64_t r6 = B * H;                      // dhFromHGm
+    int64_t r7 = TS * I;                     // xT (A5: dwIh^T GEMM 的 A 侧转置物化 [I,TS])
+    int64_t r8 = TS * H;                     // hPrevT (A5: dwHh^T GEMM 的 A 侧转置物化 [H,TS])
+    int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) * inputDSize_;
+    int64_t ws2 = (B * H + GG_A5_GATES_NUM * H * I + GG_A5_GATES_NUM * H * H + TS * I) * GG_A5_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
+
+    size_t* ws = context_->GetWorkspaceSizes(1);
+    // 系统段（GetLibApiWorkSpaceSize）：A5 kernel 无 KFC、不调 GetSysWorkSpacePtr，预留无害。
+    ws[0] = ws1 + ws2 + compileInfo_->sysWorkspaceSize;
+    return ge::GRAPH_SUCCESS;
+}
+
+bool GruGradA5Tiling::ValidateInputShape(int idx, const std::vector<int64_t>& e)
+{
+    auto in = context_->GetInputShape(idx);
+    if (!in)
+        return false;
+    auto s = in->GetStorageShape();
+    if (s.GetDimNum() != static_cast<int64_t>(e.size()))
+        return false;
+    for (size_t i = 0; i < e.size(); i++)
+        if (e[i] != s.GetDim(i))
+            return false;
+    return true;
+}
+
+bool GruGradA5Tiling::ValidateOutputShape(int idx, const std::vector<int64_t>& e)
+{
+    auto out = context_->GetOutputShape(idx);
+    if (!out)
+        return false;
+    auto s = out->GetStorageShape();
+    if (s.GetDimNum() != static_cast<int64_t>(e.size()))
+        return false;
+    for (size_t i = 0; i < e.size(); i++)
+        if (e[i] != s.GetDim(i))
+            return false;
+    return true;
+}
+
+void GruGradA5Tiling::LogShapeCheck(bool isInput, int index, const std::vector<int64_t>& expected, const char* name,
+                                    bool ok)
+{
+    auto shape = isInput ? context_->GetInputShape(index) : context_->GetOutputShape(index);
+    if (shape) {
+        auto s = shape->GetStorageShape();
+        std::string actual;
+        for (size_t d = 0; d < s.GetDimNum(); d++)
+            actual += std::to_string(s.GetDim(d)) + (d + 1 < s.GetDimNum() ? "," : "");
+        std::string exp;
+        for (size_t d = 0; d < expected.size(); d++)
+            exp += std::to_string(expected[d]) + (d + 1 < expected.size() ? "," : "");
+        OP_LOGI(nodeName_, "Check%s[%d] %s expected=[%s] actual=[%s] %s", isInput ? "Input" : "Output", index, name,
+                exp.c_str(), actual.c_str(), ok ? "PASS" : "FAIL");
+    } else {
+        OP_LOGI(nodeName_, "Check%s[%d] %s shape is nullptr, FAIL", isInput ? "Input" : "Output", index, name);
+    }
+}
+
+bool GruGradA5Tiling::CheckParamsShape()
+{
+    int64_t TS = tilingData_.totalSteps;
+    int64_t B = tilingData_.batch;
+    int64_t H = tilingData_.hiddenSize;
+    int64_t I = tilingData_.inputSize;
+
+    std::vector<int64_t> dxD = tilingData_.isSeqLength ? std::vector<int64_t>{TS, I} :
+                                                         std::vector<int64_t>{tilingData_.timeStep, B, I};
+    std::vector<int64_t> ihD = {1, B, H};
+    std::vector<int64_t> hidD = tilingData_.isSeqLength ? std::vector<int64_t>{TS, H} :
+                                                          std::vector<int64_t>{tilingData_.timeStep, B, H};
+    std::vector<int64_t> wiD = {GG_A5_GATES_NUM * H, I};
+    std::vector<int64_t> whD = {GG_A5_GATES_NUM * H, H};
+    std::vector<int64_t> biD = {GG_A5_GATES_NUM * H};
+    std::vector<int64_t> bhD = {GG_A5_GATES_NUM * H};
+
+    OP_LOGI(nodeName_, "CheckParamsShape: T=%ld B=%ld I=%ld H=%ld totalSteps=%ld isSeqLength=%ld", tilingData_.timeStep,
+            B, I, H, TS, tilingData_.isSeqLength);
+
+    bool ret = true;
+    auto ci = [this](int i, auto& e, const char* n) {
+        bool ok = ValidateInputShape(i, e);
+        LogShapeCheck(true, i, e, n, ok);
+        return ok;
+    };
+    auto co = [this](int i, auto& e, const char* n) {
+        bool ok = ValidateOutputShape(i, e);
+        LogShapeCheck(false, i, e, n, ok);
+        return ok;
+    };
+
+    ret = ci(GG_A5_INPUT_WI, wiD, "w_input") && ret;
+    ret = ci(GG_A5_INPUT_WH, whD, "w_hidden") && ret;
+    ret = ci(GG_A5_INPUT_H0, ihD, "init_h") && ret;
+    ret = ci(GG_A5_INPUT_H, hidD, "h") && ret;
+    ret = ci(GG_A5_INPUT_R, hidD, "r") && ret;
+    ret = ci(GG_A5_INPUT_Z, hidD, "z") && ret;
+    ret = ci(GG_A5_INPUT_N, hidD, "n") && ret;
+    ret = ci(GG_A5_INPUT_HN, hidD, "hn") && ret;
+    ret = ci(GG_A5_INPUT_DY, hidD, "dy") && ret;
+    ret = ci(GG_A5_INPUT_DH, ihD, "dh") && ret;
+    ret = co(GG_A5_OUT_DX, dxD, "dx") && ret;
+    ret = co(GG_A5_OUT_DHP, ihD, "dh_prev") && ret;
+    ret = co(GG_A5_OUT_DWI, wiD, "dw_input") && ret;
+    ret = co(GG_A5_OUT_DWH, whD, "dw_hidden") && ret;
+    ret = co(GG_A5_OUT_DBI, biD, "db_input") && ret;
+    ret = co(GG_A5_OUT_DBH, bhD, "db_hidden") && ret;
+    if (tilingData_.isSeqLength) {
+        std::vector<int64_t> bsD = {tilingData_.timeStep};
+        ret = ci(GG_A5_INPUT_BS, bsD, "batch_sz") && ret;
+    }
+    return ret;
+}
+
+bool GruGradA5Tiling::CheckAttr()
+{
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const char* dir = attrs->GetAttrPointer<char>(0);
+    OP_CHECK_IF(std::find(GG_A5_SUPPORT_DIRECTION.begin(), GG_A5_SUPPORT_DIRECTION.end(), dir) == GG_A5_SUPPORT_DIRECTION.end(),
+                OP_LOGE(nodeName_, "direction not supported"), return false);
+    tilingData_.direction = (std::string(dir) == "REDIRECTIONAL") ? 1 : 0;
+
+    const bool* hasBiasAttr = attrs->GetAttrPointer<bool>(1);
+    tilingData_.isBias = (hasBiasAttr != nullptr && *hasBiasAttr) ? 1 : 0;
+    return true;
+}
+
+void GruGradA5Tiling::ClampDepth(AscendC::tiling::TCubeTiling& param)
+{
+    // A5 差异（PR357 §3.4）：大 H 时 KFC 按默认 depth 规划会申请超过 TPipe 64 槽位上限的 UB 队列，
+    // 钳制为 2 规避。A5 kernel 为基础 API 裸路径（手驱 Mmad/Fixpipe，无 TPipe 槽位消费），
+    // 钳制保留为 TCubeTiling 字段语义不变量。
+    // 注意：TilingData 内嵌的 TCubeTiling 是 AscendC::tiling 命名空间的公有字段形态
+    // （host/kernel 布局一致）；host 侧另有 optiling::TCubeTiling（访问器形态），二者同名不同型，
+    // 未限定名在 optiling 命名空间内会解析到后者，必须显式限定。
+    const int32_t depth = static_cast<int32_t>(GRU_GRAD_A5_MAX_DEPTH);
+    param.depthA1 = param.depthA1 > depth ? depth : param.depthA1;
+    param.depthB1 = param.depthB1 > depth ? depth : param.depthB1;
+}
+
+void GruGradA5Tiling::GetMatmulTiling()
+{
+    auto geDataType = context_->GetInputDesc(GG_A5_INPUT_X)->GetDataType();
+    auto mmDataType = static_cast<matmul_tiling::DataType>(geDataType);
+    GetDgateMMTiling(mmDataType);
+    GetDwIhMMTiling(mmDataType);
+    GetDwHhMMTiling(mmDataType);
+    GetDxMMTiling(mmDataType);
+}
+
+void GruGradA5Tiling::GetDgateMMTiling(matmul_tiling::DataType mmDataType)
+{
+    // ========== MM1: dgateMM — grad_h_prev = d_gh × w_hh ==========
+    // A: d_gh [B, 3H], B: w_hh [3H, H], C: grad_h_prev [B, H]
+    matmul_tiling::MultiCoreMatmulTiling dgateMM;
+    auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetAType fail."), return);
+    ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBType fail."), return);
+    ret = dgateMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetCType fail."), return);
+    ret = dgateMM.SetDim(sysAicCoreNum_);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetDim fail."), return);
+    // M=B (最大batch), N=H, K=3H
+    ret = dgateMM.SetOrgShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GG_A5_GATES_NUM);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetOrgShape fail."), return);
+    ret = dgateMM.SetShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GG_A5_GATES_NUM);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetShape fail."), return);
+    ret = dgateMM.SetBufferSpace(GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBufferSpace fail."), return);
+    ret = dgateMM.GetTiling(tilingData_.dgateMMParam);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
+    ClampDepth(tilingData_.dgateMMParam);
+}
+
+void GruGradA5Tiling::GetDwIhMMTiling(matmul_tiling::DataType mmDataType)
+{
+    // ========== MM2a: dwIhMM — dw_ih = d_gi^T × x [3H,TS]×[TS,I]=[3H,I] ==========
+    // （A5 kernel 侧 TransA 由 AIV TransposeGiGhT 物化承担，A 存储为 dGiT [3H,TS]，此处仍按
+    //   TransA 语义产 tiling，singleCoreM/baseM 等分块字段语义不变。）
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
+    matmul_tiling::MultiCoreMatmulTiling dwIhMM;
+    auto ret = dwIhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetAType fail."), return);
+    ret = dwIhMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetBType fail."), return);
+    ret = dwIhMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetCType fail."), return);
+    ret = dwIhMM.SetDim(sysAicCoreNum_);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetDim fail."), return);
+    ret = dwIhMM.SetOrgShape(tilingData_.hiddenSize * GG_A5_GATES_NUM, tilingData_.inputSize, TS);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetOrgShape fail."), return);
+    ret = dwIhMM.SetShape(tilingData_.hiddenSize * GG_A5_GATES_NUM, tilingData_.inputSize, TS);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetShape fail."), return);
+    ret = dwIhMM.SetBufferSpace(GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetBufferSpace fail."), return);
+    ret = dwIhMM.GetTiling(tilingData_.dwIhMMParam);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
+    ClampDepth(tilingData_.dwIhMMParam);
+    if (getenv("GG_DEBUG_TILING")) {
+        auto& q = tilingData_.dwIhMMParam;
+        fprintf(stderr, "[GGDBG] dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld\n",
+                (long)q.M, (long)q.N, (long)q.Ka, (long)q.Kb, (long)q.singleCoreM, (long)q.singleCoreN,
+                (long)q.singleCoreK, (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
+    }
+}
+
+void GruGradA5Tiling::GetDwHhMMTiling(matmul_tiling::DataType mmDataType)
+{
+    // ========== MM2b: dwHhMM — dw_hh = h^T × d_gh [H,TS]×[TS,3H]=[H,3H] ==========
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
+    matmul_tiling::MultiCoreMatmulTiling dwHhMM;
+    auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetAType fail."), return);
+    ret = dwHhMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetBType fail."), return);
+    ret = dwHhMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetCType fail."), return);
+    ret = dwHhMM.SetDim(sysAicCoreNum_);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetDim fail."), return);
+    ret = dwHhMM.SetOrgShape(tilingData_.hiddenSize * GG_A5_GATES_NUM, tilingData_.hiddenSize, TS);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
+    ret = dwHhMM.SetShape(tilingData_.hiddenSize * GG_A5_GATES_NUM, tilingData_.hiddenSize, TS);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetShape fail."), return);
+    ret = dwHhMM.SetBufferSpace(GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetBufferSpace fail."), return);
+    ret = dwHhMM.GetTiling(tilingData_.dwHhMMParam);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM GetTiling fail."), return);
+    ClampDepth(tilingData_.dwHhMMParam);
+}
+
+void GruGradA5Tiling::GetDxMMTiling(matmul_tiling::DataType mmDataType)
+{
+    // ========== MM3: dxMM — dx = d_gi × w_input ==========
+    int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
+    matmul_tiling::MultiCoreMatmulTiling dxMM;
+    auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetAType fail."), return);
+    ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBType fail."), return);
+    ret = dxMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetCType fail."), return);
+    ret = dxMM.SetDim(sysAicCoreNum_);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetDim fail."), return);
+    // M=TS, N=I, K=3H
+    ret = dxMM.SetOrgShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GG_A5_GATES_NUM);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetOrgShape fail."), return);
+    ret = dxMM.SetShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GG_A5_GATES_NUM);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetShape fail."), return);
+    ret = dxMM.SetBufferSpace(GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE, GG_A5_DEFAULT_BUFFER_SPACE);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBufferSpace fail."), return);
+    ret = dxMM.GetTiling(tilingData_.dxMMParam);
+    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM GetTiling fail."), return);
+    ClampDepth(tilingData_.dxMMParam);
+    if (getenv("GG_DEBUG_TILING")) {
+        auto pr = [&](const char* nm, AscendC::tiling::TCubeTiling& q) {
+            fprintf(stderr, "[GGDBG] %s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld\n",
+                    nm, (long)q.M, (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN,
+                    (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
+        };
+        pr("dwIh", tilingData_.dwIhMMParam);
+        pr("dwHh", tilingData_.dwHhMMParam);
+        pr("dgate", tilingData_.dgateMMParam);
+        pr("dx", tilingData_.dxMMParam);
+    }
+}
+
+void GruGradA5Tiling::ReduceBlockCalculate()
+{
+    tilingData_.baseReduceN = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingData_.hiddenSize * GG_A5_GATES_NUM, sysAivCoreNum_),
+                                                  alignedPara_) *
+                               alignedPara_;
+    tilingData_.baseReduceN = tilingData_.baseReduceN > GG_A5_DEFAULT_REDUCE_N_LIMIT ? GG_A5_DEFAULT_REDUCE_N_LIMIT :
+                                                                                  tilingData_.baseReduceN;
+    tilingData_.maxReduceNumOnce = (tilingData_.ubSize - GG_A5_DEFAULT_UB_RESERVE_SIZE) / GG_A5_FP32_BYTES /
+                                   tilingData_.baseReduceN;
+    tilingData_.reduceBlockSize = tilingData_.totalSteps;
+    int64_t bn = Ops::Base::CeilDiv(tilingData_.hiddenSize * GG_A5_GATES_NUM, tilingData_.baseReduceN);
+    tilingData_.nReduceCnt = sysAivCoreNum_ < bn ? sysAivCoreNum_ : bn;
+    int64_t pc = Ops::Base::CeilDiv(bn, tilingData_.nReduceCnt);
+    tilingData_.nReduceCnt = Ops::Base::CeilDiv(bn, pc);
+    tilingData_.singleCoreReduceN = pc * tilingData_.baseReduceN;
+    tilingData_.singleCoreReduceNTail = tilingData_.hiddenSize * GG_A5_GATES_NUM -
+                                        (tilingData_.nReduceCnt - 1) * tilingData_.singleCoreReduceN;
+}
+
+CutBatchTiling GruGradA5Tiling::CalculateCutBatchTiling(int64_t ub, int64_t al, int64_t act, int64_t ml, int64_t b)
+{
+    CutBatchTiling r;
+    r.copyMLines = ub > al ? ub / al : 1;
+    r.copyMLines = r.copyMLines < ml ? r.copyMLines : ml;
+    r.taskNum = Ops::Base::CeilDiv(b, r.copyMLines);
+    r.copyMLinesTail = b - (r.taskNum - 1) * r.copyMLines;
+    r.copyNLength = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ub, r.copyMLines), al);
+    r.nLoop = Ops::Base::CeilDiv(act, r.copyNLength);
+    r.copyNLengthTail = act - (r.nLoop - 1) * r.copyNLength;
+    r.splitTaskPerCore = r.taskNum / sysAivCoreNum_;
+    r.splitPreCore = r.taskNum % sysAivCoreNum_;
+    return r;
+}
+
+void GruGradA5Tiling::SplitDxhBlockCalculate()
+{
+    int64_t f = GG_A5_DEFAULT_SPLIT_FACTOR;
+    int64_t ub = Ops::Base::CeilAlign((tilingData_.ubSize - GG_A5_DEFAULT_UB_RESERVE_SIZE) / f, alignedPara_);
+    tilingData_.inputSizeAligned = Ops::Base::CeilAlign(tilingData_.inputSize, alignedPara_);
+    tilingData_.hiddenSizeAligned = Ops::Base::CeilAlign(tilingData_.hiddenSize, alignedPara_);
+    tilingData_.oneLineAligned = tilingData_.inputSizeAligned + tilingData_.hiddenSizeAligned;
+    int64_t ml = Ops::Base::CeilDiv(tilingData_.batch, sysAivCoreNum_);
+    if (ub > tilingData_.oneLineAligned && tilingData_.isSeqLength == 0) {
+        dxhInputParam_ = dxhHiddenParam_ = CalculateCutBatchTiling(
+            ub, tilingData_.oneLineAligned, tilingData_.inputSize + tilingData_.hiddenSize, ml, tilingData_.batch);
+    } else if (tilingData_.isSeqLength == 0) {
+        f = inputDSize_ == GG_A5_FP32_BYTES ? GG_A5_DEFAULT_COPY_FACTOR_FP32 : GG_A5_DEFAULT_COPY_FACTOR_FP16;
+        ub = Ops::Base::CeilAlign((tilingData_.ubSize - GG_A5_DEFAULT_UB_RESERVE_SIZE) / f, alignedPara_);
+        dxhInputParam_ = CalculateCutBatchTiling(ub, tilingData_.inputSizeAligned, tilingData_.inputSize, ml,
+                                                  tilingData_.batch);
+        dxhHiddenParam_ = CalculateCutBatchTiling(ub, tilingData_.hiddenSizeAligned, tilingData_.hiddenSize, ml,
+                                                   tilingData_.batch);
+    }
+}
+
+void GruGradA5Tiling::ConcatXhBlockCalculate()
+{
+    int64_t f = inputDSize_ == GG_A5_FP32_BYTES ? GG_A5_DEFAULT_COPY_FACTOR_FP32 : GG_A5_DEFAULT_COPY_FACTOR_FP16;
+    int64_t ub = Ops::Base::CeilDiv((tilingData_.ubSize - GG_A5_DEFAULT_UB_RESERVE_SIZE) / f, alignedPara_) * alignedPara_;
+    int64_t ml = Ops::Base::CeilDiv(tilingData_.batch, sysAivCoreNum_);
+    if (ub > tilingData_.oneLineAligned) {
+        xhInputParam_ = xhHiddenParam_ = CalculateCutBatchTiling(
+            ub, tilingData_.oneLineAligned, tilingData_.inputSize + tilingData_.hiddenSize, ml, tilingData_.batch);
+    } else {
+        xhHiddenParam_ = CalculateCutBatchTiling(ub, tilingData_.hiddenSizeAligned, tilingData_.hiddenSize, ml,
+                                                  tilingData_.batch);
+        int64_t mli = Ops::Base::CeilDiv(tilingData_.batch * tilingData_.timeStep, sysAivCoreNum_);
+        xhInputParam_ = CalculateCutBatchTiling(ub, tilingData_.inputSizeAligned, tilingData_.inputSize, mli,
+                                                 tilingData_.batch * tilingData_.timeStep);
+    }
+}
+
+void GruGradA5Tiling::SetTilingData()
+{
+    tilingData_.dxhInputTiling = dxhInputParam_;
+    tilingData_.dxhHiddenTiling = dxhHiddenParam_;
+    tilingData_.xhInputTiling = xhInputParam_;
+    tilingData_.xhHiddenTiling = xhHiddenParam_;
+
+    auto* buf = context_->GetTilingData<GruGradTilingData>();
+    *buf = tilingData_;
+    context_->GetRawTilingData()->SetDataSize(sizeof(GruGradTilingData));
+}
+
+// TilingFunc4GruGradA5：由唯一注册点 rnn/gru_grad/op_host/gru_grad_tiling.cpp 在
+// IsRegbaseSocVersion(ctx) 为真时调用（dav_3510/DAV_5102 路径）。
+static ge::graphStatus TilingFunc4GruGradA5(gert::TilingContext* ctx)
+{
+    GruGradA5Tiling obj(ctx);
+    auto ret = obj.DoTiling();
+    if (ret != ge::GRAPH_SUCCESS) {
+        OP_LOGE(ctx->GetNodeName(), "GruGradA5Tiling failed!");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+} // namespace optiling
