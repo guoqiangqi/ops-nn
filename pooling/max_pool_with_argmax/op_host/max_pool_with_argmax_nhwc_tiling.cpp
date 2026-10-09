@@ -402,6 +402,6 @@ ge::graphStatus MaxPoolWithArgmaxNhwcTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("MaxPoolWithArgmax", MaxPoolWithArgmaxNhwcTiling, 20);
+// REGISTER_TILING_TEMPLATE("MaxPoolWithArgmax", MaxPoolWithArgmaxNhwcTiling, 20);
 
 } // namespace optiling
