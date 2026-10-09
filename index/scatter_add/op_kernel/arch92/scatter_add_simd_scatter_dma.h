@@ -24,10 +24,10 @@ using namespace ScatterAddCommon;
 
 constexpr uint64_t BUFFER_NUM_DMA = 2;
 
-constexpr static AscendC::MicroAPI::CastTrait castTraitB32B64 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr static AscendC::Reg::CastTrait castTraitB32B64 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
 };
 
 template <typename T, typename U>
@@ -104,29 +104,29 @@ __simd_vf__ inline void ComputeOffsetVF(__ubuf__ U* indicesAddr, __ubuf__ int64_
                                         uint16_t loopCnt, uint32_t size, uint32_t sizeTwo, int64_t blockColOffsetByte,
                                         int64_t totalColByte, int64_t maxIndicesValue)
 {
-    MicroAPI::RegTensor<U> indicesReg;
-    MicroAPI::RegTensor<U> invalidIndicesReg;
-    MicroAPI::RegTensor<int64_t, MicroAPI::RegTraitNumTwo> indicesCastReg;
-    MicroAPI::MaskReg maskReg;
-    MicroAPI::MaskReg maskRegTwo;
-    MicroAPI::MaskReg cmpMask;
+    Reg::RegTensor<U> indicesReg;
+    Reg::RegTensor<U> invalidIndicesReg;
+    Reg::RegTensor<int64_t, Reg::RegTraitNumTwo> indicesCastReg;
+    Reg::MaskReg maskReg;
+    Reg::MaskReg maskRegTwo;
+    Reg::MaskReg cmpMask;
 
-    MicroAPI::Duplicate(invalidIndicesReg, static_cast<U>(-1));
+    Reg::Duplicate(invalidIndicesReg, static_cast<U>(-1));
     for (uint16_t i = 0; i < loopCnt; i++) {
-        maskReg = MicroAPI::UpdateMask<U>(size);
-        MicroAPI::DataCopy<U, MicroAPI::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
-        MicroAPI::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg);
-        MicroAPI::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
+        maskReg = Reg::UpdateMask<U>(size);
+        Reg::LoadAlign<U, Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
+        Reg::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg);
+        Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
         if constexpr (isCastIndices && IsSameType<U, int32_t>::value) {
-            maskRegTwo = MicroAPI::UpdateMask<int64_t, MicroAPI::RegTraitNumTwo>(sizeTwo);
-            MicroAPI::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
-            MicroAPI::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
-            MicroAPI::Adds(indicesCastReg, indicesCastReg, blockColOffsetByte, maskRegTwo);
-            MicroAPI::DataCopy(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
+            maskRegTwo = Reg::UpdateMask<int64_t, Reg::RegTraitNumTwo>(sizeTwo);
+            Reg::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
+            Reg::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
+            Reg::Adds(indicesCastReg, indicesCastReg, blockColOffsetByte, maskRegTwo);
+            Reg::StoreAlign(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
         } else {
-            MicroAPI::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
-            MicroAPI::Adds(indicesReg, indicesReg, static_cast<U>(blockColOffsetByte), maskReg);
-            MicroAPI::DataCopy(indicesAddr + i * vfLen, indicesReg, maskReg);
+            Reg::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
+            Reg::Adds(indicesReg, indicesReg, static_cast<U>(blockColOffsetByte), maskReg);
+            Reg::StoreAlign(indicesAddr + i * vfLen, indicesReg, maskReg);
         }
     }
 }
@@ -136,11 +136,11 @@ __aicore__ inline void ScatterAddScatterDMA<T, U, updatesIsScalar, isCastIndices
                                             scatterOp>::ComputeOffsetForScatterDMA(LocalTensor<U> indicesLocal,
                                                                                    uint32_t rows, uint64_t colIdx)
 {
-    __local_mem__ U* indicesAddr = (__local_mem__ U*)indicesLocal.GetPhyAddr();
-    __local_mem__ int64_t* indicesCastAddr = nullptr;
+    __ubuf__ U* indicesAddr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
+    __ubuf__ int64_t* indicesCastAddr = nullptr;
     if constexpr (isCastIndices) {
         LocalTensor<int64_t> indicesCastLocal = indicesCastBuf_.Get<int64_t>();
-        indicesCastAddr = (__local_mem__ int64_t*)indicesCastLocal.GetPhyAddr();
+        indicesCastAddr = (__ubuf__ int64_t*)indicesCastLocal.GetPhyAddr();
     }
 
     uint32_t vfLen = platform::GetVRegSize() / sizeof(U);
