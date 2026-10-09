@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -146,7 +146,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>scalesX（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入梯度量化缩放因子，对应公式中的scales_x。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[1]，维度为1。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[1]，维度为1。</li><li>dtype与dy相同或为FLOAT32。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -156,7 +156,7 @@ aclnnStatus aclnnRmsNormGradQuant(
       <td>offsetXOptional（aclTensor*）</td>
       <td>输入</td>
       <td>表示输入梯度量化零点，对应公式中的offset_x。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[1]，维度为1。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>支持空指针传入。</li><li>不为空时，shape为[1]，维度为1。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -304,7 +304,7 @@ aclnnStatus aclnnRmsNormGradQuant(
 - 各产品支持数据类型说明：
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     | `dy`数据类型 | `x`数据类型 | `rstd`数据类型 | `gamma`数据类型 | `scalesX`数据类型 | `offsetXOptional`数据类型 | `dxOut`数据类型 | `dgammaOut`数据类型 |
     | ------------ | ----------- | -------------- | --------------- | ------------------------- | ---------------------------- | --------------- | ------------------- |
