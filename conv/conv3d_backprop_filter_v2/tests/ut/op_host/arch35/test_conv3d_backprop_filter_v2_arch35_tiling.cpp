@@ -156,6 +156,8 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
                                   {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
                                   {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                                         std::vector<int64_t>{0, 0, 0, 0, 0})},
                                   {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .NodeInputTd(0, param.dtype, param.fmap_ori_format, param.fmap_format)
                       .NodeInputTd(1, ge::DT_INT32, param.filter_ori_format, param.filter_format)
@@ -208,7 +210,7 @@ const string COMPILE_INFO_STR_950_36_CORE = R"({"_pattern": "Conv3d_backprop_fil
                           "cube_core_cnt": 36, "vector_core_cnt": 72, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
-// CV核配比不满足1:2的compile info，CheckVectorCoreNum应拦截tiling
+// CV核配比不满足1:2的compile info，CheckVectorCoreNum应返回不支持tiling
 const string COMPILE_INFO_STR_950_CV_BAD = R"({"_pattern": "Conv3d_backprop_filter_v2", "tiling_type": "binary",
                           "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,

@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -26,11 +26,11 @@
 - 接口功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。本接口相较于[aclnnDequantSwigluQuant](aclnnDequantSwigluQuant.md)有两类新增参数：
 
   <!-- npu="950" id9 -->
-  1）新增了三个<term>Ascend 950PR/Ascend 950DT</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
+  1）新增了三个<term>Ascend 950PR&950DT系列产品</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
   <!-- end id9 -->
 
   <!-- npu="950,A3,910b" id8 -->
-  2）在<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>和<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR/Ascend 950DT</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
+  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR&950DT系列产品</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
   <!-- end id8 -->
 
 - swigluMode为0时的计算公式：
@@ -409,7 +409,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
   </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - x参数中，仅支持输入为2维，数据类型为INT32、BFLOAT16。
     - quantScaleOptional参数中，当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。
     - groupIndexOptional参数中，仅支持输入为1维[groupNum]，不支持空指针。
@@ -528,7 +528,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - groupIndexOptional所有元素之和不能大于输入x除尾轴之外的剩余轴的乘积。
 - 输出yOut和scaleOut超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
 <!-- npu="A3,910b" id10 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - 当groupIndexOptional输入时，算子支持的输入张量的内存大小有上限，x的尾轴不超过7232。
   - x的最后一维必须能被64整除。
   - quant_mode为dynamic时，quant_offset必须为空。
@@ -645,13 +645,13 @@ int main() {
                                     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
-  std::vector<float> weightScaleData = {1.0};
-  std::vector<float> activationScaleData = {1.0};
-  std::vector<float> biasData = {1.0};
+  std::vector<float> weightScaleData(64, 1.0);
+  std::vector<float> activationScaleData(2, 1.0);
+  std::vector<float> biasData(64, 1.0);
   std::vector<int64_t> groupIndexData = {1};
-  std::vector<float> scaleHostData = {1};
+  std::vector<float> scaleHostData(32, 1);
   std::vector<float> offsetHostData = {1};
-  std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  std::vector<int8_t> outHostData(64, 0);
   std::vector<float> scaleOutHostData = {0, 0};
 
   bool activateLeft = true;
@@ -659,14 +659,15 @@ int main() {
   int64_t activateDim = -1;
   int64_t swigluMode = 1;
   float clampLimit = 7.0;
-  float gluAlpha = 1.0;
-  float gluBias = 1.702;
+  float gluAlpha = 1.702;
+  float gluBias = 1.0;
 
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT32, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建weightScale
+  // 创建weightScale aclTensor
   ret = CreateAclTensor(weightScaleData, weightScaleShape, &weightScaleDeviceAddr, aclDataType::ACL_FLOAT, &weightScale);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建activationScale
   ret = CreateAclTensor(activationScaleData, activationScaleShape, &activationScaleDeviceAddr, aclDataType::ACL_FLOAT, &activationScale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -711,7 +712,7 @@ int main() {
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<int8_t> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);

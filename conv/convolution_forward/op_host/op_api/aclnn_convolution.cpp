@@ -3388,8 +3388,7 @@ static bool isNotDMAFromPad(bool isDMASpec, const aclIntArray* padding)
 // padding = [pad_top, pad_bottom, pad_left, pad_right]
 // 1. 不满足DMA的规格   2. load3d L1最小切分要在L1能够放下
 static bool isNotDMA(const aclTensor* input, const aclTensor* weight, const aclTensor* bias, aclTensor* output,
-                     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-                     struct ConvolutionOpInfo* opInfo = nullptr)
+                     const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation)
 {
     int64_t inputHeight = (int64_t)input->GetViewShape().GetDim(2);
     int64_t inputWidth = (int64_t)input->GetViewShape().GetDim(3);
@@ -3425,7 +3424,7 @@ static bool isNotDMA(const aclTensor* input, const aclTensor* weight, const aclT
     }
 
     if (IsSupportND()) {
-        return !CheckDmaLimits(opInfo, input, weight, stride, padding, dilation, bias);
+        return !CheckDmaLimits(input, weight, stride, padding, dilation, bias);
     }
 
     if (!alignResult) {
@@ -4288,7 +4287,7 @@ public:
         }
         auto ret = CheckConv2dWithWeightFZ(entityName, input, weight);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_PARAM_INVALID);
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         OP_LOGD("convolution aclnn op inputDtype: %s, outputDtype: %s, biasDtype: %s, useHf32: %d.",
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
@@ -4327,7 +4326,7 @@ public:
             viewShape[N_DIM_NCHW_INDEX] * viewShape[C_DIM_NCHW_INDEX]};
         bool strideFlag = CheckDisContinuousStride(input, newStrides, CONV_2D_DIMS);
         if (strideFlag && input->GetViewOffset() == 0 && isSupportInputHWNC(input, opInfo, groups) &&
-            isNotDMA(input, weight, bias, output, stride, padding, dilation, &opInfo)) {
+            isNotDMA(input, weight, bias, output, stride, padding, dilation)) {
             OP_LOGD("Conv2d entering disContinuous branch");
             op::Shape newStorageShapeOp = op::Shape({viewShape[H_DIM_NCHW_INDEX], viewShape[W_DIM_NCHW_INDEX],
                                                      viewShape[N_DIM_NCHW_INDEX], viewShape[C_DIM_NCHW_INDEX]});
@@ -4411,7 +4410,7 @@ public:
 
         bias = View1dAs4d(bias, executor);
         CHECK_RET(bias != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_PARAM_INVALID);
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         OP_LOGD("convolution aclnn op inputDtype: %s, outputDtype: %s, biasDtype: %s, useHf32: %d.",
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
@@ -4509,7 +4508,7 @@ public:
                  viewShape[N_DIM_NCL_INDEX] * viewShape[C_DIM_NCL_INDEX]});
 
             auto inputView = executor->CreateView(input, viewShape2d, input->GetViewShape(), newStridesOp, 0);
-            if (isNotDMA(inputView, weight, bias, output, stride, padding, dilation, &opInfo)) {
+            if (isNotDMA(inputView, weight, bias, output, stride, padding, dilation)) {
                 const_cast<aclTensor*>(inputView)->SetStorageShape(storageShape2d);
                 const_cast<aclTensor*>(inputView)->SetOriginalShape(viewShape2d);
                 const_cast<aclTensor*>(inputView)->SetViewFormat(Format::FORMAT_NCHW);
@@ -4526,7 +4525,7 @@ public:
             CHECK_RET(input != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_PARAM_INVALID);
         GetConvOpInfo(input, weight, bias, output, opInfo, transposed, groups, stride, padding, dilation, cubeMathType);
         OP_LOGD("convolution aclnn op inputDtype: %s, outputDtype: %s, biasDtype: %s, useHf32: %d.",
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
@@ -4673,7 +4672,7 @@ public:
         output2d = executor->AllocTensor(output->GetDataType(), op::Format::FORMAT_NCHW, op::Format::FORMAT_NCHW);
         CHECK_RET(output2d != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_PARAM_INVALID);
         GetConvOpInfo(input, weight, bias, output2d, opInfo, transposed, groups, stride, padding, dilation,
                       cubeMathType);
         OP_LOGD("convolution aclnn op (conv3d->conv2d) inputDtype: %s, outputDtype: %s, biasDtype: %s, useHf32: %d.",
@@ -4734,7 +4733,7 @@ public:
                         op::DataType::DT_BF16, op::Format::FORMAT_NCDHW);
         REG_L0_FUNCTION(l0Functions, Conv3dv2NCDHWHif8, op::DataType::DT_HIFLOAT8, op::Format::FORMAT_NCDHW,
                         op::DataType::DT_HIFLOAT8, op::Format::FORMAT_NCDHW);
-        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(!CheckUnSupportDtype(input, weight), ACLNN_ERR_PARAM_INVALID);
         GetConv3dOpInfo(input, weight, bias, output, opInfo, transposed, cubeMathType);
 
         // 判断是否是PointWise卷积
@@ -5024,12 +5023,12 @@ static aclnnStatus CheckN2HAndTranspose(const aclTensor*& input, const aclTensor
                                                  WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
         CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
         weight = l0op::Transpose(weight, permAfter, executor);
+        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 为了infershape正确，需要保存原来的shape
         weight->SetStorageShape(originShape);
         weight->SetOriginalShape(originShape);
 
         // change weight format
-        CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
     }
     return ACLNN_SUCCESS;
@@ -5179,6 +5178,12 @@ public:
     aclnnStatus PreProcess() override
     {
         constexpr int paddingDim = 6; // 3D padding Dim
+        if (padding->Size() != CONV_2D_PAD_DIM && padding->Size() != CONV_4D_PAD_DIM) {
+            OP_LOGE_FOR_INVALID_LISTSIZE(entityName, "pads", std::to_string(padding->Size()),
+                                         std::to_string(CONV_2D_PAD_DIM) + " or " + std::to_string(CONV_4D_PAD_DIM) +
+                                             " only when convTranspose 2d is extended to 3d");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
         std::vector<int64_t> data = {0, 0, (*padding)[0], (*padding)[0], (*padding)[1], (*padding)[1]};
         if (padding->Size() == CONV_4D_PAD_DIM) {
             data = {0, 0, (*padding)[0], (*padding)[1], (*padding)[2], (*padding)[3]};

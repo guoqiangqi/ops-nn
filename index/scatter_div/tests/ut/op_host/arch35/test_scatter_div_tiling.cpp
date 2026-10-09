@@ -176,3 +176,50 @@ TEST_F(ScatterDivTiling, test_tiling_big_slice)
     EXPECT_EQ(st, ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 0);
 }
+
+// 超大首维(2^37 量级): 直排 int64 key 后不分桶, host 不设任何上限。只能在 host UT 覆盖 ——
+// 对应 var 真机上要 500GB 以上, 物理上无法造真机用例。
+// 注: 用例名 wide_buckets_* 是旧分桶实现留下的历史命名, 该机制已下线, 保留名字仅为对齐历史基线。
+TEST_F(ScatterDivTiling, test_tiling_wide_buckets_single_window)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterDivTiling({{137438953472L}, {137438953472L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// indices 为空 -> 本轮零工作量, 不会走排序分桶, 首维再大也不应被拒收。
+TEST_F(ScatterDivTiling, test_tiling_empty_indices_is_noop)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterDivTiling({{1099511627776L, 4L}, {1099511627776L, 4L}}, {{0}, {0}}, {{0, 4}, {0, 4}},
+                                  ge::DT_FLOAT, ge::DT_INT64, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(ScatterDivTiling, test_tiling_wide_buckets_multi_window)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterDivTiling({{138512695296L}, {138512695296L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// 首维 2^40: 排序 key 为索引真值, 不分桶不开窗, tiling 不设上限, 与 A2 支持面一致。
+TEST_F(ScatterDivTiling, test_tiling_huge_first_dim_no_cap)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterDivTiling({{1099511627776L}, {1099511627776L}}, {{4}, {4}}, {{4}, {4}}, ge::DT_FLOAT,
+                                  ge::DT_INT64, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
+
+// var 首维取 int64 上界(9223372036854775807): 排序 key 就是索引真值, 不分桶, 首维不再有任何上限。
+// 用空 indices 构造零工作量, 使该 shape 在 tiling 层可判定而无需真实显存。
+TEST_F(ScatterDivTiling, test_tiling_first_dim_int64_max)
+{
+    uint64_t key = 0xFFFF;
+    auto st = RunScatterDivTiling({{9223372036854775807L, 1L}, {9223372036854775807L, 1L}}, {{0}, {0}},
+                                  {{0, 1}, {0, 1}}, ge::DT_FLOAT, ge::DT_INT64, true, key);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+}
