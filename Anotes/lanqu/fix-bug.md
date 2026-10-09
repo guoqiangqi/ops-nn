@@ -8,7 +8,7 @@ C:\Users\l00957539\work\ops-nn\matmul\grouped_matmul_situ_quant\op_api\aclnn_gro
 C:\Users\l00957539\work\ops-nn\matmul\grouped_matmul_situ_quant\examples\arch35\test_aclnn_grouped_matmul_situ_quant.cpp:return ACL_ERROR_GENERIC;这个常量不存在；ACL_MEMtype::ACL_MEMTYPE_DEVICE错误，aclCreateTensor参数顺序/个数错误；修改为：1.ACL_ERROR_GENERIC-》1；2.ACL_MEMtype::ACL_MEMTYPE_DEVICE-》ACL_MEMTYPE_DEVICE；3.aclCreateTensor改为9个参数正确签名aclCreateTensor(shape.data(), shape.size(), dtype, nullptr, 0, ACL_FORMAT_*,
                                    nullptr, 0, devPtr);
 
-算子基线:C:\Users\l00957539\work\ops-transformer_5247\gmm\grouped_matmul_swiglu_quant_v2\op_kernel\arch35的 gmm作为框架，其中激活用以下算子替换：C:\Users\l00957539\work\vllm-ascend\csrc\moe\dequant_situ_quant；
+算子基线:C:\Users\l00957539\work\ops-transformer_5247\gmm\grouped_matmul_swiglu_quant_v2\op_kernel\arch35的 gmm作为框架，其中激活用以下算子替换：C:\Users\l00957539\work\vllm-ascend\csrc\moe\dequant_situ_quant；找到这两个算子对应部分的golden就是融合算子的Golden。现在需要你参考其他算子如C:\Users\l00957539\work\ops-nn\matmul\quant_matmul_activation_quant\torch_extension的验证方式编写python脚本验证精度，且精度标准需要严格与dequant_situ_quant的进行匹配；继续修改算子代码并且继续落盘C:\Users\l00957539\work\ops-nn\Anotes\lanqu\fix_bugs。注意，我们是基于C:\Users\l00957539\work\ops-tensor的，如果有需要也可以修改这个仓库下的文件
 
 业务shape：
 Grouped_matmul: "1024,3584;14,3584,6144;14,6144;14,1,6144;;;;14;1024"  INT8;DT_INT4;FLOAT;UINT64;FLOAT;FLOAT16;FLOAT16;INT64;FLOAT  ND;FRACTAL_NZ;ND;NCL;ND;ND;ND;ND;ND "1024,6144" DT_BF16 ND

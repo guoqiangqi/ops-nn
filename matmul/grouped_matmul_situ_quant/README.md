@@ -61,8 +61,67 @@ op_kernel/arch35/grouped_matmul_situ_quant.cpp           # 混合核入口
 op_api/grouped_matmul_situ_quant.{h,cpp}                 # l0op 层
 op_api/aclnn_grouped_matmul_situ_quant.{h,cpp}           # aclnn 两段式
 examples/arch35/test_aclnn_grouped_matmul_situ_quant.cpp # 端到端示例（含 weight 打包与 deqScale 编码演示）
+torch_extension/__init__.py                              # torch 扩展（参考 quant_matmul_activation_quant 模式）
+torch_extension/grouped_matmul_situ_quant.py             # OpBuilder + torch.ops 注册（PrivateUse1）
+torch_extension/csrc/grouped_matmul_situ_quant.cpp       # aclnnGroupedMatmulSituQuant pybind 封装
 tests/ut/op_host/test_grouped_matmul_situ_quant_tiling.cpp
+tests/st/test_grouped_matmul_situ_quant_precision.py     # Python 精度验证（torch_extension 方式）
 ```
+
+## 精度验证（Python，torch_extension 方式）
+
+`tests/st/test_grouped_matmul_situ_quant_precision.py` 以 torch_extension 方式（参考
+`matmul/quant_matmul_activation_quant/torch_extension`）调用 aclnn，Golden 为两算子 golden 串联：
+
+```
+GMM 段（ops-transformer gmm A8W4 WeightNZ / ops-tensor Blaze fixpipe-quant 数值序）:
+    acc  = Σ_k x[m,k]·w8[e,k,n]                     (int32 精确)
+    fix  = fp16(acc_f32 × deqScaleF32[e,n])          (FixPipe M1, half)
+    gmm  = bf16(fp32(fix) × perTokenScale[m])        (epilogue CAST_RINT)
+Situ 段（vllm-ascend dequant_situ_quant K3 BF16 动态量化参考实现，逐字移植）:
+    gate = β·tanh(gate/β)·sigmoid(gate);  up = βl·tanh(up/βl)
+    yScale = absmax(situ)/127 (全零行取 1.0);  y = rint(situ/yScale) 三跳 cast
+```
+
+**精度标准严格对齐 vllm-ascend `tests/e2e/nightly/.../test_dequant_situ_quant.py`：**
+
+| 输出 | 判据 |
+| --- | --- |
+| y (INT8) | `assert_close(actual, expected, rtol=0, atol=1)` |
+| y_scale (FLOAT) | `assert_close(actual, expected, rtol=5e-3, atol=1e-5)` |
+
+```bash
+# ① 编译并安装算子（950）
+bash build.sh -R matmul/grouped_matmul_situ_quant -cu ascend950
+
+# ②（可选，wheel 模式）构建并安装 torch 扩展包
+cd torch_extension
+TORCH_EXTENSION_OPS=grouped_matmul_situ_quant python setup.py bdist_wheel
+pip install --force-reinstall dist/cann_ops_nn_*.whl
+
+# ③ 运行精度验证（无 wheel 时脚本自动 JIT 编译本算子 csrc）
+pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+# 含大 shape（21504 / 25600 行）：
+GMSQ_RUN_LARGE=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+```
+
+覆盖：example 小 shape 复算、单专家、单行、非均匀 groupList、baseM 尾块、
+linear_beta=0 / activate_left=False 分支、宽 N=3072、业务 shape（1024×3584×6144×14，
+默认跑；21504/25600 走 `GMSQ_RUN_LARGE`；516096/512000 走 `GMSQ_RUN_FULL`，
+需 ~6GB 主机内存与 ~6.4GB NPU workspace）。空专家（groupList 含 0）为已知 Phase-2 项，
+测试暂不覆盖。失败时脚本按专家段/行带输出 `[FAIL-DETAIL]` 诊断，用于区分
+块覆盖（整段错）、数值（散点差）与 scale 路径问题。
+
+### 已知问题修复记录（板 1 轮，2026-10）
+
+首轮上板 `uneven_groups` / `linear_beta_off` / `activate_right` 精度失败。失败用例的
+tiling baseM 恰为 {32, 48}（totalM ∈ (16,48]）、baseN=128——均为上游 S8S4 fixpipe-quant
+生产路径从未运行的 tile 几何（业务 M≥1024 → baseM=256、N≥6144 → baseN=256）；
+通过用例全部落在已验证网格 {16,64,256}×{64,256}。修复：tiling 将 baseM/baseN
+吸附到已验证网格（`SnapBaseMToValidatedGrid`/`SnapBaseNToValidatedGrid`），
+已通过 shape 的 tiling 逐字节不变（调度器每组重算 curBaseM，吸附只影响 L1/L0
+槽位、epilogue UB 与 per-core workspace 步长）。同时补齐基线同款 AIC:AIV=1:2
+核比校验。详见 `ops-nn/Anotes/lanqu/fix_bugs/2026-10-09_gmsq_python_precision_verify.md`。
 
 ## 构建与测试
 

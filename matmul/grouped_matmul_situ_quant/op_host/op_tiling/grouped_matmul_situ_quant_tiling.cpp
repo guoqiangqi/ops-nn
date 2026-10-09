@@ -93,6 +93,24 @@ uint64_t CeilAlign(uint64_t value, uint64_t align)
     return (value + align - 1UL) / align * align;
 }
 
+// Validated baseM/baseN grid of the Blaze fixpipe-quant stage (see the tile-shape
+// guard comment at the call site). Values outside this grid are untested upstream.
+uint32_t SnapBaseMToValidatedGrid(uint64_t m)
+{
+    if (m <= 16UL) {
+        return 16U;
+    }
+    if (m <= 64UL) {
+        return 64U;
+    }
+    return 256U; // covers 65..256 and everything above (min(m, 256) semantics)
+}
+
+uint32_t SnapBaseNToValidatedGrid(uint64_t n)
+{
+    return n <= 64UL ? 64U : 256U;
+}
+
 ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
                                  int64_t& expertNum, int64_t& n)
 {
@@ -221,6 +239,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
                 OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
+    // Same guard as the swiglu_quant_v2 arch35 tiling: the mixed launch assumes a
+    // 1:2 cube:vector ratio; anything else would silently break the stage-2 AIV
+    // row coverage (usedCoreNum = min(totalM, aivNum)).
+    OP_CHECK_IF(static_cast<uint64_t>(aicNum) * 2UL != static_cast<uint64_t>(aivNum),
+                OP_LOGE(opName, "Unsupported cube:vector core ratio %u:%u (must be 1:2).", aicNum, aivNum),
+                return ge::GRAPH_FAILED);
 
     int64_t totalM = 0;
     int64_t k = 0;
@@ -254,14 +278,25 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                         static_cast<unsigned long long>(dsqUbNeed), static_cast<unsigned long long>(ubSize)),
                 return ge::GRAPH_FAILED);
 
-    // ---- tile policy (S8S4 defaults) ----
+    // ---- tile policy (S8S4 defaults, snapped to the production-validated grid) ----
     const uint64_t uM = static_cast<uint64_t>(totalM);
     const uint64_t uN = static_cast<uint64_t>(n);
     const uint64_t uK = static_cast<uint64_t>(k);
-    const uint32_t baseM = static_cast<uint32_t>(CeilAlign(uM < GMSQ_BASE_M ? uM : GMSQ_BASE_M, GMSQ_CUBE_BLOCK));
-    const uint32_t baseN = static_cast<uint32_t>(CeilAlign(uN < GMSQ_BASE_N ? uN : GMSQ_BASE_N, GMSQ_CUBE_BLOCK));
+    // Tile-shape guard (first board run, 2026-10): every precision failure clustered on
+    // baseM in {32, 48} (i.e. totalM in (16, 48]) and baseN = 128 - tile geometries the
+    // upstream S8S4 fixpipe-quant stack never exercises in production (business always
+    // runs M >= 1024 -> baseM 256, N >= 6144 -> baseN 256). All cases on the validated
+    // grid {16, 64, 256} x {64, 256} passed. Snap both axes onto that grid. This keeps
+    // the tiling of every previously-passing shape byte-identical (the SWAT scheduler
+    // recomputes curBaseM per group in PrepareScheduler, baseM/baseN only size the L1/L0
+    // slots, the AIV epilogue UB and the per-core workspace stride).
+    const uint32_t baseM = SnapBaseMToValidatedGrid(uM);
+    const uint32_t baseN = SnapBaseNToValidatedGrid(uN);
     const uint32_t baseK = GMSQ_BASE_K;
-    const uint32_t kL1 = static_cast<uint32_t>(CeilAlign(uK < GMSQ_K_L1 ? uK : GMSQ_K_L1, GMSQ_K_L1));
+    // kL1 follows the production S8S4 formula: min(K_L1, CeilAlign(K, baseK)); identical
+    // to the previous min(K, 256) rounding for every K >= 256, and correct for small K.
+    const uint32_t kL1 = static_cast<uint32_t>(GMSQ_K_L1 < CeilAlign(uK, GMSQ_BASE_K) ? GMSQ_K_L1 :
+                                                                        CeilAlign(uK, GMSQ_BASE_K));
 
     // ---- user workspace: expandedWeight | tileWorkspace | gmmOut ----
     const uint64_t expandedK = CeilAlign(uK, GMSQ_NZ_K_ALIGN);
