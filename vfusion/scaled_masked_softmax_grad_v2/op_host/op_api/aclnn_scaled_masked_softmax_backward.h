@@ -39,7 +39,7 @@ extern "C" {
  */
 ACLNN_API aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* y,
                                                                        const aclTensor* mask, double scale,
-                                                                       bool fixTriuMask, aclTensor* out,
+                                                                       bool fixedTriuMask, aclTensor* out,
                                                                        uint64_t* workspaceSize,
                                                                        aclOpExecutor** executor);
 

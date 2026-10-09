@@ -35,7 +35,7 @@ constexpr int32_t D_LIMIT_D = 8192;
 
 extern aclnnStatus aclnnInnerScaledMaskedSoftmaxGradV2GetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* y,
                                                                        const aclTensor* mask, double scale,
-                                                                       bool fixTriuMask, aclTensor* out,
+                                                                       bool fixedTriuMask, aclTensor* out,
                                                                        uint64_t* workspaceSize,
                                                                        aclOpExecutor** executor);
 
@@ -168,14 +168,14 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* y, 
 }
 
 aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* y,
-                                                             const aclTensor* mask, double scale, bool fixTriuMask,
+                                                             const aclTensor* mask, double scale, bool fixedTriuMask,
                                                              aclTensor* out, uint64_t* workspaceSize,
                                                              aclOpExecutor** executor)
 {
     auto ret = CheckParams(gradOutput, y, mask, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (fixTriuMask) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fixTriuMask only support false");
+    if (fixedTriuMask) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fixedTriuMask only support false");
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto outXGrad = const_cast<aclTensor*>(out);

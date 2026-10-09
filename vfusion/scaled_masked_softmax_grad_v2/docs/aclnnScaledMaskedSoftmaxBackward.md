@@ -32,7 +32,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(
     const aclTensor* y,
     const aclTensor* mask,
     double scale,
-    bool fixTriuMask,
+    bool fixedTriuMask,
     aclTensor*       out,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
@@ -112,7 +112,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
       <td>-</td>
     </tr>
     <tr>
-      <td>fixTriuMask</td>
+      <td>fixedTriuMask</td>
       <td>输入</td>
       <td>表示是否需要在算子内生成上三角的mask Tensor。</td>
       <td>仅支持false</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
       <td>gradOutput、y与mask不满足broadcast关系。</td>
     </tr>
     <tr>
-      <td>fixTriuMask不是false。</td>
+      <td>fixedTriuMask不是false。</td>
     </tr>
   </tbody>
   </table>
@@ -352,14 +352,14 @@ int main() {
 
   // attr
   double scale = 1.0f;
-  bool fixTriuMask = false;
+  bool fixedTriuMask = false;
 
   uint64_t workspaceSize = 0;
   aclOpExecutor *executor;
 
   // 3. 调用CANN算子库API，需要修改为具体的API名称
   // aclnnScaledMaskedSoftmaxBackward
-  ret = aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(gradOutput, y, mask, scale, fixTriuMask, out, &workspaceSize, &executor);
+  ret = aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(gradOutput, y, mask, scale, fixedTriuMask, out, &workspaceSize, &executor);
   CHECK_RET(
       ret == ACL_SUCCESS,
       LOG_PRINT("aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);

@@ -122,14 +122,14 @@ int main()
 
     // attr
     double scale = 1.0f;
-    bool fixTriuMask = false;
+    bool fixedTriuMask = false;
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     // aclnnScaledMaskedSoftmaxBackward
-    ret = aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(gradOutput, y, mask, scale, fixTriuMask, out, &workspaceSize,
+    ret = aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(gradOutput, y, mask, scale, fixedTriuMask, out, &workspaceSize,
                                                            &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
