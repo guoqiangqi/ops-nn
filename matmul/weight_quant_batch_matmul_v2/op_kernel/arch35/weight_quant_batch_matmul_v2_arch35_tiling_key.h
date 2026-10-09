@@ -51,6 +51,7 @@
     ((defined(DT_FLOAT4_E2M1) && ORIG_DTYPE_WEIGHT == DT_FLOAT4_E2M1) || \
      (defined(DT_FLOAT) && ORIG_DTYPE_WEIGHT == DT_FLOAT))
 #define F4
+#endif
 #if (defined(DT_FLOAT) && ORIG_DTYPE_WEIGHT == DT_FLOAT)
 #undef DTYPE_WEIGHT
 #define DTYPE_WEIGHT fp4x2_e2m1_t

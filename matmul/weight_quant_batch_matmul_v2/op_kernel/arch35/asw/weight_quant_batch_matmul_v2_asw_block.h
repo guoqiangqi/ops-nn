@@ -18,8 +18,7 @@
  * \file weight_quant_batch_matmul_v2_asw_block.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BMMV2_ASW_BLOCK_H
-#define WEIGHT_QUANT_BMMV2_ASW_BLOCK_H
+#pragma once
 
 #include "../tool_arch35.h"
 #include "kernel_operator.h"
@@ -223,5 +222,3 @@ __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
 }
 
 }  // namespace WeightQuantBatchMatmulV2::Arch35
-
-#endif  // WEIGHT_QUANT_BMMV2_ASW_BLOCK_H
