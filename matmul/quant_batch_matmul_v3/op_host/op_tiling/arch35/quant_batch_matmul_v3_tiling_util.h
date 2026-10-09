@@ -109,7 +109,8 @@ inline bool IsTensorapiCapable()
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == ge::DT_HIFLOAT4) {
         return size + size;
     }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
@@ -118,10 +119,49 @@ inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 
 inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 {
-    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4) {
+    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 ||
+        dtype == ge::DT_HIFLOAT4) {
         return (shape + 1UL) >> 1UL;
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
+// hif4 每 64 个 K 元素共享 1 个 scale；MX 每 32 个 K 元素共享 1 个 scale（等价每 64 元素 2 个）。
+inline uint64_t GetScaleGroupSize(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+                                        qmmv3_tiling_const::MX_GROUP_SIZE;
+}
+
+// baseK 覆盖的 scale 元素个数：hif4 为 CeilDiv(baseK, 64)，MX 为 2 * CeilDiv(baseK, 64)。
+inline uint64_t GetScaleBaseK(const QuantBatchMatmulInfo& inputParams, uint64_t baseK)
+{
+    if (inputParams.isHif4PerGroup) {
+        return ops::CeilDiv(baseK, qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
+    }
+    return ops::CeilAlign(ops::CeilDiv(baseK, qmmv3_tiling_const::MX_GROUP_SIZE),
+                          qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
+}
+
+inline uint64_t GetScaleMultiBase(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? 1UL : qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
+}
+
+// 960PR 上 hif4/mxfp4 的 Cube 算力翻倍，供 roofline / MAC 估算使用。
+inline double GetSocComputePowerScale(const QuantBatchMatmulInfo& inputParams,
+                                      const QuantBatchMatmulV3CompileInfo& compileInfo)
+{
+#if QBMMV3_HIF4_AVAILABLE
+    if (compileInfo.socVersion == platform_ascendc::SocVersion::ASCEND960PR &&
+        (inputParams.isHif4PerGroup ||
+         (inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1))) {
+        return 2.0;
+    }
+#endif
+    (void)inputParams;
+    (void)compileInfo;
+    return 1.0;
 }
 
 inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
@@ -172,6 +212,11 @@ inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
     bool isMxfp4 = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
                    inputParams.bDtype == ge::DT_FLOAT4_E2M1;
     return isMxfp8 || isMxfp4;
+}
+
+inline bool IsHif4BasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup && inputParams.bFormat == ge::FORMAT_ND;
 }
 
 bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams);

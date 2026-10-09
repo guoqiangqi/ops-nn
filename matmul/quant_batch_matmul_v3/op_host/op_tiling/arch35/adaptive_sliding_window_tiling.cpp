@@ -505,8 +505,11 @@ double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize)
     const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
     const double totalMacs = static_cast<double>(batchCount) * static_cast<double>(alignedM) *
                              static_cast<double>(alignedN) * static_cast<double>(alignedK);
+    // 960PR 上 hif4/mxfp4 的 Cube 算力翻倍。
     const double macsPerCycle = static_cast<double>(
-        GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
+                                    GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE,
+                                                         inputParams_.aDtype)) *
+                                GetSocComputePowerScale(inputParams_, compileInfo_);
     return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle /
            qmmv3_tiling_const::ASCEND_950_CUBE_FREQ_MHZ;
 }
