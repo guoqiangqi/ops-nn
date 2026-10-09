@@ -226,12 +226,7 @@ aclnnStatus aclnnThnnFusedGruCell(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入的数据类型组合不在支持范围内，如数据类型不是BFLOAT16、FLOAT16、FLOAT之一，或各张量数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td>561002</td>
-      <td>输入shape或格式不满足约束，如rank不等于2、门控矩阵第二维不等于3H、bias元素个数不等于3H或数据格式不为ND。</td>
+      <td>输入的数据类型、shape或格式不满足约束，如数据类型不是BFLOAT16、FLOAT16、FLOAT之一或各张量数据类型不一致；rank不等于2（门控矩阵、hx、hyOut、storageOut）或不等于1（bias）；门控矩阵第二维不等于3H；bias元素个数不等于3H；数据格式不为ND。</td>
     </tr>
   </tbody></table>
 
@@ -264,6 +259,7 @@ aclnnStatus aclnnThnnFusedGruCell(
 - 输入与输出的数据类型必须一致，仅支持BFLOAT16、FLOAT16、FLOAT；不支持跨数据类型组合，也不支持DOUBLE、INT64等其它数据类型。
 - inputGates与hiddenGates的shape必须相同且为（B, 3H），hx的shape为（B, H），需满足inputGates.shape[1] == 3 × hx.shape[1]；inputBiasOptional与hiddenBiasOptional在位时shape为（3H,）且两者同size。
 - 输入与输出的数据格式仅支持ND。
+- 支持动态shape与动态rank：图模式下shape中的-1表示未知维、[-2]表示未知rank，实际shape与rank在执行期推导，仍须满足上述shape与格式约束。
 - B=0或H=0（numel为0的空Tensor）为合法输入，直接返回空输出。
 - 输入支持非连续Tensor（由框架自动连续化处理）；输出支持非连续Tensor（算子内部计算完成后由框架按输出布局自动拷贝写回）。
 
