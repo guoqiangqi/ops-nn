@@ -212,7 +212,10 @@ void AdaptiveAvgPool2dGradTilingBigKernel::DoUBTiling()
 {
     SearchBestTiling();
     DoBufferCalculate();
+}
 
+void AdaptiveAvgPool2dGradTilingBigKernel::DoBlockTiling()
+{
     splitData_.wOutputOuter = Ops::Base::CeilDiv(gradOutputW_, splitData_.wOutputInner);
     int64_t tempWOutputTail = gradOutputW_ % splitData_.wOutputInner;
     splitData_.wOutputTail = tempWOutputTail == 0 ? splitData_.wOutputInner : tempWOutputTail;
@@ -224,15 +227,51 @@ void AdaptiveAvgPool2dGradTilingBigKernel::DoUBTiling()
     splitData_.highAxisOuter = Ops::Base::CeilDiv(baseData_.inputNCSize, splitData_.highAxisInner);
     int64_t tempHighAxisTail = baseData_.inputNCSize % splitData_.highAxisInner;
     splitData_.highAxisTail = tempHighAxisTail == 0 ? splitData_.highAxisInner : tempHighAxisTail;
-}
 
-void AdaptiveAvgPool2dGradTilingBigKernel::DoBlockTiling()
-{
     splitData_.totalBaseBlockNum = splitData_.highAxisOuter * splitData_.hOutputOuter * splitData_.wOutputOuter;
     splitData_.normalCoreProcessNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, baseData_.totalCoreNum);
     splitData_.usedCoreNum = Ops::Base::CeilDiv(splitData_.totalBaseBlockNum, splitData_.normalCoreProcessNum);
     splitData_.tailCoreProcessNum = splitData_.totalBaseBlockNum -
                                     splitData_.normalCoreProcessNum * (splitData_.usedCoreNum - 1);
+}
+
+void AdaptiveAvgPool2dGradTilingBigKernel::SearchOuterSingle(int64_t& inner, int64_t step)
+{
+    int64_t lastNormal = splitData_.normalCoreProcessNum;
+    while (inner > step) {
+        inner -= step;
+        DoBlockTiling();
+        int64_t newNormal = splitData_.normalCoreProcessNum;
+        if (newNormal > lastNormal) {
+            inner += step;
+            DoBlockTiling();
+            break;
+        }
+        lastNormal = newNormal;
+    }
+}
+
+void AdaptiveAvgPool2dGradTilingBigKernel::AdjustInnerSplitForMultiCore()
+{
+    DoBlockTiling();
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        return;
+    }
+
+    SearchOuterSingle(splitData_.highAxisInner, 1);
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData_.hOutputInner, 1);
+    if (splitData_.usedCoreNum >= baseData_.totalCoreNum) {
+        DoBufferCalculate();
+        return;
+    }
+
+    SearchOuterSingle(splitData_.wOutputInner, 1);
+    DoBufferCalculate();
 }
 
 ge::graphStatus AdaptiveAvgPool2dGradTilingBigKernel::SetTilingData()
@@ -266,6 +305,7 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingBigKernel::SetTilingData()
 ge::graphStatus AdaptiveAvgPool2dGradTilingBigKernel::DoOpTiling()
 {
     DoUBTiling();
+    AdjustInnerSplitForMultiCore();
     DoBlockTiling();
     return SetTilingData();
 }
