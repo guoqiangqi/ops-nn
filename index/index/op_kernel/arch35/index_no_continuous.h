@@ -527,6 +527,20 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeRowPath(Inde
     const T2 divLimit = sizeof(T2) == sizeof(uint32_t) ? static_cast<T2>(0x7FFFFFFFu) :
                                                          static_cast<T2>(0x7FFFFFFFFFFFFFFFULL);
     T2 tailLen = static_cast<T2>(tailShape);
+    // 行空间整除性校验：indexPara/inputPara 需为 tailLen 整倍数。末尾索引组（indexContinue_=1
+    // 且索引组位于尾轴内侧）且 idxShape 全为 1 时，inputParaDiv_[tailSlot]==1 守卫检测不到该
+    // 索引组（尺寸 1 不可见），indexPara < tailLen 整除性破坏，行级路径将以错误除数 0 寻址，
+    // 导致索引张量越界读。
+    for (uint16_t i = 0; i < indexedDimNum_; i++) {
+        if (calcParamsPtr_->indexPara[i] % tailLen != 0) {
+            return;
+        }
+    }
+    for (uint32_t i = 0; i < tailSlot; i++) {
+        if (calcParamsPtr_->inputPara[i] % tailLen != 0) {
+            return;
+        }
+    }
     uint32_t safe = 1;
     T2 m;
     T2 shift;
