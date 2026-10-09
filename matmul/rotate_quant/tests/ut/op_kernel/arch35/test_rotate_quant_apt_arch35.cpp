@@ -60,6 +60,7 @@ static void InitRotateQuantAptTiling(RotateQuantAptTilingData* tilingData, uint3
     tilingData->scaleAlg = APT_SCALE_ALG_DEFAULT;
     tilingData->trans = 0;
     tilingData->hasAlpha = 0;
+    tilingData->aivNumRatio = 2; // UT按950语义(1:2)初始化
 }
 
 // hif4: bf16 x, K=64, y=HIFLOAT4 (4bit packed, 0.5 byte/elem), scale=HIFLOAT4_SCALE (4 bytes)
