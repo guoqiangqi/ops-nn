@@ -46,8 +46,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_LAUNCH) inline void SimtCompute(
         curIdx0 = curIdx0 < 0 ? (curIdx0 + inputShape0) : curIdx0;
         int64_t curIdx1 = indexTensor1[i];
         curIdx1 = curIdx1 < 0 ? (curIdx1 + static_cast<int64_t>(inputShape1)) : curIdx1;
-        // O2：wrap 后 curIdx ∈ [0, shape)，乘积上界 < inputLength ≤ T2 最大值，收窄为 T2 位宽乘加
-        T2 inputIndex = static_cast<T2>(curIdx0) * inputShape1 + static_cast<T2>(curIdx1);
+        T2 inputIndex = curIdx0 * inputShape1 + curIdx1;
         outputGm_[i] = inputXGm_[inputIndex];
     }
 }
