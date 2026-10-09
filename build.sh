@@ -1531,7 +1531,7 @@ build_single_example() {
       usage "run_example"
       exit 1
     fi
-    SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/dav_${arch}/lib"
+    SIMULATOR_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/simulator/${arch}/lib"
     if [[ ! -f ${SIMULATOR_PATH}/libruntime_camodel.so ]]; then
       echo "[ERROR] ${SIMULATOR_PATH}/libruntime_camodel.so not found."
       exit 1

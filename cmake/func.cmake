@@ -503,7 +503,7 @@ endfunction()
 
 # usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES NPU_ARCH TILING_DIR DISABLE_IN_OPP ALLOW_HF32) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
-# NPU_ARCH 设置支持的npuArch列表，必须与TILING_DIR一一对应，示例：2201 3510
+# NPU_ARCH 设置支持的npuArch列表，必须与TILING_DIR一一对应，示例：dav_2201 dav_3510
 # COMPUTE_UNIT 兼容参数：设置支持芯片版本号（soc列表），必须与TILING_DIR一一对应，内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥
 # TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与NPU_ARCH（或COMPUTE_UNIT）一一对应，示例：arch22 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
@@ -776,7 +776,7 @@ endfunction()
 # [KERNEL_SRC op_name.cpp]          算子入口文件，缺省为算子名.cpp
 # [COMPUTE_UNITS ascendxx]          soc版本，支持配置多个unit，缺省为配置所有的soc（兼容参数，
 #                                    内部逐项转换为npuArch后统一按arch匹配；与NPU_ARCH互斥）
-# [NPU_ARCH 2201]                   npuArch版本，支持配置多个，缺省为全部支持
+# [NPU_ARCH dav_2201]                   npuArch版本，支持配置多个，缺省为全部支持
 # [SIMPLIFIED_KEY 0/None]           缺省为0，最终的编译参数则是--simplified_key_mode=0，若设置为None，则不会携带该参数
 # [AUTO_SYNC false]                 同步选项，缺省为true
 # [IMPL_MODE high_performance]      高性能模式，缺省为high_performance[,optional] [optional]是可选的
@@ -1016,7 +1016,7 @@ endfunction()
 # get npuArch by socVersion, mapping is consistent with SOC_TO_ARCH in build.sh
 # 映射列表 ASCEND_ALL_COMPUTE_UNIT/SOC_TO_ARCH_VALUES 定义在 variables.cmake，两者按位置一一对应
 # usage: get_npu_arch_by_soc_version(<soc_version> <out_var>)
-# e.g.: get_npu_arch_by_soc_version("ascend910b" npu_arch) -> npu_arch is 2201
+# e.g.: get_npu_arch_by_soc_version("ascend910b" npu_arch) -> npu_arch is dav_2201
 # 未匹配的 socVersion（如 ascend910_55）返回空串
 ###################################################################################################
 function(get_npu_arch_by_soc_version soc_version npu_arch)
@@ -1027,6 +1027,23 @@ function(get_npu_arch_by_soc_version soc_version npu_arch)
         set(${npu_arch} ${mapped_value} PARENT_SCOPE)
     else()
         set(${npu_arch} "" PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(get_soc_version_by_npu_arch npu_arch soc_version)
+    set(index 0)
+    set(mapped_list)
+    foreach(arch ${SOC_TO_ARCH_VALUES})
+      if("${npu_arch}" STREQUAL "${arch}")
+        list(GET ASCEND_ALL_COMPUTE_UNIT ${index} mapped_value)
+        list(APPEND mapped_list ${mapped_value})
+      endif()
+      math(EXPR index "${index} + 1")
+    endforeach()
+    if(mapped_list)
+        set(${soc_version} ${mapped_list} PARENT_SCOPE)
+    else()
+        set(${soc_version} "" PARENT_SCOPE)
     endif()
 endfunction()
 
@@ -1373,7 +1390,7 @@ endmacro()
 # ACLNNTYPE aclnn_type          aclnn类型，必填，支持 aclnn/aclnn_inner/aclnn_exclude
 # [DEPENDENCIES dep_op...]      依赖的算子名称列表，缺省为空
 # [COMPUTE_UNIT ascendxx...]    支持的芯片版本号，必须与TILING_DIR一一对应，缺省为配置所有的soc
-# [NPU_ARCH 2201 3510]          设置支持的npuArch列表，必须与TILING_DIR一一对应，缺省为配置所有的npuArch
+# [NPU_ARCH dav_2201 dav_3510]          设置支持的npuArch列表，必须与TILING_DIR一一对应，缺省为配置所有的npuArch
 # [TILING_DIR archxx...]        每种芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，缺省为空
 # [DISABLE_IN_OPP TRUE/FALSE]   是否在opp包中编译tiling文件，缺省为FALSE
 # [ALLOW_HF32 xxx]              配置算子允许HF32执行，取值：enable_hi_float_32_execution / enable_float_32_execution
