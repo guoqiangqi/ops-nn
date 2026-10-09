@@ -171,7 +171,7 @@ private:
             // 驻留写入范围（每个64对齐块只写前SingleShapeResidentC个通道），而BlockIterator已按
             // 运行时48/32/16分块、各块读取驻留区的前SingleShapeResidentC个通道，两套块边界
             // 错位后会产生永远无人写入的缺口通道，MMAD读到未初始化workspace（输出0或者NaN）。
-            // 例：cout=192调节为48分块时，按64分块只覆盖[0,32)/[64,95)/[128,159)，
+            // 例：cout=192调节为48分块时，按64分块只覆盖[0,32)/[64,96)/[128,160)，
             // 而48块的驻留半区为[0,32)/[48,80)/[96,128)/[144,176)，缺口[48,64)/[96,128)/[160,176)。
             uint32_t t1FullCLen = residentCBound - watermarkResidentC;
             uint32_t t1MainCBlk = t1FullCLen / residentSingleShapeC;
@@ -282,7 +282,7 @@ private:
             uint32_t cBlockOffset = cBlockIdx * task.singleShapeC;
             uint32_t offsetInCBlock = taskIdxInCBlock * SingleShapeTransformC;
             bool isTailTask = taskId >= task.cTaskCnt - task.tailCTaskCnt;
-            uint32_t cLengthInBlock = SingleShapeResidentC;
+            uint32_t cLengthInBlock = Std::min(task.singleShapeC, SingleShapeResidentC);
             if (isTailTask) {
                 cLengthInBlock = Std::min(SingleShapeResidentC, task.singleShapeTailC);
             }
