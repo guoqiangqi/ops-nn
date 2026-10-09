@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_PERGROUP_VECTOR_H
-#define QUANT_BATCH_MATMUL_V4_PERGROUP_VECTOR_H
+#pragma once
 
 #include "../../common/arch35/weight_quant_batch_matmul_cube_compute_tools.h"
 
@@ -774,4 +773,3 @@ __aicore__ inline void QuantBatchMatmulV4PerGroupVectorKernel<LOCAL_TEMPLATE_FUN
     DataCopy(yGlobal_[outOffset], resUbTensor_, dataCopyParams);
 }
 }  // namespace QuantBatchMatmulV4
-#endif  // QUANT_BATCH_MATMUL_V4_PERGROUP_H

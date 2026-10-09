@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef QUANT_BATCH_MATMUL_V4_MX_CUBE_H
-#define QUANT_BATCH_MATMUL_V4_MX_CUBE_H
+#pragma once
 
 #include "lib/matmul_intf.h"
 #include "matmul_custom_impl.h"
@@ -783,4 +782,3 @@ __aicore__ inline void QuantBatchMatmulV4MxCubeKernel<MX_CUBE_LOCAL_TEMPLATE_FUN
     GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(eventIdsScaleBMte1ToMte2_[1]);
 }
 }  // namespace QuantBatchMatmulV4
-#endif  // QUANT_BATCH_MATMUL_V4_MX_CUBE_H
