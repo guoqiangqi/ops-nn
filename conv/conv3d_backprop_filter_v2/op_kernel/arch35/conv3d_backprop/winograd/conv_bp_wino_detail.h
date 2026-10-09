@@ -59,9 +59,9 @@ public:
         // 驻留任务切分使用的运行时分块：与IterateAll内BlockIterator共用同一份CalRtSingleShapeBlock结果
         BlockConfig::CalRtSingleShapeBlock<TilingT>(rtTiling_, dyFwd_.SrcC(), fmapFwd_.SrcC());
         constexpr BlockConfig::InputTensor ResidentTarget = BlockConfig::ResidentTarget<TilingT>();
-        taskPerSingleResidentC_ = Ops::Base::CeilDiv(Std::min(BlockConfig::SingleShapeC(rtTiling_, ResidentTarget),
-                                                              SingleShapeResidentC),
-                                                     SingleShapeTransformC);
+        taskPerSingleResidentC_ = Ops::Base::CeilDiv(
+            Std::min(BlockConfig::SingleShapeC(rtTiling_, ResidentTarget), SingleShapeResidentC),
+            SingleShapeTransformC);
 
         constexpr uint32_t fwdTmpBufSize = GetFwdTmpBufSize() * sizeof(T);
         constexpr uint32_t fwdSrcBufSize = GetFwdSrcBufSize() * sizeof(T) * BUF_CNT;
