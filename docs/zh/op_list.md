@@ -1009,6 +1009,16 @@
   </tr>
   <tr>
     <td>foreach</td>
+    <td><a href="../../foreach/foreach_a_cos_inplace/README.md">foreach_a_cos_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量列表中的每个张量逐元素求反余弦，结果原地更新。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
     <td><a href="../../foreach/foreach_add_list/README.md">foreach_add_list</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1016,6 +1026,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>两个Tensor列表中的元素逐个相加，并可以通过alpha参数调整相加系数。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
+    <td><a href="../../foreach/foreach_add_list_inplace/README.md">foreach_add_list_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对两个张量列表逐元素计算x1+alpha*x2，结果原地写回第一个列表。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1159,6 +1179,16 @@
   </tr>
   <tr>
     <td>foreach</td>
+    <td><a href="../../foreach/foreach_div_list_inplace/README.md">foreach_div_list_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对两个张量列表逐元素相除，结果原地写回第一个列表。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
     <td><a href="../../foreach/foreach_div_scalar/README.md">foreach_div_scalar</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1246,6 +1276,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对张量列表执行逐元素自然对数运算（ln(x)）。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
+    <td><a href="../../foreach/foreach_log_inplace/README.md">foreach_log_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量列表中的每个张量逐元素求自然对数，结果原地更新。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1349,6 +1389,16 @@
   </tr>
   <tr>
     <td>foreach</td>
+    <td><a href="../../foreach/foreach_mul_list_inplace/README.md">foreach_mul_list_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对两个张量列表逐元素相乘，结果原地写回第一个列表。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
     <td><a href="../../foreach/foreach_mul_scalar/README.md">foreach_mul_scalar</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1356,6 +1406,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对输入张量列表的每个张量与张量scalar执行相乘运算。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
+    <td><a href="../../foreach/foreach_mul_scalar_inplace/README.md">foreach_mul_scalar_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量列表中的每个张量逐元素乘以同一标量，结果原地更新。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1519,6 +1579,16 @@
   </tr>
   <tr>
     <td>foreach</td>
+    <td><a href="../../foreach/foreach_sub_list_inplace/README.md">foreach_sub_list_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对两个张量列表逐元素计算x1-alpha*x2，结果原地写回第一个列表。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
     <td><a href="../../foreach/foreach_sub_scalar/README.md">foreach_sub_scalar</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1526,6 +1596,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对输入张量列表的每个张量与张量scalar执行相减运算。</td>
+  </tr>
+  <tr>
+    <td>foreach</td>
+    <td><a href="../../foreach/foreach_sub_scalar_inplace/README.md">foreach_sub_scalar_inplace</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量列表中的每个张量逐元素减去同一标量，结果原地更新。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -3327,19 +3407,9 @@
     <td>AI Core</td>
      <td>返回给定张量的矩阵范数或者向量范数。</td>
    </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/lp_norm_update/README.md">lp_norm_update</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>算子功能：计算 Lp 范数的"开 p 次根"步骤，输出 y = max(x^(1/p), eps_eff)。仅支持 GEIR 图模式调用。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/masked_softmax_with_rel_pos_bias/README.md">masked_softmax_with_rel_pos_bias</a></td>
+   <tr>
+     <td>norm</td>
+     <td><a href="../../norm/masked_softmax_with_rel_pos_bias/README.md">masked_softmax_with_rel_pos_bias</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -3669,16 +3739,6 @@
     <td>对模型中的一个参数（如权重），完成Adam优化算法的单步计算和更新。</td>
   </tr>
   <tr>
-    <td>math</td>
-    <td><a href="../../optim/adam_apply_one_assign/README.md">adam_apply_one_assign</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>执行Adam优化器的一次参数更新，10输入3输出，支持broadcast。</td>
-  </tr>
-  <tr>
     <td>optim</td>
     <td><a href="../../optim/adam_apply_one_with_decay/README.md">adam_apply_one_with_decay</a></td>
     <td>✓</td>
@@ -3900,16 +3960,6 @@
   </tr>
   <tr>
     <td>pooling</td>
-    <td><a href="../../pooling/global_lp_pool/README.md">global_lp_pool</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算输入张量空间维度的 Lp 范数：y = (sum(|x|^p))^(1/p)。</td>
-  </tr>
-  <tr>
-    <td>pooling</td>
     <td><a href="../../pooling/max_pool3_d/README.md">max_pool3d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4030,16 +4080,6 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/acts_ulq/README.md">acts_ulq</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入数据进行均匀线性量化（ULQ），支持broadcast和固定下界，输出量化结果及上下界掩码和量化损失。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
     <td><a href="../../quant/anti_mx_quant/README.md">anti_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4100,16 +4140,6 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/ascend_requant/README.md">ascend_requant</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>INT8静态量化推理链路中的反量化再量化算子，将上游Conv/MatMul在INT8权重下产生的INT32累加结果，按反量化缩放因子重新量化回INT8，作为下一层INT8计算的输入。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
     <td><a href="../../quant/dequant_bias/README.md">dequant_bias</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4137,16 +4167,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/dequantize/README.md">dequantize</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对量化后的整数张量进行反量化，将其转换回浮点数。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -4297,46 +4317,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>FakeQuantWithMinMaxArgs的反向梯度算子，通过Nudge后的nudgedMin/nudgedMax构建0/1 mask，对梯度进行乘法门控。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/fake_quant_with_min_max_vars/README.md">fake_quant_with_min_max_vars</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入x进行per-tensor假量化，通过Nudge算法将min/max调整为量化步长的整数倍后，执行量化-反量化操作。与FakeQuantWithMinMaxArgs的区别在于min/max作为可训练变量（tensor输入）参与梯度更新，适用于量化感知训练。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/fake_quant_with_min_max_vars_gradient/README.md">fake_quant_with_min_max_vars_gradient</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>FakeQuantWithMinMaxVars的反向梯度算子，用于量化感知训练的反向传播。通过Nudge后的nudgedMin/nudgedMax构建0/1 mask，对梯度进行乘法门控，同时计算min/max的越界梯度之和。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/fake_quant_with_min_max_vars_per_channel/README.md">fake_quant_with_min_max_vars_per_channel</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对输入x进行per-channel假量化，沿最后一轴的每个通道使用各自的min/max独立执行Nudge量化-反量化操作。每个通道拥有独立的量化参数，能更好地适应不同通道的数值范围差异，适用于量化感知训练。</td>
-  </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/fake_quant_with_min_max_vars_per_channel_gradient/README.md">fake_quant_with_min_max_vars_per_channel_gradient</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>FakeQuantWithMinMaxVarsPerChannel的反向梯度算子，用于per-channel量化感知训练的反向传播。通过per-channel Nudge后的nudgedMin/nudgedMax构建0/1 mask，对梯度进行乘法门控，同时计算min/max的per-channel越界梯度之和。</td>
   </tr>
   <tr>
     <td>quant</td>
