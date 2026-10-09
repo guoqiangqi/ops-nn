@@ -68,8 +68,16 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 
 bool QBMMV3StreamKTiling960::IsCapable()
 {
-    return compileInfo_.aicNum == compileInfo_.aivNum && (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) &&
-           inputParams_.batchC <= 1;
+    if (compileInfo_.aicNum != compileInfo_.aivNum || !(inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ||
+        inputParams_.batchC > 1) {
+        return false;
+    }
+    // 960DT(9201)仅Blaze路径（CMCT kernel仅9202编译），Blaze依赖运行时tensorapi，不可用时本模板放弃。
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 && !IsTensorapiCapable()) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK on DAV_9201 requires tensorapi runtime for Blaze path.");
+        return false;
+    }
+    return true;
 }
 
 ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
@@ -201,9 +209,9 @@ uint64_t QBMMV3StreamKTiling960::GetKernelType() const { return TPL_VEC_EPILOGUE
 uint64_t QBMMV3StreamKTiling960::GetApiLevel(NpuArch npuArch) const
 {
     // 960DT(9201)所有量化（MX per-group/HIF4 per-group）统一走Blaze路径：直接复用3510的
-    // QbmmMxStreamKBasicApiKernel（tiling data已统一），需运行时tensorapi支持，
-    // 不可用时回退CMCT BasicAPI；960PR(9202)所有StreamK走CMCT BasicAPI。
-    if (IsTensorapiCapable() && npuArch == NpuArch::DAV_9201) {
+    // QbmmMxStreamKBasicApiKernel（tiling data已统一）；IsCapable已保证9201下tensorapi可用。
+    // 960PR(9202)所有StreamK走CMCT BasicAPI。
+    if (npuArch == NpuArch::DAV_9201) {
         return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
     }
     return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);

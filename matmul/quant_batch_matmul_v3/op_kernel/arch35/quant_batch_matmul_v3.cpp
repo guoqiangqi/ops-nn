@@ -62,7 +62,8 @@
 #endif
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
+// CMCT BasicAPI StreamK kernel仅960PR(9202)使用；960DT(9201)全量化走Blaze。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
 #include "qbmm_fixpipe_quant_streamk.h"
 #include "qbmm_mx_streamk.h"
 #endif
@@ -275,8 +276,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
-// Ascend960(DAV_9201/9202) CMCT BasicAPI StreamK: MX per-group path.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
+// Ascend960PR(DAV_9202) CMCT BasicAPI StreamK: MX per-group path.
 #define QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                                     \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \
@@ -284,7 +285,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                             Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, &tilingData, \
                                                           0);                                                        \
     } while (0)
-// Ascend960(DAV_9201/9202) CMCT BasicAPI StreamK: per-tensor fixpipe quant path.
+// Ascend960PR(DAV_9202) CMCT BasicAPI StreamK: per-tensor fixpipe quant path.
 #define QUANT_BMMV3_FIXPIPE_QUANT_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                       \
     do {                                                                                                          \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
@@ -515,10 +516,10 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign,
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-            // mx streamk weightNz
+            // mx streamk weightNz, cmct(9202)
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Nz);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
@@ -583,10 +584,10 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-            // mxfp8/hif4 streamk
+            // mxfp8/hif4 streamk, cmct(9202)
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                 QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
