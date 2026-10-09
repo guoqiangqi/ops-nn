@@ -94,7 +94,6 @@ private:
     bool ComputeBaseBlockStreamK();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();
-    void UpdateTailStreamKBase();
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
@@ -130,6 +129,8 @@ private:
     bool IsBaseK64Aligned(const ge::DataType dtype) const;
     bool CheckBaseDimNum(const BaseBlockRes& baseBlockTemp) const;
     bool IsMxKOdd() const;
+    uint64_t AdjustBaseBlockToFitL0AForK(BaseBlockRes& baseBlockInit, uint64_t& skSingleCoreK, uint64_t baseKAlignNum,
+                                         uint64_t baseMAlignNum, uint64_t baseNAlignNum);
     uint32_t CalShortWinLen() const;
     uint64_t CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
                                      bool isSplite) const;
