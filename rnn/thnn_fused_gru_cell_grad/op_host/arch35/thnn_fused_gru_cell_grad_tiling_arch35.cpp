@@ -558,7 +558,7 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
     // ===== Group 判定（先空后组默认基）→ tilingKey=1 / tilingKey=0 =====
     tiling.isGroup = ShouldUseGroup(tiling);
     if (tiling.isGroup) {
-        SelectGroupRUbFactor(context, tiling); // rUb 择优
+        SelectGroupRUbFactor(context, tiling);    // rUb 择优
         ret = ComputeGroupSplit(context, tiling); // 含 SetScheduleMode(1)
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;

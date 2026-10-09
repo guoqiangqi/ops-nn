@@ -144,8 +144,8 @@ static bool RunGruGradTiling(const vector<int64_t>& gradHyShape, const vector<in
 // 带 blockDim 返回的 tiling 调用（SelectGroupRUbFactor 看护用）
 static bool RunGruGradTilingWithBd(const vector<int64_t>& gradHyShape, const vector<int64_t>& storageShape,
                                    ge::DataType gradHyDtype, ge::DataType storageDtype, bool hasBias,
-                                   uint64_t* tilingKey, uint32_t* blockDim,
-                                   int64_t coreNum = 48, int64_t ubSize = 262144)
+                                   uint64_t* tilingKey, uint32_t* blockDim, int64_t coreNum = 48,
+                                   int64_t ubSize = 262144)
 {
     gert::StorageShape gradHy = MakeUtStorageShape(gradHyShape);
     gert::StorageShape storage = MakeUtStorageShape(storageShape);
@@ -277,8 +277,8 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_group_rub_b512_h16_4
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    const bool ok = RunGruGradTilingWithBd({512, 16}, {512, 80}, ge::DT_FLOAT, ge::DT_FLOAT, true,
-                                           &tilingKey, &blockDim, 48, 262144);
+    const bool ok = RunGruGradTilingWithBd({512, 16}, {512, 80}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey,
+                                           &blockDim, 48, 262144);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 1U);
     EXPECT_EQ(blockDim, 47U);
@@ -289,8 +289,8 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_group_rub_b512_h16_6
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    const bool ok = RunGruGradTilingWithBd({512, 16}, {512, 80}, ge::DT_FLOAT, ge::DT_FLOAT, true,
-                                           &tilingKey, &blockDim, 64, 262144);
+    const bool ok = RunGruGradTilingWithBd({512, 16}, {512, 80}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey,
+                                           &blockDim, 64, 262144);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 1U);
     EXPECT_EQ(blockDim, 64U);
@@ -301,8 +301,8 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_group_rub_b196_h163_
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    const bool ok = RunGruGradTilingWithBd({196, 163}, {196, 815}, ge::DT_FLOAT, ge::DT_FLOAT, true,
-                                           &tilingKey, &blockDim, 48, 262144);
+    const bool ok = RunGruGradTilingWithBd({196, 163}, {196, 815}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey,
+                                           &blockDim, 48, 262144);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 1U);
     EXPECT_EQ(blockDim, 48U);
@@ -313,8 +313,8 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_base_b4_h8_unaffecte
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    const bool ok = RunGruGradTilingWithBd({4, 8}, {4, 40}, ge::DT_FLOAT, ge::DT_FLOAT, true,
-                                           &tilingKey, &blockDim, 48, 262144);
+    const bool ok = RunGruGradTilingWithBd({4, 8}, {4, 40}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey, &blockDim, 48,
+                                           262144);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 0U);
     EXPECT_EQ(blockDim, 1U);
@@ -325,8 +325,8 @@ TEST_F(ThnnFusedGruCellGradTiling, thnn_fused_gru_cell_grad_base_b367_h2048_unaf
 {
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    const bool ok = RunGruGradTilingWithBd({367, 2048}, {367, 10240}, ge::DT_FLOAT, ge::DT_FLOAT, true,
-                                           &tilingKey, &blockDim, 48, 262144);
+    const bool ok = RunGruGradTilingWithBd({367, 2048}, {367, 10240}, ge::DT_FLOAT, ge::DT_FLOAT, true, &tilingKey,
+                                           &blockDim, 48, 262144);
     EXPECT_TRUE(ok);
     EXPECT_EQ(tilingKey, 0U);
     EXPECT_EQ(blockDim, 32U);

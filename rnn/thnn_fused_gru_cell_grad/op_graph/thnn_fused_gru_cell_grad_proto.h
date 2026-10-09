@@ -77,6 +77,6 @@ REG_OP(ThnnFusedGruCellGrad)
     .OUTPUT(grad_hidden_bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(has_bias, Bool, false)
     .OP_END_FACTORY_REG(ThnnFusedGruCellGrad)
-}
+} // namespace ge
 
 #endif // THNN_FUSED_GRU_CELL_GRAD_PROTO_H
