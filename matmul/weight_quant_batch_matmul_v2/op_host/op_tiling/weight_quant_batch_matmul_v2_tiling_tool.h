@@ -12,8 +12,7 @@
  * \file weight_quant_batch_matmul_v2_tiling_tool.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
+#pragma once
 
 // TODO 放到common下？
 
@@ -55,4 +54,3 @@ ge::Format GetInputStorageFormat(const gert::TilingContext* context, size_t id);
 
 bool isNpuArch92(NpuArch npuArch);
 } // namespace optiling
-#endif // WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
