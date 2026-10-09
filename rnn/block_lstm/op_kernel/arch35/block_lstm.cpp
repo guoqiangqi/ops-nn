@@ -717,14 +717,16 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                          * repack = 128+1 masked, cell-exact); single-repeat LoadUnAlign
                          * drops cells. When midE itself lands in the single-repeat band
                          * (small rows: H=129 gives midE ~= 97-113), FORCE two repeats by
-                         * shifting oneRep+1 elements: the span [headE, headE+oneRep+1)
-                         * stays inside the row staging + its 32B pad (hStride), the
-                         * garbage lanes past the row are never written out (the MTE3
-                         * below writes exactly midE), and the rep structure becomes the
-                         * verified 128+1 form. Guarded: only when the staging row can
-                         * hold the span. */
+                         * shifting oneRep+1 elements -- but ONLY when the staging row can
+                         * hold the span [headE, headE+oneRep+1). The unguarded force
+                         * (4ab5b5502) put EVERY midE <= oneRep row -- H=17/33/65 class --
+                         * on the masked-short-rep form, which drops cells at slot-
+                         * alignment-dependent positions (measured: 157_odd/334/338
+                         * scattered ~1e6-1e10 garbage, only rows whose (slot, headE) byte
+                         * class hits the dropping alignment). Guard restored from
+                         * bda444d84; the raw scalar copy is the alignment-proof fallback. */
                         const uint32_t shiftE =
-                            (midE > oneRep) ? midE : (oneRep + 1u);
+                            (midE > oneRep) ? midE : ((headE + oneRep + 1u <= hStride / esz) ? oneRep + 1u : 0u);
                         if (shiftE > oneRep) {
                             ShiftCopyVec<T>(stM, 0, stH, headE, shiftE);
                         } else {
