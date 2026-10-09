@@ -690,11 +690,52 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             }
 #endif
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                uint32_t debugIsAic = 0;
+                uint32_t debugIsAiv = 0;
+                if ASCEND_IS_AIC { debugIsAic = 1; }
+                if ASCEND_IS_AIV { debugIsAiv = 1; }
+                AscendC::PRINTF("[X2PG][core] ASCEND_IS_AIC=%u ASCEND_IS_AIV=%u\n",
+                                debugIsAic, debugIsAiv);
+#ifdef __DAV_CUBE__
+                AscendC::PRINTF("[X2PG][core] __DAV_CUBE__ defined\n");
+#endif
+#ifdef __DAV_VEC__
+                AscendC::PRINTF("[X2PG][core] __DAV_VEC__ defined\n");
+#endif
+#ifdef SPLIT_CORE_CUBE
+                AscendC::PRINTF("[X2PG][core] SPLIT_CORE_CUBE defined\n");
+#endif
+#ifdef SPLIT_CORE_VEC
+                AscendC::PRINTF("[X2PG][core] SPLIT_CORE_VEC defined\n");
+#endif
+                AscendC::PRINTF("[X2PG][tiling] M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u G=%u\n",
+                                static_cast<uint32_t>(tilingData.matmulTiling.m),
+                                static_cast<uint32_t>(tilingData.matmulTiling.n),
+                                static_cast<uint32_t>(tilingData.matmulTiling.k),
+                                static_cast<uint32_t>(tilingData.matmulTiling.baseM),
+                                static_cast<uint32_t>(tilingData.matmulTiling.baseN),
+                                static_cast<uint32_t>(tilingData.matmulTiling.baseK),
+                                static_cast<uint32_t>(tilingData.params.groupSizeK));
+                AscendC::PRINTF("[X2PG][init] begin\n");
+            }
+#endif
             QuantBatchMatmulV3::QuantBatchMatmulV3X2PerGroup<DTYPE_X1, DTYPE_X2, int32_t, DTYPE_SCALE, half, float,
                                                              DTYPE_Y, transB>
                 op;
             op.Init(x1, x2, scale, bias, y, user1, &tilingData, &tPipe);
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::PRINTF("[X2PG][init] complete\n");
+            }
+#endif
             op.Process();
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::PRINTF("[X2PG][process] complete\n");
+            }
+#endif
         }
 #endif
 #if CUBE_TEMPLATE_ND && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT8) && \
