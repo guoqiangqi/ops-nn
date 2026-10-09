@@ -88,7 +88,7 @@ protected:
 private:
     bool ValidateInput() const;
     bool ValidateBaseBlock() const;
-    void ComputeBaseBlockDefault();
+    BaseBlockRes ComputeBaseBlockDefault();
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
     bool ComputeBaseBlockStreamK();
@@ -119,7 +119,6 @@ private:
 
     // ---- 960(DAV_9201/9202) StreamK/负载均衡基块（源自ops-nn-dev cann_out，与上方3510算法独立）----
     bool ComputeBaseBlockLoadBalance();
-    BaseBlockRes ComputeBaseBlockPlain();
     bool RearrangeBasicBlock(BaseBlockRes baseBlockInit);
     double CalBalanceRate(uint64_t baseM, uint64_t baseN) const;
     bool IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const;

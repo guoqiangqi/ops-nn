@@ -159,7 +159,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             return ComputeBaseBlockLoadBalance();
         case BaseBlockMode::DEFAULT:
         default:
-            ComputeBaseBlockDefault();
+            baseBlockRes_ = ComputeBaseBlockDefault();
             break;
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
@@ -216,15 +216,48 @@ bool BaseBlockCalculator::ValidateBaseBlock() const
     return true;
 }
 
-void BaseBlockCalculator::ComputeBaseBlockDefault()
+BaseBlockRes BaseBlockCalculator::ComputeBaseBlockDefault()
 {
-    baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseMAlignSize());
-    baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
+    BaseBlockRes curBaseBlock;
+    // baseM/baseN/baseK对齐原则
+    // 原则1：L1上x1、x2都是NZ排布，转置可选          须满足内轴32B对齐，外轴16对齐
+    // 原则2：L0上x1是Zz排布，x2是Zn排布，非转置      须满足baseM、baseN关于16对齐，baseK关于32B对齐
+    // 理论上需要同时满足原则1和原则2,但全量化的x1Dtype可取{8bit, 4bit}, x2Dtype可取{8bit, 4bit}
+    // sizeof(x1Dtype) <= 1, sizeof(x2Dtype) <= 1
+    // baseM满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
+    // baseN满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
+    // baseK满足32B对齐时，同时满足原则1和原则2
 
-    uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
-    baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
+    // baseM/ baseN 能取的最大值,将一个固定位256，另一个根据l0c size的大小来确定.
+    // 当前l0c最小256KB,刚好容纳下256*256 的基本块，l0c为512KB，最大基本块是256*512
+    uint64_t baseMax = ops::FloorDiv(compileInfo_.l0cSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * DATA_SIZE_L0C);
+
+    curBaseBlock.baseM = std::min(inputParams_.mSize, inputParams_.mSize > inputParams_.nSize ?
+                                                          baseMax :
+                                                          static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignSize());
+
+    curBaseBlock.baseN = std::min(inputParams_.nSize, inputParams_.mSize > inputParams_.nSize ?
+                                                          static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) :
+                                                          baseMax);
+    curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
+
+    uint64_t baseKDefaultSize = static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype));
+    curBaseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignUnit());
+
+    if (!(inputParams_.transA && !inputParams_.transB) && compileInfo_.l0cSize == SPLITMN_LOC_SIZE) {
+        if (GetSizeWithDataType(curBaseBlock.baseM * curBaseBlock.baseK, inputParams_.aDtype) >
+            compileInfo_.l0aSize / DB_SIZE) {
+            curBaseBlock.baseM = curBaseBlock.baseM / DB_SIZE;
+        }
+
+        if (GetSizeWithDataType(curBaseBlock.baseN * curBaseBlock.baseK, inputParams_.bDtype) >
+            compileInfo_.l0bSize / DB_SIZE) {
+            curBaseBlock.baseN = curBaseBlock.baseN / DB_SIZE;
+        }
+    }
+
+    return curBaseBlock;
 }
 
 void BaseBlockCalculator::ComputeBaseBlockPerblock()
@@ -971,50 +1004,6 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     return true;
 }
 
-BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
-{
-    BaseBlockRes curBaseBlock;
-    // baseM/baseN/baseK对齐原则
-    // 原则1：L1上x1、x2都是NZ排布，转置可选          须满足内轴32B对齐，外轴16对齐
-    // 原则2：L0上x1是Zz排布，x2是Zn排布，非转置      须满足baseM、baseN关于16对齐，baseK关于32B对齐
-    // 理论上需要同时满足原则1和原则2,但全量化的x1Dtype可取{8bit, 4bit}, x2Dtype可取{8bit, 4bit}
-    // sizeof(x1Dtype) <= 1, sizeof(x2Dtype) <= 1
-    // baseM满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
-    // baseN满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
-    // baseK满足32B对齐时，同时满足原则1和原则2
-
-    // baseM/ baseN 能取的最大值,将一个固定位256，另一个根据l0c size的大小来确定.
-    // 当前l0c最小256KB,刚好容纳下256*256 的基本块，l0c为512KB，最大基本块是256*512
-    uint64_t baseMax = ops::FloorDiv(compileInfo_.l0cSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * DATA_SIZE_L0C);
-
-    curBaseBlock.baseM = std::min(inputParams_.mSize, inputParams_.mSize > inputParams_.nSize ?
-                                                          baseMax :
-                                                          static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
-    curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignSize());
-
-    curBaseBlock.baseN = std::min(inputParams_.nSize, inputParams_.mSize > inputParams_.nSize ?
-                                                          static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) :
-                                                          baseMax);
-    curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
-
-    uint64_t baseKDefaultSize = static_cast<uint64_t>(GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype));
-    curBaseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignUnit());
-
-    if (!(inputParams_.transA && !inputParams_.transB) && compileInfo_.l0cSize == SPLITMN_LOC_SIZE) {
-        if (GetSizeWithDataType(curBaseBlock.baseM * curBaseBlock.baseK, inputParams_.aDtype) >
-            compileInfo_.l0aSize / DB_SIZE) {
-            curBaseBlock.baseM = curBaseBlock.baseM / DB_SIZE;
-        }
-
-        if (GetSizeWithDataType(curBaseBlock.baseN * curBaseBlock.baseK, inputParams_.bDtype) >
-            compileInfo_.l0bSize / DB_SIZE) {
-            curBaseBlock.baseN = curBaseBlock.baseN / DB_SIZE;
-        }
-    }
-
-    return curBaseBlock;
-}
-
 bool BaseBlockCalculator::RearrangeBasicBlock(BaseBlockRes baseBlockInit)
 {
     // 是否按小shape 逻辑调整, 这部分也放在外部调用
@@ -1048,7 +1037,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return false;
     }
 
-    BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
+    BaseBlockRes baseBlockInit = ComputeBaseBlockDefault();
     if (inputParams_.isPertoken && baseBlockInit.baseM * baseBlockInit.baseN > BASIC_BLOCK_LIMIT_ONE_VECTOR) {
         baseBlockInit.baseM = MAX_BASEM_ONE_VECTOR;
     }
