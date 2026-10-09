@@ -40,8 +40,8 @@ bias 归约完成后一次性收窄。
 仅通过 ``third_party`` 属性声明，由 TTK 框架在独立子进程隔离执行——
 **切勿在本文件内直接 import / 调用该竞品 API**（aclnn 进程已初始化 aclrt，同进程调用会 SIGSEGV）。
 
-判读：golden 侧不声明 tolerance、不自定义判读——由 TTK 框架默认
-stat_rel_err 口径统一判定（mere<th、mare<10×th，th 按 dtype 阈值表）。
+判读：三 dtype 均声明 cross_check 最严档 L2（mare/mere/rmse 比值 ≤ 2/1.2/1.2，
+NPU 与 third_party 各自对 golden 的误差比值判据，见 TTK resolve.py LEVEL_PRESETS）。
 """
 
 import numpy as np
@@ -192,7 +192,7 @@ class ThnnFusedGruCellGradTestSpec:
     third_party = {"torch": TorchRefImpl}
 
     tolerance = {
-        "float32": {"standard": "mix_tolerance"},
-        "float16": {"standard": "mix_tolerance"},
-        "bfloat16": {"standard": "mix_tolerance"},
+        "float32": {"standard": "cross_check", "level": "L2"},
+        "float16": {"standard": "cross_check", "level": "L2"},
+        "bfloat16": {"standard": "cross_check", "level": "L2"},
     }
