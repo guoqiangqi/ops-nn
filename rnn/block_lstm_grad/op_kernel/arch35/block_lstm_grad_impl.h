@@ -465,6 +465,21 @@ __aicore__ inline void ReadRowUnaligned(const AscendC::GlobalTensor<T>& gm, uint
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
 }
 
+/* One CT->IT conversion with the +-inf saturation the scatter contract demands.
+ * Byte-for-byte the expression the per-segment gather below uses, factored out so the
+ * row-chunked path's boundary/tail assembly cannot drift from it. */
+template <typename IT>
+__aicore__ inline IT ScatterCastOne(float v)
+{
+    if constexpr (sizeof(IT) == 2) {
+        const IT lim = static_cast<IT>(FP16_MAX);
+        const IT infP = static_cast<IT>(lim + lim);
+        return (v > FP16_MAX) ? infP : (v < -FP16_MAX) ? static_cast<IT>(-infP) : static_cast<IT>(v);
+    } else {
+        return static_cast<IT>(v);
+    }
+}
+
 /* Global 32B-segment scatter with dtype conversion: real GM tensor [rowsReal, wReal]. */
 /* GM row -> WS row. Compact planes (rowsPerT == 0) map 1:1 with the optional
  * single gap. Padded planes (rowsPerT > 0) map the [T, rowsPerT] GM grid onto
@@ -548,6 +563,158 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
     const uint32_t totalB = (size_t)rowsReal * rowB;
     const uint32_t segs = (totalB + 31) / 32;
     AscendC::LocalTensor<IT> ibuf = buf.template ReinterpretCast<IT>();
+
+    /* ---- ROW-CHUNKED PATH --------------------------------------------------------
+     * The segment loop below costs one full gather/cast/store round per 32 BYTES, and an
+     * odd row (rowB % 32 != 0) puts every segment on it -- the in-row MTE2 fast path is
+     * gated on rowB % 32 == 0, which is exactly the aligned condition that routed us
+     * here, so it is unreachable. Measured on the perf-bar odd shapes the scatter was
+     * 32-69% of the whole kernel, and decomposing it: dropping only the 32B MTE3 burst
+     * recovered 7-22%, so the per-element gather is roughly two thirds of it.
+     * Two cheaper fixes were measured and BOTH failed, which is why this is row-granular:
+     *   - staging each 32B segment into UB first (one MTE2 + PIPE_ALL per segment) ran
+     *     3-14% SLOWER -- a full pipe drain per 32B costs more than the GM reads it saved;
+     *   - narrowing the two per-segment PIPE_ALL to S_MTE3/MTE3_S pairs gave 1.00-1.03x,
+     *     i.e. the fence is not the cost, the GRANULARITY is.
+     * The async VF engine is only gated by PIPE_ALL (a named MTE3->V pair does not fence
+     * it -- see the phase-0 notes), so VF re-basing has to be amortised over a row chunk,
+     * never over a 32B segment. This is block_lstm's Phase-C odd-H rewrite, retargeted.
+     *
+     * Byte ownership, exact per 32B block (rowB >= 32 is guarded below):
+     *   middle(r)   = [ceil32(start_r), floor32(end_r))  -- owner: row r's worker, written
+     *                 as aligned bursts of chunkE*esz bytes (a multiple of 32 by construction)
+     *   boundary(r) = [floor32(start_r), +32)            -- owner: row r's worker; holds
+     *                 row r-1's tail bytes + row r's head bytes (scalar, <= 32/esz each)
+     *   final tail  = [floor32(totalB), totalB)          -- owner: the LAST row's worker
+     * middle(r-1) ends exactly where boundary(r) starts, and boundary(r) ends exactly where
+     * middle(r) starts, so every byte has one writer. r == 0 skips its boundary (no
+     * predecessor; middle(0) starts at byte 0). When start_r happens to be 32B-aligned
+     * boundary(r) and middle(r) overlap -- same worker, same bytes, idempotent.
+     * ----------------------------------------------------------------------------- */
+    const uint32_t kRegions = 5u; /* CT regions sized per chunk element (worst case IT==CT) */
+    uint32_t chunkE = 0;
+    if (rowsReal > 0 && rowB >= BLK && bufElems >= 256u) {
+        chunkE = (bufElems - 160u) / kRegions;
+        chunkE = (chunkE / 16u) * 16u; /* vector-repeat granularity */
+        if (chunkE > wReal) {
+            chunkE = wReal;
+        }
+        if (chunkE * esz > 32768u) {
+            chunkE = 32768u / esz;
+        }
+        if (chunkE < 16u) {
+            chunkE = 0;
+        }
+    }
+    if (chunkE > 0) {
+        const uint32_t itE = (chunkE * esz + 3u) / 4u; /* chunkE IT elements, in CT units */
+        const uint32_t oCt = 0u;
+        const uint32_t oRd = oCt + ((chunkE + 7u) / 8u) * 8u;
+        const uint32_t oScr = oRd + ((chunkE + 96u + 7u) / 8u) * 8u; /* VF over-read slack */
+        const uint32_t oIt = oScr + ((chunkE + 7u) / 8u) * 8u;
+        const uint32_t oDd = oIt + ((itE + 7u) / 8u) * 8u;
+        const uint32_t oBnd = oDd + ((itE + 7u) / 8u) * 8u;
+        if (oBnd + 8u <= bufElems) {
+            AscendC::LocalTensor<CT> ctDst = buf[oCt];
+            AscendC::LocalTensor<CT> rdStage = buf[oRd];
+            AscendC::LocalTensor<CT> scr = buf[oScr];
+            AscendC::LocalTensor<IT> itDd = buf[oDd].template ReinterpretCast<IT>();
+            AscendC::LocalTensor<IT> bnd = buf[oBnd].template ReinterpretCast<IT>();
+            /* IT == CT: ReadRowUnaligned already landed the store type, so the burst reads
+             * straight out of ctDst; fp16: it reads the saturation-corrected cast result. */
+            AscendC::LocalTensor<IT> outBuf =
+                buf[(sizeof(IT) == sizeof(CT)) ? oCt : oIt].template ReinterpretCast<IT>();
+            const uint64_t wsTensEnd =
+                ((uint64_t)ScatterWsRow(rowsReal - 1, gapAt, gapSize, rowsPerT, srcRowsPerT) + 1ull) * wPad *
+                sizeof(CT);
+            const uint32_t chunkB = chunkE * esz;
+            for (uint32_t r = workerId; r < rowsReal; r += workers) {
+                const uint64_t start = (uint64_t)r * rowB;
+                const uint64_t midLo = (start + BLK - 1u) & ~(uint64_t)(BLK - 1u);
+                const uint64_t midHi = (start + rowB) & ~(uint64_t)(BLK - 1u);
+                const uint32_t wsRow = ScatterWsRow(r, gapAt, gapSize, rowsPerT, srcRowsPerT);
+
+                if (r > 0) {
+                    /* boundary block: row r-1's tail then row r's head, <= 32/esz each. */
+                    const uint64_t bndLo = start & ~(uint64_t)(BLK - 1u);
+                    const uint32_t tailE = (uint32_t)((start - bndLo) / esz);
+                    const uint32_t headE = (BLK / esz) - tailE;
+                    const uint32_t prevRow = ScatterWsRow(r - 1, gapAt, gapSize, rowsPerT, srcRowsPerT);
+                    for (uint32_t i = 0; i < tailE; ++i) {
+                        bnd.SetValue(i, ScatterCastOne<IT>(ws.GetValue((size_t)prevRow * wPad + (wReal - tailE) + i)));
+                    }
+                    for (uint32_t i = 0; i < headE; ++i) {
+                        bnd.SetValue(tailE + i, ScatterCastOne<IT>(ws.GetValue((size_t)wsRow * wPad + i)));
+                    }
+                    AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                    AscendC::DataCopyExtParams bp;
+                    bp.blockCount = 1;
+                    bp.blockLen = BLK;
+                    bp.srcStride = 0;
+                    bp.dstStride = 0;
+                    AscendC::DataCopyPad(gm[bndLo / esz], bnd, bp);
+                    AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+                }
+
+                for (uint64_t c = midLo; c < midHi; c += chunkB) {
+                    const uint32_t nB = (uint32_t)((midHi - c < chunkB) ? (midHi - c) : chunkB);
+                    const uint32_t nE = nB / esz;
+                    const uint64_t srcByte = ((uint64_t)wsRow * wPad + (c - start) / esz) * sizeof(CT);
+                    odda::ReadRowUnaligned<CT>(ws, (uint32_t)srcByte, nE, (uint32_t)wsTensEnd, ctDst, rdStage);
+                    /* PIPE_ALL, not a named pair: the VF shift inside ReadRowUnaligned is
+                     * async and only a full drain gates it against the V ops below. */
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    if constexpr (sizeof(IT) != sizeof(CT)) {
+                        /* same +-inf correction the aligned path uses: clamp, take the
+                         * residual, cast both halves, add -- out-of-range lands on +-inf. */
+                        AscendC::Maxs(scr, ctDst, -FP16_MAX, nE);
+                        AscendC::Mins(scr, scr, FP16_MAX, nE);
+                        AscendC::Sub(scr, ctDst, scr, nE);
+                        AscendC::Cast(outBuf, ctDst, AscendC::RoundMode::CAST_RINT, nE);
+                        AscendC::Cast(itDd, scr, AscendC::RoundMode::CAST_RINT, nE);
+                        AscendC::Add(outBuf, outBuf, itDd, nE);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    AscendC::DataCopyExtParams mp;
+                    mp.blockCount = 1;
+                    mp.blockLen = nB;
+                    mp.srcStride = 0;
+                    mp.dstStride = 0;
+                    AscendC::DataCopyPad(gm[c / esz], outBuf, mp);
+                    AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
+                }
+
+                if (r == rowsReal - 1) {
+                    /* final partial block: [floor32(totalB), totalB), all inside the last row. */
+                    const uint64_t tLo = (uint64_t)totalB & ~(uint64_t)(BLK - 1u);
+                    if ((uint64_t)totalB > tLo) {
+                        const uint32_t tailB = (uint32_t)((uint64_t)totalB - tLo);
+                        const uint32_t tailE = tailB / esz;
+                        const uint64_t lastStart = (uint64_t)(rowsReal - 1) * rowB;
+                        const uint32_t e0 = (uint32_t)((tLo - lastStart) / esz);
+                        for (uint32_t i = 0; i < tailE; ++i) {
+                            bnd.SetValue(i, ScatterCastOne<IT>(ws.GetValue((size_t)wsRow * wPad + e0 + i)));
+                        }
+                        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                        AscendC::DataCopyExtParams tp;
+                        tp.blockCount = 1;
+                        tp.blockLen = tailB; /* byte-granular from an ALIGNED base */
+                        tp.srcStride = 0;
+                        tp.dstStride = 0;
+                        AscendC::DataCopyPad(gm[tLo / esz], bnd, tp);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+            }
+            return;
+        }
+        chunkE = 0; /* UB too narrow for the layout -- fall through to the segment path */
+    }
+
     for (uint32_t k = workerId; k < segs; k += workers) {
         const uint32_t s = k * 32;
         uint32_t len = 32;
