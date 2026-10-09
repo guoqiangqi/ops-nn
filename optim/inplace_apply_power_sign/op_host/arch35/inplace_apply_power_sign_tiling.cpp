@@ -30,7 +30,8 @@
 
 namespace optiling {
 
-using Ops::Base::CeilAlign;      // 向上对齐
+using Ops::Base::CeilAlign; // 向上对齐
+
 using Ops::Base::CeilDiv;        // 向上整除
 using Ops::Base::FloorAlign;     // 向下对齐
 using Ops::Base::FloorDiv;       // 向下整除
