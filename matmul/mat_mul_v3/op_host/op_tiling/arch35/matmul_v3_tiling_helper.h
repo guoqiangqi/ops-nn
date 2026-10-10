@@ -36,6 +36,8 @@ public:
     static double GetCubeBoundRatio(const MatmulV3CompileInfo& compileInfo);
     // UB双缓冲判定：9201/9202按双缓冲空间(2倍)判断，3510按单缓冲判断
     static uint64_t CalcUbDB(const MatmulV3CompileInfo& compileInfo, uint64_t baseM, uint64_t baseN);
+    // streamK的AIV/AIC核数配比：3510为2:1，9201/9202为1:1
+    static uint64_t GetAivToAicRatio(const MatmulV3CompileInfo& compileInfo);
     static void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
     static uint64_t SelectSplitKBase(const gert::TilingContext* context, uint64_t mValue, uint64_t nValue,
                                      uint64_t kValue, uint64_t baseK);
