@@ -347,6 +347,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
     switch (compileInfo_.npuArch) {
         case NpuArch::DAV_3510:
+        case NpuArch::DAV_9201:
             return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
         case NpuArch::DAV_RESV:
             return AdjustBaseBlockMmadS8S4(oriBlock);
@@ -360,7 +361,7 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
 void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
     const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
-    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (!enableLoadBalance || (compileInfo_.npuArch != NpuArch::DAV_3510 && !IsAivAicRatioOne(compileInfo_.npuArch))) {
         return;
     }
     // For pure Cube K-inner operands, conservatively keep the original base below the unscaled K threshold.

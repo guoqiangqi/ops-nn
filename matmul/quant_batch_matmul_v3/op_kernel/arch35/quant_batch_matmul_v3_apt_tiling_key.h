@@ -38,6 +38,13 @@
 #define IS_BLAZE 0
 #endif
 
+// Advanced tensor API templates are shared by DAV_3510 and the 960 series (DAV_9201).
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
+#define QBMMV3_IS_TENSOR_API_ARCH 1
+#else
+#define QBMMV3_IS_TENSOR_API_ARCH 0
+#endif
+
 #if (!defined(__CUBE_S8S4_S4S4__) || !__CUBE_S8S4_S4S4__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
     defined(DT_INT4) && ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
 #define IS_A4W4I
@@ -291,8 +298,7 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
-#if ((!defined(__CCE_AICORE__)) || \
-     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && IS_BLAZE && QBMMV3_IS_MX_DTYPE_TPL))
+#if ((!defined(__CCE_AICORE__)) || (QBMMV3_IS_TENSOR_API_ARCH && IS_BLAZE && QBMMV3_IS_MX_DTYPE_TPL))
     ASCENDC_TPL_ARGS_SEL( // kernel type {9, 10} * batch mode {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
@@ -301,8 +307,8 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
-#if ((!defined(__CCE_AICORE__)) ||                                   \
-     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && IS_BLAZE && \
+#if ((!defined(__CCE_AICORE__)) ||             \
+     (QBMMV3_IS_TENSOR_API_ARCH && IS_BLAZE && \
       (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL || QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL)))
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {2} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
@@ -318,7 +324,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
 #if ((!defined(__CCE_AICORE__)) || \
-     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL)))
+     (QBMMV3_IS_TENSOR_API_ARCH && (QBMMV3_IS_MX_DTYPE_TPL || QBMMV3_IS_NON_MX_CUBE_ND_TPL)))
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {1} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
@@ -332,7 +338,7 @@ ASCENDC_TPL_SEL(
                              TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !QBMMV3_IS_MX_DTYPE_TPL && !QBMMV3_IS_NON_MX_CUBE_ND_TPL)
+#if (QBMMV3_IS_TENSOR_API_ARCH && !QBMMV3_IS_MX_DTYPE_TPL && !QBMMV3_IS_NON_MX_CUBE_ND_TPL)
     ASCENDC_TPL_ARGS_SEL( // kernel type {0, 1} * api level {0} * ATRANS {0, 1} * BTRANS {0, 1}
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY), ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),

@@ -72,7 +72,8 @@ constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
 
 uint64_t SafeCeilDiv(uint64_t value, uint64_t factor) { return factor == 0UL ? 0UL : ops::CeilDiv(value, factor); }
@@ -1019,9 +1020,10 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aicNum);
         return false;
     }
-    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
-        compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
+    const uint32_t aivToAicRatio = IsAivAicRatioOne(compileInfo_.npuArch) ? 1U : CORE_RATIO;
+    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % aivToAicRatio != 0UL ||
+        compileInfo_.aivNum / aivToAicRatio != compileInfo_.aicNum) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * %u, aiv=%u aic=%u.", aivToAicRatio,
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }

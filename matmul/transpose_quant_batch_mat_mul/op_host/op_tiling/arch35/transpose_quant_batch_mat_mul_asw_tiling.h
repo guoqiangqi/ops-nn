@@ -56,6 +56,7 @@ private:
     uint32_t scaleFactorA_ = 1;
     uint32_t scaleFactorB_ = 1;
     bool isMXFP4_ = false;
+    bool isHIFP4_ = false;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling

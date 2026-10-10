@@ -25,6 +25,7 @@ namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMulAswTiling, DAV_9201, BASE);
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
@@ -32,7 +33,14 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
     isMXFP4_ = IsMXFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    if (isMXFP4_) {
+    isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
+                       context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    if (isHIFP4_) {
+        apiLevel_ = TQBMMApiLevel::BASIC_LEVEL;
+        runInfo_.baseK = BASIC_BLOCK_K_128_BYTE * NUM_TWO;
+        precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
+        CalL1Tiling();
+    } else if (isMXFP4_) {
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
         CalL1Tiling();
@@ -59,11 +67,12 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
+    uint64_t aivToAicRatio = (compileInfo_.npuArch == NpuArch::DAV_3510) ? NUM_TWO : NUM_ONE;
     if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
-        compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
+        compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
         OP_LOGE(args_.opName,
-                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
-                compileInfo_.aivNum, compileInfo_.aicNum);
+                "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *%lu.aivNum:%llu,aicNum:%llu",
+                aivToAicRatio, compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
     return true;
@@ -103,26 +112,25 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
     if (args_.hasBias) {
         leftL1Size -= runInfo_.baseN * ge::GetSizeByDataType(args_.biasType);
     }
-    uint64_t baseASize = isMXFP4_ ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
-                                    runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
-    uint64_t baseBSize = isMXFP4_ ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
-                                    runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
+    const bool isHalfByteData = isMXFP4_ || isHIFP4_;
+    uint64_t baseASize = isHalfByteData ? ((runInfo_.baseM * runInfo_.baseK + 1) >> 1) :
+                                          runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
+    uint64_t baseBSize = isHalfByteData ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
+                                          runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
     bool hasMXScale = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
-                                     context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    uint64_t baseScaleASize = !hasMXScale ?
-                                  0 :
-                                  ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
-                                                 MXFP_MULTI_BASE_SIZE) *
-                                      runInfo_.baseM *
-                                      ge::GetSizeByDataType(
-                                          context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
-    uint64_t baseScaleBSize = !hasMXScale ?
-                                  0 :
-                                  ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
-                                                 MXFP_MULTI_BASE_SIZE) *
-                                      runInfo_.baseN *
-                                      ge::GetSizeByDataType(
-                                          context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType());
+                                     context_->GetOptionalInputDesc(SCALE_X2_IDX)) ||
+                      isHIFP4_;
+    uint64_t baseScaleK = isHIFP4_ ? ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), HIF4_GROUP_SIZE) :
+                                     ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
+                                                    MXFP_MULTI_BASE_SIZE);
+    uint64_t baseScaleASize = !hasMXScale ? 0 :
+                                            baseScaleK * runInfo_.baseM *
+                                                ge::GetSizeByDataType(
+                                                    context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
+    uint64_t baseScaleBSize = !hasMXScale ? 0 :
+                                            baseScaleK * runInfo_.baseN *
+                                                ge::GetSizeByDataType(
+                                                    context_->GetOptionalInputDesc(SCALE_X2_IDX)->GetDataType());
     uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
     uint64_t depthInit = GetDepthA1B1(leftL1Size, baseL1Size, 1UL);
     uint64_t leftL1SizeByDepthInit = leftL1Size - depthInit * (baseL1Size);
@@ -217,8 +225,8 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetDepthA1B1(uint64_t leftSize, uin
     }
     uint64_t depthScale = ops::FloorDiv(leftSize, perDepthSize);
     if (depthInit > 1UL) {
-        uint64_t baseKSize = isMXFP4_ ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
-                                        static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
+        uint64_t baseKSize = (isMXFP4_ || isHIFP4_) ? ((static_cast<uint64_t>(runInfo_.baseK) + 1) >> 1) :
+                                                      static_cast<uint64_t>(runInfo_.baseK) * args_.aDtypeSize;
         while ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
                (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
             depthScale -= 1UL;
@@ -257,11 +265,14 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
 {
     ge::graphStatus ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
-    if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+    bool isMxScale = x1Scale != nullptr &&
+                     (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 || x1Scale->GetDataType() == ge::DT_HIFLOAT4_SCALE);
+    if (isMxScale) {
         tilingData.matMulTilingData.tCubeTiling.mxTypePara = (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) +
                                                              (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
-        if (scaleFactorA_ >= SCALER_FACTOR_MIN && scaleFactorA_ <= SCALER_FACTOR_MAX &&
-            scaleFactorB_ >= SCALER_FACTOR_MIN && scaleFactorB_ <= SCALER_FACTOR_MAX) {
+        if (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 && scaleFactorA_ >= SCALER_FACTOR_MIN &&
+            scaleFactorA_ <= SCALER_FACTOR_MAX && scaleFactorB_ >= SCALER_FACTOR_MIN &&
+            scaleFactorB_ <= SCALER_FACTOR_MAX) {
             tilingData.matMulTilingData.tCubeTiling.mxTypePara += (scaleFactorB_ << SCALER_FACTOR_B_BIT) +
                                                                   scaleFactorA_;
         } else {

@@ -107,6 +107,9 @@ inline bool IsTensorapiCapable()
     return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
 }
 
+// DAV_3510 uses a 1:2 AIC:AIV core ratio; 960dt(DAV_9201) use 1:1.
+inline bool IsAivAicRatioOne(NpuArch npuArch) { return npuArch == NpuArch::DAV_9201; }
+
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
     if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
