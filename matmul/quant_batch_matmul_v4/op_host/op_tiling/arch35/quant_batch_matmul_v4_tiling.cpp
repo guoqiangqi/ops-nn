@@ -292,6 +292,12 @@ bool QuantBatchMatmulV4TilingBase::CustomCheck() const
                      inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN) &&
                     (inputParams_.bDtype == ge::DT_FLOAT4_E2M1 || inputParams_.bDtype == ge::DT_FLOAT);
     if (a8w4Flag) {
+        // A8W4（T-CG/MX）不支持 x2Offset：本路径 hasAntiQuantOffset 恒 0，offset 传入会被静默忽略，
+        // 在此响亮拒绝（ND 路由 aclnnQuantMatmulV5 入口已拦，此处兜住 WeightNz 路由）
+        OP_CHECK_IF(IsNotEmptyShape(context_->GetOptionalInputShape(X2_OFFSET_INDEX)),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x2Offset", "non-empty",
+                                                          "x2Offset is not supported when the quant mode is A8W4"),
+                    return false);
         return CheckA8W4Params();
     }
 

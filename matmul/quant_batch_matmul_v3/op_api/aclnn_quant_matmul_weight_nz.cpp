@@ -97,7 +97,8 @@ static const aclTensor* SetTensorToNZFormat(const aclTensor* input, op::Shape& s
 }
 
 bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertokenScale, const aclTensor* yScale,
-                          const aclTensor* x1Offset, const aclTensor* yOffset, int64_t groupSize)
+                          const aclTensor* x1Offset, const aclTensor* x2Offset, const aclTensor* yOffset,
+                          int64_t groupSize)
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -105,6 +106,12 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
 
     if (x1Offset != nullptr && x1Offset->GetViewShape().GetShapeSize() != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support x1Offset.");
+        return false;
+    }
+
+    // A8W4Float 路径下 x2Offset 未传入 L0 算子（硬编码 nullptr），传入会被静默丢弃，在此响亮拒绝
+    if (isA8W4Float(x1, x2) && x2Offset != nullptr && x2Offset->GetViewShape().GetShapeSize() != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Current version do not support x2Offset when the quant mode is A8W4Float.");
         return false;
     }
 
@@ -259,7 +266,7 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     OP_CHECK_NULL(x2, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(x2Scale, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
-    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), x1Scale, yScale, x1Offset, yOffset, groupSize)) {
+    if (!checkNotSupportParam(std::tie(x1, x2, x2Scale), x1Scale, yScale, x1Offset, x2Offset, yOffset, groupSize)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     auto ret = quant_matmul_v4::internal::CheckWeightNzParamsDAV3510(x1, x2, x1Scale, x2Scale, out);
