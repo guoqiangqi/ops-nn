@@ -274,7 +274,7 @@ static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim
 {
     for (uint32_t i = 0; i < shapeDim; i++) {
         OP_CHECK_IF(shapePtr->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE("HasNoZero", "Invaild shape which have zero dim."), return false);
+                    OP_LOGE("HasNoZero", "Invalid shape which have zero dim."), return false);
     }
     return true;
 }
@@ -285,7 +285,7 @@ static inline bool CheckDyGammaMean(const gert::StorageShape* dyShape, const ger
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
             gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE("CheckAddLn", "Gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
+            OP_LOGE("CheckAddLn", "Gamma shape invalid, gamma shape is not equal dy last few dim."), return false);
     }
     for (uint32_t i = 0; i < dyDimNum; i++) {
         if (i < dyDimNum - gammaDimNum) {
@@ -328,7 +328,7 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     OP_CHECK_IF(!CheckEqualsAll<size_t>({dgammaDimNum, gammaDimNum, dbetaDimNum}),
                 OP_LOGE("CheckShape", "Dim num of gamma/dgamma/dbeta not same."), return false);
     OP_CHECK_IF(dyDimNum < gammaDimNum,
-                OP_LOGE("CheckShape", "Input gamma shape invaild, dim num bigger than dy dim num."), return false);
+                OP_LOGE("CheckShape", "Input gamma shape invalid, dim num bigger than dy dim num."), return false);
     bool x1NoZeroDim = HasNoZero(x1Shape, x1DimNum);
     bool meanNoZeroDim = HasNoZero(meanShape, meanDimNum);
     OP_CHECK_IF(!(x1NoZeroDim && meanNoZeroDim), OP_LOGE("CheckShape", "Bad x1/mean which have 0 dim."), return false);
@@ -541,9 +541,9 @@ static ge::graphStatus Tiling4AddLayerNormGradMembase(gert::TilingContext* conte
     OP_LOGD(context, "Begin to do Tiling4AddLayerNormGrad");
     context->SetScheduleMode(SCHEDULE_MODE);
     bool hasDxInput = false;
-    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invaild."),
+    OP_CHECK_IF(!BasicCheck(context, tilingStruct, hasDxInput), OP_LOGE(context, "Basic check is Invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invalid."), return ge::GRAPH_FAILED);
     const gert::StorageShape* dyShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(5);
     auto dyTensor = context->GetInputDesc(0);
