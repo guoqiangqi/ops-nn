@@ -45,22 +45,6 @@ __aicore__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int32_t idx
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
-// ========== Helper: get element count for tensor at idx in list ==========
-
-__aicore__ inline int64_t GetTensorElemCount(GM_ADDR tensorListPtr, int32_t idx)
-{
-    __gm__ uint64_t* baseAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
-    // dim count is stored in lower 32 bits of the first tensor descriptor slot
-    uint32_t dimSize = static_cast<uint32_t>(*(baseAddr + 1) & 0xffffffff);
-    uint32_t descStructSize = 1 + dimSize;
-    __gm__ uint64_t* shapeAddrStart = baseAddr + 1 + descStructSize * static_cast<uint32_t>(idx);
-    int64_t elemCount = 1;
-    for (uint32_t d = 0; d < dimSize; d++) {
-        elemCount *= static_cast<int64_t>(*(shapeAddrStart + 1 + d));
-    }
-    return elemCount;
-}
-
 // ========== SIMT VF kernel: per-tensor element computation ==========
 
 template <typename T, typename CalcT>
@@ -89,22 +73,28 @@ __aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scala
 {
     int32_t tensorCount = tilingData->tensorCount;
 
+    // perCoreElements == 0 means every tensor in the list is empty
+    // (tiling: maxTensorElements <= 0), nothing to compute.
+    if (tensorCount <= 0 || tilingData->perCoreElements == 0) {
+        return;
+    }
+
     // Read scalars with original dtype T (scalars dtype matches x1 per SE spec)
     __gm__ T* scalarsGm = reinterpret_cast<__gm__ T*>(scalars);
 
     for (int32_t i = 0; i < tensorCount; i++) {
+        // Element count comes from host tiling (per-tensor, exact even for
+        // mixed-rank lists), so empty tensors are skipped without touching GM.
+        int64_t elemCount = tilingData->tensorElements[i];
+        if (elemCount == 0) {
+            continue;
+        }
+
         // Resolve tensor addresses externally (outside VF)
         __gm__ T* x1Ptr = SimtGetTensorAddr<T>(x1, i);
         __gm__ T* x2Ptr = SimtGetTensorAddr<T>(x2, i);
         __gm__ T* x3Ptr = SimtGetTensorAddr<T>(x3, i);
         __gm__ T* yPtr = SimtGetTensorAddr<T>(y, i);
-
-        // Get element count from tensor list descriptor
-        int64_t elemCount = GetTensorElemCount(x1, i);
-
-        if (elemCount == 0) {
-            continue;
-        }
 
         // Read scalar value with original dtype T (cast to CalcT happens inside VF)
         T scalarValRaw = scalarsGm[i];

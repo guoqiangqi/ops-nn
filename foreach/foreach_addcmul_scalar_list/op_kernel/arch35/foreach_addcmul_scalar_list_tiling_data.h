@@ -24,6 +24,9 @@ public:
     int32_t tensorCount;
     int32_t needCoreNum;
     int64_t perCoreElements;
+    // Per-tensor element counts filled by host tiling; must stay layout
+    // compatible with op_host/arch35/foreach_addcmul_scalar_list_tiling.h
+    int64_t tensorElements[128];
 };
 
 #endif // FOREACH_ADDCMUL_SCALAR_LIST_TILING_DATA_H

@@ -106,7 +106,8 @@ static ge::graphStatus ValidateAndGetTensorCount(const gert::TilingContext* cont
 }
 
 static ge::graphStatus ComputeMaxTensorElements(gert::TilingContext* context, uint64_t tensorNum,
-                                                int64_t& maxTensorElements, ge::DataType& dataType)
+                                                int64_t& maxTensorElements, ge::DataType& dataType,
+                                                ForeachAddcmulScalarListTilingData* tilingData)
 {
     maxTensorElements = 0;
     dataType = ge::DT_FLOAT;
@@ -116,6 +117,7 @@ static ge::graphStatus ComputeMaxTensorElements(gert::TilingContext* context, ui
         OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
         int64_t numel = idxTensorShape.GetShapeSize();
+        tilingData->tensorElements[i] = numel;
         if (numel > maxTensorElements) {
             maxTensorElements = numel;
         }
@@ -124,6 +126,9 @@ static ge::graphStatus ComputeMaxTensorElements(gert::TilingContext* context, ui
             OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorDtypePtr);
             dataType = idxTensorDtypePtr->GetDataType();
         }
+    }
+    for (uint64_t i = tensorNum; i < static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST); i++) {
+        tilingData->tensorElements[i] = 0;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -175,17 +180,17 @@ static ge::graphStatus ForeachAddcmulScalarListTilingFunc(gert::TilingContext* c
         OP_LOGE(context, "Failed to get platform info");
         return ge::GRAPH_FAILED;
     }
+    auto* tilingData = context->GetTilingData<ForeachAddcmulScalarListTilingData>();
     if (ValidateAndGetTensorCount(context, tensorNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (ComputeMaxTensorElements(context, tensorNum, maxTensorElements, dataType) != ge::GRAPH_SUCCESS) {
+    if (ComputeMaxTensorElements(context, tensorNum, maxTensorElements, dataType, tilingData) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (ComputeCoreSplit(maxTensorElements, coreNum, needCoreNum, perCoreElements) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    auto* tilingData = context->GetTilingData<ForeachAddcmulScalarListTilingData>();
     tilingData->tensorCount = static_cast<int32_t>(tensorNum);
     tilingData->needCoreNum = static_cast<int32_t>(needCoreNum);
     tilingData->perCoreElements = perCoreElements;

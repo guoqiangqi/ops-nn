@@ -26,6 +26,10 @@ struct ForeachAddcmulScalarListTilingData {
     int32_t tensorCount;
     int32_t needCoreNum;
     int64_t perCoreElements;
+    // Per-tensor element counts filled by host tiling (shapes are known on
+    // host), so kernel does not need to parse GM shape descriptors and
+    // mixed-rank tensor lists are handled correctly.
+    int64_t tensorElements[MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST];
 };
 
 struct ForeachAddcmulScalarListCompileInfo {
