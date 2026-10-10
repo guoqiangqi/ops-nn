@@ -12,13 +12,18 @@
  * \file fused_conv2d_proto.h
  * \brief FusedConv2d 的 GE IR 声明，给图模式的工具 include。
  *
- * **为什么放在 graph/ 而不是 op_graph/。** cmake 只 glob `op_graph/*_proto*.h`
- * （func.cmake:570 和 :897），glob 到的头会被 merge_proto.py 合并进
- * ops_proto_nn.h（gen_ops_info.cmake:260-268），也就是**会改变构建产物**，而且
- * 和 opbuild 自动生成的 build/autogen/fused_conv2d_proto.h 有双重 REG_OP 注册的
- * 风险。放 graph/ 则对构建完全不可见，纯粹给 examples/ 下的工具 include。
- * 仓里有先例：conv/quant_conv2d/graph/quant_conv2d_proto.h（那个目录里也没有
- * CMakeLists.txt）。
+ * **为什么必须放在 op_graph/。** atc 走 --framework=5 编 om 时，GE 要在**已加载的
+ * .so** 里找到这个算子的 IR，找不到就是
+ *     E10501: IR for Op fused_conv2d with optype FusedConv2d is not registered.
+ * 而 IR 进包的唯一路径就是 op_graph/*_proto*.h：cmake 在 add_modules_sources()
+ * 里 glob 它（func.cmake:570、:897），由 merge_proto.py 合并进 ops_proto_nn.h
+ * （gen_ops_info.cmake:260-268）再编进 proto 库。仓里 672 个算子都是这么放的，
+ * 这是惯例而不是例外。
+ *
+ * 这个头原来放在 graph/，理由是「避免和 opbuild 自动生成的
+ * build/autogen/fused_conv2d_proto.h 双重 REG_OP 注册」。**那个理由不成立**：
+ * autogen 那份只是 opbuild 的副产品，全仓没有任何 cmake 规则编译它
+ * （build 树里连 .o 都没有），所以从来不存在双重注册。
  *
  * **内容必须和 opbuild 生成的那份保持一致**，否则图模式建出来的节点和算子实际
  * 注册的原型不符。来源是 build/autogen/fused_conv2d_proto.h（由

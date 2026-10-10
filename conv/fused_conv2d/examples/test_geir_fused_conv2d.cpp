@@ -64,7 +64,7 @@
 
 #include "array_ops.h"  // op::Data
 // **故意不包含 ge_error_codes.h。** 它自己就警告「已废弃，改用 graph/error_codes.h」，
-// 而这个 TU 已经通过 ../graph/fused_conv2d_proto.h -> register/op_impl_registry.h
+// 而这个 TU 已经通过 ../op_graph/fused_conv2d_proto.h -> register/op_impl_registry.h
 // -> exe_graph/runtime/... -> external/ge_common/api_error_codes.h 拉进了另一套
 // 错误码头。两套都在静态初始化期往 ge::StatusFactory 注册，而 StatusFactory 是个
 // 持有 map<uint32_t,string> 的单例 —— 进程退出时 free() 报 invalid pointer，
@@ -75,7 +75,7 @@
 #include "tensor.h"
 #include "types.h"
 
-#include "../graph/fused_conv2d_proto.h"
+#include "../op_graph/fused_conv2d_proto.h"
 
 using namespace ge;
 
