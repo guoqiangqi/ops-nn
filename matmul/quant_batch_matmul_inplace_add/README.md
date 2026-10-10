@@ -4,16 +4,16 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-| Ascend 950PR/Ascend 950DT | √ |
-| Atlas A3 训练系列产品/Atlas A3 推理系列产品 | × |
-| Atlas A2 训练系列产品/Atlas A2 推理系列产品 | × |
-| Atlas 200I/500 A2 推理产品 | × |
-| Atlas 推理系列产品 | × |
-| Atlas 训练系列产品 | × |
+| Ascend 950PR&950DT系列产品 | √ |
+| Atlas A3系列产品 | × |
+| Atlas A2系列产品 | × |
+| Atlas 200I/500 A2推理产品 | × |
+| Atlas推理系列产品 | × |
+| Atlas训练系列产品 | × |
 
 ## 功能说明
 
-- 算子功能：在micro-batch训练场景中，需要做micro-batch的梯度累计，会存在大量QuantBatchMatmul后接InplaceAdd的融合场景。QuantBatchMatmulInplaceAdd算子将上述算子融合起来，提高网络性能。实现量化矩阵乘计算和加法计算，基本功能为矩阵乘和加法的组合。
+- 算子功能：在micro-batch训练场景中，需要做micro-batch的梯度累积，会存在大量QuantBatchMatmul后接InplaceAdd的融合场景。QuantBatchMatmulInplaceAdd算子将上述算子融合起来，提高网络性能。实现量化矩阵乘计算和加法计算，基本功能为矩阵乘和加法的组合。
 
 - 计算公式：
 
@@ -102,7 +102,7 @@
   </tr>
 </tbody></table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   - x1、x2支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型。
   - x1Scale、x2Scale支持FLOAT8_E8M0（MX）和FLOAT32（HIFLOAT8 TT）数据类型。
   - yRef只支持FLOAT32数据类型。
