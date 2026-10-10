@@ -28,7 +28,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include <unordered_map>
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(GroupNormGradTilingData)
