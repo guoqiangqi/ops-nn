@@ -57,7 +57,7 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_tr
 {
     ge::op::MultiScaleDeformableAttnFunction op;
     op.UpdateInputDesc("value", create_desc({1, 16, 2, 8}, ge::DT_FLOAT));
-    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 33, 2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 2, 33}, ge::DT_FLOAT));
     op.UpdateInputDesc("attention_weights", create_desc({1, 2, 1, 4, 33}, ge::DT_FLOAT));
 
     std::vector<int64_t> expectedOutShape = {1, 33, 16};
@@ -71,7 +71,7 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_tr
 {
     ge::op::MultiScaleDeformableAttnFunction op;
     op.UpdateInputDesc("value", create_desc({1, 16, 2, 8}, ge::DT_FLOAT));
-    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 33, 2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 2, 33}, ge::DT_FLOAT));
     op.UpdateInputDesc("attention_weights", create_desc({1, 2, 1, 4, 34}, ge::DT_FLOAT));
 
     Runtime2TestParam param{};
@@ -82,7 +82,7 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_at
 {
     ge::op::MultiScaleDeformableAttnFunction op;
     op.UpdateInputDesc("value", create_desc({1, 16, 2, 8}, ge::DT_FLOAT));
-    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 33, 2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 1, 4, 2, 33}, ge::DT_FLOAT));
     op.UpdateInputDesc("attention_weights", create_desc({1, 2, 1, 4}, ge::DT_FLOAT));
 
     Runtime2TestParam param{};
