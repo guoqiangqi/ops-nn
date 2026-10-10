@@ -417,7 +417,7 @@ private:
         PipeBarrier<PIPE_ALL>();
         pipe.Reset();
         SyncAll();
-        LayerNormGradV3DeterminsticCompute op;
+        LayerNormGradV3DeterministicCompute op;
         op.initBuffer(pipe, pdGammaOutTensorGM, pdBetaOutTensorGM, workspaceGMOri, COMMON_CONSTANT_TWO);
         op.FinalProcessDeterministic(tilingData->colAlignV, tilingData->blockNum, tilingData->col);
     }

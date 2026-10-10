@@ -27,9 +27,9 @@ static constexpr int64_t UB_SIZE = 180 * 1024 + 2 * DOUBLE_BUFFER * COL_TEMPLATE
 static constexpr int64_t FLOAT_ALIGN = 8;
 static constexpr int64_t MAX_REPEAT_TIMES = 255;
 
-class LayerNormGradV3DeterminsticCompute {
+class LayerNormGradV3DeterministicCompute {
 public:
-    __aicore__ inline LayerNormGradV3DeterminsticCompute(){};
+    __aicore__ inline LayerNormGradV3DeterministicCompute(){};
     __aicore__ inline void initBuffer(TPipe& pipe, GlobalTensor<float>& pdGammaOutTensorGM,
                                       GlobalTensor<float>& pdBetaOutTensorGM, GlobalTensor<float>& workspaceGM,
                                       int64_t workspaceNum)

@@ -448,7 +448,7 @@ private:
     {
         pipe.Reset();
         SyncAll();
-        LayerNormGradV3DeterminsticCompute op;
+        LayerNormGradV3DeterministicCompute op;
         op.initBuffer(pipe, pdGammaOutTensorGM, pdBetaOutTensorGM, workspaceGMOri, CONSTANT_TWO);
         op.FinalProcessDeterministic(tilingData->colAlignV, tilingData->blockNum, tilingData->col);
     }
