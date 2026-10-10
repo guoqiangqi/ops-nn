@@ -146,7 +146,7 @@ BuiltGraph BuildConfusionSoftmaxGradGraph(DataType dtype, const vector<int64_t>&
     return ret;
 }
 
-void SetPlatform(const string& soc)
+void SetPlatform(const string& soc, int32_t npu_arch = 3510)
 {
     PlatformInfo platformInfo;
     OptionalInfo optiCompilationInfo;
@@ -155,6 +155,18 @@ void SetPlatform(const string& soc)
     optiCompilationInfo.soc_version = soc;
     PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    PlatFormInfos platform_infos;
+    (void)platform_infos.Init();
+    std::map<std::string, std::string> version_res;
+    version_res["NpuArch"] = std::to_string(npu_arch);
+    version_res["Short_SoC_version"] = soc;
+    platform_infos.SetPlatformRes("version", version_res);
+    OptionalInfos optional_infos;
+    (void)optional_infos.Init();
+    optional_infos.SetSocVersion(soc);
+    PlatformInfoManager::Instance().platform_infos_map_[soc] = platform_infos;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional_infos);
 }
 } // namespace
 
@@ -353,7 +365,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, input_shape_not_equal_not_changed)
 // 非目标平台（Ascend910B），不融合（ops-nn 算子仅配置 ascend950）
 TEST_F(ConfusionSoftmaxGradFusionPassTest, unsupported_platform_not_changed)
 {
-    SetPlatform("Ascend910B");
+    SetPlatform("Ascend910B", 910);
     vector<int64_t> dims{1, 8, 900, 3};
     auto built = BuildConfusionSoftmaxGradGraph(DT_FLOAT16, dims, dims, 3, true, false);
     CustomPassContext ctx;
