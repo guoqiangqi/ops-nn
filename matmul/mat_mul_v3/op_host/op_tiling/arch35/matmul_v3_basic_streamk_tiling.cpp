@@ -140,14 +140,16 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 uint64_t MatMulV3BasicStreamKTiling::GetPaddedFixWidth(uint64_t nValue, uint64_t nCnt) const
 {
     uint64_t baseN = ops::CeilAlign(MathUtil::CeilDivision(nValue, nCnt), BASIC_BLOCK_SIZE_16);
-    uint64_t tailN = nValue - (nCnt - 1) * baseN;
-    return (nCnt - 1) * ops::CeilAlign(baseN, BLOCK_BYTE_SIZE) + ops::CeilAlign(tailN, BLOCK_BYTE_SIZE);
+    // baseN向上对齐后满块数可能少于nCnt-1，按实际块数推导，防止tailN无符号下溢
+    uint64_t fullCnt = MathUtil::CeilDivision(nValue, baseN) - 1;
+    uint64_t tailN = nValue - fullCnt * baseN;
+    return fullCnt * ops::CeilAlign(baseN, BLOCK_BYTE_SIZE) + ops::CeilAlign(tailN, BLOCK_BYTE_SIZE);
 }
 
 // 减半base的盈亏门禁：halveN为true表示nCnt_*2(减半baseN，A矩阵被重复读的份数翻倍)，false对应mCnt_*2(B矩阵)
 // 收益 = fixup流量减少(每份partial写m*n*4B、AIV按fixWidth宽度读m*fixWidth*4B，份数为kCnt)
 // 代价 = 被重复读操作数新增一份流量，一律按HBM全价计：实测L2对跨tile重复读的吸收在21%/35%/81%占用率下均失效
-// ND_FIXPIPE_1_2路径另存在流量模型未覆盖的按tile结构代价(200x403x32771/123x451x9997/250x500x65536均劣化)，要求2倍收益裕量
+// ND_FIXPIPE_1_2路径另存在流量模型未覆盖的按tile结构代价，要求2倍收益裕量
 bool MatMulV3BasicStreamKTiling::IsHalveBaseProfitable(bool halveN) const
 {
     uint64_t kCntOld = ops::FloorDiv(compileInfo_.aicNum, totalMNCnt_);
