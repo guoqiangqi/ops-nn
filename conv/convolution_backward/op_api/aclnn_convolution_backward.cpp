@@ -2579,29 +2579,35 @@ static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor
                                                inputTensor.input->GetViewShape();
     // batch>1走bmm广播路径, 以下场景存在效率类劣化(bmm将batch拆为外层循环, W按batch重复参与,
     // conv将batch并入N维且W仅加载一次), 不准入; batch=1的mm路径维持原准入不变:
-    // 1. fp32输入且K小N小(K=Cout<=256且DHW<2048): fp32数据量翻倍放大W^T按batch重复读开销,
-    //    小N无法摊薄, 实测劣化6%~37%; K或N增大后恢复持平或受益
-    // 2. K=1(Cout=1)且batch较大: bmm收缩维为1, cube利用率1/16, 大batch下极端reload
-    // 3. K>M(Cout>Cin)且空间维较小: W^T转置读的K维跨stride访问开销需更大的N摊薄
-    // 4. batch小且空间维小: bmm缺少batch并行度补偿, W按batch重复读取开销占比大
+    // 1. K=1(Cout=1)且batch较大：bmm收缩维为1，cube利用率1/16，大batch下计算reload
+    // 2. fp16/bf16且K>M(Cout>Cin):W^T按batch重复参与的读取开销被放大
+    // 3. fp32且中等空间维+大batch(DHW∈[512,2048)且batch>=16):bmm缺并行度补偿且W重复读，空间维很小或很大时恢复持平收益
     if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
         constexpr int64_t BMM_MIN_BATCH_WHEN_K_EQUAL_1 = 16;   // K=1场景batch下限, 之上劣化
-        constexpr int64_t BMM_MIN_BATCH = 8;                   // batch之下缺少并行度补偿
-        constexpr int64_t BMM_MIN_DHW = 2048;                  // 空间维之下N碎片化开销占比大
-        constexpr int64_t BMM_MIN_DHW_WHEN_COUT_GT_CIN = 8192; // K>M场景需更大N摊薄W^T转置读开销
-        constexpr int64_t BMM_MAX_K_WHEN_FP32 = 256;           // fp32场景K上限, 之上恢复持平/受益
+        constexpr int64_t BMM_FP32_MIN_DHW = 512;                  // FP32劣化区间DHW下界
+        constexpr int64_t BMM_FP32_MAX_DHW = 2048;                 // FP32劣化区间DHW上界
+        constexpr int64_t BMM_FP32_MIN_BATCH = 16;                 // FP32劣化区间batch下限
         int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
         int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
         int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
         int64_t dhwDim = inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) *
                          inputShape.GetDim(NCDHW_W_DIM);
-        bool isFp32SmallKN = inputTensor.input->GetDataType() == DataType::DT_FLOAT && cOutDim <= BMM_MAX_K_WHEN_FP32 &&
-                             dhwDim < BMM_MIN_DHW;
-        if (isFp32SmallKN || (cOutDim == 1 && batchDim >= BMM_MIN_BATCH_WHEN_K_EQUAL_1) ||
-            (cOutDim > cInDim && dhwDim < BMM_MIN_DHW_WHEN_COUT_GT_CIN) ||
-            (batchDim <= BMM_MIN_BATCH && dhwDim < BMM_MIN_DHW)) {
+        if (cOutDim == 1 && batchDim >= BMM_MIN_BATCH_WHEN_K_EQUAL_1) {
             OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
             return false;
+        }
+        if (inputTensor.input->GetDataType() == DataType::DT_FLOAT16 ||
+            inputTensor.input->GetDataType() == DataType::DT_BF16) {
+            if (cOutDim > cInDim) {
+                OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
+                return false;
+            }
+        }
+        if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
+            if (dhwDim >= BMM_FP32_MIN_DHW && dhwDim < BMM_FP32_MAX_DHW && batchDim >= BMM_FP32_MIN_BATCH) {
+                OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
+                return false;
+            }
         }
     }
     // Din, Hin, Win不能同时为1
