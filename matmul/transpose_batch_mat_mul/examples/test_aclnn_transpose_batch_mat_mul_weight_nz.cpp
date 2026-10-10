@@ -106,6 +106,7 @@ int CreateAclTensorWeight(const std::vector<T>& hostData, const std::vector<int6
 
     const aclIntArray* mat2Size = aclCreateIntArray(shape.data(), shape.size());
     auto ret = aclnnCalculateMatmulWeightSizeV2(mat2Size, aclDataType::ACL_FLOAT16, &size);
+    aclDestroyIntArray(mat2Size);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMatmulWeightSizeV2 failed. ERROR: %d\n", ret); return ret);
     size *= sizeof(T);
 
