@@ -196,114 +196,204 @@ inline aclnnStatus CopyPublic(const aclTensor* value, const aclTensor* output, a
     return ACLNN_SUCCESS;
 }
 
-inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutputs& out, aclOpExecutor* executor)
+// 单层 LSTM 的几何信息与校验结果，供下方拆分的各步骤函数复用
+struct SingleLayerGeometry {
+    int64_t t{0};
+    int64_t batch{0};
+    int64_t inputSize{0};
+    int64_t h{0};
+    int64_t hp{0};
+    int64_t ip0{0};
+    op::DataType dtype{op::DataType::DT_FLOAT};
+    bool emptyOutput{false};
+};
+
+// 逐层运行所需的算子入参
+struct DenseLayerOperands {
+    const aclTensor* weight{nullptr};
+    const aclTensor* bias{nullptr};
+    const aclTensor* biasHh{nullptr};
+    const aclTensor* h0{nullptr};
+    const aclTensor* c0{nullptr};
+};
+
+// 跨层传递的运行状态
+struct DenseRunState {
+    const aclTensor* layerInput{nullptr};
+    const aclTensor* lastY{nullptr};
+    const aclTensor* hy{nullptr};
+    const aclTensor* cy{nullptr};
+};
+
+inline aclnnStatus CheckSingleLayerGeometry(const DenseInputs& in, SingleLayerGeometry& geo)
 {
-    CHECK_RET(executor != nullptr && in.input != nullptr && in.params != nullptr, ACLNN_ERR_INNER_NULLPTR);
     OP_CHECK(!in.bidirectional && IsDropoutZero(in.dropout),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM currently requires unidirectional and dropout=0; "
                                               "no DynamicRNN fallback is used."),
              return ACLNN_ERR_PARAM_INVALID);
     const auto& shape = in.input->GetViewShape();
-    const int64_t t = shape.GetDim(in.batchFirst ? 1 : 0);
-    const int64_t batch = shape.GetDim(in.batchFirst ? 0 : 1);
-    const int64_t inputSize = shape.GetDim(2);
-    const int64_t h = (*in.params)[0]->GetViewShape().GetDim(0) / 4;
-    const auto dtype = in.input->GetDataType();
+    geo.t = shape.GetDim(in.batchFirst ? 1 : 0);
+    geo.batch = shape.GetDim(in.batchFirst ? 0 : 1);
+    geo.inputSize = shape.GetDim(2);
+    geo.h = (*in.params)[0]->GetViewShape().GetDim(0) / 4;
+    geo.dtype = in.input->GetDataType();
     constexpr int64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
-    OP_CHECK(t > 0 && batch >= 0 && inputSize >= 0 && h >= 0 && in.layers > 0 && t <= MAX_DIM && batch <= MAX_DIM &&
-                 inputSize <= MAX_DIM - 7 && h <= MAX_DIM / 4 - 7,
+    OP_CHECK(geo.t > 0 && geo.batch >= 0 && geo.inputSize >= 0 && geo.h >= 0 && in.layers > 0 && geo.t <= MAX_DIM &&
+                 geo.batch <= MAX_DIM && geo.inputSize <= MAX_DIM - 7 && geo.h <= MAX_DIM / 4 - 7,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM requires positive T and nonnegative B/I/H "
                                               "with storage extents representable by the kernel tiling."),
              return ACLNN_ERR_PARAM_INVALID);
     // B=0 or H=0 has empty public results. I=0 still has a nonempty recurrence,
     // so this branch deliberately does not use IsEmpty().
-    if (batch == 0 || h == 0) {
+    geo.emptyOutput = geo.batch == 0 || geo.h == 0;
+    geo.hp = ((geo.h + 7) / 8) * 8;
+    geo.ip0 = geo.inputSize == 0 ? 8 : ((geo.inputSize + 7) / 8) * 8;
+    if (geo.emptyOutput) {
         return ACLNN_SUCCESS;
     }
-    const int64_t hp = ((h + 7) / 8) * 8;
-    const int64_t ip0 = inputSize == 0 ? 8 : ((inputSize + 7) / 8) * 8;
-    OP_CHECK(ip0 <= MAX_DIM - hp && t <= MAX_DIM / batch,
+    OP_CHECK(geo.ip0 <= MAX_DIM - geo.hp && geo.t <= MAX_DIM / geo.batch,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM physical I+H or T*B overflows tiling extents."),
              return ACLNN_ERR_PARAM_INVALID);
-    const int64_t largestIp = ip0 > hp ? ip0 : hp;
-    const int64_t width = dtype == op::DataType::DT_FLOAT ? 4 : 2;
-    OP_CHECK(FitsBytes({t, batch, largestIp}, 4) && FitsBytes({in.layers, 8, t, batch, hp}, 4) &&
-                 FitsBytes({in.layers, largestIp + hp, 4 * hp}, width) && FitsBytes({in.layers, batch, hp}, width),
+    const int64_t largestIp = geo.ip0 > geo.hp ? geo.ip0 : geo.hp;
+    const int64_t width = geo.dtype == op::DataType::DT_FLOAT ? 4 : 2;
+    OP_CHECK(FitsBytes({geo.t, geo.batch, largestIp}, 4) && FitsBytes({in.layers, 8, geo.t, geo.batch, geo.hp}, 4) &&
+                 FitsBytes({in.layers, largestIp + geo.hp, 4 * geo.hp}, width) &&
+                 FitsBytes({in.layers, geo.batch, geo.hp}, width),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM tensor/storage byte product exceeds int64."),
              return ACLNN_ERR_PARAM_INVALID);
+    return ACLNN_SUCCESS;
+}
 
-    const aclTensor* layerInput = nullptr;
-    if (inputSize == 0) {
-        layerInput = Zeros({t, batch, ip0}, dtype, executor);
-    } else {
-        layerInput = l0op::Contiguous(in.input, executor);
-        if (in.batchFirst) {
-            layerInput = Transpose(layerInput, {1, 0, 2}, executor);
-        }
-        layerInput = PadAxis(layerInput, INPUT_I_AXIS, ip0, executor);
+// 首层输入：I=0 用零张量，否则 Contiguous -> (batchFirst) Transpose -> 按 8 对齐补零
+inline const aclTensor* PrepareDenseLayerInput(const DenseInputs& in, const SingleLayerGeometry& geo,
+                                               aclOpExecutor* executor)
+{
+    if (geo.inputSize == 0) {
+        return Zeros({geo.t, geo.batch, geo.ip0}, geo.dtype, executor);
     }
-    CHECK_RET(layerInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    const aclTensor* lastY = nullptr;
-    const aclTensor* hy = nullptr;
-    const aclTensor* cy = nullptr;
+    const aclTensor* layerInput = l0op::Contiguous(in.input, executor);
+    if (in.batchFirst) {
+        layerInput = Transpose(layerInput, {1, 0, 2}, executor);
+    }
+    return PadAxis(layerInput, INPUT_I_AXIS, geo.ip0, executor);
+}
+
+// 构造第 layer 层的 weight/bias/h0/c0
+inline aclnnStatus BuildLayerOperands(const DenseInputs& in, const SingleLayerGeometry& geo, int64_t layer,
+                                      DenseLayerOperands& operands, aclOpExecutor* executor)
+{
     const int64_t parameterCount = in.hasBias ? 4 : 2;
-    for (int64_t layer = 0; layer < in.layers; ++layer) {
-        const int64_t logicalI = layer == 0 ? inputSize : h;
-        const int64_t ip = layer == 0 ? ip0 : hp;
-        const int64_t offset = layer * parameterCount;
-        auto* wi = GateWeight((*in.params)[offset], logicalI, ip, h, hp, executor);
-        auto* wh = GateWeight((*in.params)[offset + 1], h, hp, h, hp, executor);
-        auto* weight = Concat(wi, wh, 0, executor);
-        auto* bias = Bias(in, offset + 2, h, hp, executor);
-        const auto* biasHh = in.hasBias ? Bias(in, offset + 3, h, hp, executor) : nullptr;
-        CHECK_RET(!in.hasBias || biasHh != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto* h0 = InitialState(in, 0, layer, batch, h, hp, executor);
-        auto* c0 = InitialState(in, 1, layer, batch, h, hp, executor);
-        CHECK_RET(weight != nullptr && bias != nullptr && h0 != nullptr && c0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        const char* refusal = nullptr;
-        OP_CHECK(l0op::SingleLayerLstmSupports(layerInput, h0, "UNIDIRECTIONAL", &refusal),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM physical layer refused: %s",
-                         refusal != nullptr ? refusal : "unknown reason"),
-                 return ACLNN_ERR_PARAM_INVALID);
+    const int64_t logicalI = layer == 0 ? geo.inputSize : geo.h;
+    const int64_t ip = layer == 0 ? geo.ip0 : geo.hp;
+    const int64_t offset = layer * parameterCount;
+    auto* wi = GateWeight((*in.params)[offset], logicalI, ip, geo.h, geo.hp, executor);
+    auto* wh = GateWeight((*in.params)[offset + 1], geo.h, geo.hp, geo.h, geo.hp, executor);
+    auto* weight = Concat(wi, wh, 0, executor);
+    auto* bias = Bias(in, offset + 2, geo.h, geo.hp, executor);
+    const auto* biasHh = in.hasBias ? Bias(in, offset + 3, geo.h, geo.hp, executor) : nullptr;
+    CHECK_RET(!in.hasBias || biasHh != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto* h0 = InitialState(in, 0, layer, geo.batch, geo.h, geo.hp, executor);
+    auto* c0 = InitialState(in, 1, layer, geo.batch, geo.h, geo.hp, executor);
+    CHECK_RET(weight != nullptr && bias != nullptr && h0 != nullptr && c0 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    operands = {weight, bias, biasHh, h0, c0};
+    return ACLNN_SUCCESS;
+}
 
-        // Native operator order: y,h,c,i,j,f,o,tanhc. All outputs follow the input dtype.
-        std::array<aclTensor*, PLANE_COUNT> planes{};
-        for (size_t i = 0; i < planes.size(); ++i) {
-            planes[i] = executor->AllocTensor(op::Shape{t, batch, hp}, dtype, op::Format::FORMAT_ND);
-            CHECK_RET(planes[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-        const auto result = l0op::SingleLayerLstm(layerInput, weight, bias, h0, c0, nullptr, "UNIDIRECTIONAL", "ifjo",
-                                                  planes[PLANE_Y], planes[PLANE_H], planes[PLANE_C], planes[PLANE_I],
-                                                  planes[PLANE_J], planes[PLANE_F], planes[PLANE_O],
-                                                  planes[PLANE_TANHC], executor, logicalI, h, biasHh);
-        CHECK_RET(std::get<PLANE_Y>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // The next layer consumes the declared-dtype hidden output.
-        layerInput = planes[PLANE_H];
-        lastY = planes[PLANE_Y];
-        const aclTensor* layerH = Slice(planes[PLANE_Y], {t - 1, 0, 0}, {1, batch, h}, executor);
-        const aclTensor* layerC = Slice(planes[PLANE_C], {t - 1, 0, 0}, {1, batch, h}, executor);
-        CHECK_RET(layerH != nullptr && layerC != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        hy = hy == nullptr ? layerH : Concat(hy, layerH, 0, executor);
-        cy = cy == nullptr ? layerC : Concat(cy, layerC, 0, executor);
-        CHECK_RET(hy != nullptr && cy != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        if (in.train) {
-            for (size_t i = 0; i < PUBLIC_ORDER.size(); ++i) {
-                CHECK_RET(out.saved[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-                const aclTensor* cropped = Slice(planes[PUBLIC_ORDER[i]], {0, 0, 0}, {t, batch, h}, executor);
-                const auto status = CopyPublic(cropped, (*out.saved[i])[layer], executor);
-                CHECK_RET(status == ACLNN_SUCCESS, status);
-            }
-        }
+// 申请 8 个输出 plane 并下发 SingleLayerLstm 节点
+inline aclnnStatus RunSingleLayerNode(const DenseInputs& in, const DenseLayerOperands& operands,
+                                      const SingleLayerGeometry& geo, int64_t layer, const aclTensor* layerInput,
+                                      std::array<aclTensor*, PLANE_COUNT>& planes, aclOpExecutor* executor)
+{
+    const char* refusal = nullptr;
+    OP_CHECK(l0op::SingleLayerLstmSupports(layerInput, operands.h0, "UNIDIRECTIONAL", &refusal),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM physical layer refused: %s",
+                     refusal != nullptr ? refusal : "unknown reason"),
+             return ACLNN_ERR_PARAM_INVALID);
+    for (size_t i = 0; i < planes.size(); ++i) {
+        planes[i] = executor->AllocTensor(op::Shape{geo.t, geo.batch, geo.hp}, geo.dtype, op::Format::FORMAT_ND);
+        CHECK_RET(planes[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
-    lastY = Slice(lastY, {0, 0, 0}, {t, batch, h}, executor);
+    const int64_t logicalI = layer == 0 ? geo.inputSize : geo.h;
+    // Native operator order: y,h,c,i,j,f,o,tanhc. All outputs follow the input dtype.
+    const auto result = l0op::SingleLayerLstm(
+        layerInput, operands.weight, operands.bias, operands.h0, operands.c0, nullptr, "UNIDIRECTIONAL", "ifjo",
+        planes[PLANE_Y], planes[PLANE_H], planes[PLANE_C], planes[PLANE_I], planes[PLANE_J], planes[PLANE_F],
+        planes[PLANE_O], planes[PLANE_TANHC], executor, logicalI, geo.h, operands.biasHh);
+    CHECK_RET(std::get<PLANE_Y>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+// train 模式：按 public order 裁剪并回写逐层中间结果
+inline aclnnStatus CopySavedPlanes(const DenseOutputs& out, const std::array<aclTensor*, PLANE_COUNT>& planes,
+                                   int64_t layer, const SingleLayerGeometry& geo, aclOpExecutor* executor)
+{
+    for (size_t i = 0; i < PUBLIC_ORDER.size(); ++i) {
+        CHECK_RET(out.saved[i] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclTensor* cropped = Slice(planes[PUBLIC_ORDER[i]], {0, 0, 0}, {geo.t, geo.batch, geo.h}, executor);
+        const auto status = CopyPublic(cropped, (*out.saved[i])[layer], executor);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+    }
+    return ACLNN_SUCCESS;
+}
+
+// 取本层末时刻 h/c 续接 hy/cy，并把 hidden 输出作为下一层输入
+inline aclnnStatus AccumulateDenseStates(const DenseInputs& in, const DenseOutputs& out,
+                                         const std::array<aclTensor*, PLANE_COUNT>& planes,
+                                         const SingleLayerGeometry& geo, int64_t layer, DenseRunState& state,
+                                         aclOpExecutor* executor)
+{
+    state.layerInput = planes[PLANE_H];
+    state.lastY = planes[PLANE_Y];
+    const aclTensor* layerH = Slice(planes[PLANE_Y], {geo.t - 1, 0, 0}, {1, geo.batch, geo.h}, executor);
+    const aclTensor* layerC = Slice(planes[PLANE_C], {geo.t - 1, 0, 0}, {1, geo.batch, geo.h}, executor);
+    CHECK_RET(layerH != nullptr && layerC != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    state.hy = state.hy == nullptr ? layerH : Concat(state.hy, layerH, 0, executor);
+    state.cy = state.cy == nullptr ? layerC : Concat(state.cy, layerC, 0, executor);
+    CHECK_RET(state.hy != nullptr && state.cy != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (!in.train) {
+        return ACLNN_SUCCESS;
+    }
+    return CopySavedPlanes(out, planes, layer, geo, executor);
+}
+
+// 裁剪最后一层 y，并按 batchFirst 还原后回写 y/hy/cy
+inline aclnnStatus WriteDenseOutputs(const DenseInputs& in, const DenseOutputs& out, const DenseRunState& state,
+                                     const SingleLayerGeometry& geo, aclOpExecutor* executor)
+{
+    const aclTensor* lastY = Slice(state.lastY, {0, 0, 0}, {geo.t, geo.batch, geo.h}, executor);
     if (in.batchFirst) {
         lastY = Transpose(lastY, {1, 0, 2}, executor);
     }
     auto status = CopyPublic(lastY, out.y, executor);
     CHECK_RET(status == ACLNN_SUCCESS, status);
-    status = CopyPublic(hy, out.hy, executor);
+    status = CopyPublic(state.hy, out.hy, executor);
     CHECK_RET(status == ACLNN_SUCCESS, status);
-    return CopyPublic(cy, out.cy, executor);
+    return CopyPublic(state.cy, out.cy, executor);
+}
+
+inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutputs& out, aclOpExecutor* executor)
+{
+    CHECK_RET(executor != nullptr && in.input != nullptr && in.params != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    SingleLayerGeometry geo;
+    auto status = CheckSingleLayerGeometry(in, geo);
+    CHECK_RET(status == ACLNN_SUCCESS, status);
+    if (geo.emptyOutput) {
+        return ACLNN_SUCCESS;
+    }
+    DenseRunState state;
+    state.layerInput = PrepareDenseLayerInput(in, geo, executor);
+    CHECK_RET(state.layerInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    for (int64_t layer = 0; layer < in.layers; ++layer) {
+        DenseLayerOperands operands;
+        status = BuildLayerOperands(in, geo, layer, operands, executor);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        std::array<aclTensor*, PLANE_COUNT> planes{};
+        status = RunSingleLayerNode(in, operands, geo, layer, state.layerInput, planes, executor);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+        status = AccumulateDenseStates(in, out, planes, geo, layer, state, executor);
+        CHECK_RET(status == ACLNN_SUCCESS, status);
+    }
+    return WriteDenseOutputs(in, out, state, geo, executor);
 }
 } // namespace lstm_single_layer_adapter
 #endif // OPS_NN_LSTM_SINGLE_LAYER_ADAPTER_H

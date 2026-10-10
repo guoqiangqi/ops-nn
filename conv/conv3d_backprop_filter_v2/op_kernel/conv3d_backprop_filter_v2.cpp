@@ -43,6 +43,57 @@ __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_ADDR filter_s
 }
 #else
 template <uint32_t conv3DDWTemplateId>
+__aicore__ inline void RunSplitDfl(GM_ADDR x, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR user1,
+                                   const Conv3DBackpropFilterV2TilingData* tilingData)
+{
+    Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
+    opInitOutput.Init(y, tilingData);
+    opInitOutput.Process();
+    opInitOutput.Destroy();
+
+    Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+    op.Init(x, out_backprop, y, user1, tilingData);
+#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
+    op.ProcessWithDeterministic();
+#else
+    op.Process();
+#endif
+}
+
+// 基本块模板：M/N/K 三种绑核方式，以及尾核继续切 K 的 streamk 方式
+template <uint32_t conv3DDWTemplateId>
+__aicore__ inline void RunSplitBasicBlock(GM_ADDR x, GM_ADDR out_backprop, GM_ADDR y, GM_ADDR user1,
+                                          const Conv3DBackpropFilterV2TilingData* tilingData)
+{
+    Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
+    opInitOutput.Init(y, tilingData);
+    opInitOutput.Process();
+    opInitOutput.Destroy();
+    if (conv3DDWTemplateId == TPL_SPLIT_M_K) {
+        // 基本块Tiling模板, M和K绑核
+        Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+        op.Init(x, out_backprop, y, user1, tilingData);
+        op.Process();
+    } else if (conv3DDWTemplateId == TPL_SPLIT_K_N) {
+        // 基本块Tiling模板, N和K绑核
+        Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+        op.Init(x, out_backprop, y, user1, tilingData);
+        op.Process();
+    } else if (conv3DDWTemplateId == TPL_SPLIT_M_N) {
+        // 基本块Tiling模板, M和N绑核
+        Conv3dDwBasicBlockSplitMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
+        op.Init(x, out_backprop, y, user1, tilingData);
+        op.Process();
+    } else if (conv3DDWTemplateId == TPL_SPLIT_M_N_STREAMK) {
+        // 基本块Tiling模板, M和N绑核，且当绑核后存在尾核时，尾核继续切K维进行streamk计算
+        Conv3dDwBasicBlockSplitMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y>
+            op;
+        op.Init(x, out_backprop, y, user1, tilingData);
+        op.Process();
+    }
+}
+
+template <uint32_t conv3DDWTemplateId>
 __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_ADDR filter_size, GM_ADDR out_backprop, GM_ADDR y,
                                                      GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -66,47 +117,10 @@ __global__ __aicore__ void conv3d_backprop_filter_v2(GM_ADDR x, GM_ADDR filter_s
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
         KERNEL_TASK_TYPE(0, KERNEL_TYPE_MIX_AIC_1_1);
 #endif
-        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-
-        Conv3dDw<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-        op.Init(x, out_backprop, y, user1, &tilingData);
-#if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
-        op.ProcessWithDeterministic();
-#else
-        op.Process();
-#endif
+        RunSplitDfl<conv3DDWTemplateId>(x, out_backprop, y, user1, &tilingData);
     } else if (conv3DDWTemplateId == TPL_SPLIT_M_K || conv3DDWTemplateId == TPL_SPLIT_K_N ||
                conv3DDWTemplateId == TPL_SPLIT_M_N || conv3DDWTemplateId == TPL_SPLIT_M_N_STREAMK) {
-        Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
-        opInitOutput.Process();
-        opInitOutput.Destroy();
-        if (conv3DDWTemplateId == TPL_SPLIT_M_K) {
-            // 基本块Tiling模板, M和K绑核
-            Conv3dDwBasicBlockSplitMK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-            op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process();
-        } else if (conv3DDWTemplateId == TPL_SPLIT_K_N) {
-            // 基本块Tiling模板, N和K绑核
-            Conv3dDwBasicBlockSplitKN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-            op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process();
-        } else if (conv3DDWTemplateId == TPL_SPLIT_M_N) {
-            // 基本块Tiling模板, M和N绑核
-            Conv3dDwBasicBlockSplitMN<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y> op;
-            op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process();
-        } else if (conv3DDWTemplateId == TPL_SPLIT_M_N_STREAMK) {
-            // 基本块Tiling模板, M和N绑核，且当绑核后存在尾核时，尾核继续切K维进行streamk计算
-            Conv3dDwBasicBlockSplitMNStreamK<DTYPE_X, FORMAT_X, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y,
-                                             FORMAT_Y>
-                op;
-            op.Init(x, out_backprop, y, user1, &tilingData);
-            op.Process();
-        }
+        RunSplitBasicBlock<conv3DDWTemplateId>(x, out_backprop, y, user1, &tilingData);
     }
 }
 #endif

@@ -230,7 +230,8 @@ protected:
     uint64_t syncTimes_ = 0;
 #endif
 
-    __aicore__ inline void InitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData)
+    // tilingData 中的维度/形状参数直接拷贝到本对象
+    __aicore__ inline void InitTilingDataFields(const Conv3DBackpropFilterV2TilingData* tilingData)
     {
         batchDim_ = tilingData->params.batchDim;
         mDim_ = tilingData->params.mDim;
@@ -269,6 +270,11 @@ protected:
         singleCoreDk_ = tilingData->dwTiling.singleCoreDk;
         dilationD_ = tilingData->dwTiling.dilationD;
         dilationH_ = tilingData->dwTiling.dilationH;
+    }
+
+    __aicore__ inline void InitTilingData(const Conv3DBackpropFilterV2TilingData* tilingData)
+    {
+        InitTilingDataFields(tilingData);
         seperateDk_ = group_ > 1 || dilationD_ > 1;
 #if defined(DETERMINISTIC_MODE) && DETERMINISTIC_MODE == 1
         seperateDk_ = true;
