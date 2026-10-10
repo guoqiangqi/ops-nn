@@ -31,6 +31,17 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
         return CONV_GROUP_TYPE_OPT_GROUP_CONV;
     }
 
+    // Condition group 0: pad must not exceed the dilated kernel size on the same axis.
+    // The simplified depthwise kernel builds one virtual padded window per AL1 load; when any pad
+    // is larger than the dilated kernel, the window is dominated by padding and the case falls
+    // back to the standard opt-group template.
+    uint64_t dilatedKernelH = (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
+    uint64_t dilatedKernelW = (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
+    if (dilatedKernelH < attrInfo_.padTop || dilatedKernelH < attrInfo_.padBottom ||
+        dilatedKernelW < attrInfo_.padLeft || dilatedKernelW < attrInfo_.padRight) {
+        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+    }
+
     // Condition group 1: L1 full-load flag
     uint64_t weightKSize = ConvCeilDiv(optGroupInfo_.enlarge, convOpsConstParams_.k0) * shapeInfo_.kh * shapeInfo_.kw *
                            convOpsConstParams_.k0;
