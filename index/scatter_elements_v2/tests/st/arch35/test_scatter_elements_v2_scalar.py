@@ -69,7 +69,12 @@ class ScatterApi:
         self.meta.aclCreateScalar.restype = pointer
         self.meta.aclDestroyTensor.argtypes = [pointer]
         self.meta.aclDestroyScalar.argtypes = [pointer]
-        for name in ("aclnnScatterValue", "aclnnInplaceScatterValue", "aclnnScatter"):
+        for name in (
+            "aclnnScatterValue",
+            "aclnnInplaceScatterValue",
+            "aclnnScatter",
+            "aclnnInplaceScatter",
+        ):
             get_workspace = getattr(self.lib, name + "GetWorkspaceSize")
             get_workspace.argtypes = (
                 [pointer, integer, pointer, pointer, integer]
@@ -109,7 +114,7 @@ class ScatterApi:
         self.set_deterministic(torch.are_deterministic_algorithms_enabled())
         tensor_value = isinstance(value, torch.Tensor)
         name = (
-            "aclnnScatter"
+            ("aclnnInplaceScatter" if inplace else "aclnnScatter")
             if tensor_value
             else ("aclnnInplaceScatterValue" if inplace else "aclnnScatterValue")
         )
@@ -163,6 +168,61 @@ def torch_scatter(source, axis, index, value, reduction="none", inplace=False):
     options = {} if reduction == "none" else {"reduce": reduction}
     method = source.scatter_ if inplace else source.scatter
     return method(axis, index, value, **options)
+
+
+def check_tensor_input_contract(scatter, index_dtypes):
+    count = 0
+    cases = (
+        (torch.zeros(8), [0, 2, 4, 6], torch.tensor(3.0), False),
+        (torch.zeros(8), [0, 2, 4, 6], torch.tensor([3.0]), False),
+        (torch.arange(8.0), [2], torch.tensor(3.0), True),
+        (torch.arange(8.0), [2], torch.tensor([3.0]), True),
+        (torch.tensor(2.0), 0, torch.tensor(3.0), True),
+        (torch.arange(8.0), [], torch.tensor(3.0), True),
+        (torch.arange(8.0), [0, 2, 4, 6], 3.0, True),
+    )
+    torch.use_deterministic_algorithms(False)
+    for index_dtype in index_dtypes:
+        for reduction in ("none", "add", "multiply"):
+            for inplace in (False, True):
+                for source, positions, update, valid in cases:
+                    index = torch.tensor(positions, dtype=torch.int64)
+                    device_update = (
+                        update.npu() if isinstance(update, torch.Tensor) else update
+                    )
+                    device_source = source.npu()
+                    try:
+                        actual = scatter(
+                            device_source,
+                            0,
+                            index.to(index_dtype).npu(),
+                            device_update,
+                            reduction,
+                            inplace,
+                        )
+                    except RuntimeError as error:
+                        if valid:
+                            raise
+                        if isinstance(scatter, ScatterApi):
+                            assert str(error).endswith("GetWorkspaceSize: 161002"), str(
+                                error
+                            )
+                    else:
+                        assert valid, (
+                            "tensor scatter unexpectedly accepted scalar broadcasting"
+                        )
+                        expected = torch_scatter(
+                            source.clone(), 0, index, update, reduction
+                        )
+                        torch.testing.assert_close(
+                            actual.cpu(), expected, rtol=0, atol=0
+                        )
+                        if not inplace:
+                            torch.testing.assert_close(
+                                device_source.cpu(), source, rtol=0, atol=0
+                            )
+                    count += 1
+    return count
 
 
 def check_case(
@@ -346,6 +406,7 @@ def run(dtypes, index_dtypes, scatter):
                 "tensor scatter unexpectedly accepted scalar broadcasting"
             )
         count += 1
+        count += check_tensor_input_contract(scatter, index_dtypes)
         for reduction in ("none", "add", "multiply"):
             scalar = torch.tensor(2.0, device="npu")
             scatter(

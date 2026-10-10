@@ -156,16 +156,20 @@ static const std::string& GetReduceStr(int64_t reduce)
     return REDUCTION_NONE;
 }
 
-// 除了dim维度以外的每个维度 a <= b 返回true, 否则返回false。 a, b的维度数一样
+// Compare logical shapes; zero-dimensional tensors are treated as shape [1].
 static bool CompareTensorShape(const aclTensor* a, const aclTensor* b, int64_t dim = -1)
 {
-    auto aDimSize = a->GetViewShape().GetDimNum();
-    auto bDimSize = b->GetViewShape().GetDimNum();
-    aDimSize = aDimSize < bDimSize ? aDimSize : bDimSize;
+    const auto& aShape = a->GetViewShape();
+    const auto& bShape = b->GetViewShape();
+    auto aDimSize = std::max<size_t>(aShape.GetDimNum(), 1);
+    auto bDimSize = std::max<size_t>(bShape.GetDimNum(), 1);
+    if (aDimSize != bDimSize) {
+        return false;
+    }
     for (int64_t i = 0; i < static_cast<int64_t>(aDimSize); i++) {
         if (i != dim) {
-            auto aDim = (a->GetViewShape())[i];
-            auto bDim = (b->GetViewShape())[i];
+            auto aDim = aShape.GetDimNum() == 0 ? 1 : aShape[i];
+            auto bDim = bShape.GetDimNum() == 0 ? 1 : bShape[i];
             if (bDim < aDim) {
                 return false;
             }
@@ -260,7 +264,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* index, const aclT
         OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);
     }
 
-    int64_t dimSize = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+    int64_t dimSize = std::max<int64_t>(self->GetViewShape().GetDimNum(), 1);
     int64_t finalDim = GetFinalDim(dim, dimSize);
 
     // index.shape <= src.shape
