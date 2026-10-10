@@ -23,8 +23,7 @@ namespace ScatterUpdate {
 using namespace AscendC;
 
 constexpr AscendC::Reg::CastTrait castTraitB32B64 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-                                                     AscendC::Reg::MaskMergeMode::ZEROING,
-                                                     AscendC::Reg::RoundMode::UNKNOWN};
+                                                     AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T, typename U>
 __aicore__ inline void ScatterDMA(GlobalTensor<T> dstGm, LocalTensor<T> srcLocal, LocalTensor<U> offsetLocal,
@@ -85,11 +84,12 @@ public:
     __aicore__ inline void updatesScalarPreprocess();
     __aicore__ inline void ComputeOffsetForScatterDMA(LocalTensor<U> indicesLocal, uint32_t indicesCount,
                                                       int64_t maxIndicesValue, int64_t totalCol);
-    __simd_vf__ inline void ComputeOffsetvf(__ubuf__ IDX_T* indicesAddr, uint16_t loopCnt, uint32_t vfLen,
+    __simd_vf__ inline void ComputeOffsetvf(__ubuf__ U* indicesAddr, uint16_t loopCnt, uint32_t vfLen,
                                             int64_t maxIndicesValue, int64_t blockColOffsetByte, uint32_t size,
-                                            uint32_t sizeTwo, int64_t totalColByte)
+                                            uint32_t sizeTwo, int64_t totalColByte, __ubuf__ int64_t* indicesCastAddr);
 
-        private : AscendC::GlobalTensor<T> varGm_;
+private:
+    AscendC::GlobalTensor<T> varGm_;
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<T> updatesGm_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> indicesQueue_;
@@ -153,8 +153,8 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
 
 template <typename T, typename U, bool updatesIsScalar, bool isCastIndices>
 __simd_vf__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndices>::ComputeOffsetvf(
-    __ubuf__ IDX_T* indicesAddr, uint16_t loopCnt, uint32_t vfLen, int64_t maxIndicesValue, int64_t blockColOffsetByte,
-    uint32_t size, uint32_t sizeTwo, int64_t totalColByte)
+    __ubuf__ U* indicesAddr, uint16_t loopCnt, uint32_t vfLen, int64_t maxIndicesValue, int64_t blockColOffsetByte,
+    uint32_t size, uint32_t sizeTwo, int64_t totalColByte, __ubuf__ int64_t* indicesCastAddr)
 {
     AscendC::Reg::RegTensor<U> indicesReg;
     AscendC::Reg::RegTensor<U> invalidIndicesReg;
@@ -167,7 +167,9 @@ __simd_vf__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastInd
     for (uint16_t i = 0; i < loopCnt; i++) {
         maskReg = AscendC::Reg::UpdateMask<U>(size);
         AscendC::Reg::LoadAlign<U, AscendC::Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
-        AscendC::Reg::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg);
+        AscendC::Reg::Compares<U, CMPMODE::GE>(cmpMask, indicesReg, 0, maskReg); // 负越界
+        AscendC::Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
+        AscendC::Reg::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg); // 正越界
         AscendC::Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
         if constexpr (isCastIndices && IsSameType<U, int32_t>::value) {
             maskRegTwo = AscendC::Reg::UpdateMask<int64_t, AscendC::Reg::RegTraitNumTwo>(sizeTwo);
@@ -200,7 +202,8 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
     int64_t blockColOffsetByte = static_cast<int64_t>(blockColOffset_ * sizeof(T));
     int64_t totalColByte = totalCol * sizeof(T);
 
-    ComputeOffsetvf(indicesAddr, loopCnt, vfLen, maxIndicesValue, blockColOffsetByte, size, sizeTwo, totalColByte);
+    ComputeOffsetvf(indicesAddr, loopCnt, vfLen, maxIndicesValue, blockColOffsetByte, size, sizeTwo, totalColByte,
+                    indicesCastAddr);
 }
 
 template <typename T, typename U, bool updatesIsScalar, bool isCastIndices>
