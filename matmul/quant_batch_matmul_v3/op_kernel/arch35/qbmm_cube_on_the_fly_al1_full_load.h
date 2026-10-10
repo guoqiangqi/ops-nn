@@ -67,18 +67,18 @@ protected:
     using scaleType = typename AscendC::Conditional<IsSameType<inputScaleType, int64_t>::value, uint64_t,
                                                     inputScaleType>::type;
     using aType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulTypeWithScale<AscendC::TPosition::TSCM, AscendC::TPosition::TSCM, formatX1, x1Type, aTrans>,
         matmul::MatmulType<AscendC::TPosition::TSCM, formatX1, x1Type, aTrans>>::type;
     using bType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulTypeWithScale<AscendC::TPosition::GM, AscendC::TPosition::GM, formatX2, x2Type, bTrans>,
         matmul::MatmulType<AscendC::TPosition::GM, formatX2, x2Type, bTrans>>::type;
 
     using cType = matmul::MatmulType<AscendC::TPosition::GM, formatY, yType>;
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
     using MmType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, AL1FullLoad::cfg_v<isLut, x2Type, fusedOpType>,
                            MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, AL1FullLoad::cfg_v<isLut, x2Type, fusedOpType>>>::type;
@@ -130,7 +130,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     }
     isMultiCore_ = this->block_.tilingData_->matmulTiling.singleCoreM < this->block_.tilingData_->matmulTiling.M;
     uint64_t innerAlignedBlock = 0;
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         innerAlignedBlock = static_cast<uint64_t>(MXFP_DIVISOR_SIZE);
     } else {
         // supportMmadS8S4平台的al1全载支持s8s8, s8s4, s4s4; david的al1全载支持s8s8, f8s8, f4f4
@@ -154,7 +154,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     pipe_->InitBuffer(InQueueAL1_, 1, DequantBmm::GetSizeWithDataType<x1Type>(mAligned * kAligned)); // m k的计算
 
     al1Local_ = InQueueAL1_.AllocTensor<x1Type>();
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         if (kAligned - this->block_.tilingData_->matmulTiling.Ka >= MXFP_GROUP_SIZE) {
             auto padTensor = al1Local_.template ReinterpretCast<uint16_t>();
             InitConstValueParams<uint16_t> initConstValueParams;
@@ -171,7 +171,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     CopyInA1<x1Type, aTrans>(this->block_, static_cast<uint64_t>(this->blockIdx_) % this->block_.params_.mCnt,
                              isMultiCore_, al1Local_, this->aGlobal_);
 
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         pipe_->InitBuffer(InQueueScaleA_, 1,
                           mAligned * DequantBmm::CeilDiv(kAligned, static_cast<uint64_t>(MXFP_DIVISOR_SIZE)) *
                               MXFP_MULTI_BASE_SIZE * sizeof(fp8_e8m0_t));
@@ -192,7 +192,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
     }
 
     InQueueAL1_.FreeTensor(al1Local_);
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         InQueueScaleA_.FreeTensor(scaleALocal_);
     }
 }
@@ -200,7 +200,7 @@ __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void MatmulAswKernelAL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::SetScaleTensor()
 {
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         mm_.SetTensorScaleA(scaleALocal_);
         mm_.SetTensorScaleB(this->scaleBGlobal_[this->block_.offset_.offsetScale]);
     } else {

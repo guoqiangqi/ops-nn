@@ -432,7 +432,7 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
     offset_.offsetC = mOffset * tilingData_->matmulTiling.N + nOffset;
     offset_.offsetC += offset_.batchCOffset * tilingData_->matmulTiling.N * tilingData_->matmulTiling.M;
 
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         int32_t pertokenScaleK = MXFP_MULTI_BASE_SIZE;
         int32_t scaleK = MXFP_MULTI_BASE_SIZE;
         if constexpr (!aTrans) {

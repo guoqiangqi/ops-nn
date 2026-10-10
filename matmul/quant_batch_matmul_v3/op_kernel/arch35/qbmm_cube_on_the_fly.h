@@ -93,18 +93,18 @@ protected:
     using scaleType = typename AscendC::Conditional<IsSameType<inputScaleType, int64_t>::value, uint64_t,
                                                     inputScaleType>::type;
     using aType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulTypeWithScale<AscendC::TPosition::GM, AscendC::TPosition::GM, formatX1, x1Type, aTrans>,
         matmul::MatmulType<AscendC::TPosition::GM, formatX1, x1Type, aTrans>>::type;
     using cType = matmul::MatmulType<AscendC::TPosition::GM, formatY, yType>;
     using biasMatmulType = matmul::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, biasType>;
     // 3种情况 isLut + notMx, notLut + mx, notLut + notMx
     using bType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulTypeWithScale<AscendC::TPosition::GM, AscendC::TPosition::GM, formatX2, x2Type, bTrans>,
         matmul::MatmulType<AscendC::TPosition::GM, formatX2, x2Type, bTrans>>::type;
     using MmType = typename AscendC::Conditional<
-        DequantBmm::IsMxType<scaleType>(),
+        DequantBmm::IsMxOrHif4Type<scaleType>(),
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, ASW::cfg_v<isLut, x2Type, fusedOpType>,
                            MatmulCallBackFunc<nullptr, nullptr, nullptr>, AscendC::Impl::Detail::MatmulWithScalePolicy>,
         matmul::MatmulImpl<aType, bType, cType, biasMatmulType, ASW::cfg_v<isLut, x2Type, fusedOpType>>>::type;
@@ -152,7 +152,7 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::UpdateGlobal
                                                                                      GM_ADDR workSpace)
 {
     block_.template Init<x2Type, isLut>(quantBmmTilingData_, blockIdx_);
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
         scaleAGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)perTokenScale);
         scaleBGlobal_.SetGlobalBuffer((__gm__ fp8_e8m0_t*)scale);
     } else {
@@ -289,7 +289,7 @@ LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetMMParaAndCompute()
 {
     if constexpr (!AscendC::IsSameType<yType, int32_t>::value) {
-        if constexpr (DequantBmm::IsMxType<scaleType>()) {
+        if constexpr (DequantBmm::IsMxOrHif4Type<scaleType>()) {
             mm_.SetTensorScaleA(scaleAGlobal_[block_.offset_.offsetPerTokenScale], aTrans);
             mm_.SetTensorScaleB(scaleBGlobal_[block_.offset_.offsetScale], bTrans);
         } else {
