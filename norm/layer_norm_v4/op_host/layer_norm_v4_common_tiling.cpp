@@ -42,10 +42,10 @@ bool LayerNormV4CommonTiling::IsCapable()
 
 uint64_t LayerNormV4CommonTiling::GetTilingKey() const
 {
-    uint64_t selfTilingKy_ = BASE_KEY;
-    selfTilingKy_ += commonParams.dtypeKey % NUM_TEN;
-    OP_LOGD(context_->GetNodeName(), "tilingKy:            %lu", selfTilingKy_);
-    return selfTilingKy_;
+    uint64_t selfTilingKey_ = BASE_KEY;
+    selfTilingKey_ += commonParams.dtypeKey % NUM_TEN;
+    OP_LOGD(context_->GetNodeName(), "tilingKey:            %lu", selfTilingKey_);
+    return selfTilingKey_;
 }
 
 ge::graphStatus LayerNormV4CommonTiling::DoOpTiling()

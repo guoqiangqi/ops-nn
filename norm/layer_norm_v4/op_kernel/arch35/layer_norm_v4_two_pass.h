@@ -143,7 +143,7 @@ public:
             int64_t currentA = (ubLoopIdx == (quotient - 1)) ? (this->singleA - (quotient - 1) * this->aFactor) :
                                                                this->aFactor;
             CopyInX(offset, currentA);
-            CaculateWithHighLevelApi(gammaInUb, betaInUb, currentA);
+            CalculateWithHighLevelApi(gammaInUb, betaInUb, currentA);
             CopyOutY(offset, currentA);
             CopyOutBatchMeanRstd(aOffset, currentA);
         }
@@ -198,7 +198,7 @@ private:
         xQueue.EnQue(xInUb);
     }
 
-    __aicore__ inline void CaculateWithHighLevelApi(LocalTensor<U> gammaInUb, LocalTensor<U> betaInUb,
+    __aicore__ inline void CalculateWithHighLevelApi(LocalTensor<U> gammaInUb, LocalTensor<U> betaInUb,
                                                     int64_t currentANum)
     {
         LocalTensor<T> xInUb = xQueue.template DeQue<T>();

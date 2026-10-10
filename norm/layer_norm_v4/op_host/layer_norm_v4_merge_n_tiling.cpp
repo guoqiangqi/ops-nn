@@ -56,18 +56,18 @@ bool LayerNormV4MergeNTiling::IsCapable()
 
 uint64_t LayerNormV4MergeNTiling::GetTilingKey() const
 {
-    uint64_t tilingKy = 0;
-    tilingKy = static_cast<uint64_t>(LayerNormV4TilingKey::LAYER_NORM_MERGE_N_FLOAT32_FLOAT32);
-    tilingKy += commonParams.dtypeKey % NUM_TEN;
+    uint64_t tilingKey = 0;
+    tilingKey = static_cast<uint64_t>(LayerNormV4TilingKey::LAYER_NORM_MERGE_N_FLOAT32_FLOAT32);
+    tilingKey += commonParams.dtypeKey % NUM_TEN;
 
     if (commonParams.rowSize <= COL_LIMIT) {
-        tilingKy += TILINGKEY_ALIGN_LIMIT;
+        tilingKey += TILINGKEY_ALIGN_LIMIT;
         if (commonParams.rowSize == 1) {
-            tilingKy += TILINGKEY_ALIGN_LIMIT;
+            tilingKey += TILINGKEY_ALIGN_LIMIT;
         }
     }
-    OP_LOGD(context_, "TilingKy For MergeN is %d", tilingKy);
-    return tilingKy;
+    OP_LOGD(context_, "TilingKey For MergeN is %d", tilingKey);
+    return tilingKey;
 }
 
 void LayerNormV4MergeNTiling::PrepareTiling(uint64_t ubSize, uint32_t& nRow, uint32_t tailNRow, uint32_t tailNum)

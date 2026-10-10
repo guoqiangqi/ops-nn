@@ -85,7 +85,7 @@ public:
             int64_t aOffset = ubLoopIdx * tl_->aUbFactor;
             int64_t offset = aOffset * tl_->r;
             CopyInX(offset, currentA);
-            Caculate(aOffset, currentA);
+            Calculate(aOffset, currentA);
             CopyOutY(offset, currentA);
         }
 
@@ -132,7 +132,7 @@ private:
         xQueue_.EnQue(xInUb);
     }
 
-    __aicore__ inline void Caculate(int64_t aOffset, int64_t currentANum)
+    __aicore__ inline void Calculate(int64_t aOffset, int64_t currentANum)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         LocalTensor<float> meanOutUb = meanQueue_.AllocTensor<float>();
