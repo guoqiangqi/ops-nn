@@ -66,6 +66,12 @@ jobs:
             BuildAccelerate bash compile.sh
           AC_SERVER_IP: ${{ vars.AC_SERVER_IP }}
       -
+        name: check_example_report
+        if: ${{ always() && steps.compile.outputs.check_example_failed != '' }}
+        run: |
+          echo "::error::[Check_Example] the following ops involved in this PR do not have examples: ${{ steps.compile.outputs.check_example_failed }}"
+          exit 1
+      -
         name: rename_package
         if: ${{ inputs.package_name != '' }}
         run: |
