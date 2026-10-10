@@ -68,7 +68,7 @@ public:
     }
 
 private:
-     __aicore__ inline void ProcessFp16()
+    __aicore__ inline void ProcessFp16()
     {
         LocalTensor<float> ubLocal = unitBuf.Get<float>();
         LocalTensor<T> xLocal = ubLocal.template ReinterpretCast<T>();
@@ -164,7 +164,8 @@ private:
         WaitFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_0);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_0);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_2);
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         WaitFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_1);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_1);
 #endif
