@@ -349,6 +349,17 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
                 static_cast<int>(is5HD), l1TilingInfo.kBL1, weightKSize, static_cast<uint64_t>(dbValue.pbBL1),
                 kernelHxkernelW, static_cast<uint64_t>(shapeInfo.orgCi),
                 static_cast<int>(descInfo.weightType.dtype), static_cast<int>(descInfo.weightType.format));
+        OP_LOGI(nodeType,
+                "conv2d weight 5hd tiling detail: kAL1=%u, kL0=%u, nBL1=%u, nL0=%u, hoL1=%u, hoL0=%u, "
+                "multiNBL1=%u, mStep=%u, kStep=%u, nStep=%u, singleCoreCi=%u, singleCoreCo=%u, "
+                "singleCoreHo=%lu, batchDim=%u, nDim=%u, hoDim=%u, pBufferFlag=%u, iterateMNOrder=%d, "
+                "mWindows=%u.",
+                tiling.get_kAL1(), tiling.get_kL0(), tiling.get_nBL1(), tiling.get_nL0(),
+                tiling.get_hoL1(), tiling.get_hoL0(), tiling.get_multiNBL1(), tiling.get_mStep(),
+                tiling.get_kStep(), tiling.get_nStep(), tiling.get_singleCoreCi(),
+                tiling.get_singleCoreCo(), tiling.get_singleCoreHo(), tiling.get_batchDim(),
+                tiling.get_nDim(), tiling.get_hoDim(), tiling.get_pBufferFlag(),
+                static_cast<int>(l1TilingInfo.iterateMNOrder), tiling.get_mWindows());
         if (is5HD) {
             tiling.set_bUbKStep(static_cast<uint32_t>(l1TilingInfo.kBL1));
             tiling.set_bUbNStep(static_cast<uint32_t>(l1TilingInfo.nBL1));

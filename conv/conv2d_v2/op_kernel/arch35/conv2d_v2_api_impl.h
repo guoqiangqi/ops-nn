@@ -123,6 +123,8 @@ public:
         uint64_t weight5hdAivNum = 0;
         uint64_t weight5hdNStart = 0;    // 本 block 的 nIdxStart（AIC 读取 5HD 的 n 窗口基址）
         uint64_t weight5hdNextChunk = 0; // AIV 端下一个待真实转换的 chunk 号
+        uint64_t weight5hdLoopTimes = 0; // 5HD 主循环总轮数 = BL1 装载次数（AIC 侧
+                                         // Weight5HDCalcLoopTimes 镜像骨架数出，回执门控用）
 
         // Used in dma mode
         Conv2dFunc::DmaLoadGM2UBTools<Intf> dmaLoadGM2UBTools;

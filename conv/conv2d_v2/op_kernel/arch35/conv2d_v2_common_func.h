@@ -159,6 +159,8 @@ struct Init {
             } else if constexpr (Intf::weightUbTrans) {
                 self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
                 if constexpr (Intf::weight5HDFlag) {
+                    // AIC 侧：数出 5HD 主循环总轮数（= BL1 装载次数），供 BL1ReadDone 回执门控
+                    self->ctx.weight5HDProcessTools.Weight5HDCalcLoopTimes(self);
                 }
             } else if constexpr (Intf::isDmaFlag) {
                 self->ctx.dmaProcessTools.DmaCalcAL1LoadTimes(self);
@@ -285,6 +287,10 @@ struct SetSingleOutputShape {
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
+                    if constexpr (Intf::weight5HDFlag) {
+                        // 尾块重初始化后重算 5HD 主循环总轮数（与 AIV 侧骨架重初始化同步）
+                        self->ctx.weight5HDProcessTools.Weight5HDCalcLoopTimes(self);
+                    }
                 }
             }
             if ASCEND_IS_AIV_CONV {
