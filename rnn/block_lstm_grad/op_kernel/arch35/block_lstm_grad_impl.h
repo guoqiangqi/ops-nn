@@ -88,6 +88,31 @@ __aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1, const Asce
     AscendC::DataCopy(l1, gm, p);
 }
 
+/* The SAME NZ tile in L1, but read from a GM source whose CONTIGUOUS axis is `rows` (n) rather
+ * than `cols` (d) -- i.e. the transposed operand, converted in transit by MTE2 instead of being
+ * materialised first. `srcRowStride` is then the pitch between consecutive `cols` (d) values.
+ * nValue/dValue/dst* keep exactly the meanings they have in CopyInNd2Nz, so the two are
+ * drop-in for one another; only the source's contiguous axis differs. This is the arch35
+ * intrinsic `Intrinsic_data_move_out2l1_dn2nz` (Ascend950DT platform_config id 106, dtypes
+ * include f32; Ascend910_93 does not have it). Reference usage in-tree:
+ * conv/conv2d_v2/op_kernel/arch35/conv2d_small_kernel.h:700-725 loads the SAME A operand via
+ * Nd2Nz for NHWC (cin contiguous) and Dn2Nz for NCHW (spatial contiguous). */
+template <typename T>
+__aicore__ inline void CopyInDn2Nz(const AscendC::LocalTensor<T>& l1, const AscendC::GlobalTensor<T>& gm, uint32_t rows,
+                                   uint32_t cols, uint32_t srcRowStride, uint32_t parentRows)
+{
+    AscendC::Dn2NzParams p;
+    p.dnNum = 1;
+    p.nValue = rows;
+    p.dValue = cols;
+    p.srcDnMatrixStride = 0;
+    p.srcDValue = srcRowStride;
+    p.dstNzC0Stride = CeilAlign(parentRows, CUBE_BLOCK);
+    p.dstNzNStride = 1;
+    p.dstNzMatrixStride = 0;
+    AscendC::DataCopy(l1, gm, p);
+}
+
 /* Flat byte copy GM -> L1, no layout reinterpretation. Used for bias rows, and by probes that
  * need L1 to contain exactly what the host laid out. */
 template <typename T>
@@ -2442,8 +2467,40 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
  * THE A SIDE IS THE TRANSPOSED ONE, AND IT HAS TO BE MATERIALISED. Mmad's A operand must come
  * The slice is PER CLUSTER and its k axis is (t, b) with b restricted to this cluster's rows, so
  */
+/* dW's A operand, straight from the phase-0 padded planes.
+ *
+ * A is xh^T[j, k] with M=j and K=k=(t, cluster-row). The padded x / h planes hold row k as
+ * [., j] with j CONTIGUOUS and pitch L.in (x) or L.hid (h) -- which is precisely the DN view of
+ * that A tile. So the GM->L1 load transposes in transit and the xh^T plane never has to exist:
+ * BuildXhT's whole phase (a scalar UB gather per element plus one `count`-float MTE3 per column,
+ * msprof aiv_mte3 42.9% / aiv_scalar 26.1% on 238_odd, against aiv_vec at 10.4%) is gone, as are
+ * the plane's GM footprint, its write bandwidth and its DataCacheCleanAndInvalid.
+ *
+ * No new synchronisation is needed: these planes are written only by phase 0, which ends in an
+ * ENTIRE_DATA_CACHE clean+invalidate and a SyncAll<true>(), so they are immutable and globally
+ * visible before any compute phase -- strictly easier than the old path, where the cube had to be
+ * ordered against the AIVs' xh^T writes.
+ *
+ * half 0 is the x columns, half 1 the h columns; h at t==0 is the h_prev INPUT, afterwards the
+ * forward's saved h plane (fhGM indexes t-1). */
 template <typename T>
-__aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTensor<T> dgGM, uint32_t blockBase,
+__aicore__ inline void LoadDwA(const AscendC::LocalTensor<T>& a1, const AscendC::GlobalTensor<T>& xGM,
+                               const AscendC::GlobalTensor<T>& hPrevGM, const AscendC::GlobalTensor<T>& fhGM,
+                               const uint32_t half, const uint32_t t, const uint32_t row, const uint32_t j0,
+                               const uint32_t jSz, const uint32_t kNow, const Layout& L)
+{
+    if (half == 0) {
+        ch::CopyInDn2Nz<T>(a1, xGM[((size_t)t * L.mAll + row) * L.in + j0], jSz, kNow, L.in, jSz);
+    } else if (t == 0) {
+        ch::CopyInDn2Nz<T>(a1, hPrevGM[(size_t)row * L.hid + j0], jSz, kNow, L.hid, jSz);
+    } else {
+        ch::CopyInDn2Nz<T>(a1, fhGM[((size_t)(t - 1) * L.mAll + row) * L.hid + j0], jSz, kNow, L.hid, jSz);
+    }
+}
+
+template <typename T>
+__aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> hPrevGM,
+                              AscendC::GlobalTensor<T> fhGM, AscendC::GlobalTensor<T> dgGM, uint32_t blockBase,
                               const Layout& L)
 {
     AscendC::LocalTensor<T> a1(AscendC::TPosition::A1, 0, L.dwA1);
@@ -2480,9 +2537,7 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                                     if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
                                         kNow = rem; /* cannot split fractal-safely: one round */
                                     }
-                                    ch::CopyInNd2Nz<T>(
-                                        a1, xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus + t * L.mClus + clusRelS + r0],
-                                        jSz, kNow, L.kTot, jSz);
+                                    LoadDwA<T>(a1, xGM, hPrevGM, fhGM, half, tt, blockBase + r0, j0, jSz, kNow, L);
                                     ch::CopyInNd2Nz<T>(b1,
                                                        dgGM[(tt * L.mAll + blockBase + r0) * L.n4 + g * L.hid + ns0],
                                                        kNow, ns, L.n4, L.kRow);
@@ -2548,9 +2603,7 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xhTGM, AscendC::GlobalTen
                             if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
                                 kNow = rem; /* cannot split fractal-safely: one round */
                             }
-                            ch::CopyInNd2Nz<T>(a1,
-                                               xhTGM[(jBase + j0) * L.kTot + t0 * L.mClus + t * L.mClus + clusRel + r0],
-                                               jSz, kNow, L.kTot, jSz);
+                            LoadDwA<T>(a1, xGM, hPrevGM, fhGM, half, tt, blockBase + r0, j0, jSz, kNow, L);
                             ch::CopyInNd2Nz<T>(b1, dgGM[(tt * L.mAll + blockBase + r0) * L.n4 + g * L.hid], kNow, L.hid,
                                                L.n4, L.kRow);
                             sh::WaitMte2ToMte1();

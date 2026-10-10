@@ -1026,7 +1026,7 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
         }
         /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE. */
         if (!idle) {
-            blg::DwCube(xhTGM, dgGM, blockBase, L);
+            blg::DwCube(xGM, hPrevGM, fhGM, dgGM, blockBase, L);
         }
     }
     if ASCEND_IS_AIV {
@@ -1128,9 +1128,8 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             }
 
             blg::DxVector(oXGM, ckBase, sub, L, I, dgGM, wGM, tdp.gateOrder);
-            /* xh^T staging stays per-chunk (each chunk writes its own row span of the
-             * cluster's xhT); dW itself moved OUT of the loop -- see the AIC side. */
-            blg::BuildXhT(xGM, hPrevGM, fhGM, xhTGM, ch::DrainStripe(L.mBlkActual, blg::SPLIT, sub), ckBase, L);
+            /* No xh^T staging: DwCube reads the padded x / h planes directly and the GM->L1
+             * load transposes in transit (Dn2Nz). See blg::LoadDwA. */
         }
         if (!idle) {
             blg::DwVector(wParGM, wParFGM, sub, L, tdp.gateOrder, false);
