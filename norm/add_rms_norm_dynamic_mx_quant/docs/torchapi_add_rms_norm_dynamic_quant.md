@@ -25,7 +25,7 @@
 
 - 接口功能：
 
-    融合Add、RMS Normalization与MX动态量化，封装aclnnAddRmsNormDynamicMxQuantV2（内部始终调用V2接口，当x3不传入时行为与aclnnAddRmsNormDynamicMxQuant一致）。将输入x1、x2（可选x3，支持三路残差加法）相加后做RmsNorm归一化（可选加beta偏置），再在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、块量化尺度mxscale及标准差倒数rstd。
+    融合Add、RMS Normalization与MX动态量化，封装aclnnAddRmsNormDynamicMxQuantV2（内部始终调用V2接口，当x3不传入时行为与aclnnAddRmsNormDynamicMxQuant一致）。将输入x1、x2（可选x3，支持三路残差加法）相加后做RmsNorm归一化（可选加beta偏置），再在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、块量化尺度mxscale及均方根倒数rstd。
 
 - 计算公式：
 
@@ -96,6 +96,17 @@
   - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
   - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
   - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
+
+## 空 Tensor 与动态形状
+
+令 R 为 x1 最后一轴长度，batch 为其余维度。两类空 Tensor 的行为不同：
+
+- 批维有零，例如 x1 为 `(0,64)`：y、x 均为 `(0,64)`，mxscale 为 `(0,1,2)`；启用 rstd 时为 `(0,1)`，这些输出均没有元素。ACLNN 在此路径返回成功，workspaceSize 为 0。
+- 仅归约轴为空，例如 x1 为 `(2,0)`：y、x 均为 `(2,0)`，mxscale 为 `(2,0,2)`；启用 rstd 时为 `(2,1)`，其元素为 NaN。批维和归约轴同时为零时，所有这些输出均没有元素。
+
+`output_rstd/outputRstd=false` 时，rstd 没有有效数值，调用方不能读取它作为计算结果。GE 的 rstd 仍为必选输出描述符，关闭时使用 `(0,)` 空占位；ACLNN 此时允许 rstdOut 为 nullptr。PyTorch 保留其既有占位返回约定，不为该占位赋予数值含义。PyTorch 的 FP4 y 使用 uint8 打包，尾轴长度为 R/2，空尾轴仍为零。
+
+GE 图编译可使用未知维 `-1` 或未知 rank 的 `[-2]` 表示，输出推导保留相应未知信息。执行时输入须具体化为 rank 1～7，满足尾轴、gamma/beta 和 dtype 约束。ACLNN 的运行时 aclTensor 必须具有具体 shape，不使用负长度分配 Tensor；图编译支持未知形状不表示允许运行时传入未知长度。
 
 ## 函数原型
 
@@ -257,7 +268,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>rstd</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>归一化后标准差的倒数，公式中Rms(x)的倒数。output_rstd为True时输出有效值；为False时为无效占位输出（内容未定义）。shape为x1.shape[:-1]拼接(1,)。</td>
+        <td>输入加法结果的均方根倒数（含 epsilon），公式中Rms(x)的倒数。output_rstd为True时输出有效值；为False时为无效占位输出（内容未定义）。shape为x1.shape[:-1]拼接(1,)。</td>
         <td>float32</td>
         <td>(..., 1)</td>
     </tr>

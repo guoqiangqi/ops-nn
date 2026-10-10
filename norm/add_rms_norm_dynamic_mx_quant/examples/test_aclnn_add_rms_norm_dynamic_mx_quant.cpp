@@ -314,7 +314,7 @@ int main()
         }
     }
 
-    LOG_PRINT("\n=== AddRmsNormDynamicMxQuant Test PASSED ===\n");
+    LOG_PRINT("\n=== AddRmsNormDynamicMxQuant API call completed; numerical comparison not performed ===\n");
 
     // 6. 资源自动释放
     Finalize(deviceId, stream);

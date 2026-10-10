@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：将Add算子、RmsNorm归一化（相比LayerNorm算子去掉了减去均值的部分）与DynamicMxQuant动态MX量化融合为一次计算，减少搬入搬出操作：先对输入做加法，再做RmsNorm归一化，最后在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、量化尺度mxscale及标准差倒数rstd。mxscale的计算算法由scale_alg指定（dst_type为FP8时支持OCP与cuBLAS两种实现，FP4时仅支持OCP），具体计算过程见下方计算公式。
+- 算子功能：将Add算子、RmsNorm归一化（相比LayerNorm算子去掉了减去均值的部分）与DynamicMxQuant动态MX量化融合为一次计算，减少搬入搬出操作：先对输入做加法，再做RmsNorm归一化，最后在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果y、加法结果x、量化尺度mxscale及均方根倒数rstd。mxscale的计算算法由scale_alg指定（dst_type为FP8时支持OCP与cuBLAS两种实现，FP4时仅支持OCP），具体计算过程见下方计算公式。
 - V2接口（CANN >= 9.2.0）：新增可选输入x3，当x3不为空时，计算公式变为 x = (x3 + x1) + x2，支持三路残差加法。详见[aclnnAddRmsNormDynamicMxQuantV2](docs/aclnnAddRmsNormDynamicMxQuantV2.md)。
 - 计算公式：
 
@@ -83,6 +83,17 @@
   - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
   - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
   - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
+
+## 空 Tensor 与动态形状
+
+令 R 为 x1 最后一轴长度，batch 为其余维度。两类空 Tensor 的行为不同：
+
+- 批维有零，例如 x1 为 `(0,64)`：y、x 均为 `(0,64)`，mxscale 为 `(0,1,2)`；启用 rstd 时为 `(0,1)`，这些输出均没有元素。ACLNN 在此路径返回成功，workspaceSize 为 0。
+- 仅归约轴为空，例如 x1 为 `(2,0)`：y、x 均为 `(2,0)`，mxscale 为 `(2,0,2)`；启用 rstd 时为 `(2,1)`，其元素为 NaN。批维和归约轴同时为零时，所有这些输出均没有元素。
+
+`output_rstd/outputRstd=false` 时，rstd 没有有效数值，调用方不能读取它作为计算结果。GE 的 rstd 仍为必选输出描述符，关闭时使用 `(0,)` 空占位；ACLNN 此时允许 rstdOut 为 nullptr。PyTorch 保留其既有占位返回约定，不为该占位赋予数值含义。PyTorch 的 FP4 y 使用 uint8 打包，尾轴长度为 R/2，空尾轴仍为零。
+
+GE 图编译可使用未知维 `-1` 或未知 rank 的 `[-2]` 表示，输出推导保留相应未知信息。执行时输入须具体化为 rank 1～7，满足尾轴、gamma/beta 和 dtype 约束。ACLNN 的运行时 aclTensor 必须具有具体 shape，不使用负长度分配 Tensor；图编译支持未知形状不表示允许运行时传入未知长度。
 
 ## 参数说明
 
@@ -196,7 +207,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>当output_rstd为True时，维度数与x1保持一致，不需要norm的维度（x1的维度减去gamma的维度）与x1对应维度一致，需要norm的维度为1。如x1 shape为(2,3,4,8)、gamma shape为(8,)时，rstd shape为(2,3,4,1)。</li><li>当output_rstd为False时，rstd为无效占位输出。</li></ul></td>
+      <td><ul><li>表示输入加法结果的均方根倒数（含 epsilon），对应公式中Rms(x)的倒数。</li><li>当output_rstd为True时，维度数与x1保持一致，不需要norm的维度（x1的维度减去gamma的维度）与x1对应维度一致，需要norm的维度为1。如x1 shape为(2,3,4,8)、gamma shape为(8,)时，rstd shape为(2,3,4,1)。</li><li>当output_rstd为False时，rstd为无效占位输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

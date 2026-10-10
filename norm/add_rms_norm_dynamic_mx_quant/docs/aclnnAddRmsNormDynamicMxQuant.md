@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：将Add算子、RmsNorm归一化（相比LayerNorm算子去掉了减去均值的部分）与DynamicMxQuant动态MX量化融合为一次计算，减少搬入搬出操作：先对输入做加法，再做RmsNorm归一化，最后在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果yOut、加法结果xOut、量化尺度mxscaleOut及标准差倒数rstdOut。mxscaleOut的计算算法由scaleAlg指定（dstType为FP8时支持OCP与cuBLAS两种实现，FP4时仅支持OCP），具体计算过程见下方计算公式。
+- 接口功能：将Add算子、RmsNorm归一化（相比LayerNorm算子去掉了减去均值的部分）与DynamicMxQuant动态MX量化融合为一次计算，减少搬入搬出操作：先对输入做加法，再做RmsNorm归一化，最后在输入尾轴上按blocksize=32分组进行动态MX量化，输出量化结果yOut、加法结果xOut、量化尺度mxscaleOut及均方根倒数rstdOut。mxscaleOut的计算算法由scaleAlg指定（dstType为FP8时支持OCP与cuBLAS两种实现，FP4时仅支持OCP），具体计算过程见下方计算公式。
 - 计算公式：
 
   $$
@@ -86,6 +86,17 @@
   - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
   - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
   - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
+
+## 空 Tensor 与动态形状
+
+令 R 为 x1 最后一轴长度，batch 为其余维度。两类空 Tensor 的行为不同：
+
+- 批维有零，例如 x1 为 `(0,64)`：y、x 均为 `(0,64)`，mxscale 为 `(0,1,2)`；启用 rstd 时为 `(0,1)`，这些输出均没有元素。ACLNN 在此路径返回成功，workspaceSize 为 0。
+- 仅归约轴为空，例如 x1 为 `(2,0)`：y、x 均为 `(2,0)`，mxscale 为 `(2,0,2)`；启用 rstd 时为 `(2,1)`，其元素为 NaN。批维和归约轴同时为零时，所有这些输出均没有元素。
+
+`output_rstd/outputRstd=false` 时，rstd 没有有效数值，调用方不能读取它作为计算结果。GE 的 rstd 仍为必选输出描述符，关闭时使用 `(0,)` 空占位；ACLNN 此时允许 rstdOut 为 nullptr。PyTorch 保留其既有占位返回约定，不为该占位赋予数值含义。PyTorch 的 FP4 y 使用 uint8 打包，尾轴长度为 R/2，空尾轴仍为零。
+
+GE 图编译可使用未知维 `-1` 或未知 rank 的 `[-2]` 表示，输出推导保留相应未知信息。执行时输入须具体化为 rank 1～7，满足尾轴、gamma/beta 和 dtype 约束。ACLNN 的运行时 aclTensor 必须具有具体 shape，不使用负长度分配 Tensor；图编译支持未知形状不表示允许运行时传入未知长度。
 
 ## 函数原型
 
@@ -267,7 +278,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
+      <td>表示输入加法结果的均方根倒数（含 epsilon）。对应公式中Rms(x)的倒数。</td>
       <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x1保持一致，除最后一维外各维度与x1对应维度保持一致，最后一维为1。rstdOut shape与x1 shape关系举例：若x1 shape为(2,3,4,8)，则rstdOut shape为(2,3,4,1)。</li><li>当outputRstd为False时，rstdOut为无效输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
@@ -319,7 +330,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>传入的x1、x2、gamma、yOut、xOut和mxscaleOut是空指针。</td>
+      <td>传入的x1、x2、gamma、yOut、xOut、mxscaleOut或roundMode是空指针。</td>
     </tr>
     <tr>
       <td>当outputRstd为True时，传入rstdOut是空指针。</td>
@@ -339,7 +350,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>gamma的维度和x1的需要做norm的维度不相同，或rstdOut的维度和x1的不需要norm的维度不相同，或rstdOut对应x1归一化维度的轴长不为1。</td>
     </tr>
     <tr>
-      <td>scaleAlg不是0或1，或roundMode为空指针，或roundMode不属于{"rint", "floor", "round"}。</td>
+      <td>scaleAlg不是0或1，或roundMode不属于{"rint", "floor", "round"}。</td>
     </tr>
     <tr>
       <td>dstType为FP8时，roundMode不是"rint"。</td>
