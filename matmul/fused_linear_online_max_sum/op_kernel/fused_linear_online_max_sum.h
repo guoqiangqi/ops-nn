@@ -18,7 +18,7 @@
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
 #include "arch35/fused_linear_online_max_sum_tiling_data.h"
 #endif
 
@@ -61,7 +61,7 @@ constexpr uint64_t SYNC_AIV_AIC_FLAG_SEVEN = 7;
 constexpr int32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BF16_NEG_INF = 0xFF80;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
 constexpr MatmulConfig matmulCFGUnitFlag = GetMDLConfig(false, false, 0, false, false, false, true, true, false, false,
                                                         false);
 #else
@@ -343,7 +343,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     gmPredictedLogitsLocal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(predictedLogitsLocal));
     gmTargetMask_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(targetMask));
     gmMaskedTarget_.SetGlobalBuffer(reinterpret_cast<__gm__ targetT*>(maskedTarget));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(userWorkspace) + m_ * cubeCoreNum_ * DOUBLE_COF);
     if constexpr (mmOutFlag) {
         gmVocabParallelLogitsOut_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT*>(vocabParallelLogitsOut));
@@ -413,7 +413,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint64_t mLoopNum, uint64_t mOffset)
 {
     uint64_t mmStartOffset = mOffset * n_;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     MatmulInputEmptyMmOutArch35(mLoopNum, mmStartOffset);
 #else
     MatmulInputEmptyMmOutDefault(mLoopNum, mmStartOffset);
@@ -519,7 +519,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         loopCount += 1;
     }
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     CVProcessArch35(mnConfig, thresholdM_dimN, ppCount, loopCount);
 #else
     CVProcessDefault(mnConfig, thresholdM_dimN, ppCount, loopCount);
@@ -751,7 +751,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     mnConfig.singleN = mnConfig.baseN;
     mnConfig.blockDimM = Ceil(mnConfig.m, mnConfig.singleM);
     mnConfig.blockDimN = Ceil(mnConfig.n, mnConfig.singleN);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     SetMNConfigArch35(mnConfig);
 #else
     SetMNConfigDefault(mnConfig);
@@ -815,7 +815,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
                                                                                              uint64_t outOffset,
                                                                                              bool enSequentialWrite)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     MMComputeArch35(mnConfig, tailN, outOffset);
 #else
     MMComputeDefault(mnConfig, tailN, outOffset, enSequentialWrite);
@@ -959,7 +959,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     bufOffset += sizeof(int32_t) * baseMDivTwo;
     vocabParallelLogitsOutTensor = calcBuf_.GetWithOffset<float>(mmTilingData_->baseN * baseMDivTwo, bufOffset);
     bufOffset += sizeof(float) * mmTilingData_->baseN * baseMDivTwo;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     if constexpr (mmOutFlag) {
         vocabParallelLogitsOutCastTensor = calcBuf_.GetWithOffset<inputT>(mmTilingData_->baseN * baseMDivTwo,
                                                                           bufOffset);
@@ -1137,7 +1137,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     CreateVecIndex(vecIndexTensor, int32_t(0), loopNum);
     OnlineCopyIn(mnConfig, loopStart, loopNum, curSingleN, outOffset);
     PIPE_MTE2_V();
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201)
     if constexpr (mmOutFlag) {
         Cast(vocabParallelLogitsOutCastTensor, vocabParallelLogitsOutTensor, RoundMode::CAST_RINT,
              loopNum * mnConfig.baseN);
