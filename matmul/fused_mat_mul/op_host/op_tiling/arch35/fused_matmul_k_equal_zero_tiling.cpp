@@ -31,6 +31,9 @@ bool FusedMatMulKEqZeroTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+        return false;
+    }
     if (opType != "relu" && opType != "gelu_erf" && opType != "gelu_tanh" && opType != "add" && opType != "mul" &&
         !opType.empty()) {
         return false;
@@ -61,9 +64,8 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
     }
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    const bool isDav920X = compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
     return tilingKey.SetTrans(false, false)
-        .SetApiLevel(isDav920X ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::HIGH_LEVEL)
+        .SetApiLevel(MatMulV3ApiLevel::HIGH_LEVEL)
         .SetBatchModel(MatMulV3BatchModel::BATCH_MODEL)
         .SetModel(MatMulV3Model::K_EQUAL_ZERO)
         .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
