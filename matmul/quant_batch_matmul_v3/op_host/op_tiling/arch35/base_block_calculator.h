@@ -17,15 +17,14 @@
 #include <cstdint>
 
 #include "graph/types.h"
+// GetBatchCoreCnt等内联方法访问QuantBatchMatmulInfo成员，需完整定义（非前向声明）。
+#include "../quant_batch_matmul_v3_tiling_base.h"
 
 namespace fe {
 class PlatFormInfos;
 }
 
 namespace optiling {
-
-struct QuantBatchMatmulInfo;
-struct QuantBatchMatmulV3CompileInfo;
 
 struct BaseBlockRes {
     uint64_t baseM = 0UL;
