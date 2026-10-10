@@ -669,9 +669,13 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
@@ -799,9 +803,13 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(addReg, xReg1, xReg2, pregLast);
+#else
                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
                                pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
+#endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
