@@ -40,6 +40,8 @@
  *          - VEC2CUBE = {8, 9}, CUBE2VEC = {10, 11}: depth-2, families do not overlap (coding plan
  *            P9; the older cmct mix-kernel's overlapping {8,9}/{9,10} would serialize a stale
  *            count, rejected as a footgun). Ring slot is selected by group parity (g & 1).
+ *            Fusion-only TQueSync uses VEC2CUBE={2,3}, CUBE2VEC={4,5} instead: in-core IDs
+ *            are 0..7, scale slots already use 0/1, and SDK IDs 6/7 are reserved.
  *          - AIV pre-releases BOTH VEC2CUBE credits once at Process start -- before anything else,
  *            including the idle-core early exit; the AIC drains both at Process end.
  *            Unconditional on both sides, so idle CV pairs exit balanced.
@@ -148,8 +150,18 @@ __aicore__ inline void X2pgDebugPrintLocal(const AscendC::LocalTensor<T>& tensor
 // Ring + handshake constants shared by both sides (derived identically on AIC and AIV so the
 // fixed slot addressing can never drift apart, design doc D6).
 // ---------------------------------------------------------------------------------------------
+#if X2PG_CV_FUSION_ONLY
+// TQueSync uses in-core event IDs (0..7), unlike CrossCoreFlag.
+// MTE2_FIX/FIX_MTE2 IDs 0/1 already belong to the L1 scale slots; SDK IDs 6/7 are reserved.
+constexpr uint16_t X2PG_VEC2CUBE_FLAG = 2;   // MTE2 -> FIX: ring slot free, IDs 2/3
+constexpr uint16_t X2PG_CUBE2VEC_FLAG = 4;   // FIX -> MTE2: fresh P_g, IDs 4/5
+static_assert(X2PG_VEC2CUBE_FLAG >= 2 && X2PG_VEC2CUBE_FLAG + 1 < 6 &&
+              X2PG_CUBE2VEC_FLAG >= 2 && X2PG_CUBE2VEC_FLAG + 1 < 6,
+              "fusion ring events must avoid scale IDs 0/1 and SDK-reserved IDs 6/7");
+#else
 constexpr uint16_t X2PG_VEC2CUBE_FLAG = 8;   // AIV -> AIC: slot free to overwrite (coding plan P9)
 constexpr uint16_t X2PG_CUBE2VEC_FLAG = 10;  // AIC -> AIV: fresh P_g in slot
+#endif
 constexpr uint32_t X2PG_DEPTH = 2;           // ring slots per core; slot parity (g & 1) assumes 2
 
 // In-core HardEvent ids (see file-header comment for the per-kind protocol).
