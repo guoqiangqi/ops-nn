@@ -950,6 +950,7 @@ bool ScatterAddTiling::IsSimdDma()
 
     // bool isSimdDma = ubSize_ >= needUbSize && normBlockRow_ >= MIN_INDICES_NUM_DMA;
     bool isSimdDma = ubSize_ >= needUbSize;
+    isCastIndices_ = isSimdDma ? isCastIndices_ : 0;
 
     return isSimdDma;
 }
