@@ -226,8 +226,7 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
                 indexDimSize, srcDimSize);
     }
 
-    if (selfDimSize != indexDimSize || (!useScalarV2 && selfDimSize != srcDimSize) ||
-        (useScalarV2 && src->GetViewShape().GetShapeSize() != 1)) {
+    if (selfDimSize != indexDimSize || (!useScalarV2 && selfDimSize != srcDimSize)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expect self, index, src have same number of dimensions.");
         return false;
     }
@@ -912,7 +911,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     const bool useScalarV2 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
                              l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(),
                                                         GetReduceStr(reduce));
-    bool supportNoTranspose = !useScalarV2 && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+    bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
     if (!useScalarV2 && self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
         auto indexShape = GetTensorShape(index, uniqueExecutor.get());
         CHECK_COND(indexShape != nullptr, ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!");
