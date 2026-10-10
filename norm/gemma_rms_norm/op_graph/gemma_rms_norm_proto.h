@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file deep_norm_grad.h
+ * \file gemma_rms_norm_proto.h
  * \brief
  */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_GEMMA_RMS_NORM_OPS_H_
@@ -26,7 +26,7 @@ namespace ge {
 
 * @par Inputs
 * Two inputs, including:
-* @li x: A tensor of input. Represens the input data to be normalized. The format must be ND. Shape support 1D ~ 8D.
+* @li x: A tensor of input. Represents the input data to be normalized. The format must be ND. Shape support 1D ~ 8D.
 * Must be one of the following types: float16, float32, bfloat16.
 * @li gamma: A tensor of input. Represents a learnable scaling factor.
 * Must be one of the following types: float16, float32, bfloat16. Must have the same type as "x".
