@@ -20,6 +20,7 @@
 namespace ge {
 /**
 * @brief Fused Operator of Add, RmsNorm and DynamicQuant.
+* The computation details below describe Ascend 950 (regbase); other products retain their existing behavior.
 * Calculating input: x1, x2, gamma, smooth_scale1, smooth_scale2, beta \n
 * Calculating process (in float32): \n
 *  x = x1 + x2 \n

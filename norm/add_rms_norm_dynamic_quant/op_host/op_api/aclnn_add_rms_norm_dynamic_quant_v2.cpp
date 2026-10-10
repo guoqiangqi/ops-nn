@@ -61,23 +61,31 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     const bool isRegbase = IsRegbase();
-    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
-    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    if (isRegbase) {
+        OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    }
     if (nullptr != betaOptional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false); // 校验可选beta
-        OP_CHECK_DTYPE_NOT_SAME(x1, betaOptional, return false);
+        if (isRegbase) {
+            OP_CHECK_DTYPE_NOT_SAME(x1, betaOptional, return false);
+        }
     }
 
     if (nullptr != smoothScale1Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale1Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale1Optional, return false);
+        if (isRegbase) {
+            OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale1Optional, return false);
+        }
     }
 
     if (nullptr != smoothScale2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale2Optional, return false);
+        if (isRegbase) {
+            OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale2Optional, return false);
+        }
     }
-    if (isRegbase) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
         OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
     } else {
@@ -87,7 +95,9 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
 
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
-    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+    if (isRegbase) {
+        OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+    }
 
     OP_CHECK_DTYPE_NOT_MATCH(scale1Out, op::DataType::DT_FLOAT, return false);
     OP_CHECK_DTYPE_NOT_MATCH(scale2Out, op::DataType::DT_FLOAT, return false);

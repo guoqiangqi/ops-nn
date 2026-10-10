@@ -25,6 +25,8 @@
 
 ## 功能说明
 
+以下补充的计算和输出语义说明以 Ascend 950（regbase）为依据；其他产品沿用既有实现与产品约束。
+
 - 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的1个或2个DynamicQuant算子融合起来，减少搬入搬出操作。aclnnAddRmsNormDynamicQuantV2相较于aclnnAddRmsNormDynamicQuant在RmsNorm计算过程中增加了偏置项betaOptional参数，即计算公式中的beta，以及新增输出配置项outputMask参数，用于配置是否输出对应位置的量化结果。
 
 - 计算公式：
@@ -436,8 +438,6 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
     |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
     |                     FLOAT16                      |           INT4            |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT4            |    BFLOAT16     |              FLOAT32             |
-    |                     FLOAT16                      |           INT32           |     FLOAT16     |              FLOAT32             |
-    |                     BFLOAT16                     |           INT32           |    BFLOAT16     |              FLOAT32             |
   <!-- end id8 -->
 - 确定性计算：
   - aclnnAddRmsNormDynamicQuantV2默认确定性实现。

@@ -96,7 +96,7 @@ TEST_F(AddRmsNormDynamicQuant, AddRmsNormDynamicQuant_infershape_case_hifloat8)
     op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("smooth_scale1", create_desc({64}, ge::DT_FLOAT16));
-    // The masked output must not have a corresponding smooth input.
+    op.UpdateInputDesc("smooth_scale2", create_desc({64}, ge::DT_FLOAT16));
 
     op.SetAttr("epsilon", static_cast<float>(1e-6));
     std::vector<bool> out_shape = {true, false};
@@ -157,8 +157,7 @@ TEST_F(AddRmsNormDynamicQuant, AddRmsNormDynamicQuant_infershape_case_float8_e4m
     op.UpdateInputDesc("x1", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
-    // The masked output must not have a corresponding smooth input.
-
+    op.UpdateInputDesc("smooth_scale1", create_desc({64}, ge::DT_FLOAT16));
     // op.UpdateInputDesc("smooth_scale1", create_desc({64}, ge::DT_FLOAT16));
 
     op.SetAttr("epsilon", static_cast<float>(1e-6));

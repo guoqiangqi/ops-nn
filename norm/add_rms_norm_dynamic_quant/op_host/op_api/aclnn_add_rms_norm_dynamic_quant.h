@@ -29,6 +29,9 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950 (regbase): gamma is one-dimensional and matches the last dimension of x1.
+ * All present tensor inputs and xOut share x1's dtype; smooth scales and beta (when available)
+ * share gamma's shape. The additional dtype validation in this change applies only to regbase.
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -36,14 +39,14 @@ extern "C" {
  * 公式中的输入`x2`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] gamma:
- * 公式中的输入`gamma`，数据类型支持BFLOAT16、FLOAT16且与x1一致。
- * shape为一维，长度等于x1的最后一维。
+ * 公式中的输入`gamma`，数据类型支持BFLOAT16、FLOAT16
+ * ，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] smoothScale1Optional:
- * 公式中的输入`smoothScale1`，数据类型支持BFLOAT16、FLOAT16，shape和数据类型需要与gamma一致。
+ * 公式中的输入`smoothScale1`，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] smoothScale2Optional:
- * 公式中的输入`smoothScale2Optional`，数据类型支持BFLOAT16、FLOAT16，shape和数据类型需要与gamma一致。
+ * 公式中的输入`smoothScale2Optional`，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] y1Out:

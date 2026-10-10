@@ -1,5 +1,8 @@
 # AddRmsNormDynamicQuant V1/V2 测试参考
 
+本次修改和验证范围为 Ascend 950（regbase）。共用入口的产品隔离及人工审核点见
+[950-regbase-scope.md](../../docs/950-regbase-scope.md)。其他产品不套用本次新增校验。
+
 `golden.py` 是同一算子族的唯一新增维护点，显式注册 native V1/V2、ACLNN V1/V2 和
 `torch_npu.npu_add_rms_norm_dynamic_quant` 两个公共别名。GEIR 复用 native key。
 它不依赖 TTK 内部模块，输入、输出和属性适配依据当前公开头文件及真实 torch schema。
