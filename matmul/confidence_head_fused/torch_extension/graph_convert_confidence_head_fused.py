@@ -1,0 +1,65 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+try:
+    from typing import Optional
+
+    import torch
+    from torchair.ge._ge_graph import Tensor, TensorSpec
+    from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
+    from torchair._ge_concrete_graph.fx2ge_converter import (
+        register_fx_node_ge_converter,
+    )
+
+    _TORCHAIR_AVAILABLE = True
+except ImportError:
+    _TORCHAIR_AVAILABLE = False
+
+if _TORCHAIR_AVAILABLE:
+
+    @register_fx_node_ge_converter(torch.ops.cann_ops_nn.confidence_head_fused.default)
+    def convert_confidence_head_fused(
+        hidden: Tensor,
+        weight: Tensor,
+        *,
+        markov_emb: Optional[Tensor] = None,
+        temperature: Optional[Tensor] = None,
+        clamp_low: Optional[Tensor] = None,
+        clamp_high: Optional[Tensor] = None,
+        meta_outputs: TensorSpec = None,
+    ):
+        inputs = {"hidden": hidden, "weight": weight}
+        for name, tensor in (
+            ("markov_emb", markov_emb),
+            ("temperature", temperature),
+            ("clamp_low", clamp_low),
+            ("clamp_high", clamp_high),
+        ):
+            if tensor is not None:
+                inputs[name] = tensor
+        return ge_op(
+            op_type="ConfidenceHeadFused",
+            inputs=inputs,
+            attrs={},
+            outputs=["out"],
+            ir=IrDef("ConfidenceHeadFused")
+            .input("hidden", "DT_BF16")
+            .input("weight", "DT_BF16")
+            .optional_input("markov_emb", "DT_BF16")
+            .optional_input("temperature", "DT_FLOAT")
+            .optional_input("clamp_low", "DT_FLOAT")
+            .optional_input("clamp_high", "DT_FLOAT")
+            .output("out", "DT_FLOAT"),
+        )
+
+else:
+
+    def convert_confidence_head_fused(*args, **kwargs):
+        raise RuntimeError(
+            "ConfidenceHeadFused graph converter: torchair is not available."
+        )
