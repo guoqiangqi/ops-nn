@@ -84,7 +84,7 @@ DTYPE_LIST = [
     "float4_e2m1",
     "float4_e1m2",
     "hifloat4",
-    "hifloat4_scale"
+    "hifloat4_scale",
 ]
 FORMAT_LIST = [
     "NCHW",
