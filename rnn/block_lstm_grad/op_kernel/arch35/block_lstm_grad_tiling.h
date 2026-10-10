@@ -621,6 +621,22 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                 if (nsCap > hid) {
                     nsCap = hid;
                 }
+                /* Keep the phase-C tile near-SQUARE. Its L1 traffic is
+                 *     4*kW * [ (in+hid)*ceil(hid/dwNS)  +  hid*ceil((in+hid)/jChunk) ]
+                 * (A is re-read once per N slab, B once per j chunk), i.e. symmetric in the two
+                 * and minimised when they are equal -- while the product jChunk*dwNS is pinned
+                 * by L0C and, in practice, by the UB drain buffer dwCub ~= jChunk*dwNS/2. The
+                 * caps above are all product-shaped, so without this one `nsCap` runs to the
+                 * L0B/L0C ceiling and the picker -- which descends from jMax and takes the first
+                 * feasible jChunk -- lands on a badly skewed tile: 141_odd got jChunk=32 with
+                 * dwNS=1024, i.e. 98 j chunks and therefore 98 re-reads of the whole B operand.
+                 * Capping the slab at jChunk makes the large-jChunk candidates affordable, so the
+                 * same descending search now stops near sqrt(P): 141_odd -> 176/176, 18 j chunks,
+                 * ~2.8x less cube MTE2 -- and msprof puts aic_mte2 at 31.9% of an AIC-bound
+                 * 25.3ms (cube_utilization 82%, aiv idle at vec 3.8%). */
+                if (nsCap > jCa) {
+                    nsCap = jCa;
+                }
                 const uint32_t ns = WedgeSafeWidth(nsCap, hid);
                 if (ns == 0) {
                     return l;

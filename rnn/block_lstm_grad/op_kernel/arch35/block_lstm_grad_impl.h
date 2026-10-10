@@ -1088,6 +1088,14 @@ __aicore__ inline void PipeWait(event_t id = EVENT_ID0)
 
 __aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); } // GM->L1 before L1->L0
 __aicore__ inline void WaitMte1ToM() { PipeWait<AscendC::HardEvent::MTE1_M>(); }       // L1->L0/BT before Mmad
+/* Point-to-point WAR guards for a SINGLE-buffered L1/L0 tile stream. Together they replace a
+ * PipeBarrier<PIPE_ALL> per K segment, which drained every pipe and so serialised
+ * GM->L1, L1->L0 and the Mmad into one another: msprof on 141_odd gave aic_mte2 29.3% +
+ * aic_mac 47.6% + aic_mte1 4.8% = 81.7% against cube_utilization 82.3%, i.e. zero overlap.
+ * With these, segment i+1's MTE2 issues as soon as segment i's MTE1 has released L1 -- while
+ * segment i's Mmad is still running -- so the load hides behind the multiply. */
+__aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2>(); } // L1 read done before refilling it
+__aicore__ inline void WaitMToMte1() { PipeWait<AscendC::HardEvent::M_MTE1>(); }        // L0A/L0B read done before refilling
 __aicore__ inline void WaitMToFix() { PipeWait<AscendC::HardEvent::M_FIX>(); }         // Mmad before the drain
 __aicore__ inline void WaitFixToM() { PipeWait<AscendC::HardEvent::FIX_M>(); }         // drain read before reusing L0C
 __aicore__ inline void WaitVToMte3() { PipeWait<AscendC::HardEvent::V_MTE3>(); }       // vector math before UB->GM/L1
@@ -2537,11 +2545,13 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
                                     if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
                                         kNow = rem; /* cannot split fractal-safely: one round */
                                     }
+                                    sh::WaitMte1ToMte2();
                                     LoadDwA<T>(a1, xGM, hPrevGM, fhGM, half, tt, blockBase + r0, j0, jSz, kNow, L);
                                     ch::CopyInNd2Nz<T>(b1,
                                                        dgGM[(tt * L.mAll + blockBase + r0) * L.n4 + g * L.hid + ns0],
                                                        kNow, ns, L.n4, L.kRow);
                                     sh::WaitMte2ToMte1();
+                                    sh::WaitMToMte1();
                                     ch::SplitA<T>(a2, a1, jSz, kNow);
                                     ch::SplitB<T>(b2, b1, L.kRow, ns);
                                     sh::WaitMte1ToM();
@@ -2551,7 +2561,6 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
                                     } else {
                                         ch::MmadAccum(c, a2, b2, jSz, ns, kNow);
                                     }
-                                    AscendC::PipeBarrier<PIPE_ALL>();
                                     r0 += kNow;
                                 }
                             }
@@ -2603,10 +2612,12 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
                             if (kNow < DtypeTraits<T>::C0K || kNow > L.kRow) {
                                 kNow = rem; /* cannot split fractal-safely: one round */
                             }
+                            sh::WaitMte1ToMte2();
                             LoadDwA<T>(a1, xGM, hPrevGM, fhGM, half, tt, blockBase + r0, j0, jSz, kNow, L);
                             ch::CopyInNd2Nz<T>(b1, dgGM[(tt * L.mAll + blockBase + r0) * L.n4 + g * L.hid], kNow, L.hid,
                                                L.n4, L.kRow);
                             sh::WaitMte2ToMte1();
+                            sh::WaitMToMte1();
                             ch::SplitA<T>(a2, a1, jSz, kNow);
                             ch::SplitB<T>(b2, b1, L.kRow, L.hid);
                             sh::WaitMte1ToM();
@@ -2616,7 +2627,6 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
                             } else {
                                 ch::MmadAccum(c, a2, b2, jSz, L.hid, kNow);
                             }
-                            AscendC::PipeBarrier<PIPE_ALL>();
                             r0 += kNow;
                         }
                     }
