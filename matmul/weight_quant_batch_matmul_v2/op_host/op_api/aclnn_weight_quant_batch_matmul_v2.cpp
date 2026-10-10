@@ -70,6 +70,7 @@ const int64_t THIRD_LAST_DIM = 3;
 const int64_t ANTIQUANT_GRP_SIZE32 = 32;
 const int64_t ANTIQUANT_GRP_SIZE64 = 64;
 const int64_t ANTIQUANT_GRP_SIZE128 = 128;
+const int64_t ANTIQUANT_GRP_SIZE256 = 256;
 const int64_t N_ALIGN_VALUE = 64;
 const int64_t EVEN_ALIGN_VALUE = 2;
 const int64_t ALIGN_VALUE_VC_SOC96 = 16;

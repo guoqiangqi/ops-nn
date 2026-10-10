@@ -50,7 +50,7 @@
 #if !defined(MICROSCALING) && defined(ORIG_DTYPE_WEIGHT) &&              \
     ((defined(DT_FLOAT4_E2M1) && ORIG_DTYPE_WEIGHT == DT_FLOAT4_E2M1) || \
      (defined(DT_FLOAT) && ORIG_DTYPE_WEIGHT == DT_FLOAT))
-#define F4
+#define FP4
 #endif
 #if (defined(DT_FLOAT) && ORIG_DTYPE_WEIGHT == DT_FLOAT)
 #undef DTYPE_WEIGHT
@@ -254,7 +254,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_BOOL_SEL(IS_BIAS_FP32, 0), ASCENDC_TPL_BOOL_SEL(IS_WEIGHT_NZ, 0),
         ASCENDC_TPL_TILING_STRUCT_SEL(wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams)),
 #endif
-#if !defined(__CCE_AICORE__) || (defined(F4) && !defined(WEIGHT_ND))
+#if !defined(__CCE_AICORE__) || (defined(FP4) && !defined(WEIGHT_ND))
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_SUPPORT_L1_TO_BT_BF16),

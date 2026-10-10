@@ -33,8 +33,8 @@
     #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_general.h"
 #endif
 
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
+#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201))
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "weight_quant_batch_matmul_v2_reg_base.h"
 #endif
 #if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
@@ -202,7 +202,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
     static constexpr QuantType antiquantType = static_cast<QuantType>(ANTIQUANT_TYPE);
     static constexpr QuantType quantType = static_cast<QuantType>(QUANT_TYPE);
     if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ANTI_REG_SCSC) {
-#if defined(A16) && (defined(WQBMMV2_S4) || defined(F4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
+#if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
         INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(DtypeBias, WeightQuantBatchMatmulV2RegBaseKernel, TRANS_A, TRANS_B,
                                                  HAS_ANTIQUANT_OFFSET, antiquantType, IS_WEIGHT_NZ);
 #endif

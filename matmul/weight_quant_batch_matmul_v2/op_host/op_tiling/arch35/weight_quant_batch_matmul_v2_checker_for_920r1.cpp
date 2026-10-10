@@ -21,7 +21,7 @@
 
 #include "weight_quant_batch_matmul_v2_checker_for_920r1.h"
 #include "graph/types.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include <unordered_set>
