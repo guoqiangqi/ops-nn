@@ -26,11 +26,16 @@ constexpr size_t INPUT_VALUE_INDEX = 0;
 constexpr size_t INPUT_LOCAT_INDEX = 3;
 constexpr size_t INPUT_ATTN_WEIGHT_INDEX = 4;
 constexpr size_t OUTPUT_Y_INDEX = 0;
+constexpr size_t INPUT_VALUE_RANK = 4;
+constexpr size_t INPUT_LOCAT_RANK = 6;
+constexpr size_t INPUT_ATTN_WEIGHT_RANK = 5;
 constexpr size_t INPUT_VALUE_DIM_0 = 0;
 constexpr size_t INPUT_VALUE_DIM_3 = 3;
 constexpr size_t INPUT_LOCAT_DIM_5 = 5;
 constexpr size_t INPUT_LOCAT_DIM_2 = 2;
 constexpr size_t INPUT_LOCAT_DIM_1 = 1;
+constexpr size_t INPUT_ATTN_WEIGHT_QUERY_DIM = 1;
+constexpr size_t INPUT_ATTN_WEIGHT_QUERY_DIM_TRANSPOSE = 4;
 constexpr size_t OUTPUT_DIM_0 = 0;
 constexpr size_t OUTPUT_DIM_1 = 1;
 constexpr size_t OUTPUT_DIM_2 = 2;
@@ -59,15 +64,25 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
-    bool isTranspose = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) < 32;
-    uint64_t numHeads = INPUT_LOCAT_DIM_2;
-    uint64_t numQueries = INPUT_LOCAT_DIM_1;
-    if (isTranspose) {
-        numHeads = INPUT_LOCAT_DIM_1;
-        numQueries = INPUT_LOCAT_DIM_5;
+    if (Ops::Base::IsUnknownRank(*samplingLocationsShape) || Ops::Base::IsUnknownRank(*attentionWeightsShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        return ge::GRAPH_SUCCESS;
     }
-    const int64_t samplingQueries = samplingLocationsShape->GetDim(numQueries);
-    const int64_t attentionQueries = attentionWeightsShape->GetDim(numQueries);
+    if (valueShape->GetDimNum() != INPUT_VALUE_RANK || samplingLocationsShape->GetDimNum() != INPUT_LOCAT_RANK ||
+        attentionWeightsShape->GetDimNum() != INPUT_ATTN_WEIGHT_RANK) {
+        return ge::GRAPH_FAILED;
+    }
+    bool isTranspose = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) < 32;
+    size_t numHeadsDim = INPUT_LOCAT_DIM_2;
+    size_t numQueriesDim = INPUT_LOCAT_DIM_1;
+    size_t attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM;
+    if (isTranspose) {
+        numHeadsDim = INPUT_LOCAT_DIM_1;
+        numQueriesDim = INPUT_LOCAT_DIM_5;
+        attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM_TRANSPOSE;
+    }
+    const int64_t samplingQueries = samplingLocationsShape->GetDim(numQueriesDim);
+    const int64_t attentionQueries = attentionWeightsShape->GetDim(attentionQueriesDim);
     if (samplingQueries >= 0 && attentionQueries >= 0 && samplingQueries != attentionQueries) {
         return ge::GRAPH_FAILED;
     }
@@ -75,11 +90,11 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     yShape->SetDimNum(outputRank);
 
     yShape->SetDim(OUTPUT_DIM_0, valueShape->GetDim(INPUT_VALUE_DIM_0));
-    yShape->SetDim(OUTPUT_DIM_1, samplingLocationsShape->GetDim(numQueries));
+    yShape->SetDim(OUTPUT_DIM_1, samplingLocationsShape->GetDim(numQueriesDim));
     if (samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) == -1) {
         yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1));
     } else {
-        yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(numHeads) *
+        yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(numHeadsDim) *
                                          valueShape->GetDim(INPUT_VALUE_DIM_3)); // 1: dim 2; 3: dim 3
     }
 
