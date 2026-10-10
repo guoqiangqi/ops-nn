@@ -19,11 +19,12 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
-add_kernel_sources(
-    KERNEL_SRC arch35/quant_batch_matmul_inplace_add.cpp
-    COMPUTE_UNITS ascend960dt
-    AUTO_SYNC false
-)
+# 临时注释
+# add_kernel_sources(
+#     KERNEL_SRC arch35/quant_batch_matmul_inplace_add.cpp
+#     COMPUTE_UNITS ascend960dt
+#     AUTO_SYNC false
+# )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
