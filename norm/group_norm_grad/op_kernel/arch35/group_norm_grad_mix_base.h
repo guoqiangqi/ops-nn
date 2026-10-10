@@ -526,7 +526,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::LoadDataToUb(TQue<TPosition::
         TEventID eventIDMTE2ToV0 = GetTPipePtr()->FetchEventID(HardEvent::MTE2_V);
         SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
         WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV0);
-        VFCastT2Float<U>((__ubuf__ float*)localIn.GetPhyAddr(), (__ubuf__ U*)temp.GetPhyAddr(), count, this->VecLen_);
+        VFCastT2Float<U>((__ubuf__ float*)localIn.GetPhyAddr(), (__ubuf__ U*)temp.GetPhyAddr(), count, VecLen_);
         inQue.EnQue(localIn);
     }
 }
@@ -574,7 +574,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::StoreDgamma(int64_t channelId
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
     __ubuf__ OUT* ubDgamma = (__ubuf__ OUT*)dgammaTensor.GetPhyAddr();
     uint32_t calCount = this->C_G_;
-    uint16_t repeatTimes = CeilDiv(calCount, this->VecLen_);
+    uint16_t repeatTimes = CeilDiv(calCount, VecLen_);
 
     __VEC_SCOPE__
     {
@@ -582,7 +582,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::StoreDgamma(int64_t channelId
         RegTensor<float> vregDs;
         MaskReg preg;
         uint32_t sreg = (uint32_t)calCount;
-        uint32_t sregvl = (uint32_t)this->VecLen_;
+        uint32_t sregvl = (uint32_t)VecLen_;
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
             preg = UpdateMask<float>(sreg);
             LoadAlign(vregDs, ubDs + i * sregvl);
@@ -630,7 +630,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::NonFp32DgammaDbeta2GM(int64_t
     if (dbetaIsRequire_) {
         LocalTensor<U> dbeta_temp = tBufDbeta_.Get<U>();
         VFCastFloat2T<U>((__ubuf__ U*)dbeta_temp.GetPhyAddr(), (__ubuf__ float*)dbetaTensor.GetPhyAddr(), this->C_G_,
-                         this->VecLen_);
+                         VecLen_);
         TEventID eventIDVToMTE3 = GetTPipePtr()->FetchEventID(HardEvent::V_MTE3);
         SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
@@ -695,7 +695,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeBinaryFoldSum1Sum2(c
     uint16_t binaryCGLoop = ((this->binaryCGQuotient_ / VecLen_) / VecLen_);
     uint32_t binaryCGLastNum = this->binaryCGLastNum_;
     uint32_t backHalfOffset = this->C_G_ / DOUBLE_BUFFER / DOUBLE_BUFFER;
-    backHalfOffset = CeilAlign(backHalfOffset, this->PF32_PER_BLOCK);
+    backHalfOffset = CeilAlign(backHalfOffset, PF32_PER_BLOCK);
     // 复用outQueDgamma 做为二分折叠计算sum1,sum2时的临时空间
     LocalTensor<float> binaryDbetaTensor = outQueDgamma_.AllocTensor<float>();
     LocalTensor<float> binarydsTensor = binaryDbetaTensor[backHalfOffset];
@@ -705,7 +705,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeBinaryFoldSum1Sum2(c
     __ubuf__ float* ubBinaryDgamma = (__ubuf__ float*)binarydsTensor.GetPhyAddr();
     __ubuf__ float* outDbeta = (__ubuf__ float*)outDbetaTensor.GetPhyAddr();
     __ubuf__ float* outDgamma = (__ubuf__ float*)outdsTensor.GetPhyAddr();
-    uint32_t sregvl = this->VecLen_;
+    uint32_t sregvl = VecLen_;
 
     __VEC_SCOPE__
     {
@@ -893,7 +893,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::ComputeSum1Sum2(const LocalTe
         TEventID eventIDVtoS1 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
         SetFlag<HardEvent::V_S>(eventIDVtoS1);
         WaitFlag<HardEvent::V_S>(eventIDVtoS1);
-    } else if (this->C_G_ <= this->VecLen_) {
+    } else if (this->C_G_ <= VecLen_) {
         VFComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     } else {
         VFComputeBinaryFoldSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
@@ -1027,7 +1027,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::stage2Mode1B16Compute(
         __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
         reduceNMode1MoreThan8(inUbAddr, tempUbAddr, outTbufUbAddr, currentCNum);
     }
-    VFCastFloat2T<U>((__ubuf__ U*)calUbAddr, (__ubuf__ float*)outTbufUbAddr, currentCNum, this->VecLen_);
+    VFCastFloat2T<U>((__ubuf__ U*)calUbAddr, (__ubuf__ float*)outTbufUbAddr, currentCNum, VecLen_);
     inQue.FreeTensor(inUb);
     calQue.EnQue(calUb);
     LocalTensor<U> calOutUb = calQue.template DeQue<U>();
@@ -1452,22 +1452,22 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFDbetaDgammaBinaryFoldCommon
     __ubuf__ float* ubDgamma = (__ubuf__ float*)dgamma.GetPhyAddr();
     uint32_t binaryQuotientOffset = this->binaryAddQuotient_;
     uint32_t binaryAddRemainder = this->eleNumPerC_ - this->binaryAddQuotient_;
-    uint16_t remainderLoop = CeilDiv(binaryAddRemainder, this->VecLen_);
+    uint16_t remainderLoop = CeilDiv(binaryAddRemainder, VecLen_);
     uint16_t remainderGeneral = remainderLoop == 0 ? 0 : remainderLoop - 1;
-    uint16_t quotientLoop = CeilDiv(this->binaryAddQuotient_, this->VecLen_);
+    uint16_t quotientLoop = CeilDiv(this->binaryAddQuotient_, VecLen_);
     uint16_t binaryAddKLoop = this->binaryAddK_;
-    uint16_t binaryAddLoop = ((this->binaryAddQuotient_ / this->VecLen_) / this->VecLen_);
+    uint16_t binaryAddLoop = ((this->binaryAddQuotient_ / VecLen_) / VecLen_);
     uint32_t binaryAddLastNum = this->binaryAddLastNum_;
     LocalTensor<float> binaryDbetaTensor = this->outQueDx_.template AllocTensor<float>();
     uint32_t HxWSpaceOffset = this->eleNumPerC_ / DOUBLE_BUFFER / DOUBLE_BUFFER;
-    HxWSpaceOffset = CeilAlign(HxWSpaceOffset, this->PF32_PER_BLOCK);
+    HxWSpaceOffset = CeilAlign(HxWSpaceOffset, PF32_PER_BLOCK);
     LocalTensor<float> binaryDgammaTensor = binaryDbetaTensor[HxWSpaceOffset];
     __ubuf__ T* ubXR = (__ubuf__ T*)ubX + binaryQuotientOffset;
     __ubuf__ T* ubDyR = (__ubuf__ T*)ubDy + binaryQuotientOffset;
     __ubuf__ float* ubBinaryDbeta = (__ubuf__ float*)binaryDbetaTensor.GetPhyAddr();
     __ubuf__ float* ubBinaryDgamma = (__ubuf__ float*)binaryDgammaTensor.GetPhyAddr();
     uint32_t eleNumPerC = this->eleNumPerC_;
-    uint32_t sregvl = this->VecLen_;
+    uint32_t sregvl = VecLen_;
     __ubuf__ T* curUbX;
     __ubuf__ T* curUbXR;
     __ubuf__ T* curUbDy;
@@ -1599,7 +1599,7 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeMode1DxCommon(
     __ubuf__ float* ubGamma = (__ubuf__ float*)gammaTensor.GetPhyAddr();
     uint32_t eleNumPerC = this->eleNumPerC_;
     float rstdScalar = this->rstdScalar_;
-    uint32_t sregvl = (uint32_t)this->VecLen_;
+    uint32_t sregvl = (uint32_t)VecLen_;
     uint16_t loopCnt = eleNumPerC / sregvl;
     uint32_t tailNum = eleNumPerC - (uint32_t)loopCnt * sregvl;
     __ubuf__ T* curUbDst;

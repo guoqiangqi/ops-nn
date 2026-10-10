@@ -71,8 +71,8 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradCFullLoad<T, U>::InitBuffer(const GroupNormGradRegBaseTilingData* tilingData)
 {
     // for cast mean, rstd, for store sum1, sum2
-    this->pipe->InitBuffer(this->tempMeanBuf_, this->BLOCK_BYTES);
-    this->pipe->InitBuffer(this->tempRstdBuf_, this->BLOCK_BYTES);
+    this->pipe->InitBuffer(this->tempMeanBuf_, BLOCK_BYTES);
+    this->pipe->InitBuffer(this->tempRstdBuf_, BLOCK_BYTES);
     uint32_t capElemAllocSpace = CeilAlign(static_cast<uint32_t>(this->eleNumPerC_ * this->mode1UbCapCNum_),
                                            this->elemTPerBlock_) *
                                  sizeof(T);
@@ -117,8 +117,8 @@ __aicore__ inline void GroupNormGradCFullLoad<T, U>::Compute(int32_t taskIdx)
 
         dyTensor = this->inQueDy_.template DeQue<T>();
         xTensor = this->inQueX_.template DeQue<T>();
-        if (this->eleNumPerC_ <= this->VecLen_) {
-            VFComputeDbetaDs<T>(xTensor, dyTensor, dbetaTensor, dsTensor, this->eleNumPerC_, this->VecLen_,
+        if (this->eleNumPerC_ <= VecLen_) {
+            VFComputeDbetaDs<T>(xTensor, dyTensor, dbetaTensor, dsTensor, this->eleNumPerC_, VecLen_,
                                 loopIdx * this->mode1UbCapCNum_, static_cast<uint16_t>(curCNum));
         } else {
             this->VFDbetaDgammaBinaryFoldCommon(xTensor, dyTensor, dbetaTensor, dsTensor,
