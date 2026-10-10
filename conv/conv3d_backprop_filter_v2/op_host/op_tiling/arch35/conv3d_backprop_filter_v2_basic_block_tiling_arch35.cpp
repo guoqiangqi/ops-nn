@@ -71,10 +71,14 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         OP_LOGE(opName_, "CheckVectorCoreNum failed, aicCoreCount is 0");
         return false;
     }
-    if (aivCoreCount < aicCoreCount * AIC_AIV_RATIO) {
+    uint64_t aicAivRatio = 1;
+    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
+        aicAivRatio = 2;
+    }
+    if (aivCoreCount < aicCoreCount * aicAivRatio) {
         OP_LOGE(opName_,
                 "CheckVectorCoreNum failed, aivCoreCount[%lu] and aicCoreCount[%lu] ratio is less than [%lu]:1",
-                aivCoreCount, aicCoreCount, AIC_AIV_RATIO);
+                aivCoreCount, aicCoreCount, aicAivRatio);
         return false;
     }
     return true;

@@ -23,12 +23,6 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
-#if (__CUBE_VECTOR_FUSION_ONLY__ || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-constexpr uint64_t AIC_AIV_RATIO = 1;
-#else
-constexpr uint64_t AIC_AIV_RATIO = 2;
-#endif
-
 struct Conv3DBackpropV2CompileInfo {
     std::string soc_version = "";
     platform_ascendc::SocVersion shortSocVersion = platform_ascendc::SocVersion::ASCEND910B;
