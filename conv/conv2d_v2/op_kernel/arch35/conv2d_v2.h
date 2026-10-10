@@ -401,8 +401,6 @@ __aicore__ inline void
 Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>::IterateSingleTile()
 {
     conv.SetSingleOutputShape(singleCoreN, singleCoreM, singleCoreBatch);
-    // SetSingleOutputShape changes the N tail; refresh the BL1 loader's cached iteration limits.
-    conv.ctx.loadBL1Ins.SetParams(&conv);
     InitBuffer(xAddr, filterAddr, biasAddr, yAddr, extendParamsAddr);
     conv.SetFmapStartPosition(mIdxStart);
     conv.SetWeight(filterGm);
