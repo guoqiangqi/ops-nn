@@ -89,6 +89,136 @@ __aicore__ inline void FreeB1Tensor(Intf* self, bool b1PingPongFlag)
 }
 
 template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::L0cT> SelectL0cTensor(Intf* self)
+{
+    if (self->ctx.l0cPingPongFlag_) {
+        return self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+    }
+    return self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
+}
+
+template <class Intf>
+__aicore__ inline void EnqueL0cTensor(Intf* self, const LocalTensor<typename Intf::L0cT>& l0c)
+{
+    if (self->ctx.l0cPingPongFlag_) {
+        self->ctx.l0cPing_.EnQue(l0c);
+    } else {
+        self->ctx.l0cPong_.EnQue(l0c);
+    }
+}
+
+/* 通过M*K的奇偶判断load到L1A ping还是L1A pong, BL1同理
+            kL1Idx=0  kL1Idx=1 kL1Idx=2
+            ----------------------------
+mL1Idx=0    |  ping  |  pong  |  ping  |
+            ----------------------------
+mL1Idx=1    |  pong  |  ping  |  pong  |
+            ----------------------------
+mL1Idx=2    |  ping  |  pong  |  ping  |
+            ---------------------------- */
+template <class Intf>
+__aicore__ inline void LoadL1ForKIter(Intf* self, Out2L1ScalarParams& out2L1Params, uint64_t k, uint64_t kaIdx,
+                                      uint64_t kbIdx, uint64_t kaStepIdx, uint64_t kbStepIdx, uint64_t curMKL1Idx,
+                                      uint64_t curNKL1Idx, bool& a1PingPongFlag, bool& b1PingPongFlag)
+{
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
+    }
+    ConvolutionBackpropFunc::LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, k, out2L1Params, kbIdx == 0,
+                                                                 kbStepIdx);
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
+    }
+    ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, kaIdx == 0,
+                                                                 kaStepIdx);
+}
+
+// B1 一拍的搬运、ping/pong 选择与释放
+template <class Intf>
+__aicore__ inline void LoadB1ToL0b(Intf* self, const Out2L1ScalarParams& out2L1Params, uint64_t k, uint64_t kbIdx,
+                                   bool b1PingPongFlag, bool isLastStepKb, bool isLastKIter,
+                                   LocalTensor<typename Intf::SrcT>& l0b)
+{
+    uint32_t alignedBaseUseK = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0) *
+                               self->ctx.tiling_->k0;
+    // posM
+    self->ctx.load3dB_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.tiling_->wo +
+                                  kbIdx * self->ctx.tiling_->baseK;
+    // load3dStepM
+    self->ctx.load3dB_.mExtension = alignedBaseUseK;
+    if (unlikely(out2L1Params.isLoad2L1B && kbIdx == 0)) {
+        if (b1PingPongFlag) {
+            self->ctx.cacheB1BufPing_ = self->ctx.b1Ping_.template DeQue<typename Intf::SrcT>();
+        } else {
+            self->ctx.cacheB1BufPong_ = self->ctx.b1Pong_.template DeQue<typename Intf::SrcT>();
+        }
+    }
+
+    if (b1PingPongFlag) {
+        self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPing;
+        self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPing;
+        LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPing_, l0b);
+    } else {
+        self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPong;
+        self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPong;
+        LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPong_, l0b);
+    }
+
+    if (out2L1Params.isFreeBL1 && (isLastStepKb || isLastKIter)) {
+        FreeB1Tensor(self, b1PingPongFlag);
+    }
+}
+
+// A1 一拍的搬运、ping/pong 选择与释放
+template <class Intf>
+__aicore__ inline void LoadA1ToL0a(Intf* self, const Out2L1ScalarParams& out2L1Params, uint64_t k, uint64_t kaIdx,
+                                   uint64_t kaStepIdx, uint32_t curML0IdxModstepKaMulBaseM, bool a1PingPongFlag,
+                                   bool isLastStepKa, bool isLastKIter, LocalTensor<typename Intf::SrcT>& l0a)
+{
+    uint32_t alignedBaseUseK = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0) *
+                               self->ctx.tiling_->k0;
+    uint32_t mOffset = curML0IdxModstepKaMulBaseM * self->ctx.curLoadKal1_;
+    self->ctx.srcL12L0aOffset_ = kaIdx * self->ctx.tiling_->baseK * self->ctx.tiling_->channelSize + mOffset;
+    self->ctx.load3dA_.mExtension = alignedBaseUseK;
+    if (unlikely(out2L1Params.isLoad2L1A && kaIdx == 0)) {
+        if (a1PingPongFlag) {
+            self->ctx.cacheA1BufPing_ = self->ctx.a1Ping_.template DeQue<typename Intf::SrcT>();
+        } else {
+            self->ctx.cacheA1BufPong_ = self->ctx.a1Pong_.template DeQue<typename Intf::SrcT>();
+        }
+    }
+
+    if (a1PingPongFlag) {
+        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPing_, k, l0a, out2L1Params, kaStepIdx);
+    } else {
+        LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPong_, k, l0a, out2L1Params, kaStepIdx);
+    }
+
+    if (out2L1Params.isFreeAL1 && (isLastStepKa || isLastKIter)) {
+        FreeA1Tensor(self, a1PingPongFlag);
+    }
+}
+
+// 拍内 ka/kb 游标推进：一步走完则进位到下一个 step
+template <class Intf>
+__aicore__ inline void AdvanceKaKbIdx(bool isLastStepKa, bool isLastStepKb, uint32_t& kaIdx, uint32_t& kbIdx,
+                                      uint64_t& kaStepIdx, uint64_t& kbStepIdx)
+{
+    if (isLastStepKa) {
+        ++kaStepIdx;
+        kaIdx = 0;
+    } else {
+        ++kaIdx;
+    }
+    if (isLastStepKb) {
+        ++kbStepIdx;
+        kbIdx = 0;
+    } else {
+        ++kbIdx;
+    }
+}
+
+template <class Intf>
 __aicore__ inline void Compute(Intf* self, Out2L1ScalarParams& out2L1Params)
 {
     CalcParamsL12L0b<Intf>(self, 0);
@@ -96,23 +226,16 @@ __aicore__ inline void Compute(Intf* self, Out2L1ScalarParams& out2L1Params)
     CalcParamsMmad<Intf>(self, 0);
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
-    LocalTensor<typename Intf::L0cT> l0c;
     uint32_t curML0IdxModstepKaMulBaseM = RemainderStepM(self->ctx.curML0Idx_, self->ctx.tiling_->stepM) *
                                           self->ctx.tiling_->baseM;
     constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
     constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
     CalOut2L1ScalarParams(self, out2L1Params);
 
-    if (self->ctx.l0cPingPongFlag_) {
-        l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-    } else {
-        l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-    }
+    LocalTensor<typename Intf::L0cT> l0c = SelectL0cTensor<Intf>(self);
 
     bool a1PingPongFlag = true;
     bool b1PingPongFlag = true;
-    bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
-    bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t kaIdx = 0;
     uint32_t kbIdx = 0;
     uint64_t kaStepIdx = 0;
@@ -124,92 +247,24 @@ __aicore__ inline void Compute(Intf* self, Out2L1ScalarParams& out2L1Params)
         bool isLastKIter = k + 1 == self->ctx.kIter_;
         bool isLastStepKa = kaIdx + 1 == self->ctx.tiling_->stepKa;
         bool isLastStepKb = kbIdx + 1 == self->ctx.tiling_->stepKb;
-        bool isLoadA1 = kaIdx == 0;
-        bool isLoadB1 = kbIdx == 0;
         self->ctx.baseUseK_ = isLastKIter ? self->ctx.tailK_ : self->ctx.tiling_->baseK;
 
-        /*
-        通过M*K的奇偶判断load到L1A ping还是L1A pong, BL1同理
-                    kL1Idx=0  kL1Idx=1 kL1Idx=2
-                    ----------------------------
-        mL1Idx=0    |  ping  |  pong  |  ping  |
-                    ----------------------------
-        mL1Idx=1    |  pong  |  ping  |  pong  |
-                    ----------------------------
-        mL1Idx=2    |  ping  |  pong  |  ping  |
-                    ----------------------------
-        */
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
-        }
-        ConvolutionBackpropFunc::LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, k, out2L1Params, isLoadB1,
-                                                                     kbStepIdx);
-
-        if (self->ctx.tiling_->al1Pbuffer > 1) {
-            a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
-        }
-        ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, isLoadA1,
-                                                                     kaStepIdx);
-
+        LoadL1ForKIter<Intf>(self, out2L1Params, k, kaIdx, kbIdx, kaStepIdx, kbStepIdx, curMKL1Idx, curNKL1Idx,
+                             a1PingPongFlag, b1PingPongFlag);
         WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 
-        uint32_t alignedBaseUseK = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0) *
-                                   self->ctx.tiling_->k0;
         l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
         if (self->ctx.l0aPingPongFlag_) {
             l0b = l0b[l0bPingPongAddr];
         }
-        // posM
-        self->ctx.load3dB_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.tiling_->wo +
-                                      kbIdx * self->ctx.tiling_->baseK;
-        // load3dStepM
-        self->ctx.load3dB_.mExtension = alignedBaseUseK;
-        if (unlikely(out2L1Params.isLoad2L1B && isLoadB1)) {
-            if (b1PingPongFlag) {
-                self->ctx.cacheB1BufPing_ = self->ctx.b1Ping_.template DeQue<typename Intf::SrcT>();
-            } else {
-                self->ctx.cacheB1BufPong_ = self->ctx.b1Pong_.template DeQue<typename Intf::SrcT>();
-            }
-        }
-
-        if (b1PingPongFlag) {
-            self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPing;
-            self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPing;
-            LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPing_, l0b);
-        } else {
-            self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPong;
-            self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPong;
-            LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPong_, l0b);
-        }
-
-        if (out2L1Params.isFreeBL1 && (isLastStepKb || isLastKIter)) {
-            FreeB1Tensor(self, b1PingPongFlag);
-        }
+        LoadB1ToL0b<Intf>(self, out2L1Params, k, kbIdx, b1PingPongFlag, isLastStepKb, isLastKIter, l0b);
 
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();
         if (self->ctx.l0aPingPongFlag_) {
             l0a = l0a[l0aPingPongAddr];
         }
-        uint32_t mOffset = curML0IdxModstepKaMulBaseM * self->ctx.curLoadKal1_;
-        self->ctx.srcL12L0aOffset_ = kaIdx * self->ctx.tiling_->baseK * self->ctx.tiling_->channelSize + mOffset;
-        self->ctx.load3dA_.mExtension = alignedBaseUseK;
-        if (unlikely(out2L1Params.isLoad2L1A && isLoadA1)) {
-            if (a1PingPongFlag) {
-                self->ctx.cacheA1BufPing_ = self->ctx.a1Ping_.template DeQue<typename Intf::SrcT>();
-            } else {
-                self->ctx.cacheA1BufPong_ = self->ctx.a1Pong_.template DeQue<typename Intf::SrcT>();
-            }
-        }
-
-        if (a1PingPongFlag) {
-            LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPing_, k, l0a, out2L1Params, kaStepIdx);
-        } else {
-            LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPong_, k, l0a, out2L1Params, kaStepIdx);
-        }
-
-        if (out2L1Params.isFreeAL1 && (isLastStepKa || isLastKIter)) {
-            FreeA1Tensor(self, a1PingPongFlag);
-        }
+        LoadA1ToL0a<Intf>(self, out2L1Params, k, kaIdx, kaStepIdx, curML0IdxModstepKaMulBaseM, a1PingPongFlag,
+                          isLastStepKa, isLastKIter, l0a);
 
         SetFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
         WaitFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
@@ -219,25 +274,10 @@ __aicore__ inline void Compute(Intf* self, Out2L1ScalarParams& out2L1Params)
         SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 
         self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
-        if (isLastStepKa) {
-            ++kaStepIdx;
-            kaIdx = 0;
-        } else {
-            ++kaIdx;
-        }
-        if (isLastStepKb) {
-            ++kbStepIdx;
-            kbIdx = 0;
-        } else {
-            ++kbIdx;
-        }
+        AdvanceKaKbIdx<Intf>(isLastStepKa, isLastStepKb, kaIdx, kbIdx, kaStepIdx, kbStepIdx);
     }
 
-    if (self->ctx.l0cPingPongFlag_) {
-        self->ctx.l0cPing_.EnQue(l0c);
-    } else {
-        self->ctx.l0cPong_.EnQue(l0c);
-    }
+    EnqueL0cTensor<Intf>(self, l0c);
 }
 } // namespace ConvolutionBackpropFunc
 #endif

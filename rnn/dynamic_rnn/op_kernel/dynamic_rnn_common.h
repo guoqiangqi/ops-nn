@@ -59,6 +59,15 @@ struct TRnnOffsets {
     int64_t BiasOffset;
 };
 
+// 高精度输入 GEMM 的 UB 预算规划结果，长度单位均为 fp32 元素个数。
+struct LstmHiAccPlan {
+    int64_t cch = 0;       // 对齐后的列分块宽度
+    int64_t kAl = 0;       // 对齐后的 K 长度
+    int64_t kb = 0;        // 每次预取的 W 行数
+    int64_t rows = 0;      // 同一核驻留的输入行数
+    int64_t bufFloats = 0; // 单个核的 scratch 元素个数
+};
+
 struct CalcSize {
     int64_t oriBaseM;
     int64_t oriBaseN;
@@ -162,6 +171,8 @@ public:
                                               GM_ADDR workspace);
     __aicore__ inline void InitVars();
     __aicore__ inline void InitQue();
+    __aicore__ inline void InitHiAccQue();
+    __aicore__ inline LstmHiAccPlan CalcHiAccPlan();
     __aicore__ inline void Init(GM_ADDR inputX, GM_ADDR weight, GM_ADDR bias, GM_ADDR seqLength, GM_ADDR initH,
                                 GM_ADDR initC, GM_ADDR wCi, GM_ADDR wCf, GM_ADDR wCo, GM_ADDR mask, GM_ADDR outputY,
                                 GM_ADDR outputH, GM_ADDR outputC, GM_ADDR outputI, GM_ADDR outputJ, GM_ADDR outputF,

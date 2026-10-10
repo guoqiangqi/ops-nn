@@ -56,6 +56,99 @@ static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
            ge::FORMAT_NCDHW;
 }
 
+// Conv3DTranspose / ExtendConvTranspose 系列 op_type
+static bool IsConv3DTransposeOpType(const optiling::OpTypeV2 op_type)
+{
+    return op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+           op_type == optiling::OpTypeV2::kExtendConvTransposeV2;
+}
+
+// 单个维度属性的取值校验；withReasonLog 为 true 时按 "must be range [low, up]" 形式报错。
+static bool CheckOneDimRangeValue(const std::string& op_name, const char* dim_name, int64_t value, int64_t low,
+                                  int64_t up, bool withReasonLog)
+{
+    if (CheckRangeInt64(value, low, up)) {
+        return true;
+    }
+    if (withReasonLog) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, dim_name, std::to_string(value).c_str(),
+                                              FormatString("The value of %s must be range [%d, %d]", dim_name,
+                                                           static_cast<int32_t>(low), static_cast<int32_t>(up))
+                                                  .c_str());
+    } else {
+        OP_LOGE_FOR_INVALID_VALUE(op_name, dim_name, std::to_string(value).c_str(), std::to_string(low).c_str());
+    }
+    return false;
+}
+
+// 维度属性范围校验表项：NCDHW/NDHWC 仅索引不同，N/C 维只允许默认值。
+struct DimRangeSpec {
+    const char* name;
+    int64_t idx;
+    int64_t low;
+    int64_t up;
+    bool withReasonLog;
+};
+
+static bool CheckDimRangeSpecs(const std::string& op_name, const int64_t* values, const DimRangeSpec* specs,
+                               size_t spec_num)
+{
+    for (size_t i = 0; i < spec_num; ++i) {
+        if (!CheckOneDimRangeValue(op_name, specs[i].name, values[specs[i].idx], specs[i].low, specs[i].up,
+                                   specs[i].withReasonLog)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// dilations 的 NCDHW 与 NDHWC 排布取维方式不同，此处统一生成 5 维校验表。
+static bool CheckDilationRangeByLayout(const std::string& op_name, const int64_t* dilations, bool isNcdhwLayout,
+                                       int32_t dilationUp)
+{
+    const DimRangeSpec ncdhwSpecs[5] = {
+        {"dilation_n", K_N_DIM_NCDHW, K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS, true},
+        {"dilation_c", K_C_DIM_NCDHW, K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS, true},
+        {"dilation_d", K_D_DIM_NCDHW, kDilationLow, dilationUp, true},
+        {"dilation_h", K_H_DIM_NCDHW, kDilationLow, dilationUp, true},
+        {"dilation_w", K_W_DIM_NCDHW, kDilationLow, dilationUp, true},
+    };
+    const DimRangeSpec ndhwcSpecs[5] = {
+        {"dilation_n", K_N_DIM_NDHWC, K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS, false},
+        {"dilation_c", K_C_DIM_NDHWC, K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS, false},
+        {"dilation_d", K_D_DIM_NDHWC, kDilationLow, dilationUp, true},
+        {"dilation_h", K_H_DIM_NDHWC, kDilationLow, dilationUp, true},
+        {"dilation_w", K_W_DIM_NDHWC, kDilationLow, dilationUp, true},
+    };
+    if (isNcdhwLayout) {
+        return CheckDimRangeSpecs(op_name, dilations, ncdhwSpecs, 5);
+    }
+    return CheckDimRangeSpecs(op_name, dilations, ndhwcSpecs, 5);
+}
+
+// strides 的 NCDHW 与 NDHWC 排布取维方式不同，此处统一生成 5 维校验表。
+static bool CheckStrideRangeByLayout(const std::string& op_name, const int64_t* strides, bool isNcdhwLayout)
+{
+    const DimRangeSpec ncdhwSpecs[5] = {
+        {"stride_n", K_N_DIM_NCDHW, K_DEFAULT_STRIDES, K_DEFAULT_STRIDES, false},
+        {"stride_c", K_C_DIM_NCDHW, K_DEFAULT_STRIDES, K_DEFAULT_STRIDES, false},
+        {"stride_d", K_D_DIM_NCDHW, kDimLow, kDimUp, true},
+        {"stride_h", K_H_DIM_NCDHW, kDimLow, kDimUp, true},
+        {"stride_w", K_W_DIM_NCDHW, kDimLow, kDimUp, true},
+    };
+    const DimRangeSpec ndhwcSpecs[5] = {
+        {"stride_n", K_N_DIM_NDHWC, K_DEFAULT_STRIDES, K_DEFAULT_STRIDES, false},
+        {"stride_c", K_C_DIM_NDHWC, K_DEFAULT_STRIDES, K_DEFAULT_STRIDES, false},
+        {"stride_d", K_D_DIM_NDHWC, kDimLow, kDimUp, true},
+        {"stride_h", K_H_DIM_NDHWC, kDimLow, kDimUp, true},
+        {"stride_w", K_W_DIM_NDHWC, kDimLow, kDimUp, true},
+    };
+    if (isNcdhwLayout) {
+        return CheckDimRangeSpecs(op_name, strides, ncdhwSpecs, 5);
+    }
+    return CheckDimRangeSpecs(op_name, strides, ndhwcSpecs, 5);
+}
+
 static bool EnableLoadB1FractalZ(const gert::TilingContext* context, const ge::Format filterFormat,
                                  const ge::DataType xDtype, const ge::DataType wDtype)
 {
@@ -104,69 +197,8 @@ bool CheckAttrRangeDilations(const gert::TilingContext* context, const int64_t* 
     if (IsSocVersionFuse(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         isFuseInputNCDHW = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat() == ge::FORMAT_NCDHW;
     }
-    if (y_ori_format == ge::FORMAT_NCDHW || isFuseInputNCDHW) {
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_N_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_n", std::to_string(dilations[K_N_DIM_NCDHW]).c_str(),
-                FormatString("The value of dilation_n must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS)
-                    .c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_C_DIM_NCDHW], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_c", std::to_string(dilations[K_C_DIM_NCDHW]).c_str(),
-                FormatString("The value of dilation_c must be range [%d, %d]", K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS)
-                    .c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_D_DIM_NCDHW], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_d", std::to_string(dilations[K_D_DIM_NCDHW]).c_str(),
-                FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_H_DIM_NCDHW], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_h", std::to_string(dilations[K_H_DIM_NCDHW]).c_str(),
-                FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_W_DIM_NCDHW], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_w", std::to_string(dilations[K_W_DIM_NCDHW]).c_str(),
-                FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-    } else {
-        OP_CHECK_IF(!CheckRangeInt64(dilations[K_N_DIM_NDHWC], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "dilation_n", std::to_string(dilations[K_N_DIM_NDHWC]).c_str(),
-                                              std::to_string(K_DEFAULT_DILATIONS).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(dilations[K_C_DIM_NDHWC], K_DEFAULT_DILATIONS, K_DEFAULT_DILATIONS),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "dilation_c", std::to_string(dilations[K_C_DIM_NDHWC]).c_str(),
-                                              std::to_string(K_DEFAULT_DILATIONS).c_str()),
-                    return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_D_DIM_NDHWC], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_d", std::to_string(dilations[K_D_DIM_NDHWC]).c_str(),
-                FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_H_DIM_NDHWC], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_h", std::to_string(dilations[K_H_DIM_NDHWC]).c_str(),
-                FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-        OP_CHECK_IF(
-            !CheckRangeInt64(dilations[K_W_DIM_NDHWC], kDilationLow, kDilationUpTmp),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                op_name, "dilation_w", std::to_string(dilations[K_W_DIM_NDHWC]).c_str(),
-                FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-            return false);
-    }
-
-    return true;
+    const bool isNcdhwLayout = (y_ori_format == ge::FORMAT_NCDHW) || isFuseInputNCDHW;
+    return CheckDilationRangeByLayout(op_name, dilations, isNcdhwLayout, kDilationUpTmp);
 }
 
 bool CheckAttrRangeStrides(const gert::TilingContext* context, const int64_t* strides, optiling::OpTypeV2 op_type)
@@ -177,57 +209,8 @@ bool CheckAttrRangeStrides(const gert::TilingContext* context, const int64_t* st
     if (IsSocVersionFuse(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
         isFuseInputNCDHW = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat() == ge::FORMAT_NCDHW;
     }
-    if (y_ori_format == ge::FORMAT_NCDHW || isFuseInputNCDHW) {
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_N_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "stride_n", std::to_string(strides[K_N_DIM_NCDHW]).c_str(),
-                                              std::to_string(K_DEFAULT_STRIDES).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_C_DIM_NCDHW], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "stride_c", std::to_string(strides[K_C_DIM_NCDHW]).c_str(),
-                                              std::to_string(K_DEFAULT_STRIDES).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_D_DIM_NCDHW], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_d", std::to_string(strides[K_D_DIM_NCDHW]).c_str(),
-                        FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_H_DIM_NCDHW], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_h", std::to_string(strides[K_H_DIM_NCDHW]).c_str(),
-                        FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_W_DIM_NCDHW], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_w", std::to_string(strides[K_W_DIM_NCDHW]).c_str(),
-                        FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-    } else {
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_N_DIM_NDHWC], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "stride_n", std::to_string(strides[K_N_DIM_NDHWC]).c_str(),
-                                              std::to_string(K_DEFAULT_STRIDES).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_C_DIM_NDHWC], K_DEFAULT_STRIDES, K_DEFAULT_STRIDES),
-                    OP_LOGE_FOR_INVALID_VALUE(op_name, "stride_c", std::to_string(strides[K_C_DIM_NDHWC]).c_str(),
-                                              std::to_string(K_DEFAULT_STRIDES).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_D_DIM_NDHWC], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_d", std::to_string(strides[K_D_DIM_NDHWC]).c_str(),
-                        FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_H_DIM_NDHWC], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_h", std::to_string(strides[K_H_DIM_NDHWC]).c_str(),
-                        FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-        OP_CHECK_IF(!CheckRangeInt64(strides[K_W_DIM_NDHWC], kDimLow, kDimUp),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        op_name, "stride_w", std::to_string(strides[K_W_DIM_NDHWC]).c_str(),
-                        FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kDimUp).c_str()),
-                    return false);
-    }
-
-    return true;
+    const bool isNcdhwLayout = (y_ori_format == ge::FORMAT_NCDHW) || isFuseInputNCDHW;
+    return CheckStrideRangeByLayout(op_name, strides, isNcdhwLayout);
 }
 
 bool CheckAttrRangePads(const gert::TilingContext* context, const int64_t* pads)
@@ -304,74 +287,80 @@ bool CheckAttrRange(gert::TilingContext* context, const int64_t* strides, const 
     return true;
 }
 
-bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
+// 校验 output_padding 属性并写入 otherParams（NCDHW/NDHWC 两种排布）。
+static bool CheckTransposeOutputPaddingAttr(gert::TilingContext* context, const gert::ContinuousVector* outputPadding,
+                                            OtherParams& otherParams)
 {
-    auto yDesc = context->GetOutputDesc(Y_INDEX);
-    auto attrs = context->GetAttrs();
-    auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
-    OP_CHECK_IF(outputPadding == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
+    const auto op_name = context->GetNodeName();
+    OP_CHECK_IF(outputPadding == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get output_padding attrs."),
+                return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding",
+                OP_LOGE_WITH_INVALID_ATTR_SIZE(op_name, "output_padding",
                                                std::to_string(outputPadding->GetSize()).c_str(), "5"),
                 return false);
     const auto outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
-    if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
-        OP_CHECK_IF(outputPaddingData[K_N_DIM_NCDHW] != 0 || outputPaddingData[K_C_DIM_NCDHW] != 0,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
-                                                           (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " +
-                                                            std::to_string(outputPaddingData[K_C_DIM_NCDHW]))
-                                                               .c_str(),
-                                                           "The value of output_padding N and C must be 0"),
-                    return false);
-        otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NCDHW];
-        otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NCDHW];
-        otherParams.output_padding.output_padding_w = outputPaddingData[K_W_DIM_NCDHW];
-    } else { // yDesc->GetOriginFormat() == ge::FORMAT_NDHWC
-        OP_CHECK_IF(outputPaddingData[K_N_DIM_NDHWC] != 0 || outputPaddingData[K_C_DIM_NDHWC] != 0,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
-                                                           (std::to_string(outputPaddingData[K_N_DIM_NDHWC]) + " and " +
-                                                            std::to_string(outputPaddingData[K_C_DIM_NDHWC]))
-                                                               .c_str(),
-                                                           "The value of output_padding N and C must be zero"),
-                    return false);
-        otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NDHWC];
-        otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NDHWC];
-        otherParams.output_padding.output_padding_w = outputPaddingData[K_W_DIM_NDHWC];
-    }
+    const bool isNcdhw = context->GetOutputDesc(Y_INDEX)->GetOriginFormat() == ge::FORMAT_NCDHW;
+    const int64_t nIdx = isNcdhw ? K_N_DIM_NCDHW : K_N_DIM_NDHWC;
+    const int64_t cIdx = isNcdhw ? K_C_DIM_NCDHW : K_C_DIM_NDHWC;
+    OP_CHECK_IF(
+        outputPaddingData[nIdx] != 0 || outputPaddingData[cIdx] != 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            op_name, "output_padding N and C",
+            (std::to_string(outputPaddingData[nIdx]) + " and " + std::to_string(outputPaddingData[cIdx])).c_str(),
+            isNcdhw ? "The value of output_padding N and C must be 0" :
+                      "The value of output_padding N and C must be zero"),
+        return false);
+    otherParams.output_padding.output_padding_d = outputPaddingData[isNcdhw ? K_D_DIM_NCDHW : K_D_DIM_NDHWC];
+    otherParams.output_padding.output_padding_h = outputPaddingData[isNcdhw ? K_H_DIM_NCDHW : K_H_DIM_NDHWC];
+    otherParams.output_padding.output_padding_w = outputPaddingData[isNcdhw ? K_W_DIM_NCDHW : K_W_DIM_NDHWC];
+    return true;
+}
+
+// 校验 offsetX，以及 fuse 场景下的 fusion_mode / y_quant_mode。
+static bool CheckTransposeExtraAttrs(gert::TilingContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    auto attrs = context->GetAttrs();
     if (attrs->GetAttrNum() > K_OFFSET_X_CONV3D_TRANSPOSE_IDX) {
         const auto offsetX = attrs->GetAttrPointer<int64_t>(K_OFFSET_X_CONV3D_TRANSPOSE_IDX);
-        OP_CHECK_IF(offsetX == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get offsetX attrs"),
-                    return false);
+        OP_CHECK_IF(offsetX == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get offsetX attrs"), return false);
         if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
-            OP_CHECK_IF(
-                *offsetX != 0,
-                OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "offsetX", std::to_string(*offsetX).c_str(), "0"),
-                return false);
+            OP_CHECK_IF(*offsetX != 0,
+                        OP_LOGE_FOR_INVALID_VALUE(op_name, "offsetX", std::to_string(*offsetX).c_str(), "0"),
+                        return false);
         }
     }
-    if (IsSocVersionFuse(context)) {
-        if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
-            OP_CHECK_IF(fusion_mode == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
-            OP_CHECK_IF(*fusion_mode < 0 || *fusion_mode > 3,
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode",
-                                                              std::to_string(*fusion_mode).c_str(),
-                                                              "The value of fusion_mode must be in {0, 1, 2, 3}"),
-                        return false);
-        }
-        if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
-            OP_CHECK_IF(y_quant_mode == nullptr,
-                        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
-            OP_CHECK_IF(*y_quant_mode != 0,
-                        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "y_quant_mode",
-                                                  std::to_string(*y_quant_mode).c_str(), "0"),
-                        return false);
-        }
+    if (!IsSocVersionFuse(context)) {
+        return true;
+    }
+    if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
+        const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        OP_CHECK_IF(fusion_mode == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get fusion_mode attrs"),
+                    return false);
+        OP_CHECK_IF(*fusion_mode < 0 || *fusion_mode > 3,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(op_name, "fusion_mode", std::to_string(*fusion_mode).c_str(),
+                                                          "The value of fusion_mode must be in {0, 1, 2, 3}"),
+                    return false);
+    }
+    if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
+        const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        OP_CHECK_IF(y_quant_mode == nullptr, CUBE_INNER_ERR_REPORT(op_name, "failed to get quant_mode attrs"),
+                    return false);
+        OP_CHECK_IF(*y_quant_mode != 0,
+                    OP_LOGE_FOR_INVALID_VALUE(op_name, "y_quant_mode", std::to_string(*y_quant_mode).c_str(), "0"),
+                    return false);
     }
     return true;
+}
+
+bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
+{
+    auto attrs = context->GetAttrs();
+    auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
+    if (!CheckTransposeOutputPaddingAttr(context, outputPadding, otherParams)) {
+        return false;
+    }
+    return CheckTransposeExtraAttrs(context);
 }
 
 template <typename T>
@@ -447,24 +436,27 @@ bool CheckTransposeOutputdingRange(const gert::TilingContext* context, const Con
     return true;
 }
 
-bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
-                       const optiling::OpTypeV2 op_type, OtherParams& otherParams)
+// 取 a/b/c 三路 dtype：转置分支的 filter/out_backprop 索引与普通反向相反。
+static void GetConv3DBackwardDtypes(const gert::TilingContext* context, const optiling::OpTypeV2 op_type,
+                                    OtherParams& otherParams)
 {
-    const auto op_name = context->GetNodeName();
-
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (IsConv3DTransposeOpType(op_type)) {
         // Conv3DTranspose, index of x is 1, index of filter is 2
         otherParams.a_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
         otherParams.b_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
         otherParams.c_dtype = context->GetOutputDesc(Y_INDEX)->GetDataType();
-    } else {
-        // Conv3dBackpropInput, index of out_backprop is 2, index of filter is 1
-        otherParams.a_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
-        otherParams.b_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
-        otherParams.c_dtype = context->GetOutputDesc(Y_INDEX)->GetDataType();
+        return;
     }
+    // Conv3dBackpropInput, index of out_backprop is 2, index of filter is 1
+    otherParams.a_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
+    otherParams.b_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
+    otherParams.c_dtype = context->GetOutputDesc(Y_INDEX)->GetDataType();
+}
 
+// 依平台支持范围校验 a/b/c dtype 组合；bf16 三路一致时先归一为 fp16。
+static bool CheckConv3DBackwardDtypeSupport(const gert::TilingContext* context, OtherParams& otherParams,
+                                            const std::string& op_name)
+{
     if (otherParams.a_dtype == ge::DT_BF16 && otherParams.b_dtype == ge::DT_BF16 &&
         otherParams.c_dtype == ge::DT_BF16) {
         otherParams.a_dtype = ge::DT_FLOAT16;
@@ -507,7 +499,13 @@ bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInf
                         .c_str(),
                     ("The dtypes of out_backprop, filter and y must be within the range " + dtypeCheckLog).c_str()),
                 return false);
+    return true;
+}
 
+// 记录 a/b/c 的 dtype 字节数，非法（-1）时直接报错。
+static bool SetConv3DBackwardDtypeBytes(Conv3dBpInputV2RunInfo& runInfoV2, const OtherParams& otherParams,
+                                        const std::string& op_name)
+{
     runInfoV2.a_dtype_bytes = ge::GetSizeByDataType(otherParams.a_dtype);
     OP_CHECK_IF(runInfoV2.a_dtype_bytes == -1,
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -526,7 +524,20 @@ bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInf
                     op_name, "y", ge::TypeUtils::DataTypeToSerialString(otherParams.c_dtype).c_str(),
                     "The dtype size of y must be not equal to -1"),
                 return false);
+    return true;
+}
 
+bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
+                       const optiling::OpTypeV2 op_type, OtherParams& otherParams)
+{
+    const auto op_name = context->GetNodeName();
+    GetConv3DBackwardDtypes(context, op_type, otherParams);
+    if (!CheckConv3DBackwardDtypeSupport(context, otherParams, op_name)) {
+        return false;
+    }
+    if (!SetConv3DBackwardDtypeBytes(runInfoV2, otherParams, op_name)) {
+        return false;
+    }
     return true;
 }
 
@@ -540,6 +551,47 @@ std::string FormatSetToString(const std::unordered_set<ge::Format>& format_set)
         result += ge::TypeUtils::FormatToSerialString(fmt);
     }
     return result;
+}
+
+// 各平台/op_type 下 out_backprop 允许的 storage format 集合。
+static std::unordered_set<ge::Format> GetValidOutBackpropFormats(const gert::TilingContext* context,
+                                                                 optiling::OpTypeV2 op_type)
+{
+    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
+        return {ge::FORMAT_NCDHW};
+    }
+    return {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
+}
+
+// 各平台/op_type 下 filter 允许的 storage format 集合（enableFractalZ 时额外允许 FRACTAL_Z）。
+static std::unordered_set<ge::Format> GetValidFilterFormats(const gert::TilingContext* context,
+                                                            optiling::OpTypeV2 op_type, bool enableFractalZ)
+{
+    std::unordered_set<ge::Format> valid_filter_format;
+    if (IsSocVersionFuse(context)) {
+        valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
+    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+               op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+        valid_filter_format = {ge::FORMAT_NCDHW};
+    } else {
+        valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
+    }
+    if (enableFractalZ) {
+        valid_filter_format.insert(ge::FORMAT_FRACTAL_Z);
+    }
+    return valid_filter_format;
+}
+
+// 各平台/op_type 下 y 允许的 storage format 集合。
+static std::unordered_set<ge::Format> GetValidYFormats(const gert::TilingContext* context, optiling::OpTypeV2 op_type)
+{
+    if (op_type == optiling::OpTypeV2::kExtendConvTransposeV2 ||
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose && IsArchAfter35(context))) {
+        return {ge::FORMAT_NCDHW};
+    }
+    return {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
 }
 
 bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_index, size_t out_backprop_input_index,
@@ -557,35 +609,9 @@ bool CheckStorageFormat(const gert::TilingContext* context, size_t filter_input_
     const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
                                                      out_backprop_desc->GetDataType(), filter_desc->GetDataType());
 
-    std::unordered_set<ge::Format> valid_out_bp_format;
-    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
-        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
-        valid_out_bp_format = {ge::FORMAT_NCDHW};
-    } else {
-        valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
-    }
-
-    std::unordered_set<ge::Format> valid_filter_format;
-    if (IsSocVersionFuse(context)) {
-        valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
-    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-               op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
-        valid_filter_format = {ge::FORMAT_NCDHW};
-    } else {
-        valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
-    }
-    if (enableFractalZ) {
-        valid_filter_format.insert(ge::FORMAT_FRACTAL_Z);
-    }
-
-    std::unordered_set<ge::Format> valid_y_format;
-    if (op_type == optiling::OpTypeV2::kExtendConvTransposeV2 ||
-        (op_type == optiling::OpTypeV2::kExtendConvTranspose && IsArchAfter35(context))) {
-        valid_y_format = {ge::FORMAT_NCDHW};
-    } else {
-        valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
-    }
+    std::unordered_set<ge::Format> valid_out_bp_format = GetValidOutBackpropFormats(context, op_type);
+    std::unordered_set<ge::Format> valid_filter_format = GetValidFilterFormats(context, op_type, enableFractalZ);
+    std::unordered_set<ge::Format> valid_y_format = GetValidYFormats(context, op_type);
 
     bool invalid_tag = valid_out_bp_format.count(out_backprop_format) == 0 ||
                        valid_filter_format.count(filter_format) == 0 || valid_y_format.count(y_format) == 0;
@@ -747,18 +773,104 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
     return true;
 }
 
+// 转置语义下 filter 与 out_backprop 的输入索引互换。
+static void GetConv3DBackwardShapeIndexes(optiling::OpTypeV2 op_type, size_t& out_backprop_input_index,
+                                          size_t& filter_input_index)
+{
+    out_backprop_input_index = static_cast<size_t>(OUT_BACKPROP_INDEX);
+    filter_input_index = static_cast<size_t>(FILTER_INDEX);
+    if (IsConv3DTransposeOpType(op_type)) {
+        out_backprop_input_index = FILTER_INDEX;
+        filter_input_index = OUT_BACKPROP_INDEX;
+    }
+}
+
+// out_backprop 与 y 的原始格式需一致（fuse 场景不校验），且 out_backprop 只支持 NDHWC/NCDHW。
+static bool CheckOutBackpropOriFormat(const gert::TilingContext* context, const std::string& op_name,
+                                      ge::Format out_backprop_ori_format, ge::Format y_ori_format)
+{
+    if (!IsSocVersionFuse(context)) {
+        OP_CHECK_IF(
+            out_backprop_ori_format != y_ori_format,
+            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and y",
+                                                    (ge::TypeUtils::FormatToSerialString(out_backprop_ori_format) +
+                                                     " and " + ge::TypeUtils::FormatToSerialString(y_ori_format))
+                                                        .c_str(),
+                                                    "The formats of out_backprop and y must be the same"),
+            return false);
+    }
+    OP_CHECK_IF(out_backprop_ori_format != ge::FORMAT_NDHWC && out_backprop_ori_format != ge::FORMAT_NCDHW,
+                OP_LOGE_FOR_INVALID_FORMAT(op_name, "out_backprop",
+                                           ge::TypeUtils::FormatToSerialString(out_backprop_ori_format).c_str(),
+                                           "NDHWC or NCDHW"),
+                return false);
+    return true;
+}
+
+// 950/fuse 场景的 filter 原始格式校验，并复用 storage format 校验。
+static bool CheckFilterOriFormatForArchAfter35(const gert::TilingContext* context, const std::string& op_name,
+                                               size_t filter_input_index, size_t out_backprop_input_index,
+                                               optiling::OpTypeV2 op_type, ge::Format filter_ori_format,
+                                               bool enableFractalZ)
+{
+    OP_CHECK_IF(
+        filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
+            filter_ori_format != ge::FORMAT_DHWCN && !(enableFractalZ && filter_ori_format == ge::FORMAT_NCHW),
+        OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter", ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
+                                   enableFractalZ ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
+        return false);
+    OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
+                OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
+    return true;
+}
+
+// 非 950 场景的 filter/out_backprop/y storage format 校验。
+static bool CheckStorageFormatForLegacy(gert::TilingContext* context, const std::string& op_name,
+                                        size_t filter_input_index, size_t out_backprop_input_index,
+                                        optiling::OpTypeV2 op_type, bool isV2Impl, ge::Format filter_ori_format)
+{
+    OP_CHECK_IF(
+        filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
+            filter_ori_format != ge::FORMAT_DHWCN,
+        OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter", ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
+                                   "NDHWC or NCDHW or DHWCN"),
+        return false);
+    auto out_backprop_desc = context->GetInputDesc(out_backprop_input_index);
+    auto filter_desc = context->GetInputDesc(filter_input_index);
+    auto y_desc = context->GetOutputDesc(Y_INDEX);
+    auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
+    auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
+    auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
+    // vector 兜底组合（NCDHW 原始格式），由 vec tiling 模板处理
+    auto formatStr = ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
+                     ge::TypeUtils::FormatToSerialString(filter_format);
+    OP_CHECK_IF(!(out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW) &&
+                    (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
+                OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                    op_name, "out_backprop and filter", formatStr.c_str(),
+                    "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
+                return false);
+    if (!isV2Impl || IsConv3DTransposeOpType(op_type)) {
+        OP_CHECK_IF(
+            y_format != ge::FORMAT_NDC1HWC0,
+            OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(), "NDC1HWC0"),
+            return false);
+        return true;
+    }
+    OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0 && y_format != ge::FORMAT_NCDHW,
+                OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
+                                           "NDC1HWC0 or NCDHW"),
+                return false);
+    return true;
+}
+
 bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
                     bool isV2Impl, OtherParams& otherParams)
 {
     const auto op_name = context->GetNodeName();
     size_t out_backprop_input_index = static_cast<size_t>(OUT_BACKPROP_INDEX);
     size_t filter_input_index = static_cast<size_t>(FILTER_INDEX);
-    // 转置的话，filter和out_backprop进行交换
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
-        out_backprop_input_index = FILTER_INDEX;
-        filter_input_index = OUT_BACKPROP_INDEX;
-    }
+    GetConv3DBackwardShapeIndexes(op_type, out_backprop_input_index, filter_input_index);
     // 获取输入输出的描述信息
     const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_index);
     const auto filter_desc = context->GetInputDesc(filter_input_index);
@@ -779,63 +891,17 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     auto y_ori_format = y_desc->GetOriginFormat();
     const bool enableFractalZ = EnableLoadB1FractalZ(context, filter_desc->GetStorageFormat(),
                                                      out_backprop_desc->GetDataType(), filter_desc->GetDataType());
-    if (!IsSocVersionFuse(context)) {
-        OP_CHECK_IF(
-            out_backprop_ori_format != y_ori_format,
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and y",
-                                                    (ge::TypeUtils::FormatToSerialString(out_backprop_ori_format) +
-                                                     " and " + ge::TypeUtils::FormatToSerialString(y_ori_format))
-                                                        .c_str(),
-                                                    "The formats of out_backprop and y must be the same"),
-            return false);
+    if (!CheckOutBackpropOriFormat(context, op_name, out_backprop_ori_format, y_ori_format)) {
+        return false;
     }
-    OP_CHECK_IF(out_backprop_ori_format != ge::FORMAT_NDHWC && out_backprop_ori_format != ge::FORMAT_NCDHW,
-                OP_LOGE_FOR_INVALID_FORMAT(op_name, "out_backprop",
-                                           ge::TypeUtils::FormatToSerialString(out_backprop_ori_format).c_str(),
-                                           "NDHWC or NCDHW"),
-                return false);
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-        OP_CHECK_IF(
-            filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                filter_ori_format != ge::FORMAT_DHWCN && !(enableFractalZ && filter_ori_format == ge::FORMAT_NCHW),
-            OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
-                                       ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                                       enableFractalZ ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
-            return false);
-        OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
-                    OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
-    } else {
-        OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                        filter_ori_format != ge::FORMAT_DHWCN,
-                    OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
-                                               ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                                               "NDHWC or NCDHW or DHWCN"),
-                    return false);
-        auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
-        auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
-        auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
-        // vector 兜底组合（NCDHW 原始格式），由 vec tiling 模板处理
-        auto formatStr = ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
-                         ge::TypeUtils::FormatToSerialString(filter_format);
-        OP_CHECK_IF(!(out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW) &&
-                        (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
-                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                        op_name, "out_backprop and filter", formatStr.c_str(),
-                        "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
-                    return false);
-        if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-            op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-            op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
-            OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
-                        OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
-                                                   "NDC1HWC0"),
-                        return false);
-        } else {
-            OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0 && y_format != ge::FORMAT_NCDHW,
-                        OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
-                                                   "NDC1HWC0 or NCDHW"),
-                        return false);
+        if (!CheckFilterOriFormatForArchAfter35(context, op_name, filter_input_index, out_backprop_input_index, op_type,
+                                                filter_ori_format, enableFractalZ)) {
+            return false;
         }
+    } else if (!CheckStorageFormatForLegacy(context, op_name, filter_input_index, out_backprop_input_index, op_type,
+                                            isV2Impl, filter_ori_format)) {
+        return false;
     }
 
     OP_CHECK_IF(!CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, otherParams),
@@ -1214,6 +1280,43 @@ static bool ValidateFractalZStorageShape(const gert::TilingContext* context, con
     return true;
 }
 
+// 950/fuse 场景下按 UB 预算与 dtype 决定是否放开 group 扩展（real_g 回退为 groups）。
+static void AdjustGroupEnlargeForArchAfter35(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
+                                             OtherParams& otherParams, bool enableFractalZGroup)
+{
+    otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c,
+                                          static_cast<int64_t>(kBlockSize));
+    otherParams.co1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups,
+                                          otherParams.b_shape.c0);
+    if (enableFractalZGroup) {
+        return;
+    }
+    const auto out_backprop_desc = context->GetInputDesc(static_cast<size_t>(OUT_BACKPROP_INDEX));
+    const auto filter_desc = context->GetInputDesc(static_cast<size_t>(FILTER_INDEX));
+
+    constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
+    constexpr uint32_t REG_SIZE = 256;
+    bool disableGroupEnlarge = static_cast<uint64_t>(ENLARGE_BUFFER_NUM) *
+                                       (otherParams.co1g * otherParams.b_shape.h * otherParams.b_shape.w *
+                                        otherParams.ci1g * kBlockSize * otherParams.b_shape.c0) *
+                                       runInfoV2.b_dtype_bytes +
+                                   REG_SIZE >
+                               context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
+
+    bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
+                             filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
+                             filter_desc->GetDataType() == ge::DT_INT8) ||
+                            (out_backprop_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
+                             out_backprop_desc->GetDataType() == ge::DT_HIFLOAT8 ||
+                             out_backprop_desc->GetDataType() == ge::DT_INT8);
+    if (disableGroupEnlarge || nonExtendedDtype || IsNeedTilingHkWk(context, runInfoV2, otherParams)) {
+        otherParams.multiple_extend = 1;
+        runInfoV2.real_g = runInfoV2.groups;
+        otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
+        otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
+    }
+}
+
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
@@ -1233,13 +1336,13 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
 
     // calc real g and check shape
     int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
-    OP_CHECK_IF(
-        dy_c_ori == 0,
+    if (dy_c_ori == 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             context->GetNodeName(), "out_backporp C and group",
             (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(),
-            FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
-        return false);
+            FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str());
+        return false;
+    }
     // A16W8 fractal_z 的 N 轴（output-per-group）按 N0=16 对齐，K 轴（input-per-group）按 filter C0 对齐。
     const int64_t dxAlign = enableFractalZ ? kBlockSize : otherParams.c_shape.c0;
     const int64_t dyAlign = enableFractalZ ? otherParams.b_shape.c0 : kBlockSize;
@@ -1256,40 +1359,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     }
 
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-        otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c,
-                                              static_cast<int64_t>(kBlockSize));
-        otherParams.co1g = Ops::Base::CeilDiv(
-            otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
-
-        if (!enableFractalZGroup) {
-            size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
-            size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
-            const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_idx);
-            const auto filter_desc = context->GetInputDesc(filter_input_idx);
-
-            constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
-            constexpr uint32_t REG_SIZE = 256;
-            bool disableGroupEnlarge = static_cast<uint64_t>(ENLARGE_BUFFER_NUM) *
-                                               (otherParams.co1g * otherParams.b_shape.h * otherParams.b_shape.w *
-                                                otherParams.ci1g * kBlockSize * otherParams.b_shape.c0) *
-                                               runInfoV2.b_dtype_bytes +
-                                           REG_SIZE >
-                                       context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
-
-            bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
-                                     filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
-                                     filter_desc->GetDataType() == ge::DT_INT8) ||
-                                    (out_backprop_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
-                                     out_backprop_desc->GetDataType() == ge::DT_HIFLOAT8 ||
-                                     out_backprop_desc->GetDataType() == ge::DT_INT8);
-            if (disableGroupEnlarge || nonExtendedDtype || IsNeedTilingHkWk(context, runInfoV2, otherParams)) {
-                otherParams.multiple_extend = 1;
-                runInfoV2.real_g = runInfoV2.groups;
-                otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
-                otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups,
-                                                      otherParams.b_shape.c0);
-            }
-        }
+        AdjustGroupEnlargeForArchAfter35(context, runInfoV2, otherParams, enableFractalZGroup);
     }
 
     // vector 兜底组合无分形 storage 维，跳过分形交叉校验
@@ -1439,6 +1509,56 @@ bool CheckPadParamsWithLog(const Conv3dBpInputV2RunInfo& runInfoV2, const gert::
     return true;
 }
 
+// 具名取值 + 允许区间，用于成组做范围校验。
+struct NamedRangeValue {
+    const char* name;
+    int64_t value;
+    int64_t low;
+    int64_t up;
+};
+
+static bool CheckNamedRangeValues(const std::string& op_name, const NamedRangeValue* items, size_t item_num)
+{
+    for (size_t i = 0; i < item_num; ++i) {
+        if (CheckRange(items[i].value, items[i].low, items[i].up)) {
+            continue;
+        }
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            op_name, items[i].name, std::to_string(items[i].value).c_str(),
+            FormatString("The value of %s must be range [%d, %d]", items[i].name, static_cast<int32_t>(items[i].low),
+                         static_cast<int32_t>(items[i].up))
+                .c_str());
+        return false;
+    }
+    return true;
+}
+
+// filter_?_dilation 不得超过 (fmap_? + padding) 的等效上限。
+static bool CheckFilterDilationRange(const std::string& op_name, const char* param_name, const char* short_name,
+                                     const char* fmap_expr, int32_t filter_dilation, int64_t fmap_padding)
+{
+    if (filter_dilation <= fmap_padding) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        op_name, param_name, std::to_string(filter_dilation).c_str(),
+        FormatString("The value of %s must be less than or equal to %s=[%ld]", short_name, fmap_expr, fmap_padding)
+            .c_str());
+    return false;
+}
+
+// out_backprop 某个方向按 stride 扩展后的取值校验。
+static bool CheckExpandedOutBackpropDim(const std::string& op_name, const char* dim_name, int64_t value)
+{
+    if (CheckRange(value, kDimLow, kDimUp)) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        op_name, dim_name, std::to_string(value).c_str(),
+        FormatString("The value of %s must be range [%d, %d]", dim_name, kDimLow, kDimUp).c_str());
+    return false;
+}
+
 bool CheckParamsWithLog(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* context, OtherParams& otherParams)
 {
     const auto op_name = context->GetNodeName();
@@ -1451,81 +1571,35 @@ bool CheckParamsWithLog(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* 
     if (IsSocVersionFuse(context)) {
         kStrideHWUpTmp = kStrideHWUp;
     }
-    OP_CHECK_IF(
-        !CheckRange(runInfoV2.dilation_h, kDilationLow, kDilationUpTmp),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "dilation_h", std::to_string(runInfoV2.dilation_h).c_str(),
-            FormatString("The value of dilation_h must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-        return false);
-    OP_CHECK_IF(
-        !CheckRange(runInfoV2.dilation_w, kDilationLow, kDilationUpTmp),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "dilation_w", std::to_string(runInfoV2.dilation_w).c_str(),
-            FormatString("The value of dilation_w must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-        return false);
-    OP_CHECK_IF(
-        !CheckRange(runInfoV2.dilation_d, kDilationLow, kDilationUpTmp),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "dilation_d", std::to_string(runInfoV2.dilation_d).c_str(),
-            FormatString("The value of dilation_d must be range [%d, %d]", kDilationLow, kDilationUpTmp).c_str()),
-        return false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.stride_h, kDimLow, kStrideHWUpTmp),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    op_name, "stride_h", std::to_string(runInfoV2.stride_h).c_str(),
-                    FormatString("The value of stride_h must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
-                return false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.stride_w, kDimLow, kStrideHWUpTmp),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    op_name, "stride_w", std::to_string(runInfoV2.stride_w).c_str(),
-                    FormatString("The value of stride_w must be range [%d, %d]", kDimLow, kStrideHWUpTmp).c_str()),
-                return false);
-    OP_CHECK_IF(!CheckRange(runInfoV2.stride_d, kDimLow, kStrideDUpTmp),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    op_name, "stride_d", std::to_string(runInfoV2.stride_d).c_str(),
-                    FormatString("The value of stride_d must be range [%d, %d]", kDimLow, kStrideDUpTmp).c_str()),
-                return false);
+    const NamedRangeValue rangeItems[6] = {
+        {"dilation_h", runInfoV2.dilation_h, kDilationLow, kDilationUpTmp},
+        {"dilation_w", runInfoV2.dilation_w, kDilationLow, kDilationUpTmp},
+        {"dilation_d", runInfoV2.dilation_d, kDilationLow, kDilationUpTmp},
+        {"stride_h", runInfoV2.stride_h, kDimLow, kStrideHWUpTmp},
+        {"stride_w", runInfoV2.stride_w, kDimLow, kStrideHWUpTmp},
+        {"stride_d", runInfoV2.stride_d, kDimLow, kStrideDUpTmp},
+    };
+    if (!CheckNamedRangeValues(op_name, rangeItems, 6)) {
+        return false;
+    }
     OP_CHECK_IF(!CheckPadParamsWithLog(runInfoV2, context), OP_LOGE(op_name, "check pad params failed"), return false);
-    OP_CHECK_IF(
-        (otherParams.filter_d_dilation > otherParams.fmap_d_padding),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "filter_d_dilation = ((filter_d - 1) * dilation_d + 1)",
-            std::to_string(otherParams.filter_d_dilation).c_str(),
-            FormatString("The value of filter_d_dilation must be less than or equal to (fmap_d + pad_h + pad_t)=[%ld]",
-                         otherParams.fmap_d_padding)
-                .c_str()),
-        return false);
-    OP_CHECK_IF(
-        (otherParams.filter_h_dilation > otherParams.fmap_h_padding),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "filter_h_dilation = ((filter_h - 1) * dilation_h + 1)",
-            std::to_string(otherParams.filter_h_dilation).c_str(),
-            FormatString("The value of filter_h_dilation must be less than or equal to (fmap_h + pad_u + pad_d)=[%ld]",
-                         otherParams.fmap_h_padding)
-                .c_str()),
-        return false);
-    OP_CHECK_IF(
-        (otherParams.filter_w_dilation > otherParams.fmap_w_padding),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            op_name, "filter_w_dilation = ((filter_w - 1) * dilation_w + 1)",
-            std::to_string(otherParams.filter_w_dilation).c_str(),
-            FormatString("The value of filter_w_dilation must be less than or equal to (fmap_w + pad_l + pad_r)=[%ld]",
-                         otherParams.fmap_w_padding)
-                .c_str()),
-        return false);
-    OP_CHECK_IF(!CheckRange(otherParams.a_shape.w * runInfoV2.stride_w, kDimLow, kDimUp),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    op_name, "out_backprop's W after expands",
-                    std::to_string(otherParams.a_shape.w * runInfoV2.stride_w).c_str(),
-                    FormatString("The value of out_backprop's W after expands must be range [%d, %d]", kDimLow, kDimUp)
-                        .c_str()),
-                return false);
-    OP_CHECK_IF(!CheckRange(otherParams.a_shape.h * runInfoV2.stride_h, kDimLow, kDimUp),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    op_name, "out_backprop's H after expands",
-                    std::to_string(otherParams.a_shape.h * runInfoV2.stride_h).c_str(),
-                    FormatString("The value of out_backprop's H after expands must be range [%d, %d]", kDimLow, kDimUp)
-                        .c_str()),
-                return false);
+    if (!CheckFilterDilationRange(op_name, "filter_d_dilation = ((filter_d - 1) * dilation_d + 1)", "filter_d_dilation",
+                                  "(fmap_d + pad_h + pad_t)", otherParams.filter_d_dilation,
+                                  otherParams.fmap_d_padding) ||
+        !CheckFilterDilationRange(op_name, "filter_h_dilation = ((filter_h - 1) * dilation_h + 1)", "filter_h_dilation",
+                                  "(fmap_h + pad_u + pad_d)", otherParams.filter_h_dilation,
+                                  otherParams.fmap_h_padding) ||
+        !CheckFilterDilationRange(op_name, "filter_w_dilation = ((filter_w - 1) * dilation_w + 1)", "filter_w_dilation",
+                                  "(fmap_w + pad_l + pad_r)", otherParams.filter_w_dilation,
+                                  otherParams.fmap_w_padding)) {
+        return false;
+    }
+    if (!CheckExpandedOutBackpropDim(op_name, "out_backprop's W after expands",
+                                     otherParams.a_shape.w * runInfoV2.stride_w) ||
+        !CheckExpandedOutBackpropDim(op_name, "out_backprop's H after expands",
+                                     otherParams.a_shape.h * runInfoV2.stride_h)) {
+        return false;
+    }
     return true;
 }
 
@@ -1649,17 +1723,11 @@ void SetConvAttrs(Conv3dBpInputV2RunInfo& runInfoV2, const int64_t* pads_data, S
     otherParams.dilation_d_gt_one_flag = dilations_ncdhw.d > 1 ? 1 : 0;
 }
 
-bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
-                           OtherParams& otherParams)
+// 校验 strides/pads/dilations/groups 属性指针非空且维度正确。
+static bool CheckConv3DAttrPointers(const std::string& op_name, const gert::ContinuousVector* strides,
+                                    const gert::ContinuousVector* pads, const gert::ContinuousVector* dilations,
+                                    const int64_t* groups)
 {
-    auto attrs = context->GetAttrs();
-    size_t idx = 0;
-    const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
-    const auto groups = attrs->GetAttrPointer<int64_t>(idx++);
-
-    const auto op_name = context->GetNodeName();
     // stridesDim == 5
     OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value"),
                 return false);
@@ -1681,6 +1749,38 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
                 return false);
     OP_CHECK_IF(groups == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"),
                 return false);
+    return true;
+}
+
+// 依 data_format 取 NCDHW 语义的 strides/dilations，并校验 N/C 维必须为 1。
+static bool GetAndCheckStridesDilations(const std::string& op_name, const int64_t* strides_data,
+                                        const int64_t* dilations_data, ge::Format data_format, Shape& strides_ncdhw,
+                                        Shape& dilations_ncdhw)
+{
+    GetNCDHWShape(strides_data, strides_ncdhw, data_format);
+    GetNCDHWShape(dilations_data, dilations_ncdhw, data_format);
+    OP_CHECK_IF(strides_ncdhw.batch != 1,
+                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides N", std::to_string(strides_ncdhw.batch), "1"),
+                return false);
+    OP_CHECK_IF(strides_ncdhw.c != 1,
+                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides C", std::to_string(strides_ncdhw.c), "1"), return false);
+    return true;
+}
+
+bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
+                           OtherParams& otherParams)
+{
+    auto attrs = context->GetAttrs();
+    size_t idx = 0;
+    const auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    const auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    const auto dilations = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    const auto groups = attrs->GetAttrPointer<int64_t>(idx++);
+
+    const auto op_name = context->GetNodeName();
+    if (!CheckConv3DAttrPointers(op_name, strides, pads, dilations, groups)) {
+        return false;
+    }
 
     const auto strides_data = static_cast<const int64_t*>(strides->GetData());
     const auto pads_data = static_cast<const int64_t*>(pads->GetData());
@@ -1691,25 +1791,19 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     Shape strides_ncdhw;
     Shape dilations_ncdhw;
     ge::Format data_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (IsConv3DTransposeOpType(op_type)) {
         OP_CHECK_IF(!CheckTransposeAttr(context, otherParams), OP_LOGW(context, "check transpose attr failed"),
                     return false);
         data_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
     }
 
-    GetNCDHWShape(strides_data, strides_ncdhw, data_format);
-    GetNCDHWShape(dilations_data, dilations_ncdhw, data_format);
-
-    OP_CHECK_IF(strides_ncdhw.batch != 1,
-                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides N", std::to_string(strides_ncdhw.batch), "1"),
-                return false);
-    OP_CHECK_IF(strides_ncdhw.c != 1,
-                OP_LOGE_FOR_INVALID_VALUE(op_name, "strides C", std::to_string(strides_ncdhw.c), "1"), return false);
+    if (!GetAndCheckStridesDilations(op_name, strides_data, dilations_data, data_format, strides_ncdhw,
+                                     dilations_ncdhw)) {
+        return false;
+    }
 
     SetConvAttrs(runInfoV2, pads_data, strides_ncdhw, dilations_ncdhw, groups, otherParams);
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
-        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
+    if (IsConv3DTransposeOpType(op_type)) {
         OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams),
                     OP_LOGW(context, "check transpose attr failed"), return false);
     }

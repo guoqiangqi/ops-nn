@@ -190,58 +190,7 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
     this->pipe.InitBuffer(this->qidVecIn, 1, this->baseVector * sizeof(float));
     this->pipe.InitBuffer(this->qidVecOut, 1, this->baseVector * sizeof(T));
     this->pipe.InitBuffer(this->calcBuf, 4 * this->baseVector * sizeof(float));
-    if constexpr (std::is_same<T, float>::value) {
-#if DYNAMIC_RNN_HIACC_GEMM_INPUT
-        int64_t hiaccCchTmp = this->Ceil(this->tiling->hiddenSize * LSTM_GATE_SIZE, this->calBlockSize) *
-                              this->calBlockSize;
-        if (hiaccCchTmp > HIACC_MM_CHUNK) {
-            hiaccCchTmp = HIACC_MM_CHUNK;
-        }
-        if (hiaccCchTmp < this->calBlockSize) {
-            hiaccCchTmp = this->calBlockSize;
-        }
-        this->hiaccCch = hiaccCchTmp;
-        int64_t hiaccKAlTmp = this->Ceil(this->tiling->inputSize, this->calBlockSize) * this->calBlockSize;
-        if (hiaccKAlTmp < this->calBlockSize) {
-            hiaccKAlTmp = this->calBlockSize;
-        }
-        this->hiaccKAl = hiaccKAlTmp;
-        // 新路径预算(fp32 元素数)= HIACC_UB_BUDGET 扣除既有队列 24*baseVector 字节。
-        const int64_t hiaccBudgetF = (HIACC_UB_BUDGET - 24 * this->baseVector) / sizeof(float);
-        int64_t hiaccKBTmp = HIACC_WBLK_MAX;
-        const int64_t hiaccKEnd = this->tiling->inputSize;
-        if (hiaccKBTmp > hiaccKEnd) {
-            hiaccKBTmp = hiaccKEnd;
-        }
-        if (hiaccKBTmp < 1) {
-            hiaccKBTmp = 1;
-        }
-        // W 双缓冲与 scratch 若超出预算，先收缩 K 分块
-        while (hiaccKBTmp > 1 && 2 * hiaccKBTmp * hiaccCchTmp + 2 * hiaccCchTmp > hiaccBudgetF) {
-            hiaccKBTmp = hiaccKBTmp / 2;
-        }
-        // 每行 UB 需求 = accA/accB/corr(3*cch) + x(kAl) + pBuf(cch) + blkBuf(cch)，另加 bias scratch(cch)。
-        const int64_t hiaccPerRowF = 5 * hiaccCchTmp + hiaccKAlTmp;
-        int64_t hiaccRowsTmp = (hiaccBudgetF - 2 * hiaccKBTmp * hiaccCchTmp - hiaccCchTmp) / hiaccPerRowF;
-        if (hiaccRowsTmp < 1) {
-            hiaccRowsTmp = 1;
-        }
-        if (hiaccRowsTmp > HIACC_ROWS_MAX) {
-            hiaccRowsTmp = HIACC_ROWS_MAX;
-        }
-        // 输入 GEMM 行空间覆盖全部 (s,b) 行，按启动核数切分。
-        const int64_t hiaccCores = (GetBlockNum() > 0) ? GetBlockNum() : 1;
-        const int64_t hiaccMaxRowsCore = this->Ceil(this->tiling->timeStep * this->tiling->batch, hiaccCores);
-        if (hiaccRowsTmp > hiaccMaxRowsCore) {
-            hiaccRowsTmp = hiaccMaxRowsCore;
-        }
-        this->hiaccKB = hiaccKBTmp;
-        this->hiaccRows = hiaccRowsTmp;
-        const int64_t hiaccBufFloats = hiaccRowsTmp * hiaccPerRowF + hiaccCchTmp;
-        this->pipe.InitBuffer(this->hiaccWQue, 2, hiaccKBTmp * hiaccCchTmp * sizeof(float));
-        this->pipe.InitBuffer(this->hiaccBuf, hiaccBufFloats * sizeof(float));
-#endif
-    }
+    this->InitHiAccQue();
     if constexpr (!std::is_same<T, float>::value) {
         this->pipe.InitBuffer(this->qidCIn, 1, this->baseVector * sizeof(T));
         this->pipe.InitBuffer(this->qidVecIn2, 1, this->baseVector * sizeof(float));
@@ -251,6 +200,76 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::InitQue()
     this->ubLocal2 = this->ubLocal1[this->baseVector];
     this->ubLocal3 = this->ubLocal2[this->baseVector];
     this->ubLocal4 = this->ubLocal3[this->baseVector];
+}
+
+// 高精度 GEMM 输入通路的 UB 预算分配，仅 fp32 且开关打开时生效。
+template <typename T>
+__aicore__ inline void LstmMmSplitNDNDBase<T>::InitHiAccQue()
+{
+    if constexpr (std::is_same<T, float>::value) {
+#if DYNAMIC_RNN_HIACC_GEMM_INPUT
+        const LstmHiAccPlan plan = this->CalcHiAccPlan();
+        this->hiaccCch = plan.cch;
+        this->hiaccKAl = plan.kAl;
+        this->hiaccKB = plan.kb;
+        this->hiaccRows = plan.rows;
+        this->pipe.InitBuffer(this->hiaccWQue, 2, plan.kb * plan.cch * sizeof(float));
+        this->pipe.InitBuffer(this->hiaccBuf, plan.bufFloats * sizeof(float));
+#endif
+    }
+}
+
+// 依据 UB 预算推导高精度输入 GEMM 的列/行分块与 scratch 规模。
+template <typename T>
+__aicore__ inline LstmHiAccPlan LstmMmSplitNDNDBase<T>::CalcHiAccPlan()
+{
+    LstmHiAccPlan plan;
+    int64_t cchTmp = this->Ceil(this->tiling->hiddenSize * LSTM_GATE_SIZE, this->calBlockSize) * this->calBlockSize;
+    if (cchTmp > HIACC_MM_CHUNK) {
+        cchTmp = HIACC_MM_CHUNK;
+    }
+    if (cchTmp < this->calBlockSize) {
+        cchTmp = this->calBlockSize;
+    }
+    int64_t kAlTmp = this->Ceil(this->tiling->inputSize, this->calBlockSize) * this->calBlockSize;
+    if (kAlTmp < this->calBlockSize) {
+        kAlTmp = this->calBlockSize;
+    }
+    // 新路径预算(fp32 元素数)= HIACC_UB_BUDGET 扣除既有队列 24*baseVector 字节。
+    const int64_t budgetF = (HIACC_UB_BUDGET - 24 * this->baseVector) / sizeof(float);
+    const int64_t kEnd = this->tiling->inputSize;
+    int64_t kbTmp = HIACC_WBLK_MAX;
+    if (kbTmp > kEnd) {
+        kbTmp = kEnd;
+    }
+    if (kbTmp < 1) {
+        kbTmp = 1;
+    }
+    // W 双缓冲与 scratch 若超出预算，先收缩 K 分块
+    while (kbTmp > 1 && 2 * kbTmp * cchTmp + 2 * cchTmp > budgetF) {
+        kbTmp = kbTmp / 2;
+    }
+    // 每行 UB 需求 = accA/accB/corr(3*cch) + x(kAl) + pBuf(cch) + blkBuf(cch)，另加 bias scratch(cch)。
+    const int64_t perRowF = 5 * cchTmp + kAlTmp;
+    int64_t rowsTmp = (budgetF - 2 * kbTmp * cchTmp - cchTmp) / perRowF;
+    if (rowsTmp < 1) {
+        rowsTmp = 1;
+    }
+    if (rowsTmp > HIACC_ROWS_MAX) {
+        rowsTmp = HIACC_ROWS_MAX;
+    }
+    // 输入 GEMM 行空间覆盖全部 (s,b) 行，按启动核数切分。
+    const int64_t cores = (GetBlockNum() > 0) ? GetBlockNum() : 1;
+    const int64_t maxRowsCore = this->Ceil(this->tiling->timeStep * this->tiling->batch, cores);
+    if (rowsTmp > maxRowsCore) {
+        rowsTmp = maxRowsCore;
+    }
+    plan.cch = cchTmp;
+    plan.kAl = kAlTmp;
+    plan.kb = kbTmp;
+    plan.rows = rowsTmp;
+    plan.bufFloats = rowsTmp * perRowF + cchTmp;
+    return plan;
 }
 
 template <typename T>

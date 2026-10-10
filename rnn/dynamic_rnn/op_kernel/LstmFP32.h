@@ -17,6 +17,35 @@
 
 #include "dynamic_rnn_common.h"
 
+// 高精度输入 GEMM 的 UB 内视图与搬运参数，供分步 helper 复用。
+struct LstmHiAccLocals {
+    AscendC::LocalTensor<float> accA;
+    AscendC::LocalTensor<float> accB;
+    AscendC::LocalTensor<float> corrBuf;
+    AscendC::LocalTensor<float> xBuf;
+    AscendC::LocalTensor<float> pBuf;
+    AscendC::LocalTensor<float> blkBuf;
+    AscendC::LocalTensor<float> biasBuf;
+    AscendC::DataCopyParams cpCol;
+    AscendC::DataCopyParams cpX;
+    AscendC::DataCopyPadParams ppCol;
+    AscendC::DataCopyPadParams ppX;
+};
+
+// 高精度输入 GEMM 单次列/行分块的处理参数。
+struct LstmHiAccRun {
+    int64_t rowBeg = 0;  // 本核负责的首行
+    int64_t g0 = 0;      // 行批在核内的偏移
+    int64_t gRows = 0;   // 本批实际行数
+    int64_t c0 = 0;      // 列分块起始列
+    int64_t cnt = 0;     // 本列分块实际列数
+    int64_t cntAl = 0;   // 本列分块对齐后列数
+    int64_t kBlk = 0;    // W 行块大小
+    int64_t kEnd = 0;    // K 方向总长度
+    int64_t nKBlk = 0;   // K 方向分块数
+    int64_t hidden4 = 0; // 4 倍隐层宽度
+};
+
 template <typename T>
 class LstmMmSplitNDNDFP32 : public LstmMmSplitNDNDBase<T> {
 public:
@@ -26,8 +55,25 @@ public:
 protected:
     __aicore__ inline void ProcessInputMM();
     __aicore__ inline void ProcessInputMMHighAcc();
+    __aicore__ inline void HiAccInitLocals(int64_t rowBatch, int64_t cch, int64_t kAl, int64_t inputSize,
+                                           LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccLoadInputRows(const LstmHiAccRun& run, int64_t kAl, int64_t inputSize, int64_t batch,
+                                              LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccZeroAccumulators(const LstmHiAccRun& run, LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccAccumulateBlocks(const LstmHiAccRun& run, int64_t kAl, LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccPrefetchWBlock(const LstmHiAccRun& run, int64_t bi, LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccInnerBlockAcc(const LstmHiAccRun& run, const AscendC::LocalTensor<float>& wRow,
+                                              int64_t bi, int64_t kAl, LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccCombineBlock(const LstmHiAccRun& run, bool useB, LstmHiAccLocals& lc);
+    __aicore__ inline void HiAccWriteWorkspaceRows(const LstmHiAccRun& run, LstmHiAccLocals& lc);
     __aicore__ inline void ProcessHiddenMM(int64_t tIdx);
     __aicore__ inline void ProcessVectorOnce(int64_t tIdx, int64_t mIdx, int64_t nIdx, AscendC::GlobalTensor<T>& mixGm);
+    __aicore__ inline void ProcessVectorGateF(int64_t tIdx, int64_t mIdx, int64_t nIdx,
+                                              AscendC::GlobalTensor<T>& mixGm);
+    __aicore__ inline void ProcessVectorGateIJ(int64_t tIdx, int64_t mIdx, int64_t nIdx,
+                                               AscendC::GlobalTensor<T>& mixGm);
+    __aicore__ inline void ProcessVectorCellOutput(int64_t tIdx, int64_t mIdx, int64_t nIdx,
+                                                   AscendC::GlobalTensor<T>& mixGm);
     __aicore__ inline void ProcessVectorInitHC(int64_t mIdx, int64_t nIdx, AscendC::GlobalTensor<T>& mixGm);
     __aicore__ inline void ProcessVector(int64_t tIdx);
     __aicore__ inline void ProcessInitalT();
