@@ -282,6 +282,9 @@ static __aicore__ inline void InitParamsForNormal(Intf* self)
 {
     if constexpr (Intf::conv3dConfig.enableC04Flag) {
         self->ctx.channelSize_ = C04_COUT_SIZE;
+    } else if (self->ctx.tiling_->channelSize != 0) {
+        // channelSize 由 host 预计算（blockIdx 无关），直接读取以消除软件头内的运行时除法
+        self->ctx.channelSize_ = self->ctx.tiling_->channelSize;
     } else {
         uint32_t curChannelSize = DivHkWk<Intf>(self, self->ctx.curStepKa_ * self->ctx.tiling_->baseK);
         uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);

@@ -154,6 +154,9 @@ protected:
     virtual void UpdateL0CBufferMode(L0TilingParams& l0Params);
     void SetCommonTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                              const L0TilingParams& l0Params);
+    // 预计算 channelSize（blockIdx 无关），消除 device 软件头内的运行时除法
+    uint32_t CalcChannelSize(uint32_t stepKa, uint32_t baseK, uint32_t singleCoreCout, uint32_t c0,
+                             uint8_t tilingHkWkMode) const;
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);

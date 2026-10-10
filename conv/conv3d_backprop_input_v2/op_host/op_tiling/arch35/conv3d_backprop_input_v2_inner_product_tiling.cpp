@@ -1211,6 +1211,26 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(const CoreTilingParams& co
     loadB2Condition_ = GetLoadB2Condition(l1Params, l0Params);
 }
 
+uint32_t Conv3DDXV2InnerProductTiling::CalcChannelSize(uint32_t stepKa, uint32_t baseK, uint32_t singleCoreCout,
+                                                       uint32_t c0, uint8_t tilingHkWkMode) const
+{
+    // 与 device 侧 InitSingleShapeParams 的 singleShapeHWk_ 保持一致：hkWk / wk / 1
+    uint64_t singleShapeHWk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    if (tilingHkWkMode == TILING_HK) {
+        singleShapeHWk = runInfo_.kernel_w;
+    } else if (tilingHkWkMode == TILING_HK_WK) {
+        singleShapeHWk = ONE_U64;
+    }
+    // 与 device 侧 DivHkWk 一致：singleShapeHWk > 1 时做整除，否则直接取 a
+    uint64_t curChannelSize = static_cast<uint64_t>(stepKa) * baseK;
+    if (singleShapeHWk > 1) {
+        curChannelSize = curChannelSize / singleShapeHWk;
+    }
+    // 与 device 侧 AlignUpC0 一致：(singleCoreCout + c0 - 1) / c0 * c0
+    uint64_t alignedCout = (static_cast<uint64_t>(singleCoreCout) + c0 - 1) / c0 * c0;
+    return static_cast<uint32_t>(curChannelSize < alignedCout ? curChannelSize : alignedCout);
+}
+
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& coreParams,
                                                        const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
@@ -1230,6 +1250,8 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_baseN(l0Params.baseN);
     dxt.set_stepKa(l1Params.stepKa);
     dxt.set_stepKb(l1Params.stepKb);
+    dxt.set_channelSize(CalcChannelSize(l1Params.stepKa, l0Params.baseK, coreParams.singleCoreCout,
+                                        static_cast<uint32_t>(blockSize_), tilingRunInfo_.tilingHkWkMode));
 
     dxt.set_al0Pbuffer(l0Params.al0Pbuffer); // 默认开
     dxt.set_bl0Pbuffer(l0Params.bl0Pbuffer); // 默认开
@@ -1471,6 +1493,9 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_baseN(tunerTiling->baseN);
     dxt.set_stepKa(tunerTiling->stepKa);
     dxt.set_stepKb(tunerTiling->stepKb);
+    // 此处 tilingRunInfo_.tilingHkWkMode 尚未更新（TranslateTilingRunInfo 在其后调用），直接使用 tunerTiling 的值
+    dxt.set_channelSize(CalcChannelSize(tunerTiling->stepKa, tunerTiling->baseK, tunerTiling->singleCoreCout,
+                                        tunerTiling->c0, tunerTiling->tilingHkWkMode));
     dxt.set_singleIterateDk(tunerTiling->singleIterateDk);
     dxt.set_singleCoreBatch(tunerTiling->singleCoreBatch);
     dxt.set_singleCoreM(tunerTiling->singleCoreM);

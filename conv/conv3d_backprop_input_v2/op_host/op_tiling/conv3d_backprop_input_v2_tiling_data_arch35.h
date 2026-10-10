@@ -106,6 +106,9 @@ TILING_DATA_FIELD_DEF(uint32_t, hoExpand);
 TILING_DATA_FIELD_DEF(uint32_t, woExpand);
 TILING_DATA_FIELD_DEF(uint64_t, dkHkWk);
 TILING_DATA_FIELD_DEF(uint64_t, hkWk);
+// channelSize = min(stepKa * baseK / singleShapeHWk, AlignUpC0(singleCoreCout))，由 host 预计算，
+// 供无 kernel split 的场景在 device 侧直接读取，避免软件头内做运行时除法。
+TILING_DATA_FIELD_DEF(uint32_t, channelSize);
 TILING_DATA_FIELD_DEF(uint8_t, fixedShiftVal);
 TILING_DATA_FIELD_DEF(uint8_t, dualOutput);
 TILING_DATA_FIELD_DEF(uint8_t, enRelu1);
