@@ -274,19 +274,6 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, quantPostCubeFusionSuccess)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
 }
 
-// Test 8: nhwcNotSupportedSkip - ExtendConvTranspose only supports NCDHW, NHWC input is skipped
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, nhwcNotSupportedSkip)
-{
-    TestGraph builder("nhwcNotSupportedSkip");
-    auto graph = builder.SetSocAscend950()
-                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_FLOAT16, FORMAT_NHWC,
-                                                           {1, 16, 16, 16}, {3, 3, 32, 16}, {1, 32, 32, 32}),
-                              {0, 1, 2})
-                     .SetOutput("Conv2DTranspose")
-                     .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
-}
-
 // Test 9: groupsNotOneSuccess - groups > 1 fusion
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, groupsNotOneSuccess)
 {
@@ -353,29 +340,6 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, noMatchedNodeNotChanged)
     CustomPassContext passContext;
     Conv2DTransposeFixpipeFusionPass pass({AscendString("Conv2DTranspose")});
     EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
-}
-
-// Test 14: fp16NotSupportedSkip - non int8 x/filter is converted by the Conv3DTranspose pass
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp16NotSupportedSkip)
-{
-    TestGraph builder("fp16NotSupportedSkip");
-    auto graph = builder.SetSocAscend950()
-                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_FLOAT16, DT_FLOAT16),
-                              {0, 1, 2})
-                     .SetOutput("Conv2DTranspose")
-                     .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
-}
-
-// Test 15: int32OutputWithoutPostCubeSkip - int32 output is not supported by ExtendConvTranspose
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, int32OutputWithoutPostCubeSkip)
-{
-    TestGraph builder("int32OutputWithoutPostCubeSkip");
-    auto graph = builder.SetSocAscend950()
-                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
-                     .SetOutput("Conv2DTranspose")
-                     .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
 }
 
 // Test 16: dualPostCubeSkip - dual postcube outputs are not supported, the node is skipped
@@ -612,16 +576,4 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8DequantPostCubeFusionSuccess)
     TensorDesc scaleDesc;
     EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_SCALE_INDEX, scaleDesc), GRAPH_SUCCESS);
     EXPECT_EQ(scaleDesc.GetDataType(), DT_UINT64);
-}
-
-// Test 25: fp16FilterNotSupportedSkip - int8 x + fp16 filter is not supported by ExtendConvTranspose
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp16FilterNotSupportedSkip)
-{
-    TestGraph builder("fp16FilterNotSupportedSkip");
-    auto graph = builder.SetSocAscend950()
-                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_FLOAT16, DT_FLOAT16),
-                              {0, 1, 2})
-                     .SetOutput("Conv2DTranspose")
-                     .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
 }

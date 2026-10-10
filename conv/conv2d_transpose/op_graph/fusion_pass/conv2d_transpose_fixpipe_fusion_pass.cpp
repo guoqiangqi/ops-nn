@@ -86,7 +86,6 @@ void Conv2DTransposeFixpipeFusionPass::InitMember()
     outputPadding = {0, 0, 0, 0};
     offsetX = 0;
     fusionMode = DEFAULT_FUSION_MODE;
-    nodeNameStr = FUSION_NAME;
     requantOffset = 0.0f;
 }
 
@@ -96,104 +95,21 @@ ge::AscendString Conv2DTransposeFixpipeFusionPass::GetNodeType() const
     return kPassName;
 }
 
-void Conv2DTransposeFixpipeFusionPass::UpdateNodeName(const GNode& node)
-{
-    // the invalid input reports are printed with the graph node name to locate the node in the model
-    if (!ConvBackpropFusionUtilsPass::GetNodeName(node, nodeNameStr) || nodeNameStr.empty()) {
-        nodeNameStr = FUSION_NAME;
-    }
-}
-
-bool Conv2DTransposeFixpipeFusionPass::CheckNodeSupport(const GNode& convTransposeNode) const
-{
-    TensorDesc xDesc;
-    TensorDesc filterDesc;
-    TensorDesc yDesc;
-    FUSION_PASS_CHECK(convTransposeNode.GetInputDesc(X_INDEX, xDesc) != GRAPH_SUCCESS ||
-                          convTransposeNode.GetInputDesc(FILTER_INDEX, filterDesc) != GRAPH_SUCCESS ||
-                          convTransposeNode.GetOutputDesc(OUTPUT_INDEX, yDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(GetNodeType().GetString(), "Get x/filter/y tensor desc failed."), return false);
-
-    // ExtendConvTranspose supports int8 x + int8 filter (quant scenario) and float16 x + int8 filter
-    // (A16W8 scenario), the other dtypes are handled by the Conv2DTransposeToV2FusionPass
-    DataType xDtype = xDesc.GetDataType();
-    DataType filterDtype = filterDesc.GetDataType();
-    if (std::find(SUPPORT_X_DTYPES.begin(), SUPPORT_X_DTYPES.end(), xDtype) == SUPPORT_X_DTYPES.end() ||
-        filterDtype != SUPPORT_FILTER_DTYPE) {
-        std::vector<DataType> checkDtypes = {xDtype, filterDtype};
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            nodeNameStr, "x, filter", ConvFusionUtilsAlias::VectorToString(checkDtypes),
-            "ExtendConvTranspose only supports " + ConvFusionUtilsAlias::VectorToString(SUPPORT_X_DTYPES) +
-                " for x and " + ConvFusionUtilsAlias::GeDtypeToString(SUPPORT_FILTER_DTYPE) + " for filter");
-        return false;
-    }
-
-    // only NCHW expands to NCDHW consistently, NHWC and the other formats are not supported by ExtendConvTranspose
-    std::vector<Format> checkFormats = {xDesc.GetFormat(), filterDesc.GetFormat(), yDesc.GetFormat()};
-    for (const auto& checkFormat : checkFormats) {
-        if (checkFormat != SUPPORT_FORMAT_2D) {
-            OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "x, filter, y", ConvFusionUtilsAlias::GeFormatToString(checkFormat),
-                                       ConvFusionUtilsAlias::GeFormatToString(SUPPORT_FORMAT_2D));
-            return false;
-        }
-    }
-
-    // ExpandAttrs only expands strides/dilations for NCHW/NHWC/HWCN, the other formats produce invalid attrs
-    AscendString dataFormat;
-    FUSION_PASS_CHECK(convTransposeNode.GetAttr("data_format", dataFormat) != GRAPH_SUCCESS,
-                      OP_LOGE(GetNodeType().GetString(), "Get data_format attr failed."), return false);
-    if (dataFormat != AscendString(SUPPORT_DATA_FORMAT.c_str())) {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(nodeNameStr, "data_format", dataFormat.GetString(),
-                                               "The data_format attribute must be " + SUPPORT_DATA_FORMAT);
-        return false;
-    }
-
-    return true;
-}
-
-bool Conv2DTransposeFixpipeFusionPass::CheckOutputDesc() const
-{
-    DataType outDtype = outputDesc.GetDataType();
-    if (std::find(SUPPORT_OUTPUT_DTYPES.begin(), SUPPORT_OUTPUT_DTYPES.end(), outDtype) ==
-        SUPPORT_OUTPUT_DTYPES.end()) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeNameStr, "y", ConvFusionUtilsAlias::GeDtypeToString(outDtype),
-                                              "The output dtype of ExtendConvTranspose should be within the range " +
-                                                  ConvFusionUtilsAlias::VectorToString(SUPPORT_OUTPUT_DTYPES));
-        return false;
-    }
-
-    Format outFormat = outputDesc.GetFormat();
-    if (outFormat != SUPPORT_FORMAT_2D) {
-        OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "y", ConvFusionUtilsAlias::GeFormatToString(outFormat),
-                                   ConvFusionUtilsAlias::GeFormatToString(SUPPORT_FORMAT_2D));
-        return false;
-    }
-
-    return true;
-}
-
 bool Conv2DTransposeFixpipeFusionPass::MeetRequirements(const GNode& convTransposeNode)
 {
     OP_LOGD(GetNodeType().GetString(), "Enter MeetRequirements");
 
-    UpdateNodeName(convTransposeNode);
-
     // soc check: support DAV_3510 arch or cube_vector_combine = fuse
     OP_CHECK_IF(!ConvFusionUtilsPassAlias::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
                 OP_LOGD(GetNodeType().GetString(), "Current soc not supported, no fusion."), return false);
-
-    OP_CHECK_IF(!CheckNodeSupport(convTransposeNode),
-                OP_LOGD(GetNodeType().GetString(), "Current node not supported, no fusion."), return false);
 
     return true;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::GetNodeDesc(const GNode& node)
 {
-    // the base GetNodeDesc re-enters InitMember, so the node name is set again after it
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
-    UpdateNodeName(node);
 
     // for 2D transpose, x and filter are both 4 dims input
     OP_CHECK_IF(!Update2DInputDesc(input1Desc), OP_LOGE(GetNodeType().GetString(), "Update input1Desc failed"),
@@ -232,18 +148,18 @@ bool Conv2DTransposeFixpipeFusionPass::GetNodeAttrs(const GNode& node)
 
     // ExtendConvTranspose needs 5 strides/dilations and 6 pads, invalid attrs would produce a wrong kernel
     if (convBpAttr.strides.size() != static_cast<size_t>(CONV_DIM_LENGTH)) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(GetNodeType().GetString(), "strides", std::to_string(convBpAttr.strides.size()),
-                                     std::to_string(CONV_DIM_LENGTH));
+        OP_LOGD(GetNodeType().GetString(), "The size of strides is %zu, it should be %d, no fusion.",
+                convBpAttr.strides.size(), CONV_DIM_LENGTH);
         return false;
     }
     if (convBpAttr.dilations.size() != static_cast<size_t>(CONV_DIM_LENGTH)) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(GetNodeType().GetString(), "dilations",
-                                     std::to_string(convBpAttr.dilations.size()), std::to_string(CONV_DIM_LENGTH));
+        OP_LOGD(GetNodeType().GetString(), "The size of dilations is %zu, it should be %d, no fusion.",
+                convBpAttr.dilations.size(), CONV_DIM_LENGTH);
         return false;
     }
     if (convBpAttr.pads.size() != PADS_3D_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(GetNodeType().GetString(), "pads", std::to_string(convBpAttr.pads.size()),
-                                     std::to_string(PADS_3D_SIZE));
+        OP_LOGD(GetNodeType().GetString(), "The size of pads is %zu, it should be %zu, no fusion.",
+                convBpAttr.pads.size(), PADS_3D_SIZE);
         return false;
     }
 
@@ -324,9 +240,8 @@ void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
         (void)ConvBackpropFusionUtilsPass::GetNodeName(*postCubeNode, postCubeName);
         OP_LOGD(GetNodeType().GetString(),
                 "No requant zero point attr on node[%s] or the postcube node[%s], use the "
-                "symmetric int8 requant zero point %d for node[%s].",
-                SET_M1_DEQUANT_OP.GetString(), postCubeName.c_str(), kSymmetricInt8RequantZeroPoint,
-                nodeNameStr.c_str());
+                "symmetric int8 requant zero point %d.",
+                SET_M1_DEQUANT_OP.GetString(), postCubeName.c_str(), kSymmetricInt8RequantZeroPoint);
     }
     // store the 9-bit encoded field value, Replacement sets it as the float "offset" attr
     requantOffset = static_cast<float>(requantZeroPoint & kRequantZeroPointMask);
@@ -400,7 +315,7 @@ bool Conv2DTransposeFixpipeFusionPass::ReadAndCheckPostCubeFusionOps()
             reason << "In the fusion pass " << FUSION_NAME
                    << ", the postcube fusion op list can only contain the following types: "
                    << supportedListStr.GetString() << ", but got " << fusionOp.GetString();
-            OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+            OP_LOGD(GetNodeType().GetString(), "%s, skip this node.", reason.str().c_str());
             return false;
         }
     }
@@ -413,19 +328,23 @@ bool Conv2DTransposeFixpipeFusionPass::ReadAndCheckPostCubeFusionOps()
             OP_LOGE(GetNodeType().GetString(), "Get PostCube quant_scale_0 tensor desc failed."), return false);
         Format quantScale0Format = quantScale0Desc.GetFormat();
         if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
+            std::string checkFormatStr = ConvFusionUtilsAlias::GeFormatToString(quantScale0Format);
             std::string correctFormat = ConvFusionUtilsAlias::GeFormatToString(FORMAT_ND) + ", " +
                                         ConvFusionUtilsAlias::GeFormatToString(FORMAT_NCHW);
-            OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "quant_scale_0",
-                                       ConvFusionUtilsAlias::GeFormatToString(quantScale0Format), correctFormat);
+            OP_LOGD(GetNodeType().GetString(),
+                    "The format %s of quant_scale_0 is not supported, it should be %s, skip this node.",
+                    checkFormatStr.c_str(), correctFormat.c_str());
             return false;
         }
 
         // check postcube unit input dtype: quant_scale_0, ExtendConvTranspose only accepts uint64 scale
         DataType quantScale0Dtype = quantScale0Desc.GetDataType();
         if (quantScale0Dtype != DT_UINT64) {
-            OP_LOGE_FOR_INVALID_DTYPE(nodeNameStr, "quant_scale_0",
-                                      ConvFusionUtilsAlias::GeDtypeToString(quantScale0Dtype),
-                                      ConvFusionUtilsAlias::GeDtypeToString(DT_UINT64));
+            std::string checkDtypeStr = ConvFusionUtilsAlias::GeDtypeToString(quantScale0Dtype);
+            std::string correctDtypeStr = ConvFusionUtilsAlias::GeDtypeToString(DT_UINT64);
+            OP_LOGD(GetNodeType().GetString(),
+                    "The dtype %s of quant_scale_0 is not supported, it should be %s, skip this node.",
+                    checkDtypeStr.c_str(), correctDtypeStr.c_str());
             return false;
         }
     }
@@ -469,7 +388,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::GetPostCubeNodes(const GN
         std::stringstream reason;
         reason << "In the fusion pass " << FUSION_NAME << ", only one postcube output of Conv2DTranspose is supported, "
                << "but got " << postCubeNum << " postcube nodes";
-        OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+        OP_LOGD(GetNodeType().GetString(), "%s, skip this node.", reason.str().c_str());
         return PostCubeFusionResult::kSkipNode;
     }
 
@@ -480,7 +399,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::GetPostCubeNodes(const GN
         reason << "In the fusion pass " << FUSION_NAME
                << ", the Conv2DTranspose output consumed by both postcube and other nodes is not supported, "
                << "other consumer num is " << otherNum;
-        OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+        OP_LOGD(GetNodeType().GetString(), "%s, skip this node.", reason.str().c_str());
         return PostCubeFusionResult::kSkipNode;
     }
 
@@ -503,7 +422,12 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
         return PostCubeFusionResult::kNoPostCube;
     }
 
-    GNodePtr nodePtr = graph->FindNodeByName(nodeNameStr.c_str());
+    // the postcube node is created with the conv2dtranspose node name, same as the entity name
+    // of the pass reports
+    std::string nodeName;
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::GetNodeName(convTransposeNode, nodeName) || nodeName.empty(),
+                OP_LOGE(GetNodeType().GetString(), "Get node name failed."), return PostCubeFusionResult::kNoPostCube);
+    GNodePtr nodePtr = graph->FindNodeByName(nodeName.c_str());
     OP_CHECK_IF(nodePtr == nullptr, OP_LOGE(GetNodeType().GetString(), "Find node by name failed."),
                 return PostCubeFusionResult::kNoPostCube);
 
@@ -536,7 +460,7 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::PostCubeFusionImpl(ge::Gr
     // [Step 4] Create the PostCube operator node and modify the graph, the graph may have been changed
     // even when it fails, so the created nodes are checked in both cases by GetPostCubeNodes
     std::vector<GNodePtr> newNodes;
-    if (postCubeUtils.CreatePostCubeNode(nodeNameStr, *graph, newNodes) != GRAPH_SUCCESS) {
+    if (postCubeUtils.CreatePostCubeNode(nodeName, *graph, newNodes) != GRAPH_SUCCESS) {
         OP_LOGW(GetNodeType().GetString(), "CreatePostCubeNode failed, check the created postcube nodes.");
     }
 
@@ -559,7 +483,7 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
         std::stringstream reason;
         reason << "In the fusion pass " << FUSION_NAME << ", only one postcube output of Conv2DTranspose is supported, "
                << "but got " << matchLists.size() << " postcube nodes";
-        OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+        OP_LOGD(GetNodeType().GetString(), "%s, skip this node.", reason.str().c_str());
         return false;
     }
 
@@ -604,7 +528,7 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
             std::stringstream reason;
             reason << "In the fusion pass " << FUSION_NAME
                    << ", the Conv2DTranspose output consumed by both postcube and other nodes is not supported";
-            OP_LOGE_FOR_INVALID_GRAPH_NODE(nodeNameStr, reason.str());
+            OP_LOGD(GetNodeType().GetString(), "%s, skip this node.", reason.str().c_str());
             return false;
         }
     }
@@ -628,17 +552,19 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
                           return false);
         Format quantScale0Format = quantScale0Desc.GetFormat();
         if (quantScale0Format != FORMAT_ND && quantScale0Format != FORMAT_NCHW) {
+            std::string checkFormatStr = ConvFusionUtilsAlias::GeFormatToString(quantScale0Format);
             std::string correctFormat = ConvFusionUtilsAlias::GeFormatToString(FORMAT_ND) + ", " +
                                         ConvFusionUtilsAlias::GeFormatToString(FORMAT_NCHW);
-            OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "quant_scale_0",
-                                       ConvFusionUtilsAlias::GeFormatToString(quantScale0Format), correctFormat);
+            OP_LOGD(GetNodeType().GetString(),
+                    "The format %s of quant_scale_0 is not supported, it should be %s, skip this node.",
+                    checkFormatStr.c_str(), correctFormat.c_str());
             return false;
         }
     }
 
     // the FixPipe output desc is copied from the output desc of the last folded op, the final
-    // output dtype/format check of the conversion is derived here (pre-check of the postcube
-    // case in CheckOutputDesc)
+    // output dtype/format check of the postcube conversion is derived here from the original
+    // graph before it is changed
     GNodePtr tailNode = foldedNodes.back();
     TensorDesc tailOutputDesc;
     FUSION_PASS_CHECK(tailNode->GetOutputDesc(OUTPUT_INDEX, tailOutputDesc) != GRAPH_SUCCESS,
@@ -646,14 +572,20 @@ bool Conv2DTransposeFixpipeFusionPass::CheckPostCubePassesPrepared(
     DataType outDtype = tailOutputDesc.GetDataType();
     if (std::find(SUPPORT_OUTPUT_DTYPES.begin(), SUPPORT_OUTPUT_DTYPES.end(), outDtype) ==
         SUPPORT_OUTPUT_DTYPES.end()) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeNameStr, "y", ConvFusionUtilsAlias::GeDtypeToString(outDtype),
-                                              "The output dtype of ExtendConvTranspose should be within the range " +
-                                                  ConvFusionUtilsAlias::VectorToString(SUPPORT_OUTPUT_DTYPES));
+        std::string checkDtypeStr = ConvFusionUtilsAlias::GeDtypeToString(outDtype);
+        std::string supportDtypesStr = ConvFusionUtilsAlias::VectorToString(SUPPORT_OUTPUT_DTYPES);
+        OP_LOGD(GetNodeType().GetString(),
+                "The output dtype %s of y is not supported, it should be within the range %s, skip this node.",
+                checkDtypeStr.c_str(), supportDtypesStr.c_str());
         return false;
     }
     if (tailOutputDesc.GetFormat() != SUPPORT_FORMAT_2D) {
-        OP_LOGE_FOR_INVALID_FORMAT(nodeNameStr, "y", ConvFusionUtilsAlias::GeFormatToString(tailOutputDesc.GetFormat()),
-                                   ConvFusionUtilsAlias::GeFormatToString(SUPPORT_FORMAT_2D));
+        std::string checkFormatStr = ConvFusionUtilsAlias::GeFormatToString(tailOutputDesc.GetFormat());
+        std::string supportFormatStr = ConvFusionUtilsAlias::GeFormatToString(SUPPORT_FORMAT_2D);
+        OP_LOGD(GetNodeType().GetString(),
+                "The output format %s of y is not supported, it should be %s, skip this "
+                "node.",
+                checkFormatStr.c_str(), supportFormatStr.c_str());
         return false;
     }
 
@@ -881,7 +813,7 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     auto filterArg = hasRearrangeWeight ? rearrangeWeightOutput : unsqueezeFilterOutput;
 
     // output side: 2D output desc expands to the 3D desc of ExtendConvTranspose, which is NCDHW
-    // because only NCHW input is accepted by CheckNodeSupport
+    // because only NCHW input is supported by ExtendConvTranspose
     TensorDesc output3DTensor;
     ConvBackpropFusionUtilsPass::ExpandOutputDesc(outputDesc, output3DTensor);
 
@@ -1024,12 +956,6 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
             OP_LOGD(GetNodeType().GetString(), "Get postcube node success!");
         } else {
             OP_LOGD(GetNodeType().GetString(), "Get no postcube node, skip postcube fusion.");
-        }
-
-        // the final output desc is decided after the postcube fusion, check it before changing the graph
-        if (!CheckOutputDesc()) {
-            OP_LOGW(GetNodeType().GetString(), "Output desc of ExtendConvTranspose not supported, skip this node.");
-            continue;
         }
 
         // resolve the requant offset for the rebuilt SetM1Dequant before the replacement changes

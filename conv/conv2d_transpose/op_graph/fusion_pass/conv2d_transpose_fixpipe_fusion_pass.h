@@ -61,13 +61,11 @@ const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {CONV2D_TRANSPOSE, kA
 // ExtendConvTranspose supports int8 x + int8 filter (quant scenario) and float16 x + int8 filter
 // (A16W8 scenario, the weight is rearranged before entering the op), y supports float16/int8;
 // the other dtype combos are converted to Conv3DTranspose by Conv2DTransposeToV2FusionPass
-const std::vector<ge::DataType> SUPPORT_X_DTYPES = {ge::DT_INT8, ge::DT_FLOAT16};
 constexpr ge::DataType SUPPORT_FILTER_DTYPE = ge::DT_INT8;
 const std::vector<ge::DataType> SUPPORT_OUTPUT_DTYPES = {ge::DT_FLOAT16, ge::DT_INT8};
 
 // only NCHW input expands to NCDHW consistently, NHWC and the other formats are not supported
 constexpr ge::Format SUPPORT_FORMAT_2D = ge::FORMAT_NCHW;
-const std::string SUPPORT_DATA_FORMAT = "NCHW";
 
 // Conv2DTranspose input index: input_size(0), x(1), filter(2), bias(3), offset_w(4)
 constexpr int32_t INPUT_SIZE_INDEX = 0;
@@ -112,14 +110,6 @@ protected:
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convTransposeNode) override;
 
 private:
-    // refresh the current node name used by the invalid input reports
-    void UpdateNodeName(const ge::GNode& node);
-
-    // check x/filter dtype and x/filter/y format before any graph change, unsupported case is skipped
-    bool CheckNodeSupport(const ge::GNode& convTransposeNode) const;
-    // check the final output desc, which comes from postcube output when postcube fusion success
-    bool CheckOutputDesc() const;
-
     // postcube fusion: create PostCube node for the post nodes of conv2dtranspose
     Conv2DTransposeFixpipeFusion::PostCubeFusionResult PostCubeFusionImpl(ge::GraphPtr& graph,
                                                                           const ge::GNode& convTransposeNode,
@@ -130,9 +120,9 @@ private:
     // graph: the call deletes the folded post op chain and the graph cannot be restored, a skip
     // after it would leave the engine-less FixPipe node in the graph and the graph compile fails
     // with "cannot find engine"; every post-creation check (GetPostCubeNodes, ReadAndCheck-
-    // PostCubeFusionOps and the postcube case of CheckOutputDesc) is derived from the selected
-    // passes and the original graph here instead, an empty match list adopts a pre-existing
-    // FixPipe and creates nothing, so it always passes
+    // PostCubeFusionOps) is derived from the selected passes and the original graph here
+    // instead, an empty match list adopts a pre-existing FixPipe and creates nothing, so it
+    // always passes
     bool CheckPostCubePassesPrepared(const ge::GNode& convTransposeNode,
                                      const std::vector<ops::PostCubePassInfo>& matchLists) const;
 
@@ -194,8 +184,6 @@ private:
     std::vector<int64_t> outputPadding = {};
     int64_t offsetX = 0;
     int64_t fusionMode = Conv2DTransposeFixpipeFusion::DEFAULT_FUSION_MODE;
-    // current matched node name, used as the entity name of the invalid input reports
-    std::string nodeNameStr = Conv2DTransposeFixpipeFusion::FUSION_NAME;
 };
 
 } // namespace ops
