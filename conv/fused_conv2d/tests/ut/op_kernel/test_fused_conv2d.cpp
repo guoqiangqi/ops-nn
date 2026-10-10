@@ -55,7 +55,11 @@ namespace G = fc2d_golden;
 
 // 出包用的入口按构建给的 X/filter1/filter2/Y dtype 实例化（UT 构建不传时落到
 // 全 fp16）。real_entry_abi 专门钉住 ABI 和 tiling 结构体字段顺序。
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
+// **10 个参数，不是 11。** filters 改成 DYNAMIC list 之后，整个 list 只占
+// **一个** kernel 参数 —— 实测过：按 11 个参数编会报
+// "requires 11 arguments, but 10 were provided"。签名必须和
+// op_kernel/fused_conv2d.cpp:58 逐字一致，否则这里是静默的 ABI 错配。
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias1,
                                                    GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
                                                    GM_ADDR quant_scale2, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling);
@@ -549,7 +553,23 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
     FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, w1Buf, b1Buf, w2Buf, b2Buf,
+    // filters 是 DYNAMIC list：入口拿到的是**一个指针**，指向 TensorList 的描述区，
+    // 不是两个独立的权重指针。GM 布局（和 op_kernel/fused_conv2d.cpp:77-80 的解法
+    // 对应，公式抄自 foreach_cosh_simt.h:39-45 / foreach_int_to_float_unary.h:208-214）：
+    //     第一个 uint64 是到地址表的**字节偏移**，>>3 换成 uint64 单位，
+    //     表里依次放各个实例的地址。
+    // 这里取偏移 16（= 2 个 uint64），于是 desc[2] / desc[3] 就是两个核的地址。
+    //
+    // 这一段是这个用例的**全部意义所在**：真正上板的解包代码就在入口那几行，
+    // 写错了（比如直接当 filters[0] 用）在板上表现为取到一堆乱地址。
+    uint8_t* filtersBuf = b.New(4 * sizeof(uint64_t));
+    uint64_t* fdesc = reinterpret_cast<uint64_t*>(filtersBuf);
+    fdesc[0] = 2 * sizeof(uint64_t);                        // 到地址表的字节偏移
+    fdesc[1] = 2;                                           // 实例数；kernel 不读，便于 dump 时看
+    fdesc[2] = reinterpret_cast<uint64_t>(w1Buf);
+    fdesc[3] = reinterpret_cast<uint64_t>(w2Buf);
+
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, filtersBuf, b1Buf, b2Buf,
                 nullptr, nullptr, nullptr, yBuf, wsBuf, tilingBuf);
 
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);

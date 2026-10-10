@@ -206,7 +206,14 @@ TilingResult RunTiling(const Invocation& iv)
     gert::StorageShape q2 = MakeShape({iv.q2Len});
     gert::StorageShape y = MakeShape(iv.y);
 
-    // ABI 顺序钉死：x, filter1, bias1, filter2, bias2 -> y。
+    // IR 顺序：x, filters(DYNAMIC x2), bias1, bias2, dequant_scale2,
+    //          quant_scale1, quant_scale2 -> y。
+    //
+    // **这个顺序变过。** 老的是 x, filter1, bias1, filter2, bias2, ...；filters 改成
+    // DYNAMIC list 之后两个实例必须相邻，于是 filter2 从 3 号位挪到 2 号位，
+    // bias1/bias2 各往后一格。IrInstanceNum 的向量因此从 8 项变成 **7 项**，
+    // 而 filters 那一项的值是 **2**（不是两项各 1）—— 一个 DYNAMIC IR 输入占
+    // 一项，值是实例数。tiling 里有条「实例数必须正好 2」的硬校验，填 1 会被它挡下。
     //
     // bias 是**可选输入**。gert 表达「这个可选输入没传」的方式是 IrInstanceNum
     // 里那一位填 0，同时 InputShapes / NodeInputTd 只列出真正传了的那些 ——
@@ -214,50 +221,55 @@ TilingResult RunTiling(const Invocation& iv)
     std::vector<void*> inputShapes;
     std::vector<uint32_t> irNum;
     std::vector<ge::DataType> inputDtypes; // 和 inputShapes 一一对应，下标是实际序号
+    const ge::DataType filterDt = iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype;
     inputShapes.push_back(&x);
     irNum.push_back(1);
     inputDtypes.push_back(iv.dtype);
+    // filters 的两个实例：**一项 IrInstanceNum，两个形状/dtype**。
     inputShapes.push_back(&f1);
-    irNum.push_back(1);
-    inputDtypes.push_back(iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype);
+    inputShapes.push_back(&f2);
+    irNum.push_back(2);
+    // **一个** dtype：inputDtypes 和 irNum 一一对应（见下面 NodeInputTd 那段注释），
+    // 两个实例共用一个 TD 槽。IR 的 dtype 模板本来也要求两个核同 dtype。
+    inputDtypes.push_back(filterDt);
+    // 下面每个可选输入都**无条件** push 一个 dtype：缺席时 irNum 那一位是 0，
+    // gert 直接返回 nullptr、不会去读 TD，所以那一格的值无所谓；但位置必须占住，
+    // 否则后面的全部左移。
     if (iv.hasBias) {
         inputShapes.push_back(&b1);
         irNum.push_back(1);
-        inputDtypes.push_back(iv.biasDtype);
     } else {
         irNum.push_back(0);
     }
-    inputShapes.push_back(&f2);
-    irNum.push_back(1);
-    inputDtypes.push_back(iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype);
+    inputDtypes.push_back(iv.biasDtype);
     if (iv.hasBias) {
         inputShapes.push_back(&b2);
         irNum.push_back(1);
-        inputDtypes.push_back(iv.biasDtype);
     } else {
         irNum.push_back(0);
     }
+    inputDtypes.push_back(iv.biasDtype);
     if (iv.hasDeq) {
         inputShapes.push_back(&dq);
         irNum.push_back(1);
-        inputDtypes.push_back(ge::DT_UINT64);
     } else {
         irNum.push_back(0);
     }
+    inputDtypes.push_back(ge::DT_UINT64);
     if (iv.hasQ1) {
         inputShapes.push_back(&q1);
         irNum.push_back(1);
-        inputDtypes.push_back(ge::DT_UINT64);
     } else {
         irNum.push_back(0);
     }
+    inputDtypes.push_back(ge::DT_UINT64);
     if (iv.hasQ2) {
         inputShapes.push_back(&q2);
         irNum.push_back(1);
-        inputDtypes.push_back(ge::DT_UINT64);
     } else {
         irNum.push_back(0);
     }
+    inputDtypes.push_back(ge::DT_UINT64);
     std::vector<void*> outputShapes = {&y};
     const ge::DataType yDt = (iv.yDtype != ge::DT_UNDEFINED)
                                  ? iv.yDtype
@@ -314,10 +326,13 @@ TilingResult RunTiling(const Invocation& iv)
         .NodeOutputTd(0, yDt, ge::FORMAT_ND, ge::FORMAT_ND)
         .TilingData(tilingDataPtr.get())
         .Workspace(wsSize);
-    // NodeInputTd 的下标是**实际传了的**那些输入的序号，不是 IR 序号：不带 bias
-    // 时 filter2 就落在 2 号位上。dtype 在上面组 inputShapes 时就一一记下来了，
-    // 免得这里再按下标猜一遍（加了 dequant_scale2 之后那种猜法必错）。
-    for (size_t i = 0; i < inputShapes.size(); ++i) {
+    // **NodeInputTd 的下标是 IR 序号，InputShapes 是摊平的 —— 两者下标空间不同。**
+    // 这一条在只有 0/1 实例的输入上看不出来（两种解释重合），加了 DYNAMIC list
+    // 之后才分叉：实测 filters 的两个实例只占**一个** TD 槽，于是按摊平下标写 TD
+    // 会让 bias1 之后的 dtype 全部右移一格。症状极隐蔽 —— shape 全是对的，
+    // 只有 dtype 错，表现成「bias dtype must be 3 for this path」这种看着
+    // 像用例写错了的拒绝。所以 inputDtypes 和 irNum 一一对应，不和 inputShapes。
+    for (size_t i = 0; i < irNum.size(); ++i) {
         faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
     auto holder = faker.Build();
