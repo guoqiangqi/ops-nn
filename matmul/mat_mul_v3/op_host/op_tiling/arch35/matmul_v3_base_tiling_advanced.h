@@ -98,8 +98,6 @@ protected:
 
     ge::graphStatus AdjustOpTiling() override
     {
-        // if (args_.hasBias && compileInfo_.npuArch != NpuArch::DAV_9201 &&
-        //     compileInfo_.npuArch != NpuArch::DAV_9202) {
         if (args_.hasBias) {
             // 有bias时 baseN 小于btsize
             runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
