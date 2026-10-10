@@ -25,7 +25,7 @@ using namespace AscendC;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MemType;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
+template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool RECENT_READ = false>
 class BatchNormGradV3RARecompute {
 public:
     __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe) { pipe_ = pipe; }
@@ -403,11 +403,22 @@ public:
         rstdInQue_.EnQue(rstdTensor);
         rstdTensor = rstdInQue_.template DeQue<float>();
 
-        for (int64_t i = 0; i < rLoopTimes; i++) {
-            ProcessDx(gmOffset, i, rLoopFactor, aLength);
-        }
-        if (rLoopTail > 0) {
-            ProcessDx(gmOffset, rLoopTimes, rLoopTail, aLength);
+        if constexpr (RECENT_READ) {
+            int64_t dxBlocks = rLoopTimes + (rLoopTail > 0 ? 1 : 0);
+            int64_t hotBlock = RecomputeHotBlock(rDim_, rLoopFactor, binaryBlockCount,
+                                                 binaryFoldPoint, rLoopFactor);
+            for (int64_t i = 0; i < dxBlocks; i++) {
+                int64_t block = RecomputeBlockIndex(i, dxBlocks, hotBlock);
+                int64_t rLength = (block == rLoopTimes && rLoopTail > 0) ? rLoopTail : rLoopFactor;
+                ProcessDx(gmOffset, block, rLength, aLength);
+            }
+        } else {
+            for (int64_t i = 0; i < rLoopTimes; i++) {
+                ProcessDx(gmOffset, i, rLoopFactor, aLength);
+            }
+            if (rLoopTail > 0) {
+                ProcessDx(gmOffset, rLoopTimes, rLoopTail, aLength);
+            }
         }
 
         int64_t resultOffset = resultCacheId * aLoopFactorAligned;
