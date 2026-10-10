@@ -1213,12 +1213,24 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
         {
             const uint32_t workerId = cluster * 2 + sub;
             const uint32_t workers = tdp.blockDim * 2;
-            /* in slab mode the [n4]-wide scatter staging cannot exist (a [4H]
-             * row is UB-sized at 16K hidden); the scatter rows then move in
-             * [max(I,H)]-wide segments through the zbuf region (full width by
-             * construction, and idle here). */
-            const uint32_t sbufElems = L.recSlab ? blg::Max2(L.in, L.hid) : L.n4;
-            const uint32_t sbufOff = L.recSlab ? L.zbuf : L.t3;
+            /* THE WHOLE UB, because at this point the whole UB is idle: this block runs after
+             * the final SyncAll, and every other region (recCub, the RecVector plane set,
+             * dwCub, t1..t3) belongs to a phase that has already retired. Handing the scatter
+             * one n4- or max(I,H)-wide slice instead was leaving almost all of it unused, and
+             * bufElems is the ONLY lever on the odd-row path's chunk width:
+             *     chunkE = (bufElems - 160) / 5      (kRegions = 5 CT scratch regions)
+             * At bufElems = n4 = 544 (238_odd, non-slab) that gives chunkE = 64 -- a 128-byte
+             * chunk for a 4098-byte row, so 32 VF-rebase rounds per row, and the async VF engine
+             * is only fenced by PIPE_ALL, which is exactly the cost the row-chunked path exists
+             * to amortise. Ablation measured this scatter at 450us of a 1155us kernel (39%),
+             * against ~18MB of actual traffic that should cost ~20us.
+             *
+             * ScatterTensor self-limits: chunkE is clamped to wReal and to 32768/esz, and the
+             * region layout is re-checked against bufElems before the row-chunked path is taken,
+             * so a huge bufElems on a huge-hidden slab shape degrades to the old behaviour
+             * rather than overrunning. */
+            const uint32_t sbufElems = (uint32_t)(ch::CAP_UB / sizeof(CT));
+            const uint32_t sbufOff = 0;
             AscendC::LocalTensor<CT> sbuf(AscendC::TPosition::VECCALC, sbufOff, sbufElems);
             AscendC::GlobalTensor<IT> xgGM, cspgGM, hpgGM;
             AscendC::GlobalTensor<CT> wRedGM;
