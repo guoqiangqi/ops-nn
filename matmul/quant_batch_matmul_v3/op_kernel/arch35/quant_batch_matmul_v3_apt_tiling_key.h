@@ -39,7 +39,8 @@
 #endif
 
 // // 临时屏蔽掉blaze的编译问题
-// #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+// #if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+// #undef IS_BLAZE
 // #define IS_BLAZE 0
 // #endif
 
