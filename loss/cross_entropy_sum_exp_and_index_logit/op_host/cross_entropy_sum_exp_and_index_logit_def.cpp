@@ -68,7 +68,7 @@ public:
         this->Attr("vocab_start_index").AttrType(REQUIRED).Int();
         this->Attr("vocab_end_index").AttrType(REQUIRED).Int();
 
-        // AICore 配置：仅 ascend950 (A5)，Input/Output 已由上方算子原型定义
+        // AICore 配置：Input/Output 已由上方算子原型定义；ascend350/ascend960dt 复用 ascend950 同配置
         OpAICoreConfig config_950;
         config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
@@ -82,6 +82,7 @@ public:
 
         this->AICore().AddConfig("ascend950", config_950);
         this->AICore().AddConfig("ascend350", config_950);
+        this->AICore().AddConfig("ascend960dt", config_950);
     }
 };
 
