@@ -397,7 +397,7 @@ public:
     {
         pipe.Reset();
         SyncAll();
-        LayerNormGradV3DeterminsticCompute op;
+        LayerNormGradV3DeterministicCompute op;
         // 这里beta gamma参数倒着传是因为workspace和singleread gamma和beta在workspace里的存储顺序是反的
         op.initBuffer(pipe, pdBetaOutTensorGM, pdGammaOutTensorGM, workspaceGMOri, WORKSPACE_NUM);
         op.FinalProcessDeterministic(tilingData->colAlignV, tilingData->blockNum, tilingData->col);
