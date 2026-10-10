@@ -12,17 +12,20 @@
  *              MTE1 Nd2Nz 从 GM 5HD 区域搬运本 block 的 n 窗口到 L1 BL1（FZ 契约布局）。
  *
  * 同步协议（flag 方案，参考 mix12_multiround_sync，信用量 2）：
- *   AIV 每轮 s（roundId = s&1）：
+ *   AIV 统一主循环每轮 s（roundId = s&1）：循环次数 = cube BL1 装载次数 S，fullload（kBL1 ==
+ *   整个 K，cube 每 nBL1 pass 单装载）由 Weight5HDIterUpdate 跳过 l12l0 层并入同一循环：
  *     [s>=2] CrossCoreWaitFlag<2>(roundId)      等 AIC 第 s-2 次装载回执（同 id 双向）
  *     chunk == nextChunk 时真实转换（否则空转，数据已在 GM），真实轮做全核 mode-0 barrier
  *     CrossCoreSetFlag<2, PIPE_MTE3>(roundId)   通知本 block AIC（两个 subblock 都 Set）
  *   AIC 每次 BL1 装载 s：
  *     CrossCoreWaitFlag<2, PIPE_MTE2>(roundId)  聚合本组 2 个 AIV 的本轮 Set
  *     Nd2Nz GM 5HD -> L1 BL1
- *     CrossCoreSetFlag<2, PIPE_MTE2>(roundId)   回执（2026-09-24 起 AIC 侧 Wait/Set 统一挂
- *                                              PIPE_MTE2；fullload 单轮时不发，见 BL1ReadDone）
- *   vector 总循环次数 = cube BL1 装载次数（AIV 复用 WeightUbTrans 迭代骨架 1:1 配对，L0/L1 嵌套
- *   重访的 chunk 不再转换但仍发送通知）。
+ *     [s+2 < S] CrossCoreSetFlag<2, PIPE_MTE2>(roundId)   回执（AIC 侧 Wait/Set 统一挂
+ *                                              PIPE_MTE2）：回执仅被 AIV 第 s+2 轮的 Wait 消费，
+ *                                              最后两次装载不发、S < 2（fullload 单轮）全程不发，
+ *                                              Set/Wait 严格 1:1 配对无残留（见 BL1ReadDone）
+ *   S 由 AIC 侧 Weight5HDCalcLoopTimes 逐轮镜像骨架数出（Init / SetSingleOutputShape 阶段）；
+ *   L0/L1 嵌套重访的 chunk 不再转换但仍发送通知。
  *
  * vector 只感知 kBL1：每轮通道数 = kBL1 / (kh*kw)，c1 tile 数 = kBL1 / (kh*kw*k0)。
  * 5HD 区域布局（GM workspace 用户区起始，永不覆写）：
@@ -31,8 +34,9 @@
  * 调试结论（2026-09-23 ~ 09-28，详见 conv2d_v2_nchw_weight_5hd_debug_*.md）：
  *   - workspace 参数即用户区起始（OFFSET=0，E20~E23 边界探测确证）；
  *   - FmapPreload + BL1 fullload + MIX 挂死（22 日缺陷 #2），5HD 必须走 ReduceKPreload；
- *   - 回执 fullload 门控（BL1ReadDone）：fullload 时 AIV 从不 Wait(10)，回执不发（未配对 Set
- *     违反 Set/Wait 严格配对硬约束，2026-09-24 检视修复）；
+ *   - 回执精确配对门控（BL1ReadDone）：AIV 仅第 s+2 轮 Wait 消费第 s 次装载的回执，最后两次
+ *     装载不发、S < 2 时全程不发（2026-10-09 合并 fullload 分支后由装载计数判定，取代原
+ *     kBL1 < totalK 判定，消除末尾残留未配对 pending）；
  *   - 09-24 的"flag 通路失效 / barrier × 5HD 路径挂死"两次收敛均为设备环境劣化所致的伪根因
  *     （error-95 硬件异常后同步 fabric 状态污染，仅设备重启可清）；干净窗口下本协议 3/3 PASS
  *     精度 100%（09-28 验收）。硬件异常后须重启设备再归因。
@@ -100,20 +104,12 @@ public:
     }
 
     // ---------------- [AIV] 主循环：次数 = cube BL1 装载次数 ----------------
-    // Weight5HDVecInit 已在 Init 阶段完成（含 SetSingleOutputShape 尾块重初始化后的最终值）
+    // Weight5HDVecInit 已在 Init 阶段完成（含 SetSingleOutputShape 尾块重初始化后的最终值）。
+    // fullload（kBL1 == 整个 K）由 Weight5HDIterUpdate 跳过 l12l0 层统一并入本循环：cube 每个
+    // nBL1 pass 只装载一次，vector 首轮真实转换 + barrier，其余轮空转，每轮通知必发。
     __aicore__ inline bool Weight5HDVecImpl(Intf* self)
     {
         self->ctx.weight5hdNextChunk = 0;
-        // BL1 fullload（kBL1 == 整个 K）：cube 只装载一次（FirstIterate 后首个 ReduceK），
-        // vector 单轮转换全部 N 的完整 K chunk 后 barrier + 通知一次即结束
-        const uint64_t totalK = self->ctx.singleCoreCi * self->ctx.convTilingData->kernelHxkernelW;
-        if (self->ctx.convTilingData->kBL1 >= totalK) {
-            Weight5HDConvertChunk(self, 0);
-            CrossCoreSetFlag<0, PIPE_MTE3>(WEIGHT_5HD_BARRIER_ID);
-            CrossCoreWaitFlag<0>(WEIGHT_5HD_BARRIER_ID);
-            CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE3>(WEIGHT_5HD_READY_ID);
-            return false;
-        }
         self->ctx.weightUbProcessTools.WeightUbTransIterInit(self);
         uint64_t seq = 0;
         while (Weight5HDIterUpdate(self)) {
@@ -121,8 +117,8 @@ public:
             if (seq >= 2U) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE>(WEIGHT_5HD_RECEIPT_ID);
             }
-            const uint64_t chunk = self->ctx.kBL1Iter;
-            if (chunk == self->ctx.weight5hdNextChunk) {
+        const uint64_t chunk = self->ctx.kBL1Iter;
+        if (chunk == self->ctx.weight5hdNextChunk) {
                 // 该 chunk 首次被需要：真实转换（全部 AIV 判定一致）
                 Weight5HDConvertChunk(self, chunk);
                 self->ctx.weight5hdNextChunk++;
@@ -147,18 +143,17 @@ public:
         CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_READY_ID);
     }
 
-    // 本次 Nd2Nz 已读出 GM 5HD 区域：回执。回执仅在循环协议下发送：AIV 骨架循环 seq>=2 轮才会
-    // Wait(10) 消费；fullload 时 AIV 单轮通知后直接退出、从不 Wait(10)，发送即留下未配对 pending，
-    // 违反 Set/Wait 严格配对硬约束（2026-09-24 修复，检视发现）。
-    // 判定与 AIV fullload 分支一致：直接读 tiling（AIC 侧 ctx.singleCoreCi 走 InitBaseValue，
-    // 但 group-opt 尾块路径 conv_iterate_m_mode_impl.h 会覆写，不可靠）。
+    // 本次 Nd2Nz 已读出 GM 5HD 区域：回执。AIV 主循环仅 seq >= 2 轮 Wait 回执（信用量 2），
+    // 第 s 次装载（s = loadUB2L1Iter）的回执当且仅当 AIV 第 s+2 轮存在（s + 2 < S）才被消费：
+    // 最后两次装载不发，S < 2（如 fullload 单轮）时全程不发——Set/Wait 严格 1:1 配对，无残留
+    // pending。S 为主循环总轮数，由 Weight5HDCalcLoopTimes 镜像骨架数出。
     // 回执挂 PIPE_MTE2：与 Nd2Nz 同队列保序，在 Wait(9) 放行后触发（5HD 区域各 chunk 互不相交、
     // AIV 永不覆写，回执仅作信用量流控，提前触发无数据风险）。
     __aicore__ inline void BL1ReadDone(Intf* self)
     {
-        const uint64_t totalK = self->ctx.convTilingData->singleCoreCi *
-                                self->ctx.convTilingData->kernelHxkernelW;
-        if (self->ctx.convTilingData->kBL1 < totalK) {
+        const bool sendReceipt =
+            static_cast<uint64_t>(self->ctx.loadUB2L1Iter) + 2 < self->ctx.weight5hdLoopTimes;
+        if (sendReceipt) {
             CrossCoreSetFlag<WEIGHT_5HD_SYNC_MODE, PIPE_MTE2>(WEIGHT_5HD_RECEIPT_ID);
         }
         self->ctx.loadUB2L1Iter++;
@@ -175,9 +170,105 @@ public:
         BL1ReadDone(self);
     }
 
+    // ---------------- [AIC] 数出主循环总轮数 S ----------------
+    // S = vector 主循环次数 = 本核 BL1 装载次数。逐轮镜像 Weight5HDVecImpl 的骨架推进（含
+    // IterInit 初值、WeightUbTransUpdateNValue/UpdateLoopInner 的尾块收敛、fullload 跳过
+    // l12l0 层），保证与 AIV 实际循环次数严格一致，供 BL1ReadDone 回执门控。
+    // 在 Init / SetSingleOutputShape（尾块重初始化）阶段、WeightUbTransCalcBL1LoadTimes 之后
+    // 调用（依赖其设置的 ddr2l1LoopKB 及 M/N/batch 方向迭代值）。
+    __aicore__ inline void Weight5HDCalcLoopTimes(Intf* self)
+    {
+        const Conv2DTilingData* td = self->ctx.convTilingData;
+        const uint64_t loopKB = self->ctx.ddr2l1LoopKB; // = maxKBL1Iter + 1，与 AIV InitKValue 同式
+        const uint64_t loopN = self->ctx.ddr2l1LoopN;
+        const uint64_t loopOuter =
+            Intf::iterateNFirstFlag ? self->ctx.ddr2l1LoopM * self->ctx.ddr2l1LoopBatch : 1;
+
+        // 镜像 IterInit 初值：l12l0LoopN = multiNBL1（WeightUbTransInitNValue）；
+        // ddr2l1LoopTmp（NFirst 由 outerIter=0 的 UpdateLoopInner 推导，MFirst 为常数）
+        uint64_t l12l0LoopN = td->multiNBL1;
+        uint64_t l12l0LoopM;
+        if constexpr (Intf::iterateNFirstFlag) {
+            l12l0LoopM = self->ctx.maxMAL1Iter == 0 ? CeilDiv(self->ctx.mAL1Tail, self->ctx.mL0) :
+                                                      self->ctx.l12l0LoopM;
+        } else {
+            l12l0LoopM = CeilDiv(self->ctx.singleCoreM, self->ctx.mL0) * self->ctx.ddr2l1LoopBatch;
+        }
+        uint64_t ddr2l1LoopInner = l12l0LoopM * l12l0LoopN;
+
+        const bool fullLoad = Weight5HDFullLoad(self);
+        uint64_t total = 0;
+        bool first = true;
+        uint64_t kBL1Iter = 0;
+        uint64_t innerIter = 0;
+        uint64_t nBL1Iter = 0;
+        uint64_t outerIter = 0;
+        while (true) {
+            if (unlikely(first)) { // isFirstIterate：初始状态执行一次
+                first = false;
+                total++;
+                continue;
+            }
+
+            kBL1Iter++;
+            if (kBL1Iter != loopKB) {
+                total++;
+                continue;
+            }
+            kBL1Iter = 0;
+
+            if (!fullLoad) { // fullload：l12l0 层不产生装载，跳过（与 Weight5HDIterUpdate 一致）
+                innerIter++;
+                if (innerIter != ddr2l1LoopInner) {
+                    total++;
+                    continue;
+                }
+                innerIter = 0;
+            }
+
+            nBL1Iter++;
+            if (nBL1Iter != loopN) {
+                // 镜像 WeightUbTransUpdateNValue：尾 nBL1 的 l12l0LoopN 收敛
+                const uint64_t currentNBL1 =
+                    nBL1Iter == self->ctx.maxNBL1Iter ? self->ctx.nBL1Tail : td->nBL1;
+                l12l0LoopN = CeilDiv(currentNBL1, td->nL0);
+                ddr2l1LoopInner = l12l0LoopM * l12l0LoopN;
+                total++;
+                continue;
+            }
+            nBL1Iter = 0;
+
+            if constexpr (Intf::iterateNFirstFlag) {
+                outerIter++;
+                // 镜像 WeightUbTransUpdateLoopInner：尾 mAL1 的 l12l0LoopM 收敛（l12l0LoopN 维持
+                // 复位前的值，与骨架行为逐位一致）
+                l12l0LoopM = outerIter == self->ctx.maxMAL1Iter ?
+                                 CeilDiv(self->ctx.mAL1Tail, self->ctx.mL0) : self->ctx.l12l0LoopM;
+                ddr2l1LoopInner = l12l0LoopM * l12l0LoopN;
+                if (outerIter != loopOuter) {
+                    total++;
+                    continue;
+                }
+            }
+            break;
+        }
+        self->ctx.weight5hdLoopTimes = total;
+    }
+
 private:
+    // BL1 fullload 判定：kBL1 覆盖整个 K。直接读 tiling（group-opt 尾块路径会覆写
+    // ctx.singleCoreCi，不可靠；5HD 模式 groups==1 实际不触发，防御性保持）。
+    // 两侧（AIV IterUpdate / AIC CalcLoopTimes）共用同一判定，保证循环次数一致。
+    static __aicore__ inline bool Weight5HDFullLoad(const Intf* self)
+    {
+        return self->ctx.convTilingData->kBL1 >=
+               self->ctx.convTilingData->singleCoreCi * self->ctx.convTilingData->kernelHxkernelW;
+    }
+
     // 迭代推进：与 WeightUbTransIterUpdate 等价（bUb 步长已置整块，vecK/vecN 子循环恒为 1，
-    // 去掉 vecId/pingPong 分摊门控），初始状态执行一次
+    // 去掉 vecId/pingPong 分摊门控），初始状态执行一次。fullload（kBL1 == 整个 K）时 BL1 常驻
+    // L1，cube 每个 nBL1 pass 只装载一次（L0/L1 嵌套重访不重装），跳过 innerIter 层使循环
+    // 次数与 cube 装载次数 1:1（kBL1Iter 恒 0，chunk 恒 0，仅首轮真实转换）。
     __aicore__ inline bool Weight5HDIterUpdate(Intf* self)
     {
         if (unlikely(self->ctx.isFirstIterate)) {
@@ -191,11 +282,13 @@ private:
         }
         self->ctx.kBL1Iter = 0;
 
-        self->ctx.innerIter++;
-        if (self->ctx.innerIter != self->ctx.ddr2l1LoopInner) {
-            return true;
+        if (!Weight5HDFullLoad(self)) {
+            self->ctx.innerIter++;
+            if (self->ctx.innerIter != self->ctx.ddr2l1LoopInner) {
+                return true;
+            }
+            self->ctx.innerIter = 0;
         }
-        self->ctx.innerIter = 0;
 
         self->ctx.nBL1Iter++;
         if (self->ctx.nBL1Iter != self->ctx.ddr2l1LoopN) {

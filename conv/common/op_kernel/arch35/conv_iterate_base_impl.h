@@ -583,7 +583,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    if constexpr (!Intf::weightUbTrans || Intf::weight5HDFlag) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
