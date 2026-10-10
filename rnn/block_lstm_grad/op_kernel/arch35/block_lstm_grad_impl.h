@@ -2875,13 +2875,24 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
         const uint32_t n4F = GATES * L.hid;
         const size_t cStride = (size_t)(L.in + L.hid) * n4F;
         const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
-        /* accB and tmpB are anchored at VECCALC 0 and must stop below L.t1, where `acc` lives. */
-        const uint32_t rbCap = (L.t1 > 64u) ? (uint32_t)((L.t1 - 64u) / sizeof(float)) / (2u * n4F) : 0u;
+        /* accB / tmpB / acc4 are anchored at VECCALC 0 and must stop below L.t1, where the
+         * function-scope `acc` and `tmp` rows live. */
+        const uint32_t acc4Bytes = GATES * L.hid * sizeof(T);
+        const uint32_t rbReserve = acc4Bytes + 96u;
+        const uint32_t rbCap = (L.t1 > rbReserve) ? (uint32_t)((L.t1 - rbReserve) / sizeof(float)) / (2u * n4F) : 0u;
         const uint32_t RB = (rbCap > 32u) ? 32u : rbCap; /* 32 rows is already ~34KB per visit */
         if (UbFitSlots(ubFloats, n4F, tdp.blockDim) == tdp.blockDim && RB >= 2u) {
             AscendC::LocalTensor<float> accB(AscendC::TPosition::VECCALC, 0, RB * n4F);
             AscendC::LocalTensor<float> tmpB(AscendC::TPosition::VECCALC,
                                              (size_t)RB * n4F * sizeof(float) + 32, RB * n4F);
+            /* one Cast slot PER GATE, so the four stores of a row issue back to back with a
+             * single V->MTE3 fence between the casts and the stores, and only one drain per row
+             * for the WAR before the next row's casts. The per-(row, gate) form needed two
+             * PipeBarrier<PIPE_ALL> each -- 42 rows x 4 gates x 2 = 336 full pipeline drains per
+             * worker -- and ReduceWGrad ablated at 125us of a ~1200us kernel with this loop as
+             * most of what was left in it. */
+            AscendC::LocalTensor<T> acc4(AscendC::TPosition::VECCALC,
+                                         (size_t)2u * RB * n4F * sizeof(float) + 64, GATES * L.hid);
             for (uint32_t rr0 = rLo; rr0 < rHi;) {
                 uint32_t rb = rHi - rr0;
                 if (rb > RB) {
@@ -2907,18 +2918,26 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
                 for (uint32_t r = 0; r < rb; ++r) {
-                    for (uint32_t g = 0; g < GATES; ++g) {
-                        const size_t srcOff = (size_t)r * n4F + (size_t)gCol[g] * L.hid;
-                        const size_t dst = (size_t)(rowIdx0 + r) * rowW + gCol[g] * hReal;
-                        if constexpr (sizeof(T) == 2) {
-                            AscendC::Cast(acc, accB[srcOff], AscendC::RoundMode::CAST_RINT, L.hid);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                            AscendC::DataCopyPad(oWRedGM[dst], acc.template ReinterpretCast<T>(), pr);
-                        } else {
-                            AscendC::DataCopyPad(oWRedGM[dst], accB[srcOff].template ReinterpretCast<T>(), pr);
+                    const size_t rowOff = (size_t)r * n4F;
+                    const size_t dstRow = (size_t)(rowIdx0 + r) * rowW;
+                    if constexpr (sizeof(T) == 2) {
+                        for (uint32_t g = 0; g < GATES; ++g) {
+                            AscendC::Cast(acc4[(size_t)g * L.hid], accB[rowOff + (size_t)gCol[g] * L.hid],
+                                          AscendC::RoundMode::CAST_RINT, L.hid);
                         }
-                        AscendC::PipeBarrier<PIPE_ALL>();
+                        sh::WaitVToMte3();
+                        for (uint32_t g = 0; g < GATES; ++g) {
+                            AscendC::DataCopyPad(oWRedGM[dstRow + gCol[g] * hReal],
+                                                 acc4[(size_t)g * L.hid].template ReinterpretCast<T>(), pr);
+                        }
+                    } else {
+                        /* fp32: no rounding step, the folded row is written straight out */
+                        for (uint32_t g = 0; g < GATES; ++g) {
+                            AscendC::DataCopyPad(oWRedGM[dstRow + gCol[g] * hReal],
+                                                 accB[rowOff + (size_t)gCol[g] * L.hid].template ReinterpretCast<T>(), pr);
+                        }
                     }
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
                 rr0 += rb;
             }
