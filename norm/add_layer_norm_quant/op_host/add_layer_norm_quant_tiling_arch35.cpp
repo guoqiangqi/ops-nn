@@ -431,6 +431,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
     int64_t xOutCols = this->dtSizeX1_ * 1;
     int64_t biasInCols = (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->dtSizeX1_ * 1) : 0;
     int64_t inOutCols = (x1x2InCols + y1y2OutCols + xOutCols + biasInCols) * this->bufferNum_ * this->colsAligned_;
+    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
+    inOutCols += extraLayernormRes_ ? (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) : 0;
     // reduce queues
     int64_t outScalePoints = this->bufferNum_ * sizeof(float) * this->outQuantNums_;
     // Tbufs
@@ -466,6 +468,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantWelfordTiling()
     int64_t elewiseSliceNums = this->bufferNum_ * this->dtSizeX1_ * (2 + 1) +
                                this->bufferNum_ * sizeof(int8_t) * this->outQuantNums_;
     elewiseSliceNums += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
+    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
+    elewiseSliceNums += extraLayernormRes_ ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
     // COUNT(meanBuf,varBuf) = 2, binaryAddBuf <= colSliceLen.
     int64_t tmpSliceNums = sizeof(float) * (this->bufferNum_ * this->outQuantNums_ + 1);
 
@@ -513,6 +517,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
     inOutCols += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ?
                      (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) :
                      0;
+    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
+    inOutCols += extraLayernormRes_ ? (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) : 0;
     int64_t tmpBufsCols = sizeof(float) * this->colsAligned_ + sizeof(float) * 1 + sizeof(float) * 1;
     int64_t rowFactor = inOutCols + tmpBufsCols;
     int64_t rowStep = ubAvaliable / rowFactor;
@@ -536,6 +542,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantWelfordTiling()
     // COUNT(x1,x2) = 2, COUNT(y1,y2) = 2, COUNT(x,) = 1
     int64_t elewiseSliceNums = this->bufferNum_ * this->dtSizeX1_ * (2 + 1) + this->bufferNum_ * sizeof(int8_t) * 2;
     elewiseSliceNums += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
+    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
+    elewiseSliceNums += extraLayernormRes_ ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
     // COUNT(meanBuf,varBuf) = 2, binaryAddBuf <= colSliceLen.
     int64_t tmpSliceNums = sizeof(float) * (2 + 1);
 
@@ -690,9 +698,9 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
                                                        "The shapes of y2 and x1 should be the same"),
                 return false);
 
-    const gert::StorageShape* outScale1Shape = this->context_->GetOutputShape(OUT_SCALE1_IDX);
+    const gert::StorageShape* outScale1Shape = this->context_->GetOutputShape(OutScale1Idx());
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, outScale1Shape);
-    const gert::StorageShape* outScale2Shape = this->context_->GetOutputShape(OUT_SCALE2_IDX);
+    const gert::StorageShape* outScale2Shape = this->context_->GetOutputShape(OutScale2Idx());
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, outScale2Shape);
     size_t outScaleDimNum = outScale1Shape->GetStorageShape().GetDimNum();
     OP_LOGI("CheckOptionalTensor", "outScaleDimNum=%zu", outScaleDimNum);
@@ -857,11 +865,11 @@ bool AddLayerNormQuantRegbaseTiling::CheckOutputDtype(ge::DataType x1Dtype)
     if (!checkEq(this->needOutputX_, X_IDX, "x", x1Dtype, "x dtype must be the same as x1 dtype")) {
         return false;
     }
-    if (!checkEq(this->isDynamicQuant_, OUT_SCALE1_IDX, "out_scales1", ge::DT_FLOAT,
+    if (!checkEq(this->isDynamicQuant_, OutScale1Idx(), "out_scales1", ge::DT_FLOAT,
                  "out_scales1 dtype must be float32")) {
         return false;
     }
-    if (!checkEq(this->isDynamicQuant_ && this->scale2Exist_, OUT_SCALE2_IDX, "out_scales2", ge::DT_FLOAT,
+    if (!checkEq(this->isDynamicQuant_ && this->scale2Exist_, OutScale2Idx(), "out_scales2", ge::DT_FLOAT,
                  "out_scales2 dtype must be float32")) {
         return false;
     }
