@@ -431,8 +431,6 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
     int64_t xOutCols = this->dtSizeX1_ * 1;
     int64_t biasInCols = (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->dtSizeX1_ * 1) : 0;
     int64_t inOutCols = (x1x2InCols + y1y2OutCols + xOutCols + biasInCols) * this->bufferNum_ * this->colsAligned_;
-    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
-    inOutCols += extraLayernormRes_ ? (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) : 0;
     // reduce queues
     int64_t outScalePoints = this->bufferNum_ * sizeof(float) * this->outQuantNums_;
     // Tbufs
@@ -468,8 +466,6 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantWelfordTiling()
     int64_t elewiseSliceNums = this->bufferNum_ * this->dtSizeX1_ * (2 + 1) +
                                this->bufferNum_ * sizeof(int8_t) * this->outQuantNums_;
     elewiseSliceNums += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
-    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
-    elewiseSliceNums += extraLayernormRes_ ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
     // COUNT(meanBuf,varBuf) = 2, binaryAddBuf <= colSliceLen.
     int64_t tmpSliceNums = sizeof(float) * (this->bufferNum_ * this->outQuantNums_ + 1);
 
@@ -517,8 +513,6 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
     inOutCols += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ?
                      (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) :
                      0;
-    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
-    inOutCols += extraLayernormRes_ ? (this->dtSizeX1_ * 1 * this->bufferNum_ * this->colsAligned_) : 0;
     int64_t tmpBufsCols = sizeof(float) * this->colsAligned_ + sizeof(float) * 1 + sizeof(float) * 1;
     int64_t rowFactor = inOutCols + tmpBufsCols;
     int64_t rowStep = ubAvaliable / rowFactor;
@@ -542,8 +536,6 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantWelfordTiling()
     // COUNT(x1,x2) = 2, COUNT(y1,y2) = 2, COUNT(x,) = 1
     int64_t elewiseSliceNums = this->bufferNum_ * this->dtSizeX1_ * (2 + 1) + this->bufferNum_ * sizeof(int8_t) * 2;
     elewiseSliceNums += (this->biasType_ == BIAS_TYPE::ELEWISE_BIAS) ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
-    // COUNT(layernorm_res) = 1 (AddLayerNormQuantV2 only)
-    elewiseSliceNums += extraLayernormRes_ ? (this->bufferNum_ * this->dtSizeX1_ * 1) : 0;
     // COUNT(meanBuf,varBuf) = 2, binaryAddBuf <= colSliceLen.
     int64_t tmpSliceNums = sizeof(float) * (2 + 1);
 

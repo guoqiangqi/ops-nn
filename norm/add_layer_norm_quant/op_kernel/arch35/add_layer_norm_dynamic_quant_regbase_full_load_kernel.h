@@ -94,7 +94,6 @@ public:
         hasLayernormRes_ = (layernormRes != nullptr);
         if (hasLayernormRes_) {
             layernormResGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(layernormRes) + gmOffset);
-            pipe_->InitBuffer(layernormResQueue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
 
         pipe_->InitBuffer(x1Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -474,7 +473,6 @@ public:
                 xOutLocal = xQueue_.template DeQue<X1_TYPE>();
                 CopyXToGm(xOutLocal, inputOffset, COLS_PER_LOOP_, rowsCount);
             }
-            xQueue_.FreeTensor(xOutLocal);
 
             // // calc rstd
             NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, EPS_, 1.0f, vlFp32_);
@@ -494,11 +492,10 @@ public:
             LocalTensor<float> outScale2Local;
             CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Local, outScale2Queue_.template AllocTensor<float>());
 
-            LocalTensor<X1_TYPE> layernormResLocal;
+            // layernorm_res 复用 xOutLocal 暂存（x 已拷出、该缓冲此刻空闲；与兄弟算子 A2 的复用做法一致）
             __ubuf__ X1_TYPE* layernormResAddr = nullptr;
             if (hasLayernormRes_) {
-                layernormResLocal = layernormResQueue_.template AllocTensor<X1_TYPE>();
-                layernormResAddr = (__ubuf__ X1_TYPE*)layernormResLocal[0].GetPhyAddr();
+                layernormResAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
             }
 
             // calc outScale with VF
@@ -526,11 +523,11 @@ public:
             }
             CopyYToGm(y1Local, y2Local, outputOffset, COLS_PER_LOOP_, rowsCount);
             if (hasLayernormRes_) {
-                layernormResQueue_.EnQue(layernormResLocal);
-                layernormResLocal = layernormResQueue_.template DeQue<X1_TYPE>();
-                CopyLayernormResToGm(layernormResLocal, outputOffset, COLS_PER_LOOP_, rowsCount);
-                layernormResQueue_.FreeTensor(layernormResLocal);
+                xQueue_.EnQue(xOutLocal);
+                xOutLocal = xQueue_.template DeQue<X1_TYPE>();
+                CopyLayernormResToGm(xOutLocal, outputOffset, COLS_PER_LOOP_, rowsCount);
             }
+            xQueue_.FreeTensor(xOutLocal);
             CopyOutScaleToGm(outScale1Local, outScale2Local, outScaleOffset, rowsCount);
             inputOffset += rowsCount * COLS_PER_LOOP_;
             outputOffset = inputOffset;
@@ -569,7 +566,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> xQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale1Queue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale2Queue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> layernormResQueue_;
 
     TBuf<TPosition::VECCALC> binaryAddBuf_;
     TBuf<QuePosition::VECCALC> x32Buf_;

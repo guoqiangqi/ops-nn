@@ -91,9 +91,6 @@ public:
             pipe_->InitBuffer(biasQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-        if (hasLayernormRes_) {
-            pipe_->InitBuffer(layernormResQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-        }
         pipe_->InitBuffer(y1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(int8_t)));
         pipe_->InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -651,10 +648,12 @@ public:
                 if (likely(j > 1)) {
                     WaitFlag<HardEvent::MTE3_V>(localMte3ToVecID);
                 }
+                // layernorm_res 复用 xQueue_ 的一格暂存（x 已在本行/本块的归约阶段拷出，该 queue 此刻空闲；
+                // 与兄弟算子 A2 复用现有缓冲的做法一致，故 host 侧无需为它单列 UB 预算）
                 LocalTensor<X1_TYPE> layernormResLocal;
                 __ubuf__ X1_TYPE* layernormResAddr = nullptr;
                 if (hasLayernormRes_) {
-                    layernormResLocal = layernormResQueue_.template AllocTensor<X1_TYPE>();
+                    layernormResLocal = xQueue_.template AllocTensor<X1_TYPE>();
                     layernormResAddr = (__ubuf__ X1_TYPE*)layernormResLocal[0].GetPhyAddr();
                 }
                 VFCalcNormlization(x1Local, x2Local, biasLocal, betaLocal, gammaLocal, smooth1Local, smooth2Local,
@@ -667,10 +666,10 @@ public:
                                     copyLen);
 
                 if (hasLayernormRes_) {
-                    layernormResQueue_.EnQue(layernormResLocal);
-                    layernormResLocal = layernormResQueue_.template DeQue<X1_TYPE>();
+                    xQueue_.EnQue(layernormResLocal);
+                    layernormResLocal = xQueue_.template DeQue<X1_TYPE>();
                     CopyLayernormResToGm(layernormResLocal, layernormResOffsetTemp, copyLen);
-                    layernormResQueue_.FreeTensor(layernormResLocal);
+                    xQueue_.FreeTensor(layernormResLocal);
                     layernormResOffsetTemp += copyLen;
                 }
                 if (likely(j < COLS_LOOP_COUNT_ - BUFFER_NUM)) {
@@ -816,7 +815,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> xQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale1Queue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale2Queue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> layernormResQueue_;
 
     TBuf<TPosition::VECCALC> binaryAddBuf_;
 
