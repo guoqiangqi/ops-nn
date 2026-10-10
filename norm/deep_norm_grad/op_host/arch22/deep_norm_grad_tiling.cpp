@@ -368,17 +368,17 @@ static bool CheckInputOutputShapeDim(const gert::TilingContext* context)
     OP_TILING_CHECK(
         (xDimNum != dyDimNum) || (gxDimNum != dyDimNum) || (dxDimNum != dyDimNum) || (dgxDimNum != dyDimNum),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                              "Input gx/x/dx/dgx shape invaild, dim num is not equal dy dim."),
+                                              "Input gx/x/dx/dgx shape invalid, dim num is not equal dy dim."),
         return false);
     OP_TILING_CHECK(
         (rstdDimNum != dyDimNum) || (meanDimNum != dyDimNum),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                              "Input mean/rstd shape invaild, dim num is not equal dy dim num."),
+                                              "Input mean/rstd shape invalid, dim num is not equal dy dim num."),
         return false);
     OP_TILING_CHECK((dgammaDimNum != gammaDimNum) || (dbetaDimNum != gammaDimNum),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         context->GetNodeName(), "parameter", "invalid",
-                        "Output dgamma/dbeta shape invaild, dim num is not equal input gamma dim num."),
+                        "Output dgamma/dbeta shape invalid, dim num is not equal input gamma dim num."),
                     return false);
     OP_TILING_CHECK(dyDimNum <= gammaDimNum,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
@@ -405,13 +405,13 @@ static bool CheckXYShapeValue(const gert::TilingContext* context)
         OP_TILING_CHECK((xShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i)) ||
                             (gxShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i)),
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                              "Input x/gx shape invaild, shape is not equal dy shape."),
+                                                              "Input x/gx shape invalid, shape is not equal dy shape."),
                         return false);
         OP_TILING_CHECK(
             (dxShape->GetStorageShape().GetDim(i) != xShape->GetStorageShape().GetDim(i)) ||
                 (dgxShape->GetStorageShape().GetDim(i) != gxShape->GetStorageShape().GetDim(i)),
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                  "Output dx/dgx shape invaild, shape is not equal x/gx shape."),
+                                                  "Output dx/dgx shape invalid, shape is not equal x/gx shape."),
             return false);
     }
     return true;
@@ -432,7 +432,7 @@ static bool CheckMeanRstdShapeValue(const gert::TilingContext* context)
                             (meanShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i)),
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                             context->GetNodeName(), "parameter", "invalid",
-                            "Input rstd/mean shape invaild, shape is not equal dy first few dim."),
+                            "Input rstd/mean shape invalid, shape is not equal dy first few dim."),
                         return false);
     }
     return true;
@@ -453,18 +453,18 @@ static bool CheckBetaGammaShapeValue(const gert::TilingContext* context)
             (gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)),
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 context->GetNodeName(), "parameter", "invalid",
-                "Input gamma shape invaild, gamma shape is not equal dy last few dim."),
+                "Input gamma shape invalid, gamma shape is not equal dy last few dim."),
             return false);
         OP_TILING_CHECK(
             (dgammaShape->GetStorageShape().GetDim(i) != gammaShape->GetStorageShape().GetDim(i)),
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
-                                                  "Output dgamma shape invaild, shape is not equal gamma shape."),
+                                                  "Output dgamma shape invalid, shape is not equal gamma shape."),
             return false);
         OP_TILING_CHECK(
             (dbetaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i)),
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 context->GetNodeName(), "parameter", "invalid",
-                "Output dbeta shape invaild, dbeta shape is not equal dy last few dim."),
+                "Output dbeta shape invalid, dbeta shape is not equal dy last few dim."),
             return false);
     }
     return true;
