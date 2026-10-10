@@ -1108,8 +1108,8 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeDataBf16(
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_E2B_B16>(
                 halfScaleForMul, recipScaleLocalAddr, ELEMENT_AFTER_REDUCE_);
 
-            Reg::Mul(xExp0, xExp0, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, Mask);
-            Reg::Mul(xExp1, xExp1, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, Mask);
+            MulForFp4<roundMode>(xExp0, xExp0, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, Mask);
+            MulForFp4<roundMode>(xExp1, xExp1, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, Mask);
             Reg::Interleave(xExp0, xExp1, xExp0, xExp1);
             Reg::Cast<U, bfloat16_t, castTrait>(xExp0FP4, xExp0, Mask);
             Reg::Cast<U, bfloat16_t, castTrait>(xExp1FP4, xExp1, Mask);
@@ -1275,8 +1275,8 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeDataOptim
 
             Reg::LoadAlign<bfloat16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::LoadDist::DIST_DINTLV_B16>(
                 xExp0, xExp1, xLocalAddr, VF_LEN_16_DOUBLE);
-            Reg::Mul(xExp0, xExp0, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
-            Reg::Mul(xExp1, xExp1, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+            MulForFp4<roundMode>(xExp0, xExp0, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
+            MulForFp4<roundMode>(xExp1, xExp1, (Reg::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
             Reg::Interleave(xExp0, xExp1, xExp0, xExp1);
             Reg::Cast<U, bfloat16_t, castTrait>(xExp0FP4, xExp0, dataMaskB16);
             Reg::Cast<U, bfloat16_t, castTrait>(xExp1FP4, xExp1, dataMaskB16);
@@ -1339,10 +1339,10 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeDataFloat
             Reg::DeInterleave(x0Zero, x0One, x0Zero, x0One);
             Reg::DeInterleave(x1Zero, x1One, x1Zero, x1One);
 
-            Reg::Mul(x0Zero, x0Zero, floatScaleForMul, maskFP32);
-            Reg::Mul(x1Zero, x1Zero, floatScaleForMul, maskFP32);
-            Reg::Mul(x0One, x0One, floatScaleForMul, maskFP32);
-            Reg::Mul(x1One, x1One, floatScaleForMul, maskFP32);
+            MulForFp4<roundMode>(x0Zero, x0Zero, floatScaleForMul, maskFP32);
+            MulForFp4<roundMode>(x1Zero, x1Zero, floatScaleForMul, maskFP32);
+            MulForFp4<roundMode>(x0One, x0One, floatScaleForMul, maskFP32);
+            MulForFp4<roundMode>(x1One, x1One, floatScaleForMul, maskFP32);
 
             ComputeFP4FromFp32<toBf16RoundMode, roundMode>(x0Zero);
             ComputeFP4FromFp32<toBf16RoundMode, roundMode>(x0One);

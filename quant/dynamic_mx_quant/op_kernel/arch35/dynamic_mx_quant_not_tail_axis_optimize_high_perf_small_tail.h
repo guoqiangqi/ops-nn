@@ -1667,7 +1667,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
                 Reg::UnalignRegForLoad uXLd;
                 Reg::LoadUnAlignPre(uXLd, rowX);
                 Reg::LoadUnAlign(x, uXLd, rowX);
-                Reg::Mul(valueBF16, x, (Reg::RegTensor<bfloat16_t>&)recipU16, pnumMask16);
+                MulForFp4<roundMode>(valueBF16, x, (Reg::RegTensor<bfloat16_t>&)recipU16, pnumMask16);
                 Reg::Cast<yDtype, bfloat16_t, castTraitBf16toFp4>(yZero, valueBF16, pnumMask16);
                 // rowY is not guaranteed 32B-aligned (mid-task tail blocks shift yAddr), so aligned stores fault here.
                 Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(yZeroU16, (Reg::RegTensor<uint32_t>&)yZero);
@@ -1684,7 +1684,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
             Reg::UnalignRegForLoad uXLd;
             Reg::LoadUnAlignPre(uXLd, rowX);
             Reg::LoadUnAlign(x, uXLd, rowX);
-            Reg::Mul(valueBF16, x, (Reg::RegTensor<bfloat16_t>&)recipU16, tailPnumMask16);
+            MulForFp4<roundMode>(valueBF16, x, (Reg::RegTensor<bfloat16_t>&)recipU16, tailPnumMask16);
             Reg::Cast<yDtype, bfloat16_t, castTraitBf16toFp4>(yZero, valueBF16, tailPnumMask16);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(yZeroU16, (Reg::RegTensor<uint32_t>&)yZero);
             Reg::Pack<uint8_t, uint16_t, Reg::HighLowPart::LOWEST>(outZero, yZeroU16);
@@ -2001,7 +2001,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
                 Reg::UnalignRegForLoad uXLd;
                 Reg::LoadUnAlignPre(uXLd, rowX);
                 Reg::LoadUnAlign(x0FP32, uXLd, rowX);
-                Reg::Mul(x0FP32, x0FP32, recip0FP32, pregAll32);
+                MulForFp4<roundMode>(x0FP32, x0FP32, recip0FP32, pregAll32);
                 ComputeFP4FromFp32(x0FP32);
                 Reg::Cast<bfloat16_t, float, castTraitFp32toBf16Zero>(x0BF16, x0FP32, pregAll32);
                 Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)x0BF16,
@@ -2025,7 +2025,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
             Reg::UnalignRegForLoad uXLd;
             Reg::LoadUnAlignPre(uXLd, rowX);
             Reg::LoadUnAlign(x0FP32, uXLd, rowX);
-            Reg::Mul(x0FP32, x0FP32, recip0FP32, pregAll32);
+            MulForFp4<roundMode>(x0FP32, x0FP32, recip0FP32, pregAll32);
             ComputeFP4FromFp32(x0FP32);
             Reg::Cast<bfloat16_t, float, castTraitFp32toBf16Zero>(x0BF16, x0FP32, pregAll32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)x0BF16,
