@@ -22,6 +22,8 @@ namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
+constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
+
 // ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
 bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
                                    MatMulV3RunInfo& /* runInfo */)
@@ -429,7 +431,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
 
 std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32;
+    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
+                           ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
