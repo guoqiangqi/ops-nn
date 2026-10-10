@@ -50,7 +50,7 @@ private:
 
     MatMulV3L0C2Out GetL0C2OutFlag() const;
 
-    void DoSkOpTiling(uint64_t singleCoreKAlignValue);
+    void DoSkOpTiling();
 
     uint64_t mCnt_{1};
     uint64_t nCnt_{1};
