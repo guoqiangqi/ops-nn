@@ -181,39 +181,27 @@ __simd_vf__ inline void InplaceIndexAddDma<VAR_T, IDX_T, IS_CONTIGUOUS>::Compute
     AscendC::Reg::RegTensor<IDX_T> indicesReg;
     AscendC::Reg::RegTensor<IDX_T> invalidIndicesReg;
     AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> indicesCastReg;
-    AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> minusOneI64Reg;
     AscendC::Reg::MaskReg maskReg;
     AscendC::Reg::MaskReg maskRegTwo;
-    AscendC::Reg::MaskReg negCmpMask;
-    AscendC::Reg::MaskReg bigCmpMask;
-    AscendC::Reg::MaskReg negCmpMaskTwo;
-    AscendC::Reg::MaskReg bigCmpMaskTwo;
+    AscendC::Reg::MaskReg cmpMask;
     AscendC::Reg::Duplicate(invalidIndicesReg, static_cast<IDX_T>(-1));
-    AscendC::Reg::Duplicate(minusOneI64Reg, static_cast<int64_t>(-1));
     for (uint16_t i = 0; i < loopCnt; i++) {
         maskReg = AscendC::Reg::UpdateMask<IDX_T>(size);
         AscendC::Reg::LoadAlign<IDX_T, AscendC::Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
+        AscendC::Reg::Compares<IDX_T, CMPMODE::GE>(cmpMask, indicesReg, 0, maskReg); // 负越界
+        AscendC::Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
+        AscendC::Reg::Compares<IDX_T, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg); // 正越界
+        AscendC::Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
         if constexpr (IsSameType<IDX_T, int32_t>::value) {
             maskRegTwo = AscendC::Reg::UpdateMask<int64_t, AscendC::Reg::RegTraitNumTwo>(sizeTwo);
             AscendC::Reg::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
-            AscendC::Reg::Compares<int64_t, CMPMODE::GE>(negCmpMaskTwo, indicesCastReg, 0, maskRegTwo); // 负越界
-            AscendC::Reg::Compares<int64_t, CMPMODE::LT>(bigCmpMaskTwo, indicesCastReg, maxIndicesValue,
-                                                         maskRegTwo);                      // 正越界
             AscendC::Reg::Muls(indicesCastReg, indicesCastReg, afterAxisSize, maskRegTwo); // 行偏移
             AscendC::Reg::Adds(indicesCastReg, indicesCastReg, colOfsetSzie + preVarOffset,
                                maskRegTwo); // 列偏移+batch偏移
-            // 非法下标的最终偏移统一置-1, 由ScatterDataCopy按-1哨兵跳过该行, 避免负偏移越界写出
-            AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, negCmpMaskTwo);
-            AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, bigCmpMaskTwo);
             AscendC::Reg::StoreAlign(offsetAddr + i * vfLen, indicesCastReg, maskRegTwo);
         } else {
-            AscendC::Reg::Compares<IDX_T, CMPMODE::GE>(negCmpMask, indicesReg, 0, maskReg);               // 负越界
-            AscendC::Reg::Compares<IDX_T, CMPMODE::LT>(bigCmpMask, indicesReg, maxIndicesValue, maskReg); // 正越界
-            AscendC::Reg::Muls(indicesReg, indicesReg, afterAxisSize, maskReg);                           // 行偏移
+            AscendC::Reg::Muls(indicesReg, indicesReg, afterAxisSize, maskReg);               // 行偏移
             AscendC::Reg::Adds(indicesReg, indicesReg, colOfsetSzie + preVarOffset, maskReg); // 列偏移+batch偏移
-            // 非法下标的最终偏移统一置-1, 由ScatterDataCopy按-1哨兵跳过该行, 避免负偏移越界写出
-            AscendC::Reg::Select(indicesReg, invalidIndicesReg, indicesReg, negCmpMask);
-            AscendC::Reg::Select(indicesReg, invalidIndicesReg, indicesReg, bigCmpMask);
             AscendC::Reg::StoreAlign(offsetAddr + i * vfLen, indicesReg, maskReg);
         }
     }
