@@ -1642,6 +1642,8 @@ bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, bool& tra
     }
 
     if (!isBTrans) {
+        mat2 = l0op::Contiguous(mat2, executor);
+        CHECK_RET(mat2 != nullptr, false);
         int64_t dimSize = mat2->GetViewShape().GetDimNum();
         std::vector<int64_t> permVec(dimSize);
         for (int64_t i = 0; i < dimSize; i++) {
@@ -2151,6 +2153,32 @@ bool IsTransposeLastTwoDims(const aclTensor* tensor)
         return true;
     }
     return false;
+}
+
+bool CheckWeightNzViewStrideValid(const aclTensor* mat2)
+{
+    const auto& shape = mat2->GetViewShape();
+    const auto& strides = mat2->GetViewStrides();
+    if (shape.GetDimNum() < DIMS_TWO || strides.size() < DIMS_TWO) {
+        return false;
+    }
+    size_t lastDim = shape.GetDimNum() - INNER_AXIS;
+    size_t secondLastDim = shape.GetDimNum() - OUTER_AXIS;
+    int64_t k = shape.GetDim(secondLastDim);
+    int64_t n = shape.GetDim(lastDim);
+    int64_t strideK = strides[secondLastDim];
+    int64_t strideN = strides[lastDim];
+    // viewStride [1, K] viewShape [K, N] -> transpose; viewStride [N, 1] viewShape [K, N] -> non-transpose
+    bool isTranspose = (strideK == 1 && strideN == k);
+    bool isNonTranspose = (strideK == n && strideN == 1);
+    if (!isTranspose && !isNonTranspose) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Unsupported mat2 view strides [%ld,%ld] for viewShape [%ld,%ld]; "
+                "expect [1,%ld] (transpose) or [%ld,1] (non-transpose).",
+                strideK, strideN, k, n, k, n);
+        return false;
+    }
+    return true;
 }
 
 aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)

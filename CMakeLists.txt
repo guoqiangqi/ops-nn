@@ -54,6 +54,7 @@ option(ENABLE_UT_EXEC "Enable exec ut" OFF)
 option(ENABLE_BINARY "Enable build binary" OFF)
 option(ENABLE_CUSTOM "Enable build custom" OFF)
 option(ENABLE_PACKAGE "Enable build package" OFF)
+option(ENABLE_OP_KERNEL "Enable op kernel only build (skip es package generation)" OFF)
 set(PACKAGE_TYPE "run" CACHE STRING "package type: run/rpm/deb/all")
 set_property(CACHE PACKAGE_TYPE PROPERTY STRINGS run rpm deb all)
 set(SUPPORTED_PACKAGE_TYPES run rpm deb all)
@@ -96,7 +97,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030;ascend5162a"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend960dt;ascend960pr;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030;ascend5162a"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
@@ -181,6 +182,10 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
 endif()
 
 add_category_subdirectory()
+
+gen_allow_hf32_ini()
+
+install_allow_hf32_legacy_ini()
 
 if(ENABLE_TEST)
   if(UT_TEST_ALL OR OP_GRAPH_UT)
