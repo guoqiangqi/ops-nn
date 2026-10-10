@@ -310,6 +310,11 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入或输出的shape不满足约束条件，例如维数超出支持范围。</td>
+    </tr>
   </tbody></table>
 
 ## aclnnAddRmsNormDynamicQuant
@@ -514,11 +519,11 @@ int main()
     std::vector<short> smooth1HostData(gammaShapeSize, 0x3e00);
     std::vector<short> smooth2HostData(gammaShapeSize, 0x3e00);
 
-    std::vector<short> y1HostData(xShapeSize, 0);
-    std::vector<short> y2HostData(xShapeSize, 0);
+    std::vector<int8_t> y1HostData(xShapeSize, 0);
+    std::vector<int8_t> y2HostData(xShapeSize, 0);
     std::vector<short> xHostData(xShapeSize, 0);
-    std::vector<short> scale1HostData(reduceShapeSize, 0);
-    std::vector<short> scale2HostData(reduceShapeSize, 0);
+    std::vector<float> scale1HostData(reduceShapeSize, 0.0f);
+    std::vector<float> scale2HostData(reduceShapeSize, 0.0f);
 
     float epsilon = 1e-6;
 

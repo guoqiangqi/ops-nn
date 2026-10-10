@@ -36,25 +36,27 @@ extern "C" {
  * 公式中的输入`x2`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] gamma:
- * 公式中的输入`gamma`，数据类型支持BFLOAT16、FLOAT16
- * ，shape维度需要小于或等于8维。
+ * 公式中的输入`gamma`，数据类型支持BFLOAT16、FLOAT16且与x1一致。
+ * shape为一维，长度等于x1的最后一维。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] smoothScale1Optional:
- * 公式中的输入`smoothScale1`，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
+ * 公式中的输入`smoothScale1`，数据类型支持BFLOAT16、FLOAT16，shape和数据类型需要与gamma一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] smoothScale2Optional:
- * 公式中的输入`smoothScale2Optional`，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
+ * 公式中的输入`smoothScale2Optional`，数据类型支持BFLOAT16、FLOAT16，shape和数据类型需要与gamma一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] betaOptional:
- * 公式中的输入`betaOptional`，可选参数，数据类型支持BFLOAT16、FLOAT16，shape维度需要等于x1的最后一维。
+ * 公式中的输入`betaOptional`，可选参数，数据类型支持BFLOAT16、FLOAT16，shape和数据类型需要与gamma一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
- * @param [in] outputMask: 数据类型支持支持传空指针或长度为2的BOOL数组，表示输出的掩码。
+ * @param [in] outputMask: 支持传空指针或长度为2的BOOL数组，表示输出的掩码。
  * @param [in] y1Out:
- * 公式中的输出`y1`，数据类型支持INT8,INT4，shape需要与x1一致。
+ * 公式中的输出`y1`，数据类型支持INT8、INT4、INT32；Ascend 950还支持HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+ * INT32是INT4的打包存储视图，每个元素按低位优先存储8个有符号INT4值，尾轴为x1的1/8；其他类型shape与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] y2Out:
- * 公式中的输出`y2`，数据类型支持INT8,INT4，shape需要与x1一致。
+ * 公式中的输出`y2`，数据类型支持INT8、INT4、INT32；Ascend 950还支持HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN。
+ * INT32是INT4的打包存储视图，每个元素按低位优先存储8个有符号INT4值，尾轴为x1的1/8；其他类型shape与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] xOut:
  * 公式中的输出`x`，数据类型支持BFLOAT、FLOAT16且需要与x1一致，shape需要与x1一致。
@@ -76,7 +78,7 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     aclTensor* scale2Out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnAddRmsNormQuantV2的第二段接口，用于执行计算。
+ * @brief aclnnAddRmsNormDynamicQuantV2的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu

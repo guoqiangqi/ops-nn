@@ -16,6 +16,7 @@
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include <algorithm>
+#include "add_rms_norm_dynamic_quant_infershape_common.h"
 
 static constexpr int X1_IDX = 0;
 static constexpr int X2_IDX = 1;
@@ -136,6 +137,10 @@ static ge::graphStatus FillKnownRankShapes(gert::InferShapeContext* context, con
 static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext* context)
 {
     OP_LOGI(context, "Begin to do InferShape4AddRmsNormDynamicQuant");
+    if (AddRmsNormDynamicQuantCheck::CheckInputShapes(context) != GRAPH_SUCCESS ||
+        AddRmsNormDynamicQuantCheck::CheckOutputMask(context, OUTPUT_MASK_LEN) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
 
     // get input shapes
     const gert::Shape* x1Shape = context->GetInputShape(X1_IDX);
@@ -157,10 +162,6 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
     *xShape = *x1Shape;
     *y1Shape = gert::Shape({1});
     *y2Shape = gert::Shape({1});
-    gert::Shape outScaleShape;
-    auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
-    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
-                return GRAPH_FAILED);
 
     const gert::Shape* smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
     bool smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
@@ -176,6 +177,10 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
         return HandleUnknownRankShapes(context, x1Shape, y1Shape, y2Shape, outScale1Shape, outScale2Shape, smooth1Exist,
                                        smooth2Exist, outputMaskAttr, outputMaskLen);
     }
+    gert::Shape outScaleShape;
+    auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
+    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuant Not support gammaDimNum > xDimNum."),
+                return GRAPH_FAILED);
     auto knownRet = FillKnownRankShapes(context, x1Shape, outScaleShape, y1Shape, y2Shape, outScale1Shape,
                                         outScale2Shape, outputMaskAttr, outputMaskLen, smooth1Exist, smooth2Exist);
     if (knownRet != GRAPH_SUCCESS) {
@@ -188,6 +193,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuant(gert::InferShapeContext
 static graphStatus InferDataType4AddRmsNormDynamicQuant(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context, "Begin to do InferDataType4AddRmsNormDynamicQuant");
+    if (AddRmsNormDynamicQuantCheck::CheckInputDtypes(context) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {

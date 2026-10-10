@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include "norm/add_rms_norm_dynamic_quant/op_host/add_rms_norm_dynamic_quant_infershape_common.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -167,12 +168,6 @@ static ge::graphStatus FetchOptionalInputsAndAttr(gert::InferShapeContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_OUTPUT_MASK_IDX);
 
-    OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
-                OP_LOGE(context, "GammaShape is not same to smooth1Shape."), return GRAPH_FAILED);
-    OP_CHECK_IF(smooth2Exist && (*gammaShape != *smooth2Shape),
-                OP_LOGE(context, "GammaShape is not same to smooth2Shape."), return GRAPH_FAILED);
-    OP_CHECK_IF(betaExist && (*gammaShape != *betaShape), OP_LOGE(context, "GammaShape is not same to betaShape."),
-                return GRAPH_FAILED);
     *xShape = *x1Shape;
     *y1Shape = gert::Shape({1});
     *y2Shape = gert::Shape({1});
@@ -213,6 +208,10 @@ static ge::graphStatus FetchMainShapes(gert::InferShapeContext* context, const g
 static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeContext* context)
 {
     OP_LOGI(context, "Begin to do InferShape4AddRmsNormDynamicQuantV2");
+    if (AddRmsNormDynamicQuantCheck::CheckInputShapes(context) != GRAPH_SUCCESS ||
+        AddRmsNormDynamicQuantCheck::CheckOutputMask(context, NUM_FOUR) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
 
     const gert::Shape* x1Shape = nullptr;
     const gert::Shape* gammaShape = nullptr;
@@ -239,14 +238,6 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
                                    y2Shape) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
-                OP_LOGE(context, "GammaShape is not same to smooth1Shape."), return GRAPH_FAILED);
-    OP_CHECK_IF(smooth2Exist && (*gammaShape != *smooth2Shape),
-                OP_LOGE(context, "GammaShape is not same to smooth2Shape."), return GRAPH_FAILED);
-    gert::Shape outScaleShape;
-    auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
-    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support gammaDimNum > xDimNum."),
-                return GRAPH_FAILED);
     size_t outputMaskLen = outputMaskAttr == nullptr ? 0 : outputMaskAttr->GetSize();
 
     // unknown rank
@@ -254,6 +245,10 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
         return HandleUnknownRankShapesV2(context, x1Shape, y1Shape, y2Shape, y3Shape, y4Shape, outScale1Shape,
                                          outScale2Shape, smooth1Exist, smooth2Exist, outputMaskAttr, outputMaskLen);
     }
+    gert::Shape outScaleShape;
+    auto ret = InferReduceShape(x1Shape, gammaShape, &outScaleShape);
+    OP_CHECK_IF(!ret, OP_LOGE(context, "Dynamic AddRmsNormDynamicQuantV2 Not support gammaDimNum > xDimNum."),
+                return GRAPH_FAILED);
     auto knownRet = FillKnownRankShapesV2(context, x1Shape, outScaleShape, y1Shape, y2Shape, y3Shape, y4Shape,
                                           outScale1Shape, outScale2Shape, outputMaskAttr, outputMaskLen, smooth1Exist,
                                           smooth2Exist);
@@ -266,6 +261,9 @@ static ge::graphStatus InferShape4AddRmsNormDynamicQuantV2(gert::InferShapeConte
 static graphStatus InferDataType4AddRmsNormDynamicQuantV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4AddRmsNormDynamicQuantV2");
+    if (AddRmsNormDynamicQuantCheck::CheckInputDtypes(context) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int32_t* dstDtype = attrs->GetAttrPointer<int32_t>(ATTR_DST_TYPE_IDX);
@@ -273,6 +271,10 @@ static graphStatus InferDataType4AddRmsNormDynamicQuantV2(gert::InferDataTypeCon
     if (dstDtype != nullptr) {
         outDtype = static_cast<ge::DataType>(*dstDtype);
     }
+    OP_CHECK_IF(outDtype != DT_INT8 && outDtype != DT_INT4 && outDtype != DT_HIFLOAT8 && outDtype != DT_FLOAT8_E5M2 &&
+                    outDtype != DT_FLOAT8_E4M3FN,
+                OP_LOGE(context, "dst_type must be INT8, INT4, HIFLOAT8, FLOAT8_E5M2 or FLOAT8_E4M3FN."),
+                return GRAPH_FAILED);
     context->SetOutputDataType(Y1_IDX, outDtype);
     context->SetOutputDataType(Y2_IDX, outDtype);
     context->SetOutputDataType(Y3_IDX, DT_FLOAT);
