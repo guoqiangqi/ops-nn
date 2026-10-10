@@ -195,6 +195,13 @@ aclnnStatus aclnnAddRmsNormCast(
   </tbody>
   </table>
 
+  <!-- npu="950" id7 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：当非Norm维度元素总数大于0且Norm维度元素总数为0时，支持空归约。例如`x1`和`x2`的shape为(16,0)、`gamma`的shape为(0,)时，`y1Out`、`y2Out`和`xOut`为空Tensor，`rstdOut`的shape为(16,1)，其16个FLOAT32元素均为NaN。
+  <!-- end id7 -->
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持非Norm维度元素总数大于0且Norm维度元素总数为0的空归约场景。
+  <!-- end id8 -->
+
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -281,7 +288,13 @@ aclnnStatus aclnnAddRmsNormCast(
   参数x1、x2、gamma、y1Out、y2Out、rstdOut、xOut的shape中每一维大小都不大于INT32的最大值2147483647。
 
 - 边界值场景说明：
-  - 当前不支持非Norm维度元素总数大于0且Norm维度元素总数为0的空Tensor场景。
+  - 支持非Norm维度元素总数为0的空进空出场景。例如`x1`和`x2`的shape为(0,5)、`gamma`的shape为(5,)时，`y1Out`、`y2Out`、`xOut`的shape为(0,5)，`rstdOut`的shape为(0,1)，所有输出均为空Tensor，无需执行计算。
+  <!-- npu="950" id9 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：支持非Norm维度元素总数大于0且Norm维度元素总数为0的场景，此时`y1Out`、`y2Out`和`xOut`为空Tensor，`rstdOut`每个元素为NaN。
+  <!-- end id9 -->
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持非Norm维度元素总数大于0且Norm维度元素总数为0的场景。
+  <!-- end id10 -->
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 
