@@ -11,10 +11,10 @@
 set -e
 RELEASE_TARGETS=("ophost" "opapi" "onnxplugin" "opgraph" "tfplugin")
 
-SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62" "ascend5162a")
+SUPPORT_COMPUTE_UNIT_SHORT=("ascend031" "ascend035" "ascend310b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "ascend960dt" "ascend960pr" "ascend910b" "ascend910" "kirinx90" "kirin9030" "mc62" "ascend5162a")
 declare -A SOC_TO_ARCH
 SOC_TO_ARCH=(["ascend310b"]="3002" ["ascend310p"]="2002" ["ascend910_93"]="2201" ["ascend910b"]="2201"
-            ["ascend950"]="3510" ["ascend350"]="3510" ["ascend910"]="1001" ["mc62"]="5102")
+            ["ascend950"]="3510" ["ascend350"]="3510" ["ascend960dt"]="9201" ["ascend960pr"]="9202" ["ascend910"]="1001" ["mc62"]="5102")
 # 对SUPPORT_COMPUTE_UNIT_SHORT按字符串长度从长到短排序，避免前缀匹配时出错
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 TRIGER_UTS=()
@@ -736,6 +736,7 @@ checkopts() {
   OP_GRAPH=FALSE
   OP_KERNEL=FALSE
   OP_KERNEL_AICPU=FALSE
+  ENABLE_OP_KERNEL=FALSE
   ENABLE_CREATE_LIB=FALSE
   ENABLE_RUN_EXAMPLE=FALSE
   ENABLE_SIMULATOR=FALSE
@@ -1022,6 +1023,12 @@ checkopts() {
     ENABLE_PACKAGE=TRUE
     ENABLE_BINARY=FALSE
   fi
+  if [[ "$OP_KERNEL" == "TRUE" && "$ENABLE_PACKAGE" != "TRUE" && "$ENABLE_TEST" != "TRUE" ]]; then
+    # --opkernel 单独构建二进制 kernel，不依赖 GenerateEsPackage / add_es_library_and_whl
+    ENABLE_OP_KERNEL=TRUE
+  else
+    ENABLE_OP_KERNEL=FALSE
+  fi
   check_param
   set_create_libs
   set_ut_mode
@@ -1093,6 +1100,7 @@ assemble_cmake_args() {
   fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_BINARY=${ENABLE_BINARY}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_PACKAGE=${ENABLE_PACKAGE}"
+  CMAKE_ARGS="$CMAKE_ARGS -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
   if [[ "$ENABLE_PACKAGE" == "TRUE" ]]; then
     local cmake_pkg_type="${PACKAGE_TYPE}"
     [[ "${PACKAGE_TYPE}" == "all" ]] && cmake_pkg_type="run"
@@ -1161,7 +1169,7 @@ cmake_init() {
 
   [ -f "${BUILD_PATH}/CMakeCache.txt" ] && rm -f ${BUILD_PATH}/CMakeCache.txt
 
-  cd "${BUILD_PATH}" && cmake -DENABLE_ASAN=${ENABLE_ASAN} -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DENABLE_CCACHE=${ENABLE_CCACHE} -DPREPROCESS_ONLY=ON ..
+  cd "${BUILD_PATH}" && cmake -DENABLE_ASAN=${ENABLE_ASAN} -DCANN_3RD_LIB_PATH=${CANN_3RD_LIB_PATH} -DENABLE_EXPERIMENTAL=${ENABLE_EXPERIMENTAL} -DENABLE_CCACHE=${ENABLE_CCACHE} -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DPREPROCESS_ONLY=ON ..
 }
 
 clean_build() {
@@ -1265,7 +1273,7 @@ build_binary() {
   rm -f ${tilingSo}  # 临时方案，简单实现，强制先删再编，tiling代码不变时仅浪费链接时间
   local TMP_BUILD_LIBS=${BUILD_LIBS}
   local TMP_CMAKE_ARGS=${CMAKE_ARGS}
-  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE"
+  CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL}"
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1610,7 +1618,7 @@ build_example() {
   OLDIFS=$IFS
   IFS=$'\n'
   files=($(find ../ -path "*/${OP_NAME}/examples/${pattern}*.cpp" -not -path "*/opgen/template/*" | grep ${grep_word} "experimental" || true))
-  if [[ "$COMPUTE_UNIT" == "ascend950" || "$COMPUTE_UNIT" == "ascend350" ]]; then
+  if [[ "$COMPUTE_UNIT" == "ascend950" || "$COMPUTE_UNIT" == "ascend350" || "$COMPUTE_UNIT" == "ascend960dt" || "$COMPUTE_UNIT" == "ascend960pr" ]]; then
     files+=($(find ../ -path "*/${OP_NAME}/examples/arch35/${pattern}*.cpp" | grep ${grep_word} "experimental" || true))
   fi
   if [[ "$COMPUTE_UNIT" == "ascend910b" ]]; then

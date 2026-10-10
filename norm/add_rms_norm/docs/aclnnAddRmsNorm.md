@@ -5,22 +5,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -181,7 +181,7 @@ aclnnStatus aclnnAddRmsNorm(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`gamma`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
   <!-- end id7 -->
@@ -274,8 +274,8 @@ aclnnStatus aclnnAddRmsNorm(
 
 - 输入x1、x2、gamma、yOut、rstdOut、xOut支持的组合如下所示：
 
-  <!-- npu="950,A3,910b" id8 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  <!-- npu="A3,910b" id8 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
     | x1 | x2 | gamma | yOut | rstdOut | xOut |
     | --------| --------| --------| --------| --------| :------ |
@@ -288,8 +288,18 @@ aclnnStatus aclnnAddRmsNorm(
     | BFLOAT16 | BFLOAT16 | shape为[1, x1的最后一维]；BFLOAT16 | BFLOAT16 | 空指针 | 必选，BFLOAT16 |
   <!-- end id8 -->
 
+  <!-- npu="950" id10 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+
+    | x1 | x2 | gamma | yOut | rstdOut | xOut |
+    | --------| --------| --------| --------| --------| :------ |
+    | FLOAT32 | FLOAT32 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT32 | FLOAT32 | 必选 | 必选，FLOAT32 |
+    | FLOAT16 | FLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；FLOAT16 | FLOAT16 | 必选 | 必选，FLOAT16 |
+    | BFLOAT16 | BFLOAT16 | shape需要与`x1`后几维保持一致，后几维为`x1`需要norm的维度；BFLOAT16 | BFLOAT16 | 必选 | 必选，BFLOAT16 |
+  <!-- end id10 -->
+
   <!-- npu="310p" id9 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
 
     | x1 | x2 | gamma | yOut | rstdOut | xOut |
     | --------| --------| --------| --------| --------| :------ |
@@ -384,7 +394,7 @@ int main()
     auto ret = Init(deviceId, &stream);
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+    // 2. 构造输入与输出，需要根据API的接口自定义
     std::vector<int64_t> xShape = {2, 16};
     std::vector<int64_t> gammaShape = {16};
     std::vector<int64_t> yShape = {2, 16};

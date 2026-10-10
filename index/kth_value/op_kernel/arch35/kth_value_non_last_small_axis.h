@@ -19,7 +19,7 @@
 #include "simt_api/asc_simt.h"
 #include "kth_value_median_utils.h"
 #include "kth_value_tiling_data.h"
-#include "common/non_last_small_axis_base.h"
+#include "common/kth_value_non_last_small_axis_base.h"
 
 namespace KthValue {
 using namespace AscendC;
@@ -194,6 +194,8 @@ __aicore__ inline void KthValueNonLastSmallAxis<T, IsDescend, UseMergeSort, Enab
     if (endTile > tileCount) {
         endTile = tileCount;
     }
+    // Merge Extract redirects sortedValue_ to sortInput_; preserve the proposal storage across tiles.
+    LocalTensor<SortT> proposalPing = this->sortedValue_;
     for (uint64_t tileId = startTile; tileId < endTile; ++tileId) {
         uint64_t outerId = tileId / this->innerLoopNum_;
         uint32_t innerTileId = static_cast<uint32_t>(tileId - outerId * static_cast<uint64_t>(this->innerLoopNum_));
@@ -208,7 +210,7 @@ __aicore__ inline void KthValueNonLastSmallAxis<T, IsDescend, UseMergeSort, Enab
         this->LoadTile(inputOffset, curInnerChunk);
         this->TransposeToSortMajor(curInnerChunk);
         PrepareSortRows(curInnerChunk);
-        this->SortRows(curInnerChunk);
+        this->SortRows(curInnerChunk, proposalPing);
         StoreTile(inputOffset, outputOffset, curInnerChunk);
     }
 }
