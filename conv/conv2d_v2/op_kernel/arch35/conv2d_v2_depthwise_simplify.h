@@ -474,7 +474,12 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         const uint64_t hwIn = static_cast<uint64_t>(t.hin) * t.win;
         const uint64_t hwOut = static_cast<uint64_t>(t.hout) * t.wout;
         const uint32_t batchCount = static_cast<uint32_t>(GCeilDiv(t.batch, t.batchDim));
-        const uint32_t mAL1 = t.hoL1 < t.singleCoreHo ? t.hoL1 : static_cast<uint32_t>(t.singleCoreHo);
+        const uint32_t mL0Val = static_cast<uint32_t>(t.hoL0);
+        const uint32_t posMBudget = (65536U > orgWo_ + mL0Val + GM0) ? (65536U - orgWo_ - mL0Val - GM0) : 1U;
+        uint32_t mAL1 = t.hoL1 < t.singleCoreHo ? t.hoL1 : static_cast<uint32_t>(t.singleCoreHo);
+        if (mAL1 > posMBudget) {
+            mAL1 = posMBudget;
+        }
         const uint32_t coutOpt = t.coutOpt;
         const uint32_t cinOpt = t.cinOpt;
         const uint32_t nL0 = t.nL0;
@@ -526,7 +531,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(l1BufId));
 
                     LocalTensor<DTYPE> al1(TPosition::A1, l1BufId * al1HalfSize_ * sizeof(DTYPE), al1HalfSize_);
-                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_;
+                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_ * (t.cout / t.groups);
                     ComputeL0(al1, bl1, mGlobal, curMAL1, 0, curNVal, kTotal_);
                     SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(l1BufId));
                     if constexpr (AL1_PINGPONG) {
