@@ -337,16 +337,27 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
      * kernel (the binary pipeline injects DTYPE_X per variant; the compute chain is
      * always fp32), so there is no runtime dtype left to key on. */
 
-    /* The grid upper bound is the probed AIC (cube) core count MINUS ONE. The hardware
-     * cross-core grid barrier (SyncAll -> ffts_cross_core_sync) deadlocks when the grid
-     * is FULLY packed (blockDim == coreCount: 28 AIC / 56 AIV on 957x, none spare), so
-     * one AIC is left idle for the barrier. blockDim 27 is clean, 28 hangs, on 957x. */
+    /* The grid upper bound is the probed AIC (cube) core count -- ALL of it.
+     *
+     * This used to be aicNum-1, leaving one AIC idle because the cross-core grid barrier
+     * (SyncAll -> ffts_cross_core_sync) deadlocked on a FULLY packed grid: a flag-counting
+     * barrier only reaches its count if every launched core is resident, and on 950 the stream
+     * scheduler may not dispatch the last one. Measured at the time as "blockDim 27 clean,
+     * 28 hangs".
+     *
+     * The real fix is the batch schedule mode this tiling already requests below
+     * (SetScheduleMode(1)), which guarantees all launched cores are co-resident -- the same
+     * remedy ops-nn PR#11210 applied for fused_linear_cross_entropy_loss_grad on ascend950.
+     * With it, the full pack is stable: re-measured across the 27 slowest / precision-critical
+     * shapes, blockDim 27->28 gave 1.03x-1.41x (median ~1.27x) with NO precision regression
+     * and three shapes IMPROVING FAIL->PASS (120_odd / 121_odd / 420_base, whose row grouping
+     * changed). Keeping the spare core idle was costing a quarter of the kernel. */
     uint32_t aicNum = 0;
     const auto* gradCi = context->GetCompileInfo<BlockLstmGradCompileInfo>();
     if (gradCi != nullptr && gradCi->coreNumAic > 0) {
         aicNum = static_cast<uint32_t>(gradCi->coreNumAic);
     }
-    const uint32_t hangSafeCores = (aicNum > 1) ? (aicNum - 1) : ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS);
+    const uint32_t hangSafeCores = (aicNum > 1) ? (aicNum) : ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS); /* EXPERIMENT: full pack */
     /* RAGGED batch split (regbase arch35-rnn-tiling-strategy §1.1 "host 手算"): each core
      * carries ceil(B/usedCore) rows, blockDim = ceil(B/mBlkFull) exactly covers B (no idle
      * core, only a ragged LAST core). blockDim = min(B, cap) is WRONG -- it OVER-PROVISIONS

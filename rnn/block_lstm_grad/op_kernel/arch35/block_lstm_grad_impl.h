@@ -1073,9 +1073,12 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const Asc
 
 namespace sh {
 
-/* BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`) -- WHAT IT IS, AND WHY IT IS OFF HERE.
- * NOTHING ELSE IN THE TOOLKIT USES THE ATTRIBUTE -- a grep over the whole of $ASCEND_HOME_PATH
- * AND WE DO NOT SET IT, ANYWHERE. Measured on the BlockLstmV2 probe (a MIX(1,2) kernel whose
+/* BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`) -- this kernel DOES use it: the host
+ * tiling calls context->SetScheduleMode(1) (see block_lstm_grad_tiling.cpp). It guarantees every
+ * launched core is co-resident, which is what makes the cross-core flag-counting grid barrier
+ * (SyncAll -> ffts_cross_core_sync) safe on a FULLY PACKED grid; without it the 950 stream
+ * scheduler may leave a core undispatched and the barrier count never completes -> hang. That is
+ * why the grid bound is aicNum and not aicNum-1.
  */
 
 /* Intra-core: order one pipe against another, within a single core. */
@@ -2532,6 +2535,28 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
     }
 }
 
+/* One multi-block strided MTE3 for the whole row stripe, instead of one `ns`-float burst per
+ * row each followed by a PipeBarrier<PIPE_ALL>. The per-row form was the same anti-pattern the
+ * xh^T staging and DwCube's K loop had: on 238_odd it issued ~23,600 bursts of 224 bytes with
+ * ~23,600 full pipeline drains between them, and msprof put aiv_mte3 at 30.1% of an AIV-bound
+ * kernel (aiv pipes sum to 91%). The destination rows are n4 apart and the source is contiguous
+ * at pitch ns, so blockCount=st.count / blockLen=ns*4 / srcStride=0 / dstStride=(n4-ns)/8
+ * expresses the whole stripe in one instruction.
+ *
+ * STRIDE UNITS DIFFER PER SIDE, and getting this wrong fails SILENTLY: in DataCopyExtParams the
+ * GM side counts bytes while the UB side counts 32B units (DataCopyParams -- what Slab2D uses --
+ * counts 32B units on BOTH, so it is not a precedent to copy). This is a CopyOut, so dstStride is
+ * the GM side and takes plain bytes: (n4 - ns) * sizeof(T). srcStride is the UB side, and since
+ * blockLen is already 32B-aligned its gap is 0.
+ *
+ * Legal because ns is always a multiple of C0F=8 (WedgeSafeWidth steps down by C0F and every
+ * cap feeding it is a CUBE_BLOCK/C0F multiple or padH), so blockLen is a whole number of 32B
+ * units -- the multi-block form drops the tail otherwise. Both the source base (a UB offset) and
+ * every destination row base (all index terms are multiples of 8) are 32B-aligned.
+ *
+ * Bit-exact: same bytes to same addresses, only the instruction grouping changes. The
+ * accumulating variant (rowChunks > 1) keeps the per-row read-modify-write -- batching it would
+ * need a st.count*ns UB buffer that the budget does not provide. */
 template <typename T>
 __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, AscendC::GlobalTensor<float> wParFGM, uint32_t subIdx,
                                 const Layout& L, uint32_t gateOrder, bool accum = false)
@@ -2604,37 +2629,44 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, AscendC::Global
                          * columns; n4/2 halved the true stride and made rows overlap:
                          * (4000+ drifting inf observed). */
                         const uint32_t n4F = GATES * L.hid;
-                        AscendC::DataCopyExtParams pf;
-                        pf.blockCount = 1;
-                        pf.blockLen = ns * sizeof(float);
-                        pf.srcStride = 0;
-                        pf.dstStride = 0;
-                        for (uint32_t r = 0; r < st.count; ++r) {
-                            const size_t dstF = (size_t)(jBase + j0 + st.base + r) * n4F + gCol[g] * L.hid + ns0;
-                            if (accum) {
+                        if (accum) {
+                            for (uint32_t r = 0; r < st.count; ++r) {
+                                const size_t dstF = (size_t)(jBase + j0 + st.base + r) * n4F + gCol[g] * L.hid + ns0;
                                 AscendC::LocalTensor<float> accF(AscendC::TPosition::VECCALC, L.t1, ns);
                                 AscendC::DataCopy(accF, wParFGM[dstF], ns);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                                 AscendC::Add(accF, accF, cubF2[r * ns], ns);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                                 AscendC::DataCopy(wParFGM[dstF], accF, ns);
-                            } else {
-                                AscendC::DataCopyPad(wParFGM[dstF], cubF2[r * ns], pf);
                             }
+                        } else {
+                            AscendC::DataCopyExtParams pf;
+                            pf.blockCount = (uint16_t)st.count;
+                            pf.blockLen = ns * sizeof(float);
+                            pf.srcStride = 0; // UB side, and blockLen is 32B-aligned so the gap is 0
+                            pf.dstStride = (n4F - ns) * sizeof(float);
+                            const size_t dstF0 = (size_t)(jBase + j0 + st.base) * n4F + gCol[g] * L.hid + ns0;
+                            AscendC::DataCopyPad(wParFGM[dstF0], cubF2[0], pf);
                         }
                         AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
-                        for (uint32_t r = 0; r < st.count; ++r) {
-                            const size_t dst = (size_t)(jBase + j0 + st.base + r) * L.n4 + gCol[g] * L.hid + ns0;
-                            if (accum) {
+                        if (accum) {
+                            for (uint32_t r = 0; r < st.count; ++r) {
+                                const size_t dst = (size_t)(jBase + j0 + st.base + r) * L.n4 + gCol[g] * L.hid + ns0;
                                 AscendC::DataCopy(acc, wParGM[dst], ns);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                                 AscendC::Add(acc, acc, cub[r * ns], ns);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                                 AscendC::DataCopy(wParGM[dst], acc, ns);
-                            } else {
-                                AscendC::DataCopy(wParGM[dst], cub[r * ns], ns);
                             }
+                        } else {
+                            AscendC::DataCopyExtParams pf;
+                            pf.blockCount = (uint16_t)st.count;
+                            pf.blockLen = ns * sizeof(T);
+                            pf.srcStride = 0; // UB side, and blockLen is 32B-aligned so the gap is 0
+                            pf.dstStride = (L.n4 - ns) * sizeof(T);
+                            const size_t dst0 = (size_t)(jBase + j0 + st.base) * L.n4 + gCol[g] * L.hid + ns0;
+                            AscendC::DataCopyPad(wParGM[dst0], cub[0], pf);
                         }
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
@@ -2648,6 +2680,19 @@ __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, AscendC::Global
  * Deterministic reduction helpers -- called by cluster 0's AIV-0 after SyncAll<true>().
  * Each reads per-cluster partials from workspace and sums them in a fixed order.
  * =========================================================================================== */
+
+/* How many `pitch`-wide UB slots fit alongside the two hid-wide working rows, capped at
+ * blockDim. The c0 chunk loop folds whatever does not fit, in c-ascending order, so the sum
+ * stays bit-deterministic. */
+__aicore__ inline uint32_t UbFitSlots(const uint32_t ubFloats, const uint32_t pitch, const uint32_t blockDim)
+{
+    if (blockDim <= 1u) {
+        return blockDim;
+    }
+    const uint32_t fit = (ubFloats > 2u * pitch + blg::ALIGN_SLACK)
+                             ? (ubFloats - 2u * pitch - blg::ALIGN_SLACK) / pitch : 0u;
+    return (blockDim <= fit) ? blockDim : ((fit > 1u) ? fit : 1u);
+}
 
 template <typename T>
 __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::GlobalTensor<T> wsGM,
@@ -2804,6 +2849,83 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     prF.blockLen = L.hid * sizeof(float);
     prF.srcStride = 0;
     prF.dstStride = 0;
+
+    /* ROW-BLOCKED, GATE-MERGED reduction -- taken when the partials are small enough that a
+     * whole block of rows fits in UB twice over.
+     *
+     * WHY: the loop below reads one (row, gate) of every cluster partial before moving on, so
+     * the DRAM sees `blockDim` interleaved streams that each advance hid*4 bytes and then jump
+     * away by cStride. On 238_odd that measured aiv_mte2 360 us for 123 MB = 342 GB/s across 52
+     * AIVs (6.6 GB/s each), while the same reduction on 141_odd runs at ~1.38 TB/s -- so this
+     * shape was issue/locality-bound at a quarter of achievable bandwidth, not bandwidth-bound.
+     * Reading RB consecutive rows per cluster visit turns those into 26 streams of RB*n4F*4
+     * contiguous bytes (34 KB at RB=32), and merging the four gates (contiguous in GM: n4F =
+     * GATES*hid) cuts the copy AND the Add count by 4x -- at hid=136 a per-gate Add of 136
+     * floats does not even fill one vector instruction.
+     *
+     * BIT-EXACT: cluster 0 seeds the accumulator and the rest fold in c-ascending order, so
+     * every output element sees the identical sequence of fp32 adds as the narrow path (seeding
+     * with 0.0f instead would turn -0.0 into +0.0). Gates are independent elements, so widening
+     * the vector reorders nothing.
+     *
+     * GATED on UbFitSlots(n4F) == blockDim -- the same "partials are small" regime where the
+     * reduction is issue-bound. Bandwidth-bound shapes gain nothing from bigger copies and keep
+     * the validated path below byte-for-byte. */
+    {
+        const uint32_t n4F = GATES * L.hid;
+        const size_t cStride = (size_t)(L.in + L.hid) * n4F;
+        const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
+        /* accB and tmpB are anchored at VECCALC 0 and must stop below L.t1, where `acc` lives. */
+        const uint32_t rbCap = (L.t1 > 64u) ? (uint32_t)((L.t1 - 64u) / sizeof(float)) / (2u * n4F) : 0u;
+        const uint32_t RB = (rbCap > 32u) ? 32u : rbCap; /* 32 rows is already ~34KB per visit */
+        if (UbFitSlots(ubFloats, n4F, tdp.blockDim) == tdp.blockDim && RB >= 2u) {
+            AscendC::LocalTensor<float> accB(AscendC::TPosition::VECCALC, 0, RB * n4F);
+            AscendC::LocalTensor<float> tmpB(AscendC::TPosition::VECCALC,
+                                             (size_t)RB * n4F * sizeof(float) + 32, RB * n4F);
+            for (uint32_t rr0 = rLo; rr0 < rHi;) {
+                uint32_t rb = rHi - rr0;
+                if (rb > RB) {
+                    rb = RB;
+                }
+                /* never straddle the [iReal, L.in) pad gap -- rowIdx is not contiguous across it */
+                if (rr0 < iReal && rr0 + rb > iReal) {
+                    rb = iReal - rr0;
+                }
+                const uint32_t rowIdx0 = (rr0 < iReal) ? rr0 : (L.in + (rr0 - iReal));
+                const uint32_t n = rb * n4F;
+                const size_t base0 = (size_t)rowIdx0 * n4F;
+                AscendC::DataCopy(accB, wParFGM[base0], n);
+                for (uint32_t c = 1; c < tdp.blockDim; ++c) {
+                    AscendC::DataCopy(tmpB, wParFGM[(size_t)c * cStride + base0], n);
+                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    AscendC::Add(accB, accB, tmpB, n);
+                    if (c + 1 < tdp.blockDim) { /* WAR: the next cluster refills tmpB */
+                        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
+                    }
+                }
+                AscendC::PipeBarrier<PIPE_ALL>();
+                for (uint32_t r = 0; r < rb; ++r) {
+                    for (uint32_t g = 0; g < GATES; ++g) {
+                        const size_t srcOff = (size_t)r * n4F + (size_t)gCol[g] * L.hid;
+                        const size_t dst = (size_t)(rowIdx0 + r) * rowW + gCol[g] * hReal;
+                        if constexpr (sizeof(T) == 2) {
+                            AscendC::Cast(acc, accB[srcOff], AscendC::RoundMode::CAST_RINT, L.hid);
+                            AscendC::PipeBarrier<PIPE_ALL>();
+                            AscendC::DataCopyPad(oWRedGM[dst], acc.template ReinterpretCast<T>(), pr);
+                        } else {
+                            AscendC::DataCopyPad(oWRedGM[dst], accB[srcOff].template ReinterpretCast<T>(), pr);
+                        }
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                }
+                rr0 += rb;
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            return;
+        }
+    }
     /* NON-SLAB BATCH reduction (see the slab branch's note): all blockDim cluster
      * partials are MTE2'd into per-cluster UB slots back-to-back, ONE MTE2->V pair
      * fences them, the in-order Add chain folds, ONE write per (row, gate). The old

@@ -89,8 +89,24 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
         return false;
     }
 
-    /* phase C: (tcW, jChunk), largest first ------------------------------------------------. */
+    /* phase C: (tcW, jChunk), scored by ROUND COUNT ----------------------------------------.
+     * This used to take the largest feasible jChunk. But phase C's wall cost is driven by how
+     * many rounds it runs, not by how big each tile is: every (j0, gate, n-slab) round is a full
+     * cube<->vector handshake (VecSignalCube / VecWaitCube against CubeWaitVec / CubeSignalVec)
+     * plus a PIPE_ALL on the vector side. msprof on 238_odd shows the AIV idle 285us out of a
+     * 1218us kernel with its four pipes only 76% busy -- a quarter of the kernel is handshake and
+     * barrier stall, not work.
+     *
+     * rounds = (ceil(I/jc) + ceil(H/jc)) * GATES * ceil(H/dwNS), and dwNS SHRINKS as jc grows
+     * because L0C bounds the product jc*dwNS. So "largest jc" is not "fewest rounds": on 238_odd
+     * jc=984 lands at dwNS=56 -> 3 n-slabs -> 48 rounds, while a smaller jc reaches dwNS=hid ->
+     * 1 n-slab -> about half that. Score every feasible jc and take the minimum; ties go to the
+     * larger jc because the scan descends. tc keeps its old meaning (largest feasible for the
+     * chosen jc), so only the jc selection changes. */
     const uint32_t jMax = (I > H) ? I : H;
+    uint32_t bestJc = 0;
+    uint32_t bestTc = 0;
+    uint64_t bestRounds = UINT64_MAX;
     for (uint32_t jc = ch::CeilAlign(jMax, ch::CUBE_BLOCK); jc >= C0F; jc -= C0F) {
         for (uint32_t tc = T; tc >= 1; --tc) {
             if (tc * mBlk < minK) {
@@ -99,11 +115,22 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             const Layout probe =
                 MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0, 0, xhtBlocked);
             if (probe.ok) {
-                *tcW = tc;
-                *jChunk = jc;
-                return true;
+                const uint32_t nJ = ch::CeilDiv(I, jc) + ch::CeilDiv(H, jc);
+                const uint32_t nN = (probe.dwSlab && probe.dwNS > 0) ? ch::CeilDiv(H, probe.dwNS) : 1u;
+                const uint64_t rounds = (uint64_t)nJ * GATES * nN;
+                if (rounds < bestRounds) {
+                    bestRounds = rounds;
+                    bestJc = jc;
+                    bestTc = tc;
+                }
+                break;
             }
         }
+    }
+    if (bestJc != 0) {
+        *tcW = bestTc;
+        *jChunk = bestJc;
+        return true;
     }
     return false;
 }
