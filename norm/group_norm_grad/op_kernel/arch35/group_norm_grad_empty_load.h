@@ -17,7 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
-#include "group_norm_grad_clean_base.h"
+#include "group_norm_grad_base.h"
 
 namespace GroupNormGrad {
 using namespace AscendC;

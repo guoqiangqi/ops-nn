@@ -41,19 +41,6 @@ static constexpr int16_t CONST_FOUR = 4;
 static constexpr int16_t CONST_SIXTY_THREE = 63;
 static constexpr int16_t CONST_SIXTY_FOUR = 64;
 
-ge::graphStatus GroupNormGradRegBaseMixTiling::GetPlatformInfo()
-{
-    OP_TILING_CHECK(GroupNormGradTilingBase::GetPlatformInfo() != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context_->GetNodeName(), "fail to get platform info."), return ge::GRAPH_FAILED);
-    auto compileInfo = context_->GetCompileInfo<GroupNormGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
-    blockSize_ = compileInfo->blockSize;
-    OP_TILING_CHECK((blockSize_ <= 0), OP_LOGE(context_->GetNodeName(), "blockSize should be greater than zero."),
-                    return ge::GRAPH_FAILED);
-    sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 {
     auto dyDesc = context_->GetInputDesc(INPUT_IDX_DY);
@@ -150,9 +137,9 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
                     return ge::GRAPH_FAILED);
 
     int64_t cGFloatAlign = Ops::Base::CeilAlign(commonParams.CPerG,
-                                                static_cast<int64_t>(this->blockSize_ / FLOAT_DTYPE_BYTES));
+                                                static_cast<int64_t>(this->commonParams.blockSize / FLOAT_DTYPE_BYTES));
     int64_t cGHalfAlign = Ops::Base::CeilAlign(commonParams.CPerG,
-                                               static_cast<int64_t>(this->blockSize_ / FLOAT16_DTYPE_BYTES));
+                                               static_cast<int64_t>(this->commonParams.blockSize / FLOAT16_DTYPE_BYTES));
     int64_t cGtempSpace = 0;
     // CGNum(4+2): gamma, dbeta, dgamma, ds, input_db, input_ds
     int64_t cgAllocSpace = 0;
@@ -168,7 +155,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
         }
     }
 
-    reserveSpace_ = cgAllocSpace + cGtempSpace + UB_COPIES_2 * this->blockSize_; // 2 block for Mean, rstd buf
+    reserveSpace_ = cgAllocSpace + cGtempSpace + UB_COPIES_2 * this->commonParams.blockSize; // 2 block for Mean, rstd buf
 
     // Allocate computing core
     if (NxG_ <= SMALL_NG) {
@@ -205,12 +192,12 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::UbTiling()
                     return ge::GRAPH_FAILED);
     auto canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_) / DOUBLE_BUFFER;
     // mode0 x, dy 全部load成float32数据类型，放在UB中计算完dx 和 dgamma, dbeta
-    int64_t tAlignFactor = this->blockSize_ / this->tTypeBytes_;
+    int64_t tAlignFactor = this->commonParams.blockSize / this->tTypeBytes_;
     int64_t mode0xDyDxSize = static_cast<int64_t>(
                                  Ops::Base::CeilAlign(commonParams.CPerG * commonParams.HxW, tAlignFactor)) *
                              this->tTypeBytes_ * UB_COPIES_3;
     // mode0 mean, rstd需要额外的空间
-    mode0UbCapGNum_ = canUseUbSize / (mode0xDyDxSize + this->blockSize_ * UB_COPIES_2);
+    mode0UbCapGNum_ = canUseUbSize / (mode0xDyDxSize + this->commonParams.blockSize * UB_COPIES_2);
     mode1UbCapCNum_ = canUseUbSize / (static_cast<int64_t>(Ops::Base::CeilAlign(commonParams.HxW, tAlignFactor)) *
                                       this->tTypeBytes_ * UB_COPIES_3);
     // the conditions for branch small_ng
@@ -239,7 +226,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
                     return ge::GRAPH_FAILED);
     uint32_t canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_ - reserveCacheSize) / DOUBLE_BUFFER;
-    mode2UbCapEle_ = Ops::Base::FloorAlign(canUseUbSize / (this->tTypeBytes_ * UB_COPIES_3), this->blockSize_);
+    mode2UbCapEle_ = Ops::Base::FloorAlign(canUseUbSize / (this->tTypeBytes_ * UB_COPIES_3), this->commonParams.blockSize);
     // Loop Size vector Len align
     mode2OneLoopSize_ = this->commonParams.vectorLen;
     while (mode2OneLoopSize_ < (mode2UbCapEle_ / BINARY_ADD_COEF)) { // loop need split main/fold part
@@ -299,7 +286,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Mode2Tiling()
     constexpr int16_t ALIGN_FACTOR_BASE_BYTE_LEN = 128;
     constexpr int16_t TILE_NUM_BASE_LEN_B32 = 512;
     const uint32_t dTypeSize = FLOAT_DTYPE_BYTES;
-    int16_t blockLenFp32 = this->blockSize_ / dTypeSize;
+    int16_t blockLenFp32 = this->commonParams.blockSize / dTypeSize;
     int64_t cBlockFactorBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
     int64_t cBlockFactorAlignBase = ALIGN_FACTOR_BASE_BYTE_LEN / dTypeSize;
     if (commonParams.C <= blockLenFp32) {
@@ -379,18 +366,18 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Stage2Tiling()
     } else {
         reduceNCnt_ = Ops::Base::CeilDiv(commonParams.N, static_cast<int64_t>(SPLIT_COUNT));
     }
-    size_t ubCanUseSize = (((commonParams.ubSizePlatForm / SPLIT_COUNT / DOUBLE_BUFFER) / this->blockSize_) *
-                           this->blockSize_);
+    size_t ubCanUseSize = (((commonParams.ubSizePlatForm / SPLIT_COUNT / DOUBLE_BUFFER) / this->commonParams.blockSize) *
+                           this->commonParams.blockSize);
 
     auto ubSizePerC = (reduceNCnt_ + 1) * FLOAT_DTYPE_BYTES + FLOAT_DTYPE_BYTES + elemSize;
     if (reduceNCnt_ > SCALE_COEF_EIGHT) {
         ubSizePerC = ubSizePerC + Ops::Base::CeilDiv(reduceNCnt_, SCALE_COEF_EIGHT) * FLOAT_DTYPE_BYTES;
     }
     cFactor_ = ubCanUseSize / ubSizePerC;
-    cFactorAlign_ = ((cFactor_ * elemSize / this->blockSize_) * this->blockSize_) / elemSize;
+    cFactorAlign_ = ((cFactor_ * elemSize / this->commonParams.blockSize) * this->commonParams.blockSize) / elemSize;
     stage2Mode_ = (cFactorAlign_ >= 1) ? STAGE2_MODE_1 : STAGE2_MODE_2;
     if (stage2Mode_ == STAGE2_MODE_1) {
-        uint32_t theLeastAPerCore = this->blockSize_ / elemSize;
+        uint32_t theLeastAPerCore = this->commonParams.blockSize / elemSize;
         cBlockFactor_ = (commonParams.C + commonParams.coreNum - 1) / commonParams.coreNum;
         cBlockFactor_ = (cBlockFactor_ < theLeastAPerCore) ?
                             theLeastAPerCore :
@@ -463,9 +450,9 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetWorkspaceSize()
     }
     auto workspaces = context_->GetWorkspaceSizes(1);
     auto usrWorkspaceSize = WORKSPACE_COPIES * workSpaceSize_ * FLOAT_DTYPE_BYTES;
-    workspaces[0] = sysWorkspaceSize_ + usrWorkspaceSize;
+    workspaces[0] = commonParams.sysWorkspaceSize + usrWorkspaceSize;
 
-    auto alignFactor = this->blockSize_ / FLOAT_DTYPE_BYTES;
+    auto alignFactor = this->commonParams.blockSize / FLOAT_DTYPE_BYTES;
     auto clrBlockFactor = Ops::Base::CeilDiv(workSpaceSize_, static_cast<int64_t>(commonParams.coreNum));
     auto clrBlockAlignFactor = Ops::Base::CeilDiv(clrBlockFactor, static_cast<int64_t>(alignFactor)) * alignFactor;
     clrBlockSize_ = std::max(static_cast<int64_t>(clrBlockAlignFactor), static_cast<int64_t>(MIN_BLOCK_SIZE));

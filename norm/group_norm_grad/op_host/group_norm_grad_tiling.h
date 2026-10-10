@@ -223,6 +223,8 @@ struct ParamsGroupNormGrad {
     uint32_t coreNum = 0;                     // AIV 核数
     uint64_t ubSizePlatForm = 0;              // 平台 UB 大小
     uint32_t vectorLen = 0;                   // 矢量寄存器长度(fp32 元素数)
+    uint32_t blockSize = 0;                   // UB 搬运对齐块大小
+    uint32_t sysWorkspaceSize = 0;            // 系统 workspace 大小
     int64_t N = 0;                            // x/dy 的 N 维
     int64_t C = 0;                            // x/dy 的 C 维
     int64_t G = 0;                            // num_groups

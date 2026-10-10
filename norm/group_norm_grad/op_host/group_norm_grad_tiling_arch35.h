@@ -26,8 +26,6 @@ public:
 protected:
     // 1、获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
-    // 2、获取平台信息（base 统一取值基础上补充 blockSize）
-    ge::graphStatus GetPlatformInfo() override;
     // 3、二分折叠reduce计算
     bool IsCapable() override;
     // 4、计算数据切分TilingData
@@ -76,10 +74,8 @@ private:
     const char* opName = "GroupNormGrad";
     GroupNormGradRegBaseTilingData tilingData;
     uint32_t modeKey_ = -1;
-    uint32_t blockSize_ = 0;
     uint32_t reserveSpace_ = 0;
     uint32_t tTypeBytes_ = 0;
-    uint32_t sysWorkspaceSize_ = 0;
     int64_t workSpaceSize_ = 0;
     uint32_t stage0CoreUsed_ = 0;
     uint32_t stage0TailCore_ = 0;

@@ -18,7 +18,7 @@
 #pragma once
 
 #include "kernel_operator.h"
-#include "group_norm_grad_clean_base.h"
+#include "group_norm_grad_base.h"
 #include "group_norm_grad_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
 

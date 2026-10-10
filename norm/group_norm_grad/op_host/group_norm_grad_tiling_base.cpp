@@ -10,7 +10,7 @@
 
 /* !
  * \file group_norm_grad_tiling_base.cpp
- * \brief group_norm_grad regbase tiling 公共基类实现
+ * \brief
  */
 
 #include "group_norm_grad_tiling.h"
@@ -49,6 +49,11 @@ ge::graphStatus GroupNormGradTilingBase::GetPlatformInfo()
     OP_TILING_CHECK((commonParams.vectorLen <= 0),
                     OP_LOGE(context_->GetNodeName(), "vectorLen should be greater than zero."),
                     return ge::GRAPH_FAILED);
+    commonParams.blockSize = compileInfo->blockSize;
+    OP_TILING_CHECK((commonParams.blockSize <= 0),
+                    OP_LOGE(context_->GetNodeName(), "blockSize should be greater than zero."),
+                    return ge::GRAPH_FAILED);
+    commonParams.sysWorkspaceSize = compileInfo->sysWorkspaceSize;
     commonParams.isRegBase = compileInfo->isRegBase;
     return ge::GRAPH_SUCCESS;
 }
