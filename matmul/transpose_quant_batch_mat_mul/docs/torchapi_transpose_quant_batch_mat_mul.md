@@ -109,7 +109,8 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 
 ## 约束说明
 
-- 该接口当前支持单算子模式调用。
+- 该接口支持单算子模式和TorchAir图模式调用。
+- 图模式（TorchAir）下三种量化模式复用同一个GE Converter，按输入/scale数据类型自动分派：MXFP8（torch.float8_e4m3fn + torch.float8_e8m0fnu scale）与MXFP4（torch.uint8 + x1_dtype/x2_dtype指定float4_e2m1fn_x2 + torch.float8_e8m0fnu scale）可以在同一个图中同时使用；FP8（K-C，torch.float32 scale）与HIFP8（x1_dtype/x2_dtype指定hifloat8 + torch.uint64/int64 scale）同样由该Converter支持。图模式下MXFP4、HIFP8仍需传入x1_dtype/x2_dtype，其语义与单算子模式一致。
 - x1、x2必须是NPU Tensor；x1_scale、x2_scale按量化模式要求传入（见下表）。
 - 仅支持3维Tensor：x1的shape为(M, B, K)，x2的shape为(B, K, N)或(B, N, K)，x1与x2的batch轴和K轴必须一致，不支持batch轴广播。
 - perm_x1仅支持[1, 0, 2]；perm_y仅支持[1, 0, 2]；perm_x2支持[0, 1, 2]和[0, 2, 1]（FP8（K-C）量化模式仅支持[0, 1, 2]）。
@@ -252,4 +253,108 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
         x2_dtype=torch_npu.hifloat8,
     )
     print(y.shape, y.dtype)
+    ```
+
+- 图模式（torchair）调用
+
+  图模式使用与单算子模式完全相同的接口参数，TorchAir在执行时通过GE Converter将其转换为`TransposeQuantBatchMatMul`图算子。
+
+  - FP8（K-C）场景示例：
+
+    ```python
+    import torch
+    import torch_npu
+    import cann_ops_nn
+
+    @torch.compile(backend="npu")
+    def func(x1, x2, x1_scale, x2_scale):
+        return cann_ops_nn.transpose_quant_batch_mat_mul(
+            x1,
+            x2,
+            dtype=1,
+            x1_scale=x1_scale,
+            x2_scale=x2_scale,
+            group_sizes=[0, 0, 0],
+        )
+
+    M, B, K, N = 64, 2, 512, 128
+    x1 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
+    x2 = torch.randn(B, K, N).to(torch.float8_e5m2).npu()
+    x1_scale = torch.rand(M).to(torch.float32).npu()
+    x2_scale = torch.rand(N).to(torch.float32).npu()
+    y = func(x1, x2, x1_scale, x2_scale)
+    print(y.shape, y.dtype)
+    ```
+
+  - HIFP8场景示例：
+
+    ```python
+    import numpy as np
+    import torch
+    import torch_npu
+    import cann_ops_nn
+
+    @torch.compile(backend="npu")
+    def func(x1, x2, x2_scale):
+        return cann_ops_nn.transpose_quant_batch_mat_mul(
+            x1,
+            x2,
+            dtype=1,
+            x2_scale=x2_scale,
+            group_sizes=[0, 0, 0],
+            x1_dtype=torch_npu.hifloat8,
+            x2_dtype=torch_npu.hifloat8,
+        )
+
+    M, B, K, N = 64, 16, 128, 96
+    x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
+    x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
+    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
+    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
+    y = func(x1, x2, x2_scale)
+    print(y.shape, y.dtype)
+    ```
+
+  - MXFP8与MXFP4混合示例：
+
+    ```python
+    import torch
+    import torch_npu
+    import cann_ops_nn
+
+    @torch.compile(backend="npu")
+    def func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8):
+        # MXFP8
+        y_mxfp8 = cann_ops_nn.transpose_quant_batch_mat_mul(
+            x1_mxfp8,
+            x2_mxfp8,
+            dtype=27,
+            x1_scale=s1_mxfp8,
+            x2_scale=s2_mxfp8,
+            group_sizes=[1, 1, 32],
+        )
+        # MXFP4（与MXFP8在同一个图里）
+        x1_mxfp4 = torch.randint(0, 256, (64, 16, 64), dtype=torch.uint8).npu()
+        x2_mxfp4 = torch.randint(0, 256, (16, 128, 128), dtype=torch.uint8).npu()
+        s1_mxfp4 = torch.ones(64, 16, 2, 2, dtype=torch.float8_e8m0fnu).npu()
+        s2_mxfp4 = torch.ones(16, 2, 256, 2, dtype=torch.float8_e8m0fnu).npu()
+        y_mxfp4 = cann_ops_nn.transpose_quant_batch_mat_mul(
+            x1_mxfp4,
+            x2_mxfp4,
+            dtype=27,
+            x1_scale=s1_mxfp4,
+            x2_scale=s2_mxfp4,
+            group_sizes=[1, 1, 32],
+            x1_dtype=torch_npu.float4_e2m1fn_x2,
+            x2_dtype=torch_npu.float4_e2m1fn_x2,
+        )
+        return y_mxfp8, y_mxfp4
+
+    M, B, K, N = 64, 16, 128, 256
+    x1_mxfp8 = torch.randn(M, B, K).to(torch.float8_e4m3fn).npu()
+    x2_mxfp8 = torch.randn(B, K, N).to(torch.float8_e4m3fn).npu()
+    s1_mxfp8 = torch.ones(M, B, K // 64, 2, dtype=torch.float8_e8m0fnu).npu()
+    s2_mxfp8 = torch.ones(B, K // 64, N, 2, dtype=torch.float8_e8m0fnu).npu()
+    y_mxfp8, y_mxfp4 = func(x1_mxfp8, x2_mxfp8, s1_mxfp8, s2_mxfp8)
+    print(y_mxfp8.shape, y_mxfp8.dtype, y_mxfp4.shape, y_mxfp4.dtype)
     ```
