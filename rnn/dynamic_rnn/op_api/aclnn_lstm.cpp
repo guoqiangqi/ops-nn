@@ -184,11 +184,20 @@ const aclTensor* PrepareBias(const aclTensorList* params, int64_t paramsOffsets,
     return l0op::ZerosLike(biasTmp, executor);
 }
 
-bool PrepareInitHC(const aclTensorList* hx, const char* direction, bool bidirectional, int64_t numLayers,
-                   aclOpExecutor* executor, const aclTensor*& initH, const aclTensor*& initC)
+// 初始状态。hx 为空时 initH/initC 保持 nullptr；改用返回值（成员带默认初始化）而不是出参，
+// 静态检查可以确定调用点拿到的状态已初始化。
+struct LstmInitState {
+    bool ok{true};
+    const aclTensor* initH{nullptr};
+    const aclTensor* initC{nullptr};
+};
+
+LstmInitState PrepareInitHC(const aclTensorList* hx, const char* direction, bool bidirectional, int64_t numLayers,
+                            aclOpExecutor* executor)
 {
+    LstmInitState state;
     if (hx == nullptr || hx->Size() == 0) {
-        return true;
+        return state;
     }
     auto batch = (*hx)[0]->GetViewShape().GetDim(1);
     auto hidden = (*hx)[0]->GetViewShape().GetDim(2);
@@ -197,23 +206,101 @@ bool PrepareInitHC(const aclTensorList* hx, const char* direction, bool bidirect
 
     const int64_t offsetData[] = {oneLayerInit * numLayers + initStart, 0, 0};
     aclIntArray* offsets = executor->AllocIntArray(offsetData, 3);
-    OP_CHECK_NULL(offsets, return false);
+    if (offsets == nullptr) {
+        state.ok = false;
+        return state;
+    }
     const int64_t sizeData[] = {1, batch, hidden};
     aclIntArray* size = executor->AllocIntArray(sizeData, 3);
-    OP_CHECK_NULL(size, return false);
-    initH = l0op::Slice((*hx)[0], offsets, size, executor);
+    if (size == nullptr) {
+        state.ok = false;
+        return state;
+    }
+    state.initH = l0op::Slice((*hx)[0], offsets, size, executor);
+    state.initC = l0op::Slice((*hx)[1], offsets, size, executor);
+    if (state.initH == nullptr || state.initC == nullptr) {
+        state.ok = false;
+    }
+    return state;
+}
+
+using LstmLayerResult = std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
+                                   const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*>;
+
+/* SingleLayerLstm takes `b` as DT_FLOAT in all three of its dtype combinations: the bias reaches the
+ * cube through the bias table, which takes fp32 and nothing else, and [4H] is small enough that one
+ * Cast here costs less than a cross-core widening round inside the kernel's phase A handshake.
+ *
+ * CONVERT EACH ADDEND, THEN ADD -- not Cast(b_ih + b_hh). PrepareBias summed the two at the CALLER's
+ * width because that is what DynamicRNN takes, and casting that sum keeps its rounding: up to half a
+ * narrow ulp of error in a value this operator then treats as exact. `b_ih` and `b_hh` are [4H] and
+ * exactly representable in fp32, so their fp32 sum is exact. */
+const aclTensor* PrepareSingleLayerBias(const aclTensor* bias, const aclTensorList* params, int64_t paramsOffsets,
+                                        bool hasBias, aclOpExecutor* executor)
+{
+    if (bias->GetDataType() == op::DataType::DT_FLOAT) {
+        return bias;
+    }
+    if (hasBias) {
+        auto bIhF32 = l0op::Cast((*params)[paramsOffsets + 2], op::DataType::DT_FLOAT, executor);
+        OP_CHECK_NULL(bIhF32, return nullptr);
+        auto bHhF32 = l0op::Cast((*params)[paramsOffsets + 3], op::DataType::DT_FLOAT, executor);
+        OP_CHECK_NULL(bHhF32, return nullptr);
+        return l0op::Add(bIhF32, bHhF32, executor);
+    }
+    return l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+}
+
+bool LstmLayerResultValid(const LstmLayerResult& result)
+{
+    return std::get<RESULT_Y>(result) != nullptr && std::get<RESULT_I>(result) != nullptr &&
+           std::get<RESULT_J>(result) != nullptr && std::get<RESULT_F>(result) != nullptr &&
+           std::get<RESULT_O>(result) != nullptr && std::get<RESULT_H>(result) != nullptr &&
+           std::get<RESULT_C>(result) != nullptr && std::get<RESULT_TANHC>(result) != nullptr;
+}
+
+/* 910/950 单层快路径：走 SingleLayerLstm 节点。
+ *
+ * The two operators disagree on the state rank: DynamicRNN takes [1, B, H], SingleLayerLstm takes [B, H].
+ *
+ * They also disagree on the OUTPUT ORDER. SingleLayerLstm hands back the OpDef order
+ * (y, output_h, output_c, i, j, f, o, tanhc); l0op::DynamicRNN's wrapper hands back
+ * (y, i, j, f, o, h, c, tanhc). Re-seat the tuple so everything downstream of this function sees one
+ * order regardless of which node ran. */
+bool TrySingleLayerLstm(const aclTensor* input, const aclTensorList* params, const aclTensor* weightTrans,
+                        const aclTensor* bias, const aclTensor* initH, const aclTensor* initC, int64_t paramsOffsets,
+                        bool hasBias, const char* direction, aclTensor* yOutDirec, aclTensor* iOutDirec,
+                        aclTensor* jOutDirec, aclTensor* fOutDirec, aclTensor* oOutDirec, aclTensor* hOutDirec,
+                        aclTensor* cOutDirec, aclTensor* tanhCOutDirec, aclOpExecutor* executor,
+                        LstmLayerResult& layerResult)
+{
     OP_CHECK_NULL(initH, return false);
-    initC = l0op::Slice((*hx)[1], offsets, size, executor);
     OP_CHECK_NULL(initC, return false);
+    const op::Shape stateShape = {initH->GetViewShape().GetDim(1), initH->GetViewShape().GetDim(2)};
+    auto initH2d = l0op::Reshape(initH, stateShape, executor);
+    OP_CHECK_NULL(initH2d, return false);
+    auto initC2d = l0op::Reshape(initC, stateShape, executor);
+    OP_CHECK_NULL(initC2d, return false);
+
+    const aclTensor* biasFp32 = PrepareSingleLayerBias(bias, params, paramsOffsets, hasBias, executor);
+    OP_CHECK_NULL(biasFp32, return false);
+
+    auto slResult = l0op::SingleLayerLstm(input, weightTrans, biasFp32, initH2d, initC2d, nullptr, direction, "ifjo",
+                                          yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec, oOutDirec,
+                                          tanhCOutDirec, executor);
+    layerResult = std::make_tuple(std::get<SL_RESULT_Y>(slResult), std::get<SL_RESULT_I>(slResult),
+                                  std::get<SL_RESULT_J>(slResult), std::get<SL_RESULT_F>(slResult),
+                                  std::get<SL_RESULT_O>(slResult), std::get<SL_RESULT_H>(slResult),
+                                  std::get<SL_RESULT_C>(slResult), std::get<SL_RESULT_TANHC>(slResult));
     return true;
 }
 
-std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
-           const aclTensor*, const aclTensor*>
-LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx, aclTensor* yOutDirec,
-                     aclTensor* iOutDirec, aclTensor* jOutDirec, aclTensor* fOutDirec, aclTensor* oOutDirec,
-                     aclTensor* hOutDirec, aclTensor* cOutDirec, aclTensor* tanhCOutDirec, const char* direction,
-                     bool bidirectional, bool train, int64_t num_layers, bool hasBias, aclOpExecutor* executor)
+LstmLayerResult LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
+                                     aclTensor* yOutDirec, aclTensor* iOutDirec, aclTensor* jOutDirec,
+                                     aclTensor* fOutDirec, aclTensor* oOutDirec, aclTensor* hOutDirec,
+                                     aclTensor* cOutDirec, aclTensor* tanhCOutDirec, const char* direction,
+                                     bool bidirectional, bool train, int64_t num_layers, bool hasBias,
+                                     aclOpExecutor* executor)
 {
     auto oneLayerParams = bidirectional == true ? 4 : 2;
     oneLayerParams = hasBias == true ? oneLayerParams * PARAM_MULTIPLIER_BIAS : oneLayerParams;
@@ -226,11 +313,12 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
     auto bias = PrepareBias(params, paramsOffsets, weightTrans, hasBias, executor);
     OP_CHECK_NULL(bias, return nullptrInner);
 
-    const aclTensor* initH = nullptr;
-    const aclTensor* initC = nullptr;
-    if (!PrepareInitHC(hx, direction, bidirectional, num_layers, executor, initH, initC)) {
+    const LstmInitState initState = PrepareInitHC(hx, direction, bidirectional, num_layers, executor);
+    if (!initState.ok) {
         return nullptrInner;
     }
+    const aclTensor* initH = initState.initH;
+    const aclTensor* initC = initState.initC;
     /* ascend950 has a narrower, faster implementation of exactly this node. Everything else keeps
      * going to DynamicRNN, unchanged.
      *
@@ -241,79 +329,31 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
      * SingleLayerLstmSupports() is the gate, and it has to be at least as strict as the tiling it
      * fronts -- the node is chosen while the executor is being built, so a tiling refusal after this
      * point kills the whole aclnnLSTM call instead of falling back here. */
-    std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*,
-               const aclTensor*, const aclTensor*, const aclTensor*>
-        layerResult;
+    LstmLayerResult layerResult;
     const char* refusal = nullptr;
     if (l0op::SingleLayerLstmSupports(input, initH, direction, &refusal)) {
-        OP_CHECK_NULL(initH, return nullptrInner);
-        OP_CHECK_NULL(initC, return nullptrInner);
-        /* The two operators disagree on the state rank: DynamicRNN takes [1, B, H], SingleLayerLstm
-         * takes [B, H]. */
-        const op::Shape stateShape = {initH->GetViewShape().GetDim(1), initH->GetViewShape().GetDim(2)};
-        auto initH2d = l0op::Reshape(initH, stateShape, executor);
-        OP_CHECK_NULL(initH2d, return nullptrInner);
-        auto initC2d = l0op::Reshape(initC, stateShape, executor);
-        OP_CHECK_NULL(initC2d, return nullptrInner);
-
-        /* They also disagree on the BIAS DTYPE, and only for this operator. SingleLayerLstm takes
-         * `b` as DT_FLOAT in all three of its dtype combinations: the bias reaches the cube through
-         * the bias table, which takes fp32 and nothing else, and [4H] is small enough that one Cast
-         * here costs less than a cross-core widening round inside the kernel's phase A handshake.
-         * DynamicRNN takes it at the caller's width, so the conversion is inside this branch and
-         * `bias` itself is left alone.
-         *
-         * SingleLayerLstmSupports() cannot check this -- it is not given the bias -- so dropping
-         * this Cast does not fall back to DynamicRNN. Tiling refuses the node instead and the whole
-         * aclnnLSTM call fails. */
-        const aclTensor* biasFp32 = bias;
-        if (biasFp32->GetDataType() != op::DataType::DT_FLOAT) {
-            /* CONVERT EACH ADDEND, THEN ADD -- not Cast(b_ih + b_hh). PrepareBias summed the two at
-             * the CALLER's width because that is what DynamicRNN takes, and casting that sum keeps
-             * its rounding: up to half a narrow ulp of error in a value this operator then treats
-             * as exact. Measured with x and the initial state zeroed, where the gates ARE the bias,
-             * that put 17% of the outputs one ulp off the correctly rounded result. `b_ih` and
-             * `b_hh` are [4H] and exactly representable in fp32, so their fp32 sum is exact.
-             *
-             * The `!hasBias` arm never gets here with a narrow dtype -- ZerosLike follows the
-             * weight -- but it is handled anyway rather than assumed. */
-            if (hasBias) {
-                auto bIhF32 = l0op::Cast((*params)[paramsOffsets + 2], op::DataType::DT_FLOAT, executor);
-                OP_CHECK_NULL(bIhF32, return nullptrInner);
-                auto bHhF32 = l0op::Cast((*params)[paramsOffsets + 3], op::DataType::DT_FLOAT, executor);
-                OP_CHECK_NULL(bHhF32, return nullptrInner);
-                biasFp32 = l0op::Add(bIhF32, bHhF32, executor);
-            } else {
-                biasFp32 = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
-            }
-            OP_CHECK_NULL(biasFp32, return nullptrInner);
+        /* ascend950 has a narrower, faster implementation of exactly this node. Everything else keeps
+         * going to DynamicRNN, unchanged.  The choice is made HERE rather than at the entry point
+         * because this function is already called once per (layer, direction): each leg is judged on
+         * its own shape. SingleLayerLstmSupports() has to be at least as strict as the tiling it
+         * fronts -- the node is chosen while the executor is being built, so a tiling refusal after
+         * this point kills the whole aclnnLSTM call instead of falling back here. */
+        if (!TrySingleLayerLstm(input, params, weightTrans, bias, initH, initC, paramsOffsets, hasBias, direction,
+                                yOutDirec, iOutDirec, jOutDirec, fOutDirec, oOutDirec, hOutDirec, cOutDirec,
+                                tanhCOutDirec, executor, layerResult)) {
+            return nullptrInner;
         }
-
-        auto slResult = l0op::SingleLayerLstm(input, weightTrans, biasFp32, initH2d, initC2d, nullptr, direction,
-                                              "ifjo", yOutDirec, hOutDirec, cOutDirec, iOutDirec, jOutDirec, fOutDirec,
-                                              oOutDirec, tanhCOutDirec, executor);
-        /* They also disagree on the OUTPUT ORDER. SingleLayerLstm hands back the OpDef order
-         * (y, output_h, output_c, i, j, f, o, tanhc); l0op::DynamicRNN's wrapper hands back
-         * (y, i, j, f, o, h, c, tanhc). Re-seat the tuple so everything downstream of this function
-         * sees one order regardless of which node ran. */
-        layerResult = std::make_tuple(std::get<SL_RESULT_Y>(slResult), std::get<SL_RESULT_I>(slResult),
-                                      std::get<SL_RESULT_J>(slResult), std::get<SL_RESULT_F>(slResult),
-                                      std::get<SL_RESULT_O>(slResult), std::get<SL_RESULT_H>(slResult),
-                                      std::get<SL_RESULT_C>(slResult), std::get<SL_RESULT_TANHC>(slResult));
     } else {
         /* ON ascend950 THERE IS NO FALLBACK. DynamicRNN declares ascend950 and ships a binary config
          * for it, but a call that lands there does not come back: measured on device, a single-layer
          * fp32 call with input_size = 17 launched and then hung in aclrtSynchronizeStream -- the
          * compute stream is WEDGED, not faulted, so nothing times out, nothing is reported, and the
-         * card needs a reset. Twenty-five minutes in, the backtrace was still
-         *   rtStreamSynchronize <- aclrtSynchronizeStreamImpl <- the caller.
+         * card needs a reset.
          *
-         * Falling through to that is strictly worse than refusing. A refusal costs the user an error
-         * message; the fallback costs them a card and tells them nothing about which argument did
-         * it. So on this SoC the refusal IS the answer, and it names the rule that was broken.
-         *
-         * Every other SoC keeps DynamicRNN untouched -- there it is the real implementation for
-         * these shapes, not a hole to fall into. */
+         * Falling through to that is strictly worse than refusing: a refusal costs the user an error
+         * message, the fallback costs them a card and tells them nothing about which argument did it.
+         * Every other SoC keeps DynamicRNN untouched -- there it is the real implementation for these
+         * shapes, not a hole to fall into. */
         if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "aclnnLSTM: no implementation on ascend950 for this (layer, direction) -- %s. "
@@ -327,15 +367,9 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
                                        executor);
     }
 
-    OP_CHECK_NULL(std::get<RESULT_Y>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_I>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_J>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_F>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_O>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_H>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_C>(layerResult), return nullptrInner);
-    OP_CHECK_NULL(std::get<RESULT_TANHC>(layerResult), return nullptrInner);
-
+    if (!LstmLayerResultValid(layerResult)) {
+        return nullptrInner;
+    }
     return layerResult;
 }
 
@@ -539,6 +573,21 @@ static bool CheckDimsSize(const aclTensorList* params, const aclTensorList* hx, 
     return true;
 }
 
+// training 模式下逐层中间输出张量的维度校验，按 i/j/f/o/h/c/tanhc 顺序检查。
+static bool CheckTrainOutputDims(const aclTensorList* iOut, const aclTensorList* jOut, const aclTensorList* fOut,
+                                 const aclTensorList* oOut, const aclTensorList* hOut, const aclTensorList* cOut,
+                                 const aclTensorList* tanhCOut)
+{
+    const aclTensorList* outputLists[] = {iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut};
+    for (size_t listIdx = 0; listIdx < sizeof(outputLists) / sizeof(outputLists[0]); ++listIdx) {
+        const aclTensorList* curList = outputLists[listIdx];
+        for (uint64_t i = 0; i < curList->Size(); i++) {
+            OP_CHECK_WRONG_DIMENSION((*curList)[i], OUTPUT_DIMS, return false);
+        }
+    }
+    return true;
+}
+
 static bool CheckDims(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx, bool hasBias,
                       int64_t numLayers, bool train, bool bidirectional, const aclTensor* output, const aclTensor* hy,
                       const aclTensor* cy, const aclTensorList* iOut, const aclTensorList* jOut,
@@ -574,33 +623,7 @@ static bool CheckDims(const aclTensor* input, const aclTensorList* params, const
     OP_CHECK_WRONG_DIMENSION(cy, OUTPUT_DIMS, return false);
 
     if (train) {
-        for (uint64_t i = 0; i < iOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*iOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < jOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*jOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < fOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*fOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < oOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*oOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < hOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*hOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < cOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*cOut)[i], OUTPUT_DIMS, return false);
-        }
-
-        for (uint64_t i = 0; i < tanhCOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*tanhCOut)[i], OUTPUT_DIMS, return false);
-        }
+        return CheckTrainOutputDims(iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
     }
 
     return true;
@@ -1749,6 +1772,33 @@ aclnnStatus ProcessInferLayers(aclOpExecutor* executor, const op::Shape& outShap
     return ProcessViewCopyOutputHC(hyVector, cyVector, hy, cy, executor);
 }
 
+// Dispatch the layer computation by train/infer mode. Both branches share the same
+// prepared inputs and only differ in the layer graph they build.
+aclnnStatus ProcessLstmByMode(aclOpExecutor* executor, const aclTensor* input, const LstmWorkspacePrepared& prepared,
+                              int64_t numLayers, bool hasBias, bool train, bool bidirectional, bool batchFirst,
+                              aclTensor* output, aclTensor* hy, aclTensor* cy, aclTensorList* iOut, aclTensorList* jOut,
+                              aclTensorList* fOut, aclTensorList* oOut, aclTensorList* hOut, aclTensorList* cOut,
+                              aclTensorList* tanhCOut)
+{
+    std::vector<const aclTensor*> hyVector = {};
+    std::vector<const aclTensor*> cyVector = {};
+    aclnnStatus ret = ACLNN_SUCCESS;
+
+    // isTraing = True
+    if (train == true) {
+        ret = ProcessTrainLayers(executor, prepared.outShape, input->GetDataType(), prepared.curInput,
+                                 prepared.paramsContiguous, prepared.hxContiguous, iOut, jOut, fOut, oOut, hOut, cOut,
+                                 tanhCOut, numLayers, hasBias, bidirectional, train, batchFirst, output, hy, cy,
+                                 hyVector, cyVector);
+    } else {
+        ret = ProcessInferLayers(executor, prepared.outShape, input->GetDataType(), prepared.curInput,
+                                 prepared.paramsContiguous, prepared.hxContiguous, numLayers, hasBias, bidirectional,
+                                 train, batchFirst, output, hy, cy, hyVector, cyVector);
+    }
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorList* params, const aclTensorList* hx,
                                       const aclTensor* batchSizes, bool hasBias, int64_t numLayers, double dropout,
                                       bool train, bool bidirectional, bool batchFirst, aclTensor* output, aclTensor* hy,
@@ -1802,25 +1852,9 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     CHECK_RET(PrepareLstmWorkspaceInputs(input, params, hx, batchFirst, output, bidirectional, uniqueExecutor.get(),
                                          prepared),
               ACLNN_ERR_INNER_NULLPTR);
-    auto curInput = prepared.curInput;
-    auto outShape = prepared.outShape;
-
-    std::vector<const aclTensor*> hyVector = {};
-    std::vector<const aclTensor*> cyVector = {};
-
-    // isTraing = True
-    if (train == true) {
-        ret = ProcessTrainLayers(uniqueExecutor.get(), outShape, input->GetDataType(), curInput,
-                                 prepared.paramsContiguous, prepared.hxContiguous, iOut, jOut, fOut, oOut, hOut, cOut,
-                                 tanhCOut, numLayers, hasBias, bidirectional, train, batchFirst, output, hy, cy,
-                                 hyVector, cyVector);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    } else {
-        ret = ProcessInferLayers(uniqueExecutor.get(), outShape, input->GetDataType(), curInput,
-                                 prepared.paramsContiguous, prepared.hxContiguous, numLayers, hasBias, bidirectional,
-                                 train, batchFirst, output, hy, cy, hyVector, cyVector);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    }
+    ret = ProcessLstmByMode(uniqueExecutor.get(), input, prepared, numLayers, hasBias, train, bidirectional, batchFirst,
+                            output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
