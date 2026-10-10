@@ -85,14 +85,14 @@
     <tr>
       <td>axes</td>
       <td>可选属性</td>
-      <td>计算self范数的维度。</td>
+      <td>计算x范数的维度。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>keepdim</td>
       <td>可选属性</td>
-      <td>决定输出张量是否保留dim参数指定的轴。</td>
+      <td>决定输出张量是否保留axes参数指定的轴。</td>
       <td>BOOL </td>
       <td>-</td>
     </tr>
