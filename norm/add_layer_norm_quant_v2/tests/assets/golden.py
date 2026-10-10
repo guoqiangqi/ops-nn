@@ -8,11 +8,11 @@
 """AddLayerNormQuantV2 多通路 golden（TestSpec 范式）。
 
 通路支持面（见 01_requirement.md §3.3）：
-  kernel ✅ / geir ✅ / aclnn ✅ / e2e ❌（torch_npu 二进制未引用 aclnnAddLayerNormQuantV2，
+  kernel ✅ / geir ❌ / aclnn ✅ / e2e ❌（torch_npu 二进制未引用 aclnnAddLayerNormQuantV2，
   对照 aclnnAddRmsNormQuant 有命中，判定方法有效）。
 """
 __spec__ = {
-    # kernel + geir 共用（op 蛇形名）
+    # kernel
     "add_layer_norm_quant_v2": "AddLayerNormQuantV2KernelSpec",
     # aclnn
     "aclnnAddLayerNormQuantV2": "AddLayerNormQuantV2AclnnSpec",
@@ -185,7 +185,7 @@ def _cast_out_tensor(outs, od):
 
 
 class AddLayerNormQuantV2KernelSpec:
-    """kernel + geir 共用；收 numpy.ndarray，返 numpy.ndarray。"""
+    """kernel；收 numpy.ndarray，返 numpy.ndarray。"""
 
     def golden(*inputs, **kwargs):
         od = _od(kwargs)

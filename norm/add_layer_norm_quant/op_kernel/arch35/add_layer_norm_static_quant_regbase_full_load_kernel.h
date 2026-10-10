@@ -306,6 +306,7 @@ public:
     __aicore__ inline void Process()
     {
         uint32_t coreIdx = GetBlockIdx();
+        event_t eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
 
         int64_t inputOffset = 0;
         int64_t outputOffset = 0;
@@ -378,6 +379,11 @@ public:
                 xQueue_.EnQue(xOutLocal);
                 xOutLocal = xQueue_.template DeQue<X1_TYPE>();
                 CopyXToGm(xOutLocal, inputOffset, colsPerLoop_, rowsCount);
+                if (hasLayernormRes_) {
+                    // 复用同一缓冲：x 已发出 MTE3 搬运，VF 随后要覆写它 -> 必须等 MTE3 读完
+                    SetFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+                    WaitFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+                }
             }
 
             // // calc rstd
@@ -445,6 +451,7 @@ public:
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, scale2Queue_.FreeTensor(scale2Local));
         CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST, zeroOffset1Queue_.FreeTensor(offset1Local));
         CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST, zeroOffset2Queue_.FreeTensor(offset2Local));
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
     }
 
 private:
