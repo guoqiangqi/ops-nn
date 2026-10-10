@@ -435,19 +435,9 @@ Conv2dBase<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG>
     uint64_t totalTasks = static_cast<uint64_t>(batchBlocks) * mBlocks * nBlocks;
     // ASWT on 1952 uses the AI Core block count set by the host directly.
     uint32_t blockNum = GetBlockNum();
-    uint64_t previousNStart = UINT64_MAX;
-    uint64_t previousNSize = 0;
     // Pack all valid window/N tiles before distributing them. Remainder cores and N tails need no idle groups.
     for (uint64_t taskIdx = convCommon.blockIdx; taskIdx < totalTasks; taskIdx += blockNum) {
         SetASWTTile(taskIdx);
-        if constexpr (CONV_CFG::smallWeight == 2) {
-            // M/batch-only transitions reuse the same weights; a different N tile must replace L0B.
-            if (nIdxStart != previousNStart || singleCoreN != previousNSize) {
-                conv.ctx.loadBL0Ins.InvalidateFullLoad();
-                previousNStart = nIdxStart;
-                previousNSize = singleCoreN;
-            }
-        }
         IterateSingleTile();
     }
     conv.End();
