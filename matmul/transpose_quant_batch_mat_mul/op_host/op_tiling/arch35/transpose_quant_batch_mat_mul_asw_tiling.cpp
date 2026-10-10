@@ -36,6 +36,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
     if (isHIFP4_) {
+        apiLevel_ = TQBMMApiLevel::BASIC_LEVEL;
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE * NUM_TWO;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
         CalL1Tiling();
