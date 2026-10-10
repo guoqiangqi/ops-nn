@@ -112,7 +112,7 @@ private:
             int64_t aOffset = ubLoopIdx * tl_->ubFactor;
             int64_t offset = aOffset * tl_->r;
             CopyInX(offset, currentA);
-            Caculate(aOffset, currentA);
+            Calculate(aOffset, currentA);
             CopyOutY(offset, currentA);
             CopyOutMeanRstd(aOffset, currentA);
         }
@@ -130,7 +130,7 @@ private:
             int64_t aOffset = ubLoopIdx * tl_->ubFactor;
             int64_t offset = aOffset * tl_->r;
             CopyInX(offset, currentA);
-            CaculateWithBOffset(currentA, aOffset);
+            CalculateWithBOffset(currentA, aOffset);
             CopyOutY(offset, currentA);
             CopyOutMeanRstd(aOffset, currentA);
         }
@@ -150,7 +150,7 @@ private:
             gammaBetaInUb_ = gammaBetaQueue_.template DeQue<U>();
 
             CopyInX(offset, currentA);
-            CaculateWithBOffsetPartial(currentA, aOffset);
+            CalculateWithBOffsetPartial(currentA, aOffset);
             CopyOutY(offset, currentA);
             CopyOutMeanRstd(aOffset, currentA);
 
@@ -332,7 +332,7 @@ private:
     }
 
     // for r1 != 1, gamma is broadcast to full R, shared across all rows
-    __aicore__ inline void Caculate(int64_t offset, int64_t currentANum)
+    __aicore__ inline void Calculate(int64_t offset, int64_t currentANum)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         meanOutUb_ = meanQueue_.AllocTensor<float>();
@@ -388,7 +388,7 @@ private:
     }
 
     // for isFullB, gamma[B, R] fully loaded
-    __aicore__ inline void CaculateWithBOffset(int64_t currentANum, int64_t aOffset)
+    __aicore__ inline void CalculateWithBOffset(int64_t currentANum, int64_t aOffset)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         meanOutUb_ = meanQueue_.AllocTensor<float>();
@@ -444,7 +444,7 @@ private:
     }
 
     // for !isFullB, gamma loaded per UB loop
-    __aicore__ inline void CaculateWithBOffsetPartial(int64_t currentANum, int64_t aOffset)
+    __aicore__ inline void CalculateWithBOffsetPartial(int64_t currentANum, int64_t aOffset)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         meanOutUb_ = meanQueue_.AllocTensor<float>();
