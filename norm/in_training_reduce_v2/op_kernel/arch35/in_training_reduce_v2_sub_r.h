@@ -77,8 +77,8 @@ public:
 
         LocalTensor<float> sumPartial = sumPartialBuf_->Get<float>();
         LocalTensor<float> sqPartial = sqPartialBuf_->Get<float>();
-        __local_mem__ float* sumPartUb = (__local_mem__ float*)sumPartial.GetPhyAddr();
-        __local_mem__ float* sqPartUb = (__local_mem__ float*)sqPartial.GetPhyAddr();
+        __ubuf__ float* sumPartUb = (__ubuf__ float*)sumPartial.GetPhyAddr();
+        __ubuf__ float* sqPartUb = (__ubuf__ float*)sqPartial.GetPhyAddr();
 
         for (int64_t row = startRow; row < endRow; ++row) {
             int64_t rowBase = row * numR_;
@@ -99,8 +99,8 @@ public:
                 if (isLastGroup) {
                     LocalTensor<T_SUM> sumLocal = outQueueSum_->AllocTensor<T_SUM>();
                     LocalTensor<T_SUM> sqLocal = outQueueSq_->AllocTensor<T_SUM>();
-                    FoldGroupSubR(sumPartUb, sqPartUb, (__local_mem__ float*)sumLocal.GetPhyAddr(),
-                                  (__local_mem__ float*)sqLocal.GetPhyAddr(), foldCnt);
+                    FoldGroupSubR(sumPartUb, sqPartUb, (__ubuf__ float*)sumLocal.GetPhyAddr(),
+                                  (__ubuf__ float*)sqLocal.GetPhyAddr(), foldCnt);
                     outQueueSum_->EnQue<T_SUM>(sumLocal);
                     outQueueSq_->EnQue<T_SUM>(sqLocal);
                     CopyOutRowSubR(row);
@@ -132,10 +132,10 @@ private:
         inQueueX_->EnQue(xLocal);
     }
 
-    __aicore__ inline void ReduceChunkSubR(LocalTensor<T_X>& xLocal, __local_mem__ float* sumPartUb,
-                                           __local_mem__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
+    __aicore__ inline void ReduceChunkSubR(LocalTensor<T_X>& xLocal, __ubuf__ float* sumPartUb,
+                                           __ubuf__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
     {
-        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         uint32_t numSeg = (count + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__
         {
@@ -172,8 +172,8 @@ private:
     // 折叠一组部分和：把 sumPartUb[0, nChunks) 归约成一个标量写到 sumDst。
     // nChunks 已含上一组的 carry 格（若有），故 carry 与本组 chunk 一起走同一次树形折叠，
     // 而不是额外做一次标量顺序加。numGroups==1 时本函数与改造前的 FinalizeRowSubR 完全等价。
-    __aicore__ inline void FoldGroupSubR(__local_mem__ float* sumPartUb, __local_mem__ float* sqPartUb,
-                                         __local_mem__ float* sumDst, __local_mem__ float* sqDst, uint32_t nChunks)
+    __aicore__ inline void FoldGroupSubR(__ubuf__ float* sumPartUb, __ubuf__ float* sqPartUb, __ubuf__ float* sumDst,
+                                         __ubuf__ float* sqDst, uint32_t nChunks)
     {
         uint32_t numSeg = (nChunks + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__

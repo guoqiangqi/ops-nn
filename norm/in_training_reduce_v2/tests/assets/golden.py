@@ -11,7 +11,7 @@
 
 """INTrainingReduceV2 multi-path golden in the TestSpec format.
 
-The operator keeps N and C and reduces every spatial axis (dimension 2 onward):
+The operator keeps N and C and reduces the spatial axes (NHWC: H/W; otherwise dimension 2 onward):
 
     sum        = sum(x)
     square_sum = sum(x * x)
@@ -60,6 +60,25 @@ def _true_value_input(x):
     return x.to(torch.float64)
 
 
+def _input_format(kwargs, default="ND"):
+    for key in ("input_ori_formats", "input_formats"):
+        formats = kwargs.get(key)
+        if formats:
+            value = formats[0]
+            while isinstance(value, (list, tuple)):
+                value = value[0]
+            return str(value).upper()
+    return default
+
+
+def _spatial_dims(rank, kwargs, default="ND"):
+    if _input_format(kwargs, default) == "NHWC":
+        if rank != 4:
+            raise ValueError("NHWC input must have rank 4")
+        return (1, 2)
+    return tuple(range(2, rank))
+
+
 def _compute(x, **kwargs):
     """Return ``[sum, square_sum]`` as Torch tensors in def.cpp output order.
 
@@ -68,9 +87,8 @@ def _compute(x, **kwargs):
     the instance/in_training family convention and accumulate in FP64.  This
     is an upward true-value choice, not an override that lowers Promote input.
     """
-    del kwargs  # INTrainingReduceV2 has no attributes.
     x_compute = _true_value_input(x)
-    reduce_dims = tuple(range(2, x_compute.ndim))
+    reduce_dims = _spatial_dims(x_compute.ndim, kwargs)
 
     if not reduce_dims:
         # A rank-2 ND input has no spatial dimension, so each (N, C) row has R=1.
@@ -114,60 +132,36 @@ def _kernel_golden(x, **kwargs):
 
 
 class _INTrainingReduceV2Compose:
-    """Independent GPU competitor composition aligned with the operator contract.
-
-    Operation order follows the implementation, rather than replacing the two
-    outputs with a variance/mean identity:
-
-    1. ``LoadTensorForDtypeTIn`` promotes FP16 lanes to FP32;
-    2. the sum path reduces the original values;
-    3. the square-sum path performs ``Mul(x, x)`` first, then reduces it;
-    4. both NPU outputs are stored as FP32.
-
-    High-level Torch cannot prescribe the exact RegBase VL=64 lane-wise
-    ``ReduceSum``/pairwise tree used by ``in_training_reduce_v2_ar_full_reduce.h``.
-    This composition therefore matches the observable dtype and operation
-    sequence, while the backend owns the internal reduction tree.
-    """
+    """Independent FP32 Torch sum and square-sum over the contract spatial axes."""
 
     def __init__(self, **kwargs):
-        del kwargs  # The proto declares no attributes.
+        self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        del kwargs
         x_compute = _kernel_compute_input(x)
-
-        if x_compute.ndim > 2:
-            rows = torch.reshape(x_compute, (*x_compute.shape[:2], -1))
-            # Kernel sum path: ReduceSum over the original x lanes.
-            sum_out = torch.sum(rows, dim=-1, keepdim=True)
-            # Kernel square-sum path: Mul first, then an independent ReduceSum.
-            squared = torch.mul(rows, rows)
-            square_sum_out = torch.sum(squared, dim=-1, keepdim=True)
-            output_shape = (*x_compute.shape[:2], *(1,) * (x_compute.ndim - 2))
-            sum_out = torch.reshape(sum_out, output_shape)
-            square_sum_out = torch.reshape(square_sum_out, output_shape)
+        dims = _spatial_dims(x_compute.ndim, kwargs, self.input_format)
+        if dims:
+            sum_out = torch.sum(x_compute, dim=dims, keepdim=True)
+            square_sum_out = torch.sum(
+                torch.mul(x_compute, x_compute), dim=dims, keepdim=True
+            )
         else:
             sum_out = torch.clone(x_compute)
             square_sum_out = torch.mul(x_compute, x_compute)
-
-        # NPU T_SUM is always float.  This cast aligns the competitor outputs;
-        # it does not alter the Promote-aware CPU true-value path in _compute().
-        return [
-            sum_out.to(dtype=torch.float32),
-            square_sum_out.to(dtype=torch.float32),
-        ]
+        return [sum_out.to(dtype=torch.float32), square_sum_out.to(dtype=torch.float32)]
 
 
 class _INTrainingReduceV2TensorFlowCompose:
     """Independent TensorFlow reduction used by the remote TF endpoint."""
 
     def __init__(self, **kwargs):
-        del kwargs
+        self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        del kwargs
-        import tensorflow as tf
+        # Resolve lazily; local CPU golden does not require TensorFlow.
+        import importlib
+
+        tf = importlib.import_module("tensorflow")
 
         x_compute = (
             tf.cast(x, tf.float32) if x.dtype in (tf.float16, tf.bfloat16) else x
@@ -175,8 +169,8 @@ class _INTrainingReduceV2TensorFlowCompose:
         rank = x_compute.shape.rank
         if rank is None:
             raise ValueError("INTrainingReduceV2 requires a statically known rank")
-        if rank > 2:
-            reduce_axes = tuple(range(2, rank))
+        reduce_axes = _spatial_dims(rank, kwargs, self.input_format)
+        if reduce_axes:
             sum_out = tf.reduce_sum(x_compute, axis=reduce_axes, keepdims=True)
             square_sum_out = tf.reduce_sum(
                 tf.square(x_compute), axis=reduce_axes, keepdims=True

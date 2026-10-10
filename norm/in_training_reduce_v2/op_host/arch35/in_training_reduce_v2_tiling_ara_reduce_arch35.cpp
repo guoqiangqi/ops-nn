@@ -1,0 +1,109 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file in_training_reduce_v2_tiling_ara_reduce_arch35.cpp
+ * \brief ARA reduce（NHWC）：按 C 切核，R 超 UB 时按 rFactor 分载。
+ */
+
+#include <algorithm>
+#include <limits>
+#include "in_training_reduce_v2_tiling.h"
+
+using namespace ge;
+
+namespace {
+constexpr uint64_t TILINGKEY_ARA_REDUCE = 400000;
+constexpr uint64_t RESERVE_FOR_ALIGN = 512;
+constexpr uint64_t FP32_BYTES = sizeof(float);
+constexpr uint64_t FP16_BYTES = sizeof(uint16_t);
+constexpr uint64_t DOUBLE_BUFFER = 2;
+constexpr uint64_t OUTPUT_NUM = 2;
+constexpr uint64_t A0_UB_FACTOR = 2;
+constexpr uint64_t MAX_COPY_BLOCK_COUNT = 4095;
+constexpr uint64_t MAX_GM_STRIDE_BYTES = (1UL << 40) - 1;
+} // namespace
+
+namespace optiling {
+bool INTrainingReduceV2ARAReduceTiling::IsCapable() { return (format == FORMAT_NHWC) && r > 0; }
+
+ge::graphStatus INTrainingReduceV2ARAReduceTiling::DoOpTiling()
+{
+    const uint64_t elemSize = dataType == ge::DT_FLOAT16 ? FP16_BYTES : FP32_BYTES;
+    OP_CHECK_IF(static_cast<uint64_t>(a0) > MAX_GM_STRIDE_BYTES / elemSize,
+                OP_LOGE(context_->GetNodeName(), "ARA input row exceeds the 40-bit GM stride limit."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(vectorLength != 256 || ubBlockSize != 32,
+                OP_LOGE(context_->GetNodeName(), "ARA requires 256-byte vectors and 32-byte UB blocks."),
+                return ge::GRAPH_FAILED);
+    const uint64_t tileCLen = static_cast<uint64_t>(vlfp32) * A0_UB_FACTOR;
+    const uint64_t outputBytes = tileCLen * FP32_BYTES * OUTPUT_NUM;
+
+    OP_CHECK_IF(aicoreParams_.ubSize <= RESERVE_FOR_ALIGN + outputBytes,
+                OP_LOGE(context_->GetNodeName(), "ARA tiling cannot fit output accumulators in UB."),
+                return ge::GRAPH_FAILED);
+
+    // Kernel 精确占用：xQueue 双缓冲 + sum/square_sum 两个 fp32 输出累加器。
+    uint64_t rFactor = (aicoreParams_.ubSize - RESERVE_FOR_ALIGN - outputBytes) / (tileCLen * elemSize * DOUBLE_BUFFER);
+    rFactor = std::min(rFactor, MAX_COPY_BLOCK_COUNT);
+    rFactor = std::min(rFactor, static_cast<uint64_t>(r));
+    OP_CHECK_IF(rFactor == 0, OP_LOGE(context_->GetNodeName(), "ARA rFactor is 0."), return ge::GRAPH_FAILED);
+
+    const uint64_t cOuter = Ops::Base::CeilDiv(static_cast<uint64_t>(a0), tileCLen);
+    const uint64_t tileCTail = static_cast<uint64_t>(a0) - (cOuter - 1) * tileCLen;
+    OP_CHECK_IF(static_cast<uint64_t>(a1) > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) / cOuter,
+                OP_LOGE(context_->GetNodeName(), "ARA tile count exceeds int64 range."), return ge::GRAPH_FAILED);
+    const uint64_t totalTiles = static_cast<uint64_t>(a1) * cOuter;
+    const uint64_t tilesPerCore = Ops::Base::CeilDiv(totalTiles, aicoreParams_.blockDim);
+    blockNum_ = Ops::Base::CeilDiv(totalTiles, tilesPerCore);
+
+    td_.totalRows = totalRows_;
+    td_.totalElements = totalElements_;
+    td_.inputBufferBytes = rFactor * tileCLen * elemSize;
+    td_.outputBufferBytes = tileCLen * FP32_BYTES;
+    td_.numN = a1;
+    td_.numR = r;
+    td_.numC = a0;
+    td_.totalTiles = totalTiles;
+    td_.tilesPerCore = tilesPerCore;
+    td_.cOuter = cOuter;
+    td_.tileCLen = tileCLen;
+    td_.tileCTail = tileCTail;
+    td_.rFactor = rFactor;
+    td_.numChunks = Ops::Base::CeilDiv(static_cast<uint64_t>(r), rFactor);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t INTrainingReduceV2ARAReduceTiling::GetTilingKey() const { return TILINGKEY_ARA_REDUCE; }
+
+ge::graphStatus INTrainingReduceV2ARAReduceTiling::PostTiling()
+{
+    context_->SetBlockDim(blockNum_);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = workspaceSize_;
+
+    auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, rawTilingData);
+    OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
+                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+                        sizeof(td_), rawTilingData->GetCapacity()),
+                return ge::GRAPH_FAILED);
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    OP_CHECK_IF(memcpy_s(ptrData, rawTilingData->GetCapacity(), &td_, sizeof(td_)) != 0,
+                OP_LOGE(context_->GetNodeName(), "Set tiling data failed."), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(td_));
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_OPS_TILING_TEMPLATE(INTrainingReduceV2, INTrainingReduceV2ARAReduceTiling,
+                             IN_TRAINING_REDUCE_V2_ARA_REDUCE_PRIORITY);
+} // namespace optiling

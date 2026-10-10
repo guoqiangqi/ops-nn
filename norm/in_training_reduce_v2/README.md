@@ -40,11 +40,12 @@
 
 | 产品 | 静态shape能力 | 动态shape能力 | shape/rank及格式映射 |
 | --- | --- | --- | --- |
-| <term>Ascend 950PR&950DT系列产品</term> | `x`支持NCHW、NCDHW、ND，`sum`和`square_sum`为ND | 支持动态shape和动态rank，输入、输出均为ND | NCHW输入为4维，NCDHW输入为5维；ND输入的rank为2～8，dim0和dim1分别为实例维和通道维 |
+| <term>Ascend 950PR&950DT系列产品</term> | `x`支持NCHW、NHWC、NCDHW、ND，`sum`和`square_sum`为ND | 支持动态shape和动态rank；NHWC输入保留NHWC格式，其余输入为ND，输出均为ND | NCHW/NHWC输入为4维，NHWC的末维为通道维；NCDHW输入为5维；ND输入的rank为2～8，dim0和dim1分别为实例维和通道维 |
 | <term>Atlas A3系列产品</term><br><term>Atlas A2系列产品</term><br><term>Atlas 200I/500 A2推理产品</term><br><term>Atlas推理系列产品</term><br><term>Atlas训练系列产品</term> | 4维NCHW/NHWC原始格式映射为NC1HWC0，5维NCDHW/NDHWC原始格式映射为NDC1HWC0；输入、输出格式一致 | 支持动态shape和动态rank，输入、输出均为NC1HWC0或NDC1HWC0 | 实际执行时，原始输入为4维或5维 |
 
 ## 约束说明
 
+- Ascend 950的NHWC路径直接归约H、W，输出shape为`[N,1,1,C]`，不进行格式转换。
 - 不支持空Tensor，`x`的任一维度均不能为0。
 
 ## 调用说明

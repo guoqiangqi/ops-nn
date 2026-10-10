@@ -101,11 +101,11 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-// AR 布局 [a1=N, a0=C, r=空间轴]：N / C 的取值与正数校验三种 format 完全一致，抽出复用。
+// N 位于首维；NHWC 的 C 位于末维，其余既有格式的 C 位于 dim1。
 ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseAndCheckNC()
 {
     a1 = xStorageShape.GetDim(DIM_0);
-    a0 = xStorageShape.GetDim(DIM_1);
+    a0 = xStorageShape.GetDim(format == FORMAT_NHWC ? xStorageShape.GetDimNum() - 1 : DIM_1);
     OP_CHECK_IF(
         a1 <= 0 || a0 <= 0,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
@@ -117,12 +117,12 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseAndCheckNC()
 ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
 {
     int64_t xDimNum = xStorageShape.GetDimNum();
-    if (format == FORMAT_NCHW) {
-        OP_CHECK_IF(
-            xDimNum != NCHW_DIM_NUM,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
-                                                     "The shape dim of input x must be 4 when the format of x is NCHW"),
-            return ge::GRAPH_FAILED);
+    if (format == FORMAT_NCHW || format == FORMAT_NHWC) {
+        OP_CHECK_IF(xDimNum != NCHW_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                        "The shape dim of input x must be 4 when the format of x is NCHW or NHWC"),
+                    return ge::GRAPH_FAILED);
         if (ParseAndCheckNC() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -145,12 +145,14 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
             return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(), "NCHW, NCDHW or ND");
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(), "NCHW, NHWC, NCDHW or ND");
         return ge::GRAPH_FAILED;
     }
 
     r = 1;
-    for (int64_t i = DIM_2; i < xDimNum; ++i) {
+    const int64_t spatialBegin = format == FORMAT_NHWC ? DIM_1 : DIM_2;
+    const int64_t spatialEnd = format == FORMAT_NHWC ? xDimNum - 1 : xDimNum;
+    for (int64_t i = spatialBegin; i < spatialEnd; ++i) {
         int64_t nextR = 0;
         OP_CHECK_IF(
             !CheckedMulNonNegative(r, xStorageShape.GetDim(i), nextR),
