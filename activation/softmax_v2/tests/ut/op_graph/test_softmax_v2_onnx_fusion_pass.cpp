@@ -49,9 +49,9 @@ protected:
         GNode softmax_node = CompliantNodeBuilder(graph)
                                  .OpType("SoftmaxV2")
                                  .Name("SoftmaxV2")
-                                 .IrDefInputsV2({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                                 .IrDefOutputsV2({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                                 .IrDefAttrsV2({{"axes", CompliantNodeBuilder::kEsAttrOptional, "ListInt",
+                                 .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                 .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                 .IrDefAttrs({{"axes", CompliantNodeBuilder::kEsAttrOptional, "ListInt",
                                                  CreateFrom(vector<int64_t>{axis})},
                                                 {"half_to_float", CompliantNodeBuilder::kEsAttrOptional, "Bool",
                                                  CreateFrom(false)},
