@@ -316,22 +316,6 @@ void MatMulV3BasicAswtTiling::DoBL1FullLoad()
 
 void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
-    // if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-    //     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
-    //     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL :
-    //                                                         MatMulV3ApiLevel::BASIC_LEVEL;
-    //     bool isTensorApiUnsupportedSlice = isSlice_ && (fullLoad_ != MatMulV3FullLoad::NONE_FULL_LOAD ||
-    //                                                     l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
-    //     // Tensor API仅支持非全载、OnTheFly的非连续Slice场景，其余场景回退基础API
-    //     if (isTensorApiUnsupportedSlice) {
-    //         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-    //         model_ = MatMulV3Model::BASIC;
-    //         OP_LOGD(args_.opName, "Non-contiguous slice with full load or Fixpipe falls back to Basic API.");
-    //     } else if (isSlice_) {
-    //         model_ = MatMulV3Model::SLICE;
-    //     }
-    //     return;
-    // }
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
     apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
@@ -357,10 +341,6 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_, isSplitK_, context_->GetPlatformInfo());
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
-        // if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) &&
-        //     CheckFp32SplitK()) {
-        //     model_ = MatMulV3Model::BASIC_SPLIT_K;
-        // }
         CheckApiLevelAndModel();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
