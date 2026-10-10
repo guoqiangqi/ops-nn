@@ -61,6 +61,55 @@ protected:
         this->singleShapeN_ = tilingData->basicBlockTiling.singleCoreN;
     }
 
+    // 行优先按 batchDoutNcnt 展开、列优先按 mCnt 展开，解析出本块对应的 batchDout 下标
+    __aicore__ inline uint64_t ResolveBasicBlockIdx(uint64_t basicBlockIdx, uint64_t batchDoutNcnt, uint64_t nCnt,
+                                                    uint64_t mCnt, uint64_t mnCnt)
+    {
+        uint64_t batchDoutIndex = 0;
+        if (this->coreBindOrder_ == ROW_FIRST) {
+            // 行优先, NDC1HWC0的行方向是C0即N方向
+            this->mCoreIndx_ = basicBlockIdx / batchDoutNcnt;
+            batchDoutIndex = (basicBlockIdx - this->mCoreIndx_ * batchDoutNcnt) / nCnt;
+            this->nCoreIndx_ = basicBlockIdx - this->mCoreIndx_ * batchDoutNcnt - batchDoutIndex * nCnt;
+        } else {
+            // 列优先, NDC1HWC0的列方向是Cout方向
+            uint64_t batchDoutNIndex = basicBlockIdx / mCnt;
+            this->mCoreIndx_ = basicBlockIdx - batchDoutNIndex * mCnt;
+            this->nCoreIndx_ = batchDoutNIndex % nCnt;
+            batchDoutIndex = basicBlockIdx / mnCnt;
+        }
+        return batchDoutIndex;
+    }
+
+    // NCDHW 的 fmap 需要先转成 6HD workspace 再喂给 matmul，AIC/AIV 通过跨核同步交替推进
+    __aicore__ inline void RunDwIterateAll(uint64_t batchIdx, uint64_t doutIdx, uint64_t& syncTimes)
+    {
+        if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
+            uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset +
+                                (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
+            this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);
+            if ASCEND_IS_AIV {
+                if (syncTimes > 1) {
+                    CrossCoreWaitFlag(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
+                }
+                this->TransDataTo6HD(batchIdx, doutIdx);
+                CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
+                this->gmPingPongEventId_ &= 1;
+                this->gmPingPongEventId_ ^= 1;
+                syncTimes += 1;
+            }
+            if ASCEND_IS_AIC {
+                CrossCoreWaitFlag(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
+                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+                CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
+                this->gmPingPongEventId_ &= 1;
+                this->gmPingPongEventId_ ^= 1;
+            }
+        } else {
+            this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
+        }
+    }
+
     __aicore__ inline void CalBasicBlock()
     {
         uint32_t mCnt = DivCeil(this->m_, this->singleShapeM_);
@@ -86,23 +135,11 @@ protected:
         }
 
         // 1:M*K 行优先绑核，2:M*K 列优先绑核
-        uint64_t batchDoutIndex = 0;
         uint64_t batchDoutNcnt = batchDout * nCnt;
         this->kCoreIndx_ = 0; // 默认不分核
         uint64_t syncTimes = 0;
         for (uint64_t j = 0; j < calRound; ++j) {
-            if (this->coreBindOrder_ == ROW_FIRST) {
-                // 行优先, NDC1HWC0的行方向是C0即N方向
-                this->mCoreIndx_ = basicBlockIdx / batchDoutNcnt;
-                batchDoutIndex = (basicBlockIdx - this->mCoreIndx_ * batchDoutNcnt) / nCnt;
-                this->nCoreIndx_ = basicBlockIdx - this->mCoreIndx_ * batchDoutNcnt - batchDoutIndex * nCnt;
-            } else {
-                // 列优先, NDC1HWC0的列方向是Cout方向
-                uint64_t batchDoutNIndex = basicBlockIdx / mCnt;
-                this->mCoreIndx_ = basicBlockIdx - batchDoutNIndex * mCnt;
-                this->nCoreIndx_ = batchDoutNIndex % nCnt;
-                batchDoutIndex = basicBlockIdx / mnCnt;
-            }
+            uint64_t batchDoutIndex = ResolveBasicBlockIdx(basicBlockIdx, batchDoutNcnt, nCnt, mCnt, mnCnt);
             uint64_t batchIdx = batchDoutIndex / this->dout_;
             uint64_t doutIdx = batchDoutIndex - batchIdx * this->dout_;
 
@@ -123,32 +160,7 @@ protected:
             this->dw_.SetSingleShape(mCoreUse, nCoreUse, this->singleShapeK_, this->hoStartIdx_);
             this->dw_.SetFmap(this->xGm_[this->offsetB_]);
 #if __CCE_AICORE__ == 220
-            if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
-                uint64_t wsOffset = block_idx * this->DOUBLE_BUFFER * this->gmPongOffset +
-                                    (this->gmPingPongEventId_ ? this->gmPingOffset : this->gmPongOffset);
-                this->dw_.SetFmap(this->workspaceXGm_[wsOffset]);
-                if ASCEND_IS_AIV {
-                    if (syncTimes > 1) {
-                        CrossCoreWaitFlag(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
-                    }
-                    this->TransDataTo6HD(batchIdx, doutIdx);
-                    CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
-                    this->gmPingPongEventId_ &= 1;
-                    this->gmPingPongEventId_ ^= 1;
-                    syncTimes += 1;
-                }
-                if ASCEND_IS_AIC {
-                    if constexpr (xFormat == FORMAT_NCDHW) { // Transdata Merge
-                        CrossCoreWaitFlag(this->SYNC_AIV_AIC_FLAG + this->gmPingPongEventId_);
-                        this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-                        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE2>(this->SYNC_AIC_AIV_FLAG + this->gmPingPongEventId_);
-                        this->gmPingPongEventId_ &= 1;
-                        this->gmPingPongEventId_ ^= 1;
-                    }
-                }
-            } else {
-                this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
-            }
+            RunDwIterateAll(batchIdx, doutIdx, syncTimes);
 #else
             this->dw_.IterateAll(this->yGm_[this->offsetC_], 1);
 #endif
