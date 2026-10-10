@@ -44,6 +44,7 @@ static constexpr int64_t RA_PACKED_MAX_GROUPS = 192;
 static constexpr int64_t RA_FULL_LOAD_UNROLLED_ROWS = 4;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_TK_BASE = 30000000;
 static constexpr uint64_t BNG_V3_RA_RECOMPUTE_TK_BASE = 40000000;
+static constexpr uint64_t BNG_V3_RA_RECOMPUTE_RECENT_TK = 41000000;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_SPLIT_R1 = 1000000;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_SPLIT_R0 = 2000000;
 static constexpr uint64_t BNG_V3_TK_FLOAT_SUBTYPE = 1;
@@ -1053,7 +1054,9 @@ uint64_t BatchNormGradV3RARecomputeTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RA_RECOMPUTE_TK_BASE;
+    int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    bool recentRead = RecomputeWorkingSetExceedsL2(context_, r1Dim, aDim, dtypeSize);
+    uint64_t tilingKeyValue = recentRead ? BNG_V3_RA_RECOMPUTE_RECENT_TK : BNG_V3_RA_RECOMPUTE_TK_BASE;
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }

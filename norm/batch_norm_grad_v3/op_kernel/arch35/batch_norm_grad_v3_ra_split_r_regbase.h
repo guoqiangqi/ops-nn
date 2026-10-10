@@ -30,7 +30,8 @@ constexpr uint32_t RA_SPLIT_R_MODE_FUSED_SINGLE = 1;
 constexpr uint32_t RA_SPLIT_R_MODE_FUSED_PAIR = 2;
 constexpr uint32_t RA_SPLIT_R_MODE_PACKED = 3;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC>
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC,
+          bool BYPASS_DX_L2 = false, bool RECENT_READ = false>
 class BatchNormGradV3RASplitR {
 public:
     static constexpr uint32_t MODE_PACKED = RA_SPLIT_R_MODE_PACKED;
@@ -75,6 +76,11 @@ public:
         dyGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(dy) + offset);
         xGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(x) + offset);
         dxGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(dx) + offset);
+        // Selected by the host tiling key; normal-cache kernels carry no
+        // dynamic cache branch or tagged-address selection.
+        if constexpr (BYPASS_DX_L2) {
+            dxGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+        }
         meanGm_.SetGlobalBuffer((__gm__ float*)(mean));
         rstdGm_.SetGlobalBuffer((__gm__ float*)(rstd));
         gammaGm_.SetGlobalBuffer((__gm__ WEIGHT_TYPE*)(gamma));
@@ -719,7 +725,10 @@ private:
 
     __aicore__ inline void ProcessDX()
     {
-        for (int64_t i = 0; i < tilingData_->aLoopTimes; i++) {
+        // Cache-resident kernels keep the original order at compile time.
+        // Recent-first kernels start with the last A tile read by Stage0.
+        for (int64_t aIteration = 0; aIteration < tilingData_->aLoopTimes; aIteration++) {
+            int64_t i = RECENT_READ ? tilingData_->aLoopTimes - 1 - aIteration : aIteration;
             int64_t baseOffset = i * tilingData_->aFactor;
             int64_t aLength = (i == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
             LoadMeanRstdToUb(baseOffset, aLength);
@@ -731,9 +740,18 @@ private:
             LoadGamma(baseOffset, aLength);
             LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template DeQue<WEIGHT_TYPE>();
 
+            int64_t hotBlock = 0;
+            if constexpr (RECENT_READ) {
+                hotBlock = RecomputeHotBlock(currBlockFactor_, currLoopFactor_,
+                                             binaryBlockCnt_, binaryFoldPoint_, dxLoopFactor_);
+            }
             for (int64_t j = 0; j < dxLoopTimes_; j++) {
-                int64_t offset = baseOffset + j * dxLoopFactor_ * tilingData_->aDim;
-                int64_t rLength = (j == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
+                int64_t block = j;
+                if constexpr (RECENT_READ) {
+                    block = RecomputeBlockIndex(j, dxLoopTimes_, hotBlock);
+                }
+                int64_t offset = baseOffset + block * dxLoopFactor_ * tilingData_->aDim;
+                int64_t rLength = (block == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
                 CalDxVF(offset, rLength, aLength, dbeta, dgamma, gamma);
                 StoreDxToGM(offset, rLength, aLength, tilingData_->aDim, aFactorAlign_);
             }
@@ -769,6 +787,7 @@ private:
         uint16_t innerLoopTimes = PackedRows(rLength);
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aFactorAlign_;
+        uint16_t inputLoopStride = PackedInputStride(aLength);
         float reciprocal = reciprocal_;
 
         __VEC_SCOPE__
@@ -797,8 +816,9 @@ private:
                 Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
-                    LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+                    uint32_t inputOffset = i * outerLoopStride + j * inputLoopStride;
+                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, inputOffset);
+                    LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, inputOffset);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
@@ -883,6 +903,18 @@ private:
     }
 
 private:
+    __aicore__ inline uint32_t PackedInputStride(uint32_t channels) const
+    {
+        if constexpr (MODE == MODE_PACKED) {
+            uint32_t lanes = channels * packedK_;
+            // Dense groups must retain the 32-byte alignment required by LoadAlign.
+            // Keep the existing input allocation so the last full-vector load is safe.
+            if (lanes * sizeof(DY_TYPE) % ONE_BLK_SIZE == 0) {
+                return lanes;
+            }
+        }
+        return aFactorAlign_;
+    }
     __aicore__ inline int64_t PackedRows(int64_t rows) const
     {
         if constexpr (MODE == MODE_PACKED) {
