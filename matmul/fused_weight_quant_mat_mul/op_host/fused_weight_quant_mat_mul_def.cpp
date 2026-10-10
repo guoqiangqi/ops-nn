@@ -29,6 +29,14 @@ class FusedWeightQuantMatMul : public OpDef {
 public:
     explicit FusedWeightQuantMatMul(const char* name) : OpDef(name)
     {
+        // 属性定义与 proto（fused_weight_quant_mat_mul_proto.h，送审冻结版）严格对齐：
+        // 不注册 inner_precise（融合算子固定高精度模式，融合 pass 透传时忽略原节点该属性）
+        this->Attr("transpose_x").AttrType(OPTIONAL).Bool(false);
+        this->Attr("transpose_weight").AttrType(OPTIONAL).Bool(false);
+        this->Attr("antiquant_group_size").AttrType(OPTIONAL).Int(0);
+        this->Attr("dtype").AttrType(OPTIONAL).Int(-1);
+        this->Attr("fused_op_type").AttrType(OPTIONAL).String("relu");
+
         OpAICoreConfig aicoreConfig;
         // 组合0/1：y fp16 × bias fp16/int32；组合2/3：y int8（输出量化）× bias fp16/int32
         // （bias 缺省场景由 HAS_BIAS=0 实例化覆盖）
