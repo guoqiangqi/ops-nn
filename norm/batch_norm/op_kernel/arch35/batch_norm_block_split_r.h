@@ -140,7 +140,7 @@ public:
                 xGmOffset = this->rLoop * tilingData->rUbFactor * tilingData->patternA + aLoopOffset;
                 WelfordParallelUpdate(count, meanTensor, m2Tensor, xGmOffset, calcLen);
             }
-            CaculateCountBuf(countTensor1, countTensor2);
+            CalculateCountBuf(countTensor1, countTensor2);
             LocalTensor<float> localMeanTensor = batchMeanQueue.AllocTensor<float>();
             LocalTensor<float> localVarTensor = batchRstdQueue.AllocTensor<float>();
             ProcessWelfordFinalize(meanTensor, m2Tensor, countTensor1, localMeanTensor, localVarTensor, tmpTensor);
@@ -260,7 +260,7 @@ private:
         }
     }
 
-    __aicore__ inline void CaculateCountBuf(LocalTensor<float>& tCountTensor1, LocalTensor<float>& tCountTensor2)
+    __aicore__ inline void CalculateCountBuf(LocalTensor<float>& tCountTensor1, LocalTensor<float>& tCountTensor2)
     {
         __ubuf__ float* tmpCountLocal1 = (__ubuf__ float*)tCountTensor1.GetPhyAddr();
         __ubuf__ float* tmpCountLocal2 = (__ubuf__ float*)tCountTensor2.GetPhyAddr();

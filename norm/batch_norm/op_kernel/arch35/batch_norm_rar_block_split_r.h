@@ -182,7 +182,7 @@ public:
         LocalTensor<float> tmpTensor = tmpTbuf3.Get<float>();
         LocalTensor<float> countTensor1 = countTbuf1.Get<float>();
         LocalTensor<float> countTensor2 = countTbuf2.Get<float>();
-        CaculateCountBuf(countTensor1, countTensor2);
+        CalculateCountBuf(countTensor1, countTensor2);
         int64_t xGmOffset = 0;
         uint64_t formerRAlignNum = 0;
         if (ubSplitAxis == 0) {
@@ -405,7 +405,7 @@ private:
         }
     }
 
-    __aicore__ inline void CaculateCountBuf(LocalTensor<float>& tCountTensor1, LocalTensor<float>& tCountTensor2)
+    __aicore__ inline void CalculateCountBuf(LocalTensor<float>& tCountTensor1, LocalTensor<float>& tCountTensor2)
     {
         __ubuf__ float* tmpCountLocal1 = (__ubuf__ float*)tCountTensor1.GetPhyAddr();
         __ubuf__ float* tmpCountLocal2 = (__ubuf__ float*)tCountTensor2.GetPhyAddr();

@@ -112,7 +112,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        CaculateCountBuf();
+        CalculateCountBuf();
         int64_t quotient = (this->singleA + this->aFactor - 1) / this->aFactor;
         for (int64_t ubLoopIdx = 0; ubLoopIdx < quotient; ubLoopIdx++) {
             int64_t aOffset = ubLoopIdx * this->aFactor;
@@ -125,7 +125,7 @@ public:
     }
 
 private:
-    __aicore__ inline void CaculateCountBuf()
+    __aicore__ inline void CalculateCountBuf()
     {
         LocalTensor<float> tCountTensor = tCountBuff.Get<float>();
         __ubuf__ float* tmpCountLocal = (__ubuf__ float*)tCountTensor.GetPhyAddr();
