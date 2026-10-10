@@ -378,7 +378,8 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterMAxisTailCnt(uint64_t& baseTail
 {
     OP_TILING_CHECK(
         matmulInfo_.mSize == 0UL,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(matmulInfo_.opName, "mSize", "0", "The M-axis size cannot be 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            matmulInfo_.opName, "mSize", "0", "the M-axis size can not be 0"),
         return false);
     uint64_t mCnt = ops::CeilDiv(matmulInfo_.mSize, adaptiveWin_.baseM);
     uint64_t mTailSize = matmulInfo_.mSize % adaptiveWin_.baseM;
@@ -417,9 +418,10 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterNAxisTailCnt(uint64_t& baseTail
     uint64_t totalWindows = ops::CeilDiv<uint64_t>(nCnt * mCnt, compileInfo_.aicNum);
 
     OP_TILING_CHECK(nCnt == 0UL,
-                    OP_LOGE(matmulInfo_.opName, "Subtraction underflow: nCnt(%lu) - 1UL and \
-the divisor is zero: WINDOW_LEN %% nCnt.",
-                            nCnt),
+                    OP_LOGE(matmulInfo_.opName,
+                            "Subtraction underflow: nCnt(%lu) - 1UL and the divisor is zero: "
+                            "adaptiveWin_.windowLen(%lu) %% nCnt.",
+                            nCnt, adaptiveWin_.windowLen),
                     return false);
     uint64_t mainWindows = ops::CeilDiv<uint64_t>((nCnt - 1UL) * mCnt + mCnt % compileInfo_.aicNum,
                                                   compileInfo_.aicNum);
