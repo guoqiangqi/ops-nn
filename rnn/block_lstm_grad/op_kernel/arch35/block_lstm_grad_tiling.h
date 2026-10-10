@@ -207,8 +207,6 @@ struct Layout {
                    // segment >= C0F once kW > kRow). kW stays the FULL K
                    // extent one (t0, gate) round covers; kW > 16 shapes
                    // (row-chunked clusters) budget their tiles at kRow.
-    uint32_t kTot; // T*mClus -- the flattened (t, b) extent ONE CLUSTER owns,
-                   // i.e. the row pitch of its xh^T slice (all its chunks)
     /* dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS.
      * dwB1 (the L1 tile) and dwB2 (the L0B tile) are DIFFERENT NUMBERS. Phase C's B side goes
      */
@@ -224,25 +222,24 @@ struct Layout {
     bool recVec;         // recurrence carry on the VECTOR side (small shapes)
                          /* split-K segment count (non-slab only; 1 = single chain). */
     uint32_t dxSplit;    // same for the dX GEMM (dxCub[seg])
-    uint32_t xtmp, xgat; // xh^T staging: [rowsMax, xhtBlk or max(I,H)] and a [rowsMax] gather
-    /* 0 = BuildXhT stages the FULL [count, in] row (one contiguous MTE2). Non-zero = it
-     * stages [count, xhtBlk] column blocks (one strided MTE2 per block). Full width is
-     * always preferred; the blocked form exists because the full-width tile is
-     * rowsMax*padI floats, which on wide-I shapes is what caps mBlk: at I=4097 it is
-     * 19*4104*4 = 312 KB, more than the whole UB, so PickGradRowChunk had to reject every
-     * mBlk above 2. mBlk=2 then costs twice over -- the dX cube runs M = tc*mBlk = 2 rows
-     * in a 16-row fractal (12.5% utilisation; dX measured at 50.3% of 027_odd's kernel),
-     * and BuildXhT's per-column MTE3 carries ONE element (4 bytes) for (padI+padH) columns
-     * x rowChunks = 87,856 four-byte stores per worker (35.8%). Decoupling the staging
-     * width from I is the same move as the paradigm's UB/sM decoupling
-     * (arch35-rnn-tiling-strategy.md 1.3.2). */
+    uint32_t xtmp, xgat; // RecVector's `io` staging [rowsMax, xhtBlk or max(I,H)] + a vestigial gather row
+    /* 0 = xtmp is sized for the FULL [count, in] row width. Non-zero = it is sized for
+     * [count, xhtBlk] column blocks instead. Full width is always preferred; the narrow form
+     * exists because the full-width tile is rowsMax*padI floats, which on wide-I shapes is
+     * what caps mBlk: at I=4097 it is 19*4104*4 = 312 KB, more than the whole UB, so
+     * PickGradRowChunk had to reject every mBlk above 2 -- and mBlk=2 costs twice over, since
+     * the dX cube then runs M = tc*mBlk = 2 rows in a 16-row fractal (12.5% utilisation; dX
+     * measured at 50.3% of 027_odd's kernel). Decoupling this width from I is the same move as
+     * the paradigm's UB/sM decoupling (arch35-rnn-tiling-strategy.md 1.3.2). */
+    /* VESTIGIAL -- the xh^T staging phase they parameterised is gone (phase C now reads the
+     * padded x / h planes directly and the GM->L1 load transposes in transit, see
+     * blg::LoadDwA). They are retained ONLY because xtmp and xgat are still carved out of the
+     * UB bump allocator at exactly these sizes, and that allocation is what the validated
+     * tiling budget was measured against: xtmp is RecVector's `io` staging, and freeing xgat's
+     * <=4KB would let the phase-B search widen iChunk, which is NOT reliably faster (measured
+     * 0.78x on 419_base at iChunk 992->1360 -- see PickGradRowChunk's full-width-first note).
+     * Reclaiming them is a separate, separately-validated change. */
     uint32_t xhtBlk;
-    /* Batched xh^T store: XHT_NC columns leave in ONE multi-block MTE3 (blockLen =
-     * count*sizeof(CT), srcStride = xhtSlotE, dstStride = kTot), instead of one burst per
-     * column. xhtSlotE is the 32B-aligned UB slot pitch so every column's burst source is
-     * aligned; xhtTileW is the staged tile width in columns. All three are carved out of
-     * the EXISTING xtmp budget, so the UB total -- and therefore every tiling decision --
-     * is unchanged. xhtNC == 0 falls back to the per-column store. */
     uint32_t xhtNC, xhtSlotE;
     uint32_t db;         // [GATES*H] -- survives all three phases
     uint32_t zbuf;       // max(I, H) zeros -- ditto
@@ -318,7 +315,6 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         uint32_t& jChunk = l.jChunk;
         uint32_t& kW = l.kW;
         uint32_t& kRow = l.kRow;
-        uint32_t& kTot = l.kTot;
         uint32_t& dwA1 = l.dwA1;
         uint32_t& dwA2 = l.dwA2;
         uint32_t& dwB1 = l.dwB1;
@@ -385,14 +381,6 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         rowsMaxX = SPLIT ? ch::CeilDiv(mX, 2) : mX;
         /* dW's K axis is the CLUSTER's (t, row) extent, not one chunk's: the phase-C. */
         kW = tcW * mClus;
-        /* kTot is xh^T's ROW PITCH, and BuildXhT wants to write several columns with ONE
-         * multi-block MTE3 -- whose dstStride counts 32-BYTE units, so the pitch must be a
-         * whole number of them. steps*mClus generally is not (238_odd: 3*10=30 -> 120 B,
-         * 120 % 32 = 24), which is exactly why the store was stuck at one burst per column:
-         * msprof PipeUtilization puts aiv_mte3 at 42.9% (238_odd) / 35.3% (027_odd) with
-         * aiv_vec at only 10.4% / 4.8%, i.e. AIV store-bound, not compute-bound. CT is
-         * always fp32 here, so 8 elements == 32 B. Cost: <= 7 extra columns per plane. */
-        kTot = ch::CeilAlign(steps * mClus, ch::C0_BYTES / (uint32_t)sizeof(float));
 
         /* phase A -----------------------------------------------------------------------. */
         recA1 = NzElems(mBlk, n4);
@@ -744,12 +732,10 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         zbuf = ub.TakeT<float>(Max2(in, hid));                         // a row of zeros, for the x_grad tail
         xhtBlk = xhtBlocked ? XHT_BLK : 0u;
         xtmp = ub.TakeT<float>(rowsMax * (xhtBlocked ? Max2(XHT_BLK, paW) : Max2(in, paW)));
-        /* Batched xh^T store buffer: XHT_NC columns at a 32B-aligned slot pitch, so ONE
-         * multi-block MTE3 can leave them all (srcStride = xhtSlotE, dstStride = kTot).
-         * The per-column form issued (in+hid) bursts of `count` floats each and msprof
-         * PipeUtilization put aiv_mte3 at 42.9% (238_odd) / 35.3% (027_odd) against aiv_vec
-         * at 10.4% / 4.8% -- store-bound, not compute-bound. Capped so the extra UB stays
-         * under ~4KB; if even 2 columns do not fit, xhtNC = 0 keeps the per-column path. */
+        /* VESTIGIAL, kept at its exact validated size -- see the note on Layout::xhtBlk. This
+         * was the batched xh^T store buffer; the staging phase it served is gone, so nothing
+         * reads it. It is still allocated because the UB bump allocator's offsets downstream
+         * are what the 99/100 tiling budget was measured against. */
         xhtSlotE = ch::CeilAlign(rowsMax * (uint32_t)sizeof(float), ch::C0_BYTES) / (uint32_t)sizeof(float);
         xhtNC = XHT_NC;
         while (xhtNC > 1u && xhtNC * xhtSlotE > XGAT_MAX_ELEMS) {
@@ -865,7 +851,6 @@ struct BlockLstmGradTilingData {
     uint64_t offPadHp;    // [B, padH] h_prev
 
     uint64_t offDg;      // [T, B, 4*padH]
-    uint64_t offXhT;     // [blockDim, padI+padH, T*rowsPerBlock]
     uint64_t offWPar;    // [blockDim, padI+padH, 4*padH] w_grad partials per cluster
     uint64_t offBPar;    // [blockDim, 4*padH] b_grad partials per cluster
     uint64_t offPeepPar; // [blockDim, 3*padH] peephole grad partials per cluster

@@ -443,13 +443,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     td->offDg = off;
     off += (size_t)T * paddedB * blg::GATES * padH;
-    td->offXhT = off;
-    /* per-cluster xh^T staging holds the CLUSTER's full rows (rowsPerBlock = mBlkFull),
-     * not just one recurrence chunk -- all the cluster's chunks accumulate into it. */
-    /* kTot is padded up to a 32B whole number of columns (see Layout::kTot), so the plane
-     * size must follow the padded pitch, not T*rowsPerBlock. */
-    const size_t xhTSize = (size_t)td->blockDim * (padI + padH) * td->layout.kTot;
-    off += xhTSize;
+    /* No xh^T staging plane: phase C reads the padded x / h planes directly and the GM->L1
+     * load transposes in transit (Dn2Nz). See blg::LoadDwA. */
     td->offWPar = off;
     /* w_grad partials are FP32 in WS for BOTH dtypes (CT == fp32 since the fp32-chain. */
     off += (size_t)td->blockDim * (padI + padH) * blg::GATES * padH;

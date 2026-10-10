@@ -17,7 +17,8 @@
  * phase 0 pad restage: x/w/peep/gates/cs_prev/h_prev/grads -> zero-padded ws copies
  * phase A reverse recurrence -> dG, dh/dcs carries, db accumulated in UB
  * phase B dX = dG @ w[0:I]^T
- * phase C dW += xh^T @ dG (workspace partial + SyncAll<true> + deterministic sum)
+ * phase C dW += xh^T @ dG (A read straight from the padded x/h planes via Dn2Nz, so no xh^T
+ *                          plane exists; workspace partial + SyncAll<true> + deterministic sum)
  *
  * V1+V2 unified via gate_order attribute. Peephole gradients are computed when use_peephole=true.
  * cell_clip derivative is deliberately ignored (reproduces TF's own inconsistency).
@@ -81,7 +82,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     /* Odd rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32. */
     const bool oddRow = !odda::RowsAligned(wReal, sizeof(IT));
     const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(IT));
-    /* tLive: every consumer (RecVector / DxCube / DwCube / BuildXhT) reads only
+    /* tLive: every consumer (RecVector / DxCube / DwCube) reads only
      * t < seqMax, so restaging rows beyond it is dead work -- skip them. */
     if (tLive < Tsteps) {
         Tsteps = tLive;
@@ -901,7 +902,7 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
 
     /* WS staging planes the compute phases and the final scatter read/write: CT. */
     AscendC::GlobalTensor<CT> xGM, csPrevGM, hPrevGM, wGM, fiGM, fcsGM, ffGM, foGM, fciGM, fcoGM, fhGM, csGradGM,
-        hGradGM, dgGM, xhTGM, oXGM, oCspGM, oHpGM;
+        hGradGM, dgGM, oXGM, oCspGM, oHpGM;
     AscendC::GlobalTensor<CT> wciGM, wcfGM, wcoGM;
     AscendC::GlobalTensor<CT> wParGM, bParGM;
     AscendC::GlobalTensor<float> oWciGF, oWcfGF, oWcoGF; /* peep partials: FP32 in WS */
@@ -933,7 +934,6 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
     {
         const uint32_t gateT = (size_t)tdp.timeStep * L.b * padH;
         dgGM.SetGlobalBuffer(ws + tdp.offDg);
-        xhTGM.SetGlobalBuffer(ws + tdp.offXhT + (size_t)cluster * (padI + padH) * L.kTot);
         xGM.SetGlobalBuffer(ws + tdp.offPadX);
         fiGM.SetGlobalBuffer(ws + tdp.offPadGates + 0 * gateT);  // i
         ffGM.SetGlobalBuffer(ws + tdp.offPadGates + 1 * gateT);  // f

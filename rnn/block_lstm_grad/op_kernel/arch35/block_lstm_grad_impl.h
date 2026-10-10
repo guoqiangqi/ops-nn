@@ -2346,143 +2346,15 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBas
     }
 }
 
-/* xhT[j][t*mBlk + r] = xh[t, base+r][j], for the rows THIS AIV owns.
- * THE GATHER IS SCALAR, IN UB, AND THAT IS THE CHEAP PART. Only whole runs of `count` floats
- * A strided DataCopyPad cannot replace the gather either: its source stride counts 32-BYTE
- */
-/* Transpose-store `nc` columns of a [count, pitch] UB tile into xh^T.
- *
- * The per-column form this replaces issued, for EVERY one of the (in+hid) columns and each
- * timestep, a scalar gather plus one `count`-float MTE3 bracketed by TWO
- * PipeBarrier<PIPE_ALL> -- a full pipeline drain either side of a burst that is 20 bytes wide
- * on 238_odd. msprof PipeUtilization on that shape puts aiv_mte3 at 42.9% and aiv_scalar at
- * 26.1% against aiv_vec at 10.4%, i.e. the phase is bound by store issue and barrier stalls,
- * not by arithmetic. Give each column its own 32B-aligned slot (Layout::xhtSlotE) and the
- * write-after-read hazard on a single shared buffer disappears, so the gathers run back to
- * back, ONE barrier covers the batch, and the `nc` MTE3s are issued without draining between
- * them. Barriers per batch drop from 2*nc to 2.
- *
- * The bursts stay blockCount=1 DataCopyPad: `count` is this AIV's row stripe and is generally
- * not a multiple of 8, so blockLen is not a whole number of 32B units and the multi-block
- * strided form would drop the tail. xhtNC == 0 (no UB for the slots) keeps the old path. */
-template <typename T>
-__aicore__ inline void StoreColsT(AscendC::GlobalTensor<T> xhTGM, const AscendC::LocalTensor<T>& tile,
-                                  const uint32_t pitch, const uint32_t count, const uint32_t colBase,
-                                  const uint32_t nc, const uint32_t kOff, const AscendC::LocalTensor<T>& batch,
-                                  const Layout& L)
-{
-    AscendC::DataCopyExtParams cp;
-    cp.blockCount = 1;
-    cp.blockLen = (uint32_t)(count * sizeof(T)); // exact bytes, not 32B multiples
-    cp.srcStride = 0;
-    cp.dstStride = 0;
-    if (L.xhtNC == 0u) {
-        for (uint32_t j = 0; j < nc; ++j) {
-            for (uint32_t r = 0; r < count; ++r) {
-                batch.SetValue(r, tile.GetValue(r * pitch + j));
-            }
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopyPad(xhTGM[(colBase + j) * L.kTot + kOff], batch, cp);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
-        return;
-    }
-    const uint32_t slotE = L.xhtSlotE;
-    /* the batch buffer holds xhtNC slots, so a wider tile leaves in xhtNC-column batches */
-    for (uint32_t c0 = 0; c0 < nc; c0 += L.xhtNC) {
-        const uint32_t nb = ((nc - c0) < L.xhtNC) ? (nc - c0) : L.xhtNC;
-        for (uint32_t j = 0; j < nb; ++j) {
-            for (uint32_t r = 0; r < count; ++r) {
-                batch.SetValue(j * slotE + r, tile.GetValue(r * pitch + c0 + j));
-            }
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
-        for (uint32_t j = 0; j < nb; ++j) {
-            AscendC::DataCopyPad(xhTGM[(colBase + c0 + j) * L.kTot + kOff], batch[j * slotE], cp);
-        }
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-}
-
-template <typename T>
-__aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> hPrevGM,
-                                AscendC::GlobalTensor<T> fhGM, AscendC::GlobalTensor<T> xhTGM,
-                                const ch::RowStripe& stripe, uint32_t blockBase, const Layout& L)
-{
-    if (stripe.count == 0) {
-        return;
-    }
-    AscendC::LocalTensor<T> tmp(AscendC::TPosition::VECCALC, L.xtmp, L.rowsMax * Max2(L.in, L.hid));
-    AscendC::LocalTensor<T> gat(AscendC::TPosition::VECCALC, L.xgat, L.rowsMax);
-    const uint32_t gRow = blockBase + stripe.base;
-    /* row chunks: xhT's k axis is (t, cluster-row) over the CLUSTER's full row
-     * set (kTot = T*mClus), so a chunk's rows start at `clusRel` within each t's
-     * column span and the t-stride is mClus, not mBlk. */
-    const uint32_t clusRel = blockBase % L.mClus;
-
-    /* x half. xW is the staged tile's row pitch: L.in for the full-width tile, L.xhtBlk for
-     * the column-blocked one (see Layout::xhtBlk for why the blocked form exists). The
-     * transpose itself is identical either way -- one column at a time into `gat`, which is
-     * the MTE3 source and is 32B-aligned by construction -- so blocking only changes how
-     * much of the row is resident and how the tile is loaded. */
-    const uint32_t xW = (L.xhtBlk != 0u) ? L.xhtBlk : L.in;
-    for (uint32_t t = 0; t < L.seqMax; ++t) {
-        for (uint32_t j0 = 0; j0 < L.in; j0 += xW) {
-            const uint32_t n = (L.in - j0 < xW) ? (L.in - j0) : xW;
-            if (L.xhtBlk != 0u) {
-                /* one strided MTE2 per block: `count` rows of `n` columns out of a [., L.in]
-                 * plane. n is a multiple of 8 and sizeof(T) == 4 here, so n*sizeof(T) is a
-                 * whole number of 32B units, which is what Slab2D's blockLen counts. */
-                Slab2D<T>(xGM[(t * L.mAll + gRow) * L.in + j0], L.in, tmp, stripe.count, n, true);
-            } else {
-                AscendC::DataCopy(tmp, xGM[(t * L.mAll + gRow) * L.in], stripe.count * L.in);
-            }
-            AscendC::PipeBarrier<PIPE_ALL>();
-            StoreColsT(xhTGM, tmp, n, stripe.count, j0, n, t * L.mClus + clusRel + stripe.base, gat, L);
-        }
-        /* h_{t-1}: the `h_prev` INPUT at t == 0, the forward's saved `h` plane afterwards.
-         * at slab scale the [count, H] load would overflow the [count, recHS]-sized
-         * staging region, so the h half moves in recHS-wide slabs (the x half always fit
-         * -- in <= the region by construction). Same gather, slab-local row pitch. */
-        if (L.recSlab) {
-            for (uint32_t hs0 = 0; hs0 < L.hid; hs0 += L.recHS) {
-                const uint32_t ns = (L.hid - hs0 < L.recHS) ? (L.hid - hs0) : L.recHS;
-                if (t == 0) {
-                    Slab2D<T>(hPrevGM[(size_t)gRow * L.hid + hs0], L.hid, tmp, stripe.count, ns, true);
-                } else {
-                    Slab2D<T>(fhGM[((size_t)(t - 1) * L.mAll + gRow) * L.hid + hs0], L.hid, tmp, stripe.count, ns,
-                              true);
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-                StoreColsT(xhTGM, tmp, ns, stripe.count, L.in + hs0, ns, t * L.mClus + clusRel + stripe.base, gat, L);
-            }
-        } else {
-            if (t == 0) {
-                AscendC::DataCopy(tmp, hPrevGM[gRow * L.hid], stripe.count * L.hid);
-            } else {
-                AscendC::DataCopy(tmp, fhGM[((t - 1) * L.mAll + gRow) * L.hid], stripe.count * L.hid);
-            }
-            AscendC::PipeBarrier<PIPE_ALL>();
-            StoreColsT(xhTGM, tmp, L.hid, stripe.count, L.in, L.hid, t * L.mClus + clusRel + stripe.base, gat, L);
-        }
-    }
-    /* Flush on the PRODUCER, for the buffer this core wrote -- the cube reads it next, and its
-     * tiles do not follow this AIV's row split. */
-    AscendC::DataCacheCleanAndInvalid<T, AscendC::CacheLine::ENTIRE_DATA_CACHE>(xhTGM);
-}
-
-/* Phase C -- dW[j, n] += sum over (t, b) of xh[t,b,j] * dG[t,b,n].
- * THE A SIDE IS THE TRANSPOSED ONE, AND IT HAS TO BE MATERIALISED. Mmad's A operand must come
- * The slice is PER CLUSTER and its k axis is (t, b) with b restricted to this cluster's rows, so
- */
 /* dW's A operand, straight from the phase-0 padded planes.
  *
  * A is xh^T[j, k] with M=j and K=k=(t, cluster-row). The padded x / h planes hold row k as
  * [., j] with j CONTIGUOUS and pitch L.in (x) or L.hid (h) -- which is precisely the DN view of
- * that A tile. So the GM->L1 load transposes in transit and the xh^T plane never has to exist:
- * BuildXhT's whole phase (a scalar UB gather per element plus one `count`-float MTE3 per column,
- * msprof aiv_mte3 42.9% / aiv_scalar 26.1% on 238_odd, against aiv_vec at 10.4%) is gone, as are
- * the plane's GM footprint, its write bandwidth and its DataCacheCleanAndInvalid.
+ * that A tile. So the GM->L1 load transposes in transit and no xh^T plane ever has to exist.
+ * It used to: a staging phase materialised xh^T into GM with a scalar UB gather per element plus
+ * one `count`-float MTE3 per column, which msprof put at aiv_mte3 42.9% / aiv_scalar 26.1% on
+ * 238_odd against aiv_vec at just 10.4%. Reading the DN view directly removes that phase, the
+ * plane's GM footprint, its write bandwidth and its DataCacheCleanAndInvalid.
  *
  * No new synchronisation is needed: these planes are written only by phase 0, which ends in an
  * ENTIRE_DATA_CACHE clean+invalidate and a SyncAll<true>(), so they are immutable and globally
