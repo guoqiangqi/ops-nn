@@ -329,12 +329,21 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     workspace[0] = static_cast<size_t>(wsBytes);
 
+    // total_elems is the element space MultiCoreSplitBn3d's grain bound is derived
+    // from (and the space the kernel flat-splits); logged so a tiling decision for
+    // a big-C / small-num shape can be read back from the plog.
+    int64_t total_elems = 1;
+    for (size_t d = 0; d < max_bro_shape.size(); ++d) {
+        total_elems *= max_bro_shape[d];
+    }
+
     OP_LOGI(context->GetNodeName(),
             "BN3DTrainingUpdate tiling: rank=%ld key=%d dtype_id=%d channel_axis=%d C=%d num=%ld "
-            "num_cores=%u ub_split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) total_tiles=%ld",
+            "num_cores=%u ub_split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) total_tiles=%ld total_elems=%ld",
             static_cast<long>(rank_x), key, dtype_id, channel_axis, C, static_cast<long>(num), num_cores,
             static_cast<long>(ub_split.axis), static_cast<long>(ub_split.a_i), static_cast<long>(ub_split.a_o),
-            static_cast<long>(ub_split.a_i_tail), static_cast<long>(struct_num_cores));
+            static_cast<long>(ub_split.a_i_tail), static_cast<long>(struct_num_cores),
+            static_cast<long>(total_elems));
     (void)factor;
     (void)epsilon;
     (void)num_rec;

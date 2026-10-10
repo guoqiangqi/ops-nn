@@ -150,7 +150,7 @@ void ComputeBranch1Tiling(const Bn3dBranch1Inputs& in, ::BN3DTrainingUpdateTilin
     // 5. MultiCoreSplitBn3d (§5.3 / §2) → out.multicore.{...}.
     // -----------------------------------------------------------------------
     Bn3dMultiCoreResult multi{};
-    MultiCoreSplitBn3d(max_bro_shape, ub_split, in.max_cores, multi);
+    MultiCoreSplitBn3d(max_bro_shape, ub_split, static_cast<int64_t>(in.channel_axis), in.max_cores, multi);
     out.multicore.num_cores = multi.num_cores;
     out.multicore.total_tiles = multi.total_tiles;
     out.multicore.tiles_main = multi.tiles_main;

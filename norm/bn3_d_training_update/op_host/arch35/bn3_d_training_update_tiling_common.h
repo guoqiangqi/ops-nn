@@ -20,6 +20,8 @@
 
 #include "graph/types.h" // ge::Format / ge::DataType
 
+#include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_tiling_struct.h" // kBn3dChLastAlignGranularity
+
 namespace optiling {
 
 // ---- §5.3 common design constants (single source of truth) ----
@@ -30,6 +32,36 @@ namespace optiling {
 constexpr int64_t kBn3dUbPerCore = 262144;                                    // bytes (256 KiB)
 constexpr int64_t kBn3dPhysNodes = 5;                                         // kPhysNodes (segment-B peak)
 constexpr int64_t kBn3dPerBufBytes = (kBn3dUbPerCore / kBn3dPhysNodes) & ~31; // = 52416
+
+// ---- §5.3 channel-last chunk-base alignment threshold ----
+//   SegmentBChannelLast builds its chunk length as
+//     Lb = ((slotElems / 2) / cAl) * cAl,  cAl = lcm(C, kBn3dChLastAlignGranularity),
+//   with slotElems = per_buf_bytes / 4 (fp32 elements per slot). That formula is
+//   well defined only while the alignment block fits half a slot:
+//     cAl <= slotElems / 2  ==  per_buf_bytes / 8.
+//   For C % kBn3dChLastAlignGranularity != 0 the block is cAl = 16*C, so the
+//   constraint collapses exactly when
+//     16 * C > per_buf_bytes / 8
+//     <=> C > (per_buf_bytes / 8) / 16
+//     <=> C >= (per_buf_bytes / 8) / 16 + 1          (integer division)
+//   i.e. the smallest breaking C is kBn3dChLastAlignBreakMinC below. Evaluated
+//   for per_buf_bytes = 52416: (52416 / 8) / 16 + 1 = 6552 / 16 + 1 = 409 + 1 = 410.
+//   C % 16 == 0 is unaffected (then cAl == C << 16*C), so the threshold is only
+//   applied together with the modulo test; above it the caller must fall back to
+//   the big-C path (kernel: SegmentBChannelLastBigC / SegmentBFallbackPerPoint).
+constexpr int64_t kBn3dChLastAlignBreakMinC =
+    (kBn3dPerBufBytes / 8) / kBn3dChLastAlignGranularity + 1; // = 410
+
+// ---- §5.3 multi-core element grain ----
+//   Minimum number of channel-last-view elements a launched block should own.
+//   The kernel does not partition Segment B by UB tile: it flat-splits the whole
+//   element space over GetBlockNum() (Bn3dGetCoreRange(core_id, cores, totalElems,
+//   ...) in Process()). elem_units therefore bounds num_cores from below so that
+//   big-C / small-num shapes reach the device's core count (see MultiCoreSplitBn3d),
+//   while this grain keeps short shapes from being sliced thinner than one
+//   kernel work chunk. 1024 == the kernel's own SegmentBChannelLastBigC chunk
+//   unit (Lc), i.e. one 4 KiB fp32 / 2 KiB fp16 DMA burst.
+constexpr int64_t kBn3dMinElemsPerCore = 1024;
 
 // ---- §5.3 UB-split result (mirrors kernel-side SplitResult; POD-only) ----
 struct Bn3dSplitResult {
@@ -156,16 +188,42 @@ void FindSplitAxisBn3d(const std::vector<int64_t>& max_bro_shape,
 
 // ============================================================================
 // §5.3 MultiCoreSplitBn3d
-//   outer_prod = ∏_{j<ub_split.axis} max_bro_shape[j]
-//   total_tiles = outer_prod * ub_split.a_o
-//   num_cores   = min(total_tiles, max_cores); if total_tiles==0 → 0
+//   outer_prod  = ∏_{j<ub_split.axis} max_bro_shape[j]
+//   total_tiles = outer_prod * ub_split.a_o          (UB-capacity tile count)
+//   elem_units  = ceil(∏_{all j} max_bro_shape[j] / kBn3dMinElemsPerCore)
+//   units       = max(total_tiles, elem_units)
+//   num_cores   = min(units, max_cores); if total_tiles==0 → 0
 //   tiles_main  = total_tiles / num_cores   (when num_cores > 0)
 //   cores_tail  = total_tiles % num_cores   (when num_cores > 0)
 //
-//   Stub: leaves `out` UNTOUCHED.
+//   `total_tiles` keeps its documented meaning (UB tiles along the split);
+//   only `num_cores` gains the elem_units floor. Rationale: the kernel never
+//   partitions Segment B by UB tile — Process() flat-splits the whole element
+//   space over the launched blocks
+//   (Bn3dGetCoreRange(core_id, cores, totalElems, perCore, tail, start, end)
+//   with cores = GetBlockNum(), totalElems = ∏ max_bro_shape). `total_tiles`
+//   is therefore only a coincidental proxy for the available parallelism, and
+//   it collapses for the big-C / small-num profile because `outer_prod` is the
+//   product of the non-reduced axes while `a_o = ceil(C / per_buf_elems)` is a
+//   pure UB-capacity artifact: e.g. x = (1,12288,1,1) NCHW fp32 has
+//   channel-last view [1,1,1,12288] where nothing exceeds per_buf_elems
+//   (52416/4 = 13104), so axis=0 / a_o=1 → total_tiles = 1 → a 64-core device
+//   was launched with ONE block for 12288 elements. Binding num_cores to
+//   total_tiles alone is the tiling defect behind the big-C/small-num G/N
+//   regression; elem_units restores the parallelism the kernel can actually
+//   consume. total_tiles stays a lower bound so no shape gets fewer blocks
+//   than its UB tiling already implies.
+//
+//   The mirror-image ceiling applies on the channel-last Big-C path: there the
+//   kernel's Segment B work unit is the whole spatial point
+//   (SegmentBChannelLastBigC iterates pt over [start/C, ceil(end/C))), so blocks
+//   beyond the point count can only duplicate identical work. `channel_axis` and
+//   `max_bro_shape.back()` (= C) let this formula reproduce the kernel's own path
+//   predicate, and the ceiling is floored at total_tiles so it can never drop a
+//   shape below the legacy tile-based count.
 // ============================================================================
-void MultiCoreSplitBn3d(const std::vector<int64_t>& max_bro_shape, const Bn3dSplitResult& ub_split, int64_t max_cores,
-                        Bn3dMultiCoreResult& out);
+void MultiCoreSplitBn3d(const std::vector<int64_t>& max_bro_shape, const Bn3dSplitResult& ub_split,
+                        int64_t channel_axis, int64_t max_cores, Bn3dMultiCoreResult& out);
 
 } // namespace optiling
 

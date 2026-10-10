@@ -253,13 +253,28 @@ void FindSplitAxisBn3d(const std::vector<int64_t>& max_bro_shape, int64_t dtype_
 // §5.3 MultiCoreSplitBn3d
 //   outer_prod = ∏_{j<ub_split.axis} max_bro_shape[j]
 //   total_tiles = outer_prod * ub_split.a_o
-//   num_cores   = min(total_tiles, max_cores); if total_tiles==0 → 0
+//   elem_units  = ceil(∏_{all j} max_bro_shape[j] / kBn3dMinElemsPerCore)
+//   num_cores   = min(max(total_tiles, elem_units), max_cores); if total_tiles==0 → 0
 //   tiles_main  = total_tiles / num_cores   (when num_cores > 0)
 //   cores_tail  = total_tiles % num_cores   (when num_cores > 0)
+//
+//   The elem_units floor is required because Segment B is partitioned by the
+//   kernel over the FLAT element space, not over UB tiles: Process() calls
+//   Bn3dGetCoreRange(GetBlockIdx(), GetBlockNum(), totalElems, ...) with
+//   totalElems = ∏ max_bro_shape. `total_tiles` alone under-counts the
+//   achievable parallelism for big-C / small-num shapes (see the header note).
+//
+//   The point_units ceiling is the mirror image, for the one Segment-B path
+//   whose work unit is coarser than an element: SegmentBChannelLastBigC walks
+//   whole spatial points (pt in [start/C, ceil(end/C))), so blocks past the
+//   point count replicate identical work instead of splitting it. The predicate
+//   below reproduces the kernel's own path selection (Process():
+//   chLast / chLastBroken / useBigC) from tiling-side data only.
 // ============================================================================
-void MultiCoreSplitBn3d(const std::vector<int64_t>& max_bro_shape, const Bn3dSplitResult& ub_split, int64_t max_cores,
-                        Bn3dMultiCoreResult& out)
+void MultiCoreSplitBn3d(const std::vector<int64_t>& max_bro_shape, const Bn3dSplitResult& ub_split,
+                        int64_t channel_axis, int64_t max_cores, Bn3dMultiCoreResult& out)
 {
+    const int64_t rank = static_cast<int64_t>(max_bro_shape.size());
     const int64_t k = ub_split.axis;
     int64_t outer_prod = 1;
     for (int64_t j = 0; j < k; ++j) {
@@ -267,7 +282,46 @@ void MultiCoreSplitBn3d(const std::vector<int64_t>& max_bro_shape, const Bn3dSpl
     }
     out.total_tiles = outer_prod * ub_split.a_o;
 
-    out.num_cores = (out.total_tiles < max_cores) ? out.total_tiles : max_cores;
+    int64_t total_elems = 1;
+    for (size_t j = 0; j < max_bro_shape.size(); ++j) {
+        total_elems *= max_bro_shape[j];
+    }
+
+    // ---- floor: element-grain parallelism the kernel can actually consume ----
+    // The kernel flat-splits ∏ max_bro_shape over the launched blocks, so a block
+    // never needs fewer than kBn3dMinElemsPerCore elements to be worth launching.
+    const int64_t elem_units = (total_elems + kBn3dMinElemsPerCore - 1) / kBn3dMinElemsPerCore;
+    int64_t units = (out.total_tiles > elem_units) ? out.total_tiles : elem_units;
+
+    // ---- ceiling: channel-last Big-C point granularity ----
+    // SegmentBChannelLastBigC (kernel Process(), useBigC && channel_axis == RANK-1)
+    // works one whole spatial point at a time, so the usable parallelism is the
+    // point count total_elems/C. Capped at max(total_tiles, points) so the ceiling
+    // never falls below the legacy tile-based count.
+    const int64_t C = (rank > 0) ? max_bro_shape[static_cast<size_t>(rank - 1)] : 0;
+    const bool chLast = (rank > 0) && (channel_axis == rank - 1);
+    // Mirror of the kernel's Process() chLastBroken (bn3_d_training_update_kernel.h):
+    //   (a) C >= kBn3dChLastAlignBreakMinC && C % kBn3dChLastAlignGranularity != 0
+    //       — the lcm(C,16) chunk-base alignment of SegmentBChannelLast breaks
+    //       (threshold derivation: see kBn3dChLastAlignBreakMinC above);
+    //   (b) 2*Cpad + C > slotElems — slot0 cannot hold mult+add+yf for one full
+    //       point (C=6144 channel-last), which made the fp16/bf16 kernel clamp
+    //       Lb to 0 (div-by-zero hang) / overflow slot0 for fp32.
+    const int64_t Cpad = ((C + 7) / 8) * 8;
+    const bool chLastBroken =
+        chLast && (((C >= kBn3dChLastAlignBreakMinC) &&
+                    ((C % kBn3dChLastAlignGranularity) != 0)) ||
+                   (2 * Cpad + C > kBn3dPerBufBytes / 4));
+    const bool useBigC = chLastBroken || (C > (kBn3dPerBufBytes / 8));
+    if (chLast && useBigC && C > 0) {
+        const int64_t points = total_elems / C;
+        const int64_t cap = (out.total_tiles > points) ? out.total_tiles : points;
+        if (units > cap) {
+            units = cap;
+        }
+    }
+
+    out.num_cores = (units < max_cores) ? units : max_cores;
     if (out.num_cores > 0) {
         out.tiles_main = out.total_tiles / out.num_cores;
         out.cores_tail = out.total_tiles % out.num_cores;

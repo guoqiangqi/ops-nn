@@ -188,6 +188,30 @@ __aicore__ inline void Bn3dGetCoreRange(int64_t core_id, int64_t num_cores, int6
     }
 }
 
+// Does the contiguous index range [i0, i1) touch the channel window [c0, c0+ct)
+// of a big-C tile? The range is interpreted as a run of channel-carrying
+// indices, i.e. index i holds channel i % C — true both for the flat element
+// index of the layouts that store the channel in their low bits (channel-last
+// NHWC/NDHWC, and channel-major with plane size S == 1) and for the channel-major
+// plane index (plane p holds channel p % C). [i0, i1) is contiguous, so its
+// channel set is a contiguous run modulo C and the test is exact.
+// Used to skip the per-tile mult/add recompute (ComputeMultAddTile streams 4
+// (C,)-vectors per tile) on cores the tile does not touch at all — with 64
+// cores and a large C most cores own exactly one tile.
+__aicore__ inline bool Bn3dChannelRangeHitsTile(int64_t i0, int64_t i1, int64_t C, int64_t c0, int64_t ct)
+{
+    if (C <= 0 || i1 <= i0)
+        return false;
+    const int64_t len = i1 - i0;
+    if (len >= C)
+        return true; // covers every channel residue
+    const int64_t loCh = i0 % C;
+    const int64_t hiCh = loCh + len; // len < C, so at most one wrap
+    if (hiCh <= C)
+        return (loCh < c0 + ct) && (hiCh > c0);
+    return (loCh < c0 + ct) || ((hiCh - C) > c0);
+}
+
 __aicore__ inline int64_t Bn3dCalcOffset(const int64_t* eff_coord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
@@ -441,6 +465,24 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYSliceT(int64_t
     // path writes at arbitrary (S or C) strides, so use per-element Compact
     // blocks (blockLen = sizeof(T), srcStride/dstStride = 0) which handle any
     // alignment and write exactly `count` elements (no pad over-run).
+    //
+    // Fast path: when BOTH the GM element offset and the UB offset are 32B-
+    // aligned the whole run is one contiguous burst. The Compact fallback
+    // degenerates into `count` single-element bursts, whose descriptor overhead
+    // dominates the big-C chunks (a 1024-element channel-last chunk measured
+    // ~2.8us of pure per-chunk cost, i.e. ~2.7ns/element on one core). Both
+    // forms write exactly `count` elements at `gmOff`, so they are
+    // bit-identical; only the burst structure differs.
+    if (((gmOff * static_cast<int64_t>(sizeof(T))) & 31) == 0 &&
+        ((ubOff * static_cast<int64_t>(sizeof(T))) & 31) == 0) {
+        AscendC::DataCopyExtParams burst;
+        burst.blockCount = 1;
+        burst.blockLen = static_cast<uint32_t>(count * sizeof(T));
+        burst.srcStride = 0;
+        burst.dstStride = 0;
+        AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>()[static_cast<uint32_t>(ubOff)], burst);
+        return;
+    }
     AscendC::DataCopyExtParams ext;
     ext.blockCount = static_cast<uint16_t>(count);
     ext.blockLen = static_cast<uint32_t>(sizeof(T));
@@ -857,7 +899,22 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelLast(in
     // ---- head sliver [start, pStart) — full points start/C .. pStart/C ----
     // (the extra aligned padding points are also written by chunk 0 — identical
     // values, benign duplicate writes).
-    for (int64_t pt = start / C; pt * C < pStart; ++pt) {
+    //
+    // The write window must stop at `end` (this core's own range) as well as at
+    // pStart. pStart is rounded UP to a whole lcm(C,16) chunk, and for a core
+    // whose range opens inside the tensor's last chunk that rounding overshoots
+    // BOTH `end` and the tensor end: NHWC (3,1,5,127) fp32 on 2 cores owns
+    // [953,1905) on core 1 with C=127 / cP=2032 → pStart=2032, and the loop
+    // wrote points 7..15 (elements 889..2032) — 127 elements (508 B) past the
+    // end of y (totalElems=1905). Points at/after `end` also belong to a
+    // neighbouring core's own head/tail sliver (identical values), and the
+    // [pEnd, ceil(end/C)) tail sliver below covers this core's own tail, so
+    // dropping them removes only duplicate work — never coverage:
+    //   head [start/C*C, min(pStart,end)) ∪ main [pStart,pEnd) ∪
+    //   tail [pEnd, ceil(end/C)*C) ⊇ [start, end)  and every write is a full
+    //   C-element point inside [0, ceil(end/C)*C) ⊆ [0, totalElems).
+    const int64_t headEnd = (pStart < end) ? pStart : end;
+    for (int64_t pt = start / C; pt * C < headEnd; ++pt) {
         CopyInXPointGatherT(IN_X, 3, pt * C, 1);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
@@ -1216,10 +1273,20 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::ComputeMultAddTile(int
 // ============================================================
 // SegmentBChannelMajorBigC — one C-tile [c0, c0+ct) of the big-C channel-major
 //   (NCHW/NCDHW) path. For each plane in [start/S, ceil(end/S)) whose channel
-//   ch = plane%C falls in the tile, streams the plane (chunked) with the proven
-//   bit-exact VF chain (Cast→Duplicate mult/add→VfMulAddDst→Cast back), reading
-//   the per-plane scalar mult/add from the tile's slot0 slice. Planes outside
-//   the tile are skipped — the tile loop covers every channel exactly once.
+//   ch = plane%C falls in the tile, streams the plane with the proven bit-exact
+//   chain (Cast→Duplicate mult/add→VfMulAddDst→Cast back), reading the
+//   per-plane scalar mult/add from the tile's slot0 slice. Planes outside the
+//   tile are skipped — the tile loop covers every channel exactly once.
+//   Two schedules:
+//     * dense (S a 32B multiple): a run of g in-tile planes is one contiguous GM
+//       span processed by a single MTE2 / single VF / single MTE3 — see the
+//       block comment at the top of the dense branch.
+//     * padded (S % 32B != 0): the original per-plane loop, one plane per
+//       chunk; kept because the padded UB layout (stride roundup(S, 32B)) has
+//       no contiguous GM span to batch.
+//   Note the S == 1 channel-major case never reaches here: Process routes it to
+//   SegmentBChannelLastBigC, whose (n = e/C, c = e%C) flat schedule is exactly
+//   the S == 1 channel-major storage order.
 //   The C<=6552 SegmentBChannelMajor path is untouched.
 // ============================================================
 template <typename T, int64_t RANK>
@@ -1265,6 +1332,114 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelMajorBi
     ComputeMultAddTile(c0, ct, cpadT, ev.m2v[0], ev.v2m[0]);
     const AscendC::LocalTensor<float> multT = buf_[0].Get<float>();
     const AscendC::LocalTensor<float> addT = buf_[0].Get<float>()[static_cast<uint32_t>(cpadT)];
+
+    // ═══════════ dense multi-plane chunk (S is a 32B multiple) ═══════════
+    // Plane p occupies the contiguous run [p*S, (p+1)*S) and carries channel
+    // p%C; consecutive in-tile planes are channel-consecutive, so a run of g
+    // planes is ONE contiguous GM span [a*S, a*S+g*S) whose y = x*mult + add
+    // pattern is the tile slice repeated S times. Batching the run into a single
+    // MTE2, a single MTE3 and a single VF drops the per-plane fixed cost (2 full
+    // pipe barriers + 2 DMA descriptors + 2 sync pairs, ~0.6us) down to a
+    // per-chunk one — on (4,32768,1,4,4) bf16 that is 2048 plane-chunks
+    // collapsing to 3 chunk-chunks per core. The padded (S % 32B != 0) case
+    // keeps the original per-plane loop below, untouched.
+    if (S > 0 && (S % (32 / static_cast<int64_t>(sizeof(T)))) == 0) {
+        int64_t Gcap = slotElems / S; // planes per chunk, bounded by the x/y buffers
+        if constexpr (kIsFp32) {
+            // mult/add scalar staging scratch: 16 fp32 per plane (mult at i*16,
+            // add at i*16+8) so every Duplicate source stays 32B-aligned.
+            const int64_t capScr = slotElems / 16;
+            if (Gcap > capScr)
+                Gcap = capScr;
+        }
+        if (Gcap >= 1) {
+            AscendC::LocalTensor<T> cx = buf_[1].Get<T>();
+            AscendC::LocalTensor<float> cxf;
+            AscendC::LocalTensor<float> cmb;
+            AscendC::LocalTensor<float> cyf;
+            AscendC::LocalTensor<float> cscr;
+            AscendC::LocalTensor<T> cyT;
+            if constexpr (kIsFp32) {
+                cmb = buf_[2].Get<float>();
+                cscr = buf_[3].Get<float>();
+                cyf = buf_[4].Get<float>();
+            } else {
+                // xb and yT share slot1 (Gcap*S <= slotElems => 2*Gcap*S fits).
+                cxf = buf_[2].Get<float>();
+                cyT = buf_[1].Get<T>()[static_cast<uint32_t>(Gcap * S)];
+            }
+            const int64_t planeLast = (end + S - 1) / S;
+            int64_t a = start / S;
+            while (a < planeLast) {
+                const int64_t ch = a % C;
+                if (ch < c0 || ch >= c0 + ct) {
+                    ++a;
+                    continue;
+                }
+                int64_t g = c0 + ct - ch; // channels left in this tile
+                if (C - ch < g)
+                    g = C - ch; // stop at the channel wrap
+                if (planeLast - a < g)
+                    g = planeLast - a;
+                if (Gcap < g)
+                    g = Gcap;
+                const int64_t pos = a * S;
+                int64_t rlen = g * S;
+                if (pos + rlen > end)
+                    rlen = end - pos; // last plane may be partial (next core's first)
+                CopyInXSliceT(IN_X, 1, pos, rlen);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+                AscendC::PipeBarrier<PIPE_ALL>();
+                if constexpr (kIsFp32) {
+                    // stage all g planes' mult/add (S-pipe), then ONE S→V fence,
+                    // so the chunk pays one barrier instead of one per plane.
+                    for (int64_t i = 0; i < g; ++i) {
+                        cscr.SetValue(static_cast<uint64_t>(i * 16),
+                                      multT.GetValue(static_cast<uint32_t>(ch - c0 + i)));
+                        cscr.SetValue(static_cast<uint64_t>(i * 16 + 8),
+                                      addT.GetValue(static_cast<uint32_t>(ch - c0 + i)));
+                    }
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    for (int64_t i = 0; i < g; ++i) {
+                        AscendC::Duplicate(cmb[static_cast<uint32_t>(i * S)],
+                                           cscr[static_cast<uint32_t>(i * 16)], static_cast<int32_t>(S));
+                        AscendC::Duplicate(cyf[static_cast<uint32_t>(i * S)],
+                                           cscr[static_cast<uint32_t>(i * 16 + 8)], static_cast<int32_t>(S));
+                    }
+                    AscendC::PipeBarrier<PIPE_V>();
+                    VfMulAddDst<float>((__ubuf__ float*)cyf.GetPhyAddr(), (__ubuf__ float*)cx.GetPhyAddr(),
+                                       (__ubuf__ float*)cmb.GetPhyAddr(), static_cast<uint32_t>(rlen));
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                    CopyOutYSliceT(pos, 4, 0, rlen);
+                } else {
+                    for (int64_t i = 0; i < g; ++i) {
+                        const float cm = multT.GetValue(static_cast<uint32_t>(ch - c0 + i));
+                        const float ca = addT.GetValue(static_cast<uint32_t>(ch - c0 + i));
+                        AscendC::Cast(cxf[static_cast<uint32_t>(i * S)], cx[static_cast<uint32_t>(i * S)],
+                                      AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(S));
+                        AscendC::Muls(cxf[static_cast<uint32_t>(i * S)], cxf[static_cast<uint32_t>(i * S)], cm,
+                                      static_cast<uint32_t>(S));
+                        AscendC::Adds(cxf[static_cast<uint32_t>(i * S)], cxf[static_cast<uint32_t>(i * S)], ca,
+                                      static_cast<uint32_t>(S));
+                        AscendC::Cast(cyT[static_cast<uint32_t>(i * S)], cxf[static_cast<uint32_t>(i * S)],
+                                      AscendC::RoundMode::CAST_RINT, static_cast<uint32_t>(S));
+                    }
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                    CopyOutYSliceT(pos, 1, Gcap * S, rlen);
+                }
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+                a += g;
+            }
+            return;
+        }
+    }
+
     int64_t plane = start / S;
     int64_t off = plane * S;
     float curMult = 0.0f, curAdd = 0.0f;
@@ -1317,13 +1492,26 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelMajorBi
 
 // ============================================================
 // SegmentBChannelLastBigC — one C-tile [c0, c0+ct) of the big-C channel-last
-//   (NHWC/NDHWC) path. Each spatial point's C channels are contiguous; per
-//   point the tile slice [pt*C+c0, pt*C+c0+ct) is gathered (in Lc=1024 chunks),
-//   computed with the periodic mult/add slices (seed yf with add, then
-//   VfMulAddDst / Mul+Add), and scattered back. Whole points from start/C to
-//   ceil(end/C) are processed — overlapping cores write identical values
-//   (benign duplicates; ch0 stays a multiple of Lc so the VF src stays 32B
-//   aligned).
+//   (NHWC/NDHWC) path, and (via the S == 1 routing in Process) of the big-C
+//   channel-major path when the (n,c)-plane size is 1 — for S == 1 both
+//   layouts store element e at (n = e/C, c = e%C), so the flat schedule is
+//   identical and this routine serves both.
+//   Each spatial point's C channels are contiguous; per point the intersection
+//   of THIS CORE's flat element range [start, end) with the tile slice
+//   [pt*C+c0, pt*C+c0+ct) is gathered (in Lc=1024 chunks), computed with the
+//   tile mult/add slices (seed yf with add, then VfMulAddDst / Cast-Mul-Add),
+//   and scattered back.
+//
+//   Splitting on the raw element range (instead of on whole points) is what
+//   makes the tile parallel: with `num` small (e.g. num == 1, one spatial
+//   point) a whole-point schedule gave every core the SAME C-tile to replay,
+//   so the effective parallelism was capped at `num` and 64 cores did 64x
+//   redundant work (measured 45.6us on 1 core vs 5266us on the channel-major
+//   twin of the very same bytes). Cores partition [0, totalElems) into
+//   contiguous ranges, so the union of the per-core windows covers every
+//   element of the tile; the mult/add slices are per-channel values, so any
+//   element touched by two cores gets identical bytes written (the benign-
+//   duplicate contract this file already relies on for its slivers).
 // ============================================================
 template <typename T, int64_t RANK>
 __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelLastBigC(int64_t start, int64_t end, int64_t C,
@@ -1352,10 +1540,38 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelLastBig
     const int64_t pt0 = start / C;
     const int64_t ptEnd = (end + C - 1) / C;
     for (int64_t pt = pt0; pt < ptEnd; ++pt) {
-        const int64_t pbase = pt * C + c0;
-        for (int64_t ch0 = 0; ch0 < ct; ch0 += Lc) {
-            const int64_t clen = (ct - ch0 < Lc) ? (ct - ch0) : Lc;
-            const int64_t base = pbase + ch0;
+        const int64_t ptBase = pt * C;
+        // ── this core's element window inside this point, intersected with the
+        //    tile's channel window [c0, c0+ct) ──
+        int64_t lo = start - ptBase;
+        int64_t hi = end - ptBase;
+        if (lo < 0)
+            lo = 0;
+        if (hi > C)
+            hi = C;
+        if (lo < c0)
+            lo = c0;
+        if (hi > c0 + ct)
+            hi = c0 + ct;
+        if (lo >= hi)
+            continue; // this core owns no element of this point's tile slice
+        // The multT/addT operand slice must start on a 32B boundary (the VF
+        // LoadAlign and the vector ops have no unaligned form), and the GM write
+        // of the chunk does too. Align DOWN to a multiple of 32B in T elements
+        // relative to c0: ch0 stays a multiple of 8 fp32 (multT alignment) and
+        // base*sizeof(T) stays a multiple of 32 whenever c0 and pt*C are (32B
+        // tile bases and 32B-multiple C, i.e. the geometry this path is sized
+        // for; anything else falls back to the per-element Compact write). The
+        // extra lanes are recomputed with identical values (benign duplicate
+        // writes, same contract as the slack below).
+        const int64_t chunkAlign = 32 / static_cast<int64_t>(sizeof(T)); // 8 fp32, 16 bf16/fp16
+        lo = c0 + ((lo - c0) / chunkAlign) * chunkAlign;
+        // lo/hi are absolute channel indices within the point; ch0 below (and
+        // the multT/addT index) is the offset RELATIVE to the tile base c0.
+        const int64_t relEnd = hi - c0;
+        for (int64_t ch0 = lo - c0; ch0 < relEnd; ch0 += Lc) {
+            const int64_t clen = (relEnd - ch0 < Lc) ? (relEnd - ch0) : Lc;
+            const int64_t base = ptBase + c0 + ch0;
             CopyInXSliceT(IN_X, 1, base, clen);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
@@ -1520,17 +1736,45 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
     // slot0 holds mult[Cpad]+add[Cpad] — 2*Cpad*4 > per_buf_bytes once
     // C > 6552, so both Segment A and B must be C-tiled. Segment A computes
     // the 4 (C,) stats outputs on C slices; Segment B recomputes each tile's
-    // mult/add from the (C,) inputs (tile width segCTile = per_buf/8 = 6552,
+    // mult/add from the (C,) inputs (tile width segCTile <= per_buf/8 = 6552,
     // so the tile's mult+add fit slot0) and streams the planes / points whose
     // channel falls in the tile. The C<=6552 path below is untouched.
     const int64_t bigCTile = td_->per_buf_bytes / 8; // 6552
     const bool chLast = (td_->channel_axis == RANK - 1);
-    // SegmentBChannelLast 的 cAl = lcm(C,16) 块起点对齐在 C*16 > slotElems/2
-    // （即 C>=410 且 C%16!=0）时失效：Lb 被 0 强置/除零、第二块起 2 字节错位
-    // （MTE2 DataCopyPad 需 32B 对齐）。该几何脆弱的 channel-last C 一律走
-    // big-C（SegmentBChannelLastBigC 逐点×1024 通道，无对齐约束）。此条件也
-    // 覆盖 C=6552（6552%16==8）——原 yf 在 slot0 边界的 OOB 特例一并规避。
-    const bool chLastBroken = chLast && (C >= 410 && (C % 16) != 0);
+    // SegmentBChannelLast 只在下面两种几何下成立，否则其块长 Lb / slot0 布局
+    // 无解，一律改走 big-C（SegmentBChannelLastBigC，按本核的 flat 元素区间
+    // 切通道，无对齐/容量约束）：
+    //   (a) cAl = lcm(C, kBn3dChLastAlignGranularity) 块起点对齐：
+    //       对齐块 cAl = lcm(C,16) 在 C%16!=0 时取到最大值 16*C，而块长算法
+    //       Lb = ((slotElems/2)/cAl)*cAl 要求 cAl <= slotElems/2 == per_buf_bytes/8；
+    //       故 16*C > per_buf_bytes/8 时失效，即
+    //         C >= (per_buf_bytes/8)/kBn3dChLastAlignGranularity + 1
+    //         （= 下方 chLastAlignBreakMinC；per_buf_bytes=52416 时为 410），
+    //       且 C%16!=0 —— Lb 被 0 强置/除零、第二块起 2 字节错位
+    //       （MTE2 DataCopyPad 需 32B 对齐）。
+    //       host 镜像：kBn3dChLastAlignBreakMinC (bn3_d_training_update_tiling_common.h)。
+    //   (b) slot0 容量：需容纳 mult[Cpad] + add[Cpad] + yf，而 yf 至少要放满一个
+    //       整点（Lb >= C），即 2*Cpad + C <= slotElems。当 2*Cpad + C > slotElems
+    //       时不存在合法的 Lb >= C：
+    //         · fp16/bf16（下面 839-842 的 cap clamp 生效）把 Lb 强置为
+    //           (cap/cAl)*cAl = 0 → 主块循环 nn = (work + Lb - 1) / Lb 除零、
+    //           且 curOff = pStart + k*0 永不前进 → 设备侧死循环（实测
+    //           NHWC/NDHWC C=6144 如 (33,2,3,6144) bf16 卡死 OnBinProfiling）；
+    //         · fp32（cap clamp 被 if constexpr 跳过）Lb=C 直冲，yf 从
+    //           slot0[2*Cpad] 起写 C 个元素越过 slot0 尾，踩坏相邻 UB1/UB2 的
+    //           periodic mult_b/add_b → y 结果错。
+    // 该判据同时覆盖 (a) 的 C=6552（6552%16==8）与 C%16==0 的大 C 段
+    // （4368 < C <= 6552，如 6144）——原 yf 在 slot0 边界的 OOB 特例一并规避。
+    const int64_t slotElemsF32 = td_->per_buf_bytes / 4;
+    // 最小的、使 lcm(C,16) 对齐块放不下半个 slot 的 C：
+    //   16*C > per_buf_bytes/8  <=>  C >= (per_buf_bytes/8)/kBn3dChLastAlignGranularity + 1
+    // 由本核运行期的 slot 容量推导（host 侧同式：kBn3dChLastAlignBreakMinC）。
+    const int64_t chLastAlignBreakMinC =
+        (td_->per_buf_bytes / 8) / kBn3dChLastAlignGranularity + 1; // = 410 @ per_buf_bytes=52416
+    const bool chLastBroken =
+        chLast && (((C >= chLastAlignBreakMinC) &&
+                    ((C % kBn3dChLastAlignGranularity) != 0)) ||
+                   (2 * Cpad + C > slotElemsF32));
     const bool useBigC = (C > bigCTile) || chLastBroken;
     if (useBigC) {
         SegmentAOutputsBigC(C, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
@@ -1538,16 +1782,64 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
         // V-pipe ops (no MTE3) — a following MTE2 (ComputeMultAddTile's stat
         // read) must not overwrite UB0..UB4 while those V-pipe ops still read them.
         AscendC::PipeBarrier<PIPE_ALL>();
-        const int64_t segCTile = td_->per_buf_bytes / 8; // 6552
-        if (td_->channel_axis == RANK - 1) {
+        // Tile step: keep every tile base a multiple of kBn3dChLastAlignGranularity
+        // elements so that the per-tile GM writes of the 2-byte dtypes stay
+        // 32B-aligned for every tile (c0 = 6552 would be 16B-aligned only -> the
+        // whole second half of a big-C fp16/bf16 tensor fell back to the
+        // per-element Compact write). per_buf_bytes/8 = 6552 is the slot capacity
+        // for mult+add; the tile may use up to that, so rounding the step DOWN to
+        // the granularity is always safe.
+        const int64_t segCTile =
+            (td_->per_buf_bytes / 8) & ~(kBn3dChLastAlignGranularity - 1); // 6544
+        // S == 1 channel-major (NCHW/NCDHW with a 1-element plane) stores
+        // element e at (n = e/C, c = e%C) — byte-identical to the channel-last
+        // layout, so it takes the same element-range-split routine. That split
+        // is the whole point of this path: a plane-granular schedule gave every
+        // core the single (n,c) plane to replay, capping parallelism at
+        // num == 1 (measured 5266us on core 1 vs 45.6us for the identical
+        // channel-last bytes).
+        //
+        // ALL dtypes: the two big-C chains are the SAME arithmetic, so the
+        // routing is bit-identical for every T.
+        //   fp32  — seed yf with the exact add bits (Adds(...,0.0f) /
+        //           Duplicate of the staged scalar), then VfMulAddDst against
+        //           the exact mult bits.
+        //   fp16/bf16 — both chains are fp32 ops on the SAME operand bits:
+        //           Cast(T→fp32, CAST_NONE, exact) → one fp32 multiply → one
+        //           fp32 add → Cast(fp32→T, CAST_RINT). Only the operand
+        //           delivery differs (channel-major: ``vmuls``/``vadds`` with
+        //           the scalar read back via S-pipe GetValue; channel-last:
+        //           ``vmul``/``vadd`` with the tile slice read straight from
+        //           UB as a vector). It is NOT a broadcast: every lane of the
+        //           channel-last operand is its own fp32 mult/add value, and
+        //           both operand sources are the same slot0 tile bits. CANN's
+        //           own dav_3510 lowering confirms the two forms are one
+        //           operation — ``RegMuls::Muls`` is defined as
+        //           ``Duplicate(scalar) + Reg::Mul`` for the dtypes with no
+        //           native ``vmuls`` (impl/basic_api/reg_compute/dav_3510/
+        //           kernel_reg_compute_vec_binary_scalar_impl.h), and
+        //           ``MulsImpl`` falls back to exactly that for 8-byte types.
+        //           Same multiply datapath, same two rounding points.
+        //   The "different precision path" note above SegmentBChannelMajorSmall
+        //   (:676) does not apply here: it concerns the scalar-src Duplicate
+        //   broadcast, which this routine never uses.
+        const bool flatRange = (td_->channel_axis == RANK - 1) || (S == 1);
+        if (flatRange) {
             for (int64_t c0 = 0; c0 < C; c0 += segCTile) {
                 const int64_t ct = (C - c0 < segCTile) ? (C - c0) : segCTile;
+                if (!Bn3dChannelRangeHitsTile(start, end, C, c0, ct))
+                    continue; // this core owns no channel of this tile
                 const int64_t cpadT = ((ct + 7) / 8) * 8;
                 SegmentBChannelLastBigC(start, end, C, c0, ct, cpadT, ev);
             }
         } else {
+            // Channel-major: the channel of plane p is p % C, and this core owns
+            // the contiguous plane run [start/S, ceil(end/S)) — same exact
+            // window test on the plane index.
             for (int64_t c0 = 0; c0 < C; c0 += segCTile) {
                 const int64_t ct = (C - c0 < segCTile) ? (C - c0) : segCTile;
+                if (!Bn3dChannelRangeHitsTile(start / S, (end + S - 1) / S, C, c0, ct))
+                    continue;
                 const int64_t cpadT = ((ct + 7) / 8) * 8;
                 SegmentBChannelMajorBigC(start, end, C, S, c0, ct, cpadT, ev);
             }
@@ -1699,6 +1991,10 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
     AscendC::PipeBarrier<PIPE_ALL>();
 
     // ═══════ Segment B: y = x · mult + add  (streaming) ═══════
+    // 6552 == td_->per_buf_bytes / 8 == bigCTile above — the largest C the
+    // un-tiled Segment B can serve. Kept as a compile-time literal (rather than
+    // the runtime bigCTile) so the C <= 6552 bound stays visible to the
+    // optimizer; only !useBigC reaches here, i.e. this branch is always taken.
     if (C <= 6552) {
         if (td_->channel_axis == RANK - 1) {
             // NHWC / NDHWC: channel-last streaming.

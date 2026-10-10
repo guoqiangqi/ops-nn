@@ -22,6 +22,14 @@ constexpr int64_t kMaxInputSlots = 7;  // x, sum, square_sum, scale, offset, mea
 constexpr int64_t kMaxOutputSlots = 5; // y, mean, variance, batch_mean, batch_variance
 constexpr int64_t kPhysNodes = 5;      // physical live TBuf slots P (see §5.3 conclusion table)
 
+// ---- §5.3 channel-last chunk-length alignment granularity (shared host/kernel) ----
+//   SegmentBChannelLast pins its chunk length to a multiple of
+//   lcm(C, kBn3dChLastAlignGranularity) so that every chunk's GM byte offset stays
+//   32B-aligned (16 elements = 32B for the fp16/bf16 dtypes, the coarsest this
+//   kernel instantiates). The same granularity also rounds the big-C tile step
+//   (segCTile) down to keep its per-tile writes 32B-aligned for 2-byte dtypes.
+constexpr int64_t kBn3dChLastAlignGranularity = 16;
+
 // ---- §5.3 UB-split result (source: FindSplitAxisBn3d) ----
 struct SplitResult {
     int64_t axis;     // UB split axis (channel-last internal view, innermost-out numbering)
