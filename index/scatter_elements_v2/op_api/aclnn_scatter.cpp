@@ -905,8 +905,8 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
 
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
     CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
-    const bool isScalarUpdates = src->GetViewShape().GetShapeSize() == 1;
-    const bool useScalarV2 = isScalarUpdates && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+    const bool isSingleElementUpdates = src->GetViewShape().GetShapeSize() == 1;
+    const bool useScalarV2 = isSingleElementUpdates && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
                              l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(),
                                                         GetReduceStr(reduce));
     bool supportNoTranspose = !useScalarV2 && l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
