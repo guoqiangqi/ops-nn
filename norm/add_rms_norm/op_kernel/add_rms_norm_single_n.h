@@ -68,7 +68,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ProcessFp16()
+     __aicore__ inline void ProcessFp16()
     {
         LocalTensor<float> ubLocal = unitBuf.Get<float>();
         LocalTensor<T> xLocal = ubLocal.template ReinterpretCast<T>();
@@ -79,13 +79,16 @@ private:
         LocalTensor<float> tmpLocal = ubLocal[ubFactor * 3];
 
         DataCopyCustom<T>(x1Local, x1Gm, numCol);
-        event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
+        event_t eventMTE2_2_V_FP16_0 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        SetFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_0);
         DataCopyCustom<T>(x2Local, x2Gm, numCol);
-        event_t eventMTE2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
-        SetFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
+        event_t eventMTE2_2_V_FP16_1 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        SetFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_1);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_0);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_0);
+
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_1);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_1);
         if constexpr (IS_BATCH_INVARIANT != 0) {
             // batch invariant: add in fp32, round to T, then use the rounded sum
             Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
@@ -102,22 +105,23 @@ private:
         }
 
         // copy gamma
-        event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-        SetFlag<HardEvent::V_MTE2>(eventVMTE2);
-        WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
+        event_t eventV_2_MTE_FP16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventV_2_MTE_FP16_0);
+        WaitFlag<HardEvent::V_MTE2>(eventV_2_MTE_FP16_0);
 
         DataCopyCustom<T>(x2Local, gammaGm, numCol); // gammaLocal use x2Local
-        SetFlag<HardEvent::MTE2_V>(eventMTE2V2);
+        event_t eventMTE2_2_V_FP16_2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_2);
 
         // copy x out
-        event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventVMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
+        event_t eventV_2_MTE3_FP16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_0);
+        WaitFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_0);
         if constexpr (MODE == ADD_RMS_NORM_MODE || MODE == PRE_RMS_NORM_MODE) {
             DataCopyCustom<T>(xGm, x1Local, numCol);
         }
-        event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-        SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+        event_t eventMTE3_2_V_FP16_0 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        SetFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_0);
 
         Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, this->numCol);
         PipeBarrier<PIPE_V>();
@@ -135,29 +139,37 @@ private:
         Div(sqxLocal, tmpLocal, sqxLocal, 1);
         PipeBarrier<PIPE_V>();
 
+        event_t eventV_2_S_FP16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(eventV_2_S_FP16_0);
+        WaitFlag<HardEvent::V_S>(eventV_2_S_FP16_0);
+        float rstdValueFp32 = sqxLocal.GetValue(0);
+        event_t eventS_2_V_FP16_0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        SetFlag<HardEvent::S_V>(eventS_2_V_FP16_0);
+        WaitFlag<HardEvent::S_V>(eventS_2_V_FP16_0);
+
         // copyout rstd
 #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-        SetFlag<HardEvent::V_MTE3>(eventVMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
+        event_t eventV_2_MTE3_FP16_1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_1);
+        WaitFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_1);
         if constexpr (MODE == ADD_RMS_NORM_MODE) {
             DataCopyCustom<float>(rstdGm, sqxLocal, 1);
         }
+        event_t eventMTE3_2_V_FP16_1 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        SetFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_1);
 #endif
-        event_t eventVS_FP32 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventVS_FP32);
-        WaitFlag<HardEvent::V_S>(eventVS_FP32);
-        float rstdValueFp32 = sqxLocal.GetValue(0);
-        event_t eventSV_FP32 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(eventSV_FP32);
-        WaitFlag<HardEvent::S_V>(eventSV_FP32);
-
         Muls(xFp32Local, xFp32Local, rstdValueFp32, this->numCol);
         PipeBarrier<PIPE_V>();
-        WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
+        WaitFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_0);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_0);
+        WaitFlag<HardEvent::MTE2_V>(eventMTE2_2_V_FP16_2);
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+        WaitFlag<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_1);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eventMTE3_2_V_FP16_1);
+#endif
         if constexpr (IS_BATCH_INVARIANT != 0) {
             // batch invariant: multiply gamma in fp32, round only once at the end
-            WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
             Cast(sqxLocal, x2Local, RoundMode::CAST_NONE, this->numCol);
             PipeBarrier<PIPE_V>();
             Mul(xFp32Local, xFp32Local, sqxLocal, this->numCol);
@@ -167,11 +179,11 @@ private:
         } else {
             Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, this->numCol);
             PipeBarrier<PIPE_V>();
-            WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
             Mul(x1Local, x1Local, x2Local, this->numCol);
         }
-        SetFlag<HardEvent::V_MTE3>(eventVMTE3);
-        WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
+        event_t eventV_2_MTE3_FP16_2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_2);
+        WaitFlag<HardEvent::V_MTE3>(eventV_2_MTE3_FP16_2);
         DataCopyCustom<T>(yGm, x1Local, this->numCol);
     }
 
