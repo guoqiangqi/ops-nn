@@ -225,12 +225,13 @@ MatMulV3L0C2Out GetL0C2OutDav9201(const MatmulV3CompileInfo& compileInfo, const 
     return MatMulV3L0C2Out::ND_FIXPIPE_1_1;
 }
 
-using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&,
-                                           bool, fe::PlatFormInfos*);
+using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&, bool,
+                                           fe::PlatFormInfos*);
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutDav3510},
     {NpuArch::DAV_9201, GetL0C2OutDav9201},
+    {NpuArch::DAV_9202, GetL0C2OutDav9201},
 };
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -350,6 +351,12 @@ uint64_t MatMulV3TilingHelper::CalcUbDB(const MatmulV3CompileInfo& compileInfo, 
         ubBufferSize *= DB_SIZE;
     }
     return ubBufferSize <= compileInfo.ubSize ? DB_SIZE : 1UL;
+}
+
+uint64_t MatMulV3TilingHelper::GetAivToAicRatio(const MatmulV3CompileInfo& compileInfo)
+{
+    // 3510: AIV数量为AIC的2倍；9201/9202: AIV与AIC数量相等
+    return compileInfo.npuArch == NpuArch::DAV_3510 ? NUM_TWO : NUM_ONE;
 }
 
 void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
