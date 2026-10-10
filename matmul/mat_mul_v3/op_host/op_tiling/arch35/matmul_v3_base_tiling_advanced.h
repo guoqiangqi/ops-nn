@@ -98,7 +98,7 @@ protected:
 
     ge::graphStatus AdjustOpTiling() override
     {
-        if (args_.hasBias) {
+        if (args_.hasBias && compileInfo_.npuArch != NpuArch::DAV_9201) {
             // 有bias时 baseN 小于btsize
             runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
         }
@@ -134,6 +134,9 @@ protected:
     L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
         L2CacheMode cacheMode = L2CacheMode::L2_CACHE_DEFAULT;
+        if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+            return cacheMode;
+        }
         uint64_t innerA = args_.isATrans ? args_.mValue : args_.kValue;
         uint64_t innerB = args_.isBTrans ? args_.kValue : args_.nValue;
         // 判断切分部分是不是128B对齐
