@@ -32,6 +32,11 @@ static constexpr size_t X_IDX = 2;
 static constexpr size_t OUT_SCALE1_IDX = 3;
 static constexpr size_t OUT_SCALE2_IDX = 4;
 
+// AddLayerNormQuantV2 inserts layernorm_res between x and out_scales
+static constexpr size_t LAYERNORM_RES_IDX = 3;
+static constexpr size_t V2_OUT_SCALE1_IDX = 4;
+static constexpr size_t V2_OUT_SCALE2_IDX = 5;
+
 static constexpr size_t QUANT_MODE_IDX = 0;
 
 using namespace ge;
@@ -173,4 +178,100 @@ static graphStatus InferDataType4AddLayerNormQuant(gert::InferDataTypeContext* c
 IMPL_OP_INFERSHAPE(AddLayerNormQuant)
     .InferShape(InferShape4AddLayerNormQuant)
     .InferDataType(InferDataType4AddLayerNormQuant);
+
+static ge::graphStatus InferShape4AddLayerNormQuantV2(gert::InferShapeContext* context)
+{
+    OP_LOGD(context, "Begin to do InferShape4AddLayerNormQuantV2");
+
+    // get input shapes
+    const gert::Shape* x1Shape = context->GetInputShape(X1_IDX);
+    const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX);
+
+    // get output shapes
+    gert::Shape* y1Shape = context->GetOutputShape(Y1_IDX);
+    gert::Shape* y2Shape = context->GetOutputShape(Y2_IDX);
+    gert::Shape* xShape = context->GetOutputShape(X_IDX);
+    gert::Shape* layernormResShape = context->GetOutputShape(LAYERNORM_RES_IDX);
+    gert::Shape* outScale1Shape = context->GetOutputShape(V2_OUT_SCALE1_IDX);
+    gert::Shape* outScale2Shape = context->GetOutputShape(V2_OUT_SCALE2_IDX);
+
+    OP_CHECK_IF(!CheckAllNotNull({x1Shape, gammaShape, y1Shape, y2Shape, xShape, layernormResShape, outScale1Shape,
+                                  outScale2Shape}),
+                OP_LOGE("AddLayerNormQuantV2", "Some shape is nullptr, infer failed. "), return GRAPH_FAILED);
+
+    *y1Shape = *x1Shape;
+    *xShape = *x1Shape;
+    *layernormResShape = *x1Shape;
+
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* qms = attrs->GetAttrPointer<char>(QUANT_MODE_IDX);
+    OP_CHECK_IF(nullptr == qms, OP_LOGE(context, "Get required attr quantMode failed, infershape failed. "),
+                return GRAPH_FAILED);
+    OP_LOGD("InferShape4AddLayerNormQuantV2", "quantMode: %s", qms);
+    std::string quantModeStr = qms;
+
+    const gert::Shape* scale1Shape = context->GetOptionalInputShape(SCALE1_IDX);
+    const gert::Shape* scale2Shape = context->GetOptionalInputShape(SCALE2_IDX);
+    const gert::Shape* zeroPoint1Shape = context->GetOptionalInputShape(ZERO_POINT1_IDX);
+    const gert::Shape* zeroPoint2Shape = context->GetOptionalInputShape(ZERO_POINT2_IDX);
+    if (quantModeStr == "dynamic") {
+        OP_CHECK_IF(!CheckDynOptInput(scale1Shape, scale2Shape, zeroPoint1Shape, zeroPoint2Shape),
+                    OP_LOGE(context, "Bad opt inputs."), return GRAPH_FAILED);
+        // unknown rank
+        if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
+            SetUnknownRank(*outScale1Shape);
+            if (nullptr != scale2Shape) {
+                *y2Shape = *x1Shape;
+                *outScale2Shape = *outScale1Shape;
+            } else {
+                *y2Shape = gert::Shape({1});
+                *outScale2Shape = gert::Shape({1});
+            }
+            OP_LOGD(context, "End to do InferShape4AddLayerNormQuantV2 with unknown rank.");
+            return GRAPH_SUCCESS;
+        }
+        OP_CHECK_IF(!InferReduceShape(x1Shape, gammaShape, outScale1Shape), OP_LOGE(context, "Bad opt inputs."),
+                    return GRAPH_FAILED);
+        if (nullptr != scale2Shape) {
+            *y2Shape = *x1Shape;
+            *outScale2Shape = *outScale1Shape;
+        } else {
+            *y2Shape = gert::Shape({1});
+            *outScale2Shape = gert::Shape({1});
+        }
+    } else {
+        OP_LOGD("InferShape4AddLayerNormQuantV2", "Static AddLayerNormQuantV2");
+        OP_CHECK_IF((nullptr == scale1Shape),
+                    OP_LOGE(context, "Static AddLayerNormQuantV2 Not support scale1 is None."), return GRAPH_FAILED);
+        *outScale1Shape = gert::Shape({1});
+        *outScale2Shape = gert::Shape({1});
+        if (nullptr != scale2Shape) {
+            *y2Shape = *x1Shape;
+        } else {
+            *y2Shape = gert::Shape({1});
+        }
+    }
+    OP_LOGD(context, "End to do InferShape4AddLayerNormQuantV2");
+    return GRAPH_SUCCESS;
+}
+
+static graphStatus InferDataType4AddLayerNormQuantV2(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context, "Begin to do InferDataType4AddLayerNormQuantV2");
+
+    context->SetOutputDataType(Y1_IDX, DT_INT8);
+    context->SetOutputDataType(Y2_IDX, DT_INT8);
+    context->SetOutputDataType(X_IDX, context->GetInputDataType(X1_IDX));
+    context->SetOutputDataType(LAYERNORM_RES_IDX, context->GetInputDataType(X1_IDX));
+    context->SetOutputDataType(V2_OUT_SCALE1_IDX, DT_FLOAT);
+    context->SetOutputDataType(V2_OUT_SCALE2_IDX, DT_FLOAT);
+
+    OP_LOGD(context, "End to do InferDataType4AddLayerNormQuantV2");
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(AddLayerNormQuantV2)
+    .InferShape(InferShape4AddLayerNormQuantV2)
+    .InferDataType(InferDataType4AddLayerNormQuantV2);
 } // namespace ops

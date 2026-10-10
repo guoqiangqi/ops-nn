@@ -36,7 +36,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1,
                                 GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR outScale1,
-                                GM_ADDR outScale2, GM_ADDR workspace,
+                                GM_ADDR outScale2, GM_ADDR layernormRes, GM_ADDR workspace,
                                 const AddLayerNormQuantRegbaseTilingData* tilingData)
     {
         uint32_t coreIdx = GetBlockIdx();
@@ -90,6 +90,12 @@ public:
         }
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_, blockSize_); // 32 element aligned
+
+        hasLayernormRes_ = (layernormRes != nullptr);
+        if (hasLayernormRes_) {
+            layernormResGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(layernormRes) + gmOffset);
+            pipe_->InitBuffer(layernormResQueue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
+        }
 
         pipe_->InitBuffer(x1Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(x2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -159,6 +165,18 @@ public:
         DataCopyPad(xGm_[xOffset], xLocal, dataCopyParams);
     }
 
+    __aicore__ inline void CopyLayernormResToGm(LocalTensor<X1_TYPE> resLocal, int64_t resOffset, int32_t copyLen,
+                                                int32_t rowsCount)
+    {
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = rowsCount;
+        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
+        dataCopyParams.srcStride = dmaStride_;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPad(layernormResGm_[resOffset], resLocal, dataCopyParams);
+    }
+
     __aicore__ inline void CopyYToGm(LocalTensor<int8_t> y1Local, LocalTensor<int8_t> y2Local, int64_t yOffset,
                                      int32_t copyLen, int32_t rowsCount)
     {
@@ -216,7 +234,7 @@ public:
         LocalTensor<float>& meanLocal, LocalTensor<float>& rstdLocal, LocalTensor<SMOOTH_TYPE>& smooth1Local,
         LocalTensor<SMOOTH_TYPE>& smooth2Local, LocalTensor<X1_TYPE>& yOutLocal, LocalTensor<float>& outScale1Local,
         LocalTensor<float>& outScale2Local, uint32_t rowsCount, uint32_t colsCount, uint32_t colsPerLoopAlign,
-        uint32_t vlFp32)
+        uint32_t vlFp32, __ubuf__ X1_TYPE* layernormResAddr = nullptr)
     {
         __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
         __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
@@ -281,6 +299,10 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+                    if (layernormResAddr != nullptr) {
+                        StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop,
+                                                  i * vlFp32 + k * colsPerLoopAlign);
+                    }
 
                     // Do LocalMax1:
                     if constexpr (IS_SCALE2_EXIST) {
@@ -472,10 +494,17 @@ public:
             LocalTensor<float> outScale2Local;
             CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Local, outScale2Queue_.template AllocTensor<float>());
 
+            LocalTensor<X1_TYPE> layernormResLocal;
+            __ubuf__ X1_TYPE* layernormResAddr = nullptr;
+            if (hasLayernormRes_) {
+                layernormResLocal = layernormResQueue_.template AllocTensor<X1_TYPE>();
+                layernormResAddr = (__ubuf__ X1_TYPE*)layernormResLocal[0].GetPhyAddr();
+            }
+
             // calc outScale with VF
             VFCalcYNormlization(x32Local, betaLocal, gammaLocal, meanLocal, rstdLocal, smooth1Local, smooth2Local,
                                 xOutLocal, outScale1Local, outScale2Local, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_,
-                                vlFp32_);
+                                vlFp32_, layernormResAddr);
 
             // calc quant with VF
             LocalTensor<int8_t> y1Local = y1Queue_.template AllocTensor<int8_t>();
@@ -496,6 +525,12 @@ public:
                 outScale2Local = outScale2Queue_.template DeQue<float>();
             }
             CopyYToGm(y1Local, y2Local, outputOffset, COLS_PER_LOOP_, rowsCount);
+            if (hasLayernormRes_) {
+                layernormResQueue_.EnQue(layernormResLocal);
+                layernormResLocal = layernormResQueue_.template DeQue<X1_TYPE>();
+                CopyLayernormResToGm(layernormResLocal, outputOffset, COLS_PER_LOOP_, rowsCount);
+                layernormResQueue_.FreeTensor(layernormResLocal);
+            }
             CopyOutScaleToGm(outScale1Local, outScale2Local, outScaleOffset, rowsCount);
             inputOffset += rowsCount * COLS_PER_LOOP_;
             outputOffset = inputOffset;
@@ -534,6 +569,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> xQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale1Queue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outScale2Queue_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> layernormResQueue_;
 
     TBuf<TPosition::VECCALC> binaryAddBuf_;
     TBuf<QuePosition::VECCALC> x32Buf_;
@@ -553,8 +589,10 @@ private:
     GlobalTensor<int8_t> y1Gm_;
     GlobalTensor<int8_t> y2Gm_;
     GlobalTensor<X1_TYPE> xGm_;
+    GlobalTensor<X1_TYPE> layernormResGm_;
     GlobalTensor<float> outScale1Gm_;
     GlobalTensor<float> outScale2Gm_;
+    bool hasLayernormRes_{false};
     GlobalTensor<float> ws1Gm_;
     GlobalTensor<float> ws2Gm_;
 
