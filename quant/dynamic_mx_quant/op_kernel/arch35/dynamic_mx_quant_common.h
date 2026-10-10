@@ -254,6 +254,37 @@ __aicore__ inline void CalcElement(AscendC::Reg::RegTensor<inType>& in, AscendC:
     AscendC::Reg::Move((AscendC::Reg::RegTensor<int32_t>&)in, negZero, zeroMask);
 }
 
+// Preserve a negative nonzero product until the final FP4 floor conversion.
+// BF16 and FP32 multiplication can round a tiny negative value to -0. A negative
+// minimum normal has the same FP4 floor result as the exact underflowed product.
+template <AscendC::RoundMode roundMode, typename T>
+__aicore__ inline void MulForFp4(AscendC::Reg::RegTensor<T>& out, AscendC::Reg::RegTensor<T>& in,
+                                 AscendC::Reg::RegTensor<T>& reciprocal, AscendC::Reg::MaskReg mask)
+{
+    static_assert(IsSame<T, bfloat16_t>::value || IsSame<T, float>::value);
+    if constexpr (roundMode == AscendC::RoundMode::CAST_FLOOR) {
+        using UInt = typename std::conditional<IsSame<T, float>::value, uint32_t, uint16_t>::type;
+        constexpr UInt negativeZero = IsSame<T, float>::value ? 0x80000000U : 0x8000U;
+        constexpr UInt negativeMinNormal = IsSame<T, float>::value ? 0x80800000U : 0x8080U;
+        AscendC::Reg::MaskReg underflowMask;
+        // Evaluate before Mul: out may alias in. Exclude original -0 and zero scales.
+        // Inf/NaN products cannot match the exact -0 bit pattern checked below.
+        AscendC::Reg::Compares<UInt, AscendC::CMPMODE::GT>(underflowMask, (AscendC::Reg::RegTensor<UInt>&)in,
+                                                           negativeZero, mask);
+        AscendC::Reg::Compares<UInt, AscendC::CMPMODE::GT>(underflowMask, (AscendC::Reg::RegTensor<UInt>&)reciprocal, 0,
+                                                           underflowMask);
+        AscendC::Reg::Mul(out, in, reciprocal, mask);
+        AscendC::Reg::Compares<UInt, AscendC::CMPMODE::EQ>(underflowMask, (AscendC::Reg::RegTensor<UInt>&)out,
+                                                           negativeZero, underflowMask);
+        AscendC::Reg::RegTensor<UInt> replacement;
+        AscendC::Reg::Duplicate(replacement, negativeMinNormal);
+        AscendC::Reg::Move<UInt, AscendC::Reg::MaskMergeMode::MERGING>((AscendC::Reg::RegTensor<UInt>&)out, replacement,
+                                                                       underflowMask);
+    } else {
+        AscendC::Reg::Mul(out, in, reciprocal, mask);
+    }
+}
+
 template <AscendC::RoundMode roundMode, typename outType, typename inType, typename calcTypeInt>
 __aicore__ inline void CalcElement(AscendC::Reg::RegTensor<inType>& in,
                                    AscendC::Reg::RegTensor<calcTypeInt>& scaleReprocal,
@@ -267,7 +298,12 @@ __aicore__ inline void CalcElement(AscendC::Reg::RegTensor<inType>& in,
     AscendC::Reg::RegTensor<bfloat16_t> valueRegTensor;
     AscendC::Reg::RegTensor<outType> y;
     AscendC::Reg::RegTensor<uint16_t> yRegTensor;
-    AscendC::Reg::Mul(in, in, (AscendC::Reg::RegTensor<inType>&)scaleReprocal, mask);
+    if constexpr (IsSame<inType, bfloat16_t>::value &&
+                  (IsSame<outType, fp4x2_e2m1_t>::value || IsSame<outType, fp4x2_e1m2_t>::value)) {
+        MulForFp4<roundMode>(in, in, (AscendC::Reg::RegTensor<bfloat16_t>&)scaleReprocal, mask);
+    } else {
+        AscendC::Reg::Mul(in, in, (AscendC::Reg::RegTensor<inType>&)scaleReprocal, mask);
+    }
     if constexpr (IsSame<inType, float>::value) {
         CalcElement<roundMode, outType, inType>(in, (AscendC::Reg::RegTensor<int32_t>&)maxEle, mask);
         AscendC::Reg::Cast<bfloat16_t, inType, castTraitFp32ToBf16>(valueRegTensor, in, mask);
