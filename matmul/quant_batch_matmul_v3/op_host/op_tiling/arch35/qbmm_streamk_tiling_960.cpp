@@ -141,7 +141,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
     BaseBlockRes baseBlockAwst = baseBlockDatabalance.GetOutput();
     L1TilingDataCalculator l1Tiling(inputParams_, compileInfo_, baseBlockAwst.baseM, baseBlockAwst.baseN,
                                     baseBlockAwst.baseK);
-    l1Tiling.Compute(L1TilingMode::STREAMK_MODE);
+    l1Tiling.Compute(L1TilingMode::DEFAULT);
     L1TilingData l1Res = l1Tiling.GetOutput();
     uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;
 
@@ -191,7 +191,7 @@ void QBMMV3StreamKTiling960::CalL1Tiling()
     L1TilingDataCalculator l1Tiling(inputParams_, compileInfo_, tilingData_.matmulTiling.baseM,
                                     tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK);
 
-    l1Tiling.Compute(L1TilingMode::STREAMK_MODE);
+    l1Tiling.Compute(L1TilingMode::DEFAULT);
     L1TilingData l1Res = l1Tiling.GetOutput();
 
     tilingData_.streamKTiling.kL1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;
