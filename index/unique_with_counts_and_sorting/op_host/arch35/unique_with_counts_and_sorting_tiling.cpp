@@ -342,7 +342,7 @@ ge::graphStatus TilingUniqueWithCountsAndSorting(gert::TilingContext* context)
     if (memcpy_s(raw->GetData(), raw->GetCapacity(), &data, sizeof(data)) != EOK) {
         return ge::GRAPH_FAILED;
     }
-    context->GetRawTilingData()->SetDataSize(sizeof(data));
+    raw->SetDataSize(sizeof(data));
     context->SetBlockDim(cores);
     // SIMT validates UB addresses against this runtime limit, in addition to the Host allocation budget.
     context->SetLocalMemorySize(usable);
