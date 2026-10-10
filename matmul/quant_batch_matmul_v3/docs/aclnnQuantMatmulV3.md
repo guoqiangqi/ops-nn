@@ -335,7 +335,7 @@ aclnnStatus aclnnQuantMatmulV3(
 
 - 确定性说明：
 
-  <!-- npu="910,310p" id11 -->
+  <!-- npu="A3,910b,310p" id11 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>：aclnnQuantMatmulV3默认确定性实现。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
