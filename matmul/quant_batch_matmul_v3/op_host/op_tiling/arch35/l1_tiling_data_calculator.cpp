@@ -299,6 +299,7 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
                                                    uint64_t baseBSize, bool requireKAxisTailMte2Align)
 {
     uint64_t kL1 = std::min(stepK * baseK_, targetK);
+    //当前KL1是否256B对齐
     if (requireKAxisTailMte2Align && !IsKAxisTailMte2Aligned(kL1, inputParams_)) {
         return false;
     }
@@ -310,12 +311,15 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
     l1TilingData_.scaleFactorB_ = qmmv3_tiling_const::SCALER_FACTOR_MIN;
 
     uint64_t usedL1Size = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
+    //超l1,当前解也无效，如果不超l1 则可以将当前解返回。
     if (usedL1Size > leftL1Size_) {
         return false;
     }
     if (!inputParams_.isMxPerGroup) {
         return true;
     }
+
+    // 计算scale的多载系数，如果不
     if (!CalScaleFactorsStreamK(baseASize, baseBSize, targetK)) {
         return false;
     }
@@ -326,6 +330,7 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
 bool L1TilingDataCalculator::SearchStreamKL1Step(uint64_t stepKMax, uint64_t targetK, uint64_t baseASize,
                                                  uint64_t baseBSize, bool requireKAxisTailMte2Align)
 {
+    //stepk 最大到最小值
     for (uint64_t stepKOffset = 0UL; stepKOffset < stepKMax; ++stepKOffset) {
         uint64_t stepK = stepKMax - stepKOffset;
         if (TryApplyStreamKL1Step(stepK, targetK, baseASize, baseBSize, requireKAxisTailMte2Align)) {
@@ -343,6 +348,7 @@ bool L1TilingDataCalculator::ComputeL1TilingStreamK()
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
     bool needKAxisTailMte2Align = !inputParams_.transA || inputParams_.transB;
     for (uint32_t alignPass = 0U; alignPass < qmmv3_tiling_const::DOUBLE_BUFFER_NUM; ++alignPass) {
+        //
         bool requireKAxisTailMte2Align = needKAxisTailMte2Align && alignPass == 0U;
         if (SearchStreamKL1Step(stepKMax, targetK, baseASize, baseBSize, requireKAxisTailMte2Align)) {
             return true;
