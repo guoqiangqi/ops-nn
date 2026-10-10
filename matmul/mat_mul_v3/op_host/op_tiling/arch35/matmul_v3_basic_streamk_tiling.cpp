@@ -22,6 +22,8 @@ namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
+constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
+
 // ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
 bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
                                    MatMulV3RunInfo& /* runInfo */)
@@ -242,8 +244,8 @@ static uint64_t GetPaddedFixWidth(uint64_t nValue, uint64_t nCnt)
 // 收益 = fixup流量减少(每份partial写m*n*4B、AIV按fixWidth宽度读m*fixWidth*4B，份数为kCnt)
 // 代价 = 被重复读操作数新增一份流量，一律按HBM全价计：实测L2对跨tile重复读的吸收在21%/35%/81%占用率下均失效
 // ND_FIXPIPE_1_2路径另存在流量模型未覆盖的按tile结构代价，要求2倍收益裕量
-static bool IsHalveBaseProfitable(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  uint64_t totalMNCnt, uint64_t mCnt, uint64_t nCnt, bool halveN, bool isNdFixpipe)
+static bool IsHalveBaseProfitable(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t totalMNCnt,
+                                  uint64_t mCnt, uint64_t nCnt, bool halveN, bool isNdFixpipe)
 {
     uint64_t kCntOld = ops::FloorDiv(compileInfo.aicNum, totalMNCnt);
     uint64_t kCntNew = ops::FloorDiv(compileInfo.aicNum, totalMNCnt * NUM_TWO);
@@ -275,9 +277,10 @@ static bool IsHalveBaseProfitable(const MatmulV3CompileInfo& compileInfo, const 
     return saveBytes > dupBytes;
 }
 
-void DoSkOpTilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo,
-                         uint64_t singleCoreKAlignValue)
+void DoSkOpTilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
 {
+    uint64_t singleCoreKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_256 / args.aDtypeSize :
+                                                                       BASIC_BLOCK_SIZE_16;
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
     uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     if (mCnt > compileInfo.aicNum / NUM_THREE && mCnt < compileInfo.aicNum / NUM_TWO) {
@@ -323,14 +326,16 @@ void DoSkOpTilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3A
 }
 
 void DoSkOpTilingDav9201(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& args,
-                         MatMulV3RunInfo& runInfo, uint64_t singleCoreKAlignValue)
+                         MatMulV3RunInfo& runInfo)
 {
+    uint64_t singleCoreKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_256 / args.aDtypeSize :
+                                                                       BASIC_BLOCK_SIZE_16;
     runInfo.singleCoreK = ops::CeilAlign(MathUtil::CeilDivision(args.kValue, runInfo.tailInfo.kCnt),
                                          singleCoreKAlignValue);
     runInfo.tailInfo.kCnt = MathUtil::CeilDivision(args.kValue, runInfo.singleCoreK);
 }
 
-using DoSkOpTilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&, uint64_t);
+using DoSkOpTilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, DoSkOpTilingFunc> DoSkOpTilingFuncMap = {
     {NpuArch::DAV_9201, DoSkOpTilingDav9201},
@@ -370,13 +375,13 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
     return iter(args_);
 }
 
-void MatMulV3BasicStreamKTiling::DoSkOpTiling(uint64_t singleCoreKAlignValue)
+void MatMulV3BasicStreamKTiling::DoSkOpTiling()
 {
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoStreamK.");
     auto iter = (DoSkOpTilingFuncMap.find(compileInfo_.npuArch) == DoSkOpTilingFuncMap.end()) ?
                     DoSkOpTilingDefault :
                     DoSkOpTilingFuncMap.at(compileInfo_.npuArch);
-    return iter(compileInfo_, args_, runInfo_, singleCoreKAlignValue);
+    return iter(compileInfo_, args_, runInfo_);
 }
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
@@ -394,7 +399,7 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
         OP_LOGD(args_.opName, "NonContiguous self does not support StreamK");
         return false;
     }
-    uint64_t aivToAicRatio = (compileInfo_.npuArch == NpuArch::DAV_3510) ? NUM_TWO : NUM_ONE;
+    uint64_t aivToAicRatio = MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
     if (compileInfo_.aivNum != compileInfo_.aicNum * aivToAicRatio) {
         OP_LOGD(args_.opName, "streamk only support aivNum == aicNum * %lu", aivToAicRatio);
         return false;
@@ -407,10 +412,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
     mCnt_ = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
     nCnt_ = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
     totalMNCnt_ = mCnt_ * nCnt_;
-    uint64_t singleCoreKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_256 / args_.aDtypeSize :
-                                                                         BASIC_BLOCK_SIZE_16;
     if (totalMNCnt_ <= compileInfo_.aicNum / NUM_TWO) {
-        DoSkOpTiling(singleCoreKAlignValue);
+        DoSkOpTiling();
         l0C2Out_ = GetL0C2OutFlag();
     } else {
         runInfo_.tailInfo.kCnt = compileInfo_.aicNum / (totalMNCnt_ % compileInfo_.aicNum);
@@ -450,7 +453,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
 
 std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32;
+    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
+                           ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
