@@ -110,6 +110,9 @@ constexpr uint32_t UB_VEC_PLANES = 11;    /* dh dc cprev gi gf gg go gco t1 t2 t
  * not to be faster than the full-width tile -- so it is used ONLY when full width does not
  * fit (PickGradRowChunk tries full width first). */
 constexpr uint32_t XHT_BLK = 256;
+/* Columns per batched xh^T MTE3, and the UB element cap for the batch buffer (~4KB). */
+constexpr uint32_t XHT_NC = 16;
+constexpr uint32_t XGAT_MAX_ELEMS = 1024;
 constexpr uint32_t UB_EXTRA_BUFS = 12;    /* db, zbuf, xtmp, xgat + alignment slack */
 constexpr uint32_t ALIGN_SLACK = 16;      /* scalar-safe alignment margin */
 constexpr uint32_t CT_REPACK_SLACK = 32;  /* CT repack staging guard */
@@ -234,6 +237,13 @@ struct Layout {
      * width from I is the same move as the paradigm's UB/sM decoupling
      * (arch35-rnn-tiling-strategy.md 1.3.2). */
     uint32_t xhtBlk;
+    /* Batched xh^T store: XHT_NC columns leave in ONE multi-block MTE3 (blockLen =
+     * count*sizeof(CT), srcStride = xhtSlotE, dstStride = kTot), instead of one burst per
+     * column. xhtSlotE is the 32B-aligned UB slot pitch so every column's burst source is
+     * aligned; xhtTileW is the staged tile width in columns. All three are carved out of
+     * the EXISTING xtmp budget, so the UB total -- and therefore every tiling decision --
+     * is unchanged. xhtNC == 0 falls back to the per-column store. */
+    uint32_t xhtNC, xhtSlotE;
     uint32_t db;         // [GATES*H] -- survives all three phases
     uint32_t zbuf;       // max(I, H) zeros -- ditto
     uint32_t dh, dc, cprev, gi, gf, gg, go, gco, t1, t2, t3; // phase A planes
@@ -325,6 +335,8 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         uint32_t& dxSplit = l.dxSplit;
         uint32_t& xtmp = l.xtmp;
         uint32_t& xhtBlk = l.xhtBlk;
+        uint32_t& xhtNC = l.xhtNC;
+        uint32_t& xhtSlotE = l.xhtSlotE;
         uint32_t& xgat = l.xgat;
         uint32_t& db = l.db;
         uint32_t& zbuf = l.zbuf;
@@ -373,7 +385,14 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         rowsMaxX = SPLIT ? ch::CeilDiv(mX, 2) : mX;
         /* dW's K axis is the CLUSTER's (t, row) extent, not one chunk's: the phase-C. */
         kW = tcW * mClus;
-        kTot = steps * mClus;
+        /* kTot is xh^T's ROW PITCH, and BuildXhT wants to write several columns with ONE
+         * multi-block MTE3 -- whose dstStride counts 32-BYTE units, so the pitch must be a
+         * whole number of them. steps*mClus generally is not (238_odd: 3*10=30 -> 120 B,
+         * 120 % 32 = 24), which is exactly why the store was stuck at one burst per column:
+         * msprof PipeUtilization puts aiv_mte3 at 42.9% (238_odd) / 35.3% (027_odd) with
+         * aiv_vec at only 10.4% / 4.8%, i.e. AIV store-bound, not compute-bound. CT is
+         * always fp32 here, so 8 elements == 32 B. Cost: <= 7 extra columns per plane. */
+        kTot = ch::CeilAlign(steps * mClus, ch::C0_BYTES / (uint32_t)sizeof(float));
 
         /* phase A -----------------------------------------------------------------------. */
         recA1 = NzElems(mBlk, n4);
@@ -709,7 +728,22 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         zbuf = ub.TakeT<float>(Max2(in, hid));                         // a row of zeros, for the x_grad tail
         xhtBlk = xhtBlocked ? XHT_BLK : 0u;
         xtmp = ub.TakeT<float>(rowsMax * (xhtBlocked ? Max2(XHT_BLK, paW) : Max2(in, paW)));
-        xgat = ub.TakeT<float>(rowsMax);
+        /* Batched xh^T store buffer: XHT_NC columns at a 32B-aligned slot pitch, so ONE
+         * multi-block MTE3 can leave them all (srcStride = xhtSlotE, dstStride = kTot).
+         * The per-column form issued (in+hid) bursts of `count` floats each and msprof
+         * PipeUtilization put aiv_mte3 at 42.9% (238_odd) / 35.3% (027_odd) against aiv_vec
+         * at 10.4% / 4.8% -- store-bound, not compute-bound. Capped so the extra UB stays
+         * under ~4KB; if even 2 columns do not fit, xhtNC = 0 keeps the per-column path. */
+        xhtSlotE = ch::CeilAlign(rowsMax * (uint32_t)sizeof(float), ch::C0_BYTES) / (uint32_t)sizeof(float);
+        xhtNC = XHT_NC;
+        while (xhtNC > 1u && xhtNC * xhtSlotE > XGAT_MAX_ELEMS) {
+            xhtNC /= 2u;
+        }
+        if (xhtNC * xhtSlotE > XGAT_MAX_ELEMS) {
+            xhtNC = 0u;
+            xhtSlotE = rowsMax;
+        }
+        xgat = ub.TakeT<float>(xhtNC != 0u ? (xhtNC * xhtSlotE) : rowsMax);
         const uint32_t ubBase = ub.cur;
 
         dh = ub.TakeT<float>(plane);

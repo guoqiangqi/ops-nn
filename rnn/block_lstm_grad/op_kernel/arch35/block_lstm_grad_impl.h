@@ -2317,6 +2317,60 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBas
  * THE GATHER IS SCALAR, IN UB, AND THAT IS THE CHEAP PART. Only whole runs of `count` floats
  * A strided DataCopyPad cannot replace the gather either: its source stride counts 32-BYTE
  */
+/* Transpose-store `nc` columns of a [count, pitch] UB tile into xh^T.
+ *
+ * The per-column form this replaces issued, for EVERY one of the (in+hid) columns and each
+ * timestep, a scalar gather plus one `count`-float MTE3 bracketed by TWO
+ * PipeBarrier<PIPE_ALL> -- a full pipeline drain either side of a burst that is 20 bytes wide
+ * on 238_odd. msprof PipeUtilization on that shape puts aiv_mte3 at 42.9% and aiv_scalar at
+ * 26.1% against aiv_vec at 10.4%, i.e. the phase is bound by store issue and barrier stalls,
+ * not by arithmetic. Give each column its own 32B-aligned slot (Layout::xhtSlotE) and the
+ * write-after-read hazard on a single shared buffer disappears, so the gathers run back to
+ * back, ONE barrier covers the batch, and the `nc` MTE3s are issued without draining between
+ * them. Barriers per batch drop from 2*nc to 2.
+ *
+ * The bursts stay blockCount=1 DataCopyPad: `count` is this AIV's row stripe and is generally
+ * not a multiple of 8, so blockLen is not a whole number of 32B units and the multi-block
+ * strided form would drop the tail. xhtNC == 0 (no UB for the slots) keeps the old path. */
+template <typename T>
+__aicore__ inline void StoreColsT(AscendC::GlobalTensor<T> xhTGM, const AscendC::LocalTensor<T>& tile,
+                                  const uint32_t pitch, const uint32_t count, const uint32_t colBase,
+                                  const uint32_t nc, const uint32_t kOff, const AscendC::LocalTensor<T>& batch,
+                                  const Layout& L)
+{
+    AscendC::DataCopyExtParams cp;
+    cp.blockCount = 1;
+    cp.blockLen = (uint32_t)(count * sizeof(T)); // exact bytes, not 32B multiples
+    cp.srcStride = 0;
+    cp.dstStride = 0;
+    if (L.xhtNC == 0u) {
+        for (uint32_t j = 0; j < nc; ++j) {
+            for (uint32_t r = 0; r < count; ++r) {
+                batch.SetValue(r, tile.GetValue(r * pitch + j));
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCopyPad(xhTGM[(colBase + j) * L.kTot + kOff], batch, cp);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        return;
+    }
+    const uint32_t slotE = L.xhtSlotE;
+    /* the batch buffer holds xhtNC slots, so a wider tile leaves in xhtNC-column batches */
+    for (uint32_t c0 = 0; c0 < nc; c0 += L.xhtNC) {
+        const uint32_t nb = ((nc - c0) < L.xhtNC) ? (nc - c0) : L.xhtNC;
+        for (uint32_t j = 0; j < nb; ++j) {
+            for (uint32_t r = 0; r < count; ++r) {
+                batch.SetValue(j * slotE + r, tile.GetValue(r * pitch + c0 + j));
+            }
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (uint32_t j = 0; j < nb; ++j) {
+            AscendC::DataCopyPad(xhTGM[(colBase + c0 + j) * L.kTot + kOff], batch[j * slotE], cp);
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+    }
+}
+
 template <typename T>
 __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTensor<T> hPrevGM,
                                 AscendC::GlobalTensor<T> fhGM, AscendC::GlobalTensor<T> xhTGM,
@@ -2332,12 +2386,6 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
      * set (kTot = T*mClus), so a chunk's rows start at `clusRel` within each t's
      * column span and the t-stride is mClus, not mBlk. */
     const uint32_t clusRel = blockBase % L.mClus;
-
-    AscendC::DataCopyExtParams cp;
-    cp.blockCount = 1;
-    cp.blockLen = (uint32_t)(stripe.count * sizeof(T)); // exact bytes, not 32B multiples
-    cp.srcStride = 0;
-    cp.dstStride = 0;
 
     /* x half. xW is the staged tile's row pitch: L.in for the full-width tile, L.xhtBlk for
      * the column-blocked one (see Layout::xhtBlk for why the blocked form exists). The
@@ -2357,14 +2405,7 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
                 AscendC::DataCopy(tmp, xGM[(t * L.mAll + gRow) * L.in], stripe.count * L.in);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            for (uint32_t j = 0; j < n; ++j) {
-                for (uint32_t r = 0; r < stripe.count; ++r) {
-                    gat.SetValue(r, tmp.GetValue(r * n + j));
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::DataCopyPad(xhTGM[(j0 + j) * L.kTot + t * L.mClus + clusRel + stripe.base], gat, cp);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
+            StoreColsT(xhTGM, tmp, n, stripe.count, j0, n, t * L.mClus + clusRel + stripe.base, gat, L);
         }
         /* h_{t-1}: the `h_prev` INPUT at t == 0, the forward's saved `h` plane afterwards.
          * at slab scale the [count, H] load would overflow the [count, recHS]-sized
@@ -2380,15 +2421,7 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
                               true);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t jj = 0; jj < ns; ++jj) {
-                    for (uint32_t r = 0; r < stripe.count; ++r) {
-                        gat.SetValue(r, tmp.GetValue(r * ns + jj));
-                    }
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    AscendC::DataCopyPad(xhTGM[(L.in + hs0 + jj) * L.kTot + t * L.mClus + clusRel + stripe.base], gat,
-                                         cp);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
+                StoreColsT(xhTGM, tmp, ns, stripe.count, L.in + hs0, ns, t * L.mClus + clusRel + stripe.base, gat, L);
             }
         } else {
             if (t == 0) {
@@ -2397,14 +2430,7 @@ __aicore__ inline void BuildXhT(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTen
                 AscendC::DataCopy(tmp, fhGM[((t - 1) * L.mAll + gRow) * L.hid], stripe.count * L.hid);
             }
             AscendC::PipeBarrier<PIPE_ALL>();
-            for (uint32_t j = 0; j < L.hid; ++j) {
-                for (uint32_t r = 0; r < stripe.count; ++r) {
-                    gat.SetValue(r, tmp.GetValue(r * L.hid + j));
-                }
-                AscendC::PipeBarrier<PIPE_ALL>();
-                AscendC::DataCopyPad(xhTGM[(L.in + j) * L.kTot + t * L.mClus + clusRel + stripe.base], gat, cp);
-                AscendC::PipeBarrier<PIPE_ALL>();
-            }
+            StoreColsT(xhTGM, tmp, L.hid, stripe.count, L.in, L.hid, t * L.mClus + clusRel + stripe.base, gat, L);
         }
     }
     /* Flush on the PRODUCER, for the buffer this core wrote -- the cube reads it next, and its
