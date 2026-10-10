@@ -2,12 +2,13 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * You may refer to the License for details.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -26,6 +27,8 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
+using IntArrayPtr = std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)>;
+
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
     int64_t shapeSize = 1;
@@ -33,6 +36,30 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
         shapeSize *= i;
     }
     return shapeSize;
+}
+
+// 将FP16的uint16_t表示转换为float表示
+float Fp16ToFloat(uint16_t h)
+{
+    int s = (h >> 15) & 0x1;  // sign
+    int e = (h >> 10) & 0x1F; // exponent
+    int f = h & 0x3FF;        // fraction
+    if (e == 0) {
+        // Zero or Denormal
+        if (f == 0) {
+            return s ? -0.0f : 0.0f;
+        }
+        // Denormals
+        float sig = f / 1024.0f;
+        float result = sig * pow(2, -24);
+        return s ? -result : result;
+    } else if (e == 31) {
+        // Infinity or NaN
+        return f == 0 ? (s ? -INFINITY : INFINITY) : NAN;
+    }
+    // Normalized
+    float result = (1.0f + f / 1024.0f) * pow(2, e - 15);
+    return s ? -result : result;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -95,15 +122,14 @@ int main()
     std::vector<int64_t> permYSeries = {1, 0, 2};
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
-    void* scaleDeviceAddr = nullptr;
     void* outDeviceAddr = nullptr;
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
-    aclTensor* scale = nullptr;
     aclTensor* out = nullptr;
-    std::vector<float> x1HostData(GetShapeSize(x1Shape));
-    std::vector<float> x2HostData(GetShapeSize(x2Shape));
-    std::vector<float> outHostData(GetShapeSize(outShape));
+    // 使用uint16_t类型存储float16数据，初始化为1.0保证结果可校验
+    std::vector<uint16_t> x1HostData(GetShapeSize(x1Shape), 0x3C00);
+    std::vector<uint16_t> x2HostData(GetShapeSize(x2Shape), 0x3C00);
+    std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
     int8_t cubeMathType = 1;
     int8_t batchSplitFactor = 1;
 
@@ -123,9 +149,9 @@ int main()
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    aclIntArray* permX1 = aclCreateIntArray(permX1Series.data(), permX1Series.size());
-    aclIntArray* permX2 = aclCreateIntArray(permX2Series.data(), permX2Series.size());
-    aclIntArray* permY = aclCreateIntArray(permYSeries.data(), permYSeries.size());
+    IntArrayPtr permX1(aclCreateIntArray(permX1Series.data(), permX1Series.size()), aclDestroyIntArray);
+    IntArrayPtr permX2(aclCreateIntArray(permX2Series.data(), permX2Series.size()), aclDestroyIntArray);
+    IntArrayPtr permY(aclCreateIntArray(permYSeries.data(), permYSeries.size()), aclDestroyIntArray);
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     std::unique_ptr<void, aclError (*)(void*)> executorAddrPtr(nullptr, aclrtFree);
@@ -134,8 +160,8 @@ int main()
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnTransposeBatchMatMul第一段接口
     ret = aclnnTransposeBatchMatMulGetWorkspaceSize(x1, x2, (const aclTensor*)nullptr, (const aclTensor*)nullptr,
-                                                    permX1, permX2, permY, cubeMathType, batchSplitFactor, out,
-                                                    &workspaceSize, &executor);
+                                                    permX1.get(), permX2.get(), permY.get(), cubeMathType,
+                                                    batchSplitFactor, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransposeBatchMatMulGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -155,20 +181,16 @@ int main()
 
     // 5. 获取输出的值，将Device侧内存上的结果拷贝至Host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
-    std::vector<float> resultData(size, 0);
+    std::vector<uint16_t> resultData(size, 0);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     int64_t max_print_size = 8;
     for (int64_t i = 0; i < max_print_size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, Fp16ToFloat(resultData[i]));
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(scale);
-
-    // 7. 释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(scaleDeviceAddr);
+    // 6. 释放device资源，需要根据具体API的接口定义修改
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();

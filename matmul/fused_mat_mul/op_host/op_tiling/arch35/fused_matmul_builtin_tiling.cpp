@@ -477,14 +477,6 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOptionalBatchInfo()
 // ====== Phase 10: Registry priorities ======
 std::vector<int32_t> FusedMatMulBuiltInTiling::GetRegistryPriorities(NpuArch npuArch) const
 {
-    if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
-        if (opType_.empty()) {
-            return {strategy::BASIC_ASWT_INHERITED_FROM_MMV3};
-        }
-        if (opType_ == "16cast32") {
-            return {strategy::BASIC_STREAM_K_INHERITED_FROM_MMV3, strategy::BASIC_ASWT_INHERITED_FROM_MMV3};
-        }
-    }
     return strategy::GetFusedMatMulPriorities(npuArch);
 }
 
