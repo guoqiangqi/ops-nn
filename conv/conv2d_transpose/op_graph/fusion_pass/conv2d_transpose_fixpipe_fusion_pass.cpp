@@ -255,8 +255,8 @@ bool Conv2DTransposeFixpipeFusionPass::NeedRearrangeWeightNode() const
            convBpAttr.groups == A16W8_REARRANGE_GROUPS;
 }
 
-bool Conv2DTransposeFixpipeFusionPass::CreateRearrangeWeightNode(EsGraphBuilder& builder,
-                                                                 UnsqueezeNodeInfo& unsqueezeFilterInfo,
+bool Conv2DTransposeFixpipeFusionPass::CreateRearrangeWeightNode(EsGraphBuilder& builder, EsTensorHolder& filterInput,
+                                                                 const TensorDesc& filterInputDesc,
                                                                  const std::string& nodeNamePrefix,
                                                                  EsTensorHolder& rearrangeOutput)
 {
@@ -264,9 +264,10 @@ bool Conv2DTransposeFixpipeFusionPass::CreateRearrangeWeightNode(EsGraphBuilder&
     OP_CHECK_IF(innerGraph == nullptr,
                 OP_LOGE(GetNodeType().GetString(), "Get inner graph of replacement builder failed."), return false);
 
-    // the rearrange op input/output desc follows the 3D filter desc of ExtendConvTranspose, the
-    // output dtype is int8 which the AIC requires for the A16W8 weight
-    TensorDesc rearrangeOutDesc = unsqueezeFilterInfo.outDesc;
+    // the rearrange op input/output desc follows the filter desc of ExtendConvTranspose (the
+    // unsqueezed 3D desc or the kept fractal desc), the output dtype is int8 which the AIC
+    // requires for the A16W8 weight
+    TensorDesc rearrangeOutDesc = filterInputDesc;
     rearrangeOutDesc.SetDataType(SUPPORT_FILTER_DTYPE);
 
     std::string rearrangeName = nodeNamePrefix + "_BEFORE_rearrange_a16w8_weight";
@@ -285,11 +286,14 @@ bool Conv2DTransposeFixpipeFusionPass::CreateRearrangeWeightNode(EsGraphBuilder&
                     rearrangeNode.SetAttr(kAttrReverseMode, reverseMode) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Set attrs for rearrange weight node failed."), return false);
 
-    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, unsqueezeFilterInfo.node, OUTPUT_INDEX, rearrangeNode,
-                                                 REARRANGE_INPUT_X_INDEX) != GRAPH_SUCCESS,
-                OP_LOGE(GetNodeType().GetString(), "Add edge from unsqueeze filter to rearrange weight node failed."),
+    auto* filterProducer = filterInput.GetProducer();
+    OP_CHECK_IF(filterProducer == nullptr, OP_LOGE(GetNodeType().GetString(), "Get filter input producer failed."),
                 return false);
-    OP_CHECK_IF(rearrangeNode.UpdateInputDesc(REARRANGE_INPUT_X_INDEX, unsqueezeFilterInfo.outDesc) != GRAPH_SUCCESS ||
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*innerGraph, *filterProducer, filterInput.GetProducerOutIndex(),
+                                                 rearrangeNode, REARRANGE_INPUT_X_INDEX) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Add edge from filter input to rearrange weight node failed."),
+                return false);
+    OP_CHECK_IF(rearrangeNode.UpdateInputDesc(REARRANGE_INPUT_X_INDEX, filterInputDesc) != GRAPH_SUCCESS ||
                     rearrangeNode.UpdateOutputDesc(OUTPUT_INDEX, rearrangeOutDesc) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Update rearrange weight node desc failed."), return false);
 
@@ -709,10 +713,28 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                     builder, iX, input1Desc, nodeNamePrefix + "_Unsqueeze_0", unsqueezeXInfo, GetNodeType()),
                 OP_LOGE(GetNodeType().GetString(), "Create unsqueeze x node failed"), return nullptr);
 
+    // input side: unsqueeze x and filter to expand 2D input to 3D. A fractal filter (FRACTAL_Z/
+    // FRACTAL_Z_G) keeps its layout directly instead: the fractal layout of the D=1 3D filter is
+    // identical to the 2D one, so only the origin format is forced to NCHW and the filter input
+    // is connected to ExtendConvTranspose without the Unsqueeze node (migrated from the original
+    // fixpipe pass)
+    bool isFractalFilter = input2Desc.GetFormat() == ge::FORMAT_FRACTAL_Z ||
+                           input2Desc.GetFormat() == ge::FORMAT_FRACTAL_Z_G;
     UnsqueezeNodeInfo unsqueezeFilterInfo;
-    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
-                    builder, iFilter, input2Desc, nodeNamePrefix + "_Unsqueeze_1", unsqueezeFilterInfo, GetNodeType()),
-                OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
+    TensorDesc filterInputDesc;
+    if (isFractalFilter) {
+        filterInputDesc = input2Desc;
+        filterInputDesc.SetOriginFormat(ge::FORMAT_NCHW);
+    } else {
+        OP_CHECK_IF(
+            !ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
+                builder, iFilter, input2Desc, nodeNamePrefix + "_Unsqueeze_1", unsqueezeFilterInfo, GetNodeType()),
+            OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
+        filterInputDesc = unsqueezeFilterInfo.outDesc;
+    }
+    EsTensorHolder filterInput = isFractalFilter ? iFilter :
+                                                   EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(
+                                                       unsqueezeFilterInfo.node, OUTPUT_INDEX));
 
     // optional inputs: bias and scale, the index must be consistent with ConstructBoundary
     auto iBias = hasBias ? builder.CreateInput(BIAS_INDEX) : nullptr;
@@ -798,19 +820,17 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
 
     auto unsqueezeXOutput = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(unsqueezeXInfo.node, OUTPUT_INDEX));
-    auto unsqueezeFilterOutput = EsTensorHolder(
-        builder.GetCGraphBuilder()->GetTensorHolderFromNode(unsqueezeFilterInfo.node, OUTPUT_INDEX));
-
     // A16W8 weight trans (fp16 x + int8 filter + groups == 1): the int8 weight is rearranged by
     // the RearrangeA16W8WeightFzOp host node before entering ExtendConvTranspose, the host op has
     // no registered op_proto so it is rebuilt inside the replacement graph; the int8 x scenario
-    // and the multi-group A16W8 scenario keep the unsqueezed weight directly
+    // and the multi-group A16W8 scenario keep the filter input directly
     EsTensorHolder rearrangeWeightOutput;
     if (hasRearrangeWeight) {
-        OP_CHECK_IF(!CreateRearrangeWeightNode(builder, unsqueezeFilterInfo, nodeNamePrefix, rearrangeWeightOutput),
-                    OP_LOGE(GetNodeType().GetString(), "Create rearrange weight node failed."), return nullptr);
+        OP_CHECK_IF(
+            !CreateRearrangeWeightNode(builder, filterInput, filterInputDesc, nodeNamePrefix, rearrangeWeightOutput),
+            OP_LOGE(GetNodeType().GetString(), "Create rearrange weight node failed."), return nullptr);
     }
-    auto filterArg = hasRearrangeWeight ? rearrangeWeightOutput : unsqueezeFilterOutput;
+    auto filterArg = hasRearrangeWeight ? rearrangeWeightOutput : filterInput;
 
     // output side: 2D output desc expands to the 3D desc of ExtendConvTranspose, which is NCDHW
     // because only NCHW input is supported by ExtendConvTranspose
@@ -894,8 +914,8 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                     extendConvTransposeNode.SetAttr("y_quant_mode", yQuantMode) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Set attrs for ExtendConvTranspose failed."), return nullptr);
 
-    OP_CHECK_IF(!UpdateExtendConvTransposeDesc(extendConvTransposeNode, unsqueezeXInfo.outDesc,
-                                               unsqueezeFilterInfo.outDesc, output3DTensor),
+    OP_CHECK_IF(!UpdateExtendConvTransposeDesc(extendConvTransposeNode, unsqueezeXInfo.outDesc, filterInputDesc,
+                                               output3DTensor),
                 OP_LOGE(GetNodeType().GetString(), "Update ExtendConvTranspose desc failed."), return nullptr);
 
     // squeeze the 3D output back to 2D

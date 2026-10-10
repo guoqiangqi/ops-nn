@@ -570,10 +570,79 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8DequantPostCubeFusionSuccess)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
 
-    // the scale input of ExtendConvTranspose comes from the dequant scale input
+    // the filter input of ExtendConvTranspose comes from the dequant scale input
     GNode extendNode;
     EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
     TensorDesc scaleDesc;
     EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_SCALE_INDEX, scaleDesc), GRAPH_SUCCESS);
     EXPECT_EQ(scaleDesc.GetDataType(), DT_UINT64);
+}
+
+// Test 26: fractalFilterFusionSuccess - FRACTAL_Z filter keeps its layout directly without the
+// Unsqueeze node, the origin format is forced to NCHW (migrated from the original fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fractalFilterFusionSuccess)
+{
+    TestGraph builder("fractalFilterFusionSuccess");
+    Conv2DTransposeConfig config;
+    config.SetName("Conv2DTranspose")
+        .AddInput(DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM}, "Conv2DTranspose_input_size")
+        .AddInput(DT_INT8, FORMAT_NCHW, {1, 16, 16, 16}, "Conv2DTranspose_x")
+        .AddInput(DT_INT8, FORMAT_FRACTAL_Z, {4, 432, 1, 16}, "Conv2DTranspose_filter")
+        .AddOutput(DT_FLOAT16, FORMAT_NCHW, {1, 32, 32, 32}, "y");
+    auto graph = builder.SetSocAscend950().AddNode(config, {0, 1, 2}).SetOutput("Conv2DTranspose").Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the filter input of ExtendConvTranspose comes from the boundary input directly (the
+    // original filter producer) instead of the Unsqueeze node, and keeps the fractal desc
+    // with the origin format forced to NCHW and the shape unchanged
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    std::string filterProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterProducerType));
+    EXPECT_NE(filterProducerType, "Unsqueeze");
+    TensorDesc filterDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetFormat(), FORMAT_FRACTAL_Z);
+    EXPECT_EQ(filterDesc.GetOriginFormat(), FORMAT_NCHW);
+    EXPECT_EQ(filterDesc.GetShape().GetDims(), std::vector<int64_t>({4, 432, 1, 16}));
+
+    // the x input still expands to the 3D desc through the Unsqueeze node
+    std::string xProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_X_INDEX, xProducerType));
+    EXPECT_EQ(xProducerType, "Unsqueeze");
+}
+
+// Test 27: fractalFilterA16W8RearrangeSuccess - A16W8 with a FRACTAL_Z filter, the rearrange
+// node consumes the fractal filter directly and its output keeps the fractal layout with the
+// int8 dtype
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fractalFilterA16W8RearrangeSuccess)
+{
+    TestGraph builder("fractalFilterA16W8RearrangeSuccess");
+    Conv2DTransposeConfig config;
+    config.SetName("Conv2DTranspose")
+        .AddInput(DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM}, "Conv2DTranspose_input_size")
+        .AddInput(DT_FLOAT16, FORMAT_NCHW, {1, 16, 16, 16}, "Conv2DTranspose_x")
+        .AddInput(DT_INT8, FORMAT_FRACTAL_Z, {4, 432, 1, 16}, "Conv2DTranspose_filter")
+        .AddOutput(DT_FLOAT16, FORMAT_NCHW, {1, 32, 32, 32}, "y");
+    auto graph = builder.SetSocAscend950().AddNode(config, {0, 1, 2}).SetOutput("Conv2DTranspose").Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the rearrange node exists and consumes the boundary filter input directly
+    GNode rearrangeNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "RearrangeA16W8WeightFzOp", rearrangeNode));
+    std::string rearrangeProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(rearrangeNode, 0, rearrangeProducerType));
+    EXPECT_NE(rearrangeProducerType, "Unsqueeze");
+
+    // the filter input of ExtendConvTranspose comes from the rearrange node with the fractal
+    // layout kept and the int8 dtype
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    std::string filterProducerType;
+    EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterProducerType));
+    EXPECT_EQ(filterProducerType, "RearrangeA16W8WeightFzOp");
+    TensorDesc filterDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetFormat(), FORMAT_FRACTAL_Z);
+    EXPECT_EQ(filterDesc.GetDataType(), DT_INT8);
 }

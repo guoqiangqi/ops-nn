@@ -140,12 +140,12 @@ private:
     // (the weight trans functionality migrated from the original fixpipe pass)
     bool NeedRearrangeWeightNode() const;
 
-    // build the RearrangeA16W8WeightFzOp host node between the filter Unsqueeze and
-    // ExtendConvTranspose inside the replacement graph, the rearranged weight is returned as
-    // the filter input of ExtendConvTranspose
-    bool CreateRearrangeWeightNode(ge::es::EsGraphBuilder& builder,
-                                   ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
-                                   const std::string& nodeNamePrefix, ge::es::EsTensorHolder& rearrangeOutput);
+    // build the RearrangeA16W8WeightFzOp host node between the filter input (the Unsqueeze node
+    // or the directly connected fractal filter) and ExtendConvTranspose inside the replacement
+    // graph, the rearranged weight is returned as the filter input of ExtendConvTranspose
+    bool CreateRearrangeWeightNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& filterInput,
+                                   const ge::TensorDesc& filterInputDesc, const std::string& nodeNamePrefix,
+                                   ge::es::EsTensorHolder& rearrangeOutput);
 
     // resolve the requant zero point for the rebuilt SetM1Dequant: the offset attr of the
     // original SetM1Dequant node, then the offset attr of the fused postcube node, then the
