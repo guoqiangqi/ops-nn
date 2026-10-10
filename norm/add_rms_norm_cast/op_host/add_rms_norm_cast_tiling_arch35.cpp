@@ -13,8 +13,6 @@
  * \brief
  */
 
-#include <limits>
-
 #include "add_rms_norm_cast_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -184,9 +182,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, epsilon);
     tilingParams.epsilon = *epsilon;
     tilingParams.needRun = true;
-    // numM == 0: all outputs are empty, no need to run.
-    // 空归约(numN==0 且 numM>0)的识别与接管在 AddRmsNormCastReduceEmptyTiling 子类完成，主线不经标志感知
-    if (0 == numM) {
+    // 全空输出由执行框架短路，不需要下发计算任务。
+    // 空归约(numN==0 且 numM>0)的识别与接管在 AddRmsNormCastReduceEmptyTiling 子类完成，Regbase 模板不依赖空归约标志
+    if (numM == 0) {
         tilingParams.needRun = false;
     }
     tilingParams.avgFactor = (0 == numN) ? 0.0f : 1.0f / static_cast<float>(numN);
@@ -226,8 +224,8 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::GetPlatformInfo()
 
 bool AddRmsNormCastRegbaseTiling::IsCapable()
 {
-    // 主线模板为兜底：空归约(N=0 且 M>0)已由优先级更高的 AddRmsNormCastReduceEmptyTiling
-    // 模板按同一 shape 判定认领，其余场景(含 M=0 全空、key 199)全部由本模板承接
+    // Regbase 模板为兜底：空归约(N=0 且 M>0)已由优先级更高的 AddRmsNormCastReduceEmptyTiling
+    // 模板认领；本模板承接其余通过输入校验的场景。
     return true;
 }
 
@@ -375,13 +373,6 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoOpTiling()
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    }
-
-    // 空进空出(行数为 0)：所有输出为空，kernel 侧不处理，走 needRun=false 的空 kernel(key 199)；
-    // 提前返回同时避免后续按行切分对 0 行做除法
-    if (tilingParams.numM == 0) {
-        tilingParams.usedCoreNum = 1;
-        return ge::GRAPH_SUCCESS;
     }
 
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);

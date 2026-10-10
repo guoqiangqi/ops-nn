@@ -73,11 +73,11 @@ constexpr uint64_t TILING_KEY_REDUCE_EMPTY = 8200;
 constexpr uint64_t MIGIC_AND_WONDERFUL_BYTES = 128;
 
 // tiling 模板优先级：数值越小优先级越高。空归约兜底模板在前，只由 IsCapable 认领空归约场景；
-// 主线 regbase 模板为兜底(IsCapable 恒 true)，承接其余全部场景
+// Regbase 模板为兜底(IsCapable 恒 true)，承接其余全部场景
 constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;
 constexpr int32_t TEMPLATE_REGBASE_PRIORITY = 100;
 
-// 计算输出相关 tiling 可用 UB 时需为 rstd 对齐预留的字节数，主线/空张量 tiling 共用
+// 计算输出相关 tiling 可用 UB 时需为 rstd 对齐预留的字节数，Regbase/ReduceEmpty tiling 共用
 constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 
 struct AddRmsNormCastCompileInfo {

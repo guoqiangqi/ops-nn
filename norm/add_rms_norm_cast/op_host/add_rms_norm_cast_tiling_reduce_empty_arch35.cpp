@@ -12,11 +12,10 @@
  * \file add_rms_norm_cast_tiling_reduce_empty_arch35.cpp
  * \brief 空张量(reduce empty)兜底 tiling 模板：归一化维元素数 N=0 且行数 M>0 时，
  *        y1/y2/x 为空不写，把 rstd 当一维 M 个 fp32 做核间切分并计算每循环元素数，
- *        kernel 侧按行写 NaN。与主线 Regbase tiling 解耦，经 tiling 模板注册按优先级独立分发。
+ *        kernel 侧按行写 NaN。与 Regbase tiling 解耦，经 tiling 模板注册按优先级独立分发。
  */
 
 #include "add_rms_norm_cast_tiling_reduce_empty_arch35.h"
-#include <limits>
 
 namespace optiling {
 
@@ -45,16 +44,9 @@ bool AddRmsNormCastReduceEmptyTiling::CheckInputShapeValue()
         }
     }
     if (normDimZero) {
-        // Bound the FP32 output byte size before multiplying or narrowing to int64_t.
-        constexpr uint64_t MAX_RSTD_ELEMENTS = static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) /
-                                               sizeof(float);
         uint64_t numM = 1;
         for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-            const int64_t dim = x1Shape->GetStorageShape().GetDim(i);
-            OP_CHECK_IF(dim < 0 || (numM != 0 && static_cast<uint64_t>(dim) > MAX_RSTD_ELEMENTS / numM),
-                        OP_LOGE(nodeName.c_str(), "Empty reduction rstd byte size exceeds the int64_t limit."),
-                        return false);
-            numM *= static_cast<uint64_t>(dim);
+            numM *= static_cast<uint64_t>(x1Shape->GetStorageShape().GetDim(i));
         }
         OP_CHECK_IF(static_cast<uint64_t>(rstdShape->GetStorageShape().GetShapeSize()) != numM,
                     OP_LOGE(nodeName.c_str(),
@@ -79,8 +71,8 @@ bool AddRmsNormCastReduceEmptyTiling::IsCapable()
 ge::graphStatus AddRmsNormCastReduceEmptyTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormCastReduceEmptyTiling DoOpTiling.");
-    // compile info 缺失时与主线模板一致地重取平台信息，保证 totalCoreNum/maxUbSize 有效，
-    // 避免 rowsPerLoop 的 UB 上界推导失效(详见 static SAFE.01 发现)
+    // compile info 缺失时与 Regbase 模板一致地重取平台信息，保证 totalCoreNum/maxUbSize 有效，
+    // 保证每循环处理的元素数不超过可用 UB 容量。
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, tilingParams.maxUbSize);

@@ -12,8 +12,8 @@
  * \file add_rms_norm_cast_tiling_reduce_empty_arch35.h
  * \brief 空张量(reduce empty)兜底 tiling 模板类声明。
  *        归一化维元素数 N=0 且行数 M>0 时，把 rstd 当一维 M 个 fp32 做核间切分，
- *        kernel 侧仅按行向 rstd 写 NaN。空归约专属的形状校验(rstd 元素数等于 M、
- *        输出字节上限)、切分与序列化全部在子类实现；主线模板不经共享标志感知本场景。
+ *        kernel 侧仅按行向 rstd 写 NaN。空归约专属的形状校验(rstd 元素数等于 M)、
+ *        切分与序列化在子类实现；Regbase 模板不依赖空归约场景的共享标志。
  *        专用 tiling data 与其注册保留在主头 add_rms_norm_cast_tiling.h
  *        (tiling codegen 仅收集主头，移出会导致 kernel 侧结构缺失)。
  */
