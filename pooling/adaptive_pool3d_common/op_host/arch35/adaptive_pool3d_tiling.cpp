@@ -102,7 +102,7 @@ ge::graphStatus AdaptivePool3dBaseTiling::GetShapeAttrsInfo()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     auto nodeName = context_->GetNodeName() == nullptr ? "AdaptivePool3d" : context_->GetNodeName();
-    OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
+    OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950 or 960dt, arch:%d.", npuArch);
 
     if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201) {
         return ge::GRAPH_PARAM_INVALID;
