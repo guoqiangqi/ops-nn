@@ -32,6 +32,7 @@ constexpr size_t INPUT_ATTN_WEIGHT_RANK = 5;
 constexpr size_t INPUT_VALUE_DIM_0 = 0;
 constexpr size_t INPUT_VALUE_DIM_3 = 3;
 constexpr size_t INPUT_LOCAT_DIM_5 = 5;
+constexpr size_t INPUT_LOCAT_DIM_4 = 4;
 constexpr size_t INPUT_LOCAT_DIM_2 = 2;
 constexpr size_t INPUT_LOCAT_DIM_1 = 1;
 constexpr size_t INPUT_ATTN_WEIGHT_QUERY_DIM = 1;
@@ -78,7 +79,7 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     size_t attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM;
     if (isTranspose) {
         numHeadsDim = INPUT_LOCAT_DIM_1;
-        numQueriesDim = INPUT_LOCAT_DIM_5;
+        numQueriesDim = INPUT_LOCAT_DIM_4;
         attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM_TRANSPOSE;
     }
     const int64_t samplingQueries = samplingLocationsShape->GetDim(numQueriesDim);
