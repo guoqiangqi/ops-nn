@@ -292,7 +292,7 @@ template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIA
 __global__ __aicore__ void gemm_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM,
                                    GM_ADDR tilingGM)
 {
-#if (defined(ORIG_DTYPE_C) && (ORIG_DTYPE_C == DT_FLOAT))
+#if ((IS_FP32_BIAS && !IS_A2_A3) || (IS_A2_A3 && IS_FP32_BIAS && !IS_FP32_OUT))
     REGISTER_TILING_DEFAULT(MatmulTilingData);
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     GM_ADDR biasGM = nullptr;
