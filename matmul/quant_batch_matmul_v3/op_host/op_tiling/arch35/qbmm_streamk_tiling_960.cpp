@@ -44,10 +44,10 @@ const static std::vector<int32_t> SupportedSocVersions = {static_cast<int32_t>(S
 
 using Ops::NN::MathUtil;
 using namespace QuantBatchMatmulV3Arch35TilingKey;
-using optiling::strategy::soc_strategy::MX_STREAM_K;
+using optiling::strategy::MX_STREAMK;
 
 namespace optiling {
-REGISTER_TILING_TEMPLATE_WITH_SOCVERSION(QuantBatchMatmulV3, QBMMV3StreamKTiling960, SupportedSocVersions, MX_STREAM_K);
+REGISTER_TILING_TEMPLATE_WITH_SOCVERSION(QuantBatchMatmulV3, QBMMV3StreamKTiling960, SupportedSocVersions, MX_STREAMK);
 
 QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)

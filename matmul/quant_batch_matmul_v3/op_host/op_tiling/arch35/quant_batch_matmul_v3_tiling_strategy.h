@@ -30,27 +30,15 @@ constexpr int32_t MIX_ASW = 6L;
 constexpr int32_t PERBLOCK_BASIC_API_ASW = 7L;
 constexpr int32_t MX_STREAMK = 8L;
 
-// SocVersion注册体系（TilingRegistryNew）的优先级常量，与上方NpuArch注册体系数值相互独立。
-// 当前仅合入StreamK模板，其余为后续合入ASW/MIX/PERBLOCK等模板预留（未注册时自动跳过）。
-namespace soc_strategy {
-constexpr int32_t MX_STREAM_K = 1L;
-constexpr int32_t ITER_BATCH = 2L;
-constexpr int32_t MX_ASW = 3L;
-constexpr int32_t HIF4_ASW = 4L;
-constexpr int32_t PERBLOCK_ASW = 5L;
-constexpr int32_t MIX_ASW = 6L;
-constexpr int32_t CUBE_BASIC_API_ASW = 7L;
-constexpr int32_t CUBE_ASW = 8L;
-} // namespace soc_strategy
-
-// 统一优先级获取：960DT/PR(DAV_9201/9202)返回SocVersion注册体系（TilingRegistryNew，
-// soc_strategy数值空间，与SocVersion::ASCEND960DT/PR一一对应）的优先级；
-// 其余按NpuArch注册体系（TilingRegistryArch）返回。两套数值空间相互独立，勿混用。
+// 统一优先级获取：960DT/PR(DAV_9201/9202)返回SocVersion注册调度（TilingRegistryNew）的
+// 优先级，与SocVersion::ASCEND960DT/PR一一对应；其余按NpuArch注册调度（TilingRegistryArch）
+// 返回。两套注册表相互独立，优先级数值仅作各自表内的key，同一常量在两表可复用。
+// 960向量中除MX_STREAMK外均为后续合入ASW/MIX/PERBLOCK等模板的预留占位（未注册时自动跳过）。
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
     static const std::vector<int32_t> ascend960SocPriorities = {
-        soc_strategy::MX_STREAM_K,        soc_strategy::MX_ASW,  soc_strategy::PERBLOCK_ASW, soc_strategy::MIX_ASW,
-        soc_strategy::CUBE_BASIC_API_ASW, soc_strategy::CUBE_ASW};
+        strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW,   strategy::PERBLOCK_BASIC_API_ASW,
+        strategy::MIX_ASW,    strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW};
     static const std::vector<int32_t> dav3510Priorities = {
         strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
         strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
