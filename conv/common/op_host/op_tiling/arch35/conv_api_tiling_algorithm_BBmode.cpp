@@ -630,8 +630,19 @@ void ConvTilingAlgorithmBBmode::SetL1TilingRes()
     tilingIns_->l1TilingInfo.kAL1 = this->l1TilingParams.kAL1 * tilingIns_->shapeInfo.orgkH *
                                     tilingIns_->shapeInfo.orgkW;
     tilingIns_->l1TilingInfo.kBL1 = this->l1TilingParams.kBL1;
+    // Load3D mStartPt_ is a 16-bit hardware field. Mmode already caps the full-load M span by
+    // LOAD3D_M_START_POS_LIMIT; BBmode phase1 computes mAl1FullLoad before singleM is known
+    // (SetSingleOutputShape passes 0), so enforce the same limit on the final value here.
+    uint64_t mAl1FullLoadValue = tilingIns_->shapeInfo.singleM1 * tilingIns_->cubeInfo.m0;
+    uint64_t mAl1Limit = conv2DBasicBlockInfoPtr->mTile > 0 ?
+                             LOAD3D_M_START_POS_LIMIT / conv2DBasicBlockInfoPtr->mTile *
+                                 conv2DBasicBlockInfoPtr->mTile :
+                             LOAD3D_M_START_POS_LIMIT;
+    if (mAl1FullLoadValue > mAl1Limit) {
+        mAl1FullLoadValue = mAl1Limit;
+    }
     tilingIns_->l1TilingInfo.mAL1 = conv2DBasicBlockInfoPtr->mAl1FullLoad ?
-                                        tilingIns_->shapeInfo.singleM1 * tilingIns_->cubeInfo.m0 :
+                                        mAl1FullLoadValue :
                                         this->multiM * conv2DBasicBlockInfoPtr->mTile;
     tilingIns_->l1TilingInfo.nBL1 = conv2DBasicBlockInfoPtr->nBl1FullLoad ?
                                         tilingIns_->shapeInfo.singleCo1 * tilingIns_->cubeInfo.n0 :

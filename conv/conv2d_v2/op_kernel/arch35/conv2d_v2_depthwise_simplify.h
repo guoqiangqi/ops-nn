@@ -474,7 +474,15 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         const uint64_t hwIn = static_cast<uint64_t>(t.hin) * t.win;
         const uint64_t hwOut = static_cast<uint64_t>(t.hout) * t.wout;
         const uint32_t batchCount = static_cast<uint32_t>(GCeilDiv(t.batch, t.batchDim));
-        const uint32_t mAL1 = t.hoL1 < t.singleCoreHo ? t.hoL1 : static_cast<uint32_t>(t.singleCoreHo);
+        // Load3D config0 mStartPt_/mExtension_ are 16-bit hardware fields. The per-AL1-window
+        // M span must satisfy mL0Pos + mL0 <= 65536, where mL0Pos = mL0It + (mGlobal % orgWo),
+        // otherwise the position wraps around and outputs are written displaced by 65536.
+        constexpr uint32_t LOAD3D_M_FIELD_LIMIT = 65536;
+        uint32_t mAL1 = t.hoL1 < t.singleCoreHo ? t.hoL1 : static_cast<uint32_t>(t.singleCoreHo);
+        uint32_t mAL1Cap = LOAD3D_M_FIELD_LIMIT > (orgWo_ + t.hoL0) ? LOAD3D_M_FIELD_LIMIT - orgWo_ - t.hoL0 : 0;
+        if (mAL1Cap > 0 && mAL1 > mAL1Cap) {
+            mAL1 = mAL1Cap;
+        }
         const uint32_t coutOpt = t.coutOpt;
         const uint32_t cinOpt = t.cinOpt;
         const uint32_t nL0 = t.nL0;
@@ -526,7 +534,9 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(l1BufId));
 
                     LocalTensor<DTYPE> al1(TPosition::A1, l1BufId * al1HalfSize_ * sizeof(DTYPE), al1HalfSize_);
-                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_;
+                    // Tail groupOpt keeps enlargeActual_ groups; its real N is
+                    // enlargeActual_ * (cout / groups) instead of enlargeActual_.
+                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_ * (t.cout / t.groups);
                     ComputeL0(al1, bl1, mGlobal, curMAL1, 0, curNVal, kTotal_);
                     SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(l1BufId));
                     if constexpr (AL1_PINGPONG) {
