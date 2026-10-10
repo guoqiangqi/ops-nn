@@ -731,6 +731,20 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         db = ub.TakeT<float>(recSlab ? GATES * recHS : n4 * accInter); // below every phase's scratch
         zbuf = ub.TakeT<float>(Max2(in, hid));                         // a row of zeros, for the x_grad tail
         xhtBlk = xhtBlocked ? XHT_BLK : 0u;
+        /* OVER-ALLOCATED, DELIBERATELY -- measured, and right-sizing it is NOT a win.
+         * This is still sized for a whole [count, in] row because the xh^T staging phase that
+         * parked one here is gone; its only remaining consumer is RecVector's `io`, which needs
+         * just `work = stripe.count * hid` elements of T, and the H-slabbed recurrence does not
+         * touch it at all (that branch returns before the io code). So this wastes 37.5KB of UB
+         * on 238_odd (in=2056 vs hid=136) and 153KB on 141_odd.
+         *
+         * Sizing it `recSlab ? 0 : rowsMax*hid` was tried: the freed UB is spent by the phase-B
+         * search on a wider iChunk / tcX, which does not convert into speed. On the 27-shape
+         * slow + precision-critical subset it gave 314_val 1587->1375us (+15%) but 419_base
+         * 8279->8950us (-7%, iChunk 976->1360 -- exactly the regression PickGradRowChunk's
+         * full-width-first note warns about), 238_odd unchanged (jChunk stayed 400, phase-C
+         * rounds stayed 28), precision unchanged on all 26. Net neutral, so the reclaim stays on
+         * the table until phase B's "wider iChunk is always better" preference is revisited. */
         xtmp = ub.TakeT<float>(rowsMax * (xhtBlocked ? Max2(XHT_BLK, paW) : Max2(in, paW)));
         /* VESTIGIAL, kept at its exact validated size -- see the note on Layout::xhtBlk. This
          * was the batched xh^T store buffer; the staging phase it served is gone, so nothing
