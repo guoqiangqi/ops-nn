@@ -61,10 +61,6 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     gert::Shape* xShape = context->GetOutputShape(X_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape* rstdShape = context->GetOutputShape(RSTD_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
-    // rstd remains a required graph output when its values are disabled.
-    rstdShape->SetDimNum(1);
-    rstdShape->SetDim(0, 0);
 
     // Attr
     auto attrs = context->GetAttrs();
@@ -73,6 +69,11 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     bool rstd_enable = false;
     if (output_rstd != nullptr) {
         rstd_enable = *output_rstd;
+    }
+    // Complete an available disabled-output descriptor without tightening its validation.
+    if (!rstd_enable && rstdShape != nullptr) {
+        rstdShape->SetDimNum(1);
+        rstdShape->SetDim(0, 0);
     }
 
     // y and x output shapes = x1 shape
@@ -83,6 +84,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
     if (IsUnknownRank(*x1Shape) || IsUnknownRank(*gammaShape)) {
         SetUnknownRank(*mxscaleShape);
         if (rstd_enable) {
+            OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
             SetUnknownRank(*rstdShape);
         }
         OP_LOGI(context, "End InferShape with unknown rank.");
@@ -109,6 +111,7 @@ static ge::graphStatus InferShape4AddRmsNormDynamicMxQuant(gert::InferShapeConte
 
     // Enabled rstd: same dims as x1, trailing gamma dims set to 1.
     if (rstd_enable) {
+        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
         rstdShape->SetDimNum(x1DimNum);
         for (size_t i = 0; i < x1DimNum; i++) {
             if (i < x1DimNum - gammaDimNum) {
