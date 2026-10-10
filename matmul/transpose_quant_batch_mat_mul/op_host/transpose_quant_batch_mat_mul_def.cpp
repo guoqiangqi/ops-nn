@@ -56,13 +56,14 @@ public:
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat(
-                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
-                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
-                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
-                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
-                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,         ge::FORMAT_ND,
-                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
+            .UnknownShapeFormat({ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_ND,
+                                 ge::FORMAT_ND,         ge::FORMAT_ND, ge::FORMAT_ND,         ge::FORMAT_FRACTAL_NZ,
+                                 ge::FORMAT_FRACTAL_NZ});
 
         this->Input("bias")
             .ParamType(OPTIONAL)
@@ -85,13 +86,14 @@ public:
 
         this->Input("x1_scale")
             .ParamType(OPTIONAL)
-            .DataType(
-                {ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
-                 ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,
-                 ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
+            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
+                       ge::DT_UINT64,      ge::DT_UINT64,         ge::DT_UINT64,        ge::DT_UINT64,
+                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
+                       ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -106,13 +108,14 @@ public:
 
         this->Input("x2_scale")
             .ParamType(OPTIONAL)
-            .DataType(
-                {ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
-                 ge::DT_FLOAT,       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
-                 ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,
-                 ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0})
+            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
+                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
+                       ge::DT_UINT64,      ge::DT_UINT64,         ge::DT_UINT64,        ge::DT_UINT64,
+                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
+                       ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -158,6 +161,7 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("softsync.flag", "true");
         this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend960dt", aicore_config);
         this->AICore().AddConfig("ascend350", aicore_config);
     }
 };
