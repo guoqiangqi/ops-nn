@@ -11,10 +11,19 @@
 # AICPU built-in package manifest
 # Default is OFF for all AICPU ops; only list ON entries here.
 # Key is op name (e.g. "elu", "scatter_nd_min").
-# To enable all AICPU ops in built-in package, set FORCE_ALL to ON.
+# To enable all AICPU ops in built-in package, set FORCE_ALL to ON
+# (edit this file, or pass -DAICPU_BUILTIN_PACKAGE_FORCE_ALL=ON to cmake).
 
-set(AICPU_BUILTIN_PACKAGE_FORCE_ALL OFF)
+if(NOT DEFINED AICPU_BUILTIN_PACKAGE_FORCE_ALL)
+  set(AICPU_BUILTIN_PACKAGE_FORCE_ALL OFF)
+endif()
 
 set(AICPU_BUILTIN_PACKAGE_MANIFEST
   # Add entries like "new_op=ON" when new AICPU ops should be packaged in built-in.
 )
+
+foreach(_entry ${AICPU_BUILTIN_PACKAGE_MANIFEST})
+  if(NOT _entry MATCHES "^[a-z0-9_]+=ON$")
+    message(WARNING "Invalid AICPU built-in package manifest entry '${_entry}' (expected '<op_name>=ON', case-sensitive); this entry will be ignored.")
+  endif()
+endforeach()
