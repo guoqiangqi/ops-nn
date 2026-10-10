@@ -202,9 +202,8 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
     return true;
 }
 
-// Tensor updates match self/index rank; scalar V2 updates contain one element.
-static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const aclTensor* src,
-                           bool useScalarV2 = false)
+// dim num: src = index = self
+static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const aclTensor* src)
 {
     auto selfDimSize = self->GetViewShape().GetDimNum();
     auto indexDimSize = index->GetViewShape().GetDimNum();
@@ -226,7 +225,7 @@ static bool CheckTensorDim(const aclTensor* self, const aclTensor* index, const 
                 indexDimSize, srcDimSize);
     }
 
-    if (selfDimSize != indexDimSize || (!useScalarV2 && selfDimSize != srcDimSize)) {
+    if (selfDimSize != indexDimSize || selfDimSize != srcDimSize) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expect self, index, src have same number of dimensions.");
         return false;
     }
@@ -255,8 +254,7 @@ static bool CheckUseAicpu(const aclTensor* data, const aclTensor* indices, const
            (!l0op::UseScatterElements(data, indices, updates, axis, reduction));
 }
 
-static bool CheckShape(const aclTensor* self, const aclTensor* index, const aclTensor* src, const aclTensor* out,
-                       int64_t dim, bool useScalarV2 = false)
+static bool CheckShape(const aclTensor* self, const aclTensor* index, const aclTensor* out, int64_t dim)
 {
     // 检查 self 与 out的 shape是否相同
     if (out->GetViewShape().GetDimNum() != 0) {
@@ -265,13 +263,6 @@ static bool CheckShape(const aclTensor* self, const aclTensor* index, const aclT
 
     int64_t dimSize = std::max<int64_t>(self->GetViewShape().GetDimNum(), 1);
     int64_t finalDim = GetFinalDim(dim, dimSize);
-
-    // index.shape <= src.shape
-    if (!useScalarV2 && !CompareTensorShape(index, src)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expect index shape %s should be smaller than src shape %s in each dimension.",
-                op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
-        return false;
-    }
 
     // index除dim的维度长 <= self.shape
     if (!CompareTensorShape(index, self, finalDim)) {
@@ -318,13 +309,16 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* index, co
 }
 
 static aclnnStatus CheckParams2(const aclTensor* self, const aclTensor* index, const aclTensor* src,
-                                const aclTensor* out, int64_t dim, bool useScalarV2 = false)
+                                const aclTensor* out, int64_t dim)
 {
     // 3. self/index/src的维度数应该一致
-    CHECK_COND(CheckTensorDim(self, index, src, useScalarV2), ACLNN_ERR_PARAM_INVALID, "CheckTensorDim failed!");
+    CHECK_COND(CheckTensorDim(self, index, src), ACLNN_ERR_PARAM_INVALID, "CheckTensorDim failed!");
 
-    // 4. self.shape = out.shape + 除了dim以外的维度，index.shape <= self.shape + index.shape <= src.shape
-    CHECK_COND(CheckShape(self, index, src, out, dim, useScalarV2), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
+    // 4. Tensor updates must cover index.shape in every dimension.
+    CHECK_COND(CompareTensorShape(index, src), ACLNN_ERR_PARAM_INVALID,
+               "Expect index shape %s should be smaller than src shape %s in each dimension.",
+               op::ToString(index->GetViewShape()).GetString(), op::ToString(src->GetViewShape()).GetString());
+    CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
 
     // 5. 检查dim是否为 [-N, N-1] 范围内
     CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
@@ -580,8 +574,7 @@ static bool IsMeetScatterAddShape(const op::Shape& selfShape, const op::Shape& i
 }
 
 static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src,
-                                   int64_t reduce, aclTensor* out, aclOpExecutor* executor, bool includeSelf = true,
-                                   bool useScalarV2 = false)
+                                   int64_t reduce, aclTensor* out, aclOpExecutor* executor, bool includeSelf = true)
 {
     const std::string& reduction = GetReduceStr(reduce);
     auto ret = CheckParams(self, index, src, out);
@@ -602,7 +595,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
         return ACLNN_SUCCESS;
     }
 
-    ret = CheckParams2(self, index, src, out, dim, useScalarV2);
+    ret = CheckParams2(self, index, src, out, dim);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -628,7 +621,7 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
     }
 
     aicoreSupport = aicoreSupport && (curArch != NpuArch::DAV_2002);
-    scatterAddRegbaseSupport = !useScalarV2 && scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
+    scatterAddRegbaseSupport = scatterAddRegbaseSupport && (reduction == REDUCTION_ADD) && flagRebase;
 
     int64_t selfDimNum = static_cast<int64_t>(selfContiguous->GetViewShape().GetDimNum());
     int64_t dimFinal = GetFinalDim(dim, selfDimNum);
@@ -713,8 +706,8 @@ static aclnnStatus ExecScatterBase(const aclTensor* self, int64_t dim, const acl
 
     bool idxNeedBoardCast = false;
     size_t boardCastIdx = strides.size() - 1;
-    idxNeedBoardCast = !useScalarV2 && IsRouteToUpdate(index, selfContiguous->GetViewShape(),
-                                                       srcContiguous->GetViewShape(), boardCastIdx);
+    idxNeedBoardCast = IsRouteToUpdate(index, selfContiguous->GetViewShape(), srcContiguous->GetViewShape(),
+                                       boardCastIdx);
     if (idxNeedBoardCast && aicoreSupport && Ops::NN::AclnnUtil::IsRegbase(curArch) && dim == 0 &&
         reduction == REDUCTION_NONE) {
         op::Shape newViewShape;
@@ -908,11 +901,36 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
 
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
     CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
-    const bool useScalarV2 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
-                             l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(),
-                                                        GetReduceStr(reduce));
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+        l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(), GetReduceStr(reduce))) {
+        auto ret = CheckParams(self, index, src, out);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
+        CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
+
+        auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto indexContiguous = InitializeTensor(index, uniqueExecutor.get());
+        CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto srcContiguous = InitializeTensor(src, uniqueExecutor.get());
+        CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto dimFinal = GetFinalDim(dim, selfContiguous->GetViewShape().GetDimNum());
+        auto scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimFinal,
+                                            self->GetData() != out->GetData(), GetReduceStr(reduce),
+                                            uniqueExecutor.get());
+        CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        if (self->GetViewShape().GetDimNum() == 0) {
+            scatterRes = l0op::SqueezeNd(scatterRes, int64_t{0}, uniqueExecutor.get());
+            CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        auto viewCopyResult = l0op::ViewCopy(scatterRes, out, uniqueExecutor.get());
+        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
     bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-    if (!useScalarV2 && self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+    if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
         auto indexShape = GetTensorShape(index, uniqueExecutor.get());
         CHECK_COND(indexShape != nullptr, ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!");
         src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
@@ -923,7 +941,7 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
     if (supportNoTranspose) {
         res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
     } else {
-        res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), true, useScalarV2);
+        res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
     }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);

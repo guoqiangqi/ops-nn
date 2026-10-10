@@ -225,6 +225,34 @@ def check_tensor_input_contract(scatter, index_dtypes):
     return count
 
 
+def check_scalar_input_contract(scatter, index_dtypes):
+    cases = (
+        ((2, 3), (2,), 0),  # self/index rank mismatch
+        ((2, 3), (1, 4), 0),  # index exceeds self outside the scatter axis
+        ((2, 3), (1, 1), 2),  # positive axis out of range
+        ((2, 3), (1, 1), -3),  # negative axis out of range
+        ((1,) * 9, (1,) * 9, 0),  # rank exceeds the API limit
+    )
+    count = 0
+    for index_dtype in index_dtypes:
+        for reduction in ("none", "add", "multiply"):
+            for inplace in (False, True):
+                for shape, index_shape, axis in cases:
+                    source = torch.zeros(shape, device="npu")
+                    index = torch.zeros(index_shape, dtype=index_dtype, device="npu")
+                    try:
+                        scatter(source, axis, index, 3.0, reduction, inplace)
+                    except RuntimeError as error:
+                        if isinstance(scatter, ScatterApi):
+                            assert str(error).endswith("GetWorkspaceSize: 161002"), str(
+                                error
+                            )
+                    else:
+                        raise AssertionError("scalar scatter accepted invalid metadata")
+                    count += 1
+    return count
+
+
 def check_case(
     scatter,
     shape,
@@ -407,6 +435,7 @@ def run(dtypes, index_dtypes, scatter):
             )
         count += 1
         count += check_tensor_input_contract(scatter, index_dtypes)
+        count += check_scalar_input_contract(scatter, index_dtypes)
         for reduction in ("none", "add", "multiply"):
             scalar = torch.tensor(2.0, device="npu")
             scatter(
