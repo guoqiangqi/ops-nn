@@ -191,7 +191,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>当outputRstd为True时，不支持空Tensor；shape与x相同，并将尾轴大小改为1。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
+      <td><ul><li>当outputRstd为True时，rstd不支持空Tensor，最后一维大小为1，其余维度的大小与x一致。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
