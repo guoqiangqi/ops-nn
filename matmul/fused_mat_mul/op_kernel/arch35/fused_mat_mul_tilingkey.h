@@ -58,7 +58,7 @@ ASCENDC_TPL_ARGS_DECL(FusedMatMul, // 算子OpType
                       ASCENDC_TPL_UINT_DECL(INNER_PRECISE, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
                                             F_INNER_PRECISE_HIGH_PRECISION, F_INNER_PRECISE_HIGH_PERFORMANCE));
 ASCENDC_TPL_SEL(
-#if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510))
+#if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201))
     /*AIC_ONLY*/
     // basicAswt
     ASCENDC_TPL_ARGS_SEL(
