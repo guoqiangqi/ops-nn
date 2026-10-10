@@ -473,13 +473,33 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 {
     // 同样的下标语义问题，见上面 TilingForFusedConv2d 里那段注释。
     // filters 是 DYNAMIC list，conv2 的核是它的 instance 1（infer_shape_context.h:76）。
-    const gert::Shape* xShape = context->GetRequiredInputShape(0);
-    const gert::Shape* f2Shape = context->GetDynamicInputShape(1, 1);
+    constexpr size_t IR_X = 0;
+    constexpr size_t IR_FILTERS = 1;
+    // 实例数先拿出来：它既是校验对象，也是失败时最该打出来的那个数。
+    const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
+    const size_t filtersNum = (filtersInfo == nullptr) ? 0U : filtersInfo->GetInstanceNum();
+    const gert::Shape* xShape = context->GetRequiredInputShape(IR_X);
+    const gert::Shape* f1Shape = context->GetDynamicInputShape(IR_FILTERS, 0);
+    const gert::Shape* f2Shape = context->GetDynamicInputShape(IR_FILTERS, 1);
     gert::Shape* yShape = context->GetOutputShape(0);
-    if (xShape == nullptr || f2Shape == nullptr || yShape == nullptr) {
+    // **每条拒绝路径都要说清拒了什么。** 原来这里是两个裸的 return GRAPH_FAILED，
+    // 外面只能看到 GE 的一句 ret[-1]，根本无法归因。
+    if (filtersNum != 2U) {
+        OP_LOGE(context->GetNodeName(),
+                "infershape: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu",
+                filtersNum);
+        return ge::GRAPH_FAILED;
+    }
+    if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
+        OP_LOGE(context->GetNodeName(),
+                "infershape: 取形状失败 x=%d filters0=%d filters1=%d y=%d（1=拿到了）",
+                xShape != nullptr, f1Shape != nullptr, f2Shape != nullptr, yShape != nullptr);
         return ge::GRAPH_FAILED;
     }
     if (xShape->GetDimNum() != 4 || f2Shape->GetDimNum() != 4) {
+        OP_LOGE(context->GetNodeName(),
+                "infershape: x 和 conv2 的核都必须是 4 维，实际 x=%zu filters1=%zu",
+                xShape->GetDimNum(), f2Shape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
     auto attrs = context->GetAttrs();
@@ -490,6 +510,13 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     ReadPads(attrs, padH1, padW1, padH2, padW2);
     if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 ||
         padW1 < 0 || padH2 < 0 || padW2 < 0) {
+        // 属性读出来是 0 通常意味着**属性根本没读到**（名字对不上、或者
+        // GetAttrs() 返回空），而不是调用方真传了 0 —— 所以要把读到的值全打出来。
+        OP_LOGE(context->GetNodeName(),
+                "infershape: 属性非法 k1=%dx%d k2=%dx%d strides=%d/%d pads=%d,%d/%d,%d"
+                "（全 0 一般是属性没读到，不是真传了 0；attrs=%d）",
+                kh1, kw1, kh2, kw2, stride1, stride2, padH1, padW1, padH2, padW2,
+                attrs != nullptr);
         return ge::GRAPH_FAILED;
     }
 
@@ -500,11 +527,15 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     const int64_t ho1 = (hi + 2 * padH1 - kh1) / stride1 + 1;
     const int64_t wo1 = (wi + 2 * padW1 - kw1) / stride1 + 1;
     if (ho1 <= 0 || wo1 <= 0) {
+        OP_LOGE(context->GetNodeName(), "infershape: conv1 的输出非法 %ldx%ld（hi=%ld wi=%ld）",
+                ho1, wo1, hi, wi);
         return ge::GRAPH_FAILED;
     }
     const int64_t ho2 = (ho1 + 2 * padH2 - kh2) / stride2 + 1;
     const int64_t wo2 = (wo1 + 2 * padW2 - kw2) / stride2 + 1;
     if (ho2 <= 0 || wo2 <= 0) {
+        OP_LOGE(context->GetNodeName(), "infershape: conv2 的输出非法 %ldx%ld（ho1=%ld wo1=%ld）",
+                ho2, wo2, ho1, wo1);
         return ge::GRAPH_FAILED;
     }
 
@@ -513,6 +544,8 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     yShape->SetDim(1, cout2);
     yShape->SetDim(2, ho2);
     yShape->SetDim(3, wo2);
+    OP_LOGD(context->GetNodeName(), "infershape: y = [%ld, %ld, %ld, %ld]（filters 实例数 %zu）",
+            n, cout2, ho2, wo2, filtersNum);
     return ge::GRAPH_SUCCESS;
 }
 
