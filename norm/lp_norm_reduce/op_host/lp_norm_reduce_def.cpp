@@ -29,7 +29,7 @@
 //
 // =============================================================================
 
-#include "register/op_def_registry.h" // OpDef base class, OP_ADD macro
+#include "register/op_def_registry.h"
 
 namespace ops {
 
