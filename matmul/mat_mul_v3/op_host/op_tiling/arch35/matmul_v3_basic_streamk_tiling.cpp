@@ -66,18 +66,23 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         return false;
     }
 
-    uint64_t alignValue = BASIC_BLOCK_SIZE_256;
-    if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
-        alignValue = FP32_MIN_BASE_BLOCK; // 如果是Fp32 基本块判断要用64
-    }
     uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_8);
     uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_8);
     uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
+    uint64_t alignValue = BASIC_BLOCK_SIZE_256;
+    if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
+        if (kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum) {
+            alignValue = FP32_MIN_BASE_BLOCK;
+        } else {
+            alignValue = BLOCK_BYTE_SIZE;
+        }
+    }
+    // FP32场景MN小K大走SK模板提升精度
     bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
-    // FP32场景MN小K大走SK模板提升精度
     bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
-                       kAlignedValue >= BASIC_BLOCK_SIZE_256 * compileInfo.aicNum && isFp32 && isNdFormat;
+                       kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
+                       isNdFormat;
     // 判断mn是否需要已经能切32份及以上
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
     uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
@@ -199,13 +204,6 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             runInfo_.singleCoreK = ops::CeilAlign(runInfo_.singleCoreK, BASIC_BLOCK_SIZE_16 / NUM_TWO);
         }
     }
-    // fusedMatMul do not checkout to tensor api
-    bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
-    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi, runInfo_.singleCoreK);
-    if (isSplitK_) {
-        model_ = MatMulV3Model::SK_SPLIT_K;
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK);
-    }
     uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
                                                                    BASIC_BLOCK_SIZE_16;
     uint64_t kValueMax = ops::FloorAlign(
@@ -222,6 +220,14 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
     if ((totalMNCnt_ > compileInfo_.aicNum) && args_.hasBias) {
         runInfo_.stepKb = NUM_THREE; // reserve L1 space for bias
         runInfo_.stepKa = NUM_THREE;
+    }
+    // fusedMatMul do not checkout to tensor api
+    bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
+    isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi, runInfo_.singleCoreK);
+    if (isSplitK_) {
+        model_ = MatMulV3Model::SK_SPLIT_K;
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK,
+                                                                     runInfo_.baseK);
     }
     return ge::GRAPH_SUCCESS;
 }

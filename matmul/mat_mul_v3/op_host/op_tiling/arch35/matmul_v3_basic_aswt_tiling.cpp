@@ -353,7 +353,8 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
             runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
         }
         if (isSplitK_) {
-            runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+            runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue,
+                                                                         runInfo_.baseK);
             model_ = MatMulV3Model::BASIC_SPLIT_K;
         } else {
             runInfo_.splitKBase = args_.kValue;

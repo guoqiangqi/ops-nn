@@ -97,7 +97,8 @@ void TransposeBatchMatMulAswTiling::CheckApiLevelAndModel()
     bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
     bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !isNoSupportNpuArch);
     if (isSplitK) {
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue,
+                                                                     runInfo_.baseK);
         model_ = TBMMModel::TBMM_BASIC_SPLIT_K;
     }
 

@@ -83,7 +83,8 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     bool isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_,
                                                               apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL);
     if (isSplitK_) {
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue);
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, args_.kValue,
+                                                                     runInfo_.baseK);
         model_ = MatMulV3Model::BASIC_SPLIT_K;
     }
     return ge::GRAPH_SUCCESS;
