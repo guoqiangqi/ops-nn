@@ -25,7 +25,7 @@
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。AddRmsNorm算子将RmsNorm前的Add算子融合起来，减少搬入搬出操作。当确定性级别（deterministic level）为3时，算子内部采用batch invariant实现，计算过程中会添加cast操作来保证与add + RmsNorm拼接的计算过程一致。
 - 计算公式：
 
   $$
