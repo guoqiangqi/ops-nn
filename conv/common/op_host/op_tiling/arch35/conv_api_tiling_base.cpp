@@ -247,6 +247,29 @@ bool ConvTilingBase::CheckLoad3DLimits()
         LogHelper("filter", ssActual.str(), ssReason.str());
         return false;
     }
+    // Same as Conv2dBaseTiling::CheckLoad3DAllPadOverflow: when pad >= dilatedKernel, some AL1 blocks
+    // (whole fmap in kernel-split mode, or per-core H blocks when hoDim > 1) fall entirely in pad
+    // (allPadFlag=true). SetFMatrix then sets l1H/l1W to MIN_HI_WI=1 and pad to MAX_PAD_R=255, so the
+    // virtual size = pad(L) + 1 + pad(R) = 2*255 + 1 = 511. Load3D overflows when dilatedKernel > 511
+    // on the allPad direction; fall back to DMA in that case.
+    constexpr uint64_t LOAD3D_ALLPAD_VIRTUAL_LIMIT = 511; // 2 * MAX_PAD_R(255) + MIN_HI_WI(1)
+    uint64_t dilatedKernelH = (static_cast<uint64_t>(shapeInfo.orgkH) - 1) *
+                              static_cast<uint64_t>(attrInfo.dilationH) + 1;
+    uint64_t dilatedKernelW = (static_cast<uint64_t>(shapeInfo.orgkW) - 1) *
+                              static_cast<uint64_t>(attrInfo.dilationW) + 1;
+    bool allPadH = static_cast<uint64_t>(attrInfo.padTop) >= dilatedKernelH ||
+                   static_cast<uint64_t>(attrInfo.padBottom) >= dilatedKernelH;
+    bool allPadW = static_cast<uint64_t>(attrInfo.padLeft) >= dilatedKernelW ||
+                   static_cast<uint64_t>(attrInfo.padRight) >= dilatedKernelW;
+    if ((allPadH || allPadW) &&
+        (dilatedKernelH > LOAD3D_ALLPAD_VIRTUAL_LIMIT || dilatedKernelW > LOAD3D_ALLPAD_VIRTUAL_LIMIT)) {
+        std::stringstream ssActual, ssReason;
+        ssActual << "dilatedKernelH=" << dilatedKernelH << ", dilatedKernelW=" << dilatedKernelW;
+        ssReason << "Attrs does not satisfy Load3D's limits: Load3D allPad overflow (dilatedKernel > 511), "
+                    "fall back to DMA.";
+        LogHelper("pads", ssActual.str(), ssReason.str());
+        return false;
+    }
     return true;
 }
 } // namespace conv_tiling
