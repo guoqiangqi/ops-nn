@@ -168,43 +168,29 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
 
     __VEC_SCOPE__
     {
-        AscendC::Reg::RegTensor<U> indicesReg;
-        AscendC::Reg::RegTensor<U> minusOneReg;
-        AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> indicesCastReg;
-        AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> minusOneI64Reg;
-        AscendC::Reg::MaskReg maskReg;
-        AscendC::Reg::MaskReg maskRegTwo;
-        AscendC::Reg::MaskReg negCmpMask;
-        AscendC::Reg::MaskReg bigCmpMask;
-        AscendC::Reg::MaskReg negCmpMaskTwo;
-        AscendC::Reg::MaskReg bigCmpMaskTwo;
+        MicroAPI::RegTensor<U> indicesReg;
+        MicroAPI::RegTensor<U> invalidIndicesReg;
+        MicroAPI::RegTensor<int64_t, MicroAPI::RegTraitNumTwo> indicesCastReg;
+        MicroAPI::MaskReg maskReg;
+        MicroAPI::MaskReg maskRegTwo;
+        MicroAPI::MaskReg cmpMask;
 
-        // 非法下标(负数或 >= 行数)的最终偏移统一置 -1, 由 ScatterDataCopy 按 -1 哨兵跳过该行不搬运
-        // (同 index_put_v2 的 ScatterDataCopy 用法), 避免负偏移越界写出
-        AscendC::Reg::Duplicate(minusOneReg, static_cast<U>(-1));
-        AscendC::Reg::Duplicate(minusOneI64Reg, static_cast<int64_t>(-1));
+        MicroAPI::Duplicate(invalidIndicesReg, static_cast<U>(-1));
         for (uint16_t i = 0; i < loopCnt; i++) {
-            maskReg = AscendC::Reg::UpdateMask<U>(size);
-            AscendC::Reg::LoadAlign<U, AscendC::Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
-            AscendC::Reg::Compares<U, CMPMODE::LT>(negCmpMask, indicesReg, 0, maskReg);
-            AscendC::Reg::Compares<U, CMPMODE::GE>(bigCmpMask, indicesReg, maxIndicesValue, maskReg);
+            maskReg = MicroAPI::UpdateMask<U>(size);
+            MicroAPI::DataCopy<U, MicroAPI::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
+            MicroAPI::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg);
+            MicroAPI::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
             if constexpr (isCastIndices && IsSameType<U, int32_t>::value) {
-                maskRegTwo = AscendC::Reg::UpdateMask<int64_t, AscendC::Reg::RegTraitNumTwo>(sizeTwo);
-                AscendC::Reg::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
-                AscendC::Reg::Compares<int64_t, CMPMODE::LT>(negCmpMaskTwo, indicesCastReg, 0, maskRegTwo);
-                AscendC::Reg::Compares<int64_t, CMPMODE::GE>(bigCmpMaskTwo, indicesCastReg, maxIndicesValue,
-                                                             maskRegTwo);
-                AscendC::Reg::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
-                AscendC::Reg::Adds(indicesCastReg, indicesCastReg, colOffsetByte, maskRegTwo);
-                AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, negCmpMaskTwo);
-                AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, bigCmpMaskTwo);
-                AscendC::Reg::StoreAlign(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
+                maskRegTwo = MicroAPI::UpdateMask<int64_t, MicroAPI::RegTraitNumTwo>(sizeTwo);
+                MicroAPI::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
+                MicroAPI::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
+                MicroAPI::Adds(indicesCastReg, indicesCastReg, blockColOffsetByte, maskRegTwo);
+                MicroAPI::DataCopy(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
             } else {
-                AscendC::Reg::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
-                AscendC::Reg::Adds(indicesReg, indicesReg, static_cast<U>(colOffsetByte), maskReg);
-                AscendC::Reg::Select(indicesReg, minusOneReg, indicesReg, negCmpMask);
-                AscendC::Reg::Select(indicesReg, minusOneReg, indicesReg, bigCmpMask);
-                AscendC::Reg::StoreAlign(indicesAddr + i * vfLen, indicesReg, maskReg);
+                MicroAPI::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
+                MicroAPI::Adds(indicesReg, indicesReg, static_cast<U>(blockColOffsetByte), maskReg);
+                MicroAPI::DataCopy(indicesAddr + i * vfLen, indicesReg, maskReg);
             }
         }
     }

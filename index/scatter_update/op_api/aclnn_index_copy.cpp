@@ -338,11 +338,10 @@ static const aclTensor* TransposeBySpecifiedAxis(const aclTensor* self, int64_t 
 }
 
 static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t& dim, const aclTensor* index,
-                                              const aclTensor* source, const aclTensor* outRef,
-                                              aclOpExecutor* uniqueExecutor, const aclTensor*& selfContiguous,
-                                              const aclTensor*& indexContiguous, const aclTensor*& sourceContiguous,
-                                              const aclTensor*& selfRefReShape, const aclTensor*& indexReShape,
-                                              const aclTensor*& sourceReShape, const aclTensor*& outRefReShape,
+                                              const aclTensor* source, aclOpExecutor* uniqueExecutor,
+                                              const aclTensor*& selfContiguous, const aclTensor*& indexContiguous,
+                                              const aclTensor*& sourceContiguous, const aclTensor*& selfRefReShape,
+                                              const aclTensor*& indexReShape, const aclTensor*& sourceReShape,
                                               const op::Shape& rowVector)
 {
     if (selfRef->GetViewShape().IsScalar()) {
@@ -371,11 +370,6 @@ static aclnnStatus ContiguousAndReshapeParams(const aclTensor* selfRef, int64_t&
     OP_CHECK(sourceReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "sourceReShape is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
-    if (outRef->GetViewShape().IsScalar()) {
-        outRefReShape = l0op::Reshape(outRef, rowVector, uniqueExecutor);
-    }
-    OP_CHECK(outRefReShape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "outRefReShape is nullptr"),
-             return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -501,11 +495,10 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     const aclTensor* selfRefReShape = nullptr;
     const aclTensor* indexReShape = nullptr;
     const aclTensor* sourceReShape = nullptr;
-    const aclTensor* outRefReShape = outRef;
     op::Shape rowVector = {-1};
-    auto conReshapeRet = ContiguousAndReshapeParams(selfRef, dim, index, source, outRef, uniqueExecutor.get(),
-                                                    selfContiguous, indexContiguous, sourceContiguous, selfRefReShape,
-                                                    indexReShape, sourceReShape, outRefReShape, rowVector);
+    auto conReshapeRet = ContiguousAndReshapeParams(selfRef, dim, index, source, uniqueExecutor.get(), selfContiguous,
+                                                    indexContiguous, sourceContiguous, selfRefReShape, indexReShape,
+                                                    sourceReShape, rowVector);
     CHECK_RET(conReshapeRet == ACLNN_SUCCESS, conReshapeRet);
 
     // 当前scatterupdate算子不支持指定dim做copy，需要使用transpose
@@ -544,7 +537,7 @@ aclnnStatus ExecIndexCopyGetWorkspaceSize(aclTensor* selfRef, int64_t dim, const
     OP_CHECK(kernelOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "kernelOut is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
     // 固定写法，将计算结果拷贝到输出outRef上
-    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRefReShape, uniqueExecutor.get());
+    auto viewCopyResult = l0op::ViewCopy(kernelOut, outRef, uniqueExecutor.get());
     OP_CHECK(viewCopyResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "viewCopyResult is nullptr"),
              return ACLNN_ERR_INNER_NULLPTR);
 
