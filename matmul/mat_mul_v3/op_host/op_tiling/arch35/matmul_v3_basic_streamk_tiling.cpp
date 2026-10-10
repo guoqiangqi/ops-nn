@@ -22,6 +22,8 @@ namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
+constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
+
 // ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
 bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
                                    MatMulV3RunInfo& /* runInfo */)
@@ -229,8 +231,8 @@ static uint64_t GetPaddedFixWidth(uint64_t nValue, uint64_t nCnt)
 // 收益 = fixup流量减少(每份partial写m*n*4B、AIV按fixWidth宽度读m*fixWidth*4B，份数为kCnt)
 // 代价 = 被重复读操作数新增一份流量，一律按HBM全价计：实测L2对跨tile重复读的吸收在21%/35%/81%占用率下均失效
 // ND_FIXPIPE_1_2路径另存在流量模型未覆盖的按tile结构代价，要求2倍收益裕量
-static bool IsHalveBaseProfitable(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  uint64_t totalMNCnt, uint64_t mCnt, uint64_t nCnt, bool halveN, bool isNdFixpipe)
+static bool IsHalveBaseProfitable(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, uint64_t totalMNCnt,
+                                  uint64_t mCnt, uint64_t nCnt, bool halveN, bool isNdFixpipe)
 {
     uint64_t kCntOld = ops::FloorDiv(compileInfo.aicNum, totalMNCnt);
     uint64_t kCntNew = ops::FloorDiv(compileInfo.aicNum, totalMNCnt * NUM_TWO);
@@ -429,7 +431,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
 
 std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
 {
-    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32;
+    size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
+                           ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);
     return {workspaceSize};
 }
@@ -438,14 +441,6 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    // if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
-    //     // 9201/9202的streamK固定BASIC_LEVEL与STREAM_K模型
-    //     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-    //         .SetModel(MatMulV3Model::STREAM_K)
-    //         .SetL0C2Out(l0C2Out_)
-    //         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-    //         .GetTilingKey();
-    // }
     bool isSplitSinglecoreK = std::string_view(context_->GetNodeType()) == "MatMulV3" &&
                               (runInfo_.singleCoreK >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32 &&
                                !args_.isHf32);
