@@ -356,11 +356,18 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
 }
 
 #if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
-    __CUBE_S8S4_S4S4__
+    __CUBE_S8S4_S4S4__ || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 9201)
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()
 {
     return AscendC::IsSameType<T, AscendC::fp8_e8m0_t>::value;
+}
+
+template <typename x1Dtype, typename scaleDytpe>
+__aicore__ inline constexpr bool IsMxOrHif4Type()
+{
+    return AscendC::IsSameType<scaleDytpe, AscendC::fp8_e8m0_t>::value ||
+           AscendC::IsSameType<x1Dtype, hifloat4x2_t>::value;
 }
 
 template <typename T>
