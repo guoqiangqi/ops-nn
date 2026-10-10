@@ -189,9 +189,14 @@ case "${task_name}" in
         fi
         ;;
     Check_Example)
-        bash scripts/ci/check_example_exist.sh "pr_filelist.txt"
-        DP_ASSERT_EQUAL $? 0 "check example ${task_name}"
-        echo "exec cmd: [bash scripts/ci/check_example_exist.sh pr_filelist.txt]"
+        check_example_log=$(python3 scripts/ci/check_examples_ut.py "pr_filelist.txt" 2>&1) && check_example_ret=0 || check_example_ret=$?
+        echo "${check_example_log}"
+        if [ "${check_example_ret}" -ne 0 ]; then
+            missing_ops=$(echo "${check_example_log}" | grep -oP '^check_example_failed=\K\S+' | paste -sd, -)
+            echo "check_example_failed=${missing_ops}" >> "${ATOMGIT_OUTPUT}"
+        fi
+        DP_ASSERT_EQUAL "${check_example_ret}" 0 "check example ${task_name}"
+        echo "exec cmd: [python3 scripts/ci/check_examples_ut.py pr_filelist.txt]"
         ;;
     Compile_Ascend_ARM_950)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
