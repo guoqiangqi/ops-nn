@@ -316,10 +316,10 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
     // Keep the UB allocation 32-byte aligned.
     ubSize -= qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
               (UB_ALIGN_SIZE - ge::GetSizeByDataType(inputParams_.perTokenScaleDtype));
+    const uint32_t vecCoreGroupNum = IsAivAicRatioOne(compileInfo_.npuArch) ? 1U : VEC_CORE_GROUP_NUM;
     basicTiling_.ubCalcM = static_cast<uint32_t>(ubSize / ubCalc);
-    basicTiling_.ubCalcM = std::min(
-        std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, VEC_CORE_GROUP_NUM)),
-        ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), VEC_CORE_GROUP_NUM));
+    basicTiling_.ubCalcM = std::min(std::min(basicTiling_.ubCalcM, ops::CeilDiv(basicTiling_.baseM, vecCoreGroupNum)),
+                                    ops::CeilDiv(static_cast<uint32_t>(inputParams_.mSize), vecCoreGroupNum));
     return ge::GRAPH_SUCCESS;
 }
 
