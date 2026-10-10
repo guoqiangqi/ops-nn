@@ -38,6 +38,7 @@ constexpr uint32_t MIN_M = 16;
 constexpr uint32_t INIT_ACCUMULATE_VALUE = 1;
 constexpr uint32_t MIN_BASE_M = 1;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
+constexpr int64_t HIF4_SCALE_LAST_DIM = 1;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
 constexpr uint64_t DEFAULT_TILING_KEY = 0;
@@ -396,6 +397,10 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
                                 "For hif4 output, rotation only supports 2D (per-axis=-1 quant), got rot rank[%zu].",
                                 rotShape.GetDimNum()),
                         return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128,
+                        OP_LOGE(inputParams_.opName, "For hif4 output, rotation last dim size must be in [%ld, %ld].",
+                                ROT_K_SIZE_64, ROT_K_SIZE_128),
+                        return ge::GRAPH_FAILED);
     }
     OP_TILING_CHECK(
         inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128,
@@ -464,11 +469,13 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
                     return ge::GRAPH_FAILED);
 
-    // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*2
+    // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*lastDim
+    // v121 hif4输出: scale为(*, CeilDiv(N,64), 1); mxfp输出: (*, CeilDiv(N,64), 2)
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
-    mxScaleShape.AppendDim(MX_SCALE_LAST_SIZE);
+    int64_t scaleLastDim = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_SIZE;
+    mxScaleShape.AppendDim(scaleLastDim);
     OP_TILING_CHECK(ValidateScaleShape(mxScaleShape, scaleShape) != ge::GRAPH_SUCCESS,
                     OP_LOGE(inputParams_.opName, "Invalid scale shape."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
