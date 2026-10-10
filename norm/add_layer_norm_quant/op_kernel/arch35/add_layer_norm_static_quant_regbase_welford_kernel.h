@@ -87,9 +87,6 @@ public:
             pipe_->InitBuffer(biasQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         }
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-        if (hasLayernormRes_) {
-            pipe_->InitBuffer(layernormResQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
-        }
         pipe_->InitBuffer(y1Queue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(int8_t)));
         pipe_->InitBuffer(betaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(gammaQueue_, BUFFER_NUM, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -434,10 +431,12 @@ public:
                 LocalTensor<int8_t> y2Local;
                 CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, y2Local, y2Queue_.template AllocTensor<int8_t>());
 
+                // layernorm_res 复用 xQueue_ 的一格暂存（x 已在本行/本块的归约阶段拷出，该 queue 此刻空闲；
+                // 与兄弟算子 A2 复用现有缓冲的做法一致，故 host 侧无需为它单列 UB 预算）
                 LocalTensor<X1_TYPE> layernormResLocal;
                 __ubuf__ X1_TYPE* layernormResAddr = nullptr;
                 if (hasLayernormRes_) {
-                    layernormResLocal = layernormResQueue_.template AllocTensor<X1_TYPE>();
+                    layernormResLocal = xQueue_.template AllocTensor<X1_TYPE>();
                     layernormResAddr = (__ubuf__ X1_TYPE*)layernormResLocal[0].GetPhyAddr();
                 }
 
@@ -454,10 +453,10 @@ public:
                 CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, y2Queue_.FreeTensor(y2Local););
 
                 if (hasLayernormRes_) {
-                    layernormResQueue_.EnQue(layernormResLocal);
-                    layernormResLocal = layernormResQueue_.template DeQue<X1_TYPE>();
+                    xQueue_.EnQue(layernormResLocal);
+                    layernormResLocal = xQueue_.template DeQue<X1_TYPE>();
                     CopyLayernormResToGm(layernormResLocal, outputOffsetTemp, copyLen);
-                    layernormResQueue_.FreeTensor(layernormResLocal);
+                    xQueue_.FreeTensor(layernormResLocal);
                 }
 
                 x1Queue_.FreeTensor(x1Local);
@@ -499,7 +498,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> y1Queue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> y2Queue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> xQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> layernormResQueue_;
 
     TBuf<TPosition::VECCALC> meanBuf_;
     TBuf<TPosition::VECCALC> varBuf_;
