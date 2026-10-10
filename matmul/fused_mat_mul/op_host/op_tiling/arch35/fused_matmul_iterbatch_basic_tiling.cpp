@@ -71,6 +71,9 @@ bool FusedMatMulIterBatchApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    if ((compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) && opType != "relu") {
+        return false;
+    }
     if (opType == "gelu_erf" || opType == "gelu_tanh" || opType == "scale_add") {
         OP_LOGD(args_.opName, "IterBatch model is not supported for opType %s", opType.c_str());
         return false;

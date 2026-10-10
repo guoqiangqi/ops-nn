@@ -159,7 +159,7 @@ __aicore__ inline uint64_t GetCurrentBlockIdx()
     return GetBlockIdx();
 }
 
-#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510))
 __aicore__ inline uint64_t MMLcm(uint64_t m, uint64_t n)
 {
     if (m == 0 || n == 0) {
