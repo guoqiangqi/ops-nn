@@ -193,10 +193,10 @@ ge::graphStatus InplaceIndexAddDmaTiling::PostTiling()
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     context_->SetBlockDim(usedCoreNumBefore_);
+    tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
-    tilingKey_ = GetTilingKey();
     workspaces[0] = workspaceSize_;
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
                 OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_),

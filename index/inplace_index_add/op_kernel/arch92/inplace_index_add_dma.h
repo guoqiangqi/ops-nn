@@ -35,13 +35,13 @@ __simd_callee__ inline void LoadOneTensorForDtypeIntVf(__ubuf__ T* input, Ascend
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        DataCopy<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK_B8>((AscendC::Reg::RegTensor<int8_t>&)(dst),
-                                                                 ((__ubuf__ int8_t*)(input) + (offset)));
+        AscendC::Reg::LoadAlign<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK_B8>((AscendC::Reg::RegTensor<int8_t>&)(dst),
+                                                                                ((__ubuf__ int8_t*)(input) + (offset)));
     } else if constexpr (IsSameType<T, bool>::value) {
-        DataCopy<bool, AscendC::Reg::LoadDist::DIST_UNPACK_B8>((AscendC::Reg::RegTensor<bool>&)(dst),
-                                                               ((__ubuf__ bool*)(input) + (offset)));
+        AscendC::Reg::LoadAlign<bool, AscendC::Reg::LoadDist::DIST_UNPACK_B8>((AscendC::Reg::RegTensor<bool>&)(dst),
+                                                                              ((__ubuf__ bool*)(input) + (offset)));
     } else {
-        DataCopy(dst, ((__ubuf__ int16_t*)(input) + (offset)));
+        AscendC::Reg::LoadAlign(dst, ((__ubuf__ int16_t*)(input) + (offset)));
     }
 }
 
