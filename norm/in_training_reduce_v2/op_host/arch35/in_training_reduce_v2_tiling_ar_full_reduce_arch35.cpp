@@ -44,8 +44,9 @@ constexpr uint32_t SUB_R_SOLVE_MAX_ITER = 32;
 bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
 {
     td_ = {};
-    // 一期仅 NCHW / NCDHW / ND（NHWC/NDHWC C>1 二期）。
-    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
+    // NHWC C=1 时 [N,R,1] 与 [N,1,R] 物理连续布局相同，复用 AR 的连续归约。
+    const bool contiguousNhwc = format == FORMAT_NHWC && a0 == 1;
+    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND && !contiguousNhwc) {
         return false;
     }
     // A1-Main 骨架仅 R 全载路径：R=0 由后续 REDUCE_EMPTY 承接（本迭代不含）。

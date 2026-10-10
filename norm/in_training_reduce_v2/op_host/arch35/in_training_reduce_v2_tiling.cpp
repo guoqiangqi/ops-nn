@@ -18,6 +18,10 @@
 namespace optiling {
 static ge::graphStatus Tiling4INTrainingReduceV2(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingReduceV2", "TilingContext is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
     }
@@ -27,6 +31,10 @@ static ge::graphStatus Tiling4INTrainingReduceV2(gert::TilingContext* context)
 
 static ge::graphStatus TilingPrepare4INTrainingReduceV2(gert::TilingParseContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("INTrainingReduceV2", "TilingParseContext is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context, "TilingPrepare4INTrainingReduceV2 enter.");
 
     auto compileInfo = context->GetCompiledInfo<INTrainingReduceV2CompileInfo>();

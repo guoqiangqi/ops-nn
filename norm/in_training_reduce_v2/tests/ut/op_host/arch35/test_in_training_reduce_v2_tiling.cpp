@@ -20,6 +20,8 @@
 
 #include <iostream>
 #include <fstream>
+#include <algorithm>
+#include <cstring>
 #include <limits>
 #include <vector>
 #include <gtest/gtest.h>
@@ -27,7 +29,7 @@
 #include "ut_op_util.h"
 #include "platform/platform_infos_def.h"
 #include "test_in_training_reduce_v2_tiling.h"
-#include "../../../op_kernel/arch35/in_training_reduce_v2_tiling_data.h"
+#include "../../../../op_kernel/arch35/in_training_reduce_v2_tiling_data.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -63,7 +65,7 @@ static const char* COMPILE_INFO_STR = R"({
 static uint64_t RunTiling(gert::StorageShape& xShape, gert::StorageShape& outShape, ge::DataType dtype, ge::Format fmt,
                           INTrainingReduceV2ARFullReduceTilingData* tdOut = nullptr,
                           ge::DataType sumDtype = ge::DT_FLOAT, ge::DataType squareSumDtype = ge::DT_FLOAT,
-                          uint64_t ubSize = 245760)
+                          uint64_t ubSize = 245760, INTrainingReduceV2ARAReduceTilingData* araOut = nullptr)
 {
     std::map<std::string, std::string> socVersionInfos = {{"NpuArch", "3510"}};
     map<string, string> socInfos;
@@ -149,6 +151,13 @@ static uint64_t RunTiling(gert::StorageShape& xShape, gert::StorageShape& outSha
             return UINT64_MAX;
         }
         *tdOut = *reinterpret_cast<const INTrainingReduceV2ARFullReduceTilingData*>(raw->GetData());
+    }
+    if (araOut != nullptr) {
+        auto raw = tilingContext->GetRawTilingData();
+        if (raw == nullptr || raw->GetDataSize() < sizeof(*araOut)) {
+            return UINT64_MAX;
+        }
+        *araOut = *reinterpret_cast<const INTrainingReduceV2ARAReduceTilingData*>(raw->GetData());
     }
     return tilingContext->GetTilingKey();
 }
@@ -402,11 +411,11 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_rejects_non_fp32_square_sum_output_0
               UINT64_MAX);
 }
 
-TEST_F(INTrainingReduceV2TilingTest, tiling_rejects_unsupported_format_023)
+TEST_F(INTrainingReduceV2TilingTest, tiling_rejects_unapproved_ndhwc_format_023)
 {
     gert::StorageShape x_shape = {{1, 8, 8, 1}, {1, 8, 8, 1}};
     gert::StorageShape out_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
-    EXPECT_EQ(RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+    EXPECT_EQ(RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDHWC), UINT64_MAX);
 }
 
 TEST_F(INTrainingReduceV2TilingTest, tiling_rejects_invalid_rank_for_format_024)
@@ -611,4 +620,205 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_int64_r_boundar
     ASSERT_EQ(td.totalElements, kMax);
     ExpectSubRSelfConsistent(td, sizeof(float));
     ASSERT_GT(td.numGroups, 1U);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_channel_tails_and_checked_buffers)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        const uint64_t elemBytes = dtype == ge::DT_FLOAT16 ? 2 : 4;
+        for (int64_t channels : {3, 63, 64, 65, 127, 128, 129, 257}) {
+            gert::StorageShape xShape = {{3, 13, 17, channels}, {3, 13, 17, channels}};
+            gert::StorageShape outShape = {{3, 1, 1, channels}, {3, 1, 1, channels}};
+            INTrainingReduceV2ARAReduceTilingData td{};
+            ASSERT_EQ(
+                RunTiling(xShape, outShape, dtype, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+                400000U);
+            EXPECT_EQ(td.numN, 3U);
+            EXPECT_EQ(td.numR, 221U);
+            EXPECT_EQ(td.numC, channels);
+            EXPECT_EQ(td.totalRows, 3U * channels);
+            EXPECT_EQ(td.totalElements, 3U * 221U * channels);
+            EXPECT_EQ(td.tileCLen, 128U);
+            EXPECT_EQ(td.cOuter, (channels + 127U) / 128U);
+            EXPECT_EQ(td.tileCTail, channels - (td.cOuter - 1U) * td.tileCLen);
+            EXPECT_EQ(td.totalTiles, 3U * td.cOuter);
+            EXPECT_GT(td.tilesPerCore, 0U);
+            const uint64_t maxChannels = std::min(static_cast<uint64_t>(channels), td.tileCLen);
+            const uint64_t rowBytes = (maxChannels * elemBytes + 31U) / 32U * 32U;
+            const uint64_t vectorBytes = (maxChannels + 63U) / 64U * 64U * elemBytes;
+            EXPECT_GE(td.inputBufferBytes, (td.rFactor - 1U) * rowBytes + vectorBytes);
+            EXPECT_EQ(td.outputBufferBytes, td.tileCLen * 4U);
+            EXPECT_LE(td.inputBufferBytes * 2U + td.outputBufferBytes * 2U + 512U, 245760U);
+        }
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, NhwcSingleChannelReusesContiguousArTiling)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        for (int64_t rows : {221, 131073}) {
+            gert::StorageShape nhwc = {{3, 1, rows, 1}, {3, 1, rows, 1}};
+            gert::StorageShape nchw = {{3, 1, 1, rows}, {3, 1, 1, rows}};
+            gert::StorageShape output = {{3, 1, 1, 1}, {3, 1, 1, 1}};
+            INTrainingReduceV2ARFullReduceTilingData nhwcData{};
+            INTrainingReduceV2ARFullReduceTilingData nchwData{};
+            ASSERT_EQ(RunTiling(nhwc, output, dtype, ge::FORMAT_NHWC, &nhwcData), 200000U);
+            ASSERT_EQ(RunTiling(nchw, output, dtype, ge::FORMAT_NCHW, &nchwData), 200000U);
+            EXPECT_EQ(std::memcmp(&nhwcData, &nchwData, sizeof(nhwcData)), 0);
+        }
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, NhwcSmallChannelsUseAvailableInputBudget)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        gert::StorageShape input = {{1, 1, 131073, 7}, {1, 1, 131073, 7}};
+        gert::StorageShape output = {{1, 1, 1, 7}, {1, 1, 1, 7}};
+        INTrainingReduceV2ARAReduceTilingData td{};
+        ASSERT_EQ(RunTiling(input, output, dtype, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+                  400000U);
+        EXPECT_GT(td.rFactor, 3000U);
+        EXPECT_LE(td.rFactor, 4095U);
+        EXPECT_LE(td.numChunks, 44U);
+        EXPECT_LE(td.inputBufferBytes * 2U + td.outputBufferBytes * 2U + 512U, 245760U);
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, NhwcLastVectorLoadFitsInputAllocation)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        const uint64_t elemBytes = dtype == ge::DT_FLOAT16 ? 2U : 4U;
+        for (int64_t channels : {3, 65}) {
+            for (int64_t rows : {1, 4097}) {
+                gert::StorageShape input = {{1, 1, rows, channels}, {1, 1, rows, channels}};
+                gert::StorageShape output = {{1, 1, 1, channels}, {1, 1, 1, channels}};
+                INTrainingReduceV2ARAReduceTilingData td{};
+                ASSERT_EQ(
+                    RunTiling(input, output, dtype, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+                    400000U);
+                const uint64_t rowBytes = (channels * elemBytes + 31U) / 32U * 32U;
+                const uint64_t vectorBytes = (channels + 63U) / 64U * 64U * elemBytes;
+                EXPECT_GE(td.inputBufferBytes, (td.rFactor - 1U) * rowBytes + vectorBytes);
+                EXPECT_EQ(td.inputBufferBytes % 32U, 0U);
+                EXPECT_LE(td.inputBufferBytes * 2U + td.outputBufferBytes * 2U + 512U, 245760U);
+            }
+        }
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_large_r_uses_bounded_chunk_buffers)
+{
+    gert::StorageShape xShape = {{2, 1, 262145, 129}, {2, 1, 262145, 129}};
+    gert::StorageShape outShape = {{2, 1, 1, 129}, {2, 1, 1, 129}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    ASSERT_EQ(
+        RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+        400000U);
+    EXPECT_GT(td.numChunks, 1U);
+    EXPECT_EQ(td.numChunks, (td.numR + td.rFactor - 1U) / td.rFactor);
+    EXPECT_GT(td.numR - (td.numChunks - 1U) * td.rFactor, 0U);
+    EXPECT_LE(td.rFactor, 4095U);
+    EXPECT_LE(td.inputBufferBytes * 2U + td.outputBufferBytes * 2U + 512U, 245760U);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_r_one_and_multicore_tile_tail)
+{
+    gert::StorageShape xShape = {{65, 1, 1, 129}, {65, 1, 1, 129}};
+    gert::StorageShape outShape = xShape;
+    INTrainingReduceV2ARAReduceTilingData td{};
+    ASSERT_EQ(
+        RunTiling(xShape, outShape, ge::DT_FLOAT16, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+        400000U);
+    EXPECT_EQ(td.rFactor, 1U);
+    EXPECT_EQ(td.numChunks, 1U);
+    EXPECT_EQ(td.totalTiles, 130U);
+    EXPECT_EQ(td.tilesPerCore, 3U);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_stride_retains_more_than_32_bits)
+{
+    constexpr int64_t channels = (1LL << 32) + 129;
+    gert::StorageShape xShape = {{1, 1, 2, channels}, {1, 1, 2, channels}};
+    gert::StorageShape outShape = {{1, 1, 1, channels}, {1, 1, 1, channels}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    ASSERT_EQ(
+        RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 245760, &td),
+        400000U);
+    EXPECT_GT(CalcINTrainingReduceV2ARASrcStrideBytes(channels, td.tileCLen, sizeof(float)),
+              std::numeric_limits<uint32_t>::max());
+    EXPECT_EQ(CalcINTrainingReduceV2ARASrcStrideBytes(channels, td.tileCLen, sizeof(float)),
+              (channels - static_cast<int64_t>(td.tileCLen)) * static_cast<int64_t>(sizeof(float)));
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_rejects_stride_beyond_40_bits)
+{
+    constexpr int64_t channels = 1LL << 38;
+    gert::StorageShape xShape = {{1, 1, 2, channels}, {1, 1, 2, channels}};
+    gert::StorageShape outShape = {{1, 1, 1, channels}, {1, 1, 1, channels}};
+    EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_rejects_wrong_rank_negative_and_empty_axes)
+{
+    std::vector<gert::StorageShape> invalidShapes = {
+        {{1, 2, 3}, {1, 2, 3}},         {{1, 2, 3, 4, 5}, {1, 2, 3, 4, 5}}, {{0, 3, 5, 7}, {0, 3, 5, 7}},
+        {{1, 0, 5, 7}, {1, 0, 5, 7}},   {{1, 3, 0, 7}, {1, 3, 0, 7}},       {{1, 3, 5, 0}, {1, 3, 5, 0}},
+        {{1, -1, 5, 7}, {1, -1, 5, 7}},
+    };
+    gert::StorageShape outShape = {{1, 1, 1, 7}, {1, 1, 1, 7}};
+    for (auto& xShape : invalidShapes) {
+        EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_rejects_shape_products_overflow)
+{
+    constexpr int64_t max = std::numeric_limits<int64_t>::max();
+    std::vector<gert::StorageShape> invalidShapes = {
+        {{1, max, 2, 1}, {1, max, 2, 1}},
+        {{max, 1, 1, 2}, {max, 1, 1, 2}},
+        {{1, max / 2, 3, 1}, {1, max / 2, 3, 1}},
+    };
+    gert::StorageShape outShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    for (auto& xShape : invalidShapes) {
+        EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+    }
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_rejects_insufficient_ub_and_output_dtype)
+{
+    gert::StorageShape xShape = {{1, 3, 5, 7}, {1, 3, 5, 7}};
+    gert::StorageShape outShape = {{1, 1, 1, 7}, {1, 1, 1, 7}};
+    EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT, 1536),
+              UINT64_MAX);
+    EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT16, ge::DT_FLOAT),
+              UINT64_MAX);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, nhwc_dma_block_count_is_capped_with_large_ub)
+{
+    gert::StorageShape xShape = {{1, 1, 65537, 128}, {1, 1, 65537, 128}};
+    gert::StorageShape outShape = {{1, 1, 1, 128}, {1, 1, 1, 128}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    ASSERT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT16, ge::FORMAT_NHWC, nullptr, ge::DT_FLOAT, ge::DT_FLOAT,
+                        64U * 1024U * 1024U, &td),
+              400000U);
+    EXPECT_EQ(td.rFactor, 4095U);
+    EXPECT_GT(td.numChunks, 1U);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, NullTilingContextReturnsFailure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(INTrainingReduceV2TilingTest, NullTilingParseContextReturnsFailure)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling_parse, nullptr);
+    EXPECT_EQ(impl->tiling_parse(nullptr), ge::GRAPH_FAILED);
 }

@@ -185,11 +185,11 @@ private:
     {
         LocalTensor<float> binaryAddBuffTmp = binaryAddBuf_.Get<float>();
         LocalTensor<float> squareBinaryAddBuffTmp = squareBinaryAddBuf_.Get<float>();
-        __local_mem__ T_X* xInUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ TSum* sumUb = (__local_mem__ TSum*)sumLocal.GetPhyAddr();
-        __local_mem__ TSum* squareSumUb = (__local_mem__ TSum*)squareSumLocal.GetPhyAddr();
-        __local_mem__ float* tmpUb = (__local_mem__ float*)binaryAddBuffTmp.GetPhyAddr();
-        __local_mem__ float* sqTmpUb = (__local_mem__ float*)squareBinaryAddBuffTmp.GetPhyAddr();
+        __ubuf__ T_X* xInUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ TSum* sumUb = (__ubuf__ TSum*)sumLocal.GetPhyAddr();
+        __ubuf__ TSum* squareSumUb = (__ubuf__ TSum*)squareSumLocal.GetPhyAddr();
+        __ubuf__ float* tmpUb = (__ubuf__ float*)binaryAddBuffTmp.GetPhyAddr();
+        __ubuf__ float* sqTmpUb = (__ubuf__ float*)squareBinaryAddBuffTmp.GetPhyAddr();
 
         if (reduceNum <= VL_FP32) {
             CalculateSumLessThanVL(xInUb, sumUb, curRows, numColAlign, reduceNum);
@@ -204,7 +204,7 @@ private:
     }
 
     // ---------- reduceNum <= VL ----------
-    __aicore__ inline void CalculateSumLessThanVL(__local_mem__ T_X* xInUb, __local_mem__ TSum* sumUb, uint16_t curRows,
+    __aicore__ inline void CalculateSumLessThanVL(__ubuf__ T_X* xInUb, __ubuf__ TSum* sumUb, uint16_t curRows,
                                                   uint32_t numColAlign, uint32_t reduceNum)
     {
         __VEC_SCOPE__
@@ -224,7 +224,7 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateSquareSumLessThanVL(__local_mem__ T_X* xInUb, __local_mem__ TSum* squareSumUb,
+    __aicore__ inline void CalculateSquareSumLessThanVL(__ubuf__ T_X* xInUb, __ubuf__ TSum* squareSumUb,
                                                         uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum)
     {
         __VEC_SCOPE__
@@ -246,8 +246,8 @@ private:
     }
 
     // ---------- VL < reduceNum <= 2VL ----------
-    __aicore__ inline void CalculateSumLessThanTwoVL(__local_mem__ T_X* xInUb, __local_mem__ TSum* sumUb,
-                                                     uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum)
+    __aicore__ inline void CalculateSumLessThanTwoVL(__ubuf__ T_X* xInUb, __ubuf__ TSum* sumUb, uint16_t curRows,
+                                                     uint32_t numColAlign, uint32_t reduceNum)
     {
         uint32_t tailLen = reduceNum - VL_FP32;
         __VEC_SCOPE__
@@ -270,7 +270,7 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateSquareSumLessThanTwoVL(__local_mem__ T_X* xInUb, __local_mem__ TSum* squareSumUb,
+    __aicore__ inline void CalculateSquareSumLessThanTwoVL(__ubuf__ T_X* xInUb, __ubuf__ TSum* squareSumUb,
                                                            uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum)
     {
         uint32_t tailLen = reduceNum - VL_FP32;
@@ -297,9 +297,8 @@ private:
     }
 
     // ---------- reduceNum > 2VL：pairwise 二分折叠（Σx） ----------
-    __aicore__ inline void CalculateSumCommon(__local_mem__ T_X* xInUb, __local_mem__ TSum* sumUb,
-                                              __local_mem__ float* tmpUb, uint16_t curRows, uint32_t numColAlign,
-                                              uint32_t reduceNum)
+    __aicore__ inline void CalculateSumCommon(__ubuf__ T_X* xInUb, __ubuf__ TSum* sumUb, __ubuf__ float* tmpUb,
+                                              uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum)
     {
         uint32_t binaryAddQuotient = binaryAddQuotient_;
         uint16_t binaryAddQuotientLoop = (binaryAddQuotient + VL_FP32 - 1) / VL_FP32;
@@ -383,8 +382,8 @@ private:
     }
 
     // ---------- reduceNum > 2VL：pairwise 二分折叠（Σx²，HIGH-1） ----------
-    __aicore__ inline void CalculateSquareSumCommon(__local_mem__ T_X* xInUb, __local_mem__ TSum* squareSumUb,
-                                                    __local_mem__ float* tmpUb, uint16_t curRows, uint32_t numColAlign,
+    __aicore__ inline void CalculateSquareSumCommon(__ubuf__ T_X* xInUb, __ubuf__ TSum* squareSumUb,
+                                                    __ubuf__ float* tmpUb, uint16_t curRows, uint32_t numColAlign,
                                                     uint32_t reduceNum)
     {
         uint32_t binaryAddQuotient = binaryAddQuotient_;
