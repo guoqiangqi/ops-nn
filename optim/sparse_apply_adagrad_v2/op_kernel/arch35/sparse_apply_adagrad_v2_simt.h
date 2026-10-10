@@ -78,7 +78,11 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
         float accumNew;
         if (updateSlots != 0) {
             float accumF32 = CastToFloat32<T>(accum[rowOffset]);
-            accumNew = accumF32 + gradF32 * gradF32;
+            // volatile 阻止编译器将 grad*grad 与后续加法跨语句融合为 FMA 单舍入，
+            // 保证 mul+add 双舍入，对齐 tf CPU golden 行为（__builtin_fmaf 会生成
+            // libm fmaf 调用导致 kernel 链接失败，故采用 volatile 方案）
+            volatile float gradSq = gradF32 * gradF32;
+            accumNew = accumF32 + gradSq;
             accum[rowOffset] = CastFromFloat32<T>(accumNew);
         } else {
             accumNew = CastToFloat32<T>(accum[rowOffset]);
@@ -86,7 +90,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
 
         float sqrtVal = sqrtf(accumNew);
         float denom = sqrtVal + epsilon_f32;
-        float delta = lr_f32 * (gradF32 / denom);
+        float delta = (lr_f32 * gradF32) / denom;
 
         float varF32 = CastToFloat32<T>(var[rowOffset]);
         var[rowOffset] = CastFromFloat32<T>(varF32 - delta);
