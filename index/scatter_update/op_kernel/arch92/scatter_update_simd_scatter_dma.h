@@ -85,9 +85,11 @@ public:
     __aicore__ inline void updatesScalarPreprocess();
     __aicore__ inline void ComputeOffsetForScatterDMA(LocalTensor<U> indicesLocal, uint32_t indicesCount,
                                                       int64_t maxIndicesValue, int64_t totalCol);
+    __simd_vf__ inline void ComputeOffsetvf(__ubuf__ IDX_T* indicesAddr, uint16_t loopCnt, uint32_t vfLen,
+                                            int64_t maxIndicesValue, int64_t blockColOffsetByte, uint32_t size,
+                                            uint32_t sizeTwo, int64_t totalColByte)
 
-private:
-    AscendC::GlobalTensor<T> varGm_;
+        private : AscendC::GlobalTensor<T> varGm_;
     AscendC::GlobalTensor<U> indicesGm_;
     AscendC::GlobalTensor<T> updatesGm_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> indicesQueue_;
@@ -150,9 +152,40 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
 }
 
 template <typename T, typename U, bool updatesIsScalar, bool isCastIndices>
+__simd_vf__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndices>::ComputeOffsetvf(
+    __ubuf__ IDX_T* indicesAddr, uint16_t loopCnt, uint32_t vfLen, int64_t maxIndicesValue, int64_t blockColOffsetByte,
+    uint32_t size, uint32_t sizeTwo, int64_t totalColByte)
+{
+    AscendC::Reg::RegTensor<U> indicesReg;
+    AscendC::Reg::RegTensor<U> invalidIndicesReg;
+    AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> indicesCastReg;
+    AscendC::Reg::MaskReg maskReg;
+    AscendC::Reg::MaskReg maskRegTwo;
+    AscendC::Reg::MaskReg cmpMask;
+
+    AscendC::Reg::Duplicate(invalidIndicesReg, static_cast<U>(-1));
+    for (uint16_t i = 0; i < loopCnt; i++) {
+        maskReg = AscendC::Reg::UpdateMask<U>(size);
+        AscendC::Reg::LoadAlign<U, AscendC::Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
+        AscendC::Reg::Compares<U, CMPMODE::LT>(cmpMask, indicesReg, maxIndicesValue, maskReg);
+        AscendC::Reg::Select(indicesReg, indicesReg, invalidIndicesReg, cmpMask);
+        if constexpr (isCastIndices && IsSameType<U, int32_t>::value) {
+            maskRegTwo = AscendC::Reg::UpdateMask<int64_t, AscendC::Reg::RegTraitNumTwo>(sizeTwo);
+            AscendC::Reg::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
+            AscendC::Reg::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
+            AscendC::Reg::Adds(indicesCastReg, indicesCastReg, blockColOffsetByte, maskRegTwo);
+            AscendC::Reg::StoreAlign(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
+        } else {
+            AscendC::Reg::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
+            AscendC::Reg::Adds(indicesReg, indicesReg, static_cast<U>(blockColOffsetByte), maskReg);
+            AscendC::Reg::StoreAlign(indicesAddr + i * vfLen, indicesReg, maskReg);
+        }
+    }
+}
+
+template <typename T, typename U, bool updatesIsScalar, bool isCastIndices>
 __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndices>::ComputeOffsetForScatterDMA(
-    LocalTensor<U> indicesLocal, uint32_t indicesCount, int64_t maxIndicesValue, int64_t totalCol,
-    int64_t colOffsetByte)
+    LocalTensor<U> indicesLocal, uint32_t indicesCount, int64_t maxIndicesValue, int64_t totalCol)
 {
     __ubuf__ U* indicesAddr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
     __ubuf__ int64_t* indicesCastAddr = nullptr;
@@ -164,50 +197,10 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
     uint16_t loopCnt = ops::CeilDiv(indicesCount, vfLen);
     uint32_t size = indicesCount;
     uint32_t sizeTwo = indicesCount;
+    int64_t blockColOffsetByte = static_cast<int64_t>(blockColOffset_ * sizeof(T));
     int64_t totalColByte = totalCol * sizeof(T);
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<U> indicesReg;
-        AscendC::Reg::RegTensor<U> minusOneReg;
-        AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> indicesCastReg;
-        AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo> minusOneI64Reg;
-        AscendC::Reg::MaskReg maskReg;
-        AscendC::Reg::MaskReg maskRegTwo;
-        AscendC::Reg::MaskReg negCmpMask;
-        AscendC::Reg::MaskReg bigCmpMask;
-        AscendC::Reg::MaskReg negCmpMaskTwo;
-        AscendC::Reg::MaskReg bigCmpMaskTwo;
-
-        // 非法下标(负数或 >= 行数)的最终偏移统一置 -1, 由 ScatterDataCopy 按 -1 哨兵跳过该行不搬运
-        // (同 index_put_v2 的 ScatterDataCopy 用法), 避免负偏移越界写出
-        AscendC::Reg::Duplicate(minusOneReg, static_cast<U>(-1));
-        AscendC::Reg::Duplicate(minusOneI64Reg, static_cast<int64_t>(-1));
-        for (uint16_t i = 0; i < loopCnt; i++) {
-            maskReg = AscendC::Reg::UpdateMask<U>(size);
-            AscendC::Reg::LoadAlign<U, AscendC::Reg::LoadDist::DIST_NORM>(indicesReg, indicesAddr + i * vfLen);
-            AscendC::Reg::Compares<U, CMPMODE::LT>(negCmpMask, indicesReg, 0, maskReg);
-            AscendC::Reg::Compares<U, CMPMODE::GE>(bigCmpMask, indicesReg, maxIndicesValue, maskReg);
-            if constexpr (isCastIndices && IsSameType<U, int32_t>::value) {
-                maskRegTwo = AscendC::Reg::UpdateMask<int64_t, AscendC::Reg::RegTraitNumTwo>(sizeTwo);
-                AscendC::Reg::Cast<int64_t, int32_t, castTraitB32B64>(indicesCastReg, indicesReg, maskRegTwo);
-                AscendC::Reg::Compares<int64_t, CMPMODE::LT>(negCmpMaskTwo, indicesCastReg, 0, maskRegTwo);
-                AscendC::Reg::Compares<int64_t, CMPMODE::GE>(bigCmpMaskTwo, indicesCastReg, maxIndicesValue,
-                                                             maskRegTwo);
-                AscendC::Reg::Muls(indicesCastReg, indicesCastReg, totalColByte, maskRegTwo);
-                AscendC::Reg::Adds(indicesCastReg, indicesCastReg, colOffsetByte, maskRegTwo);
-                AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, negCmpMaskTwo);
-                AscendC::Reg::Select(indicesCastReg, minusOneI64Reg, indicesCastReg, bigCmpMaskTwo);
-                AscendC::Reg::StoreAlign(indicesCastAddr + i * vfLen, indicesCastReg, maskRegTwo);
-            } else {
-                AscendC::Reg::Muls(indicesReg, indicesReg, static_cast<U>(totalColByte), maskReg);
-                AscendC::Reg::Adds(indicesReg, indicesReg, static_cast<U>(colOffsetByte), maskReg);
-                AscendC::Reg::Select(indicesReg, minusOneReg, indicesReg, negCmpMask);
-                AscendC::Reg::Select(indicesReg, minusOneReg, indicesReg, bigCmpMask);
-                AscendC::Reg::StoreAlign(indicesAddr + i * vfLen, indicesReg, maskReg);
-            }
-        }
-    }
+    ComputeOffsetvf(indicesAddr, loopCnt, vfLen, maxIndicesValue, blockColOffsetByte, size, sizeTwo, totalColByte);
 }
 
 template <typename T, typename U, bool updatesIsScalar, bool isCastIndices>
@@ -221,6 +214,12 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
     for (uint64_t rowLoop = 0; rowLoop < rowUbLoopNum; rowLoop++) {
         uint32_t rowTailLoopNum = currBlockRowNum_ - rowLoop * tilingData_.indicesUbFactor;
         uint32_t rows = (rowLoop == rowUbLoopNum - 1) ? rowTailLoopNum : tilingData_.indicesUbFactor;
+        LocalTensor<U> indicesLocal = indicesQueue_.AllocTensor<U>();
+        CopyIn<U>(indicesLocal, indicesGm_, blockRowOffset_ + rowLoop * tilingData_.indicesUbFactor, 1, rows);
+        indicesQueue_.EnQue<U>(indicesLocal);
+
+        indicesLocal = indicesQueue_.DeQue<U>();
+        ComputeOffsetForScatterDMA(indicesLocal, rows, static_cast<int64_t>(tilingData_.varShape[0]), totalCol);
         for (uint64_t colLoop = 0; colLoop < colUbLoopNum; colLoop++) {
             uint32_t colTailLoopNum = currBlockColNum_ - colLoop * tilingData_.updateColUbFactor;
             uint32_t cols = (colLoop == colUbLoopNum - 1) ?
@@ -229,16 +228,6 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
             uint32_t colsAlign = ops::Aligned(static_cast<uint32_t>(cols * sizeof(T)),
                                               static_cast<uint32_t>(UB_AGLIN_VALUE)) /
                                  sizeof(T);
-            // 每个列块重取indices并重算偏移(带当前列偏移与非法下标-1哨兵), 原始下标不被偏移覆盖
-            LocalTensor<U> indicesLocal = indicesQueue_.AllocTensor<U>();
-            CopyIn<U>(indicesLocal, indicesGm_, blockRowOffset_ + rowLoop * tilingData_.indicesUbFactor, 1, rows);
-            indicesQueue_.EnQue<U>(indicesLocal);
-
-            indicesLocal = indicesQueue_.DeQue<U>();
-            int64_t colOffsetByte = static_cast<int64_t>((blockColOffset_ + colLoop * tilingData_.updateColUbFactor) *
-                                                         sizeof(T));
-            ComputeOffsetForScatterDMA(indicesLocal, rows, static_cast<int64_t>(tilingData_.varShape[0]), totalCol,
-                                       colOffsetByte);
             if constexpr (!updatesIsScalar) {
                 LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
                 uint64_t updatesoffset = blockUpdatesOffset_ + rowLoop * tilingData_.indicesUbFactor * totalCol +
@@ -252,8 +241,12 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
                 LocalTensor<int64_t> indicesCastLocal = indicesCastBuf_.Get<int64_t>();
                 ScatterDMA<T, int64_t>(varGm_, updatesLocal, indicesCastLocal, static_cast<uint16_t>(rows), cols,
                                        colsAlign);
+                Adds(indicesCastLocal, indicesCastLocal,
+                     static_cast<int64_t>(tilingData_.updateColUbFactor * sizeof(T)), static_cast<int32_t>(rows));
             } else {
                 ScatterDMA<T, U>(varGm_, updatesLocal, indicesLocal, static_cast<uint16_t>(rows), cols, colsAlign);
+                Adds(indicesLocal, indicesLocal, static_cast<U>(tilingData_.updateColUbFactor * sizeof(T)),
+                     static_cast<int32_t>(rows));
             }
 
             if constexpr (updatesIsScalar) {
@@ -261,8 +254,8 @@ __aicore__ inline void ScatterUpdateScatterDMA<T, U, updatesIsScalar, isCastIndi
             } else {
                 updatesQueue_.FreeTensor<T>(updatesLocal);
             }
-            indicesQueue_.FreeTensor(indicesLocal);
         }
+        indicesQueue_.FreeTensor(indicesLocal);
     }
     if constexpr (updatesIsScalar) {
         LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();

@@ -102,6 +102,12 @@ static const std::set<ge::DataType> VAR_DATA_TYPE_960DT = {
     ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2, ge::DataType::DT_FLOAT8_E8M0,
     ge::DataType::DT_HIFLOAT4};
 
+static const std::unordered_map<uint64_t, uint32_t> DTYPE_SIZE_KEY = {{VAR_DTYPE_SIZE_BTYE1, 1},
+                                                                      {VAR_DTYPE_SIZE_BTYE2, 2},
+                                                                      {VAR_DTYPE_SIZE_BTYE4, 3},
+                                                                      {VAR_DTYPE_SIZE_BTYE8, 4},
+                                                                      {VAR_DTYPE_SIZE_BTYE16, 5}};
+
 ge::graphStatus ScatterUpdateTiling::GetPlatformInfo()
 {
     const char* opName_ = "ScatterUpdate";
@@ -277,21 +283,6 @@ ge::graphStatus ScatterUpdateTiling::CheckShapeForHif4()
     varStride_ = varStride_ / DOUBLE;
     varTypeSize_ = VAR_DTYPE_SIZE_BTYE1; // DtypeSize固定为int8的位宽
     return ge::GRAPH_SUCCESS;
-}
-
-void ScatterUpdateTiling::VarDtypeImprove()
-{
-    if (isUpdateScalar_ == 1 || !isAscend960DT_) {
-        return;
-    }
-    uint64_t lastAxisByte = varShape_[1] * varTypeSize_;
-    if ((varTypeSize_ < VAR_DTYPE_SIZE_BTYE16) && (lastAxisByte % VAR_DTYPE_SIZE_BTYE16 == 0)) {
-        OP_LOGD("ScatterUpdateSimt", "XDtypeImprove lastAxisByte %ld, improve to VAR_DTYPE_SIZE_BTYE16", lastAxisByte);
-        uint32_t improveRatio = VAR_DTYPE_SIZE_BTYE16 / varTypeSize_;
-        varTypeSize_ = VAR_DTYPE_SIZE_BTYE16;
-        varStride_ = varStride_ / improveRatio;
-        varShape_[1] = varShape_[1] / improveRatio;
-    }
 }
 
 ge::graphStatus ScatterUpdateTiling::CheckInputDtype()
@@ -580,6 +571,43 @@ uint64_t ScatterUpdateTiling::CalcSimtIndicesUbFactor()
         }
     }
     return start;
+}
+
+void ScatterUpdateTiling::VarDtypeImprove()
+{
+    if (isUpdateScalar_ == 1) {
+        return;
+    }
+
+    uint64_t lastAxisByte = varShape_[1] * varTypeSize_;
+    uint32_t improveRatio = 1;
+    if (isAscend960DT_) {
+        if ((varTypeSize_ < VAR_DTYPE_SIZE_BTYE16) && (lastAxisByte % VAR_DTYPE_SIZE_BTYE16 == 0)) {
+            OP_LOGD("ScatterUpdateSimt", "XDtypeImprove lastAxisByte %ld, improve to VAR_DTYPE_SIZE_BTYE16",
+                    lastAxisByte);
+            improveRatio = VAR_DTYPE_SIZE_BTYE16 / varTypeSize_;
+            varTypeSize_ = VAR_DTYPE_SIZE_BTYE16;
+            varStride_ = varStride_ / improveRatio;
+            varShape_[1] = varShape_[1] / improveRatio;
+            return;
+        }
+    }
+    if ((varTypeSize_ < VAR_DTYPE_SIZE_BTYE8) && (lastAxisByte % VAR_DTYPE_SIZE_BTYE8 == 0)) {
+        OP_LOGD("ScatterUpdateSimt", "XDtypeImprove lastAxisByte %ld, improve to VAR_DTYPE_SIZE_BTYE8", lastAxisByte);
+        improveRatio = VAR_DTYPE_SIZE_BTYE8 / varTypeSize_;
+        varTypeSize_ = VAR_DTYPE_SIZE_BTYE8;
+    } else if ((varTypeSize_ < VAR_DTYPE_SIZE_BTYE4) && (lastAxisByte % VAR_DTYPE_SIZE_BTYE4 == 0)) {
+        OP_LOGD("ScatterUpdateSimt", "XDtypeImprove lastAxisByte %ld, improve to VAR_DTYPE_SIZE_B4", lastAxisByte);
+        improveRatio = VAR_DTYPE_SIZE_BTYE4 / varTypeSize_;
+        varTypeSize_ = VAR_DTYPE_SIZE_BTYE4;
+    } else if ((varTypeSize_ < VAR_DTYPE_SIZE_BTYE2) && (lastAxisByte % VAR_DTYPE_SIZE_BTYE2 == 0)) {
+        OP_LOGD("ScatterUpdateSimt", "XDtypeImprove lastAxisByte %ld, improve to VAR_DTYPE_SIZE_BTYE2", lastAxisByte);
+        improveRatio = VAR_DTYPE_SIZE_BTYE2 / varTypeSize_;
+        varTypeSize_ = VAR_DTYPE_SIZE_BTYE2;
+    }
+
+    varStride_ = varStride_ / improveRatio;
+    varShape_[1] = varShape_[1] / improveRatio;
 }
 
 void ScatterUpdateTiling::DoSimtTiling()
@@ -1121,11 +1149,26 @@ uint64_t ScatterUpdateTiling::GetTilingKey() const
         sizeAddrType = 0;
     }
 
-    uint32_t scatterDmaKey = isUseScatterDma_ + isCastIndices_; // 0:非DMA; 1:ScatterDMA; 2:ScatterDMA+CastIndices
     uint64_t tilingKey = 0;
-    tilingKey = GET_TILINGKEY(isSort_, templateKey_, sizeAddrType, isUpdateScalar_, TILING_KEY_PLACE_HOLD,
-                              TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD,
-                              TILING_KEY_PLACE_HOLD, isMask_, deterministicMode_, 0, scatterDmaKey);
+    if (isAscend960DT_) {
+        uint32_t varDtypeKey = 0;
+        uint32_t scatterDmaKey = isUseScatterDma_ + isCastIndices_;
+        if (isSimt_ && isUpdateScalar_ == 0) {
+            auto varDtypeKeyFind = DTYPE_SIZE_KEY.find(varTypeSize_);
+            OP_CHECK_IF((varDtypeKeyFind == DTYPE_SIZE_KEY.end()), OP_LOGE(opName, "varTypeSize Error, please check."),
+                        return ge::GRAPH_FAILED);
+            varDtypeKey = varDtypeKeyFind->second;
+        }
+
+        tilingKey = GET_TILINGKEY(isSort_, templateKey_, sizeAddrType, isUpdateScalar_, TILING_KEY_PLACE_HOLD,
+                                  TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD,
+                                  TILING_KEY_PLACE_HOLD, isMask_, deterministicMode_, varDtypeKey, scatterDmaKey);
+    } else {
+        tilingKey = GET_TILINGKEY(isSort_, templateKey_, sizeAddrType, isUpdateScalar_, TILING_KEY_PLACE_HOLD,
+                                  TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD, TILING_KEY_PLACE_HOLD,
+                                  TILING_KEY_PLACE_HOLD, isMask_, deterministicMode_);
+    }
+
     OP_LOGD("ScatterUpdateTiling", "tilingKey is %lu", tilingKey);
     return tilingKey;
 }
