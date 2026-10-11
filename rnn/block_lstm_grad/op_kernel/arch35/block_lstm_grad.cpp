@@ -1181,6 +1181,9 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+        AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
         AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -1237,12 +1240,41 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
              * readers can hit stale lines -- measured as ~1e-5 run-to-run jitter on w_grad /
              * b_grad, with the out-of-tolerance index set itself changing between runs.
              * ENTIRE_DATA_CACHE: one call covers wRedGM and bPar whoever wrote them. */
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
+            AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
         /* Grid barrier then global segment scatter: the scatter reads WS rows that other clusters wrote. */
         AscendC::SyncAll<true>();
+        /* CONSUMER-SIDE INVALIDATE for the scatter's cross-core wRed/bPar reads, same
+         * rationale as the one before ReduceWGrad: the barrier orders execution, not
+         * cache visibility. */
+        {
+            AscendC::GlobalTensor<CT> wsInvGM2;
+            wsInvGM2.SetGlobalBuffer(ws);
+            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsInvGM2);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+
+        /* CONSUMER-SIDE INVALIDATE: ReduceWGrad reads the wParF partial planes of
+         * EVERY cluster cross-core. The producers flushed before the barrier above,
+         * but the reader's own data cache may still hold a stale copy of another
+         * cluster's plane lines from any earlier access to the same WS addresses --
+         * cross-core writes never invalidate remote caches, so the reader must drop
+         * its own copies explicitly. Measured as a run-to-run w_grad md5 flip on
+         * 125_odd (seed 42, dev6, 1-in-5 runs; only output_3 flips, only the LAST
+         * row, values missing one contribution): the tail row of the tail stripe
+         * is where the residual coherence window still lands. ENTIRE_DATA_CACHE is
+         * idempotent and ~free next to the barrier. */
+        {
+            AscendC::GlobalTensor<CT> wsInvGM;
+            wsInvGM.SetGlobalBuffer(ws);
+            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsInvGM);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
         {
             const uint32_t workerId = cluster * 2 + sub;
             const uint32_t workers = tdp.blockDim * 2;
