@@ -11,7 +11,7 @@
 /*!
  * \file confidence_head_fused_def.cpp
  * \brief ConfidenceHeadFused operator definition
- *        out = sigmoid(features @ weight^T / temperature) with optional clamp limits
+ *        out = 1 / (1 + exp(clamp(-(features @ weight + bias) / temperature)))
  *        features = cat([hidden, markov_emb], dim=-1) if markov_emb is not None else hidden
  */
 
@@ -42,22 +42,19 @@ public:
             .AutoContiguous();
         this->Input("temperature")
             .ParamType(OPTIONAL)
+            .ValueDepend(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("clamp_low")
+        this->Input("bias")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("clamp_high")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND})
-            .AutoContiguous();
+        this->Attr("clamp_low").AttrType(OPTIONAL).Float(-60.0f);
+        this->Attr("clamp_high").AttrType(OPTIONAL).Float(60.0f);
         this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})

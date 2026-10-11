@@ -16,8 +16,8 @@
 namespace l0op {
 
 const aclTensor* ConfidenceHeadFused(const aclTensor* hidden, const aclTensor* weight, const aclTensor* markovEmb,
-                                     const aclTensor* temperature, const aclTensor* clampLow,
-                                     const aclTensor* clampHigh, aclOpExecutor* executor);
+                                     const aclTensor* temperature, const aclTensor* bias, float clampLow,
+                                     float clampHigh, aclOpExecutor* executor);
 
 } // namespace l0op
 

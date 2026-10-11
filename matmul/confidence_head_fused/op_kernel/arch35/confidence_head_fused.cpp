@@ -17,17 +17,16 @@ using CHF::ConfidenceHeadFusedTilingData;
 
 template <int8_t API_LEVEL>
 __global__ __aicore__ void confidence_head_fused(GM_ADDR hidden, GM_ADDR weight, GM_ADDR markovEmb, GM_ADDR temperature,
-                                                 GM_ADDR clampLow, GM_ADDR clampHigh, GM_ADDR out, GM_ADDR workspace,
-                                                 GM_ADDR tiling)
+                                                 GM_ADDR bias, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ConfidenceHeadFusedTilingData);
     GET_TILING_DATA_WITH_STRUCT(ConfidenceHeadFusedTilingData, tilingData, tiling);
     if (tilingData.params.hasMarkov != 0) {
-        CHF::ConfidenceHeadFusedKernel<true, bfloat16_t, bfloat16_t, float>(
-            hidden, weight, markovEmb, temperature, clampLow, clampHigh, out, workspace, &tilingData);
+        CHF::ConfidenceHeadFusedKernel<true, bfloat16_t, bfloat16_t, float>(hidden, weight, markovEmb, temperature,
+                                                                            bias, out, workspace, &tilingData);
     } else {
-        CHF::ConfidenceHeadFusedKernel<false, bfloat16_t, bfloat16_t, float>(
-            hidden, weight, markovEmb, temperature, clampLow, clampHigh, out, workspace, &tilingData);
+        CHF::ConfidenceHeadFusedKernel<false, bfloat16_t, bfloat16_t, float>(hidden, weight, markovEmb, temperature,
+                                                                             bias, out, workspace, &tilingData);
     }
 }
 

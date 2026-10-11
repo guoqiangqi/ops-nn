@@ -39,6 +39,7 @@ static ge::graphStatus TilingPrepareForConfidenceHeadFused(gert::TilingParseCont
 }
 
 IMPL_OP_OPTILING(ConfidenceHeadFused)
+    .TilingInputsDataDependency({3})
     .Tiling(ConfidenceHeadFusedTilingFunc)
     .TilingParse<ConfidenceHeadFusedCompileInfo>(TilingPrepareForConfidenceHeadFused);
 

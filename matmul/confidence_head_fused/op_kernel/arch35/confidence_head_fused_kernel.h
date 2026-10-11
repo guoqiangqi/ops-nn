@@ -36,7 +36,7 @@ namespace CHF {
 
 template <bool HAS_MARKOV, class HiddenType, class WeightType, class OutType>
 __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight, GM_ADDR markovEmb, GM_ADDR temperature,
-                                                 GM_ADDR clampLow, GM_ADDR clampHigh, GM_ADDR out, GM_ADDR workspace,
+                                                 GM_ADDR bias, GM_ADDR out, GM_ADDR workspace,
                                                  const ConfidenceHeadFusedTilingData* tiling)
 {
     (void)workspace;
@@ -69,14 +69,16 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
 
     params.epilogueParams.cGmAddr = out;
     params.epilogueParams.temperatureGmAddr = temperature;
-    params.epilogueParams.lowLimitGmAddr = clampLow;
-    params.epilogueParams.highLimitGmAddr = clampHigh;
-    params.epilogueParams.hasLowLimit = tiling->params.hasLowLimit != 0;
-    params.epilogueParams.hasHighLimit = tiling->params.hasHighLimit != 0;
+    params.epilogueParams.biasGmAddr = bias;
+    params.epilogueParams.hasBias = tiling->params.hasBias != 0;
+    params.epilogueParams.lowLimit = tiling->params.lowLimit;
+    params.epilogueParams.highLimit = tiling->params.highLimit;
+    params.epilogueParams.biasN = tiling->params.biasN;
 
     params.schParams.baseK = tiling->cubeTiling.baseK;
     params.schParams.baseN = tiling->cubeTiling.baseN;
     params.schParams.usedCoreNum = tiling->params.usedCoreNum;
+    params.schParams.biasN = tiling->params.hasBias != 0 ? tiling->params.biasN : 0U;
 
     MatmulKernel kernel;
     kernel(params);

@@ -10,6 +10,7 @@ try:
     from typing import Optional
 
     import torch
+    from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
     from torchair._ge_concrete_graph.fx2ge_converter import (
@@ -29,31 +30,39 @@ if _TORCHAIR_AVAILABLE:
         *,
         markov_emb: Optional[Tensor] = None,
         temperature: Optional[Tensor] = None,
-        clamp_low: Optional[Tensor] = None,
-        clamp_high: Optional[Tensor] = None,
+        bias: Optional[Tensor] = None,
+        clamp_low: Optional[float] = None,
+        clamp_high: Optional[float] = None,
         meta_outputs: TensorSpec = None,
     ):
         inputs = {"hidden": hidden, "weight": weight}
         for name, tensor in (
             ("markov_emb", markov_emb),
             ("temperature", temperature),
-            ("clamp_low", clamp_low),
-            ("clamp_high", clamp_high),
+            ("bias", bias),
         ):
             if tensor is not None:
                 inputs[name] = tensor
         return ge_op(
             op_type="ConfidenceHeadFused",
             inputs=inputs,
-            attrs={},
+            attrs={
+                "clamp_low": attr.Float(
+                    -60.0 if clamp_low is None else float(clamp_low)
+                ),
+                "clamp_high": attr.Float(
+                    60.0 if clamp_high is None else float(clamp_high)
+                ),
+            },
             outputs=["out"],
             ir=IrDef("ConfidenceHeadFused")
             .input("hidden", "DT_BF16")
             .input("weight", "DT_BF16")
             .optional_input("markov_emb", "DT_BF16")
             .optional_input("temperature", "DT_FLOAT")
-            .optional_input("clamp_low", "DT_FLOAT")
-            .optional_input("clamp_high", "DT_FLOAT")
+            .optional_input("bias", "DT_FLOAT")
+            .attr("clamp_low", attr.Float(-60.0))
+            .attr("clamp_high", attr.Float(60.0))
             .output("out", "DT_FLOAT"),
         )
 

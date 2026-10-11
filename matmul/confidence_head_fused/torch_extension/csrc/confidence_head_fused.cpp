@@ -32,38 +32,63 @@ void CheckTensor(const at::Tensor& tensor, at::ScalarType dtype, int64_t rank, c
 
 bool IsPresent(const c10::optional<at::Tensor>& tensor) { return tensor.has_value() && tensor->defined(); }
 
-void CheckScalar(const c10::optional<at::Tensor>& tensor, const c10::Device& device, const char* name)
+void CheckScalarTensor(const c10::optional<at::Tensor>& tensor, const c10::Device& device, const char* name)
 {
     if (IsPresent(tensor)) {
         CheckTensor(*tensor, at::kFloat, 1, device, name);
         TORCH_CHECK(tensor->size(0) == 1, name, " must have shape [1]");
     }
 }
+
+void CheckClampScalar(const c10::optional<at::Scalar>& scalar, const char* name)
+{
+    TORCH_CHECK(!scalar.has_value() || !scalar->isComplex(), name, " must be a real scalar");
+}
 } // namespace
 
 at::Tensor confidence_head_fused(const at::Tensor& hidden, const at::Tensor& weight,
                                  const c10::optional<at::Tensor>& markov_emb,
-                                 const c10::optional<at::Tensor>& temperature,
-                                 const c10::optional<at::Tensor>& clamp_low,
-                                 const c10::optional<at::Tensor>& clamp_high)
+                                 const c10::optional<at::Tensor>& temperature, const c10::optional<at::Tensor>& bias,
+                                 const c10::optional<at::Scalar>& clamp_low,
+                                 const c10::optional<at::Scalar>& clamp_high)
 {
     TORCH_CHECK(hidden.defined() && hidden.device().type() == at::kPrivateUse1, "hidden must be on NPU");
-    CheckTensor(hidden, at::kBFloat16, 2, hidden.device(), "hidden");
+    TORCH_CHECK(hidden.dim() == 2 || hidden.dim() == 3, "hidden must have rank 2 or 3");
+    int64_t rank = hidden.dim();
+    CheckTensor(hidden, at::kBFloat16, rank, hidden.device(), "hidden");
     CheckTensor(weight, at::kBFloat16, 1, hidden.device(), "weight");
     int64_t kMarkov = 0;
     if (IsPresent(markov_emb)) {
-        CheckTensor(*markov_emb, at::kBFloat16, 2, hidden.device(), "markov_emb");
-        TORCH_CHECK(markov_emb->size(0) == hidden.size(0), "hidden and markov_emb batch sizes must match");
-        kMarkov = markov_emb->size(1);
+        CheckTensor(*markov_emb, at::kBFloat16, rank, hidden.device(), "markov_emb");
+        for (int64_t i = 0; i + 1 < rank; ++i) {
+            TORCH_CHECK(markov_emb->size(i) == hidden.size(i), "hidden and markov_emb leading dimensions must match");
+        }
+        kMarkov = markov_emb->size(rank - 1);
     }
-    TORCH_CHECK(hidden.size(1) <= MAX_DIM - kMarkov, "K1+K2 must fit UINT32");
-    TORCH_CHECK(weight.size(0) == hidden.size(1) + kMarkov, "weight length must equal K1+K2");
-    CheckScalar(temperature, hidden.device(), "temperature");
-    CheckScalar(clamp_low, hidden.device(), "clamp_low");
-    CheckScalar(clamp_high, hidden.device(), "clamp_high");
+    int64_t rows = 1;
+    for (int64_t i = 0; i + 1 < rank; ++i) {
+        int64_t dim = hidden.size(i);
+        TORCH_CHECK(dim == 0 || rows <= MAX_DIM / dim, "Flattened rows must fit UINT32");
+        rows *= dim;
+    }
+    TORCH_CHECK(hidden.size(rank - 1) <= MAX_DIM - kMarkov, "K1+K2 must fit UINT32");
+    TORCH_CHECK(weight.size(0) == hidden.size(rank - 1) + kMarkov, "weight length must equal K1+K2");
+    CheckScalarTensor(temperature, hidden.device(), "temperature");
+    if (IsPresent(bias)) {
+        CheckTensor(*bias, at::kFloat, 1, hidden.device(), "bias");
+        TORCH_CHECK(bias->size(0) == hidden.size(rank - 2), "bias must have shape [N], shared across batches");
+    }
+    CheckClampScalar(clamp_low, "clamp_low");
+    CheckClampScalar(clamp_high, "clamp_high");
     const c10::OptionalDeviceGuard guard(hidden.device());
-    auto out = at::empty({hidden.size(0)}, hidden.options().dtype(at::kFloat));
-    ACLNN_CMD(aclnnConfidenceHeadFused, hidden, weight, markov_emb, temperature, clamp_low, clamp_high, out);
+    if (IsPresent(temperature)) {
+        // Reading a device Tensor synchronizes; validate its current value on every eager call.
+        TORCH_CHECK(temperature->item<float>() != 0.0f, "temperature must be nonzero");
+    }
+    auto outShape = hidden.sizes().vec();
+    outShape.pop_back();
+    auto out = at::empty(outShape, hidden.options().dtype(at::kFloat));
+    ACLNN_CMD(aclnnConfidenceHeadFused, hidden, weight, markov_emb, temperature, bias, clamp_low, clamp_high, out);
     return out;
 }
 
