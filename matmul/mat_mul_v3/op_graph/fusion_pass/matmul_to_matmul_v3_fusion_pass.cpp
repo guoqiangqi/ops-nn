@@ -35,6 +35,8 @@ constexpr int32_t kV3OffsetWIdx = 3;
 constexpr int32_t kMatMulIrInputNum = 3;
 constexpr int32_t kBatchMatMulIrInputNum = 2;
 constexpr uint64_t kHf32EnableBit = 0x40UL;
+constexpr char kRelu[] = "Relu";
+constexpr char kAscendQuant[] = "AscendQuant";
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -181,6 +183,46 @@ bool CheckInputDtype(const GNode& nodeMatmul)
            std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
 }
 
+bool IsSupportS8S4Mmad(const PlatformInfo& platformInfo)
+{
+    const auto iter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
+    return iter != platformInfo.ai_core_intrinsic_dtype_map.end() &&
+           std::find(iter->second.begin(), iter->second.end(), "s8s4") != iter->second.end();
+}
+
+bool IsFusedMatMulCandidate(const GNode& matmulNode)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    TensorDesc outputDesc;
+    if (matmulNode.GetInputsSize() > kMatMulIrInputNum ||
+        matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS ||
+        matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS ||
+        matmulNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS || x1Desc.GetDataType() != DT_FLOAT16 ||
+        x2Desc.GetDataType() != DT_FLOAT16 || outputDesc.GetDataType() != DT_FLOAT16) {
+        return false;
+    }
+
+    if (matmulNode.GetInputsSize() == kMatMulIrInputNum) {
+        TensorDesc biasDesc;
+        if (matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != GRAPH_SUCCESS || biasDesc.GetDataType() != DT_FLOAT16 ||
+            biasDesc.GetShape().GetDimNum() > 1) {
+            return false;
+        }
+    }
+
+    const auto consumers = matmulNode.GetOutDataNodesAndPortIndexs(0);
+    if (consumers.size() != 1 || consumers[0].first == nullptr) {
+        return false;
+    }
+    AscendString consumerType;
+    if (consumers[0].first->GetType(consumerType) != GRAPH_SUCCESS ||
+        (consumerType != kRelu && consumerType != kAscendQuant)) {
+        return false;
+    }
+    return consumers[0].first->GetOutDataNodesAndPortIndexs(0).size() <= 1;
+}
+
 bool ValidateNodeInputs(const ge::GNode& matchedNode)
 {
     TensorDesc x1Desc;
@@ -230,8 +272,11 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
-    bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
-    FUSION_PASS_CHECK(!supportL12btBf16, OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
+    const bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+    // Convert only FusedMatMul candidates early on 5102, so the first-stage FusedMatMul pass can match V3 nodes.
+    const bool supportFusedMatMul = IsSupportS8S4Mmad(platformInfo) && IsFusedMatMulCandidate(matchedNode);
+    FUSION_PASS_CHECK(!supportL12btBf16 && !supportFusedMatMul,
+                      OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform or graph."),
                       return false);
 
     FUSION_PASS_CHECK(

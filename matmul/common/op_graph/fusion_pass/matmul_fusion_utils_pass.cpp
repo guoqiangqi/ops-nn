@@ -209,10 +209,6 @@ bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& 
     if (!CopyInt64Attr(matchedNode, v3Node, "enable_uncache", passName)) {
         return false;
     }
-    if (!CopyInt64Attr(matchedNode, v3Node, "support_fixpipe_ability", passName)) {
-        return false;
-    }
-
     return true;
 }
 
