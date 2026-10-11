@@ -54,12 +54,15 @@ at::Tensor confidence_head_fused(const at::Tensor& hidden, const at::Tensor& wei
 {
     TORCH_CHECK(hidden.defined() && hidden.device().type() == at::kPrivateUse1, "hidden must be on NPU");
     TORCH_CHECK(hidden.dim() == 2 || hidden.dim() == 3, "hidden must have rank 2 or 3");
+    TORCH_CHECK(hidden.scalar_type() == at::kHalf || hidden.scalar_type() == at::kBFloat16,
+                "hidden must be FP16 or BF16");
+    auto inputDtype = hidden.scalar_type();
     int64_t rank = hidden.dim();
-    CheckTensor(hidden, at::kBFloat16, rank, hidden.device(), "hidden");
-    CheckTensor(weight, at::kBFloat16, 1, hidden.device(), "weight");
+    CheckTensor(hidden, inputDtype, rank, hidden.device(), "hidden");
+    CheckTensor(weight, inputDtype, 1, hidden.device(), "weight");
     int64_t kMarkov = 0;
     if (IsPresent(markov_emb)) {
-        CheckTensor(*markov_emb, at::kBFloat16, rank, hidden.device(), "markov_emb");
+        CheckTensor(*markov_emb, inputDtype, rank, hidden.device(), "markov_emb");
         for (int64_t i = 0; i + 1 < rank; ++i) {
             TORCH_CHECK(markov_emb->size(i) == hidden.size(i), "hidden and markov_emb leading dimensions must match");
         }

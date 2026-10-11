@@ -77,12 +77,15 @@ aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ConfidenceHeadFused only supports Ascend950 and Ascend350.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    auto inputDtype = hidden->GetDataType();
+    if (inputDtype != DataType::DT_FLOAT16 && inputDtype != DataType::DT_BF16) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hidden must be FP16 or BF16.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     size_t rank = hidden->GetViewShape().GetDimNum();
-    if ((rank != MATRIX_DIM_NUM && rank != BATCH_MATRIX_DIM_NUM) ||
-        !CheckTensor(hidden, DataType::DT_BF16, rank, "hidden") ||
-        !CheckTensor(weight, DataType::DT_BF16, 1, "weight") ||
-        !CheckTensor(out, DataType::DT_FLOAT, rank - 1, "out") ||
-        (markovEmb != nullptr && !CheckTensor(markovEmb, DataType::DT_BF16, rank, "markovEmb")) ||
+    if ((rank != MATRIX_DIM_NUM && rank != BATCH_MATRIX_DIM_NUM) || !CheckTensor(hidden, inputDtype, rank, "hidden") ||
+        !CheckTensor(weight, inputDtype, 1, "weight") || !CheckTensor(out, DataType::DT_FLOAT, rank - 1, "out") ||
+        (markovEmb != nullptr && !CheckTensor(markovEmb, inputDtype, rank, "markovEmb")) ||
         !CheckOptionalScalarTensor(temperature, "temperature") ||
         (bias != nullptr && !CheckTensor(bias, DataType::DT_FLOAT, 1, "bias")) ||
         !CheckClampScalar(clampLow, "clampLow") || !CheckClampScalar(clampHigh, "clampHigh")) {

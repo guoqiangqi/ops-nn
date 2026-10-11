@@ -55,12 +55,16 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
         ) -> torch.Tensor:
             rank = hidden.dim()
             torch._check(rank in (2, 3), lambda: "hidden must have rank 2 or 3")
-            _check_tensor(hidden, torch.bfloat16, rank, hidden.device, "hidden")
-            _check_tensor(weight, torch.bfloat16, 1, hidden.device, "weight")
+            torch._check(
+                hidden.dtype in (torch.float16, torch.bfloat16),
+                lambda: "hidden must be FP16 or BF16",
+            )
+            _check_tensor(hidden, hidden.dtype, rank, hidden.device, "hidden")
+            _check_tensor(weight, hidden.dtype, 1, hidden.device, "weight")
             k_markov = 0
             if markov_emb is not None:
                 _check_tensor(
-                    markov_emb, torch.bfloat16, rank, hidden.device, "markov_emb"
+                    markov_emb, hidden.dtype, rank, hidden.device, "markov_emb"
                 )
                 for i in range(rank - 1):
                     torch._check(
@@ -127,7 +131,7 @@ def confidence_head_fused(
     clamp_low: Optional[float] = None,
     clamp_high: Optional[float] = None,
 ) -> torch.Tensor:
-    """Compute confidence probabilities from BF16 features and optional FP32 bias[N]."""
+    """Compute confidence probabilities from FP16/BF16 features and optional FP32 bias[N]."""
     return torch.ops.cann_ops_nn.confidence_head_fused(
         hidden,
         weight,
