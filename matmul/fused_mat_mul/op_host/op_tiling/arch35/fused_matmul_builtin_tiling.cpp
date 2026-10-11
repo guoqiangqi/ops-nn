@@ -88,6 +88,16 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_GELU_DAV_3510 = {
     {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
 };
 
+// opType: sigmoid (optional bias, no x3, only DAV_3510)
+static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_SIGMOID_DAV_3510 = {
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_UNDEFINED},
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_UNDEFINED},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_UNDEFINED},
+};
+
 // opType group: quant / relu_quant (x3 required, only DAV_RESV)
 static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_QUANT_DAV_RESV = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_UINT64},
@@ -188,15 +198,16 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
         return ge::GRAPH_FAILED;
     }
 
-    // gelu: input dims must be 2
-    if (IsGeluOpType(opType_)) {
+    // Post activations: input and output dims must be 2.
+    if (IsPostActivationOpType(opType_)) {
         const size_t aDimNum = aShape.GetDimNum();
         const size_t bDimNum = bShape.GetDimNum();
         const size_t cDimNum = context_->GetOutputShape(0)->GetOriginShape().GetDimNum();
         if (aDimNum != NUM_TWO || bDimNum != NUM_TWO || cDimNum != NUM_TWO) {
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-                Ops::NN::FormatString("The shape dims of %s must be %zu for gelu op type", "x1, x2, y", NUM_TWO)
+                Ops::NN::FormatString("The shape dims of %s must be %zu for %s op type", "x1, x2, y", NUM_TWO,
+                                      opType_.c_str())
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -377,6 +388,9 @@ std::vector<std::vector<ge::DataType>> FusedMatMulBuiltInTiling::GetDtypeSupport
     }
     if (opType_ == "16cast32") {
         return DTYPE_LIST_16CAST32_DAV_3510;
+    }
+    if (opType_ == "sigmoid") {
+        return DTYPE_LIST_SIGMOID_DAV_3510;
     }
     if (IsGeluOpType(opType_)) {
         return DTYPE_LIST_GELU_DAV_3510;
