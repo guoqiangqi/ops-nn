@@ -1,0 +1,215 @@
+# aclnnConfidenceHeadFused
+
+## 产品支持情况
+
+| 产品 | 是否支持 |
+| :--- | :---: |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| Ascend 350 | √ |
+| <term>Atlas A3系列产品</term> | × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
+
+## 功能说明
+
+- 接口功能：将 hidden 与可选的 markovEmb 按最后一维进行逻辑拼接，与 weight 做矩阵向量乘；加上可选 bias，经 temperature 缩放、截断和 Sigmoid 后，输出每行的置信度。计算使用 FP32 累加及激活，输出为 FP32。
+- 计算公式：
+
+  $$
+  z_{b,n}=\sum_{k=0}^{K_1-1}hidden_{b,n,k}\,weight_k
+  +\sum_{k=0}^{K_2-1}markovEmb_{b,n,k}\,weight_{K_1+k}+bias_n
+  $$
+
+  $$
+  out_{b,n}=\frac{1}{1+\exp\left(\min\left(\max\left(-\frac{z_{b,n}}{T},L\right),H\right)\right)}
+  $$
+
+  二维输入省略下标 b。markovEmb 未传入时，第二项为 0，K2=0；bias 未传入时，bias 项为 0；temperature 未传入时，T=1；clampLow、clampHigh 未传入时，L=-60、H=60。截断作用于指数的输入 `-z/T`，不是概率输出。bias[N] 在不同 batch 之间广播。
+
+## 函数原型
+
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，先调用 aclnnConfidenceHeadFusedGetWorkspaceSize 获取 workspace 大小及执行器，再调用 aclnnConfidenceHeadFused 执行计算。
+
+```cpp
+aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(
+    const aclTensor* hidden,
+    const aclTensor* weight,
+    const aclTensor* markovEmb,
+    const aclTensor* temperature,
+    const aclTensor* bias,
+    const aclScalar* clampLow,
+    const aclScalar* clampHigh,
+    const aclTensor* out,
+    uint64_t* workspaceSize,
+    aclOpExecutor** executor);
+
+aclnnStatus aclnnConfidenceHeadFused(
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream stream);
+```
+
+## aclnnConfidenceHeadFusedGetWorkspaceSize
+
+- **参数说明：**
+
+  <table style="table-layout: fixed; width: 1550px">
+    <thead>
+      <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>使用说明</th><th>数据类型</th><th>数据格式</th><th>维度</th><th>非连续</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>hidden</td><td>输入</td><td>待投影的特征。</td><td>必选，shape 为 [N,K1] 或 [B,N,K1]。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>2、3</td><td>√</td></tr>
+      <tr><td>weight</td><td>输入</td><td>所有行共用的投影权重。</td><td>必选，shape 为 [K1+K2]，数据类型与 hidden 一致。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>1</td><td>√</td></tr>
+      <tr><td>markovEmb</td><td>输入</td><td>可选的 Markov 特征。</td><td>可传 nullptr；否则 shape 为 [N,K2] 或 [B,N,K2]，rank、前导维度和数据类型与 hidden 一致。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>2、3</td><td>√</td></tr>
+      <tr><td>temperature</td><td>输入</td><td>温度系数 T。</td><td>可传 nullptr，默认 1；否则为 [1] Tensor，值必须非 0。负值允许。不是 Scalar 属性。</td><td>FLOAT32</td><td>ND</td><td>1</td><td>√</td></tr>
+      <tr><td>bias</td><td>输入</td><td>投影后的逐行偏置。</td><td>可传 nullptr；否则 shape 为 [N]，同一 n 在各 batch 使用相同的 bias[n]。N&gt;1 时不接受 [1] 广播。</td><td>FLOAT32</td><td>ND</td><td>1</td><td>√</td></tr>
+      <tr><td>clampLow</td><td>输入</td><td>指数输入的截断下限 L。</td><td>可传 nullptr，默认 -60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</td><td>aclScalar</td><td>-</td><td>-</td><td>-</td></tr>
+      <tr><td>clampHigh</td><td>输入</td><td>指数输入的截断上限 H。</td><td>可传 nullptr，默认 60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</td><td>aclScalar</td><td>-</td><td>-</td><td>-</td></tr>
+      <tr><td>out</td><td>输出</td><td>每行的置信度。</td><td>必选；由调用方创建，shape 为 [N] 或 [B,N]，与 hidden 的前导维度一致。</td><td>FLOAT32</td><td>ND</td><td>1、2</td><td>√</td></tr>
+      <tr><td>workspaceSize</td><td>输出</td><td>Device 侧所需 workspace 字节数。</td><td>必选输出指针。</td><td>uint64_t*</td><td>-</td><td>-</td><td>-</td></tr>
+      <tr><td>executor</td><td>输出</td><td>包含算子计算流程的执行器。</td><td>必选输出指针。</td><td>aclOpExecutor**</td><td>-</td><td>-</td><td>-</td></tr>
+    </tbody>
+  </table>
+
+- **返回值：**
+
+  aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+  | 返回值 | 错误码 | 描述 |
+  | :--- | :--- | :--- |
+  | ACLNN_ERR_PARAM_NULLPTR | 161001 | hidden、weight、out、workspaceSize 或 executor 为 nullptr。 |
+  | ACLNN_ERR_PARAM_INVALID | 161002 | 不支持的平台、dtype、rank 或 format；shape 不匹配；维度超出范围；clamp Scalar 无法转换为 FP32。 |
+
+  temperature 值为 0，或计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。
+
+## aclnnConfidenceHeadFused
+
+- **参数说明：**
+
+  | 参数名 | 输入/输出 | 描述 |
+  | :--- | :--- | :--- |
+  | workspace | 输入 | Device 侧 workspace 地址。第一段返回大小为 0 时可传 nullptr。 |
+  | workspaceSize | 输入 | 第一段返回的 workspace 字节数。 |
+  | executor | 输入 | 第一段返回的执行器。 |
+  | stream | 输入 | 执行任务的 Stream。 |
+
+- **返回值：**
+
+  aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+## 约束说明
+
+- hidden、weight、markovEmb 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperature、bias、out 仅支持 FLOAT32。
+- 所有 Tensor 使用 ND 格式，支持合法非连续视图。输入转连续及输出 ViewCopy 可能增加 workspace；应始终使用第一段返回的大小，不能假定整个接口不需要 workspace。
+- 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
+- 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。bias[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
+- K1+K2=0 时仍执行 bias、temperature、clamp 和 Sigmoid。仅在 bias 为空且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；传入 temperature 时仍校验其值。
+- temperature 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。Meta 推导仅校验 shape/dtype，不能判断 Tensor 值。
+- clampLow/clampHigh 各自缺省为 -60/60，按 FP32 计算。执行顺序为先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
+- 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
+- Ascend 950、Ascend 350 共用 arch35（DAV_3510）实现。固定调度无原子累加，为默认确定性实现。
+
+## 调用示例
+
+示例使用 FP16 三维特征、Markov 特征、bias[N] 和非默认 temperature；两个 batch 的预期输出均约为 [0.5621765,0.6791787,0.7772999]。FP16 数据按真实 16 位编码传入。切换为 BF16 时，将特征常数 1 的编码改为 0x3F80，权重常数 0.5 的编码改为 0x3F00，并将对应 Tensor 的 dtype 改为 ACL_BF16。
+
+编译与执行过程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
+```cpp
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+#include "acl/acl.h"
+#include "aclnnop/aclnn_confidence_head_fused.h"
+
+#define CHECK_RET(expr)                          \
+    do {                                        \
+        auto ret = (expr);                       \
+        if (ret != ACL_SUCCESS) {               \
+            std::printf("error: %d\n", ret);    \
+            return 1;                           \
+        }                                       \
+    } while (0)
+
+struct Runtime {
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    ~Runtime()
+    {
+        if (stream != nullptr) { aclrtDestroyStream(stream); }
+        if (deviceSet) { aclrtResetDevice(0); }
+        if (initialized) { aclFinalize(); }
+    }
+};
+
+struct DeviceTensor {
+    void* data = nullptr;
+    aclTensor* tensor = nullptr;
+    ~DeviceTensor()
+    {
+        if (tensor != nullptr) { aclDestroyTensor(tensor); }
+        if (data != nullptr) { aclrtFree(data); }
+    }
+
+    template <typename T>
+    int Create(const std::vector<T>& values, const std::vector<int64_t>& shape, aclDataType dtype)
+    {
+        size_t bytes = values.size() * sizeof(T);
+        CHECK_RET(aclrtMalloc(&data, bytes, ACL_MEM_MALLOC_HUGE_FIRST));
+        CHECK_RET(aclrtMemcpy(data, bytes, values.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE));
+        std::vector<int64_t> strides(shape.size(), 1);
+        for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+            strides[i] = strides[i + 1] * shape[i + 1];
+        }
+        tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0,
+                                 ACL_FORMAT_ND, shape.data(), shape.size(), data);
+        return tensor == nullptr ? 1 : 0;
+    }
+};
+
+struct Workspace {
+    void* data = nullptr;
+    ~Workspace() { if (data != nullptr) { aclrtFree(data); } }
+};
+
+int main()
+{
+    Runtime runtime;
+    CHECK_RET(aclInit(nullptr));
+    runtime.initialized = true;
+    CHECK_RET(aclrtSetDevice(0));
+    runtime.deviceSet = true;
+    CHECK_RET(aclrtCreateStream(&runtime.stream));
+
+    DeviceTensor hidden, weight, markov, temperature, bias, out;
+    CHECK_RET(hidden.Create(std::vector<uint16_t>(12, 0x3C00), {2, 3, 2}, ACL_FLOAT16));
+    CHECK_RET(weight.Create(std::vector<uint16_t>(3, 0x3800), {3}, ACL_FLOAT16));
+    CHECK_RET(markov.Create(std::vector<uint16_t>(6, 0x3C00), {2, 3, 1}, ACL_FLOAT16));
+    CHECK_RET(temperature.Create(std::vector<float>{2.0f}, {1}, ACL_FLOAT));
+    CHECK_RET(bias.Create(std::vector<float>{-1.0f, 0.0f, 1.0f}, {3}, ACL_FLOAT));
+    CHECK_RET(out.Create(std::vector<float>(6, 0.0f), {2, 3}, ACL_FLOAT));
+
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    CHECK_RET(aclnnConfidenceHeadFusedGetWorkspaceSize(hidden.tensor, weight.tensor, markov.tensor,
+                 temperature.tensor, bias.tensor, nullptr, nullptr, out.tensor, &workspaceSize, &executor));
+    Workspace workspace;
+    if (workspaceSize != 0) {
+        CHECK_RET(aclrtMalloc(&workspace.data, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));
+    }
+    auto status = aclnnConfidenceHeadFused(workspace.data, workspaceSize, executor, runtime.stream);
+    // Synchronize before releasing device buffers, including the execution-error path.
+    auto syncStatus = aclrtSynchronizeStream(runtime.stream);
+    CHECK_RET(status);
+    CHECK_RET(syncStatus);
+    std::vector<float> result(6);
+    CHECK_RET(aclrtMemcpy(result.data(), result.size() * sizeof(float), out.data,
+                         result.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST));
+    for (float value : result) { std::printf("%.7f\n", value); }
+    return 0;
+}
+```

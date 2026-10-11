@@ -22,11 +22,11 @@ __global__ __aicore__ void confidence_head_fused(GM_ADDR hidden, GM_ADDR weight,
     REGISTER_TILING_DEFAULT(ConfidenceHeadFusedTilingData);
     GET_TILING_DATA_WITH_STRUCT(ConfidenceHeadFusedTilingData, tilingData, tiling);
     if (tilingData.params.hasMarkov != 0) {
-        CHF::ConfidenceHeadFusedKernel<true, bfloat16_t, bfloat16_t, float>(hidden, weight, markovEmb, temperature,
-                                                                            bias, out, workspace, &tilingData);
+        CHF::ConfidenceHeadFusedKernel<true, DTYPE_HIDDEN, DTYPE_WEIGHT, float>(hidden, weight, markovEmb, temperature,
+                                                                                bias, out, workspace, &tilingData);
     } else {
-        CHF::ConfidenceHeadFusedKernel<false, bfloat16_t, bfloat16_t, float>(hidden, weight, markovEmb, temperature,
-                                                                             bias, out, workspace, &tilingData);
+        CHF::ConfidenceHeadFusedKernel<false, DTYPE_HIDDEN, DTYPE_WEIGHT, float>(hidden, weight, markovEmb, temperature,
+                                                                                 bias, out, workspace, &tilingData);
     }
 }
 

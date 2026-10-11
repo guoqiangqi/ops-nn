@@ -56,9 +56,9 @@ if _TORCHAIR_AVAILABLE:
             },
             outputs=["out"],
             ir=IrDef("ConfidenceHeadFused")
-            .input("hidden", "DT_BF16")
-            .input("weight", "DT_BF16")
-            .optional_input("markov_emb", "DT_BF16")
+            .input("hidden", "DT_FLOAT16, DT_BF16")
+            .input("weight", "DT_FLOAT16, DT_BF16")
+            .optional_input("markov_emb", "DT_FLOAT16, DT_BF16")
             .optional_input("temperature", "DT_FLOAT")
             .optional_input("bias", "DT_FLOAT")
             .attr("clamp_low", attr.Float(-60.0))
