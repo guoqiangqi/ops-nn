@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：对稀疏张量的第0维逐行检查，当某一行没有任何非零元素时，在输出稀疏张量中为该行补充一个位置为`[row, 0, ...]`、取值为`default_value`的元素。
+- 算子功能：对稀疏张量的第0维逐行检查，当某一行没有任何非零元素时，在输出稀疏张量中为该行补充一个位置为`[row, 0, ...]`、取值为`default_value`的元素。若`dense_shape`任一维为0，则不生成填充值：`indices`为空时输出空的`y_indices`和`y_values`，并将所有行标记为空；`indices`非空时返回参数错误。此行为有意与 TensorFlow 不同，避免产生无法落入零宽维度的坐标及不符合推导输出大小的数据。
 
 ## 参数说明
 
@@ -34,7 +34,7 @@
 - `values`的元素数必须与`indices`第一维`N`一致。
 - `dense_shape`必须是一维张量，元素数为`rank`。
 - `indices[i, 0]`必须满足`0 <= indices[i, 0] < dense_shape[0]`。
-- 当`dense_shape[0] == 0`时，`N`必须为0。
+- 当`dense_shape`任一维为0时，`N`必须为0。
 - `values`、`default_value`、`y_values`的数据类型需要保持一致。
 - 本算子为AI CPU实现。
 
