@@ -335,9 +335,9 @@ uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
-    return (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ?
-               qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-               GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    return HasPerGroupScale(inputParams_) ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+                                            GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK,
+                                                                 inputParams_.aDtype);
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
@@ -364,10 +364,10 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
 void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
     const bool enableLoadBalance =
-        inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || mode == BaseBlockMode::CUBE_BASIC;
-    bool is3510Family = compileInfo_.npuArch == NpuArch::DAV_3510 ||
-                        compileInfo_.npuArch == NpuArch::DAV_9201 ||
-                        compileInfo_.npuArch == NpuArch::DAV_9202;
+        HasPerGroupScale(inputParams_) || mode == BaseBlockMode::CUBE_BASIC;
+    const bool is3510Family = compileInfo_.npuArch == NpuArch::DAV_3510 ||
+                              compileInfo_.npuArch == NpuArch::DAV_9201 ||
+                              compileInfo_.npuArch == NpuArch::DAV_9202;
     if (!enableLoadBalance || !is3510Family) {
         return;
     }

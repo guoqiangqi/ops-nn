@@ -32,6 +32,7 @@ protected:
     const char *GetLegalInputDtypesDesc() const override;
     const char *GetLegalOutputDtypesDesc() const override;
     bool IsFp4Input() const override;
+    bool IsHif4Input() const override;
     bool CheckExtraABDtypePairs() const override;
     bool CheckHif4ScaleDtypeWithPertoken() const override;
     bool CheckExtraOutputDtype() const override;
@@ -42,7 +43,7 @@ protected:
 private:
     bool Hif4PertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const;
     bool Hif4ScaleShapeCheck(const gert::Shape &scaleShape) const;
-    bool CheckInputVaildInHif4PerGroupMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
+    bool CheckInputValidInHif4PerGroupMode(const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
                                            const std::vector<int64_t> &dimValueOfMKN) const;
 };
 }  // namespace optiling

@@ -356,12 +356,41 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
 }
 
 #if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
-    __CUBE_S8S4_S4S4__
+    __CUBE_S8S4_S4S4__ || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()
 {
     return AscendC::IsSameType<T, AscendC::fp8_e8m0_t>::value;
 }
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+// hifloat4x2_t 随新 devkit 提供，仅 9201/9202 编译目标（必然使用新工具链）引用；
+// 其余平台走下方兜底实现（hif4 恒 false），保证旧工具链编译 950/5102 不受影响。
+template <typename x1Dtype, typename scaleDytpe>
+__aicore__ inline constexpr bool IsMxOrHif4Type()
+{
+    return AscendC::IsSameType<scaleDytpe, AscendC::fp8_e8m0_t>::value ||
+           AscendC::IsSameType<x1Dtype, hifloat4x2_t>::value;
+}
+
+template <typename T>
+__aicore__ inline constexpr bool IsHif4Scale()
+{
+    return AscendC::IsSameType<T, hifloat4x2_t>::value;
+}
+#else
+template <typename x1Dtype, typename scaleDytpe>
+__aicore__ inline constexpr bool IsMxOrHif4Type()
+{
+    return AscendC::IsSameType<scaleDytpe, AscendC::fp8_e8m0_t>::value;
+}
+
+template <typename T>
+__aicore__ inline constexpr bool IsHif4Scale()
+{
+    return false;
+}
+#endif
 
 template <typename T>
 __aicore__ inline constexpr bool IsFp4()
