@@ -26,7 +26,9 @@ def sparse_fill_empty_rows_input(indices, values, dense_shape, default_value, **
     ]
 
 
-def sparse_fill_empty_rows_golden(indices, values, dense_shape, default_value, **kwargs):
+def sparse_fill_empty_rows_golden(
+    indices, values, dense_shape, default_value, **kwargs
+):
     return [
         np.empty((0, 2), dtype=np.int64),
         np.empty((0,), dtype=values.dtype),
