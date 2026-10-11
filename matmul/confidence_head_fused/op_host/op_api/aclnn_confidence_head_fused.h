@@ -20,9 +20,9 @@ extern "C" {
 
 ACLNN_API aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(const aclTensor* hidden, const aclTensor* weight,
                                                                const aclTensor* markovEmb, const aclTensor* temperature,
-                                                               const aclTensor* clampLow, const aclTensor* clampHigh,
-                                                               const aclTensor* out, uint64_t* workspaceSize,
-                                                               aclOpExecutor** executor);
+                                                               const aclTensor* bias, const aclScalar* clampLow,
+                                                               const aclScalar* clampHigh, const aclTensor* out,
+                                                               uint64_t* workspaceSize, aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnConfidenceHeadFused(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
                                                aclrtStream stream);

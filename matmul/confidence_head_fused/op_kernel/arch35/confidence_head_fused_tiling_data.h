@@ -36,15 +36,16 @@ struct ConfidenceHeadFusedCubeTiling {
 
 #pragma pack(push, 8)
 struct ConfidenceHeadFusedParams {
-    uint32_t n = 0;           // N axis = batch size
+    uint32_t n = 0;           // Flattened row count N or B*N
     uint32_t kEmbed = 0;      // hidden K dimension
     uint32_t kMarkov = 0;     // markov_emb K dimension
     uint32_t usedCoreNum = 0; // AIC core count
     uint8_t hasMarkov = 0;    // whether markov_emb input exists
-    uint8_t hasLowLimit = 0;  // whether low limit input exists
-    uint8_t hasHighLimit = 0; // whether high limit input exists
-    uint8_t reserve = 0;
-    uint32_t reserved = 0;
+    uint8_t hasBias = 0;
+    uint16_t reserved = 0;
+    uint32_t biasN = 0; // Bias length and rows per batch
+    float lowLimit = -60.0f;
+    float highLimit = 60.0f;
 };
 #pragma pack(pop)
 

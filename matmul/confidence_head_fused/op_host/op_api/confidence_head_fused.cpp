@@ -21,23 +21,22 @@ namespace l0op {
 OP_TYPE_REGISTER(ConfidenceHeadFused);
 
 const aclTensor* ConfidenceHeadFused(const aclTensor* hidden, const aclTensor* weight, const aclTensor* markovEmb,
-                                     const aclTensor* temperature, const aclTensor* clampLow,
-                                     const aclTensor* clampHigh, aclOpExecutor* executor)
+                                     const aclTensor* temperature, const aclTensor* bias, float clampLow,
+                                     float clampHigh, aclOpExecutor* executor)
 {
-    L0_DFX(ConfidenceHeadFused, hidden, weight, markovEmb, temperature, clampLow, clampHigh);
+    L0_DFX(ConfidenceHeadFused, hidden, weight, markovEmb, temperature, bias, clampLow, clampHigh);
     auto out = executor->AllocTensor(DataType::DT_FLOAT, Format::FORMAT_ND, Format::FORMAT_ND);
     if (out == nullptr) {
         return nullptr;
     }
-    auto ret = INFER_SHAPE(ConfidenceHeadFused, OP_INPUT(hidden, weight, markovEmb, temperature, clampLow, clampHigh),
-                           OP_OUTPUT(out), OP_ATTR());
+    auto ret = INFER_SHAPE(ConfidenceHeadFused, OP_INPUT(hidden, weight, markovEmb, temperature, bias), OP_OUTPUT(out),
+                           OP_ATTR(clampLow, clampHigh));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "ConfidenceHeadFused InferShape failed.");
         return nullptr;
     }
-    ret = ADD_TO_LAUNCHER_LIST_AICORE(ConfidenceHeadFused,
-                                      OP_INPUT(hidden, weight, markovEmb, temperature, clampLow, clampHigh),
-                                      OP_OUTPUT(out), OP_ATTR());
+    ret = ADD_TO_LAUNCHER_LIST_AICORE(ConfidenceHeadFused, OP_INPUT(hidden, weight, markovEmb, temperature, bias),
+                                      OP_OUTPUT(out), OP_ATTR(clampLow, clampHigh));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "ConfidenceHeadFused launch failed.");
         return nullptr;
