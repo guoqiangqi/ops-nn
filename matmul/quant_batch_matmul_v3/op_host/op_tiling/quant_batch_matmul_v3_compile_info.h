@@ -29,6 +29,14 @@
 #define QBMMV3_HIF4_AVAILABLE 0
 #endif
 
+// SocVersion::ASCEND960PR 枚举同样自 CANN 9.2 提供（9.0.0 工具链无此枚举），与 DT_HIFLOAT4_SCALE
+// 同版本窗口，故保守共用同一阈值；独立成宏以便后续按各自可用性单独调整。
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+#define QBMMV3_960PR_AVAILABLE 1
+#else
+#define QBMMV3_960PR_AVAILABLE 0
+#endif
+
 namespace optiling {
 
 struct QuantBatchMatmulV3CompileInfo {

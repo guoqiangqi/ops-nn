@@ -561,13 +561,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
         IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
-    if (inputParams_.isHif4PerGroup) {
-        tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::HIF4_PERGROUP_MODE);
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::HIF4_PERGROUP_MODE);
-    } else {
-        tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
-    }
+    const uint32_t perGroupQuantMode = static_cast<uint32_t>(GetPergroupQuantMode(inputParams_));
+    tilingData_.params.x1QuantMode = perGroupQuantMode;
+    tilingData_.params.x2QuantMode = perGroupQuantMode;
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
     tilingData_.adaptiveSlidingWin.nTailTile = adaptiveWin_.nTailTile;
     tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);
@@ -600,13 +596,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.nBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.nBaseTailSplitCnt);
     withoutBatchTilingData_.mTailMain = static_cast<uint16_t>(adaptiveWin_.mTailMain);
     withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
-    if (inputParams_.isHif4PerGroup) {
-        withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(optiling::BasicQuantMode::HIF4_PERGROUP_MODE);
-        withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(optiling::BasicQuantMode::HIF4_PERGROUP_MODE);
-    } else {
-        withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
-        withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
-    }
+    const uint8_t perGroupQuantMode = static_cast<uint8_t>(GetPergroupQuantMode(inputParams_));
+    withoutBatchTilingData_.x1QuantMode = perGroupQuantMode;
+    withoutBatchTilingData_.x2QuantMode = perGroupQuantMode;
     withoutBatchTilingData_.isBias = tilingData_.matmulTiling.isBias;
     withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
