@@ -29,7 +29,7 @@ constexpr uint32_t BASE_N = 128;
 constexpr uint32_t BASE_K = 128;
 constexpr uint32_t K_L1 = 256;
 constexpr uint32_t L1_STAGES = 4;
-constexpr uint64_t BF16_SIZE = 2;
+constexpr uint64_t INPUT_ELEMENT_SIZE = 2;
 constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t DOUBLE_BUFFER = 2;
 constexpr uint64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
@@ -94,9 +94,14 @@ ge::graphStatus ConfidenceHeadFusedTiling::GetShapeAttrsInfo()
     size_t rank = hidden.GetDimNum();
     OP_TILING_CHECK(rank != 2 && rank != 3, OP_LOGE(context_->GetNodeName(), "hidden must have rank 2 or 3."),
                     return ge::GRAPH_FAILED);
-    if (CheckInput(HIDDEN_INDEX, ge::DT_BF16, rank, false) != ge::GRAPH_SUCCESS ||
-        CheckInput(WEIGHT_INDEX, ge::DT_BF16, 1, false) != ge::GRAPH_SUCCESS ||
-        CheckInput(MARKOV_INDEX, ge::DT_BF16, rank, true) != ge::GRAPH_SUCCESS) {
+    auto hiddenDesc = context_->GetInputDesc(HIDDEN_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, hiddenDesc);
+    auto inputDtype = hiddenDesc->GetDataType();
+    OP_TILING_CHECK(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16,
+                    OP_LOGE(context_->GetNodeName(), "hidden must be FP16 or BF16."), return ge::GRAPH_FAILED);
+    if (CheckInput(HIDDEN_INDEX, inputDtype, rank, false) != ge::GRAPH_SUCCESS ||
+        CheckInput(WEIGHT_INDEX, inputDtype, 1, false) != ge::GRAPH_SUCCESS ||
+        CheckInput(MARKOV_INDEX, inputDtype, rank, true) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckInput(TEMPERATURE_INDEX, ge::DT_FLOAT, 1, true) != ge::GRAPH_SUCCESS ||
@@ -189,11 +194,11 @@ ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()
                     OP_LOGE(context_->GetNodeName(), "UB is insufficient for ConfidenceHeadFused."),
                     return ge::GRAPH_FAILED);
     if (params.n != 0 && (params.kEmbed != 0 || params.kMarkov != 0)) {
-        uint64_t weightBytes = (AlignK(params.kEmbed) + AlignK(params.kMarkov)) * BF16_SIZE;
-        uint64_t featureBytes = static_cast<uint64_t>(K_L1) * BASE_N * BF16_SIZE * L1_STAGES;
+        uint64_t weightBytes = (AlignK(params.kEmbed) + AlignK(params.kMarkov)) * INPUT_ELEMENT_SIZE;
+        uint64_t featureBytes = static_cast<uint64_t>(K_L1) * BASE_N * INPUT_ELEMENT_SIZE * L1_STAGES;
         OP_TILING_CHECK(weightBytes + featureBytes >= platformInfo_.l1Size ||
-                            DOUBLE_BUFFER * CUBE_ALIGN * BASE_K * BF16_SIZE > platformInfo_.l0aSize ||
-                            DOUBLE_BUFFER * BASE_K * BASE_N * BF16_SIZE > platformInfo_.l0bSize ||
+                            DOUBLE_BUFFER * CUBE_ALIGN * BASE_K * INPUT_ELEMENT_SIZE > platformInfo_.l0aSize ||
+                            DOUBLE_BUFFER * BASE_K * BASE_N * INPUT_ELEMENT_SIZE > platformInfo_.l0bSize ||
                             DOUBLE_BUFFER * CUBE_ALIGN * BASE_N * FLOAT_SIZE > platformInfo_.l0cSize,
                         OP_LOGE(context_->GetNodeName(), "The full-load GEMV tile exceeds on-chip memory capacity."),
                         return ge::GRAPH_FAILED);

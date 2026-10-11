@@ -16,9 +16,9 @@
 namespace ge {
 
 REG_OP(ConfidenceHeadFused)
-    .INPUT(hidden, TensorType({DT_BF16}))
-    .INPUT(weight, TensorType({DT_BF16}))
-    .OPTIONAL_INPUT(markov_emb, TensorType({DT_BF16}))
+    .INPUT(hidden, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(weight, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(markov_emb, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(temperature, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))
     .ATTR(clamp_low, Float, -60.0f)
