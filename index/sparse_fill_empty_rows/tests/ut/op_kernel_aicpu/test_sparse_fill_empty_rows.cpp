@@ -260,6 +260,24 @@ TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, zero_inner_dimension_with_nonempty_indice
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
 }
 
+TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, zero_inner_dimension_with_mismatched_values_fail)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT32, DT_INT64, DT_INT32, DT_INT64, DT_INT32, DT_BOOL, DT_INT64};
+    vector<vector<int64_t>> shapes = {{0, 2}, {1}, {2}, {}, {0, 2}, {0}, {2}, {0}};
+    int64_t inputIndices[1] = {0};
+    int32_t inputValues[1] = {1};
+    int64_t denseShape[2] = {2, 0};
+    int32_t defaultValue[1] = {77};
+    int64_t yIndices[1] = {-7};
+    int32_t yValues[1] = {-9};
+    bool emptyRowIndicator[2] = {false, false};
+    int64_t reverseIndexMap[1] = {-11};
+    vector<void*> datas = {inputIndices, inputValues, denseShape,        defaultValue,
+                           yIndices,     yValues,     emptyRowIndicator, reverseIndexMap};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+}
+
 TEST_F(TEST_SPARSE_FILL_EMPTY_ROWS_UT, row_index_out_of_range_fail)
 {
     vector<DataType> dataTypes = {DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_INT64, DT_BOOL, DT_INT64};
