@@ -112,6 +112,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -219,6 +220,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -326,6 +328,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -434,6 +437,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -542,6 +546,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -650,6 +655,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     gert::StorageShape dbeta_shape = {{C}, {C}};
     int32_t deterministic = 1;
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -759,6 +765,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     gert::StorageShape dbeta_shape = {{C}, {C}};
     int32_t deterministic = 1;
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -873,6 +880,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -987,6 +995,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1101,6 +1110,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1215,6 +1225,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1329,6 +1340,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1443,6 +1455,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1557,6 +1570,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1671,6 +1685,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1782,6 +1797,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_single_core)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1891,6 +1907,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_core)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -1999,6 +2016,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_mode1_fp32)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2105,6 +2123,7 @@ TEST_F(GroupNormGradTiling, Regbase_InputCheck_dimNum_less_2)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2210,6 +2229,7 @@ TEST_F(GroupNormGradTiling, Regbase_ParamsCheck_mean_rstd_dtype_mismatch)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2315,6 +2335,7 @@ TEST_F(GroupNormGradTiling, Regbase_Stage2Mode2)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2423,6 +2444,7 @@ TEST_F(GroupNormGradTiling, Empty_InputCheck_shape_mismatch)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2528,6 +2550,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckInputAndOutput_c_not_divisible)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2633,6 +2656,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_dtype_mismatch)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2738,6 +2762,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_fp32_fp16)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2846,6 +2871,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
@@ -2960,6 +2986,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
     gert::StorageShape dgamma_shape = {{C}, {C}};
     gert::StorageShape dbeta_shape = {{C}, {C}};
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("GroupNormGrad")
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
                       .InputShapes({&dy_shape, &mean_shape, &rstd_shape, &x_shape, &gamma_shape})
