@@ -702,12 +702,27 @@ __aicore__ inline void ZeroFillOutput(GM_ADDR out, uint64_t elems)
     AscendC::GlobalTensor<IT> gm;
     gm.SetGlobalBuffer((__gm__ IT*)out);
     constexpr uint32_t kBlk = 8192; // elements per chunk
+    const uint32_t unit = 32u / sizeof(IT); /* 32B granularity: plain DataCopy silently
+        truncates a non-block-multiple length (1028 -> drops the last 4 fp16 elements,
+        caught in npusim as 1.0 prefills surviving on b_grad) */
     AscendC::LocalTensor<IT> z(AscendC::TPosition::VECCALC, 0, kBlk);
     AscendC::Duplicate<IT>(z, static_cast<IT>(0), kBlk);
     AscendC::PipeBarrier<PIPE_ALL>();
     uint64_t done = 0;
     while (done < elems) {
-        const uint32_t n = (elems - done < kBlk) ? static_cast<uint32_t>(elems - done) : kBlk;
+        uint32_t n = (elems - done < kBlk) ? static_cast<uint32_t>(elems - done) : kBlk;
+        n = (n / unit) * unit;
+        if (n == 0) {
+            /* sub-32B tail: byte-granular Pad copy from the aligned base */
+            AscendC::DataCopyExtParams p;
+            p.blockCount = 1;
+            p.blockLen = (elems - done) * sizeof(IT);
+            p.srcStride = 0;
+            p.dstStride = 0;
+            AscendC::DataCopyPad(gm[done], z, p);
+            done = elems;
+            break;
+        }
         AscendC::DataCopy(gm[done], z, n);
         done += n;
     }
@@ -716,17 +731,23 @@ __aicore__ inline void ZeroFillOutput(GM_ADDR out, uint64_t elems)
 
 /* Worker-striped zero fill: elems spread across (workerId, workers) -- every
  * AIV subcore of every cluster fills its own stripe, so a 100 MB w_grad does
- * not serialize on one core. The per-worker stripe is rounded UP to a whole
- * number of 8-element groups so every chunk start stays 32B-aligned (the same
- * discipline ZeroFillOutput's chunk-width comment demands); only the final
- * tail chunk may be byte-granular. */
+ * not serialize on one core. The per-worker stripe is rounded UP to whole 32B
+ * units so every chunk start stays block-aligned, and a sub-32B final tail
+ * goes through a byte-granular DataCopyPad (see the unit comment inside). */
 template <typename IT>
 __aicore__ inline void WorkerZeroFill(GM_ADDR out, uint64_t elems, uint32_t workerId, uint32_t workers)
 {
     if (out == 0 || elems == 0 || workerId >= workers) {
         return;
     }
-    const uint64_t per = ((((elems + workers - 1) / workers) + 7) / 8) * 8;
+    /* per-worker stripe in WHOLE 32B units: the old 8-element rounding left every
+     * other stripe start at a 16-BYTE offset for fp16, and the tail chunk used a
+     * plain DataCopy with a non-block-multiple length -- a misaligned/short MTE3
+     * burst, the same fault class the scatter chunkE fix addresses (device- and
+     * timing-dependent hangs on the B>=513 shapes, plus dropped tail elements
+     * caught in npusim as surviving 1.0 prefills). */
+    const uint32_t unit = 32u / sizeof(IT);
+    const uint64_t per = ((((elems + workers - 1) / workers) + unit - 1) / unit) * unit;
     const uint64_t lo = (uint64_t)workerId * per;
     const uint64_t hi = (lo + per < elems) ? (lo + per) : elems;
     if (lo >= hi) {
@@ -740,7 +761,19 @@ __aicore__ inline void WorkerZeroFill(GM_ADDR out, uint64_t elems, uint32_t work
     AscendC::PipeBarrier<PIPE_ALL>();
     uint64_t done = lo;
     while (done < hi) {
-        const uint32_t n = (hi - done < kBlk) ? static_cast<uint32_t>(hi - done) : kBlk;
+        uint32_t n = (hi - done < kBlk) ? static_cast<uint32_t>(hi - done) : kBlk;
+        n = (n / unit) * unit;
+        if (n == 0) {
+            /* sub-32B tail: byte-granular Pad copy from the unit-aligned base */
+            AscendC::DataCopyExtParams p;
+            p.blockCount = 1;
+            p.blockLen = (hi - done) * sizeof(IT);
+            p.srcStride = 0;
+            p.dstStride = 0;
+            AscendC::DataCopyPad(gm[done], z, p);
+            done = hi;
+            break;
+        }
         AscendC::DataCopy(gm[done], z, n);
         done += n;
     }
