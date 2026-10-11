@@ -139,7 +139,7 @@ __aicore__ inline void MatmulAswKernelBL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::P
         if (this->block_.params_.index < this->block_.params_.totalCnt) {
             this->block_.template UpdateBlockParams4BL1FullLoad<bTrans, formatX2>(roundIdx);
             if (this->block_.params_.singleCoreM > 0 && this->block_.params_.singleCoreN > 0) {
-                this->block_.template CalcGMOffset<aTrans, bTrans, scaleType, formatX2>();
+                this->block_.template CalcGMOffset<x1Type, aTrans, bTrans, scaleType, formatX2>();
                 SetScaleTensor();
                 if (this->block_.tilingData_->matmulTiling.isBias) {
                     mm_.SetBias(this->biasGlobal_[this->block_.offset_.offsetBias]);

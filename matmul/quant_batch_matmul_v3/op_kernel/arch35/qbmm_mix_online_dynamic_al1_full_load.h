@@ -170,7 +170,7 @@ __aicore__ inline void QuantBmmPertokenAL1FullLoad<LOCAL_TEMPLATE_FUNC_MIX_PARAM
                 this->block_.template UpdateBlockParams<bTrans, bFormat>(j);
             }
             if (this->block_.params_.singleCoreM > 0 && this->block_.params_.singleCoreN > 0) {
-                this->block_.template CalcGMOffset<aTrans, bTrans, scaleType, bFormat>();
+                this->block_.template CalcGMOffset<aType, aTrans, bTrans, scaleType, bFormat>();
                 if ASCEND_IS_AIC {
                     mm.SetSingleShape(this->block_.params_.singleCoreM, this->block_.params_.singleCoreN,
                                       this->tilingData_->matmulTiling.singleCoreK);

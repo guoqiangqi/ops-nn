@@ -174,7 +174,7 @@ __aicore__ inline void MatmulAswKernelABL1FullLoad<LOCAL_TEMPLATE_FUNC_PARAMS>::
 {
     this->block_.template UpdateBlockParams<bTrans, formatX2>(0);
     if (this->block_.params_.singleCoreM > 0 && this->block_.params_.singleCoreN > 0) {
-        this->block_.template CalcGMOffset<aTrans, bTrans, scaleType, formatX2>();
+        this->block_.template CalcGMOffset<x1Type, aTrans, bTrans, scaleType, formatX2>();
 
         if (static_cast<bool>(this->block_.tilingData_->params.isPerTensor) ||
             static_cast<bool>(this->block_.tilingData_->params.isDoubleScale)) {

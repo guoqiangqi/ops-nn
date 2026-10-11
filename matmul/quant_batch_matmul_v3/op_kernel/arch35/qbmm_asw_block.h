@@ -105,9 +105,9 @@ public:
     template <bool bTrans, CubeFormat formatX2 = CubeFormat::ND>
     __aicore__ inline void UpdateBlockParams4BL1FullLoad(uint64_t roundIdx);
 
-    // x1Type是为了判断是否是FP4,进而计算C0，现在加了成员X2_C0_SIZE，所以可省略x1Type
+    // x1Type用于判断是否是HIF4（hif4的scale分组与MX不同：64元素/组，无需再乘2）
     // scaleType是为了判断是否是MX场景
-    template <bool aTrans, bool bTrans, class scaleType = float, CubeFormat formatX2 = CubeFormat::ND,
+    template <class x1Type, bool aTrans, bool bTrans, class scaleType = float, CubeFormat formatX2 = CubeFormat::ND,
               bool isLut = false>
     __aicore__ inline void CalcGMOffset();
     __aicore__ inline void ResetAddressOffsets();
@@ -376,7 +376,7 @@ __aicore__ inline void QuantBmmAswBlock::UpdateBlockParams4BL1FullLoad(uint64_t 
     }
 }
 
-template <bool aTrans, bool bTrans, class scaleType, CubeFormat formatX2, bool isLut>
+template <class x1Type, bool aTrans, bool bTrans, class scaleType, CubeFormat formatX2, bool isLut>
 __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matmulTiling.baseM + params_.mSplitAddrOffset;
@@ -432,14 +432,23 @@ __aicore__ inline void QuantBmmAswBlock::CalcGMOffset()
     offset_.offsetC = mOffset * tilingData_->matmulTiling.N + nOffset;
     offset_.offsetC += offset_.batchCOffset * tilingData_->matmulTiling.N * tilingData_->matmulTiling.M;
 
-    if constexpr (DequantBmm::IsMxType<scaleType>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<x1Type, scaleType>()) {
         int32_t pertokenScaleK = MXFP_MULTI_BASE_SIZE;
         int32_t scaleK = MXFP_MULTI_BASE_SIZE;
         if constexpr (!aTrans) {
-            pertokenScaleK *= DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            if constexpr (DequantBmm::IsHif4Scale<x1Type>()) {
+                // hif4: 每 64 个 K 元素共享 1 个 scale；MX: 每 32 个 K 元素 1 个（64 元素 2 个）
+                pertokenScaleK = DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            } else {
+                pertokenScaleK *= DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            }
         }
         if constexpr (bTrans) {
-            scaleK *= DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            if constexpr (DequantBmm::IsHif4Scale<x1Type>()) {
+                scaleK = DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            } else {
+                scaleK *= DequantBmm::CeilDiv(tilingData_->matmulTiling.Ka, MXFP_DIVISOR_SIZE);
+            }
         }
         offset_.offsetPerTokenScale = mOffset * pertokenScaleK;
         offset_.offsetScale = nOffset * scaleK;

@@ -126,6 +126,18 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
 
+// MX 与 hif4 均为 per-group scale 量化（32/64 元素一组），公共分支统一走此谓词。
+inline bool HasPerGroupScale(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isMxPerGroup || inputParams.isHif4PerGroup;
+}
+
+// Pergroup 量化模式统一分发：hif4 走 HIF4_PERGROUP_MODE，MX 走 MX_PERGROUP_MODE。
+inline BasicQuantMode GetPergroupQuantMode(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isHif4PerGroup ? BasicQuantMode::HIF4_PERGROUP_MODE : BasicQuantMode::MX_PERGROUP_MODE;
+}
+
 // hif4 每 64 个 K 元素共享 1 个 scale；MX 每 32 个 K 元素共享 1 个 scale（等价每 64 元素 2 个）。
 inline uint64_t GetScaleGroupSize(const QuantBatchMatmulInfo& inputParams)
 {
@@ -152,7 +164,7 @@ inline uint64_t GetScaleMultiBase(const QuantBatchMatmulInfo& inputParams)
 inline double GetSocComputePowerScale(const QuantBatchMatmulInfo& inputParams,
                                       const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
-#if QBMMV3_HIF4_AVAILABLE
+#if QBMMV3_960PR_AVAILABLE
     if (compileInfo.socVersion == platform_ascendc::SocVersion::ASCEND960PR &&
         (inputParams.isHif4PerGroup ||
          (inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1))) {

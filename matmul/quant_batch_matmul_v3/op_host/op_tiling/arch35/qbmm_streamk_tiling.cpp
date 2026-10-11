@@ -188,7 +188,7 @@ uint64_t GetBenefitBaseNAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 
 uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 {
-    return (inputParams.isMxPerGroup || inputParams.isHif4PerGroup) ?
+    return optiling::HasPerGroupScale(inputParams) ?
                MXFP_DIVISOR_SIZE :
                GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
 }
@@ -267,7 +267,7 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    if ((inputParams.isMxPerGroup || inputParams.isHif4PerGroup) &&
+    if (optiling::HasPerGroupScale(inputParams) &&
         (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
     }
@@ -279,7 +279,7 @@ uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, ui
         return UINT64_SATURATED;
     }
 
-    if (!inputParams.isMxPerGroup && !inputParams.isHif4PerGroup) {
+    if (!optiling::HasPerGroupScale(inputParams)) {
         // The one or two scalar scales used by non-MX per-tensor input are negligible in this traffic model.
         return totalBytes;
     }
@@ -1168,13 +1168,9 @@ void QBMMV3StreamKTiling::SetTilingData()
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
     if (IsMxInput()) {
-        if (inputParams_.isHif4PerGroup) {
-            tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::HIF4_PERGROUP_MODE);
-            tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::HIF4_PERGROUP_MODE);
-        } else {
-            tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-            tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-        }
+        const uint32_t perGroupQuantMode = static_cast<uint32_t>(GetPergroupQuantMode(inputParams_));
+        tilingData_.params.x1QuantMode = perGroupQuantMode;
+        tilingData_.params.x2QuantMode = perGroupQuantMode;
         CalculateNBufferNum4MX();
     } else {
         tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;

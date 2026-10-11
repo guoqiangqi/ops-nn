@@ -55,6 +55,11 @@ bool QuantBatchMatmulV3CheckerArch9201::IsFp4Input() const
     return inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2;
 }
 
+bool QuantBatchMatmulV3CheckerArch9201::IsHif4Input() const
+{
+    return inputParams_.aDtype == ge::DT_HIFLOAT4;
+}
+
 bool QuantBatchMatmulV3CheckerArch9201::CheckExtraABDtypePairs() const
 {
     OP_TILING_CHECK(
@@ -79,7 +84,7 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckHif4ScaleDtypeWithPertoken() const
 {
 #if QBMMV3_HIF4_AVAILABLE
     OP_TILING_CHECK(
-        inputParams_.isHif4PerGroup &&
+        IsHif4Input() &&
             (inputParams_.scaleDtype != ge::DT_HIFLOAT4_SCALE ||
              inputParams_.perTokenScaleDtype != ge::DT_HIFLOAT4_SCALE),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
@@ -117,7 +122,7 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraOutputDtype() const
             inputParams_.aDtype == ge::DT_FLOAT4_E1M2 && inputParams_.bDtype == ge::DT_FLOAT4_E1M2 &&
                 inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.cDtype != ge::DT_BF16,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                  "Output dtype should be BFLOAT16 with UINT32 scale, actual is %s.",
+                                  "Output dtype should be BFLOAT16 with FLOAT scale, actual is %s.",
                                   ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
             return false);
     }
@@ -134,7 +139,11 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraBiasConstraint(const gert::Sha
             static_cast<uint64_t>(scaleShape.GetDim(0)) == inputParams_.nSize && inputParams_.nSize != 1UL &&
             pertokenShape != nullptr && inputParams_.perTokenScaleDtype == ge::DT_FLOAT &&
             pertokenShape->GetStorageShape().GetDim(0) == 1L && inputParams_.mSize != 1UL,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Input bias is unsupported."), return false);
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "When input dtype is FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8 with per-channel FLOAT scale (dim 0 equals n) "
+            "and per-tensor FLOAT pertokenScale (dim 0 equals 1), bias is not supported."),
+        return false);
     return true;
 }
 
@@ -142,7 +151,7 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraShapeValid(const gert::Shape& 
                                                              const gert::StorageShape *pertokenShape,
                                                              const std::vector<int64_t> &dimValueOfMKN) const
 {
-    return CheckInputVaildInHif4PerGroupMode(scaleShape, pertokenShape, dimValueOfMKN);
+    return CheckInputValidInHif4PerGroupMode(scaleShape, pertokenShape, dimValueOfMKN);
 }
 
 bool QuantBatchMatmulV3CheckerArch9201::Hif4PertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const
@@ -195,7 +204,7 @@ bool QuantBatchMatmulV3CheckerArch9201::Hif4ScaleShapeCheck(const gert::Shape &s
     auto nDimIdx = inputParams_.transB ? 0 : 1;
     OP_TILING_CHECK(static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - 1)) != 1,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "In hif4 quantification, scale's dimension 2 shape should be equal to 2, but \
+                                          "In hif4 quantification, scale's dimension 2 shape should be equal to 1, but \
 actual is [%ld].",
                                           scaleShape.GetDim(scaleShapeLen - 1)),
                     return false);
@@ -220,7 +229,7 @@ shape should be equal to x2 n dimension size[%lu], but actual is [%ld].",
     return true;
 }
 
-bool QuantBatchMatmulV3CheckerArch9201::CheckInputVaildInHif4PerGroupMode(
+bool QuantBatchMatmulV3CheckerArch9201::CheckInputValidInHif4PerGroupMode(
     const gert::Shape& scaleShape, const gert::StorageShape *pertokenShape,
     const std::vector<int64_t> &dimValueOfMKN) const
 {
@@ -232,8 +241,8 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckInputVaildInHif4PerGroupMode(
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
             "When dtype of both x1 and x2 is hifloat4,\
-input or inffered [groupSizeM, groupSizeN ,groupSizeK] should be [1, 1, 64], \
-but now [groupSizeM, groupSizeN ,groupSizeK] is [%lu, %lu, %lu], \
+input or inferred [groupSizeM, groupSizeN, groupSizeK] should be [1, 1, 64], \
+but now [groupSizeM, groupSizeN, groupSizeK] is [%lu, %lu, %lu], \
 groupSize = groupSizeK | groupSizeN << 16 | groupSizeM << 32.",
             inputParams_.groupSizeM, inputParams_.groupSizeN, inputParams_.groupSizeK),
         return false);

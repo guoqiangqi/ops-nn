@@ -167,7 +167,7 @@ bool QuantBatchMatmulV3Checker::CheckScaleDtypeWithPertoken() const
                                               "when the dtype of input is FLOAT8 and pertokenScale exists, the dtype "
                                               "of scale must be FLOAT or FLOAT8_E8M0"),
         return false);
-    OP_TILING_CHECK(!(isFp4 || isFp8 || inputParams_.isHif4PerGroup) &&
+    OP_TILING_CHECK(!(isFp4 || isFp8 || IsHif4Input()) &&
                         inputParams_.perTokenScaleDtype != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "pertokenScale",
@@ -962,7 +962,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
     if (pertokenShape != nullptr) {
         auto pertokenDimNum = pertokenShape->GetStorageShape().GetDimNum();
         OP_TILING_CHECK(
-            !inputParams_.isPerBlock && !inputParams_.isMxPerGroup && !inputParams_.isHif4PerGroup &&
+            !inputParams_.isPerBlock && !HasPerGroupScale(inputParams_) &&
                 (pertokenDimNum != 1 || scaleShape.GetDimNum() != 1),
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 inputParams_.opName, "pertokenScale, scale",
@@ -1214,6 +1214,8 @@ const char* QuantBatchMatmulV3Checker::GetLegalInputDtypesDesc() const
 const char* QuantBatchMatmulV3Checker::GetLegalOutputDtypesDesc() const { return "INT8/FLOAT16/BFLOAT16/FLOAT/INT32"; }
 
 bool QuantBatchMatmulV3Checker::IsFp4Input() const { return inputParams_.aDtype == ge::DT_FLOAT4_E2M1; }
+
+bool QuantBatchMatmulV3Checker::IsHif4Input() const { return false; }
 
 bool QuantBatchMatmulV3Checker::CheckExtraABDtypePairs() const { return true; }
 

@@ -78,6 +78,7 @@ protected:
     virtual const char* GetLegalInputDtypesDesc() const;
     virtual const char* GetLegalOutputDtypesDesc() const;
     virtual bool IsFp4Input() const;
+    virtual bool IsHif4Input() const;
     virtual bool CheckExtraABDtypePairs() const;
     virtual bool CheckHif4ScaleDtypeWithPertoken() const;
     virtual bool CheckExtraOutputDtype() const;

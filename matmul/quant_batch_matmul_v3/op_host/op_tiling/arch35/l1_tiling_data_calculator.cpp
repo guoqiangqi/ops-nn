@@ -179,7 +179,7 @@ bool L1TilingDataCalculator::InitLeftL1Size()
 
 bool L1TilingDataCalculator::ComputeL1TilingDefault()
 {
-    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
+    if (HasPerGroupScale(inputParams_)) {
         uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
         uint64_t scaleBaseK = GetScaleBaseK(inputParams_, baseK_);
@@ -230,7 +230,7 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
                     return false);
     uint64_t leftL1SizeAfterFullA = leftL1Size_ - alignedSingleCoreASize;
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
-    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
+    if (HasPerGroupScale(inputParams_)) {
         uint64_t singleCoreScaleASize = GetSizeWithDataType(
             std::min(inputParams_.mSize, baseM_) * GetScaleBaseK(inputParams_, inputParams_.kSize),
             inputParams_.perTokenScaleDtype);
@@ -300,7 +300,7 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
     if (usedL1Size > leftL1Size_) {
         return false;
     }
-    if (!inputParams_.isMxPerGroup && !inputParams_.isHif4PerGroup) {
+    if (!HasPerGroupScale(inputParams_)) {
         return true;
     }
     if (!CalScaleFactorsStreamK(baseASize, baseBSize, targetK)) {
@@ -571,7 +571,7 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
     }
 
     // Keep single-copy size at least 32KB without exceeding L1.
-    uint64_t scaleBBaseK = (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ?
+    uint64_t scaleBBaseK = HasPerGroupScale(inputParams_) ?
                                GetScaleBaseK(inputParams_, baseK_) :
                                0UL;
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * (baseK_ + scaleBBaseK) * stepKbBase, inputParams_.bDtype);
@@ -716,7 +716,7 @@ bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4LUT()
 
 uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 {
-    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
+    if (HasPerGroupScale(inputParams_)) {
         // MX/hif4 kernels consume K in 64-element groups; scale bytes are reserved separately.
         return GetSizeWithDataType(baseM_ * ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
                                    inputParams_.aDtype);
@@ -730,7 +730,7 @@ uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 
 uint64_t L1TilingDataCalculator::GetSingleCoreBFullLoadSize() const
 {
-    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
+    if (HasPerGroupScale(inputParams_)) {
         // MX/hif4 kernels consume K in 64-element groups; scale bytes are reserved separately.
         return GetSizeWithDataType(baseN_ * ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::MXFP_DIVISOR_SIZE),
                                    inputParams_.bDtype);
