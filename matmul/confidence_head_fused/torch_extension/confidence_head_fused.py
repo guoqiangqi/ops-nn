@@ -37,8 +37,8 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
     def schema(self) -> str:
         return (
             "confidence_head_fused(Tensor hidden, Tensor weight, *, "
-            "Tensor? markov_emb=None, Tensor? temperature=None, "
-            "Tensor? clamp_low=None, Tensor? clamp_high=None) -> Tensor"
+            "Tensor? markov_emb=None, Tensor? temperature=None, Tensor? bias=None, "
+            "Scalar? clamp_low=None, Scalar? clamp_high=None) -> Tensor"
         )
 
     def register_meta(self):
@@ -49,40 +49,52 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
             *,
             markov_emb: Optional[torch.Tensor] = None,
             temperature: Optional[torch.Tensor] = None,
-            clamp_low: Optional[torch.Tensor] = None,
-            clamp_high: Optional[torch.Tensor] = None,
+            bias: Optional[torch.Tensor] = None,
+            clamp_low: Optional[float] = None,
+            clamp_high: Optional[float] = None,
         ) -> torch.Tensor:
-            _check_tensor(hidden, torch.bfloat16, 2, hidden.device, "hidden")
+            rank = hidden.dim()
+            torch._check(rank in (2, 3), lambda: "hidden must have rank 2 or 3")
+            _check_tensor(hidden, torch.bfloat16, rank, hidden.device, "hidden")
             _check_tensor(weight, torch.bfloat16, 1, hidden.device, "weight")
             k_markov = 0
             if markov_emb is not None:
                 _check_tensor(
-                    markov_emb, torch.bfloat16, 2, hidden.device, "markov_emb"
+                    markov_emb, torch.bfloat16, rank, hidden.device, "markov_emb"
                 )
-                torch._check(
-                    markov_emb.shape[0] == hidden.shape[0],
-                    lambda: "hidden and markov_emb batch sizes must match",
-                )
-                k_markov = markov_emb.shape[1]
+                for i in range(rank - 1):
+                    torch._check(
+                        markov_emb.shape[i] == hidden.shape[i],
+                        lambda: "hidden and markov_emb leading dimensions must match",
+                    )
+                k_markov = markov_emb.shape[-1]
+            rows = 1
+            for dim in hidden.shape[:-1]:
+                rows *= dim
+            torch._check(rows <= 0xFFFFFFFF, lambda: "Flattened rows must fit UINT32")
             torch._check(
-                hidden.shape[1] + k_markov <= 0xFFFFFFFF,
+                hidden.shape[-1] + k_markov <= 0xFFFFFFFF,
                 lambda: "K1+K2 must fit UINT32",
             )
             torch._check(
-                weight.shape[0] == hidden.shape[1] + k_markov,
+                weight.shape[0] == hidden.shape[-1] + k_markov,
                 lambda: "weight length must equal K1+K2",
             )
-            for name, tensor in (
-                ("temperature", temperature),
-                ("clamp_low", clamp_low),
-                ("clamp_high", clamp_high),
-            ):
-                if tensor is not None:
-                    _check_tensor(tensor, torch.float32, 1, hidden.device, name)
-                    torch._check(
-                        tensor.shape[0] == 1, lambda: f"{name} must have shape [1]"
-                    )
-            return hidden.new_empty((hidden.shape[0],), dtype=torch.float32)
+            if temperature is not None:
+                _check_tensor(
+                    temperature, torch.float32, 1, hidden.device, "temperature"
+                )
+                torch._check(
+                    temperature.shape[0] == 1, lambda: "temperature must have shape [1]"
+                )
+            if bias is not None:
+                _check_tensor(bias, torch.float32, 1, hidden.device, "bias")
+                torch._check(
+                    bias.shape[0] == hidden.shape[-2],
+                    lambda: "bias must have shape [N], shared across batches",
+                )
+            # Meta tensors do not carry values; nonzero temperature is checked at runtime.
+            return hidden.new_empty(hidden.shape[:-1], dtype=torch.float32)
 
 
 confidence_head_fused_builder = ConfidenceHeadFusedOpBuilder()
@@ -96,11 +108,12 @@ def _confidence_head_fused(
     *,
     markov_emb: Optional[torch.Tensor] = None,
     temperature: Optional[torch.Tensor] = None,
-    clamp_low: Optional[torch.Tensor] = None,
-    clamp_high: Optional[torch.Tensor] = None,
+    bias: Optional[torch.Tensor] = None,
+    clamp_low: Optional[float] = None,
+    clamp_high: Optional[float] = None,
 ) -> torch.Tensor:
     return confidence_head_fused_builder.load().confidence_head_fused(
-        hidden, weight, markov_emb, temperature, clamp_low, clamp_high
+        hidden, weight, markov_emb, temperature, bias, clamp_low, clamp_high
     )
 
 
@@ -110,15 +123,17 @@ def confidence_head_fused(
     *,
     markov_emb: Optional[torch.Tensor] = None,
     temperature: Optional[torch.Tensor] = None,
-    clamp_low: Optional[torch.Tensor] = None,
-    clamp_high: Optional[torch.Tensor] = None,
+    bias: Optional[torch.Tensor] = None,
+    clamp_low: Optional[float] = None,
+    clamp_high: Optional[float] = None,
 ) -> torch.Tensor:
-    """Compute confidence probabilities from BF16 hidden and optional Markov features."""
+    """Compute confidence probabilities from BF16 features and optional FP32 bias[N]."""
     return torch.ops.cann_ops_nn.confidence_head_fused(
         hidden,
         weight,
         markov_emb=markov_emb,
         temperature=temperature,
+        bias=bias,
         clamp_low=clamp_low,
         clamp_high=clamp_high,
     )
