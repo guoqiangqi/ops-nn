@@ -157,8 +157,7 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
                                               "the maximum output element count overflows int64");
         return ge::GRAPH_FAILED;
     }
-    const int64_t maxOutputElements =
-        (elementsNum == 0) ? 0 : std::max(elementsNum, indicesMaxNum + denseRows);
+    const int64_t maxOutputElements = (elementsNum == 0) ? 0 : std::max(elementsNum, indicesMaxNum + denseRows);
 
     yIndicesShapeRange->GetMax()->SetDimNum(kIndicesRank);
     yIndicesShapeRange->GetMax()->SetDim(0, maxOutputElements);

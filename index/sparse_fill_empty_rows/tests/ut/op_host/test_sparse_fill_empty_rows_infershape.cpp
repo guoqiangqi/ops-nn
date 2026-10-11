@@ -291,7 +291,6 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeSupportsZeroInnerDenseD
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMax()->GetDim(0), 2);
 }
 
-
 TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeCoversDuplicateIndices)
 {
     auto inferShapeRangeFunc = GetInferShapeRange();
