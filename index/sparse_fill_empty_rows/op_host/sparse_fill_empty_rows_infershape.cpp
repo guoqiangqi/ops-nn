@@ -15,6 +15,9 @@
 
 #include <string>
 
+#include <algorithm>
+#include <limits>
+
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -148,16 +151,24 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     const int64_t indicesMinNum = indicesShapeRange->GetMin()->GetDim(0);
     const int64_t indicesMaxNum = indicesMaxShape->GetDim(0);
     const int64_t indicesRankDim = indicesMaxShape->GetDim(1);
+    const int64_t denseRows = denseShape.GetDim(0);
+    if (elementsNum != 0 && indicesMaxNum > (std::numeric_limits<int64_t>::max() - denseRows)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", "overflow",
+                                              "the maximum output element count overflows int64");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t maxOutputElements =
+        (elementsNum == 0) ? 0 : std::max(elementsNum, indicesMaxNum + denseRows);
 
     yIndicesShapeRange->GetMax()->SetDimNum(kIndicesRank);
-    yIndicesShapeRange->GetMax()->SetDim(0, elementsNum);
+    yIndicesShapeRange->GetMax()->SetDim(0, maxOutputElements);
     yIndicesShapeRange->GetMax()->SetDim(1, indicesRankDim);
     yIndicesShapeRange->GetMin()->SetDimNum(kIndicesRank);
     yIndicesShapeRange->GetMin()->SetDim(0, minElementsNum);
     yIndicesShapeRange->GetMin()->SetDim(1, indicesRankDim);
 
     yValuesShapeRange->GetMax()->SetDimNum(kValuesRank);
-    yValuesShapeRange->GetMax()->SetDim(0, elementsNum);
+    yValuesShapeRange->GetMax()->SetDim(0, maxOutputElements);
     yValuesShapeRange->GetMin()->SetDimNum(kValuesRank);
     yValuesShapeRange->GetMin()->SetDim(0, minElementsNum);
 

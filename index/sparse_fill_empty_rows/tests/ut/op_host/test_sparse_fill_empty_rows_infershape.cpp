@@ -290,3 +290,20 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeSupportsZeroInnerDenseD
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMin()->GetDim(0), 2);
     EXPECT_EQ(context->GetOutputShapeRange(kEmptyRowOutputIdx)->GetMax()->GetDim(0), 2);
 }
+
+
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeCoversDuplicateIndices)
+{
+    auto inferShapeRangeFunc = GetInferShapeRange();
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    SparseFillEmptyRowsRangeCase rangeCase;
+    rangeCase.SetIndicesShape({6, 2}, {6, 2});
+    rangeCase.denseShapeData[0] = 2;
+    rangeCase.denseShapeData[1] = 3;
+    auto contextHolder = rangeCase.BuildContext();
+    auto context = contextHolder.GetContext();
+
+    ASSERT_EQ(inferShapeRangeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMax()->GetDim(0), 8);
+    EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMax()->GetDim(0), 8);
+}
