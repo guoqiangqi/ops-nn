@@ -627,6 +627,16 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
         if (chunkE * esz > 32768u) {
             chunkE = 32768u / esz;
         }
+        /* The middle bursts step the GM destination in chunkB = chunkE*esz bytes
+         * starting from a 32B-aligned midLo, so every step must stay 32B-aligned.
+         * The /16 sizing above guarantees that, but the wReal and 32768 clamps can
+         * break it (wReal 33/95/8196 measured): a misaligned MTE3 burst silently
+         * corrupts small odd rows (216/439_base) and device-faults the B2049/H2049
+         * family (372_base, 0x7bc83). Re-align to whole 32B units AFTER the clamps;
+         * rows narrower than one unit fall back to the segment path (chunkE = 0),
+         * matching the routing these shapes took before the staging buffer was
+         * widened to whole-UB. */
+        chunkE = (chunkE / (32u / esz)) * (32u / esz);
         if (chunkE < 16u) {
             chunkE = 0;
         }
