@@ -680,15 +680,10 @@ private:
                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
         } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
-                    WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
-#else
-                    WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
-                    WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
+            WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
 #endif
         }
     }
