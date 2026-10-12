@@ -24,7 +24,7 @@ class FunctionApi(BaseApi):
         def correction_compute(bias_correction, beta1, beta2, step):
             bias_correction1 = 1.0
             bias_correction2 = 1.0
-            if bias_correction == True:
+            if bias_correction:
                 bias_correction1 = 1 - math.pow(beta1, step)
                 bias_correction2 = 1 - math.pow(beta2, step)
             return bias_correction1, bias_correction2
