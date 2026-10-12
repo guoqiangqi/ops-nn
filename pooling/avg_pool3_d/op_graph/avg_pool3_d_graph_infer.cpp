@@ -59,4 +59,4 @@ ge::graphStatus InferDataTypeAvgPool3D(gert::InferDataTypeContext* context)
 
 IMPL_OP(AvgPool3D).InferDataType(InferDataTypeAvgPool3D);
 
-} // namespace ops test
+} // namespace ops

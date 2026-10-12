@@ -81,7 +81,7 @@ const aclTensor* AvgPoolUpdate5Hd(const aclTensor* x1, const aclTensor* x2, cons
         return nullptr;
     }
 
-    // INFER_SHAPE得到avgPoolUpdateOut的shape不对，因此需要手动设置avgPoolUpdateOut的StorageShape
+    // INFER_SHAPE得到avgPoolUpdateOut的shape不对，并且因此需要手动设置avgPoolUpdateOut的StorageShape
     int64_t c = avgPoolUpdateOut->GetViewShape().GetDim(NCHW_C_IDX);
     int64_t c0 = 0;
     int64_t c1 = 0;
