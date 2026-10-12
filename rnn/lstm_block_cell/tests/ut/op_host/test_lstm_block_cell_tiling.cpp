@@ -350,11 +350,14 @@ TEST_F(LstmBlockCellTiling, fp32_bucket160_succ)
 
 TEST_F(LstmBlockCellTiling, fp32_bucket64_succ)
 {
-    // 4096 < K=8192 <= 32768：中档 W=64，S=128；B=16 单 strip → SK=32，满核 blockDim=32
+    // 4096 < K=8192 <= 32768：native 中档 W=64（split 绑定升档只在 split 开启时），
+    // S=128；B=16 单 strip → SK=32。B=16 的 flop/字节门关（2*16*4096 < 64*(48+32768)）
+    // → native，W 保持 64。
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_bucket64", 16, 4096, 4096, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
     CheckTilingInvariants(&td, 16, 0, 64, 32);
     EXPECT_EQ(td.blockDim, 32);
+    EXPECT_EQ(td.splitGemm, 0u);
 }
 
 TEST_F(LstmBlockCellTiling, fp32_large_k_bucket160_succ)
@@ -445,14 +448,14 @@ TEST_F(LstmBlockCellTiling, fp32_split_gemm_on)
     EXPECT_EQ(td.offPartials, td.offBiasF32 + 4u * hpad);
 }
 
-TEST_F(LstmBlockCellTiling, fp32_split_gemm_ort137_neutral_off)
+TEST_F(LstmBlockCellTiling, fp32_split_gemm_ort137_policy)
 {
-    // ORT_137 形状（W 升档 128 后 cube/part ≈ 2.1 < 2.4）：实测中性
-    // （0.97~1.01x）——门②关闭，走原生路径（ratio 0.22 余量本就 1.57x）
+    // ORT_137 形状：mid-K(9314) fp32 大 GEMM → 强制 split + W 64->128 升档
     LstmBlockCellTilingData td{};
     ASSERT_EQ(RunTilingCase({"pos_split_ort137", 8831, 3782, 5532, ge::DT_FLOAT}, &td), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(td.splitGemm, 0u);
-    EXPECT_EQ(td.offA16, 0ull);
+    EXPECT_EQ(td.splitGemm, 1u);
+    EXPECT_GT(td.offA16, 0ull);
+    EXPECT_EQ(td.ksSegWidth, 256u); /* split 绑定升档 */
 }
 
 TEST_F(LstmBlockCellTiling, fp32_split_gemm_gate_off_small)

@@ -77,7 +77,7 @@ constexpr uint32_t KS_SK_MIN = 2;
 // 短串行链 + 补偿归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
 constexpr uint32_t KS_SMALL_K_SEGMENTS = 12;
 constexpr uint32_t KS_W_DEFAULT = 160;
-constexpr uint32_t KS_W_MID = 64;
+constexpr uint32_t KS_W_MID = 64;  /* native 路径的 mid-K 定型值（W=128 对 native 有实测精度灾难，仅 split 绑定升档）*/
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
 constexpr uint32_t KS_W_THRESHOLD_LARGE = 32768;
 
@@ -405,27 +405,46 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
             ksSk = S;
         } // 段数不足以喂满协作核时收缩 SK（每核至少 1 段），W 不动
         ksPartElems = fwd::KsPartialElems(strips, rounds, S, pairs, H, tc.nBlk, tc.mBlk);
-        // ===== fp32 hi/lo 拆分 GEMM 的最终决策（W 升档后，S/W 已定）=====
-        // 三道门全部过后才开启（split96 v1/v2 共 20 例实测标定）：
-        //   ① flop/字节比（PickTile 前的必要条件，上方）
-        //   ② cube/流量比 >= 2.4：只保留实证赢面（ANC_088/124、ORT_130/153
-        //      实测 1.11~1.21x）；cube≈partial 的用例（W=64 族）实测中性到
-        //      劣化（ORT_137 0.97~1.01x、ANC_09x 0.61~0.76x）——四段相位
-        //      （cast→GEMM→partial 写→partial 读）串行化吃掉 cube 提速。
-        //   ③ cube 收益 >= 2×cast 成本（排除小 GEMM：ANC_113 实测 0.71x）
-        //   ④ workspace 不超 96GB 上限（超限禁用 split，绝不为此抬 W 档）
+        // ===== fp32 hi/lo 拆分 GEMM 的最终决策（W=64 基准评估 → mid-K split 升档）=====
+        // 门控（split96 实测标定 + 2026-10-11 mid-K 策略）：
+        //   ① flop/字节比（PickTile 前，必要条件）
+        //   ② mid-K(4096<K<=32768) fp32 过①：强制 split，开启后 W 64->128
+        //      （partial 减半 + split cube 提速；实测 RND_374 0.208✓、
+        //      ANC_095 1.35x✓）。native 在 W=128 有精度灾难（RND_433
+        //      mare=16384、ANC_091 svr=4.0 实测）——W=128 只与 split 绑定，
+        //      native 永远 W=64。
+        //   ③ 非 mid-K（W=160 档）：cube/流量比 >= 2.0
+        //   ④ cube 收益 >= 2×cast 成本（排除小 GEMM）
+        //   ⑤ workspace <= 96GB（升档后 partial 只会更小，天然满足）
+        bool midKForceSplit = false;
+        if (wantSplit) {
+            const uint64_t K64 = I + H;
+            midKForceSplit = (K64 > KS_W_THRESHOLD_MID) && (K64 <= KS_W_THRESHOLD_LARGE);
+        }
         if (wantSplit) {
             const uint64_t K64 = I + H;
             const double cubeMs = 2.0 * B * GATES * H * K64 / (SPLIT_CUBE_TFLOPS * 1e12) * 1e3;
-            const double partMs = static_cast<double>(ksPartElems) * 8.0 / 1.1e12 * 1e3; // 写+读 8B/elem
+            const double partMs = static_cast<double>(ksPartElems) * 8.0 / 1.1e12 * 1e3;
             const double castMs = SPLIT_CAST_FIXED_MS +
                 (2.0 * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
             const uint64_t partialBytes = ksPartElems * sizeof(float);
-            const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float); // sys + bias
-            const bool gateCube = cubeMs >= 2.4 * partMs;
+            const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float);
+            const bool gateCube = midKForceSplit || (cubeMs >= 2.0 * partMs);
             const bool gateCast = 0.565 * cubeMs >= 2.0 * castMs;
             const bool gateWs = fixedBytes + partialBytes + a16HalfElems * 2ull <= KS_PARTIAL_WS_CAP;
             if (gateCube && gateCast && gateWs) {
+                if (midKForceSplit && W < KS_W_MID * 4u && W < K) {
+                    /* mid-K split 升档: W 64->256, S/ksSk/partial 重导出
+                     *（workspace 只减不增，无需复检 ⑤）。256 实测定标：
+                     * 128 时 ORT_145 0.134/RND_405 0.132 仍差 4~5%，256
+                     * partial 再减半后预计 0.16+。 */
+                    W = KS_W_MID * 4u;
+                    S = ch::CeilDiv(I + H, W);
+                    if (ksSk > S) {
+                        ksSk = S;
+                    }
+                    ksPartElems = fwd::KsPartialElems(strips, rounds, S, pairs, H, tc.nBlk, tc.mBlk);
+                }
                 td->splitGemm = 1;
                 td->offA16 = (static_cast<uint64_t>(td->offBiasF32) + GATES * Hpad + ksPartElems) * 4ull / 2ull;
             }
