@@ -15,6 +15,11 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+#include "conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
+
 #include "arch35/conv2d_v2.h"
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
@@ -22,6 +27,8 @@
 #include "arch35/conv2d_small_kernel_parallelism.h"
 #include "arch35/conv2d_small_kernel_fm_partload.h"
 #include "arch35/conv2d_v2_depthwise_simplify.h"
+#include "conv2d_v2_tiling_data.h"
+#include "arch35/full_mn_kernel/full_mn_kernel_pipeline.h"
 
 using namespace AscendC;
 using namespace Conv2DV2Key;
@@ -56,6 +63,11 @@ constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 constexpr ConvFormat fmapFormat = ConvFormat::NHWC;
 constexpr ConvFormat weightFormat = ConvFormat::FRACTAL_Z_C04;
 constexpr ConvFormat outputFormat = ConvFormat::NHWC;
+#elif defined(FORMAT_X) && FORMAT_X == FORMAT_NCHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NHWC && \
+    defined(FORMAT_Y) && FORMAT_Y == FORMAT_NCHW
+constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
+constexpr ConvFormat weightFormat = ConvFormat::NHWC;
+constexpr ConvFormat outputFormat = ConvFormat::NCHW;
 #elif defined(FORMAT_X) && FORMAT_X == FORMAT_NCHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_FRACTAL_Z && \
     defined(FORMAT_Y) && FORMAT_Y == FORMAT_NHWC
 constexpr ConvFormat fmapFormat = ConvFormat::NCHW;
@@ -93,6 +105,9 @@ template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0Pi
 __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y,
                                     GM_ADDR workspace, GM_ADDR tiling)
 {
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)
@@ -151,7 +166,41 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             op.Process(x, filter, bias, y, nullptr);
         }
     } else {
-        if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        if constexpr (FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 &&
+                      WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 &&
+                      L1PingPong == CONV_L1_PINGPONG_ALL_OPEN && L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&
+                      OutputOrder == CONV_OUTPUT_ORDER_M_MODE && IterOrder == CONV_ITER_ORDER_MITER_FIRST &&
+                      GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&
+                      EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&
+                      WeightUbTrans == CONV_WEIGHT_UB_TRANS_CLOSE && FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&
+                      InnerBatch == CONV_INNER_BATCH_SINGLE && DisContinuous == CONV_DIS_CONTINUOUS_CLOSE &&
+                      fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW &&
+                      weightFormat == ConvFormat::NHWC) {
+            REGISTER_TILING_FOR_TILINGKEY("FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 && "
+                                          "WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 && "
+                                          "L1PingPong == CONV_L1_PINGPONG_ALL_OPEN &&"
+                                          "L0PingPong == CONV_L0_PINGPONG_ALL_OPEN &&"
+                                          "OutputOrder == CONV_OUTPUT_ORDER_M_MODE &&"
+                                          "IterOrder == CONV_ITER_ORDER_MITER_FIRST &&"
+                                          "GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&"
+                                          "EnableSmallChannel == CONV_ENABLE_SMALL_CHANNEL_CLOSE &&"
+                                          "WeightUbTrans == CONV_WEIGHT_UB_TRANS_CLOSE &&"
+                                          "FmapCopyMode == CONV_FMAP_LOAD3D_MODE &&"
+                                          "InnerBatch == CONV_INNER_BATCH_SINGLE &&"
+                                          "DisContinuous == CONV_DIS_CONTINUOUS_CLOSE",
+                                          Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling);
+            GET_TILING_DATA_WITH_STRUCT(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling, tilingData, tiling);
+
+            if ASCEND_IS_AIC_CONV {
+                full_mn::Conv2dFullMNKernelPipeline<DTYPE_X, DTYPE_FILTER, DTYPE_Y, biasType::T,
+                                                    Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling>
+                    pipeline;
+                pipeline(tilingData, x, filter, bias, y);
+            }
+        } else
+#endif
+            if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
