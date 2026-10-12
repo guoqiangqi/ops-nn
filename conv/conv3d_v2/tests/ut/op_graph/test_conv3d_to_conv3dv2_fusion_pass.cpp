@@ -81,7 +81,6 @@ protected:
 
     void SetSocRaw(const std::string& socName, const std::map<std::string, std::vector<std::string>>& intrinsicDtypeMap)
     {
-        SocConfig::Ascend950().Apply();
         PlatformInfo platformInfo;
         platformInfo.str_info.short_soc_version = socName;
         OptionalInfo optionalInfo;

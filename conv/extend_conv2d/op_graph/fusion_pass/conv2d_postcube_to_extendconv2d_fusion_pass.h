@@ -123,6 +123,7 @@ protected:
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) override;
 
 private:
+    void NormalizeConvDescInfo();
     bool AddScaleReluToBoundAry(std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary);
     bool CheckConvPostCubeDtype(const ge::GNodePtr postCubeNode) const;
     bool CheckDescInfo();

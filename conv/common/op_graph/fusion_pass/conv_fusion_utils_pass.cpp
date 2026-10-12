@@ -168,12 +168,9 @@ void FillConvDescMetaFromDescs(ConvDescInfo& convDescInfo)
     convDescInfo.filterDtype = convDescInfo.filterDesc.GetDataType();
     convDescInfo.outputDtype = convDescInfo.outputDesc.GetDataType();
 
-    convDescInfo.fmapFormat = static_cast<Format>(
-        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.fmapDesc.GetFormat())));
-    convDescInfo.filterFormat = static_cast<Format>(
-        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.filterDesc.GetFormat())));
-    convDescInfo.outputFormat = static_cast<Format>(
-        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.outputDesc.GetFormat())));
+    convDescInfo.fmapFormat = convDescInfo.fmapDesc.GetFormat();
+    convDescInfo.filterFormat = convDescInfo.filterDesc.GetFormat();
+    convDescInfo.outputFormat = convDescInfo.outputDesc.GetFormat();
 
     convDescInfo.fmapShape = convDescInfo.fmapDesc.GetShape().GetDims();
     convDescInfo.filterShape = convDescInfo.filterDesc.GetShape().GetDims();
@@ -184,16 +181,6 @@ void FillConvDescMetaFromDescs(ConvDescInfo& convDescInfo)
         convDescInfo.biasFormat = convDescInfo.biasDesc.GetFormat();
         convDescInfo.biasShape = convDescInfo.biasDesc.GetShape().GetDims();
     }
-
-    convDescInfo.fmapDesc.SetOriginFormat(convDescInfo.fmapFormat);
-    convDescInfo.fmapDesc.SetDataType(convDescInfo.fmapDtype);
-    convDescInfo.filterDesc.SetDataType(convDescInfo.filterDtype);
-    if (convDescInfo.hasBias) {
-        convDescInfo.biasDesc.SetOriginFormat(convDescInfo.biasFormat);
-        convDescInfo.biasDesc.SetDataType(convDescInfo.biasDtype);
-    }
-    convDescInfo.outputDesc.SetOriginFormat(convDescInfo.outputFormat);
-    convDescInfo.outputDesc.SetDataType(convDescInfo.outputDtype);
 }
 
 bool FillConvTensorDescs(const GNode& convNode, ConvDescInfo& convDescInfo)

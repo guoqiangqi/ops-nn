@@ -41,8 +41,30 @@ void Conv2DPostCubeToExtendConv2DFusionPass::InitMember()
     graphIndex = REQUIRED_INPUT_NUMS;
 }
 
+void Conv2DPostCubeToExtendConv2DFusionPass::NormalizeConvDescInfo()
+{
+    convDescInfo.fmapFormat = static_cast<Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.fmapDesc.GetFormat())));
+    convDescInfo.filterFormat = static_cast<Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.filterDesc.GetFormat())));
+    convDescInfo.outputFormat = static_cast<Format>(
+        ge::GetPrimaryFormat(static_cast<int32_t>(convDescInfo.outputDesc.GetFormat())));
+
+    convDescInfo.fmapDesc.SetOriginFormat(convDescInfo.fmapFormat);
+    convDescInfo.fmapDesc.SetDataType(convDescInfo.fmapDtype);
+    convDescInfo.filterDesc.SetDataType(convDescInfo.filterDtype);
+    if (convDescInfo.hasBias) {
+        convDescInfo.biasDesc.SetOriginFormat(convDescInfo.biasFormat);
+        convDescInfo.biasDesc.SetDataType(convDescInfo.biasDtype);
+    }
+    convDescInfo.outputDesc.SetOriginFormat(convDescInfo.outputFormat);
+    convDescInfo.outputDesc.SetDataType(convDescInfo.outputDtype);
+}
+
 bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convNode)
 {
+    NormalizeConvDescInfo();
+
     FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
                       OP_LOGD(convDescInfo.nodeNameStr, "Current soc not supported, no fusion."), return false);
 
