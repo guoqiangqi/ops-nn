@@ -680,15 +680,15 @@ private:
                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
         } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-            WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+                    WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
+                    WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
 #else
-            WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-            WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+                    WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
+                    WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign));
 #endif
         }
     }
@@ -806,8 +806,9 @@ private:
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             else if constexpr (LAST_LOOP_NUMS == 4) {
-                uint32_t sregSecondReduce = firstVcaddNum - VL_F32 * NUM_THREE;
-                MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
+                // 设计域：firstVcaddNum 恰为 256（numRAlign∈[16384,32768)），4 个寄存器恰好装满，
+                // xReg4 无尾道（firstVcaddNum 为 2 的幂）；当前 tiling 下 numRAlign 上界不足
+                // 8192，本分支为防御路径
                 RegTensor<float> xReg4;
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
@@ -815,7 +816,7 @@ private:
                     Add(xReg1, xReg1, xReg2, pregFull);
                     LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
                     LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
-                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(xReg3, xReg3, xReg4, pregLast);
+                    Add(xReg3, xReg3, xReg4, pregFull);
                     Add(xReg1, xReg1, xReg3, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
@@ -960,8 +961,9 @@ private:
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             else if constexpr (LAST_LOOP_NUMS == 4) {
-                uint32_t sregSecondReduce = firstVcaddNum - VL_F32 * NUM_THREE;
-                MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
+                // 设计域：firstVcaddNum 恰为 256（numRAlign∈[16384,32768)），4 个寄存器恰好装满，
+                // xReg4 无尾道（firstVcaddNum 为 2 的幂）；当前 tiling 下 numRAlign 上界不足
+                // 8192，本分支为防御路径
                 RegTensor<float> xReg4;
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
@@ -969,7 +971,7 @@ private:
                     Add(xReg1, xReg1, xReg2, pregFull);
                     LoadAlign(xReg3, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 2));
                     LoadAlign(xReg4, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32 * 3));
-                    Add<float, AscendC::Reg::MaskMergeMode::MERGING>(xReg3, xReg3, xReg4, pregLast);
+                    Add(xReg3, xReg3, xReg4, pregFull);
                     Add(xReg1, xReg1, xReg3, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
@@ -1527,6 +1529,8 @@ private:
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
     static constexpr int32_t NUM_ONE = 1;
     static constexpr int32_t NUM_TWO = 2;
+    static constexpr int32_t NUM_THREE = 3;
+    static constexpr int32_t NUM_FOUR = 4;
     static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 2 * VL_F32;
 
     constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
