@@ -988,6 +988,39 @@ TEST_F(FusedConv2dTiling, relu_flags_are_per_conv)
     EXPECT_EQ(r.data.relu2, 1U);
 }
 
+// bias_mask 能**逐层**开关，不是只有「都带/都不带」两档。
+//
+// 这条是单独加的，因为 harness 的 `bias: true/false` 是两层一起开关的，
+// 0b01 / 0b10 这两档在用例表里走不到。list 恒有两个实例，没被选中的那个算子不读
+// —— 所以这里顺便把「未选中的实例形状不对也不该拦」钉住：b2 给了个错长度，
+// mask=0b01 时必须照样通过。
+TEST_F(FusedConv2dTiling, bias_mask_selects_layers_independently)
+{
+    // 只有 conv1 带。b2 故意给错长度，证明未选中的实例不参与形状校验。
+    Invocation onlyConv1 = BaseFp16();
+    onlyConv1.biasMaskOverride = 0b01;
+    onlyConv1.bias2Len = 7;
+    const TilingResult a = RunTiling(onlyConv1);
+    ASSERT_EQ(a.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(a.data.hasBias1, 1U);
+    EXPECT_EQ(a.data.hasBias2, 0U);
+
+    // 只有 conv2 带。
+    Invocation onlyConv2 = BaseFp16();
+    onlyConv2.biasMaskOverride = 0b10;
+    onlyConv2.bias1Len = 7;
+    const TilingResult b = RunTiling(onlyConv2);
+    ASSERT_EQ(b.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(b.data.hasBias1, 0U);
+    EXPECT_EQ(b.data.hasBias2, 1U);
+
+    // 反过来：被选中的那个形状不对，必须拦。
+    Invocation badSelected = BaseFp16();
+    badSelected.biasMaskOverride = 0b01;
+    badSelected.bias1Len = 7;
+    EXPECT_EQ(RunTiling(badSelected).status, ge::GRAPH_FAILED);
+}
+
 // bias_mask 里超出层数的位表达不了任何东西：调用方以为给某一层开了 bias，而那一层
 // 不存在。静默忽略的话，他拿到的是一个「bias 没生效」的正确编译结果。
 TEST_F(FusedConv2dTiling, rejects_bias_mask_out_of_range)
