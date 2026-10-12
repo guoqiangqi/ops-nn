@@ -177,23 +177,9 @@ class AdamWQuantParameters:
 def adamw_8bit_blockwise_step(params: AdamWQuantParameters):
     (
         varRef_dtype,
-        grad_dtype,
-        mRef_dtype,
-        vRef_dtype,
-        qmapM_dtype,
-        qmapV_dtype,
-        absmaxMRef_dtype,
-        absmaxVRef_dtype,
         step_dtype,
     ) = (
         params.varRef.dtype,
-        params.grad.dtype,
-        params.mRef.dtype,
-        params.vRef.dtype,
-        params.qmapM.dtype,
-        params.qmapV.dtype,
-        params.absmaxMRef.dtype,
-        params.absmaxVRef.dtype,
         params.step_t.dtype,
     )
     varRef = params.varRef
@@ -253,13 +239,7 @@ def adamw_8bit_blockwise_step(params: AdamWQuantParameters):
 @register("executor_apply_adam_w_quant")
 class FunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
-
+        if self.device not in ("gpu", "npu"):
             params = AdamWQuantParameters(
                 varRef=input_data.kwargs["varRef"],
                 grad=input_data.kwargs["grad"],

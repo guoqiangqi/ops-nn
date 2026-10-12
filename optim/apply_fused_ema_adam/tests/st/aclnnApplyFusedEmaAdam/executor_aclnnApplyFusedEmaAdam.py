@@ -24,7 +24,7 @@ class FunctionApi(BaseApi):
         def correction_compute(bias_correction, beta1, beta2, step):
             bias_correction1 = 1.0
             bias_correction2 = 1.0
-            if bias_correction == True:
+            if bias_correction:
                 bias_correction1 = 1 - math.pow(beta1, step)
                 bias_correction2 = 1 - math.pow(beta2, step)
             return bias_correction1, bias_correction2
@@ -65,12 +65,7 @@ class FunctionApi(BaseApi):
             s_ = emaDecay * s + (1 - emaDecay) * var_
             return var_, m_, v_, s_
 
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
+        if self.device not in ("gpu", "npu"):
             var_, m_, v_, s_ = fusedEmaAdam(
                 input_data.kwargs["grad"],
                 input_data.kwargs["var"],
