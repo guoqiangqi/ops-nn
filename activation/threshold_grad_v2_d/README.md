@@ -11,6 +11,8 @@
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
 
+> 说明：本表表示 ThresholdGradV2D 算子的整体产品支持情况，不代表每个调用入口和数据类型在所有产品上均可用。通过 `aclnnThresholdBackward` 接口使用 INT64 时，仅当运行时当前 NPU 架构为 Regbase 且 threshold 被实现判定为 0 时支持；其他架构或 threshold 未被判定为 0 时不支持 INT64。GE `ThresholdGradV2D` 算子定义的输入和输出类型以本页参数表列出的六种类型为准。
+
 ## 功能说明
 
 - 算子功能：完成threshold正向操作的反向传播梯度计算。当threshold==0时等价于ReluGrad。
