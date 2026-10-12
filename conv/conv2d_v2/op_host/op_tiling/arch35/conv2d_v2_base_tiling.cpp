@@ -577,6 +577,10 @@ void Conv2dBaseTiling::CalcASWTStrategy()
     uint32_t mWindows = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(opInfo_->aicoreNum))));
     mWindows = (mWindows + 1) / 2 * 2;
     mWindows = static_cast<uint32_t>(std::min<uint64_t>(batchBlocks * mBlocks, mWindows));
+    // A single-block window provides no ASWT L2 locality benefit.
+    if (mWindows <= 1) {
+        return;
+    }
     tilingData_.set_mWindows(mWindows);
     flagInfo_.isASWT = true;
     OP_LOGI(context_->GetNodeName(),
