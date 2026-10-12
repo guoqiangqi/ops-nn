@@ -801,9 +801,6 @@ private:
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             else if constexpr (LAST_LOOP_NUMS == 4) {
-                // 设计域：firstVcaddNum 恰为 256（numRAlign∈[16384,32768)），4 个寄存器恰好装满，
-                // xReg4 无尾道（firstVcaddNum 为 2 的幂）；当前 tiling 下 numRAlign 上界不足
-                // 8192，本分支为防御路径
                 RegTensor<float> xReg4;
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
@@ -956,9 +953,6 @@ private:
             }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             else if constexpr (LAST_LOOP_NUMS == 4) {
-                // 设计域：firstVcaddNum 恰为 256（numRAlign∈[16384,32768)），4 个寄存器恰好装满，
-                // xReg4 无尾道（firstVcaddNum 为 2 的幂）；当前 tiling 下 numRAlign 上界不足
-                // 8192，本分支为防御路径
                 RegTensor<float> xReg4;
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
