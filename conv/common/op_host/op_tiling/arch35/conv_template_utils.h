@@ -441,6 +441,7 @@ struct ConvTilingKeyPara {
     uint64_t fmapCppyMode = 0;
     uint64_t innerBatch = 0;
     uint64_t disContinuous = 0;
+    uint64_t isAswt = 0;
     uint64_t batchOne = 0;
     uint64_t noPad = 0;
     uint64_t smallWeight = 0;

@@ -13,6 +13,11 @@
  * \brief
  */
 
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+#include "../conv2d_v2/conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
+
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
@@ -39,6 +44,9 @@ __global__ __aicore__ void quant_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR scale
     SetSysWorkspace(workspace);
     __gm__ uint8_t* user = GetUserWorkspace(workspace);
 
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)

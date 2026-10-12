@@ -25,7 +25,9 @@
 #include "../conv2d_v2_tiling.h"
 #include "conv2d_v2_tuning_tiling.h"
 #include "conv2d_v2_tiling_utils.h"
+#include "conv2d_v2_base_tiling_aswt.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
+#include "../../../op_kernel/conv2d_v2_tiling_data.h"
 #include "error_util.h"
 
 namespace optiling {
@@ -103,6 +105,18 @@ protected:
     void GetCachedTilingDataAux();
     ge::graphStatus GetTilingFromFastTiling();
 
+    // ASWT
+    void PrintASWTTilingInfo();
+    uint64_t GetIsAWST();
+    void FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t adaptBaseM, int64_t adaptBaseN);
+    void GetTailRegions(vector<tailRegion>& tailRegions, uint64_t oriM, uint64_t baseM, uint64_t baseN,
+                        uint64_t mWindow);
+    void SetAWSTTilingdata(vector<tailRegion>& tailRegions, uint64_t mWindow);
+    void ASWTDecision();
+    uint64_t ASWTDecisionMWindow(uint64_t mCuts);
+    void FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling& tiling);
+    bool IsMNFullLoadKPartia();
+
 private:
     conv_tiling::Conv2dTiling conv2dApiTiling_;
     optiling::conv_ops_tiling::ConvOriGroupInfo oriGroupInfo_;
@@ -110,6 +124,7 @@ private:
     conv_tiling::ConvC04Info c04Info_;
     conv_tiling::Conv2DBasicBlockInfo conv2dBasicBlockInfo_;
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
+    Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling Conv2DMNFullLoadKPartialTiling_;
 
     ConvTilingParseInfo* opInfo_ = nullptr;
     ConvAscendcShapesInfo shapeInfo_;
