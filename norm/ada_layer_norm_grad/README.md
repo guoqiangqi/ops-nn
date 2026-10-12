@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     ×    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -105,15 +105,15 @@
     <tr>
       <td>rstd</td>
       <td>输入</td>
-      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。与输入`dy`的数据类型相同。shape与`mean`的shape相等，为[B…, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示`x`的标准差的倒数，对应计算公式中的`rstd`。shape与`mean`的shape相等，为[B…, H, 1]，最后一维固定为1，其他维度与`x`一致。</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mean</td>
       <td>输入</td>
-      <td>表示`x`的均值，对应计算公式中的`mean`。与输入`dy`的数据类型相同。shape与`rstd`的shape相等，为[B…, H, 1]。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>表示`x`的均值，对应计算公式中的`mean`。shape与`rstd`的shape相等，为[B…, H, 1]。</td>
+      <td>FLOAT32</td>
       <td>ND</td>
     </tr>
         <tr>
