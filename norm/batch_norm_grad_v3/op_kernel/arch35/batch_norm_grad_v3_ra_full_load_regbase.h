@@ -34,7 +34,9 @@ public:
                                           RegTensor<float>& gammaReg, RegTensor<float>& dgammaReg,
                                           RegTensor<float>& dbetaReg, float reciprocal, MaskReg& pMask, uint32_t offset)
     {
-        RegTensor<float> xReg, dyReg;
+        // dx = (dy − ((x̂·dgamma + dbeta)·(1/N))) · grad_scale
+        // 合并减形态（VF 循环内不引入分支），grad_scale 预合并
+        RegTensor<float> xReg, dyReg, gsReg;
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
         Sub<float, MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
@@ -43,8 +45,9 @@ public:
         Add<float, MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
         Muls<float, float, MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
         Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-        Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-        Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
+        // 预合并 grad_scale = fl(rstd*gamma)
+        Mul<float, MaskMergeMode::ZEROING>(gsReg, rstdReg, gammaReg, pMask);
+        Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gsReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, offset);
     }
     __aicore__ inline BatchNormGradV3RAFullLoad(TPipe* pipe) { pipe_ = pipe; }
@@ -211,15 +214,17 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
 
-                    // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
+                    // dx = (dy − ((x̂·dgamma + dbeta)·(1/N))) · grad_scale
+                    // 合并减形态（VF 循环内不引入分支），grad_scale 预合并
+                    AscendC::Reg::RegTensor<float> gsReg1;
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
                     Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(gsReg1, rstdReg, gammaReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gsReg1, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, i * outerStride);
                 }
             }
@@ -253,14 +258,14 @@ public:
                     // dbetaReg = dyReg + dyReg2
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
-                    // dgammaReg = (xReg - meanReg) * rstdReg * dyReg + (xReg2 - meanReg) * rstdReg * dyReg2
+                    // dgammaReg = (xReg - meanReg) * dyReg + (xReg2 - meanReg) * dyReg2
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, dyReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
+                    // 对齐 CUDA native: 第二元素乘加 MulAddDst 单次舍入(P3)
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg2, dyReg2, pMask);
+                    // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 归约完成后统一乘一次(先归约后乘)
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
@@ -305,20 +310,18 @@ public:
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dyReg3, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
-                    // dgammaReg = (xReg - meanReg) * rstdReg * dyReg
-                    //           + (xReg2 - meanReg) * rstdReg * dyReg2
-                    //           + (xReg3 - meanReg) * rstdReg * dyReg3
+                    // dgammaReg = (xReg - meanReg) * dyReg
+                    //           + (xReg2 - meanReg) * dyReg2
+                    //           + (xReg3 - meanReg) * dyReg3
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, dyReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
+                    // 对齐 CUDA native: 串行累加, 后续元素乘加 MulAddDst 单次舍入(P3)
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg2, dyReg2, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, dyReg3, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, xReg3, pMask);
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg3, dyReg3, pMask);
+                    // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 归约完成后统一乘一次(先归约后乘)
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
@@ -369,29 +372,26 @@ public:
                     StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
 
                     // calc dgamma
+                    // 对齐 CUDA native: 串行累加(元素 0,1,2,3 序, 对应 native 单线程 blockDim.y=1
+                    // 的逐元素 FMA 链), 首元素独立舍入, 后续元素乘加 MulAddDst 单次舍入(P3)
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, i * outerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, i * outerStride);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    LoadOneTensor<DY_TYPE>(xAddr, xReg3, pMask, i * outerStride + innerStride * 2);
-                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, i * outerStride + innerStride * 2);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, dyReg3, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, xReg3, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, dyReg, pMask);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg2, pMask, i * outerStride + innerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, i * outerStride + innerStride);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg2, dyReg2, pMask);
+                    LoadOneTensor<DY_TYPE>(xAddr, xReg3, pMask, i * outerStride + innerStride * 2);
+                    LoadOneTensor<DY_TYPE>(dyAddr, dyReg3, pMask, i * outerStride + innerStride * 2);
+                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg3, dyReg3, pMask);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg4, pMask, i * outerStride + innerStride * 3);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, meanReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, dyReg4, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, rstdReg, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, xReg4, pMask);
-                    Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
+                    MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg4, dyReg4, pMask);
+                    // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 归约完成后统一乘一次(先归约后乘)
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
@@ -442,21 +442,18 @@ public:
                         LoadOneTensor<DY_TYPE>(dyAddr, dy1Reg, pMask, i * outerStride + (2 * j + 0) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dyFold1Reg, pMask,
                                                i * outerStride + (2 * j + 0 + vfFoldLoopOffset1) * innerStride);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dyFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(xAddr, xFold1Reg, pMask,
                                                i * outerStride + (2 * j + 0 + vfFoldLoopOffset1) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
+                        // 对齐 CUDA native: 对折元素乘加 MulAddDst 单次舍入(P3)
+                        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, xFold1Reg, dyFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask, i * outerStride + (2 * j + 1) * innerStride);
                         LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask, i * outerStride + (2 * j + 1) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dyFold2Reg, pMask,
                                                i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
@@ -465,9 +462,8 @@ public:
                         LoadOneTensor<DY_TYPE>(xAddr, xFold2Reg, pMask,
                                                i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, dyFold2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, xFold2Reg, pMask);
+                        // 对齐 CUDA native: 对折元素乘加 MulAddDst 单次舍入(P3)
+                        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, xFold2Reg, dyFold2Reg, pMask);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
                         StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask, i * outerStride + j * innerStride);
                     }
@@ -479,7 +475,6 @@ public:
                                                i * outerStride + vfFoldLoopOffset2 * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
                         LoadOneTensor<DY_TYPE>(
                             dyAddr, dyFold1Reg, pMask,
                             i * outerStride + vfFoldLoopOffset2 * innerStride + vfFoldLoopOffset1 * innerStride);
@@ -488,9 +483,8 @@ public:
                             xAddr, xFold1Reg, pMask,
                             i * outerStride + vfFoldLoopOffset2 * innerStride + vfFoldLoopOffset1 * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
+                        // 对齐 CUDA native: 对折元素乘加 MulAddDst 单次舍入(P3)
+                        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, xFold1Reg, dyFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask,
                                                i * outerStride + (vfFoldLoopOffset2 + 1) * innerStride);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
@@ -499,9 +493,8 @@ public:
                         LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask,
                                                i * outerStride + (vfFoldLoopOffset2 + 1) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
+                        // 对齐 CUDA native: 该元素乘加 MulAddDst 单次舍入(P3)
+                        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x2Reg, dy2Reg, pMask);
                         StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask,
                                               i * outerStride + vfFoldLoopStep1 * innerStride);
                     }
@@ -513,7 +506,6 @@ public:
                                                i * outerStride + (vfFoldLoopOffset3 + 2 * j + 0) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask,
                                                i * outerStride + (vfFoldLoopOffset3 + 2 * j + 1) * innerStride);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
@@ -522,9 +514,8 @@ public:
                         LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask,
                                                i * outerStride + (vfFoldLoopOffset3 + 2 * j + 1) * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
+                        // 对齐 CUDA native: 该元素乘加 MulAddDst 单次舍入(P3)
+                        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x2Reg, dy2Reg, pMask);
                         StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask,
                                               i * outerStride + (vfFoldLoopStep1 + vfFoldLoopStep2 + j) * innerStride);
                     }
@@ -547,6 +538,8 @@ public:
                     StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
                     LoadTwoTensorSum(dgammawsAddr, dgammaReg, pMask, i * outerStride + 0 * innerStride,
                                      i * outerStride + 1 * innerStride);
+                    // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 归约完成后统一乘一次(先归约后乘)
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
                     StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
