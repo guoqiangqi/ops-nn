@@ -21,8 +21,7 @@
 
 #pragma once
 
-#include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#include "basic_api/kernel_basic_intf.h"
 #include "../../../common/arch35/weight_quant_batch_matmul_cube_compute_tools.h"
 #include "../tool_arch35.h"
 #include "../../weight_quant_batch_matmul_v2_constant.h"
