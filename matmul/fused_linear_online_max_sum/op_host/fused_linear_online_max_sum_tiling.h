@@ -34,6 +34,7 @@ TILING_DATA_FIELD_DEF(float, vocabEndIndex);
 TILING_DATA_FIELD_DEF(uint64_t, initWorkspaceLength);
 TILING_DATA_FIELD_DEF(uint64_t, cubeCoreNumAligned);
 TILING_DATA_FIELD_DEF(uint64_t, matmulInputEmptyFlag);
+TILING_DATA_FIELD_DEF(uint64_t, isDeterministicFlag);
 TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, mmTiling);
 END_TILING_DATA_DEF;
 

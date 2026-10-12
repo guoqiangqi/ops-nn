@@ -30,6 +30,7 @@ struct FusedLinearOnlineMaxSumTilingData {
     uint64_t initWorkspaceLength = 0;
     uint64_t cubeCoreNumAligned = 0;
     uint64_t matmulInputEmptyFlag = 0;
+    uint64_t isDeterministicFlag = 0;
     TCubeTiling mmTiling;
 };
 

@@ -66,7 +66,7 @@ class AclnnFusedLinearOnlineMaxSum(BaseApi):
 
         partition_vocab_size = vocab_parallel_logits.size()[-1]
         logits_2d = logits_sub.view(-1, partition_vocab_size)
-        masked_target_1d = masked_target.view(-1)
+        masked_target_1d = masked_target.view(-1).to(input.device)
         arange_1d = torch.arange(start=0, end=logits_2d.size()[0], device=input.device)
         predicted_logits_1d = logits_2d[arange_1d, masked_target_1d]
         predicted_logits_1d = predicted_logits_1d.clone().contiguous()

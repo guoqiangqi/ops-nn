@@ -117,6 +117,7 @@ private:
     float vocabEndIndex_ = 0;
     uint64_t vocabParallelLogitsOutFlag_ = 1;
     bool isArch35Soc_ = false;
+    bool isDeterministic_ = false;
 };
 
 ge::graphStatus FusedLinearOnlineMaxSumTiling::Init()
@@ -251,6 +252,8 @@ bool FusedLinearOnlineMaxSumTiling::GetAttrAndCheck()
 ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
 {
     OP_LOGD(opName_, "TilingForFusedLinearOnlineMaxSum RunKernelTiling start.");
+    // 确定性计算分支仅面向A2/A3
+    isDeterministic_ = (tilingContext_->GetDeterministic() == 1) && !isArch35Soc_;
     bufSize_ = ubSize_ - RESVERD_BUFF_BYTES;
 
     if (!CheckShapeInfoValid()) {
@@ -263,10 +266,20 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
 
     uint64_t mBlockNum = Ops::Base::CeilDiv(btSize_, baseM_);
     uint64_t nBlockNum = Ops::Base::CeilDiv(vSize_, baseN_);
-    uint64_t totalTasks = mBlockNum * nBlockNum;
-    if (totalTasks < aiCubeNum_) {
-        aiCubeNum_ = totalTasks;
-        aiVecNum_ = aiCubeNum_ * DOUBLE_COF;
+    if (isDeterministic_) {
+        // batch一致性：cube核数只由n(词表维)决定，与batch(m)解耦；kernel按列块分核
+        // （每个核处理 nIdx ≡ coreIdx_ (mod cubeCoreNum_) 的列块 × 所有 m 行块），
+        // 任一行 r 的 n-chunk 归约分组只取决于 nIdx（与 m 无关），保证任意 batch 切分下结果 bit 一致。
+        if (nBlockNum < aiCubeNum_) {
+            aiCubeNum_ = nBlockNum;
+            aiVecNum_ = aiCubeNum_ * DOUBLE_COF;
+        }
+    } else {
+        uint64_t totalTasks = mBlockNum * nBlockNum;
+        if (totalTasks < aiCubeNum_) {
+            aiCubeNum_ = totalTasks;
+            aiVecNum_ = aiCubeNum_ * DOUBLE_COF;
+        }
     }
     if (aiCubeNum_ == static_cast<uint64_t>(0)) {
         aiCubeNum_ = static_cast<uint64_t>(1);
@@ -321,6 +334,7 @@ void FusedLinearOnlineMaxSumTiling::FillTilingData()
     tilingData_.set_vocabEndIndex(vocabEndIndex_);
     tilingData_.set_initWorkspaceLength(initWorkspaceLength_);
     tilingData_.set_matmulInputEmptyFlag(matmulInputEmptyFlag_);
+    tilingData_.set_isDeterministicFlag(isDeterministic_ ? 1UL : 0UL);
 }
 
 void FusedLinearOnlineMaxSumTiling::PrintTilingData()
