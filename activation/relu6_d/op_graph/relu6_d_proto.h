@@ -46,8 +46,8 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_RELU6D
 #define OPS_PROTO_DEF_RELU6D
 REG_OP(Relu6D)
-    .INPUT(x, TensorType::RealNumberType())
-    .OUTPUT(y, TensorType::RealNumberType())
+    .INPUT(x, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT32}))
     .ATTR(scale, Float, 1.0)
     .OP_END_FACTORY_REG(Relu6D)
 #endif
