@@ -58,32 +58,56 @@ def _scalar_f32(x):
 
 
 def _tf_apply_ftrl(var32, accum32, linear32, grad32, lr, l1, l2, lr_power):
-    """Reference update via tf.raw_ops.ResourceApplyFtrl (FTRL-Proximal V1).
+    """Reference update via tf.raw_ops.ApplyFtrl (FTRL-Proximal V1), in FP32.
 
-    ResourceApplyFtrl is the resource-variable form of the ApplyFtrl kernel and
-    is bit-for-bit its update rule (var/accum/linear carried as mutable Variables,
-    single in-place-updated `var` read back). We use the V1 op explicitly and do
-    NOT use ApplyFtrlV2 — V2 adds an l2_shrinkage term absent from this operator.
-    All buffers are FP32 (tensors up-cast by the caller; scalars are FP32).
+    Runs in an isolated tf.Graph + tf.compat.v1.Session with reference
+    (non-resource) variables created via tf.compat.v1.Variable(...,
+    use_resource=False). No global tf.compat.v1.disable_eager_execution() and
+    no global resource-variable switch: the eager mode of the TTK process and
+    of the other goldens stays untouched — the v1 session only lives inside
+    this function's `with` blocks.
+
+    State handling: var / accum / linear are initialized from the case's own
+    inputs (independent per-case state). The ApplyFtrl node is executed, then
+    the updated `var` is read back — `upd` is fetched together with `var` in
+    the same run and asserted equal, which proves the update node actually ran
+    (rather than the initial state being read by mistake).
+
+    Op-type proof: the built graph's update node type is checked to be
+    'ApplyFtrl' (see self-smoke) — the computation path is exactly the
+    specified raw op, V1 semantics (multiply_linear_by_lr=False), not
+    ApplyFtrlV2 and not a numpy formula.
     """
     tf = _tf()
-    with tf.device("/CPU:0"):
-        var = tf.Variable(var32, dtype=tf.float32)
-        accum = tf.Variable(accum32, dtype=tf.float32)
-        linear = tf.Variable(linear32, dtype=tf.float32)
-        tf.raw_ops.ResourceApplyFtrl(
-            var=var.handle,
-            accum=accum.handle,
-            linear=linear.handle,
-            grad=tf.constant(grad32, dtype=tf.float32),
-            lr=tf.constant(lr, tf.float32),
-            l1=tf.constant(l1, tf.float32),
-            l2=tf.constant(l2, tf.float32),
-            lr_power=tf.constant(lr_power, tf.float32),
-            use_locking=False,
-            multiply_linear_by_lr=False,
+    with tf.Graph().as_default() as graph:
+        with tf.device("/CPU:0"):
+            var = tf.compat.v1.Variable(var32, name="var", use_resource=False)
+            accum = tf.compat.v1.Variable(accum32, name="accum", use_resource=False)
+            linear = tf.compat.v1.Variable(linear32, name="linear", use_resource=False)
+            upd = tf.raw_ops.ApplyFtrl(
+                var=var,
+                accum=accum,
+                linear=linear,
+                grad=tf.constant(grad32, dtype=tf.float32),
+                lr=lr,
+                l1=l1,
+                l2=l2,
+                lr_power=lr_power,
+                use_locking=False,
+                multiply_linear_by_lr=False,
+            )
+            assert upd.op.type == "ApplyFtrl", upd.op.type
+            init = tf.compat.v1.global_variables_initializer()
+        with tf.compat.v1.Session(graph=graph) as sess:
+            sess.run(init)
+            var_val, upd_val = sess.run([var, upd])
+        # the node output aliases the updated var buffer (ref semantics);
+        # NaN-aware: out-of-domain inputs legitimately produce NaN, and
+        # NaN == NaN here (the same buffer) must not read as "not executed".
+        assert np.array_equal(var_val, upd_val, equal_nan=True), (
+            "ApplyFtrl update not executed"
         )
-        return var.numpy()
+        return var_val
 
 
 def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
@@ -91,29 +115,35 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
     Golden for apply_ftrl (FTRL-Proximal V1, kernel pathway), benchmarked
     against TensorFlow.
 
-    Reference: tf.raw_ops.ResourceApplyFtrl (framework tensorflow==2.19.0), the
-    resource-variable equivalent of tf.raw_ops.ApplyFtrl. ApplyFtrlV2 is NOT
-    used: V2 introduces an extra l2_shrinkage input this operator does not have.
+    Reference: tf.raw_ops.ApplyFtrl (framework tensorflow==2.19.0), executed in
+    an isolated graph/session with reference variables. We do NOT use
+    ResourceApplyFtrl, a hand-written numpy formula, or ApplyFtrlV2 (V2 adds an
+    l2_shrinkage input this operator does not have).
 
-    Interface mapping (@apply_ftrl_def.cpp inputs -> ResourceApplyFtrl args):
+    Interface mapping (@apply_ftrl_def.cpp inputs -> ApplyFtrl args):
         var, accum, linear, grad, lr, l1, l2, lr_power
+    Attribute mapping:
+        use_locking=False (no locking contract in this operator);
+        multiply_linear_by_lr=False — the FTRL V1 contract (linear is NOT
+        pre-multiplied by lr), matching apply_ftrl_dag.h.
     Update rule (per element), FTRL V1:
         accum_new  = accum + grad * grad
         sigma      = (accum_new**(-lr_power) - accum**(-lr_power)) / lr
         linear_new = linear + grad - sigma * var
         quadratic  = accum_new**(-lr_power) / lr + 2 * l2
         var = (sign(linear_new) * l1 - linear_new) / quadratic
-                  if |linear_new| > l1 else 0
-    The Power uses the standard std::pow / Eigen pow semantics that TF ApplyFtrl
-    implements (signed for integer exponents, nan for negative base with a
-    non-integer exponent) — this is why the CPU reference agrees with the device.
+                  if |linear_new| > l1 else 0        (L1 threshold)
+    The Power uses the standard std::pow / Eigen pow semantics that TF
+    ApplyFtrl implements (signed for integer exponents, nan for negative base
+    with a non-integer exponent) — this is why the CPU reference agrees with
+    the device.
 
     Dtypes:
         var / accum / linear / grad : BF16 / FP16 / FP32
     The kernel up-casts BF16/FP16 to FP32, computes in FP32, casts back. This
-    golden mirrors that: it up-casts the four tensors to FP32, keeps the scalars
-    FP32, runs the FP32 ResourceApplyFtrl, then casts the `var` result to the
-    output dtype.
+    golden mirrors that: the four tensors are up-cast to FP32, the scalars
+    stay FP32, the FP32 ApplyFtrl runs, and the `var` result is cast back to
+    the output dtype.
 
     Output convention:
         The op def declares a single explicit output `var`; the CSV
@@ -165,12 +195,14 @@ def _ref_full(var, accum, linear, grad, lr, l1, l2, lr_power):
 if __name__ == "__main__":
     rng = np.random.RandomState(1)
     n = 20
+    tf = _tf()
+
     # TF golden vs independent fp64 reference on the valid domain (accum > 0),
-    # for fp32 and the low-precision fp16 path.
+    # for fp32 and the low-precision fp16 path, with non-zero initial state.
     for dt in ("float32", "float16"):
         var = rng.uniform(0, 1, n).astype(dt)
-        accum = rng.uniform(0.001, 1, n).astype(dt)
-        linear = rng.uniform(-0.5, 0.5, n).astype(dt)
+        accum = rng.uniform(0.001, 1, n).astype(dt)  # non-zero initial state
+        linear = rng.uniform(-0.5, 0.5, n).astype(dt)  # non-zero initial state
         grad = rng.uniform(0, 1, n).astype(dt)
         lr, l1, l2, lr_power = 0.1, 0.01, 0.001, -0.5
         out = apply_ftrl_golden(
@@ -190,21 +222,33 @@ if __name__ == "__main__":
             f"TF-vs-fp64 mismatch dt={dt}"
         )
 
-    # L1 threshold branch: |linear_new| <= l1 -> var forced to 0.
-    out = apply_ftrl_golden(
-        np.array([0.0], "float32"),
-        np.array([1.0], "float32"),
-        np.array([0.005], "float32"),  # below l1 after a zero-grad update
-        np.array([0.0], "float32"),  # grad=0 => sigma=0 => linear_new=linear
-        np.float32(0.1),
-        np.float32(0.01),
-        np.float32(0.0),
-        np.float32(-0.5),
-    )
-    assert float(out[0]) == 0.0, "L1 threshold branch (var=0) failed"
+    # State isolation: repeated golden calls with the same inputs must return
+    # identical results (each call builds a fresh graph + fresh variables).
+    var = np.array([0.5], "float32")
+    accum = np.array([0.5], "float32")
+    linear = np.array([0.3], "float32")
+    grad = np.array([0.2], "float32")
+
+    def call():
+        return apply_ftrl_golden(
+            var,
+            accum,
+            linear,
+            grad,
+            np.float32(0.2),
+            np.float32(0.0),
+            np.float32(0.0),
+            np.float32(-0.5),
+        )
+
+    o1, o2 = call(), call()
+    assert np.array_equal(o1, o2), "state leaked across golden calls"
 
     # Single explicit output: golden returns one tensor, not (var, accum, linear).
-    out = apply_ftrl_golden(
+    assert isinstance(o1, np.ndarray) and o1.shape == (1,), "must return 1 tensor"
+
+    # lr_power boundary: |lr_power| close to 1 (large exponent magnitude).
+    o_lr = apply_ftrl_golden(
         np.array([0.5], "float32"),
         np.array([0.5], "float32"),
         np.array([0.3], "float32"),
@@ -214,6 +258,22 @@ if __name__ == "__main__":
         np.float32(0.0),
         np.float32(-0.9999),
     )
-    assert isinstance(out, np.ndarray) and out.shape == (1,), "must return 1 tensor"
+    assert o_lr.shape == (1,), "lr_power boundary shape"
+
+    # Zero gradient: grad=0 => sigma=0 => linear_new = linear (L1 threshold check).
+    out = apply_ftrl_golden(
+        np.array([0.0], "float32"),
+        np.array([1.0], "float32"),
+        np.array([0.005], "float32"),  # below l1 after a zero-grad update
+        np.array([0.0], "float32"),  # zero gradient
+        np.float32(0.1),
+        np.float32(0.01),
+        np.float32(0.0),
+        np.float32(-0.5),
+    )
+    assert float(out[0]) == 0.0, "L1 threshold branch (var=0) failed"
+
+    # Eager execution of the host process is untouched by the v1 sessions.
+    assert tf.executing_eagerly(), "global eager mode was disabled"
 
     print("apply_ftrl golden self-smoke OK")

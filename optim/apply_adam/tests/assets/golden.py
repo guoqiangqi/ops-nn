@@ -58,34 +58,57 @@ def _scalar_f32(x):
 
 
 def _tf_apply_adam(var32, m32, v32, b1p, b2p, lr, b1, b2, eps, grad32, nesterov):
-    """Reference update via tf.raw_ops.ResourceApplyAdam, computed in FP32.
+    """Reference update via tf.raw_ops.ApplyAdam, computed in FP32.
 
-    ResourceApplyAdam is the resource-variable form of the ApplyAdam kernel and
-    is bit-for-bit its update rule (var/m/v carried as mutable Variables, single
-    in-place-updated `var` read back). All buffers are FP32 here: tensors are
-    up-cast by the caller and the six scalars are already FP32 per op def, so the
-    scalars are never demoted to the tensor dtype.
+    Runs in an isolated tf.Graph + tf.compat.v1.Session with reference
+    (non-resource) variables created via tf.compat.v1.Variable(...,
+    use_resource=False). No global tf.compat.v1.disable_eager_execution() and
+    no global resource-variable switch: the eager mode of the TTK process and
+    of the other goldens stays untouched — the v1 session only lives inside
+    this function's `with` blocks.
+
+    State handling: var / m / v are initialized from the case's own inputs
+    (independent per-case state). The ApplyAdam node is executed, then the
+    updated `var` is read back — `upd` is fetched together with `var` in the
+    same run and asserted equal, which proves the update node actually ran
+    (rather than the initial state being read by mistake).
+
+    Op-type proof: the built graph's update node type is checked to be
+    'ApplyAdam' (see self-smoke) — the computation path is exactly the
+    specified raw op, not ResourceApplyAdam and not a numpy formula.
     """
     tf = _tf()
-    with tf.device("/CPU:0"):
-        var = tf.Variable(var32, dtype=tf.float32)
-        m = tf.Variable(m32, dtype=tf.float32)
-        v = tf.Variable(v32, dtype=tf.float32)
-        tf.raw_ops.ResourceApplyAdam(
-            var=var.handle,
-            m=m.handle,
-            v=v.handle,
-            beta1_power=tf.constant(b1p, tf.float32),
-            beta2_power=tf.constant(b2p, tf.float32),
-            lr=tf.constant(lr, tf.float32),
-            beta1=tf.constant(b1, tf.float32),
-            beta2=tf.constant(b2, tf.float32),
-            epsilon=tf.constant(eps, tf.float32),
-            grad=tf.constant(grad32, dtype=tf.float32),
-            use_locking=False,
-            use_nesterov=bool(nesterov),
+    with tf.Graph().as_default() as graph:
+        with tf.device("/CPU:0"):
+            var = tf.compat.v1.Variable(var32, name="var", use_resource=False)
+            m = tf.compat.v1.Variable(m32, name="m", use_resource=False)
+            v = tf.compat.v1.Variable(v32, name="v", use_resource=False)
+            upd = tf.raw_ops.ApplyAdam(
+                var=var,
+                m=m,
+                v=v,
+                beta1_power=b1p,
+                beta2_power=b2p,
+                lr=lr,
+                beta1=b1,
+                beta2=b2,
+                epsilon=eps,
+                grad=tf.constant(grad32, dtype=tf.float32),
+                use_locking=False,
+                use_nesterov=bool(nesterov),
+            )
+            assert upd.op.type == "ApplyAdam", upd.op.type
+            init = tf.compat.v1.global_variables_initializer()
+        with tf.compat.v1.Session(graph=graph) as sess:
+            sess.run(init)
+            var_val, upd_val = sess.run([var, upd])
+        # the node output aliases the updated var buffer (ref semantics);
+        # NaN-aware: out-of-domain inputs legitimately produce NaN, and
+        # NaN == NaN here (the same buffer) must not read as "not executed".
+        assert np.array_equal(var_val, upd_val, equal_nan=True), (
+            "ApplyAdam update not executed"
         )
-        return var.numpy()
+        return var_val
 
 
 def apply_adam_golden(
@@ -106,35 +129,33 @@ def apply_adam_golden(
     """
     Golden for apply_adam (kernel pathway), benchmarked against TensorFlow.
 
-    Reference: tf.raw_ops.ResourceApplyAdam (framework tensorflow==2.19.0), the
-    resource-variable equivalent of tf.raw_ops.ApplyAdam. We do NOT use the
-    high-level tf.train.AdamOptimizer, which would hide the independent
-    beta1_power / beta2_power inputs, the Nesterov option and the caller-supplied
-    m / v state.
+    Reference: tf.raw_ops.ApplyAdam (framework tensorflow==2.19.0), executed in
+    an isolated graph/session with reference variables. We do NOT use
+    ResourceApplyAdam, a hand-written numpy formula or tf.train.AdamOptimizer
+    on the computation path.
 
-    Interface mapping (@apply_adam_def.cpp inputs -> ResourceApplyAdam args):
+    Interface mapping (@apply_adam_def.cpp inputs -> ApplyAdam args):
         var, m, v, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad
         attributes: use_locking, use_nesterov
     Update rule (single explicit output `var`):
         m      = beta1 * m + (1 - beta1) * grad
         v      = beta2 * v + (1 - beta2) * grad * grad
-        lr_hat = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
+        lr_hat = lr * sqrt(1 - beta2_power) / (1 - beta1_power)   (beta-power bias correction)
         num    = beta1 * m + (1 - beta1) * grad  if use_nesterov else m
-        var    = var - lr_hat * num / (epsilon + sqrt(v))
+        var    = var - lr_hat * num / (epsilon + sqrt(v))          (epsilon in the denominator)
 
     Dtypes:
         var / m / v / grad : BF16 / FP16 / FP32 (state/computational tensors)
         beta1_power ... epsilon : scalar, fixed FP32 by op def
-    The kernel up-casts BF16/FP16 state to FP32, computes in FP32, then casts the
-    result back. This golden mirrors that: it up-casts var/m/v/grad to FP32 and
-    keeps the six scalars FP32 (never demoted to the tensor dtype), runs the
-    FP32 ResourceApplyAdam, then casts the `var` result to the output dtype.
+    The kernel up-casts BF16/FP16 state to FP32, computes in FP32, then casts
+    the result back. This golden mirrors that: var/m/v/grad are up-cast to
+    FP32, the six scalars stay FP32 (never demoted to the tensor dtype), the
+    FP32 ApplyAdam runs, and the `var` result is cast back to the output dtype.
 
     Output convention:
-        The op def declares a single explicit output `var` and the CSV
-        output_shapes/output_inplace_indexes carry one output (inplace=()).
-        m / v are in-place device state, NOT additional compared outputs, so this
-        golden returns ONLY the updated `var` (never three tensors).
+        The op def declares a single explicit output `var` (m / v are in-place
+        device state, NOT additional compared outputs), so this golden returns
+        ONLY the updated `var` — never three tensors, never extra m / v returns.
     """
     out_dtype = var.dtype
 
@@ -175,8 +196,10 @@ def _ref_var(var, m, v, b1p, b2p, lr, b1, b2, eps, grad, nesterov):
 if __name__ == "__main__":
     rng = np.random.RandomState(0)
     n = 16
-    # TF golden (FP32 ResourceApplyAdam) vs independent fp64 reference,
-    # covering the Nesterov double branch and non-zero initial m/v state.
+    tf = _tf()
+
+    # TF golden vs independent fp64 reference, covering the Nesterov double
+    # branch and non-zero initial m/v state.
     for nesterov in (False, True):
         var = rng.uniform(-1, 1, n).astype("float32")
         m = rng.uniform(-0.5, 0.5, n).astype("float32")  # non-zero initial state
@@ -258,6 +281,13 @@ if __name__ == "__main__":
     )
     assert o0.shape == var.shape, "zero-grad shape"
 
+    # State isolation: repeated golden calls with the same inputs must return
+    # identical results (each call builds a fresh graph + fresh variables).
+    o_rep = apply_adam_golden(
+        var, m, v, a(0.5), a(0.9), a(0.1), a(0.9), a(0.999), a(1e-8), grad
+    )
+    assert np.array_equal(o_rep, o_f), "state leaked across golden calls"
+
     # Low-precision path: fp16 tensors, FP32 scalars (scalars not demoted).
     o16 = apply_adam_golden(
         var.astype("float16"),
@@ -272,5 +302,8 @@ if __name__ == "__main__":
         grad.astype("float16"),
     )
     assert o16.dtype == np.dtype("float16"), "fp16 output dtype"
+
+    # Eager execution of the host process is untouched by the v1 sessions.
+    assert tf.executing_eagerly(), "global eager mode was disabled"
 
     print("apply_adam golden self-smoke OK")
