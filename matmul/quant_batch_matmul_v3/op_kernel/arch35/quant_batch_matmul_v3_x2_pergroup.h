@@ -638,20 +638,59 @@ private:
                             l0cSlot * l0cHalfElems_ * sizeof(AccType),
                             L1ScaleOff(l1Buf, ringSlot) * sizeof(uint64_t),
                             ringSlotHalfs_ * sizeof(GroupOutType));
+            // Validate FIX->S and the preceding scale/MMAD/ring gates BEFORE any transfer.
+            AscendC::PRINTF("[X2PG][AIC FIX preflight wait] FIX->S before transfers\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+            AscendC::PRINTF("[X2PG][AIC FIX preflight done] FIX pipeline ready\n");
             // Probe the base L0C->GM path before enabling tensor dequantization. Borrow ONLY
             // the current acquired slot, and skip when an int32 tile would exceed its capacity.
             // The normal half Fixpipe below overwrites this scratch data before notifying AIV.
             const uint64_t rawBytes = static_cast<uint64_t>(mActual) * nTileActual * sizeof(AccType);
             if (rawBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
                 auto rawGm = ringGm[ringSlot * ringSlotHalfs_].template ReinterpretCast<AccType>();
+                // This confirms scalar access to the acquired slot, not DMA access. Clean the
+                // scalar cache line before and after the probe so later DMA samples stay fresh.
+                constexpr AccType gmProbe = static_cast<AccType>(0x12345678);
+                AscendC::PRINTF("[X2PG][AIC GM probe begin] scalar write/read\n");
+                rawGm.SetValue(0, gmProbe);
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                AscendC::DataSyncBarrier<AscendC::MemDsbT::DDR>();
+                AscendC::PRINTF("[X2PG][AIC GM probe done] value=%d expected=%d\n",
+                                static_cast<int32_t>(rawGm.GetValue(0)), static_cast<int32_t>(gmProbe));
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                // NZ bypasses NZ2ND. Its dstStride is in 32-byte blocks, not ND elements.
+                const uint64_t nzRows = DequantBmm::Align(mActual, X2PG_BLOCK_CUBE);
+                const uint64_t nzBytes = nzRows * DequantBmm::Align(nTileActual, X2PG_BLOCK_CUBE) * sizeof(AccType);
+                if (nzBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
+                    AscendC::FixpipeParamsC310<AscendC::CO2Layout::NZ> nzParams;
+                    nzParams.nSize = nTileActual;
+                    nzParams.mSize = mActual;
+                    nzParams.srcStride = intriParams.srcStride;
+                    nzParams.dstStride = nzRows * X2PG_BLOCK_CUBE * sizeof(AccType) / X2PG_C0_BYTES;
+                    nzParams.quantPre = QuantMode_t::NoQuant;
+                    nzParams.unitFlag = 0;
+                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe wait] dstStrideBlocks32B=%u bytes=%lu\n",
+                                    nzParams.dstStride, nzBytes);
+                    AscendC::Fixpipe<AccType, AccType, AscendC::CFG_NZ>(
+                        rawGm, c1Local_[l0cSlot * l0cHalfElems_], nzParams);
+                    X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+                    AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                    AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe done] dot00=%d\n",
+                                    static_cast<int32_t>(rawGm.GetValue(0)));
+                }
                 auto rawParams = intriParams;
                 rawParams.quantPre = QuantMode_t::NoQuant;
                 rawParams.deqScalar = 0;
                 rawParams.unitFlag = 0; // do not change the UnitFlag bits needed by the real Fixpipe
-                AscendC::PRINTF("[X2PG][AIC raw Fixpipe wait] int32->int32 begin, bytes=%lu\n", rawBytes);
+                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe wait] int32->int32 begin, bytes=%lu\n", rawBytes);
                 AscendC::Fixpipe(rawGm, c1Local_[l0cSlot * l0cHalfElems_], rawParams);
                 X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
-                AscendC::PRINTF("[X2PG][AIC raw Fixpipe done] dot00=%d\n",
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe done] dot00=%d\n",
                                 static_cast<int32_t>(rawGm.GetValue(0)));
             } else {
                 AscendC::PRINTF("[X2PG][AIC raw Fixpipe skipped] int32 tile exceeds ring slot\n");
