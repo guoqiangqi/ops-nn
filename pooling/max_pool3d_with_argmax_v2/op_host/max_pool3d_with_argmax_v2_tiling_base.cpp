@@ -26,8 +26,22 @@ const int STRIDE_POS = 1;
 const int PADDING_POS = 2;
 const int DILATION_POS = 3;
 const int CEIL_POS = 4;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
+const size_t WS_SYS_SIZE = 16UL * 1024UL * 1024UL;
 static const gert::Shape g_vec_1_shape = {1};
+
+// Ascend950 上 arch35 模板不使用 workspace，返回 0；其余 SoC 维持原有 16MB 预留不变。
+static size_t GetMaxPool3DWithArgmaxV2SysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ? 0UL : WS_SYS_SIZE;
+}
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -148,10 +162,10 @@ uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950 上不预留系统 workspace，其余 SoC 走 legacy 模板，保持原有 16MB 预留不变。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    currentWorkspace[0] = GetMaxPool3DWithArgmaxV2SysWorkspaceSize(context_);
 
     return ge::GRAPH_SUCCESS;
 }

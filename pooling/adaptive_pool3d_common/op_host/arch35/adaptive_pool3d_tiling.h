@@ -50,7 +50,6 @@ constexpr int64_t DTYPE_INT32 = 3;
 constexpr int64_t DTYPE_INT64 = 9;
 constexpr int64_t ONE_DIM = 1;
 constexpr int64_t NONE_DIM = 0;
-constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t KERNEL_CALC_COUNT_THERSHOLD = 10000;
 
 struct AdaptivePool3dBaseInput {

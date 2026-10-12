@@ -96,9 +96,10 @@ ge::graphStatus AvgPool3DGradSimtTiling::PostTiling()
     ubSize = ubSize - DCACHE_SIZE;
     context_->SetLocalMemorySize(ubSize);
 
+    // Ascend950 上不预留系统 workspace，其余 SoC 保持原有 16MB 预留不变。
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = (GetPool3dSysWorkspaceSize(context_) == 0U) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 

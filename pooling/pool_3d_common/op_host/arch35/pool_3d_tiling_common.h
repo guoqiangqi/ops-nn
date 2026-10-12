@@ -21,6 +21,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -43,6 +44,7 @@ const uint32_t TOP_PAD_INDEX = 2;
 const uint32_t BOTTOM_PAD_INDEX = 3;
 const uint32_t LEFT_PAD_INDEX = 4;
 const uint32_t RIGHT_PAD_INDEX = 5;
+
 const int64_t OP_TYPE_MAX_POOL_3D = 0;
 const int64_t OP_TYPE_AVG_POOL_3D = 1;
 struct Pool3DInputInfo {
@@ -61,6 +63,25 @@ struct Pool3DInputInfo {
     int64_t poolMode;
     int64_t dtypeSize = 0;
 };
+
+// Ascend950 返回 0；其余 SoC 取 ascendcPlatform.GetLibApiWorkSpaceSize()，不再硬编码 16MB。
+inline uint32_t GetPool3dSysWorkspaceSize(gert::TilingContext* context)
+{
+    // 取不到 platform 时按最大系统区保守兜底，避免欠分配。
+    constexpr uint32_t POOL_3D_FALLBACK_WS_SIZE = 16U * 1024U * 1024U;
+    if (context == nullptr) {
+        return POOL_3D_FALLBACK_WS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return POOL_3D_FALLBACK_WS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+        return 0U;
+    }
+    return ascendcPlatform.GetLibApiWorkSpaceSize();
+}
 
 int64_t DivRtn(const int64_t x, const int64_t y);
 
