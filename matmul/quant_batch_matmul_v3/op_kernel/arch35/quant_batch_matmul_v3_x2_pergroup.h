@@ -103,8 +103,14 @@
 #include "quant_batch_matmul_v3_tiling_data.h"
 
 // The main kernel enables diagnostics before including this file. Standalone use defaults off.
+#ifndef QBMM_X2PG_DEBUG
+#define QBMM_X2PG_DEBUG 0
+#endif
 // Some MC62 SDKs implement DumpTensor as a no-op. Enable L0C dump only after
 // confirming support in the target SDK; UB/GM samples below always use PRINTF.
+#ifndef QBMM_X2PG_DUMP_L0C
+#define QBMM_X2PG_DUMP_L0C 0
+#endif
 
 // Older MC62 SDKs do not define the repository's fusion-only feature macro.
 // Prefer the SDK value when available; 5102 is the known coupled Cube/Vector target.
@@ -131,6 +137,39 @@ using namespace AscendC;
 using Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION;
 using Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
 
+#if QBMM_X2PG_DEBUG
+// A print proves scalar progress only. Wait on the producing pipe explicitly before reporting
+// completion, so a timeout can be attributed to MMAD, Fixpipe, DMA, or the all-pipe barrier.
+template <AscendC::HardEvent EVENT>
+__aicore__ inline void X2pgDebugSyncToScalar()
+{
+    const AscendC::TEventID eventId = GetTPipePtr()->FetchEventID(EVENT);
+    AscendC::PRINTF("[X2PG][scalar sync] event=%u id=%d\n",
+                    static_cast<uint32_t>(EVENT), static_cast<int32_t>(eventId));
+    AscendC::SetFlag<EVENT>(eventId);
+    AscendC::WaitFlag<EVENT>(eventId);
+}
+
+template <typename T>
+__aicore__ inline void X2pgDebugPrintLocal(const AscendC::LocalTensor<T>& tensor, uint32_t desc)
+{
+#if X2PG_CV_FUSION_ONLY
+    // The UB sample can come from either MTE2 or Vector. Do not use an all-pipe barrier here:
+    // targeted waits identify the producer that has not completed, without waiting on Cube pipes.
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u MTE2->S begin\n", desc);
+    X2pgDebugSyncToScalar<AscendC::HardEvent::MTE2_S>();
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u MTE2->S done, V->S begin\n", desc);
+    X2pgDebugSyncToScalar<AscendC::HardEvent::V_S>();
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u V->S done\n", desc);
+#else
+    PipeBarrier<PIPE_ALL>(); // vector/MTE work must finish before scalar GetValue.
+#endif
+    for (uint32_t i = 0; i < 8; ++i) {
+        AscendC::PRINTF("[X2PG][sample] desc=%u i=%u value=%f\n",
+                        desc, i, static_cast<float>(tensor.GetValue(i)));
+    }
+}
+#endif
 
 // ---------------------------------------------------------------------------------------------
 // Ring + handshake constants shared by both sides (derived identically on AIC and AIV so the
@@ -464,9 +503,53 @@ private:
 
         CopyScale1L1(batchBOffset, nStart, nTileActual, g, l1Buf, ringSlot);
 
+#if QBMM_X2PG_DEBUG
+        const bool debugFirstFrame = !debugSampled_ && AscendC::GetBlockIdx() == 0 &&
+                                     kTileStart == 0 && l1M0BlockOff == 0 && g == 0;
+        debugSampled_ = debugSampled_ || debugFirstFrame;
+        if (debugFirstFrame) {
+            // At most 128 products. For the basic G=K=128 case this is the complete y[0,0] dot.
+            // This scalar GM reference bypasses CopyA/CopyB, LoadData and MMAD.
+            const uint32_t debugK = static_cast<uint32_t>(AscendC::Std::min(kSpanEnd, uint64_t{128}));
+            int32_t referenceDot = 0;
+            const uint64_t bBatchOff = TPL_BTRANS ?
+                batchBOffset * DequantBmm::Align(n_, X2PG_BLOCK_CUBE) * DequantBmm::Align(k_, X2PG_C0_BYTES) :
+                batchBOffset * DequantBmm::Align(k_, X2PG_BLOCK_CUBE) * DequantBmm::Align(n_, X2PG_C0_BYTES);
+            for (uint32_t kk = 0; kk < debugK; ++kk) {
+                // Frame 0 has batchAOffset=mStart=nStart=0; only the first dot is sampled.
+                const uint64_t bIndex = TPL_BTRANS ?
+                    (kk / X2PG_C0_BYTES) * DequantBmm::Align(n_, X2PG_BLOCK_CUBE) * X2PG_C0_BYTES +
+                        nStart * X2PG_C0_BYTES + kk % X2PG_C0_BYTES :
+                    (nStart / X2PG_C0_BYTES) * DequantBmm::Align(k_, X2PG_BLOCK_CUBE) * X2PG_C0_BYTES +
+                        static_cast<uint64_t>(kk) * X2PG_C0_BYTES;
+                referenceDot += static_cast<int32_t>(aGm_.GetValue(kk)) *
+                                static_cast<int32_t>(bGm_.GetValue(bBatchOff + bIndex));
+            }
+            const uint64_t scaleBits = scaleGm_.GetValue(batchBOffset * groupCount_ * n_ + nStart);
+            AscendC::PRINTF("[X2PG][AIC reference] sampledK=%u groupK=%lu dot00=%d scaleBits=%lu\n",
+                            debugK, kSpanEnd, referenceDot, scaleBits);
+            AscendC::PRINTF("[X2PG][AIC frame] M=%u N=%u chunkCnt=%lu L0Cslot=%lu ringSlot=%u\n",
+                            mActual, nTileActual, chunkCnt, l0cSlot, ringSlot);
+        }
+#endif
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            // Confirm M->S works before any MMAD, with only the initial L0 credits preceding it.
+            AscendC::PRINTF("[X2PG][AIC M prologue wait] M->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC M prologue done] M->S complete, FIX_M gate begin\n");
+        }
+#endif
         // L0C slot gate: wait for the previous Fixpipe on this slot before the first MMAD.
         // The slot belongs to this group until its own Fixpipe finishes reading.
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            // FIX_M waits on the M pipe; M->S confirms that this gate has actually retired.
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC L0C ready] slot=%lu FIX_M gate complete\n", l0cSlot);
+        }
+#endif
         for (uint64_t ci = 0; ci < chunkCnt; ++ci) {
             const uint64_t curKL0 = AscendC::Std::min(baseK_, kChunkLen - ci * baseK_);
             const uint64_t chunkKOffInTile = (kSpanStart - kTileStart) + ci * baseK_;
@@ -478,6 +561,15 @@ private:
             CopyInL0B(nTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l0BOff);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Half);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Half);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+            if (debugFirstFrame) {
+                // This fence covers the L0 reuse gate, both LoadData calls and MTE1_M.
+                AscendC::PRINTF("[X2PG][AIC L0 load wait] ci=%lu MTE1_M gate begin\n", ci);
+                X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+                AscendC::PRINTF("[X2PG][AIC L0 load done] ci=%lu Aoff=%lu Boff=%lu K=%lu\n",
+                                ci, l0AOff, l0BOff, curKL0);
+            }
+#endif
 
             AscendC::MmadParams mmadParams;
             mmadParams.m = mActual; // raw actual (checker invariants M%16 / N%32 kill the tails)
@@ -491,12 +583,37 @@ private:
             mmadParams.cmatrixInitVal = (ci == 0); // per-GROUP init (N1), chunks accumulate within
             AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0AOff], bL0Local_[l0BOff],
                          mmadParams);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+            if (debugFirstFrame) {
+                // All preconditions were fenced above. The returned L0 credit is issued AFTER
+                // this wait, separating actual MMAD completion from credit-release problems.
+                AscendC::PRINTF("[X2PG][AIC MMAD instruction wait] ci=%lu M=%u N=%u K=%lu unitFlag=%u\n",
+                                ci, mActual, nTileActual, curKL0, static_cast<uint32_t>(mmadParams.unitFlag));
+                X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+                AscendC::PRINTF("[X2PG][AIC MMAD instruction done] ci=%lu\n", ci);
+            }
+#endif
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + l0Half); // L0 half consumable again
         }
 
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][AIC L0 release wait] M->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC L0 release done] M->S complete\n");
+        }
+#endif
         // Group end: FixPipe the dequantized FP16 block into the ring slot (ringSlot == g & 1).
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cSlot);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cSlot); // all MMAD writes landed in L0C
+#if QBMM_X2PG_DEBUG && QBMM_X2PG_DUMP_L0C
+        if (debugFirstFrame) {
+            // Raw L0C storage, not ND row order. Its first element is the first dot product.
+            PipeBarrier<PIPE_ALL>();
+            AscendC::PRINTF("[X2PG][AIC MMAD] desc=1201, first raw L0C values\n");
+            AscendC::DumpTensor(c1Local_[l0cSlot * l0cHalfElems_], 1201, 16);
+        }
+#endif
         X2pgWaitCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot); // slot free (D7)
         AscendC::FixpipeParamsC310 intriParams;
         intriParams.nSize = nTileActual;
@@ -506,11 +623,103 @@ private:
         intriParams.quantPre = QuantMode_t::VDEQF16; // L0C is int32, output dtype is half (cmct verbatim)
         intriParams.unitFlag = (dbL0c_ == 2) ? 0 : FINAL_ACCUMULATION; // release single-buffer UnitFlag
         intriParams.params = {1, 1, 1};
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][Fixpipe params] M=%u N=%u srcStride=%u dstStride=%u quantPre=%u unitFlag=%u\n",
+                            mActual, nTileActual, static_cast<uint32_t>(intriParams.srcStride),
+                            intriParams.dstStride, static_cast<uint32_t>(intriParams.quantPre),
+                            static_cast<uint32_t>(intriParams.unitFlag));
+            AscendC::PRINTF("[X2PG][Fixpipe address] gmDst=%lu l0cByteOff=%lu scaleL1ByteOff=%lu slotBytes=%lu\n",
+                            reinterpret_cast<uint64_t>(ringGm[ringSlot * ringSlotHalfs_].GetPhyAddr()),
+                            l0cSlot * l0cHalfElems_ * sizeof(AccType),
+                            L1ScaleOff(l1Buf, ringSlot) * sizeof(uint64_t),
+                            ringSlotHalfs_ * sizeof(GroupOutType));
+            // The compiler wrapper already passes the user workspace. Compare it with
+            // the system allocation base before touching GM; host must budget this prefix.
+            const uint64_t sysWorkspaceAddr = reinterpret_cast<uint64_t>(GetSysWorkSpacePtr());
+            const uint64_t userWorkspaceAddr = reinterpret_cast<uint64_t>(user1_);
+            const uint64_t ringBytes = ringPerCoreHalfs_ * sizeof(GroupOutType) * AscendC::GetBlockNum();
+            AscendC::PRINTF("[X2PG][workspace bounds] sys=%lu user=%lu offset=%lu reserved=%lu ringBytes=%lu required=%lu\n",
+                            sysWorkspaceAddr, userWorkspaceAddr,
+                            userWorkspaceAddr >= sysWorkspaceAddr ? userWorkspaceAddr - sysWorkspaceAddr : 0,
+                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE), ringBytes,
+                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE) + ringBytes);
+            // Validate FIX->S and the preceding scale/MMAD/ring gates BEFORE any transfer.
+            AscendC::PRINTF("[X2PG][AIC FIX preflight wait] FIX->S before transfers\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+            AscendC::PRINTF("[X2PG][AIC FIX preflight done] FIX pipeline ready\n");
+            // Probe the base L0C->GM path before enabling tensor dequantization. Borrow ONLY
+            // the current acquired slot, and skip when an int32 tile would exceed its capacity.
+            // The normal half Fixpipe below overwrites this scratch data before notifying AIV.
+            const uint64_t rawBytes = static_cast<uint64_t>(mActual) * nTileActual * sizeof(AccType);
+            if (rawBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
+                auto rawGm = ringGm[ringSlot * ringSlotHalfs_].template ReinterpretCast<AccType>();
+                // This confirms scalar access to the acquired slot, not DMA access. Clean the
+                // scalar cache line before and after the probe so later DMA samples stay fresh.
+                constexpr AccType gmProbe = static_cast<AccType>(0x12345678);
+                AscendC::PRINTF("[X2PG][AIC GM probe begin] scalar write/read\n");
+                rawGm.SetValue(0, gmProbe);
+                AscendC::PRINTF("[X2PG][AIC GM probe store submitted] DCCI begin\n");
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                AscendC::PRINTF("[X2PG][AIC GM probe DCCI submitted] DDR barrier begin\n");
+                AscendC::DataSyncBarrier<AscendC::MemDsbT::DDR>();
+                AscendC::PRINTF("[X2PG][AIC GM probe DDR done] scalar read begin\n");
+                const AccType gmProbeActual = rawGm.GetValue(0);
+                AscendC::PRINTF("[X2PG][AIC GM probe done] value=%d expected=%d\n",
+                                static_cast<int32_t>(gmProbeActual), static_cast<int32_t>(gmProbe));
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                // NZ bypasses NZ2ND. Its dstStride is in 32-byte blocks, not ND elements.
+                const uint64_t nzRows = DequantBmm::Align(mActual, X2PG_BLOCK_CUBE);
+                const uint64_t nzBytes = nzRows * DequantBmm::Align(nTileActual, X2PG_BLOCK_CUBE) * sizeof(AccType);
+                if (nzBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
+                    AscendC::FixpipeParamsC310<AscendC::CO2Layout::NZ> nzParams;
+                    nzParams.nSize = nTileActual;
+                    nzParams.mSize = mActual;
+                    nzParams.srcStride = intriParams.srcStride;
+                    nzParams.dstStride = nzRows * X2PG_BLOCK_CUBE * sizeof(AccType) / X2PG_C0_BYTES;
+                    nzParams.quantPre = QuantMode_t::NoQuant;
+                    nzParams.unitFlag = 0;
+                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe wait] dstStrideBlocks32B=%u bytes=%lu\n",
+                                    nzParams.dstStride, nzBytes);
+                    AscendC::Fixpipe<AccType, AccType, AscendC::CFG_NZ>(
+                        rawGm, c1Local_[l0cSlot * l0cHalfElems_], nzParams);
+                    X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+                    AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                    AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe done] dot00=%d\n",
+                                    static_cast<int32_t>(rawGm.GetValue(0)));
+                }
+                auto rawParams = intriParams;
+                rawParams.quantPre = QuantMode_t::NoQuant;
+                rawParams.deqScalar = 0;
+                rawParams.unitFlag = 0; // do not change the UnitFlag bits needed by the real Fixpipe
+                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe wait] int32->int32 begin, bytes=%lu\n", rawBytes);
+                AscendC::Fixpipe(rawGm, c1Local_[l0cSlot * l0cHalfElems_], rawParams);
+                X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe done] dot00=%d\n",
+                                static_cast<int32_t>(rawGm.GetValue(0)));
+            } else {
+                AscendC::PRINTF("[X2PG][AIC raw Fixpipe skipped] int32 tile exceeds ring slot\n");
+            }
+            AscendC::PRINTF("[X2PG][AIC quant Fixpipe begin] L1 scale -> FB -> half GM\n");
+        }
+#endif
         AscendC::Fixpipe(ringGm[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[L1ScaleOff(l1Buf, ringSlot)], intriParams);
         X2pgSetCvFlag<PIPE_FIX, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot); // L0C slot free for its next group
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot); // scale slot reloadable at g + 2
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][AIC Fixpipe wait] FIX->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+            AscendC::PRINTF("[X2PG][AIC Fixpipe done] FIX->S complete\n");
+        }
+#endif
     }
 
     // cmct CopyInL0A (non-transA branch) with the m0 half slice (m1-row start/width) and the chunk
@@ -616,6 +825,9 @@ private:
     uint64_t ringSlotHalfs_ = 0;
     uint64_t ringPerCoreHalfs_ = 0;
 
+#if QBMM_X2PG_DEBUG
+    bool debugSampled_ = false;
+#endif
     AscendC::LocalTensor<AType> aL0Local_{AscendC::TPosition::A2, 0, AscendC::TOTAL_L0A_SIZE};
     AscendC::LocalTensor<BType> bL0Local_{AscendC::TPosition::B2, 0, AscendC::TOTAL_L0B_SIZE};
     AscendC::LocalTensor<AccType> c1Local_{AscendC::TPosition::CO1, 0, TOTAL_L0C_SIZE / sizeof(AccType)};
@@ -782,6 +994,13 @@ public:
                                                     0, 0},
                             padParams);
                         SyncMte2V();
+#if QBMM_X2PG_DEBUG
+                        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+                            AscendC::PRINTF("[X2PG][AIV ring] m0=%u desc=%u rows=%u cols=%u\n",
+                                            m0, 1210 + m0, mActual, nTileActual);
+                            X2pgDebugPrintLocal(blockG_, 1210 + m0);
+                        }
+#endif
                         const uint32_t cnt = mActual * nTileActual;
                         // FP16 -> FP32 is exact; MC62 accepts CAST_NONE for this type pair.
                         if (accInit[m0]) {
@@ -795,6 +1014,12 @@ public:
                         }
                         // F27/S1: every access to this slot is retired before the credit returns.
                         PipeBarrier<PIPE_ALL>();
+#if QBMM_X2PG_DEBUG
+                        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+                            AscendC::PRINTF("[X2PG][AIV accumulated] m0=%u desc=%u\n", m0, 1220 + m0);
+                            X2pgDebugPrintLocal(accUB_[m0 * m0n0Elems_], 1220 + m0);
+                        }
+#endif
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_MTE2>(X2PG_VEC2CUBE_FLAG + ringSlot);
                     }
                 }
@@ -812,6 +1037,14 @@ public:
                 }
                 AscendC::Cast(blockG_, accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
                 SyncVMte3();
+#if QBMM_X2PG_DEBUG
+                if (businessId == 0 && tileIdx == 0) {
+                    AscendC::PRINTF("[X2PG][AIV final] m0=%u desc=%u yOffset=%lu\n",
+                                    m0, 1230 + m0, yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_);
+                    PipeBarrier<PIPE_ALL>();
+                    X2pgDebugPrintLocal(blockG_, 1230 + m0);
+                }
+#endif
                 AscendC::DataCopyExtParams copyParams;
                 copyParams.blockCount = mActual;
                 copyParams.blockLen = nTileActual * sizeof(YType);
@@ -820,6 +1053,17 @@ public:
                 AscendC::DataCopyPad<YType>(yGm_[yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_],
                                             blockG_, copyParams);
                 SyncMte3V();
+#if QBMM_X2PG_DEBUG
+                if (businessId == 0 && tileIdx == 0) {
+                    PipeBarrier<PIPE_ALL>();
+                    AscendC::PRINTF("[X2PG][AIV stored] m0=%u desc=%u\n", m0, 1240 + m0);
+                    const uint64_t debugYOff = yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_;
+                    for (uint32_t i = 0; i < 8; ++i) {
+                        AscendC::PRINTF("[X2PG][sample] desc=%u i=%u value=%f\n", 1240 + m0, i,
+                                        static_cast<float>(yGm_.GetValue(debugYOff + i)));
+                    }
+                }
+#endif
             }
         }
         // No end drains on the AIV: the two pre-released credits are consumed by the AIC's drains.
@@ -926,6 +1170,13 @@ public:
                                     static_cast<uint16_t>(nTileActual * sizeof(GroupOutType)), 0, 0},
             padParams);
         SyncMte2V();
+#if QBMM_X2PG_DEBUG
+        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+            AscendC::PRINTF("[X2PG][AIV ring] m0=%u desc=%u rows=%u cols=%u\n",
+                            m0, 1210 + m0, mActual, nTileActual);
+            X2pgDebugPrintLocal(blockG_, 1210 + m0);
+        }
+#endif
         const uint32_t cnt = mActual * nTileActual;
         // FP16 -> FP32 is exact; MC62 accepts CAST_NONE for this type pair.
         if (accInit[m0]) {
@@ -936,7 +1187,20 @@ public:
             AscendC::Cast(accUB_[m0 * m0n0Elems_], blockG_, AscendC::RoundMode::CAST_NONE, cnt);
             accInit[m0] = true;
         }
+#if QBMM_X2PG_DEBUG
+        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+            AscendC::PRINTF("[X2PG][AIV vector wait] m0=%u V->S begin\n", m0);
+            X2pgDebugSyncToScalar<AscendC::HardEvent::V_S>();
+            AscendC::PRINTF("[X2PG][AIV barrier] m0=%u vector done, PIPE_ALL begin\n", m0);
+        }
+#endif
         PipeBarrier<PIPE_ALL>();
+#if QBMM_X2PG_DEBUG
+        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+            AscendC::PRINTF("[X2PG][AIV accumulated] m0=%u desc=%u\n", m0, 1220 + m0);
+            X2pgDebugPrintLocal(accUB_[m0 * m0n0Elems_], 1220 + m0);
+        }
+#endif
         X2pgSetCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot);
     }
 
@@ -955,6 +1219,14 @@ public:
             }
             AscendC::Cast(blockG_, accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
             SyncVMte3();
+#if QBMM_X2PG_DEBUG
+            if (businessId == 0 && tileIdx == 0) {
+                AscendC::PRINTF("[X2PG][AIV final] m0=%u desc=%u yOffset=%lu\n",
+                                m0, 1230 + m0, yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_);
+                PipeBarrier<PIPE_ALL>();
+                X2pgDebugPrintLocal(blockG_, 1230 + m0);
+            }
+#endif
             AscendC::DataCopyExtParams copyParams;
             copyParams.blockCount = mActual;
             copyParams.blockLen = nTileActual * sizeof(YType);
@@ -963,6 +1235,17 @@ public:
             AscendC::DataCopyPad<YType>(yGm_[yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_],
                                         blockG_, copyParams);
             SyncMte3V();
+#if QBMM_X2PG_DEBUG
+            if (businessId == 0 && tileIdx == 0) {
+                PipeBarrier<PIPE_ALL>();
+                AscendC::PRINTF("[X2PG][AIV stored] m0=%u desc=%u\n", m0, 1240 + m0);
+                const uint64_t debugYOff = yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_;
+                for (uint32_t i = 0; i < 8; ++i) {
+                    AscendC::PRINTF("[X2PG][sample] desc=%u i=%u value=%f\n", 1240 + m0, i,
+                                    static_cast<float>(yGm_.GetValue(debugYOff + i)));
+                }
+            }
+#endif
         }
     }
 
@@ -1006,9 +1289,21 @@ public:
 #else
         // Original separated AIC/AIV dispatch.
         if ASCEND_IS_AIC {
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::PRINTF("[X2PG][AIC start] M=%lu N=%lu K=%lu baseM=%lu baseN=%lu G=%lu\n",
+                                m_, n_, k_, baseM_, baseN_, groupSizeK_);
+            }
+#endif
             aic_.Process();
         }
         if ASCEND_IS_AIV {
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::PRINTF("[X2PG][AIV start] M=%lu N=%lu K=%lu baseM=%lu baseN=%lu G=%lu\n",
+                                m_, n_, k_, baseM_, baseN_, groupSizeK_);
+            }
+#endif
             aiv_.Process();
         }
 
@@ -1049,6 +1344,18 @@ private:
                                                             ringPerCoreHalfs_ * sizeof(GroupOutType)));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         ringGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+#endif
+#if QBMM_X2PG_DEBUG
+        if (businessId == 0) {
+            if X2PG_IS_AIC_SCALAR {
+                AscendC::PRINTF("[X2PG][AIC start] M=%lu N=%lu K=%lu baseM=%lu baseN=%lu G=%lu\n",
+                                m_, n_, k_, baseM_, baseN_, groupSizeK_);
+            }
+            if X2PG_IS_AIV_SCALAR {
+                AscendC::PRINTF("[X2PG][AIV start] M=%lu N=%lu K=%lu baseM=%lu baseN=%lu G=%lu\n",
+                                m_, n_, k_, baseM_, baseN_, groupSizeK_);
+            }
+        }
 #endif
 
         // Replay the original tile -> t -> m0 -> g order.
