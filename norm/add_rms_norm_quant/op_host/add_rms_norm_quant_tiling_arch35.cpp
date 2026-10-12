@@ -496,12 +496,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     tilingParams.epsilon = (epsilon == nullptr) ? DEFAULT_EPSILON : *epsilon;
-    if (0 == numN) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(), "gamma", "0",
-                                                  "The shape size of gamma should be greater than 0.");
-        return ge::GRAPH_FAILED;
-    }
-    tilingParams.avgFactor = 1.0f / static_cast<float>(numN);
+    // Empty normalized suffixes are a no-op, as are empty leading dimensions.
+    tilingParams.avgFactor = numN == 0 ? 0.0f : 1.0f / static_cast<float>(numN);
 
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX);
     tilingParams.divMode = (divModePtr == nullptr) ? true : *divModePtr;
@@ -713,6 +709,17 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling DoOpTiling.");
+    if (tilingParams.numM == 0 || tilingParams.numN == 0) {
+        // A legal launch still needs one block. The kernel returns before any
+        // buffer initialization or GM access, using an existing NORMAL key.
+        tilingParams.usedCoreNum = 1;
+        tilingParams.mPerCore = 1;
+        tilingParams.baseM = 1;
+        tilingParams.baseN = 1;
+        SetTilingData();
+        PrintTilingData();
+        return ge::GRAPH_SUCCESS;
+    }
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();

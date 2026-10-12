@@ -499,7 +499,7 @@ private:
                     }
                     LoadTensorForDtypeTIn(scales1Addr, scales1Reg, pregCurLoop, j * vectorLenB32);
                     if (divMode) {
-                        Div(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                        QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                     } else {
                         Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                     }
@@ -515,7 +515,7 @@ private:
                         if constexpr (HAS_SCALE2) {
                             LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
                             if (divMode) {
-                                Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                                QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                             } else {
                                 Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
                             }
