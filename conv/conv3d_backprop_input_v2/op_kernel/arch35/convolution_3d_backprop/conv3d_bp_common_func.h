@@ -26,6 +26,10 @@
 #endif
 namespace Convolution3DBackpropFunc {
 
+// 跨块A1预取的前向声明(实现在conv3d_bp_func_arch35.h)
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self);
+
 using TypeFalse = struct {
     __uint128_t _[1024];
 };
@@ -80,6 +84,12 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
     bool loadFlag = false;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
+            loadFlag = false;
+            self->ctx.a1HeadPreloaded_ = 0;
+            self->ctx.load3d_ = self->ctx.xblkLoad3d_;
+            self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
+        }
     } else {
         loadFlag = (l0aKIdx == 0);
     }
@@ -92,6 +102,10 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
     bool loadFlag = false;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
         loadFlag = (kIdx == 0);
+        if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
+            loadFlag = false;
+            self->ctx.b1HeadPreloaded_ = 0;
+        }
     } else {
         loadFlag = (l0bKIdx == 0);
     }
@@ -107,8 +121,15 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
-    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
-                                                                                    curDoutIdx, l0aKIdx == 0);
+    uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
+    if (nextKIdx >= self->ctx.kIter_) {
+        if (l0aKIdx == 0) {
+            Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+        }
+        return;
+    }
+    Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, nextKIdx, curDoutIdx,
+                                                                                    l0aKIdx == 0);
 }
 
 template <class Intf, bool ksCoutFullLoad>
@@ -166,20 +187,31 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
-                                                    LocalTensor<typename Intf::SrcBT>& l0b)
+                                                    LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
-    if (unlikely(l0bKIdx == 0 &&
-                 (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
+    if (unlikely(l0bKIdx == 0 && self->ctx.b1KeepActive_ != 0)) {
+        self->ctx.cacheB1Buf_ = (kIdx < curStepKb) ? self->ctx.b1KeepHead_ : self->ctx.b1KeepG2_;
+    } else if (unlikely(l0bKIdx == 0 &&
+                        (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
         self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
+        if (unlikely(self->ctx.b1KeepNext_ != 0)) {
+            if (kIdx < curStepKb) {
+                self->ctx.b1KeepHead_ = self->ctx.cacheB1Buf_;
+            } else {
+                self->ctx.b1KeepG2_ = self->ctx.cacheB1Buf_;
+            }
+        }
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
 
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
-        self->ctx.isLoadB1_ = true;
-        self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+        if (likely(self->ctx.b1KeepActive_ == 0)) {
+            self->ctx.isLoadB1_ = true;
+            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+        }
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
@@ -228,7 +260,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
-        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
+        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b, kIdx);
     } else {
         ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b, kIdx);
     }
