@@ -38,9 +38,9 @@ TEST_F(SparseSliceRt2UTest, InferShape_succ_1)
 
     gert::StorageShape indices_shape = {{4, 2}, {4, 2}};
     gert::StorageShape values_shape = {{4}, {4}};
-    gert::StorageShape shape_shape = {{4, 1}, {4, 1}};
-    gert::StorageShape start_shape = {{1}, {1}};
-    gert::StorageShape size_shape = {{1}, {1}};
+    gert::StorageShape shape_shape = {{2}, {2}};
+    gert::StorageShape start_shape = {{2}, {2}};
+    gert::StorageShape size_shape = {{2}, {2}};
     gert::StorageShape y_indices_shape = {{}, {}};
     gert::StorageShape y_values_shape = {{}, {}};
     gert::StorageShape y_shape_shape = {{}, {}};
@@ -59,12 +59,11 @@ TEST_F(SparseSliceRt2UTest, InferShape_succ_1)
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 2);
     EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
-    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 4);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 2);
     EXPECT_EQ(context->GetOutputShape(1)->GetDimNum(), 1);
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 2);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 4);
-    EXPECT_EQ(context->GetOutputShape(2)->GetDim(1), 1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 2);
 }
 
 TEST_F(SparseSliceRt2UTest, InferDataType_success)
