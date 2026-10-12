@@ -13,6 +13,7 @@
  * \brief
  */
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "register/op_impl_registry.h"
 
 using namespace ge;
@@ -23,6 +24,7 @@ static const int32_t DTYPE_INT8 = 2;
 static const int32_t DTYPE_HIFLOAT8 = 34;
 static const int32_t DTYPE_FLOAT8_E5M2 = 35;
 static const int32_t DTYPE_FLOAT8_E4M3 = 36;
+static constexpr size_t MAX_INPUT_RANK = 8;
 
 static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 {
@@ -51,6 +53,15 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* outScaleShape = context->GetOutputShape(1);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*outScaleShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    OP_CHECK_IF(inputRank == 0 || inputRank > MAX_INPUT_RANK,
+                OP_LOGE("GeluQuant", "input x rank %zu is outside supported range [1, %zu]", inputRank, MAX_INPUT_RANK),
+                return GRAPH_FAILED);
     *yShape = *xShape;
     outScaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (size_t i = 0; i < xShape->GetDimNum() - 1; ++i) {
