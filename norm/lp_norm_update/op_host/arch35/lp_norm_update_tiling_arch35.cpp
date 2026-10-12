@@ -155,8 +155,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     }
     // 校验 p 值域：有限 p 必须 >= 0（spec machine_constraint lower_inclusive=0）；-inf 哨兵值（INT_MIN）合法
     OP_CHECK_IF(pRaw < 0 && pRaw != static_cast<int64_t>(P_NEG_INF),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "p",
-                                                      std::to_string(pRaw).c_str(), "must be >= 0 or -inf"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "p", std::to_string(pRaw).c_str(),
+                                                      "must be >= 0 or -inf"),
                 return ge::GRAPH_FAILED);
 
     auto epsilonPtr = attrs->GetAttrPointer<float>(1);

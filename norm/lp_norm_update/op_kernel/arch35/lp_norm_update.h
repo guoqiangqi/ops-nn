@@ -37,7 +37,8 @@ static constexpr PowerConfig POWER_HIGH_PRECISION_CONFIG = {PowerAlgo::DOUBLE_FL
 
 template <typename T, int TILING_KEY>
 class LpNormUpdate {
-    static constexpr int32_t BUFFER_NUM = 2; // 双份 buffer 容量预留（当前 TQue depth=1 串行流水；双缓冲流水升级见 DESIGN §4.2 待实现）
+    static constexpr int32_t
+        BUFFER_NUM = 2; // 双份 buffer 容量预留（当前 TQue depth=1 串行流水；双缓冲流水升级见 DESIGN §4.2 待实现）
     static constexpr float ZERO_F = 0.0f; // 防御性兜底：Sqrt/Power 前将负值夹紧到 0
 
 public:
@@ -161,7 +162,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             Maxs(tFp32, xFp32, ZERO_F, currentNum);
             auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
             Power<float, false, POWER_HIGH_PRECISION_CONFIG>(yFp32, tFp32, invP_, sharedTmp,
-                                                           static_cast<uint32_t>(currentNum));
+                                                             static_cast<uint32_t>(currentNum));
             Maxs(yFp32, yFp32, epsEff_, currentNum);
         }
 
@@ -184,7 +185,7 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             Maxs(tLocal, xLocal, ZERO_F, currentNum);
             auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
             Power<float, false, POWER_HIGH_PRECISION_CONFIG>(yLocal, tLocal, invP_, sharedTmp,
-                                                           static_cast<uint32_t>(currentNum));
+                                                             static_cast<uint32_t>(currentNum));
             Maxs(yLocal, yLocal, epsEff_, currentNum);
         }
     }

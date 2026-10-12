@@ -122,10 +122,7 @@ static bool IsNegInf(float p) { return p == static_cast<float>(P_NEG_INF); }
 static bool IsPLegal(int64_t pRaw) { return !(pRaw < 0 && pRaw != static_cast<int64_t>(P_NEG_INF)); }
 
 // epsilon 值域合法性复制（lp_norm_update_tiling_arch35.cpp）：非 NaN、有限且 >= 0
-static bool IsEpsLegal(float epsilon)
-{
-    return !(std::isnan(epsilon) || std::isinf(epsilon) || epsilon < 0.0f);
-}
+static bool IsEpsLegal(float epsilon) { return !(std::isnan(epsilon) || std::isinf(epsilon) || epsilon < 0.0f); }
 
 /*!
  * \brief CalcTilingKey 逻辑复制（lp_norm_update_tiling_arch35.cpp）
