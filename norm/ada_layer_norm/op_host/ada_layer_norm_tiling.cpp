@@ -272,13 +272,25 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus TilingPrepareTilingV2(gert::TilingParseContext* context)
+{
+    auto ret = TilingPrepareTiling(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    auto compileInfo = context->GetCompiledInfo<AdaLayerNormCompileInfo>();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    compileInfo->isRegBase = compileInfo->isRegBase || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(AdaLayerNorm)
     .Tiling(Tiling4AdaLayerNormTiling)
     .TilingParse<AdaLayerNormCompileInfo>(TilingPrepareTiling);
 
 IMPL_OP_OPTILING(AdaLayerNormV2)
     .Tiling(Tiling4AdaLayerNormV2Tiling)
-    .TilingParse<AdaLayerNormCompileInfo>(TilingPrepareTiling);
+    .TilingParse<AdaLayerNormCompileInfo>(TilingPrepareTilingV2);
 
 IMPL_OP_OPTILING(AdaLayerNormQuant)
     .Tiling(Tiling4AdaLayerNormQuantTiling)
