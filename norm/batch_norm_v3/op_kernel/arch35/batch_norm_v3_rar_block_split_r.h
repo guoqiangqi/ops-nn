@@ -567,21 +567,17 @@ private:
             WelfordRARFinalizeVarVF<NUM_ONE>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
         } else if (numRAlign < VL_F32 * VL_F32 * NUM_TWO * NUM_TWO) {
-            {
-                WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                                  batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-                WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                                 batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-            }
-            else
-            {
+            WelfordRARFinalizeMeanVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeVarVF<NUM_TWO>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                             batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+        } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                                   batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-                WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
-                                                  batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeMeanVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                               batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeVarVF<NUM_FOUR>(tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr,
+                                              batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
 #endif
-            }
         }
 
         template <int32_t LAST_LOOP_NUMS>
