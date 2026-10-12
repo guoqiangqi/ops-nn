@@ -126,7 +126,8 @@ public:
     uint32_t X2_C0_SIZE;
 
 private:
-    const uint64_t WINDOW_LEN = 4;
+    // 滑动窗口长度由 tiling 侧按 NPU arch 计算后经 SlidingWindowParams.windowLen 下发
+    // （DAV_9201/9202 为 8，其余为 4），kernel 不再通过 __NPU_ARCH__ 自行推导
     static constexpr uint64_t CUBE_BLOCK = 16UL;
     uint32_t blockIdx_;
 };
@@ -157,7 +158,8 @@ __aicore__ inline void QuantBmmAswBlock::Init(const DequantBmm::QuantBatchMatmul
     params_.totalTailTile = static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.mTailTile) *
                             static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.nTailTile);
     params_.round = DequantBmm::CeilDiv(params_.totalCnt, tilingData_->matmulTiling.usedCoreNum);
-    params_.mCoreNum = DequantBmm::Min(WINDOW_LEN, params_.mCnt);
+    params_.mCoreNum = DequantBmm::Min(static_cast<uint64_t>(tilingData_->adaptiveSlidingWin.windowLen),
+                                       params_.mCnt);
     params_.mainRow = params_.mCnt / params_.mCoreNum - 1UL;
     params_.mTailCoreNum = params_.mCnt - params_.mCoreNum * params_.mainRow;
     params_.groupSizeM = tilingData_->params.groupSizeM;
