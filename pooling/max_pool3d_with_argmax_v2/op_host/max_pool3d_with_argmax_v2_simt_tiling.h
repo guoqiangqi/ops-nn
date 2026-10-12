@@ -49,8 +49,6 @@ constexpr int64_t MAX_THREAD_NUM = 512;
 constexpr int64_t DEFAULT_THREAD_NUM = 256;
 constexpr int64_t KERNEL_SIZE_THRESHOLD = 64;
 
-constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
-
 struct MaxPool3DWithArgmaxV2InputSIMTInfo {
     array<uint64_t, NCDHW_DIMS> inputShape;
     array<uint64_t, NCDHW_DIMS> outShape;

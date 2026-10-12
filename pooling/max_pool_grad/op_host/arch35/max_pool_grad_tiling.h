@@ -67,6 +67,11 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    // Ascend950/arch35 的 MaxPoolGrad NCHW 大/小核模板不绑定、不读写 workspace（业务区为 0），
+    // 故在本算子基类上覆写以不预留系统 workspace。
+    // 不改公共基类 MaxPoolGradWithArgmaxTilingCommon，避免影响 MaxPoolGradWithArgmax / MaxPoolGradWithArgmaxV3；
+    // SIMT 模板 MaxPoolGradTiling 另行覆写本函数，保留 16MB + argmax 业务区，不受影响。
+    ge::graphStatus GetWorkspaceSize() override;
 };
 
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {
