@@ -225,12 +225,11 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
     auto& x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto& x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     if (isX2Nz) {
-        // TODO 日志报错不对 应该是TCG和KCG
         if ((x1Scale == nullptr || (npuArch == NpuArch::DAV_9201 && isA8W4INT)) && transposeX2) {
-            // A8W4 NZ T-CG mode
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                kOpName, "transposeX2", "true",
-                "When the quant mode is A8W4 NZ T-CG, the value of transposeX2 cannot be true");
+            // A8W4 NZ T-CG mode || arch92 K-CG
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "transposeX2", "true",
+                                                  "When the quant mode is A8W4 NZ T-CG or Int8Int4 K-CG(arch92), the "
+                                                  "value of transposeX2 cannot be true");
             return false;
         } else if (IsMicroScaling(x1Scale, x2Scale) && !transposeX2) {
             // MxA8W4 mode
@@ -246,7 +245,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
             if (groupSize != ARCH92_SUPPORTED_GROUP_SIZE_64 && groupSize != ARCH92_SUPPORTED_GROUP_SIZE_128) {
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     kOpName, "groupSize", std::to_string(groupSize).c_str(),
-                    "when the quant mode is A8W4 int8/4, the value of groupSize must be 64 or 128");
+                    "when the quant mode is Int8Int4, the value of groupSize must be 64 or 128");
                 return false;
             }
         } else if (!CheckA8W4IntGroupSize(x2Scale, groupSize)) {
@@ -279,6 +278,7 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
+    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
@@ -292,10 +292,7 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
 
     // A8W4 TCG场景，仅支持x1scale为空
-    // TODO A5也应该被拦截？
-    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 &&
-        x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
+    if (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
         x2Scale != nullptr && yScale != nullptr && x1Scale != nullptr) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Scale", "non-null",
                                               "when the quant mode is A8W4 TCG, the value of x1Scale must be null");
@@ -558,18 +555,6 @@ static bool CheckDtype(const TupleInput& inputTensors, const TupleQuant& quantTe
     }
 
     if (x1Scale == nullptr) {
-        bool isA8W4TCG = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 &&
-                         isA8W4FloatTCG(x1, x2, x1Scale);
-        if (isA8W4TCG && x2Scale->GetDataType() != op::DataType::DT_BF16) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
-                                                  "In A8W4 TCG mode, x2Scale dtype must be bfloat16.");
-            return false;
-        }
-        if (isA8W4TCG && out->GetDataType() != op::DataType::DT_BF16) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "out", op::ToString(out->GetDataType()).GetString(),
-                                                  "In A8W4 TCG mode, out dtype must be bfloat16.");
-            return false;
-        }
         return CheckA8W4FloatDtype(x2Scale, bias, yScale, out);
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         return CheckMxA8W4Dtype(bias, yScale, out);
@@ -736,7 +721,7 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
                                           ", " + std::to_string(scaleLastDimSize) + "]");
             return false;
         }
-    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 && x1Scale == nullptr) {
+    } else if (x1Scale == nullptr) {
         // A8W4 TCG mode
         int64_t actualKDim = x2Scale->GetViewShape().GetDim(0);
         int64_t actualNDim = x2Scale->GetViewShape().GetDim(1);
@@ -968,7 +953,7 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput& inputTensors, con
         // 3. 检查shape是否符合要求
         CHECK_RET(CheckShape(inputTensors, quantTensors, boolsTrans, out), ACLNN_ERR_PARAM_INVALID);
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2 or A3 or DAV_9201");
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "A8W4Int only Support socversion A2 or A3 or NpuArch DAV_9201");
         return ACLNN_ERR_RUNTIME_ERROR;
     }
     return ACLNN_SUCCESS;
