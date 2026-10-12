@@ -173,9 +173,18 @@ private:
                     LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
                     LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    // On the target arch, fuse Mul+Neg+MulAddDst into Mul+FusedMulSubDst (vfms FMA dual-issue):
+                    //   FusedMulSubDst(dst, src0, src1) => dst = dst - src0*src1
+                    //   Mul(x1Reg, x0, x1) => x1 = x0*x1; FusedMulSubDst(x1, x0, sum) => x1 = x0*x1 - x0*sum
+                    // 2 instructions instead of 3. Output x1Reg on both branches.
+                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
+                    FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+#else
                     Mul(x1Reg, x0Reg, x1Reg, pregMask);
                     Neg(x0Reg, x0Reg, pregMask);
                     MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
 
                     if constexpr (IsSameType<T, float>::value) {
                         StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);
