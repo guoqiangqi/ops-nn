@@ -141,6 +141,8 @@ template <AscendC::HardEvent EVENT>
 __aicore__ inline void X2pgDebugSyncToScalar()
 {
     const AscendC::TEventID eventId = GetTPipePtr()->FetchEventID(EVENT);
+    AscendC::PRINTF("[X2PG][scalar sync] event=%u id=%d\n",
+                    static_cast<uint32_t>(EVENT), static_cast<int32_t>(eventId));
     AscendC::SetFlag<EVENT>(eventId);
     AscendC::WaitFlag<EVENT>(eventId);
 }
@@ -530,9 +532,24 @@ private:
                             mActual, nTileActual, chunkCnt, l0cSlot, ringSlot);
         }
 #endif
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            // Confirm M->S works before any MMAD, with only the initial L0 credits preceding it.
+            AscendC::PRINTF("[X2PG][AIC M prologue wait] M->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC M prologue done] M->S complete, FIX_M gate begin\n");
+        }
+#endif
         // L0C slot gate: wait for the previous Fixpipe on this slot before the first MMAD.
         // The slot belongs to this group until its own Fixpipe finishes reading.
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            // FIX_M waits on the M pipe; M->S confirms that this gate has actually retired.
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC L0C ready] slot=%lu FIX_M gate complete\n", l0cSlot);
+        }
+#endif
         for (uint64_t ci = 0; ci < chunkCnt; ++ci) {
             const uint64_t curKL0 = AscendC::Std::min(baseK_, kChunkLen - ci * baseK_);
             const uint64_t chunkKOffInTile = (kSpanStart - kTileStart) + ci * baseK_;
@@ -544,6 +561,15 @@ private:
             CopyInL0B(nTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l0BOff);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Half);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Half);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+            if (debugFirstFrame) {
+                // This fence covers the L0 reuse gate, both LoadData calls and MTE1_M.
+                AscendC::PRINTF("[X2PG][AIC L0 load wait] ci=%lu MTE1_M gate begin\n", ci);
+                X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+                AscendC::PRINTF("[X2PG][AIC L0 load done] ci=%lu Aoff=%lu Boff=%lu K=%lu\n",
+                                ci, l0AOff, l0BOff, curKL0);
+            }
+#endif
 
             AscendC::MmadParams mmadParams;
             mmadParams.m = mActual; // raw actual (checker invariants M%16 / N%32 kill the tails)
@@ -557,14 +583,24 @@ private:
             mmadParams.cmatrixInitVal = (ci == 0); // per-GROUP init (N1), chunks accumulate within
             AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0AOff], bL0Local_[l0BOff],
                          mmadParams);
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+            if (debugFirstFrame) {
+                // All preconditions were fenced above. The returned L0 credit is issued AFTER
+                // this wait, separating actual MMAD completion from credit-release problems.
+                AscendC::PRINTF("[X2PG][AIC MMAD instruction wait] ci=%lu M=%u N=%u K=%lu unitFlag=%u\n",
+                                ci, mActual, nTileActual, curKL0, static_cast<uint32_t>(mmadParams.unitFlag));
+                X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+                AscendC::PRINTF("[X2PG][AIC MMAD instruction done] ci=%lu\n", ci);
+            }
+#endif
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half consumable again
         }
 
 #if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
         if (debugFirstFrame) {
-            AscendC::PRINTF("[X2PG][AIC MMAD wait] M->S begin\n");
+            AscendC::PRINTF("[X2PG][AIC L0 release wait] M->S begin\n");
             X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
-            AscendC::PRINTF("[X2PG][AIC MMAD done] M->S complete\n");
+            AscendC::PRINTF("[X2PG][AIC L0 release done] M->S complete\n");
         }
 #endif
         // Group end: FixPipe the dequantized FP16 block into the ring slot (ringSlot == g & 1).
