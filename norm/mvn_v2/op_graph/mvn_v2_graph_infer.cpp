@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_graph_infer.cpp
- * \brief
+ * \brief MVNV2 graph-level data type inference.
  */
 
 #include "op_common/log/log.h"

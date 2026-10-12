@@ -12,7 +12,7 @@
 
 /*!
  * \file test_geir_mvn_v2.cpp
- * \brief
+ * \brief MVNV2 GE graph mode example.
  */
 
 #include <iostream>

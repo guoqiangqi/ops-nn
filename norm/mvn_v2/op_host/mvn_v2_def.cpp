@@ -12,7 +12,7 @@
 
 /*!
  * \file mvn_v2_def.cpp
- * \brief
+ * \brief MVNV2 op definition and registration.
  */
 
 #include "register/op_def_registry.h"
