@@ -271,39 +271,39 @@ private:
         AscendC::Reg::RegTensor<DataTypeIn> vregMax2;
         AscendC::Reg::RegTensor<DataTypeIn> vregOut;
         AscendC::Reg::RegTensor<bfloat16_t> vregOutbf16;
-        AscendC::AscendC::Reg::RegTensor<uint16_t> expMaskBF16;
-        AscendC::AscendC::Reg::Duplicate(expMaskBF16, 0x7fff);
+        AscendC::Reg::RegTensor<uint16_t> expMaskBF16;
+        AscendC::Reg::Duplicate(expMaskBF16, 0x7fff);
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
-        static constexpr AscendC::AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
-            AscendC::AscendC::Reg::RegLayout::UNKNOWN, AscendC::AscendC::Reg::SatMode::UNKNOWN,
-            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
+            AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+            RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < regLoop; loopIdx++) {
             AscendC::Reg::DataCopy<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                    AscendC::Reg::LoadDist::DIST_DINTLV_B32>((AscendC::Reg::RegTensor<float>&)vregIn1,
                                                                             (AscendC::Reg::RegTensor<float>&)vregIn2,
                                                                             xAddr1, gmCopyInRegStep_);
-            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn1,
-                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn1, expMaskBF16, maskAll);
-            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn2,
-                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn2, expMaskBF16, maskAll);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vregIn1, (AscendC::Reg::RegTensor<uint16_t>&)vregIn1,
+                              expMaskBF16, maskAll);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vregIn2, (AscendC::Reg::RegTensor<uint16_t>&)vregIn2,
+                              expMaskBF16, maskAll);
             AscendC::Reg::DataCopy<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                    AscendC::Reg::LoadDist::DIST_DINTLV_B32>((AscendC::Reg::RegTensor<float>&)vregIn3,
                                                                             (AscendC::Reg::RegTensor<float>&)vregIn4,
                                                                             xAddr1, gmCopyInRegStep_);
-            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn3,
-                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn3, expMaskBF16, maskAll);
-            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn4,
-                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn4, expMaskBF16, maskAll);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vregIn3, (AscendC::Reg::RegTensor<uint16_t>&)vregIn3,
+                              expMaskBF16, maskAll);
+            AscendC::Reg::And((AscendC::Reg::RegTensor<uint16_t>&)vregIn4, (AscendC::Reg::RegTensor<uint16_t>&)vregIn4,
+                              expMaskBF16, maskAll);
             AscendC::Reg::Max(vregMax1, vregIn1, vregIn2, maskAll);
             AscendC::Reg::Max(vregMax2, vregIn3, vregIn4, maskAll);
             AscendC::Reg::DeInterleave(vregMax1, vregMax2, vregMax1, vregMax2);
             AscendC::Reg::Max(vregOut, vregMax1, vregMax2, maskAll);
             if constexpr (IsSameType<DataTypeIn, half>::value) {
-                AscendC::AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(vregOutbf16, vregOut, maskAll);
-                AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(vregOutbf16, vregOut, maskAll);
+                AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                     maxPer4BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vregOutbf16, gmCopyInRegStep2_, maskAll);
             } else {
-                AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                     maxPer4BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vregOut, gmCopyInRegStep2_, maskAll);
             }
         }
@@ -323,9 +323,9 @@ private:
         AscendC::Reg::Duplicate(vregBf16E6M2ScaleBias, 0x3e12);
         AscendC::Reg::UnalignReg ureg1;
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
-        static constexpr AscendC::AscendC::Reg::CastTrait castTraitE6M2 = {
-            AscendC::AscendC::Reg::RegLayout::ZERO, AscendC::AscendC::Reg::SatMode::SAT,
-            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        static constexpr AscendC::Reg::CastTrait castTraitE6M2 = {
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < maxPer8RegLoop; loopIdx++) {
             AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
@@ -349,14 +349,14 @@ private:
             AscendC::Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((AscendC::Reg::RegTensor<fp8_e6m2_t>&)vreg1E6m2,
                                                                       vreg1Maxper64, maskAll);
 
-            AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                 maxPer8BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper8, gmCopyInRegStep2_, maskAll);
-            AscendC::AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                e8BufAddr, vreg0E6m2, ureg1, 8);
-            AscendC::AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
-                e8BufAddr, vreg1E6m2, ureg1, 8);
+            AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(e8BufAddr, vreg0E6m2,
+                                                                                                 ureg1, 8);
+            AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(e8BufAddr, vreg1E6m2,
+                                                                                                 ureg1, 8);
         }
-        AscendC::AscendC::Reg::DataCopyUnAlignPost(e8BufAddr, ureg1, 0);
+        AscendC::Reg::DataCopyUnAlignPost(e8BufAddr, ureg1, 0);
     }
 
     static __simd_vf__ inline void ComputeTmpScale(uint16_t regLoop, __ubuf__ uint16_t* maxPer4BufRead2Addr,
@@ -457,14 +457,14 @@ private:
         AscendC::Reg::RegTensor<fp4x2_e1m2_t> vbOut;
         AscendC::Reg::RegTensor<bfloat16_t> vregOutbf16;
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
-        static constexpr AscendC::AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
-            AscendC::AscendC::Reg::RegLayout::UNKNOWN, AscendC::AscendC::Reg::SatMode::UNKNOWN,
-            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
+            AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+            RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < outRegLoop; loopIdx++) {
             if constexpr (IsSameType<DataTypeIn, half>::value) {
                 AscendC::Reg::DataCopy<DataTypeIn, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                        AscendC::Reg::LoadDist::DIST_NORM>(vregOut, xAddr2, gmCopyInRegStep2_);
-                AscendC::AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(
+                AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(
                     (AscendC::Reg::RegTensor<bfloat16_t>&)vregOutbf16, vregOut, maskAll);
             } else {
                 AscendC::Reg::DataCopy<DataTypeIn, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
