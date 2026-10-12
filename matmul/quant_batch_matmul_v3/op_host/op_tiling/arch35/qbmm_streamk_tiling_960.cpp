@@ -13,7 +13,7 @@
  * \brief Ascend960DT/PR(DAV_9201/9202) StreamK tiling, ported from ops-nn-dev cann_out.
  *        与3510版qbmm_streamk_tiling的差异：面向CMCT BasicAPI StreamK kernel，
  *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze
- * StreamK共用布局），按SocVersion注册调度。
+ * StreamK共用布局），按NpuArch注册调度。
  */
 #include "qbmm_streamk_tiling_960.h"
 
@@ -28,8 +28,6 @@
 #include "tiling_cost_evaluator.h"
 
 namespace {
-using platform_ascendc::SocVersion;
-
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t DATA_SIZE_FP32 = 4UL;
@@ -38,8 +36,8 @@ constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
 constexpr uint64_t EXTRA_WORKSPACE = 16UL;
 constexpr float SK_VALID_THRESHOLD = 0.3; // 所估计出的SK耗时比ASWT小0.3us及以上才走入SK模板
 
-const static std::vector<int32_t> SupportedSocVersions = {static_cast<int32_t>(SocVersion::ASCEND960DT),
-                                                          static_cast<int32_t>(SocVersion::ASCEND960PR)};
+const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_9201),
+                                                      static_cast<int32_t>(NpuArch::DAV_9202)};
 } // namespace
 
 using Ops::NN::MathUtil;
@@ -47,7 +45,7 @@ using namespace QuantBatchMatmulV3Arch35TilingKey;
 using optiling::strategy::MX_STREAMK;
 
 namespace optiling {
-REGISTER_TILING_TEMPLATE_WITH_SOCVERSION(QuantBatchMatmulV3, QBMMV3StreamKTiling960, SupportedSocVersions, MX_STREAMK);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, QBMMV3StreamKTiling960, supportedNpuArch, MX_STREAMK);
 
 QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)

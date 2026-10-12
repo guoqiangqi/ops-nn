@@ -39,7 +39,6 @@ using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
 using Ops::NN::Optiling::TilingRegistryArch;
-using Ops::NN::Optiling::TilingRegistryNew;
 
 namespace {
 constexpr uint64_t INT_REDUCE_FACTOR = 32;
@@ -1567,13 +1566,9 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
-        // 统一优先级获取：9201/9202返回SocVersion体系（TilingRegistryNew），其余返回NpuArch体系（TilingRegistryArch）
-        const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
-        if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
-            // Ascend960DT/PR：按SocVersion注册调度（StreamK等模板走TilingRegistryNew）
-            return TilingRegistryNew::GetInstance().DoTilingImpl(context, priorities);
-        }
+        // 全部高级架构（3510/9201/9202/RESV）统一按NpuArch注册调度（TilingRegistryArch）
         ResetQuantBatchMatmulV3InputParams();
+        const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();

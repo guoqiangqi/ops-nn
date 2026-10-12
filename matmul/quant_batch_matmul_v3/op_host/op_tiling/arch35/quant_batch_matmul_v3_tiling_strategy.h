@@ -30,10 +30,9 @@ constexpr int32_t MIX_ASW = 6L;
 constexpr int32_t PERBLOCK_BASIC_API_ASW = 7L;
 constexpr int32_t MX_STREAMK = 8L;
 
-// 统一优先级获取：960DT/PR(DAV_9201/9202)返回SocVersion注册调度（TilingRegistryNew）的
-// 优先级，与SocVersion::ASCEND960DT/PR一一对应；其余按NpuArch注册调度（TilingRegistryArch）
-// 返回。两套注册表相互独立，优先级数值仅作各自表内的key，同一常量在两表可复用。
-// 960向量中除MX_STREAMK外均为后续合入ASW/MIX/PERBLOCK等模板的预留占位（未注册时自动跳过）。
+// 统一优先级获取：全部架构按NpuArch注册调度（TilingRegistryArch），优先级数值仅作表内key。
+// 960DT/PR(DAV_9201/9202)向量中除MX_STREAMK外均为后续合入ASW/MIX/PERBLOCK等模板的
+// 预留占位（未注册时自动跳过），与3510向量共用strategy常量、各自arch桶独立寻址。
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
     static const std::vector<int32_t> ascend960SocPriorities = {
