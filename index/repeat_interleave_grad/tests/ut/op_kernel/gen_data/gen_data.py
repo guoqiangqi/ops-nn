@@ -33,7 +33,6 @@ def get_cpu_data(input_data, repeat_data, axis):
 
 def gen_data_and_golden(batch, repeat_dim, data_num, axis, data_type, repeat_type):
     input_shape = (batch, repeat_dim, data_num)
-    repeat_shape = (repeat_dim,)
     input_data = np.random.random(input_shape).astype(data_type)
     repeat_data = np.array([2] * repeat_dim).astype(repeat_type)
     output_data, y_grad, x_grad = get_cpu_data(input_data, repeat_data, axis)
