@@ -52,36 +52,35 @@ extern "C" __global__ __aicore__ void batch_norm_grad_v3(GM_ADDR dy, GM_ADDR x, 
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     TPipe pipe;
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARFullLoadTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RARFullLoad<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, nullptr, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_RECOMPUTE_SPLIT_R0)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARRecomputeTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARRecomputeTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RARRecomputeSplitR0<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op;
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, nullptr, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_SPLIT_R1)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARRecomputeTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARRecomputeTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RARSplitR1<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, nullptr, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RAFullLoadTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RAFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RAFullLoad<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, nullptr, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_RECOMPUTE)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARecomputeTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARecomputeTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RARecompute<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, nullptr, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_INFER_CHANNEL_LAST)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3InferChannelLastTilingData, tiling_data_in, tiling);
@@ -99,25 +98,25 @@ extern "C" __global__ __aicore__ void batch_norm_grad_v3(GM_ADDR dy, GM_ADDR x, 
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARSplitCoreR1TilingData, tiling_data_in, tiling);
         const BatchNormGradV3RARSplitCoreR1TilingData* __restrict tilingData = &tiling_data_in;
         BatchNormGradV3RARSplitCoreR1<DTYPE_DY, DTYPE_WEIGHT> op(&pipe, tilingData);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, AscendC::GetUserWorkspace(workspace));
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, RA_SPLIT_R_MODE_GENERIC> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, AscendC::GetUserWorkspace(workspace), tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_SINGLE)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, RA_SPLIT_R_MODE_FUSED_SINGLE> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, AscendC::GetUserWorkspace(workspace), tilingData);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_PAIR)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, RA_SPLIT_R_MODE_FUSED_PAIR> op(&pipe);
-        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, AscendC::GetUserWorkspace(workspace), tilingData);
         op.Process();
     }
 }

@@ -78,15 +78,22 @@ public:
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, smooth2Gm_.SetGlobalBuffer((__gm__ SMOOTH_TYPE*)smooth2));
 
         this->useWs_ = ((1 == tilingData->rowsPerCore) && (GetBlockNum() > 1));
+        if (useWs_) {
+            workspace = AscendC::GetUserWorkspace(workspace);
+        }
 
         y1Gm_.SetGlobalBuffer((__gm__ int8_t*)(y1) + gmOffset);
         xGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x) + gmOffset);
         outScale1Gm_.SetGlobalBuffer((__gm__ float*)(outScale1) + outScaleOffset);
-        ws1Gm_.SetGlobalBuffer((__gm__ float*)(workspace + GetBlockIdx() * 128));
+        if (useWs_) {
+            ws1Gm_.SetGlobalBuffer((__gm__ float*)(workspace + GetBlockIdx() * 128));
+        }
         if constexpr (IS_SCALE2_EXIST) {
             y2Gm_.SetGlobalBuffer((__gm__ int8_t*)(y2) + gmOffset);
             outScale2Gm_.SetGlobalBuffer((__gm__ float*)(outScale2) + outScaleOffset);
-            ws2Gm_.SetGlobalBuffer((__gm__ float*)(workspace + (GetBlockIdx() + GetBlockNum()) * 128));
+            if (useWs_) {
+                ws2Gm_.SetGlobalBuffer((__gm__ float*)(workspace + (GetBlockIdx() + GetBlockNum()) * 128));
+            }
         }
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_, blockSize_); // 32 element aligned

@@ -77,7 +77,7 @@ public:
             outScale2Gm_.SetGlobalBuffer((__gm__ float*)outScale2 + outScaleOffset);
         }
 
-        workspaceGm_.SetGlobalBuffer((__gm__ float*)workspace + wsOffset);
+        workspaceGm_.SetGlobalBuffer((__gm__ float*)AscendC::GetUserWorkspace(workspace) + wsOffset);
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_ * sizeof(X1_TYPE), blockSize_) / sizeof(X1_TYPE);
 

@@ -26,7 +26,7 @@ public:
     __aicore__ inline AddRmsNormDynamicMxQuantRFullLoad(TPipe* pipe) { pPipe_ = pipe; }
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR x3, GM_ADDR y, GM_ADDR x,
-                                GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
+                                GM_ADDR mxscale, GM_ADDR rstd,
                                 const AddRmsNormDynamicMxQuantTilingData* tiling)
     {
 #if (__NPU_ARCH__ == 3510)

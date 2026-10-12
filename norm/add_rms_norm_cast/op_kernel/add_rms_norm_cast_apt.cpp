@@ -43,19 +43,19 @@ extern "C" __global__ __aicore__ void add_rms_norm_cast(GM_ADDR x1, GM_ADDR x2, 
         const AddRmsNormCastRegbaseTilingData* __restrict tilingData = &tilingDataIn;
         if (TILING_KEY_IS(100)) {
             KernelAddRmsNormCastRegBaseNormal<DTYPE_X1> op(&pipe);
-            op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+            op.Init(x1, x2, gamma, y1, y2, rstd, x, nullptr, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(101)) {
             KernelAddRmsNormCastRegBaseSpiltReduce<DTYPE_X1> op(&pipe);
-            op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+            op.Init(x1, x2, gamma, y1, y2, rstd, x, AscendC::GetUserWorkspace(workspace), tilingData);
             op.Process();
         } else if (TILING_KEY_IS(102)) {
             KernelAddRmsNormCastRegBaseSingleN<DTYPE_X1> op(&pipe);
-            op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+            op.Init(x1, x2, gamma, y1, y2, rstd, x, AscendC::GetUserWorkspace(workspace), tilingData);
             op.Process();
         } else if (TILING_KEY_IS(103)) {
             KernelAddRmsNormCastRegBaseHighPerformance<DTYPE_X1> op(&pipe);
-            op.Init(x1, x2, gamma, y1, y2, rstd, x, workspace, tilingData);
+            op.Init(x1, x2, gamma, y1, y2, rstd, x, nullptr, tilingData);
             op.Process();
         } else if (TILING_KEY_IS(199)) {
             // Empty kernel

@@ -197,7 +197,7 @@ ge::graphStatus LayerNormV3RegBaseTwoPassTiling::PostTiling()
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    currentWorkspace[0] = MINIMAL_WORKSPACE;
+    currentWorkspace[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }

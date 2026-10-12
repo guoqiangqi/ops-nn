@@ -503,7 +503,7 @@ uint64_t BatchNormGradRARFullLoadTilingBase::GetTilingKey() const
 ge::graphStatus BatchNormGradRARFullLoadTilingBase::GetWorkspaceSize()
 {
     // workspace size is coreNum * colAlignV * 4 * 2
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -662,7 +662,7 @@ uint64_t BatchNormGradRARRecomputeTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRARRecomputeTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -799,7 +799,7 @@ uint64_t BatchNormGradRAFullLoadTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRAFullLoadTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -891,7 +891,7 @@ uint64_t BatchNormGradRARecomputeTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRARecomputeTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

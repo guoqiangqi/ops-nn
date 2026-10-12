@@ -151,34 +151,33 @@ extern "C" __global__ __aicore__ void layer_norm_grad(GM_ADDR dy, GM_ADDR x, GM_
                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     if (TILING_KEY_IS(RECOMPUTE_KEY)) {
         InvokeLayerNormGradRecomputeImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(dy, x, var, mean, gamma, pd_x, pd_gamma,
-                                                                                pd_beta, usrWorkspace, tiling);
+                                                                                pd_beta, nullptr, tiling);
         return;
     }
 
     if (TILING_KEY_IS(GROUPED_REDUCE_BIG_M)) {
         InvokeLayerNormGradGroupedReduceBigMImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
-            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
+            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, AscendC::GetUserWorkspace(workspace), tiling);
         return;
     }
 
     if (TILING_KEY_IS(GROUPED_REDUCE_BIG_N)) {
         InvokeLayerNormGradGroupedReduceBigNImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
-            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
+            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, AscendC::GetUserWorkspace(workspace), tiling);
         return;
     }
 
     if (TILING_KEY_IS(TRANSPOSE_REGBASE_KEY)) {
         InvokeLayerNormGradTransposeRegBaseImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
-            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
+            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, AscendC::GetUserWorkspace(workspace), tiling);
         return;
     }
 
     if (TILING_KEY_IS(EMPTY_REGBASE_KEY)) {
         InvokeLayerNormGradEmptyRegBaseImpl<DTYPE_PD_GAMMA>(dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta,
-                                                            usrWorkspace, tiling);
+                                                            nullptr, tiling);
         return;
     }
 

@@ -225,7 +225,7 @@ ge::graphStatus LayerNormGradRecomputeTiling::GetWorkspaceSize()
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    workspaces[0] = static_cast<size_t>(DEFAULT_WORKSPACE_SIZE);
+    workspaces[0] = static_cast<size_t>(0);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -82,7 +82,7 @@
 #define CREATE_STATIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                                   \
     do {                                                                                                        \
         KernelClass<DTYPE_X1, DTYPE_SCALES1, tilingKeyNum, OPT_STATUS, SUCCESSOR_NUMBER_OF_ONE> op(&pipe);      \
-        op.Init(x1, x2, gamma, beta, bias, scales1, scales2, zeroOffset1, zeroOffset2, y1, y2, x, usrWorkspace, \
+        op.Init(x1, x2, gamma, beta, bias, scales1, scales2, zeroOffset1, zeroOffset2, y1, y2, x, nullptr, \
                 tilingData);                                                                                    \
         op.Process();                                                                                           \
     } while (0)
@@ -90,7 +90,7 @@
 #define CREATE_DYNAMIC_QUANT_KRENEL(tilingKeyNum, KernelClass)                                              \
     do {                                                                                                    \
         KernelClass<DTYPE_X1, DTYPE_SCALES1, tilingKeyNum, OPT_STATUS, SUCCESSOR_NUMBER_OF_ONE> op(&pipe);  \
-        op.Init(x1, x2, gamma, beta, bias, scales1, scales2, y1, y2, x, outScale1, outScale2, usrWorkspace, \
+        op.Init(x1, x2, gamma, beta, bias, scales1, scales2, y1, y2, x, outScale1, outScale2, workspace, \
                 tilingData);                                                                                \
         op.Process();                                                                                       \
     } while (0)
@@ -103,7 +103,6 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(GM_ADDR x1, GM_ADDR x
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     AscendC::TPipe pipe;
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     GET_TILING_DATA_WITH_STRUCT(AddLayerNormQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddLayerNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
 

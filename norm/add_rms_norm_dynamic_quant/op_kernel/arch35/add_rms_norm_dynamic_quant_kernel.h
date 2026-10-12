@@ -24,7 +24,7 @@ using namespace AscendC;
 
 #define INIT_AND_PROCESS_WORKSPACE                                                                             \
     do {                                                                                                       \
-        op.Init(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, y3, y4, x, scale1, scale2, workspace, \
+        op.Init(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1, y2, y3, y4, x, scale1, scale2, AscendC::GetUserWorkspace(workspace), \
                 tilingData);                                                                                   \
         op.Process();                                                                                          \
     } while (0)
