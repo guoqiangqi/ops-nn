@@ -30,6 +30,9 @@ namespace optiling {
 constexpr int32_t MAX_DIMS = 8;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024; // DCache 预留 128KB
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;   // 无静态 UB
+constexpr int64_t ELEMENTS_PER_TILE = 512;   // SIMT 线程数，按整轮线程对齐
+
+constexpr int64_t MAX_REGISTER_REDUCE_INDICES = 32;
 
 struct ScatterMaxWithArgmaxCompileInfo {};
 
@@ -119,32 +122,40 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
 
     auto xShape = xInput->GetStorageShape();
     int64_t N = xShape.GetDimNum() > 0 ? xShape.GetDim(0) : 0;
+    OP_CHECK_IF(N < 0, OP_LOGE(context, "x row count must be nonnegative"), return ge::GRAPH_FAILED);
     int64_t M = indicesInput->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(M < 0 || M > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
                 OP_LOGE(context, "indices element count M=%ld is outside [0, INT32_MAX]", M), return ge::GRAPH_FAILED);
     int64_t D = 1;
     for (size_t i = 1; i < xShape.GetDimNum(); i++) {
-        D *= xShape.GetDim(i);
+        int64_t dim = xShape.GetDim(i);
+        OP_CHECK_IF(dim < 0 || (dim > 0 && D > std::numeric_limits<int64_t>::max() / dim),
+                    OP_LOGE(context, "x inner dimensions overflow int64"), return ge::GRAPH_FAILED);
+        D *= dim;
     }
 
     OP_CHECK_IF(ValidateInputs(context, N, M, D) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs error"),
                 return ge::GRAPH_FAILED);
 
-    // 核数切分（按 N 行切分，两步法）
-    int64_t perCoreRows = 0;
-    int64_t needCoreNum = 0;
-    if (N == 0) {
-        perCoreRows = 1; // 空 tensor 保护
-        needCoreNum = 1;
-    } else {
-        perCoreRows = Ops::Base::CeilDiv(N, coreNum); // Step 1: 物理核均分
-        if (perCoreRows < 1) {
-            perCoreRows = 1;
+    OP_CHECK_IF(D > 0 && (N > std::numeric_limits<int64_t>::max() / D || M > std::numeric_limits<int64_t>::max() / D),
+                OP_LOGE(context, "tensor element count overflows int64"), return ge::GRAPH_FAILED);
+
+    // 连续输出区间分核，宽行也能使用全部 AIV。每个元素只有一个核/线程负责。
+    int64_t totalElements = N * D;
+    int64_t perCoreElements = 1;
+    int64_t perCoreRows = 1;
+    int64_t needCoreNum = 1;
+    if (totalElements > 0 && D >= ELEMENTS_PER_TILE && N < coreNum && M <= MAX_REGISTER_REDUCE_INDICES) {
+        perCoreElements = totalElements / coreNum + (totalElements % coreNum != 0);
+        if (perCoreElements <= std::numeric_limits<int64_t>::max() - (ELEMENTS_PER_TILE - 1)) {
+            perCoreElements = ((perCoreElements + ELEMENTS_PER_TILE - 1) / ELEMENTS_PER_TILE) * ELEMENTS_PER_TILE;
         }
-        needCoreNum = Ops::Base::CeilDiv(N, perCoreRows); // Step 2: 反推实际核数
-        if (needCoreNum < 1) {
-            needCoreNum = 1;
-        }
+        needCoreNum = totalElements / perCoreElements + (totalElements % perCoreElements != 0);
+    } else if (totalElements > 0) {
+        // 窄行、大量 indices 或行数足够时保留原路径，避免重复扫描 indices 的开销。
+        perCoreElements = 0;
+        perCoreRows = N / coreNum + (N % coreNum != 0);
+        needCoreNum = N / perCoreRows + (N % perCoreRows != 0);
     }
 
     // 设置 TilingData
@@ -156,6 +167,7 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
     tiling->indicesNum = M;
     tiling->innerNum = D;
     tiling->rowNum = N;
+    tiling->perCoreElements = perCoreElements;
     tiling->perCoreRows = perCoreRows;
 
     // 设置核数

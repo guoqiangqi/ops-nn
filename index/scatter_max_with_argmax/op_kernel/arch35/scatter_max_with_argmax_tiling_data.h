@@ -19,10 +19,11 @@
 #define SCATTER_MAX_WITH_ARGMAX_TILING_DATA_H_
 
 struct ScatterMaxWithArgmaxTilingData {
-    int64_t indicesNum = 0;  // M: indices 数量（也用于 argmax 初始标记值）
-    int64_t innerNum = 0;    // D: 行内元素数（x.shape[1:] 的乘积）
-    int64_t rowNum = 0;      // N: y 第0维大小（行数）
-    int64_t perCoreRows = 0; // 每核负责的行数
+    int64_t indicesNum = 0;      // M: indices 数量（也用于 argmax 初始标记值）
+    int64_t innerNum = 0;        // D: 行内元素数（x.shape[1:] 的乘积）
+    int64_t rowNum = 0;          // N: y 第0维大小（行数）
+    int64_t perCoreElements = 0; // 每核负责的连续输出元素数，可切分同一行
+    int64_t perCoreRows = 0;     // 行分核路径使用；perCoreElements=0 时启用
 };
 
 #endif // SCATTER_MAX_WITH_ARGMAX_TILING_DATA_H_

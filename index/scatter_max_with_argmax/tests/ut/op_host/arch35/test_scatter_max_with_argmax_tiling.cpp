@@ -54,7 +54,8 @@ constexpr const char* kCompileInfoString = R"({
 ge::graphStatus RunScatterMaxWithArgmaxTiling(gert::StorageShape xShape, gert::StorageShape indicesShape,
                                               gert::StorageShape updatesShape, ge::DataType xDtype,
                                               ge::DataType indicesDtype, ge::DataType updatesDtype, uint64_t& outKey,
-                                              ScatterMaxWithArgmaxTilingData* outTiling)
+                                              ScatterMaxWithArgmaxTilingData* outTiling,
+                                              uint32_t* outBlockDim = nullptr)
 {
     std::string op_type("ScatterMaxWithArgmax");
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
@@ -124,6 +125,9 @@ ge::graphStatus RunScatterMaxWithArgmaxTiling(gert::StorageShape xShape, gert::S
     auto st = tiling_func(tiling_context);
     if (st == ge::GRAPH_SUCCESS) {
         outKey = tiling_context->GetTilingKey();
+        if (outBlockDim != nullptr) {
+            *outBlockDim = tiling_context->GetBlockDim();
+        }
         if (outTiling != nullptr) {
             auto* td = tiling_context->GetTilingData<ScatterMaxWithArgmaxTilingData>();
             if (td != nullptr) {
@@ -153,6 +157,7 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_0)
     EXPECT_EQ(tilingData.indicesNum, 4);
     EXPECT_EQ(tilingData.innerNum, 2);
     EXPECT_EQ(tilingData.rowNum, 4);
+    EXPECT_EQ(tilingData.perCoreElements, 0);
     EXPECT_EQ(tilingData.perCoreRows, 1);
 }
 
@@ -168,6 +173,7 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_1)
     EXPECT_EQ(tilingData.indicesNum, 16);
     EXPECT_EQ(tilingData.innerNum, 4);
     EXPECT_EQ(tilingData.rowNum, 8);
+    EXPECT_EQ(tilingData.perCoreElements, 0);
     EXPECT_EQ(tilingData.perCoreRows, 1);
 }
 
@@ -220,6 +226,7 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_m_int32_max)
     EXPECT_EQ(tilingData.indicesNum, kInt32Max);
     EXPECT_EQ(tilingData.innerNum, 1);
     EXPECT_EQ(tilingData.rowNum, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 0);
     EXPECT_EQ(tilingData.perCoreRows, 1);
 }
 
@@ -246,5 +253,71 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_empty_indices)
     EXPECT_EQ(tilingData.indicesNum, 0);
     EXPECT_EQ(tilingData.innerNum, 2);
     EXPECT_EQ(tilingData.rowNum, 4);
+    EXPECT_EQ(tilingData.perCoreElements, 0);
+    EXPECT_EQ(tilingData.perCoreRows, 1);
+}
+
+// Issue #16: a single wide row must use all 48 cores in the test platform.
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_issue16_wide_row)
+{
+    uint64_t key = 0xFFFF;
+    uint32_t blockDim = 0;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    auto st = RunScatterMaxWithArgmaxTiling({{1, 3031844, 1, 1}, {1, 3031844, 1, 1}}, {{4}, {4}},
+                                            {{4, 3031844, 1, 1}, {4, 3031844, 1, 1}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT, key, &tilingData, &blockDim);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(blockDim, 48);
+    EXPECT_EQ(tilingData.perCoreElements, 63488);
+    EXPECT_GE(blockDim * tilingData.perCoreElements, 3031844);
+    EXPECT_LT((blockDim - 1) * tilingData.perCoreElements, 3031844);
+}
+
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_64_bit_element_count)
+{
+    uint64_t key = 0xFFFF;
+    uint32_t blockDim = 0;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    constexpr int64_t wide = kInt32Max / 2 + 2;
+    auto st = RunScatterMaxWithArgmaxTiling({{2, wide}, {2, wide}}, {{2}, {2}}, {{2, wide}, {2, wide}}, ge::DT_FLOAT,
+                                            ge::DT_INT32, ge::DT_FLOAT, key, &tilingData, &blockDim);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(blockDim, 48);
+    EXPECT_GE(blockDim * tilingData.perCoreElements, 2 * wide);
+    EXPECT_EQ(tilingData.perCoreElements % 512, 0);
+}
+
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_empty_inner_dimension)
+{
+    uint64_t key = 0xFFFF;
+    uint32_t blockDim = 0;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    auto st = RunScatterMaxWithArgmaxTiling({{2, 0}, {2, 0}}, {{3}, {3}}, {{3, 0}, {3, 0}}, ge::DT_FLOAT, ge::DT_INT32,
+                                            ge::DT_FLOAT, key, &tilingData, &blockDim);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(blockDim, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 1);
+}
+
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_element_count_overflow)
+{
+    uint64_t key = 0xFFFF;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    constexpr int64_t wide = std::numeric_limits<int64_t>::max() / 2 + 1;
+    auto st = RunScatterMaxWithArgmaxTiling({{2, wide}, {2, wide}}, {{1}, {1}}, {{1, wide}, {1, wide}}, ge::DT_FLOAT,
+                                            ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
+    EXPECT_EQ(st, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_many_indices_preserves_row_path)
+{
+    uint64_t key = 0xFFFF;
+    uint32_t blockDim = 0;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    auto st = RunScatterMaxWithArgmaxTiling({{3, 4096}, {3, 4096}}, {{33}, {33}}, {{33, 4096}, {33, 4096}},
+                                            ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, key, &tilingData, &blockDim);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(blockDim, 3);
+    EXPECT_EQ(tilingData.perCoreElements, 0);
     EXPECT_EQ(tilingData.perCoreRows, 1);
 }
