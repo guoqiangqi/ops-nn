@@ -316,15 +316,15 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
       </tr>
       <tr>
         <td>q</td>
-        <td>输入</td>
-        <td>表示topK-topP采样输出的指数采样矩阵，维度与尺寸需要与`logits`保持一致。</td>
+        <td>可选输入</td>
+        <td>表示topK-topP采样输出的指数采样矩阵；传入时维度与尺寸需要与`logits`保持一致，传入空指针时跳过sample模块。</td>
         <td>FLOAT32</td>
         <td>ND</td>
       </tr>
       <tr>
         <td>minPs</td>
-        <td>输入</td>
-        <td>表示每个batch采样的minP值。</td>
+        <td>可选输入</td>
+        <td>表示每个batch采样的minP值；传入空指针时跳过minP模块。</td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>-</td>
       </tr>
