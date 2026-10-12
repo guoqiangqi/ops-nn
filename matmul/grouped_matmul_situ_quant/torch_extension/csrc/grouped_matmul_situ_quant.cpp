@@ -73,6 +73,49 @@ aclTensor* CreateInt4NzWeightTensor(const at::Tensor& carrier, int64_t e, int64_
                            const_cast<void*>(carrier.data_ptr()));
 }
 
+// Create a base-format aclTensor whose storage dims are the tensor's ORIGINAL
+// multi-dimensional shape instead of the flattened element count.
+//
+// Why: the default TensorWrapper path goes through aclnn_common.h
+// PrepareTensorMeta, which records base-format (ND/NCL) tensors with
+// storageDims = [total_elements]. The op profiler (msprof) reports those
+// storage dims, so the operator shows up as "3670016;...;86016;1024;14"
+// instead of the business shapes. Passing the true blocking (same base
+// pointer, same total bytes, identical memory contract) makes the op record
+// match the A3 pre-fusion baseline interface conventions:
+//   x         (M, K)      INT8   ND     (baseline: "1024,3584" INT8 ND)
+//   deq_scale (E, 1, N)   UINT64 NCL    (baseline weight_scale_bx "14,1,6144" UINT64 NCL)
+//   y         (M, N/2)    INT8   ND
+// The weight keeps its 3D logical view + 5D NZ storage (physical fractal
+// layout), exactly like the baseline "14,3584,6144" INT4 FRACTAL_NZ.
+aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType dtype)
+{
+    static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
+    TORCH_CHECK(aclCreateTensor != nullptr, "aclCreateTensor is not available.");
+    TORCH_CHECK(tensor.is_contiguous(), "tensor must be contiguous.");
+
+    const auto sizes = tensor.sizes();
+    const std::vector<int64_t> shape(sizes.begin(), sizes.end());
+    const std::vector<int64_t> strides = ContiguousStrides(shape);
+    aclFormat format = ACL_FORMAT_ND;
+    switch (shape.size()) {
+        case 3:
+            format = ACL_FORMAT_NCL; // matches the baseline weight_scale_bx convention
+            break;
+        case 4:
+            format = ACL_FORMAT_NCHW;
+            break;
+        case 5:
+            format = ACL_FORMAT_NCDHW;
+            break;
+        default:
+            format = ACL_FORMAT_ND;
+            break;
+    }
+    return aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, format, shape.data(),
+                           shape.size(), const_cast<void*>(tensor.data_ptr()));
+}
+
 void ParseWeightDims(const at::Tensor& carrier, const c10::optional<std::vector<int64_t>>& weightDims, int64_t& e,
                      int64_t& k, int64_t& n)
 {
@@ -138,16 +181,23 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     auto y = at::empty({totalM, n / 2}, at::TensorOptions().dtype(at::kChar).device(x.device()));
     auto yScale = at::empty({totalM}, at::TensorOptions().dtype(at::kFloat).device(x.device()));
 
-    TensorWrapper xWrapper = {x, ACL_INT8};
-    TensorWrapper deqScaleWrapper = {deqScale, ACL_UINT64};
+    // Base-format tensors are created with their ORIGINAL shapes as both view and
+    // storage dims (see CreateAclTensorWithTrueStorage) so the operator is recorded
+    // and profiled with the business shapes - x (M,K) INT8 ND, deq_scale (E,1,N)
+    // UINT64 NCL, y (M,N/2) INT8 ND - matching the A3 pre-fusion baseline interface.
+    // 1-D tensors (per_token_scale, group_list, y_scale) are unchanged by the
+    // flattened-storage convention, so the wrapper path is equivalent for them and
+    // provides the device anchor for ACLNN_CMD.
+    aclTensor* xAcl = CreateAclTensorWithTrueStorage(x, ACL_INT8);
+    aclTensor* deqScaleAcl = CreateAclTensorWithTrueStorage(deqScale, ACL_UINT64);
+    aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_INT8);
     TensorWrapper perTokenScaleWrapper = {perTokenScale, ACL_FLOAT};
     TensorWrapper groupListWrapper = {groupList, ACL_INT64};
-    TensorWrapper yWrapper = {y, ACL_INT8};
     TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT};
     aclTensor* weightAcl = CreateInt4NzWeightTensor(weightCarrier, e, k, n);
 
-    ACLNN_CMD(aclnnGroupedMatmulSituQuant, xWrapper, weightAcl, deqScaleWrapper, perTokenScaleWrapper,
-              groupListWrapper, beta, linearBeta, activateLeft, groupListType, yWrapper, yScaleWrapper);
+    ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleWrapper,
+              groupListWrapper, beta, linearBeta, activateLeft, groupListType, yAcl, yScaleWrapper);
 
     return std::make_tuple(y, yScale);
 }
