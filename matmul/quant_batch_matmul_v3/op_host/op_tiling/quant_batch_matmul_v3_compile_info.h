@@ -20,6 +20,14 @@
 
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
+#include "version/metadef_version.h"
+
+// DT_HIFLOAT4_SCALE 随 CANN 9.2 提供，低版本工具链需裁剪相关引用以保证编译兼容。
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+#define QBMMV3_HIF4_AVAILABLE 1
+#else
+#define QBMMV3_HIF4_AVAILABLE 0
+#endif
 
 namespace optiling {
 
