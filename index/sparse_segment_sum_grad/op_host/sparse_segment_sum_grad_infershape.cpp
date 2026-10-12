@@ -47,6 +47,11 @@ static ge::graphStatus InferShapeSparseSegmentSumGrad(gert::InferShapeContext* c
         return GRAPH_SUCCESS;
     }
 
+    if (gradShape->GetDimNum() < 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "grad", "0D", "at least 1D");
+        return GRAPH_FAILED;
+    }
+
     const gert::Shape* indicesShape = context->GetInputShape(IDX_1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     if (!IsUnknownRank(*indicesShape) && indicesShape->GetDimNum() != 1) {
