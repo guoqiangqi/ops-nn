@@ -522,8 +522,8 @@ void ScatterTiling::SimdScatterDMATilingPrepare()
     while (maxRowsOnce_ > 0) {
         int64_t idNum = maxRowsOnce_ / D + 1;
         indicesUbSize = Ops::Base::CeilAlign(idNum * idxSize, ubBlockSize);
-        int64_t updatesUbSize = maxRowsOnce_ * Ops::Base::CeilAlign(colsPerRow * dtypeSize, ubBlockSize);
-        int64_t offsetUbSize = Ops::Base::CeilAlign(maxRowsOnce_ * OFFSET_TYPESIZE, ubBlockSize);
+        updatesUbSize = maxRowsOnce_ * Ops::Base::CeilAlign(colsPerRow * dtypeSize, ubBlockSize);
+        offsetUbSize = Ops::Base::CeilAlign(maxRowsOnce_ * OFFSET_TYPESIZE, ubBlockSize);
         if (indicesUbSize + updatesUbSize + offsetUbSize <= ubPerBuf) {
             break;
         }
@@ -563,6 +563,8 @@ void ScatterTiling::SetTilingData()
     tilingData.set_updatesNormBlockTailLoopSize(updatesNormBlockTailLoopSize_);
     tilingData.set_updatesTailBlockTailLoopSize(updatesTailBlockTailLoopSize_);
     tilingData.set_maxRowsOnce(maxRowsOnce_);
+    tilingData.set_offsetUbSize(offsetUbSize);
+    tilingData.set_updatesUbSize(updatesUbSize);
 }
 
 ge::graphStatus ScatterTiling::DoOpTiling()
