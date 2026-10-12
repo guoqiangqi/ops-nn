@@ -53,8 +53,6 @@ protected:
     bool CheckDtype() const override;
 
 private:
-    // ---- 主线A5(3510)量化场景判定（移植自qbmm_streamk_tiling.cpp，供9201复用） ----
-    bool IsMxInput() const;
     bool IsPertensorStreamKInput() const;
     bool IsPostDequantBiasInput() const;
 

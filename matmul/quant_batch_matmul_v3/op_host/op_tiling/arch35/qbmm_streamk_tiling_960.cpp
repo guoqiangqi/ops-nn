@@ -85,18 +85,6 @@ bool QBMMV3StreamKTiling960::IsCapable()
     return true;
 }
 
-// ================= 主线A5(3510)量化场景判定（移植自qbmm_streamk_tiling.cpp）=================
-
-bool QBMMV3StreamKTiling960::IsMxInput() const
-{
-    bool isMxfp8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
-                   (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
-                   inputParams_.isMxPerGroup;
-    bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
-                   inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
-    return isMxfp8 || isMxfp4;
-}
-
 bool QBMMV3StreamKTiling960::IsPertensorStreamKInput() const
 {
     const bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
