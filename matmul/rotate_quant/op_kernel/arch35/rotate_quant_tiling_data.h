@@ -45,6 +45,9 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     int32_t scaleAlg = 0;  // scale算法
     uint8_t trans = 0;     // 是否转置（0:false, 1:true）
     uint8_t hasAlpha = 0;  // alpha是否有值（0:false, 1:true）
+    uint32_t groupMode = 0;
+    uint32_t groupNum = 0;
+    int32_t groupListType = 0;
 };
 #pragma pack(pop)
 } // namespace RotateQuantAptOpt

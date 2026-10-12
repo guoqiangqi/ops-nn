@@ -13,6 +13,7 @@
  * \brief RotateQuant算子arch35 tiling实现
  */
 #include "rotate_quant_tiling.h"
+#include <limits>
 #include "error_util.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -159,6 +160,8 @@ ge::graphStatus RotateQuantAptTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid dtypes."),
                     return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(AnalyzeGroups() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid groups."),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(AnalyzeShapes() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid shapes."),
                     return ge::GRAPH_FAILED);
 
@@ -268,13 +271,13 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
 {
     auto computeNodeInfo = context_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
-    if (computeNodeInfo->GetInputsNum() > ALPHA_INDEX) {
-        auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
+    if (context_->GetOptionalInputDesc(ALPHA_INDEX) != nullptr) {
+        auto alphaDesc = context_->GetOptionalInputDesc(ALPHA_INDEX);
         if (alphaDesc != nullptr) {
             auto alphaDtype = alphaDesc->GetDataType();
             OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
                             return ge::GRAPH_FAILED);
-            auto alphaShape = context_->GetInputShape(ALPHA_INDEX);
+            auto alphaShape = context_->GetOptionalInputShape(ALPHA_INDEX);
             OPS_CHECK_NULL_WITH_CONTEXT(context_, alphaShape);
             auto alphaStorageShape = alphaShape->GetStorageShape();
             OP_TILING_CHECK(
@@ -364,6 +367,14 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
 
     inputParams_.nKRatio = inputParams_.N / inputParams_.K;
 
+    if (inputParams_.groupMode) {
+        OP_TILING_CHECK(rotShape.GetDimNum() != MAX_ROT_DIM_NUM || rotShape.GetDim(1) != inputParams_.K,
+                        OP_LOGE(inputParams_.opName, "Grouped rotation must have shape [E,K,K]."),
+                        return ge::GRAPH_FAILED);
+        inputParams_.rotType = ROT_TYPE_SINGLE;
+        return ge::GRAPH_SUCCESS;
+    }
+
     if (rotShape.GetDimNum() == MIN_ROT_DIM_NUM) {
         inputParams_.rotType = ROT_TYPE_SINGLE;
         OP_TILING_CHECK(rotShape.GetDim(0) != inputParams_.K,
@@ -396,6 +407,41 @@ ge::graphStatus RotateQuantAptTiling::ValidateScaleShape(const gert::Shape& mxsc
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus RotateQuantAptTiling::AnalyzeGroups()
+{
+    constexpr size_t GROUP_INDEX = 3;
+    constexpr size_t GROUP_TYPE_INDEX = 6;
+    auto nodeInfo = context_->GetComputeNodeInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, nodeInfo);
+    if (context_->GetOptionalInputDesc(GROUP_INDEX) == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    auto groups = context_->GetOptionalInputShape(GROUP_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, groups);
+    const auto& shape = groups->GetStorageShape();
+    const auto& xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
+    const auto& rotShape = context_->GetInputShape(ROT_INDEX)->GetStorageShape();
+    OP_TILING_CHECK(context_->GetOptionalInputDesc(GROUP_INDEX)->GetDataType() != ge::DT_INT64 ||
+                        shape.GetDimNum() != 1 || xShape.GetDimNum() != 2 || rotShape.GetDimNum() != 3,
+                    OP_LOGE(inputParams_.opName, "Grouped mode requires int64[E], x[M,N], rotation[E,K,K]."),
+                    return ge::GRAPH_FAILED);
+    int64_t groupsNum = shape.GetDim(0);
+    OP_TILING_CHECK(groupsNum < 1 || groupsNum > 1024 || rotShape.GetDim(0) != groupsNum,
+                    OP_LOGE(inputParams_.opName, "Group count must equal rotation dim0 and be in [1,1024]."),
+                    return ge::GRAPH_FAILED);
+    auto attrs = context_->GetAttrs();
+    if (attrs != nullptr && attrs->GetAttrNum() > GROUP_TYPE_INDEX) {
+        auto type = attrs->GetAttrPointer<int64_t>(GROUP_TYPE_INDEX);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, type);
+        inputParams_.groupListType = *type;
+    }
+    OP_TILING_CHECK(inputParams_.groupListType != 0 && inputParams_.groupListType != 1,
+                    OP_LOGE(inputParams_.opName, "group_list_type must be 0 or 1."), return ge::GRAPH_FAILED);
+    inputParams_.groupMode = true;
+    inputParams_.groupNum = static_cast<uint32_t>(groupsNum);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
 {
     const auto& xShape = context_->GetInputShape(X_INDEX)->GetStorageShape();
@@ -416,11 +462,31 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                     OP_LOGE(inputParams_.opName, "M[%ld] and N[%ld] must be positive.", inputParams_.M, inputParams_.N),
                     return ge::GRAPH_FAILED);
 
+    if (inputParams_.groupMode) {
+        OP_TILING_CHECK(inputParams_.M > std::numeric_limits<uint32_t>::max() ||
+                            inputParams_.N > std::numeric_limits<uint32_t>::max() ||
+                            inputParams_.M > std::numeric_limits<int64_t>::max() / inputParams_.N / ELEMENT_BYTES_32BIT,
+                        OP_LOGE(inputParams_.opName, "Grouped shape exceeds tiling/address limits."),
+                        return ge::GRAPH_FAILED);
+        const auto& yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
+        OP_TILING_CHECK(yShape.GetDimNum() != 2 || yShape.GetDim(0) != inputParams_.M ||
+                            yShape.GetDim(1) != inputParams_.N,
+                        OP_LOGE(inputParams_.opName, "Grouped output y must have shape [M,N]."),
+                        return ge::GRAPH_FAILED);
+    }
+
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
                     return ge::GRAPH_FAILED);
 
     // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*2
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
+    if (inputParams_.groupMode) {
+        OP_TILING_CHECK(scaleShape.GetDimNum() != 3 || scaleShape.GetDim(0) != inputParams_.M ||
+                            scaleShape.GetDim(1) != Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM) ||
+                            scaleShape.GetDim(2) != MX_SCALE_LAST_SIZE,
+                        OP_LOGE(inputParams_.opName, "Grouped scale must have shape [M,ceil(N/64),2]."),
+                        return ge::GRAPH_FAILED);
+    }
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
     mxScaleShape.AppendDim(MX_SCALE_LAST_SIZE);
@@ -452,6 +518,9 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "scaleAlg:     [%d]", tiling.scaleAlg);
     OP_LOGD(inputParams_.opName, "trans:        [%u]", tiling.trans);
     OP_LOGD(inputParams_.opName, "hasAlpha:     [%u]", tiling.hasAlpha);
+    OP_LOGD(inputParams_.opName, "groupMode:    [%u]", tiling.groupMode);
+    OP_LOGD(inputParams_.opName, "groupNum:     [%u]", tiling.groupNum);
+    OP_LOGD(inputParams_.opName, "groupListType:[%d]", tiling.groupListType);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
@@ -463,6 +532,9 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     tilingData_.B = (inputParams_.rotType == ROT_TYPE_MULTI) ? static_cast<uint32_t>(inputParams_.nKRatio) :
                                                                SINGLE_ROTATION_B_SIZE;
     tilingData_.nKRatio = static_cast<uint32_t>(inputParams_.nKRatio);
+    tilingData_.groupMode = inputParams_.groupMode;
+    tilingData_.groupNum = inputParams_.groupNum;
+    tilingData_.groupListType = static_cast<int32_t>(inputParams_.groupListType);
 
     tilingData_.dstTypeMax = inputParams_.dstTypeMax;
     if (tilingData_.dstTypeMax > DST_TYPE_MAX_DEFAULT) {
@@ -490,6 +562,29 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
+    if (inputParams_.groupMode) {
+        // Actual group lengths live on device. Launch all cores; the scheduler
+        // determines active cores and each group tail without crossing boundaries.
+        constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
+        uint64_t totalRows = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
+        uint64_t perCore = (totalRows + totalCoreNum - 1) / totalCoreNum;
+        perCore = (perCore + MIN_M - 1) / MIN_M * MIN_M;
+        uint64_t rotBytes = static_cast<uint64_t>(tilingData_.K) * tilingData_.K * ELEMENT_BYTES_16BIT;
+        if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes) {
+            return false;
+        }
+        uint64_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
+                          (DOUBLE_BUFFER * tilingData_.K * ELEMENT_BYTES_16BIT);
+        uint64_t rows = std::min({perCore, l1Rows, static_cast<uint64_t>(tilingData_.baseM),
+                                 static_cast<uint64_t>(EPILOGUE_ELEMENTS / tilingData_.K)});
+        if (rows == 0) {
+            return false;
+        }
+        tilingData_.mL1 = static_cast<uint32_t>(rows);
+        tilingData_.tailML1 = tilingData_.mL1;
+        inputParams_.realCoreNum = totalCoreNum;
+        return true;
+    }
     if (tilingData_.B == SINGLE_ROTATION_B_SIZE) {
         uint32_t mL1Max = static_cast<uint32_t>(
             (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /

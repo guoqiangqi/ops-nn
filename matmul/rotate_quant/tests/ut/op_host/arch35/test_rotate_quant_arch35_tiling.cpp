@@ -226,3 +226,128 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
 
 INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
                          testing::ValuesIn(rotate_quant_arch35_cases));
+
+static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType,
+                               ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true)
+{
+    RotateQuantArch35Data test_params;
+    test_params.compile_info = COMPILE_INFO_950;
+    test_params.x_shape = gert::StorageShape({29, 96}, {29, 96});
+    test_params.rot_shape = gert::StorageShape({rotNum, 32, 32}, {rotNum, 32, 32});
+    test_params.y_shape = gert::StorageShape({29, 96}, {29, 96});
+    test_params.scale_shape = gert::StorageShape({29, 2, 2}, {29, 2, 2});
+    test_params.expect_status = expected;
+    gert::StorageShape alpha_shape = {{1}, {1}};
+    gert::StorageShape group_shape = {{groupNum}, {groupNum}};
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    Ops::NN::RotateQuant::RotateQuantAptCompileInfo compile_info;
+
+    string op_type("RotateQuant");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    // tilingParseFunc simulate
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(test_params.compile_info.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    // tilingFunc simulate
+    auto param = gert::TilingData::CreateCap(8192);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(8192);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+    gert::TilingContextFaker faker;
+    faker
+                      .SetOpType("RotateQuant")
+                      .NodeIoNum(hasAlpha ? 4 : 3, 2)
+
+                      .OutputShapes({&test_params.y_shape, &test_params.scale_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+
+                      .NodeOutputTd(0, test_params.yDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, test_params.scaleDataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(test_params.yDataType)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(test_params.axis)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<string>(test_params.roundMode)},
+                                  {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(test_params.scaleAlg)},
+                                  {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(test_params.dstTypeMax)},
+                                  {"trans", Ops::NN::AnyValue::CreateFrom<bool>(test_params.trans)},
+                                  {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(groupType)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size);
+    if (hasAlpha) {
+        faker.IrInstanceNum({1, 1, 1, 1})
+            .InputShapes({&test_params.x_shape, &test_params.rot_shape, &alpha_shape, &group_shape})
+            .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(3, groupDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    } else {
+        faker.IrInstanceNum({1, 1, 0, 1})
+            .InputShapes({&test_params.x_shape, &test_params.rot_shape, &group_shape})
+            .NodeInputTd(2, groupDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    ge::graphStatus actual_status = tiling_func(tiling_context);
+    ASSERT_EQ(actual_status, test_params.expect_status);
+    if (actual_status == ge::GRAPH_SUCCESS) {
+        auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
+            tiling_context->GetRawTilingData()->GetData());
+        EXPECT_EQ(data->groupMode, 1);
+        EXPECT_EQ(data->groupNum, groupNum);
+        EXPECT_EQ(data->groupListType, groupType);
+        EXPECT_EQ(data->B, 1);
+        EXPECT_EQ(data->hasAlpha, hasAlpha);
+        EXPECT_EQ(data->nKRatio, 3);
+        EXPECT_GT(data->mL1, 0);
+        EXPECT_LE(data->mL1 * data->K, 16384);
+        EXPECT_EQ(tiling_context->GetBlockDim(), 32);
+    }
+}
+
+TEST(RotateQuantGroupedTiling, GroupMetadataAndFixedBufferLimits)
+{
+    CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_SUCCESS);
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false);
+    CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_SUCCESS);
+    CheckGroupedTiling(7, 3, 0, ge::DT_INT64, ge::GRAPH_FAILED);
+    CheckGroupedTiling(1025, 1025, 0, ge::DT_INT64, ge::GRAPH_FAILED);
+    CheckGroupedTiling(0, 0, 0, ge::DT_INT64, ge::GRAPH_FAILED);
+    CheckGroupedTiling(7, 7, 2, ge::DT_INT64, ge::GRAPH_FAILED);
+    CheckGroupedTiling(7, 7, 0, ge::DT_INT32, ge::GRAPH_FAILED);
+}

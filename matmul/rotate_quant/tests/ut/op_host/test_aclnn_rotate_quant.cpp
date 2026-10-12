@@ -14,6 +14,7 @@
 
 #include "gtest/gtest.h"
 #include "../../../op_api/aclnn_rotate_quant.h"
+#include "../../../op_api/aclnn_rotate_quant_v2.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -588,4 +589,81 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp4_invalid_dst_type_max)
                         OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rotate_quant_test, ascend950_grouped_rotate_quant_v2_metadata)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    for (int64_t type : {0, 1}) {
+        TensorDesc x = TensorDesc({29, 96}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc rot = TensorDesc({7, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc groups = TensorDesc({7}, ACL_INT64, ACL_FORMAT_ND);
+        TensorDesc y = TensorDesc({29, 96}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+        TensorDesc scale = TensorDesc({29, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnRotateQuantV2,
+            INPUT(x, rot, (aclTensor*)nullptr, groups, type, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+        uint64_t size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_rotate_quant_test, ascend950_grouped_rotate_quant_v2_noncontiguous_outputs)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x = TensorDesc({7, 96}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({3, 32, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
+    TensorDesc groups = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 96}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND, {192, 1}, 0, {7, 192});
+    TensorDesc scale = TensorDesc({7, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {8, 2, 1}, 0, {7, 4, 2});
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+        INPUT(x, rot, (aclTensor*)nullptr, groups, 1, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_rotate_quant_test, ascend950_grouped_rotate_quant_v2_invalid_metadata)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    // Vary E, rotation E, group-list dtype, and representation independently.
+    struct Case { int64_t e, rotE, type; aclDataType dtype; };
+    for (const auto& c : std::vector<Case>{{0, 0, 0, ACL_INT64}, {1025, 1025, 0, ACL_INT64},
+             {7, 3, 0, ACL_INT64}, {7, 7, 2, ACL_INT64}, {7, 7, 0, ACL_INT32}}) {
+        TensorDesc x = TensorDesc({29, 96}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc rot = TensorDesc({c.rotE, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+        TensorDesc groups = TensorDesc({c.e}, c.dtype, ACL_FORMAT_ND);
+        TensorDesc y = TensorDesc({29, 96}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+        TensorDesc scale = TensorDesc({29, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnRotateQuantV2,
+            INPUT(x, rot, (aclTensor*)nullptr, groups, c.type, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+        uint64_t size = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_v2_null_groups_keep_n_axis_rotation)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    TensorDesc x = TensorDesc({7, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({3, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 96}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({7, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+        INPUT(x, rot, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
+        OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_v2_rejects_grouped_mode)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND910B);
+    TensorDesc x = TensorDesc({7, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({3, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc groups = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 96}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({7}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+        INPUT(x, rot, (aclTensor*)nullptr, groups, 0, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_ERR_PARAM_INVALID);
 }

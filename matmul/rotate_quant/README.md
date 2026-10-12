@@ -269,4 +269,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_rotate_quant](examples/test_aclnn_rotate_quant.cpp) | 通过[aclnnRotateQuant](docs/aclnnRotateQuant.md)等方式调用RotateQuant算子。 |
+| aclnn接口  | [test_aclnn_rotate_quant](examples/test_aclnn_rotate_quant.cpp) | 通过[aclnnRotateQuant](docs/aclnnRotateQuant.md)调用原功能；M 轴分组旋转量化见 [aclnnRotateQuantV2](docs/aclnnRotateQuantV2.md)。 |

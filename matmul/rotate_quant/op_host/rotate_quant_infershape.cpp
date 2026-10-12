@@ -36,7 +36,7 @@ constexpr int32_t MAX_ROT_DIM_NUM = 3;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr uint32_t OUTPUT_NUM_ROTATE_QUANT = 2;
 constexpr uint32_t INPUT_NUM_MIN_ROTATE_QUANT = 2;
-constexpr uint32_t INPUT_NUM_MAX_ROTATE_QUANT = 3;
+constexpr uint32_t INPUT_NUM_MAX_ROTATE_QUANT = 4;
 
 constexpr int64_t MX_BLOCK_SIZE = 64;
 constexpr int64_t MX_SCALE_LAST_DIM = 2;
@@ -93,7 +93,7 @@ static ge::graphStatus CheckAlphaShape(gert::InferShapeContext* context)
 {
     size_t inputNum = context->GetComputeNodeInputNum();
     if (inputNum > ALPHA_INDEX) {
-        const gert::Shape* alphaShape = context->GetInputShape(ALPHA_INDEX);
+        const gert::Shape* alphaShape = context->GetOptionalInputShape(ALPHA_INDEX);
         if (alphaShape != nullptr) {
             if (alphaShape->GetDimNum() != ALPHA_DIM_NUM || alphaShape->GetDim(0) != ALPHA_DIM_SIZE) {
                 OP_LOGE(context, "alpha shape must be (1), but got %zu dims", alphaShape->GetDimNum());
@@ -106,6 +106,10 @@ static ge::graphStatus CheckAlphaShape(gert::InferShapeContext* context)
 
 static ge::graphStatus CheckInputShape4Int(gert::InferShapeContext* context)
 {
+    if (context->GetOptionalInputShape(3) != nullptr) {
+        OP_LOGE(context, "Grouped RotateQuant requires MX output on DAV_3510.");
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
 
@@ -187,7 +191,23 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    if (rotDimNum == MAX_ROT_DIM_NUM) {
+    const gert::Shape* groupShape = context->GetOptionalInputShape(3);
+    if (groupShape != nullptr) {
+        if (xDimNum != DIMENSION_2 || rotDimNum != MAX_ROT_DIM_NUM || groupShape->GetDimNum() != 1 ||
+            groupShape->GetDim(0) < 1 || groupShape->GetDim(0) > 1024 ||
+            rotShape->GetDim(0) != groupShape->GetDim(0)) {
+            OP_LOGE(context, "Grouped mode requires x[M,N], rotation[E,K,K], group_list[E], 1 <= E <= 1024.");
+            return ge::GRAPH_FAILED;
+        }
+        auto attrs = context->GetAttrs();
+        if (attrs != nullptr && attrs->GetAttrNum() > 6) {
+            auto type = attrs->GetAttrPointer<int64_t>(6);
+            if (type == nullptr || (*type != 0 && *type != 1)) {
+                OP_LOGE(context, "group_list_type must be 0 or 1.");
+                return ge::GRAPH_FAILED;
+            }
+        }
+    } else if (rotDimNum == MAX_ROT_DIM_NUM) {
         int64_t nKRatio = xN / rotLastDim;
         int64_t rotFirstDim = rotShape->GetDim(0);
         if (rotFirstDim != nKRatio) {

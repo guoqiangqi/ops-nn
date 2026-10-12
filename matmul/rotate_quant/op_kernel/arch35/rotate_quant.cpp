@@ -23,7 +23,8 @@ using namespace AscendC;
 using namespace RotateQuantNS;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
 
-extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
+extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList,
+                                                   GM_ADDR y, GM_ADDR scale,
                                                    GM_ADDR workSpace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
@@ -36,6 +37,11 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
         return;
     }
 
-    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(x, rot, alpha, y, scale,
-                                                                                   userWorkspace, tilingData);
+    if (tilingData.groupMode != 0) {
+        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
+            x, rot, alpha, y, scale, userWorkspace, tilingData, groupList);
+    } else {
+        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
+            x, rot, alpha, y, scale, userWorkspace, tilingData);
+    }
 }

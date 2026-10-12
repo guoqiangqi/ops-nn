@@ -9,7 +9,26 @@
 # ----------------------------------------------------------------------------
 set(OPTENSOR_TAG_ID 29488cb2a70c9dc3d6e8e5ebb4431028bac8aedf)
 
-if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
+# An explicit source checkout takes precedence over sibling/cache/download paths.
+# It is never fetched or checked out, so local changes remain available to a joint build.
+set(OPS_TENSOR_SOURCE_DIR "" CACHE PATH "Local ops-tensor source checkout")
+if(NOT OPS_TENSOR_SOURCE_DIR AND DEFINED ENV{OPS_TENSOR_SOURCE_DIR})
+  set(OPS_TENSOR_SOURCE_DIR "$ENV{OPS_TENSOR_SOURCE_DIR}")
+endif()
+if(OPS_TENSOR_SOURCE_DIR)
+  get_filename_component(OPTENSOR_SOURCE_PATH "${OPS_TENSOR_SOURCE_DIR}" REALPATH)
+  if(NOT EXISTS "${OPTENSOR_SOURCE_PATH}/include/blaze")
+    message(FATAL_ERROR "OPS_TENSOR_SOURCE_DIR must contain include/blaze: ${OPTENSOR_SOURCE_PATH}")
+  endif()
+  if(EXISTS "${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include/tensor_api")
+    get_filename_component(TENSOR_API "${ASCEND_DIR}/${SYSTEM_PREFIX}/asc" REALPATH)
+  elseif(EXISTS "${OPTENSOR_SOURCE_PATH}/include/tensor_api/include/tensor_api")
+    get_filename_component(TENSOR_API "${OPTENSOR_SOURCE_PATH}/include/tensor_api" REALPATH)
+  else()
+    message(FATAL_ERROR "Tensor API headers not found: source the CANN environment or initialize the tensor_api submodule")
+  endif()
+  message(STATUS "Use explicit ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
+elseif(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")

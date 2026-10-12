@@ -30,12 +30,13 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(const aclTensor* x, 
                                                             const aclTensor* alpha, int64_t axis, const char* roundMode,
                                                             int64_t scaleAlg, float dstTypeMax, bool trans,
                                                             int64_t dstType, aclTensor* yOut, aclTensor* scaleOut,
-                                                            aclOpExecutor* executor)
+                                                            aclOpExecutor* executor, const aclTensor* groupList,
+                                                            int64_t groupListType)
 {
     L0_DFX(RotateQuantAICore, x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut,
-           scaleOut);
-    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha), OP_OUTPUT(yOut, scaleOut),
-                                                 OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
+           scaleOut, groupList, groupListType);
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
+        OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans, groupListType));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr),
                                          "RotateQuant add to aicore launch list failed.");
     return std::tie(yOut, scaleOut);
@@ -44,7 +45,8 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(const aclTensor* x, 
 const std::tuple<aclTensor*, aclTensor*> RotateQuant(const aclTensor* x, const aclTensor* rotation,
                                                      const aclTensor* alpha, int64_t axis, const char* roundMode,
                                                      int64_t scaleAlg, float dstTypeMax, bool trans, int64_t dstType,
-                                                     aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor)
+                                                     aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor,
+                                                     const aclTensor* groupList, int64_t groupListType)
 {
     if (scaleOut->GetDataType() != DataType::DT_FLOAT8_E8M0) {
         auto yAlloc = executor->AllocTensor(x->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
@@ -58,7 +60,7 @@ const std::tuple<aclTensor*, aclTensor*> RotateQuant(const aclTensor* x, const a
         scaleOut = scaleAlloc;
     }
     return RotateQuantAICore(x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut, scaleOut,
-                             executor);
+                             executor, groupList, groupListType);
 }
 
 } // namespace l0op

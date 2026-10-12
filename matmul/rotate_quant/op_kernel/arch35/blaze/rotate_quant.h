@@ -16,6 +16,7 @@
 #pragma once
 
 #include "blaze/attention/kernel/kernel_universal.h"
+#include "blaze/attention/kernel/kernel_grouped_rotate_quant.h"
 #include "blaze/attention/block/block_mmad.h"
 #include "blaze/attention/block/block_scheduler_rotate_quant.h"
 #include "blaze/attention/policy/dispatch_policy.h"
@@ -27,10 +28,11 @@ namespace RotateQuantNS {
 
 struct RowMajor {};
 
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT, bool EnableGrouped = false>
 __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR alphaGM, GM_ADDR yGM, GM_ADDR scaleGM,
                                               GM_ADDR workspaceGM,
-                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData)
+                                              const RotateQuantAptOpt::RotateQuantAptTilingData& tilingData,
+                                              GM_ADDR groupListGM = nullptr)
 {
     using AType = X_TYPE;     // x: fp16/bf16
     using BType = X_TYPE;     // rot: 与 x 同 dtype
@@ -48,15 +50,16 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
     using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, ScaleType>;
 
     using BlockScheduler = Blaze::Attention::Block::BlockSchedulerRotateQuant<
-        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>>;
+        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, EnableGrouped>;
     using DispatchPolicy = Blaze::Attention::BlockRotateQuant<Blaze::Attention::KernelRotateQuant>;
     using BlockMmad = Blaze::Attention::Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB,
                                                          BiasMatmulType, LayoutC, CMatmulType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType>;
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using MatmulKernel = Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue,
-                                                                      BlockScheduler>;
+    using MatmulKernel = AscendC::Std::conditional_t<EnableGrouped,
+        Blaze::Attention::Kernel::GroupedRotateQuantKernel<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>,
+        Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>>;
     using Params = typename MatmulKernel::Params;
 
     typename BlockScheduler::Params schParams;
@@ -101,7 +104,14 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
     epilogueParams.scaleGmAddr = scaleGM;
     // problemShape/alpha/needClamp/axis/roundMode/scaleAlg/dstTypeMax/invDstTypeMax 由 kernel Run 填充
 
-    Params params = {{M, N, K, B}, mmadParams, epilogueParams, schParams};
+    Params params;
+    params.problemShape = {M, N, K, B};
+    params.mmadParams = mmadParams;
+    params.epilogueParams = epilogueParams;
+    params.schParams = schParams;
+    if constexpr (EnableGrouped) {
+        params.groupParams = {groupListGM, tilingData.groupNum, tilingData.groupListType};
+    }
 
     MatmulKernel mm;
     mm(params);

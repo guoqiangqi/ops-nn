@@ -164,3 +164,42 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
         EXPECT_EQ(context->GetOutputDataType(1), output_scale_ref);
     }
 }
+
+TEST_F(RotateQuantInferShape, GroupedRotationWithoutAlphaUsesOptionalInputIndex)
+{
+    fe::PlatformInfo platform;
+    fe::OptionalInfo optional;
+    platform.str_info.short_soc_version = "Ascend950";
+    optional.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platform;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional);
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant");
+    ASSERT_NE(impl, nullptr);
+    // Runtime inputs are compacted: the missing alpha occupies no instance.
+    // The group list is the fourth IR input, but the third runtime input.
+    gert::StorageShape x = {{29, 96}, {29, 96}};
+    gert::StorageShape rot = {{7, 32, 32}, {7, 32, 32}};
+    gert::StorageShape groups = {{7}, {7}};
+    gert::StorageShape y = {{}, {}};
+    gert::StorageShape scale = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+        .NodeIoNum(3, 2).IrInstanceNum({1, 1, 0, 1})
+        .InputShapes({&x, &rot, &groups}).OutputShapes({&y, &scale})
+        .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT8_E4M3FN)},
+                    {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                    {"round_mode", Ops::NN::AnyValue::CreateFrom<string>("rint")},
+                    {"scale_alg", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(0.0f)},
+                    {"trans", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                    {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+        .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
+    EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, 2, 2}));
+}
