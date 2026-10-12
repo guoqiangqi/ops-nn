@@ -51,7 +51,7 @@ extern "C" __global__ __aicore__ void batch_norm_grad(GM_ADDR y_backprop, GM_ADD
                                                       GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    GM_ADDR usrWorkspace = workspace;
 
     if (TILING_KEY_IS(BATCH_NORM_GRAD_RAR_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradRARFullLoadTilingData, tilingDataIn, tiling);
@@ -99,18 +99,21 @@ extern "C" __global__ __aicore__ void batch_norm_grad(GM_ADDR y_backprop, GM_ADD
         op.Process(y_backprop, x, scale, reserve_space_1, reserve_space_2, x_backprop, scale_backprop, offset_backprop,
                    usrWorkspace);
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_RAR_SPLIT_CORE_R1)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradRARSplitCoreR1TilingData, tiling_data_in, tiling);
         BatchNormGradRARSplitCoreR1<DTYPE_Y_BACKPROP, DTYPE_SCALE> op(&pipe, &tiling_data_in);
         op.Init(y_backprop, x, reserve_space_1, reserve_space_2, scale, x_backprop, scale_backprop, offset_backprop,
                 usrWorkspace);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_RAR_SPLIT_CORE_R0)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradRARSplitCoreR0TilingData, tiling_data_in, tiling);
         BatchNormGradRARSplitCoreR0<DTYPE_Y_BACKPROP, DTYPE_SCALE> op(&pipe, &tiling_data_in);
         op.Init(y_backprop, x, reserve_space_1, reserve_space_2, scale, x_backprop, scale_backprop, offset_backprop,
                 usrWorkspace);
         op.Process();
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_RA_SPLIT_R_TILING_KEY)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradRASplitRTilingData, tilingDataIn, tiling);
         BatchNormGradRASplitR<DTYPE_Y_BACKPROP, DTYPE_SCALE> op(&pipe);
         op.Init(y_backprop, x, reserve_space_1, reserve_space_2, scale, x_backprop, scale_backprop, offset_backprop,

@@ -211,7 +211,7 @@ ge::graphStatus RmsNormGradEmptyTiling::DoLibApiTiling() { return ge::GRAPH_SUCC
 
 ge::graphStatus RmsNormGradEmptyTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

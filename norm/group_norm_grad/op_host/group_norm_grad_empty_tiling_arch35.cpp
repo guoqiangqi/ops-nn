@@ -353,7 +353,7 @@ uint64_t GroupNormGradEmptyTiling::GetTilingKey() const { return modeKey_; }
 
 ge::graphStatus GroupNormGradEmptyTiling::GetWorkspaceSize()
 {
-    workSpaceSize_ = MIN_WORKSPACE_SIZE;
+    workSpaceSize_ = 0;
     tilingData.set_workspaceSize(workSpaceSize_);
     return ge::GRAPH_SUCCESS;
 }

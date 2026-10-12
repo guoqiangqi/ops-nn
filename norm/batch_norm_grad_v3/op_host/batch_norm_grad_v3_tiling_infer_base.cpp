@@ -286,7 +286,7 @@ ge::graphStatus BatchNormGradV3InferBase::DoLibApiTiling() { return ge::GRAPH_SU
 ge::graphStatus BatchNormGradV3InferBase::GetWorkspaceSize()
 {
     // 计算workspace大小
-    workspaceSize_ = MINIMAL_WORKSPACE;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

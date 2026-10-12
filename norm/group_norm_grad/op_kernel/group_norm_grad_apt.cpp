@@ -49,101 +49,119 @@ extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, 
                                                       GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
                                                       GM_ADDR tilingdata)
 {
-    if (workspace == nullptr) {
-        return;
-    }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-    GET_TILING_DATA_WITH_STRUCT(GroupNormGradRegBaseTilingData, tiling_data_in, tilingdata);
-    const GroupNormGradRegBaseTilingData* __restrict tiling_data = &tiling_data_in;
-    TPipe pipe;
-    if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_FLOAT_FLOAT)) {
-        GroupNormGradSmallNGCFullLoad<float, float> opFP32Det;
-        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP32Det.Process();
-    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_HALF_HALF)) {
-        GroupNormGradSmallNGCFullLoad<half, half> opFP16Det;
-        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP16Det.Process();
-    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_BF16_BF16)) {
-        GroupNormGradSmallNGCFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
-        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16Det.Process();
-    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_HALF_FLOAT)) {
-        GroupNormGradSmallNGCFullLoad<half, float> opF16FP32Det;
-        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opF16FP32Det.Process();
-    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_BF16_FLOAT)) {
-        GroupNormGradSmallNGCFullLoad<bfloat16_t, float> opBF16FP32Det;
-        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16FP32Det.Process();
-    } else if (TILING_KEY_IS(G_FULL_LOAD_FLOAT_FLOAT)) {
-        GroupNormGradGFullLoad<float, float> opFP32Det;
-        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP32Det.Process();
-    } else if (TILING_KEY_IS(G_FULL_LOAD_HALF_HALF)) {
-        GroupNormGradGFullLoad<half, half> opFP16Det;
-        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP16Det.Process();
-    } else if (TILING_KEY_IS(G_FULL_LOAD_BF16_BF16)) {
-        GroupNormGradGFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
-        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16Det.Process();
-    } else if (TILING_KEY_IS(G_FULL_LOAD_HALF_FLOAT)) {
-        GroupNormGradGFullLoad<half, float> opF16FP32Det;
-        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opF16FP32Det.Process();
-    } else if (TILING_KEY_IS(G_FULL_LOAD_BF16_FLOAT)) {
-        GroupNormGradGFullLoad<bfloat16_t, float> opBF16FP32Det;
-        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16FP32Det.Process();
-    } else if (TILING_KEY_IS(C_FULL_LOAD_FLOAT_FLOAT)) {
-        GroupNormGradCFullLoad<float, float> opFP32Det;
-        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP32Det.Process();
-    } else if (TILING_KEY_IS(C_FULL_LOAD_HALF_HALF)) {
-        GroupNormGradCFullLoad<half, half> opFP16Det;
-        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP16Det.Process();
-    } else if (TILING_KEY_IS(C_FULL_LOAD_BF16_BF16)) {
-        GroupNormGradCFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
-        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16Det.Process();
-    } else if (TILING_KEY_IS(C_FULL_LOAD_HALF_FLOAT)) {
-        GroupNormGradCFullLoad<half, float> opF16FP32Det;
-        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opF16FP32Det.Process();
-    } else if (TILING_KEY_IS(C_FULL_LOAD_BF16_FLOAT)) {
-        GroupNormGradCFullLoad<bfloat16_t, float> opBF16FP32Det;
-        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16FP32Det.Process();
-    } else if (TILING_KEY_IS(RECOMPUTE_FLOAT_FLOAT)) {
-        GroupNormGradReCompute<float, float> opFP32Det;
-        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP32Det.Process();
-    } else if (TILING_KEY_IS(RECOMPUTE_HALF_HALF)) {
-        GroupNormGradReCompute<half, half> opFP16Det;
-        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opFP16Det.Process();
-    } else if (TILING_KEY_IS(RECOMPUTE_BF16_BF16)) {
-        GroupNormGradReCompute<bfloat16_t, bfloat16_t> opBF16Det;
-        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16Det.Process();
-    } else if (TILING_KEY_IS(RECOMPUTE_HALF_FLOAT)) {
-        GroupNormGradReCompute<half, float> opF16FP32Det;
-        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opF16FP32Det.Process();
-    } else if (TILING_KEY_IS(RECOMPUTE_BF16_FLOAT)) {
-        GroupNormGradReCompute<bfloat16_t, float> opBF16FP32Det;
-        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
-        opBF16FP32Det.Process();
-    } else if (TILING_KEY_IS(GROUP_NORM_GRAD_EMPTY_TENSOR_KEY)) {
-        GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    if (TILING_KEY_IS(GROUP_NORM_GRAD_EMPTY_TENSOR_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(GroupNormGradEmptyTilingData, tiling_data_in, tilingdata);
         const GroupNormGradEmptyTilingData* __restrict tiling_data = &tiling_data_in;
         TPipe pipe;
         EmptyDgamma<DTYPE_DY, 2> opDG(&pipe, tiling_data);
         opDG.Init(dgamma, dbeta);
         opDG.Process();
+        return;
+    }
+    GM_ADDR usrWorkspace = workspace;
+    GET_TILING_DATA_WITH_STRUCT(GroupNormGradRegBaseTilingData, tiling_data_in, tilingdata);
+    const GroupNormGradRegBaseTilingData* __restrict tiling_data = &tiling_data_in;
+    TPipe pipe;
+    if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_FLOAT_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradSmallNGCFullLoad<float, float> opFP32Det;
+        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32Det.Process();
+    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_HALF_HALF)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradSmallNGCFullLoad<half, half> opFP16Det;
+        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP16Det.Process();
+    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_BF16_BF16)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradSmallNGCFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
+        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16Det.Process();
+    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_HALF_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradSmallNGCFullLoad<half, float> opF16FP32Det;
+        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opF16FP32Det.Process();
+    } else if (TILING_KEY_IS(SMALL_NG_C_FULL_LOAD_BF16_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradSmallNGCFullLoad<bfloat16_t, float> opBF16FP32Det;
+        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16FP32Det.Process();
+    } else if (TILING_KEY_IS(G_FULL_LOAD_FLOAT_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradGFullLoad<float, float> opFP32Det;
+        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32Det.Process();
+    } else if (TILING_KEY_IS(G_FULL_LOAD_HALF_HALF)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradGFullLoad<half, half> opFP16Det;
+        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP16Det.Process();
+    } else if (TILING_KEY_IS(G_FULL_LOAD_BF16_BF16)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradGFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
+        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16Det.Process();
+    } else if (TILING_KEY_IS(G_FULL_LOAD_HALF_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradGFullLoad<half, float> opF16FP32Det;
+        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opF16FP32Det.Process();
+    } else if (TILING_KEY_IS(G_FULL_LOAD_BF16_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradGFullLoad<bfloat16_t, float> opBF16FP32Det;
+        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16FP32Det.Process();
+    } else if (TILING_KEY_IS(C_FULL_LOAD_FLOAT_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradCFullLoad<float, float> opFP32Det;
+        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32Det.Process();
+    } else if (TILING_KEY_IS(C_FULL_LOAD_HALF_HALF)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradCFullLoad<half, half> opFP16Det;
+        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP16Det.Process();
+    } else if (TILING_KEY_IS(C_FULL_LOAD_BF16_BF16)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradCFullLoad<bfloat16_t, bfloat16_t> opBF16Det;
+        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16Det.Process();
+    } else if (TILING_KEY_IS(C_FULL_LOAD_HALF_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradCFullLoad<half, float> opF16FP32Det;
+        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opF16FP32Det.Process();
+    } else if (TILING_KEY_IS(C_FULL_LOAD_BF16_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradCFullLoad<bfloat16_t, float> opBF16FP32Det;
+        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16FP32Det.Process();
+    } else if (TILING_KEY_IS(RECOMPUTE_FLOAT_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradReCompute<float, float> opFP32Det;
+        opFP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP32Det.Process();
+    } else if (TILING_KEY_IS(RECOMPUTE_HALF_HALF)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradReCompute<half, half> opFP16Det;
+        opFP16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opFP16Det.Process();
+    } else if (TILING_KEY_IS(RECOMPUTE_BF16_BF16)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradReCompute<bfloat16_t, bfloat16_t> opBF16Det;
+        opBF16Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16Det.Process();
+    } else if (TILING_KEY_IS(RECOMPUTE_HALF_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradReCompute<half, float> opF16FP32Det;
+        opF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opF16FP32Det.Process();
+    } else if (TILING_KEY_IS(RECOMPUTE_BF16_FLOAT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
+        GroupNormGradReCompute<bfloat16_t, float> opBF16FP32Det;
+        opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
+        opBF16FP32Det.Process();
     }
 }
