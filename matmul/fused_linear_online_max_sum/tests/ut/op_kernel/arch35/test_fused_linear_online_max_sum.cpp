@@ -50,6 +50,7 @@ void FillTilingData(FusedLinearOnlineMaxSum::FusedLinearOnlineMaxSumTilingData* 
     tilingData->initWorkspaceLength = static_cast<uint64_t>(64);
     tilingData->cubeCoreNumAligned = static_cast<uint64_t>(24);
     tilingData->matmulInputEmptyFlag = matmulInputEmptyFlag;
+    tilingData->isDeterministicFlag = 0;
     tilingData->mmTiling.M = 128;
     tilingData->mmTiling.N = 256;
     tilingData->mmTiling.Ka = 64;

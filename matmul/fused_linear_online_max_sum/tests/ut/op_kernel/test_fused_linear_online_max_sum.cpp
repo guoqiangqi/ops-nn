@@ -85,6 +85,7 @@ TEST_F(fused_linear_online_max_sum_test, test_case_bf16_int32)
     tiling_data->initWorkspaceLength = static_cast<uint64_t>(64);
     tiling_data->cubeCoreNumAligned = static_cast<uint64_t>(24);
     tiling_data->matmulInputEmptyFlag = static_cast<uint64_t>(0);
+    tiling_data->isDeterministicFlag = static_cast<uint64_t>(0);
     tiling_data->mmTiling.M = 128;
     tiling_data->mmTiling.N = 256;
     tiling_data->mmTiling.Ka = 64;

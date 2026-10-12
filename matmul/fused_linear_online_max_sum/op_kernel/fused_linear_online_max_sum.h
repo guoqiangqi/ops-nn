@@ -240,6 +240,7 @@ protected:
     float vocabEndIndex_ = 0;
     uint64_t initWorkspaceLength_ = 0;
     uint64_t matmulInputEmptyFlag_ = 0;
+    uint64_t isDeterministicFlag_ = 0;
     uint64_t targetTasksPerLoop_ = 0;
     const TCubeTiling* __restrict mmTilingData_;
 
@@ -302,6 +303,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     initWorkspaceLength_ = tilingData.initWorkspaceLength;
     targetTasksPerLoop_ = tilingData.targetTasksPerLoop;
     matmulInputEmptyFlag_ = tilingData.matmulInputEmptyFlag;
+    isDeterministicFlag_ = tilingData.isDeterministicFlag;
     mmTilingData_ = &tilingData.mmTiling;
     blockIdx_ = GetBlockIdx();
     cubeCoreNumAligned_ = ((cubeCoreNum_ + DATA_PER_BLOCK_B32 - 1) / DATA_PER_BLOCK_B32 * DATA_PER_BLOCK_B32);
@@ -513,10 +515,22 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint64_t thresholdM_dimN = THRESHOLD_BLOCK_NUM * mnConfig.blockDimN;
 
     uint64_t ppCount = static_cast<uint64_t>(NUM_TWO);
-    uint64_t loopCount = cubeCoreNum_ == 0 ? 1 : curCount / cubeCoreNum_;
-    uint64_t loopRemain = cubeCoreNum_ == 0 ? 0 : curCount % cubeCoreNum_;
-    if (coreIdx_ < loopRemain) {
-        loopCount += 1;
+    uint64_t loopCount;
+    if (isDeterministicFlag_) {
+        // batch一致性：按列块分核，每个核处理 nIdx ≡ coreIdx_ (mod cubeCoreNum_) 的列块、
+        // 覆盖所有 m 行块。任一行 r 的 n-chunk 归约分组只取决于 nIdx（与 m 无关），
+        // 因此任意 batch 切分（含非 128 对齐）下，每行 sum_exp 的核归属/核内累加顺序/跨核归约顺序均不变。
+        uint64_t nChunks = 0;
+        if (coreIdx_ < mnConfig.blockDimN) {
+            nChunks = (mnConfig.blockDimN - coreIdx_ + cubeCoreNum_ - 1) / cubeCoreNum_;
+        }
+        loopCount = mnConfig.blockDimM * nChunks;
+    } else {
+        loopCount = cubeCoreNum_ == 0 ? 1 : curCount / cubeCoreNum_;
+        uint64_t loopRemain = cubeCoreNum_ == 0 ? 0 : curCount % cubeCoreNum_;
+        if (coreIdx_ < loopRemain) {
+            loopCount += 1;
+        }
     }
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
@@ -571,7 +585,14 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint64_t tailN = 0;
     uint64_t outOffset = 0;
     for (uint64_t count = 0; count < loopCount; count++, curBlock += cubeCoreNum_) {
-        MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
+        if (isDeterministicFlag_) {
+            // 从 count 推导 (mIdx, nIdx)：mIdx 最内层，k 外层，nIdx = coreIdx_ + k*cubeCoreNum_
+            // 使每个核内，同一行 r 的多个 n-chunk 按 nIdx 递增被 online 累加。
+            mnConfig.mIdx = count % mnConfig.blockDimM;
+            mnConfig.nIdx = coreIdx_ + count / mnConfig.blockDimM * cubeCoreNum_;
+        } else {
+            MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
+        }
         if ASCEND_IS_AIC {
             if (count >= ppCount) {
                 CrossCoreWaitFlag(SYNC_AIV_AIC_FLAG_LIST[pp]);
