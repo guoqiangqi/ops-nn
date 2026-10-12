@@ -14,7 +14,8 @@
  * \file scatter_max_with_argmax_simt.h
  * \brief SIMT kernel for scatter_max_with_argmax operator
  *
- * 按 y 第0维（N行）切分到多核，不同核处理不同行（天然无冲突），
+ * 宽行、少量 indices、行数不足以占满核时，按连续输出区间分核并在寄存器中归约。
+ * 其他场景保留按 y 第0维（N行）切分到多核的原路径（天然无冲突），
  * 核内串行扫描全部 M 个 indices（保证同一行的多次更新按 i 顺序处理，确保确定性），
  * 行内 D 个元素用线程并行加速（Grid-Stride）。
  *
@@ -114,7 +115,7 @@ __simt_callee__ __aicore__ inline void FillZeroForUncovered(INDEX_T coreElements
  * \brief SIMT VF 主函数：计算本核行范围，调用 Phase1 + Phase2 + Phase3
  */
 template <typename T, typename INDEX_T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpScatterMaxWithArgmaxSimt(
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpScatterMaxWithArgmaxRowsSimt(
     INDEX_T M, INDEX_T D, INDEX_T N, INDEX_T perCoreRows, __gm__ int32_t* indicesGm, __gm__ T* updatesGm, __gm__ T* yGm,
     __gm__ int32_t* argmaxGm)
 {
@@ -133,39 +134,96 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpScatterMaxWit
     FillZeroForUncovered<T, INDEX_T>(coreElements, coreBaseOffset, static_cast<int32_t>(M), yGm, argmaxGm);
 }
 
-/*!
- * \brief Process 发射器：提取 tiling 参数，根据数据量选择 32/64 位索引路径
- *        数据量 <= INT32_MAX 时走 int32_t 快速路径，否则走 int64_t 安全路径
- */
+template <typename T, typename INDEX_T>
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpScatterMaxWithArgmaxSimt(
+    INDEX_T M, INDEX_T D, INDEX_T totalElements, INDEX_T perCoreElements, __gm__ int32_t* indicesGm,
+    __gm__ T* updatesGm, __gm__ T* yGm, __gm__ int32_t* argmaxGm)
+{
+    INDEX_T coreStart = static_cast<INDEX_T>(blockIdx.x) * perCoreElements;
+    INDEX_T coreElements = totalElements - coreStart;
+    if (coreElements > perCoreElements) {
+        coreElements = perCoreElements;
+    }
+    INDEX_T coreEnd = coreStart + coreElements;
+    INDEX_T row = coreStart / D;
+    INDEX_T rowBase = row * D;
+
+    // Divide only at row boundaries, not once per output element.
+    while (rowBase < coreEnd) {
+        INDEX_T begin = coreStart > rowBase ? coreStart - rowBase : 0;
+        INDEX_T end = coreEnd - rowBase;
+        if (end > D) {
+            end = D;
+        }
+        INDEX_T count = end - begin;
+        INDEX_T localOffset = static_cast<INDEX_T>(threadIdx.x);
+        while (localOffset < count) {
+            INDEX_T p = begin + localOffset;
+            T best = static_cast<T>(MINUS_INF);
+            int32_t bestIndex = static_cast<int32_t>(M);
+            for (INDEX_T i = 0; i < M; i++) {
+                if (static_cast<INDEX_T>(indicesGm[i]) == row) {
+                    T value = updatesGm[i * D + p];
+                    if (value > best) {
+                        best = value;
+                        bestIndex = static_cast<int32_t>(i);
+                    }
+                }
+            }
+            yGm[rowBase + p] = bestIndex == static_cast<int32_t>(M) ? static_cast<T>(0) : best;
+            argmaxGm[rowBase + p] = bestIndex;
+            // Avoid overflowing the signed index type on the final grid-stride iteration.
+            if (count - localOffset <= static_cast<INDEX_T>(THREAD_NUM)) {
+                break;
+            }
+            localOffset += static_cast<INDEX_T>(THREAD_NUM);
+        }
+        if (coreEnd - rowBase <= D) {
+            break;
+        }
+        rowBase += D;
+        row++;
+    }
+}
+
 template <typename T>
 __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR argmax,
                                const ScatterMaxWithArgmaxTilingData* tilingData)
 {
-    (void)x; // x 不参与计算，仅用于确定 shape
+    (void)x; // x only determines the output shape; its values are not part of the reduction.
     int64_t M = tilingData->indicesNum;
     int64_t D = tilingData->innerNum;
+    int64_t totalElements = tilingData->rowNum * D;
+    int64_t perCoreElements = tilingData->perCoreElements;
     int64_t N = tilingData->rowNum;
     int64_t perCoreRows = tilingData->perCoreRows;
+    if (totalElements == 0) {
+        return;
+    }
 
     __gm__ int32_t* indicesGm = (__gm__ int32_t*)indices;
     __gm__ T* updatesGm = (__gm__ T*)updates;
     __gm__ T* yGm = (__gm__ T*)y;
     __gm__ int32_t* argmaxGm = (__gm__ int32_t*)argmax;
 
-    // 判定最大地址偏移是否在 int32 范围内: max(N*D, M*D)
-    int64_t yElements = N * D;
     int64_t updateElements = M * D;
-    int64_t maxElements = (yElements > updateElements) ? yElements : updateElements;
-
-    if (maxElements <= static_cast<int64_t>(INT32_MAX)) {
-        // 32 位快速路径
+    int64_t maxElements = totalElements > updateElements ? totalElements : updateElements;
+    if (perCoreElements == 0) {
+        if (maxElements <= static_cast<int64_t>(INT32_MAX)) {
+            asc_vf_call<OpScatterMaxWithArgmaxRowsSimt<T, int32_t>>(
+                dim3(THREAD_NUM), static_cast<int32_t>(M), static_cast<int32_t>(D), static_cast<int32_t>(N),
+                static_cast<int32_t>(perCoreRows), indicesGm, updatesGm, yGm, argmaxGm);
+        } else {
+            asc_vf_call<OpScatterMaxWithArgmaxRowsSimt<T, int64_t>>(dim3(THREAD_NUM), M, D, N, perCoreRows, indicesGm,
+                                                                    updatesGm, yGm, argmaxGm);
+        }
+    } else if (maxElements <= static_cast<int64_t>(INT32_MAX) && perCoreElements <= static_cast<int64_t>(INT32_MAX)) {
         asc_vf_call<OpScatterMaxWithArgmaxSimt<T, int32_t>>(
-            dim3(THREAD_NUM), static_cast<int32_t>(M), static_cast<int32_t>(D), static_cast<int32_t>(N),
-            static_cast<int32_t>(perCoreRows), indicesGm, updatesGm, yGm, argmaxGm);
+            dim3(THREAD_NUM), static_cast<int32_t>(M), static_cast<int32_t>(D), static_cast<int32_t>(totalElements),
+            static_cast<int32_t>(perCoreElements), indicesGm, updatesGm, yGm, argmaxGm);
     } else {
-        // 64 位安全路径
-        asc_vf_call<OpScatterMaxWithArgmaxSimt<T, int64_t>>(dim3(THREAD_NUM), M, D, N, perCoreRows, indicesGm,
-                                                            updatesGm, yGm, argmaxGm);
+        asc_vf_call<OpScatterMaxWithArgmaxSimt<T, int64_t>>(dim3(THREAD_NUM), M, D, totalElements, perCoreElements,
+                                                            indicesGm, updatesGm, yGm, argmaxGm);
     }
 }
 } // namespace NsScatterMaxWithArgmax
