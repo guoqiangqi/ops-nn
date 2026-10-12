@@ -182,12 +182,12 @@ private:
 
                     LoadAlign(x1Reg, tmpAddr2 + xOffset);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    // On the target arch, fuse Neg+MulAddDst into single MulDstSub (vfms FMA dual-issue):
-                    //   MulDstSub(dst, src0, src1) => dst = dst - src0*src1
+                    // On the target arch, fuse Neg+MulAddDst into single FusedMulSubDst (vfms FMA dual-issue):
+                    //   FusedMulSubDst(dst, src0, src1) => dst = dst - src0*src1
                     //   x1Reg already holds pre-computed x0*x1 (loaded from tmpAddr2);
-                    //   MulDstSub(x1, x0, sum) => x1 = x0*x1 - x0*sum = grad_x. 1 instruction.
+                    //   FusedMulSubDst(x1, x0, sum) => x1 = x0*x1 - x0*sum = grad_x. 1 instruction.
                     // Output x1Reg on both branches.
-                    MulDstSub(x1Reg, x0Reg, sumReg, pregMask);
+                    FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
 #else
                     Neg(x0Reg, x0Reg, pregMask);
                     MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
