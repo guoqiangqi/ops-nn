@@ -135,6 +135,12 @@ function(add_ops_impl_target)
   set(oneValueArgs TARGET OPS_INFO_DIR IMPL_DIR OUT_DIR INSTALL_DIR DEPENDS)
   cmake_parse_arguments(OPIMPL "" "${oneValueArgs}" "OPS_BATCH;OPS_ITERATE" ${ARGN})
 
+  # Compile-option changes must invalidate the generated JIT wrappers as well.
+  set(impl_config_dependencies ${CMAKE_SOURCE_DIR}/scripts/util/opdesc_parser.py)
+  if(EXISTS "${ASCEND_AUTOGEN_PATH}/custom_compile_options.ini")
+    list(APPEND impl_config_dependencies ${ASCEND_AUTOGEN_PATH}/custom_compile_options.ini)
+  endif()
+
   #此处调用ascendc_impl_build.py目的是为了生成experimental算子的py文件
   add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
@@ -145,6 +151,7 @@ function(add_ops_impl_target)
     COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
     DEPENDS ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
+            ${impl_config_dependencies}
             ${OPIMPL_DEPENDS}
   )
   add_custom_target(${OPIMPL_TARGET} ALL

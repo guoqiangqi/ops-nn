@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_v3_tiling.h"
@@ -262,7 +263,7 @@ ge::graphStatus LayerNormGradV3EmptyRegBaseTiling::GetWorkspaceSize()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     // 用户workspace: 空tensor场景无核间归约, 不需要额外空间
     size_t usrWorkspaceSize = 0;
-    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t sysWorkSpaceSize = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }

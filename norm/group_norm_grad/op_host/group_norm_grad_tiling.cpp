@@ -666,7 +666,8 @@ ge::graphStatus TilingPrepareForGroupNormGrad(gert::TilingParseContext* context)
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK((compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
                     return ge::GRAPH_FAILED);
-    compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    compileInfo->sysWorkspaceSize = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510
+        ? 0 : ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_TILING_CHECK((compileInfo->sysWorkspaceSize < 0),
                     OP_LOGE(context->GetNodeName(), "sysWorkspaceSize should be greater than or equal to zero"),
                     return ge::GRAPH_FAILED);

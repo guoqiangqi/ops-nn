@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "op_host/tiling_templates_registry.h"
 #include "batch_norm_grad_v3_tiling_ra_split_r.h"
 
@@ -207,7 +208,7 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED + usedCoreNum_ * aDim * FLOAT_BYTE_SIZE * WORKSPACE_NUM;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_) + usedCoreNum_ * aDim * FLOAT_BYTE_SIZE * WORKSPACE_NUM;
     OP_LOGI(context_->GetNodeName(), "Workspace size: %ld", workspaceSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

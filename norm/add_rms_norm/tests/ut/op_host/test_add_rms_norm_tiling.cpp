@@ -2398,6 +2398,11 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_performance_template_boundaries)
                                                     std::get<1>(testCase));
         EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.tilingKey, std::get<4>(testCase));
+        if (result.tilingKey == 3000) {
+            EXPECT_EQ(result.workspaceSize, result.splitAR.rBlockNum * result.splitAR.numRowAlign * sizeof(float));
+        } else {
+            EXPECT_EQ(result.workspaceSize, 0U);
+        }
     }
 }
 
@@ -2431,7 +2436,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_new_template_abi_layout)
     EXPECT_GT(splitResult.splitAR.tailBasicBlockLoop, 0);
     const size_t expectedUserWorkspace = splitResult.splitAR.rBlockNum * splitResult.splitAR.numRowAlign *
                                          sizeof(float);
-    EXPECT_EQ(splitResult.workspaceSize, splitResult.systemWorkspaceSize + expectedUserWorkspace);
+    EXPECT_EQ(splitResult.workspaceSize, expectedUserWorkspace);
 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_int64_max)

@@ -12,6 +12,7 @@
  * \file add_layer_norm_quant_empty_tiling.cpp
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 #include "add_layer_norm_quant_tiling.h"
@@ -180,7 +181,7 @@ ge::graphStatus AddLayerNormQuantEmptyTiling::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     tilingData_.set_workspaceSize(workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
