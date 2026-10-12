@@ -28,27 +28,27 @@ x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
 ```
 
 **四条通路，由 dtype 组合唯一确定：** x、两张 filter 和 y 的 dtype 必须组成下表
-中的一种。`quant` 的实例恒存在（list 恒长），**哪一张会被读、按什么方式读，完全
+中的一种。`scale` 的实例恒存在（list 恒长），**哪一张会被读、按什么方式读，完全
 由这个组合决定** —— 不需要也无法靠「传没传」来选。
 
-`quant[i]` = `quant` list 的 instance i，也就是 conv_{i+1} 出口的定标表。
+`scale[i]` = `scale` list 的 instance i，也就是 conv_{i+1} 出口的定标表。
 
 | | x / filter | mid | y | bias | conv2 出口 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| fp16 定点 | float16 | fp16 | float16 | float16 | DEQF16，定标 `fixed_shift[1]`（2 的幂）；`quant` 的两个实例是纯占位 |
-| int8 量化 | int8 | int8 | int8 | int32 | VREQ8，`quant[1]`，per-channel |
-| **int8 进 / fp16 出** | int8 | int8 | **float16** | int32 | **VDEQF16，`quant[1]`，per-channel** |
-| **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32 | conv1 **VREQ8，`quant[0]`，per-channel**；conv2 VDEQF16 |
+| fp16 定点 | float16 | fp16 | float16 | float16 | DEQF16，定标 `fixed_shift[1]`（2 的幂）；`scale` 的两个实例是纯占位 |
+| int8 量化 | int8 | int8 | int8 | int32 | VREQ8，`scale[1]`，per-channel |
+| **int8 进 / fp16 出** | int8 | int8 | **float16** | int32 | **VDEQF16，`scale[1]`，per-channel** |
+| **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32 | conv1 **VREQ8，`scale[0]`，per-channel**；conv2 VDEQF16 |
 
-第三条的 conv1 和第二条**一模一样**（VREQ8 出 int8 的 mid，`quant[0]` 是 `[Cout1]`），只有
+第三条的 conv1 和第二条**一模一样**（VREQ8 出 int8 的 mid，`scale[0]` 是 `[Cout1]`），只有
 conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 fp16。L1 占用也只多
 一张 `Cout2 × uint64` 的表。
 
 第四条使用 5102 的 A16W8 Cube：conv1 是 `fp16 × int8 -> int32`，随后通过
-`quant[0]`（`[Cout1]`）的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
-`int8 × int8 -> int32`，最后通过 `quant[1]`（`[Cout2]`）的 VDEQF16 逐通道转成 fp16。
+`scale[0]`（`[Cout1]`）的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
+`int8 × int8 -> int32`，最后通过 `scale[1]`（`[Cout2]`）的 VDEQF16 逐通道转成 fp16。
 两张表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
-由独立属性 `a16w8_shift1` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
+由独立属性 `a16w8_shift` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
 
 依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
 `DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
@@ -56,14 +56,14 @@ conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 f
 （`conv/common/op_kernel/arch35/conv_instr_impl.h:309`）。
 
 **通路只由 dtype 组合选择**（四条仅靠 x/filter/y 的 dtype 就两两可分，这正是
-`fused_conv2d_binary.json` 四条 op_list 的分法）。三个 list 恒长之后，「传了哪几张
-定标表」不再携带任何信息，于是它从**判据**变成了**结论**。 `dequant_scale2`、`quant_scale1`、
-`quant_scale2` 分别是输入 5、6、7。纯 fp16 不传表；int8→int8 必须传 q1+q2；
+`fused_conv2d_binary.json` 四条 op_list 的分法）。四个 list 恒长之后，「传了哪几张
+定标表」不再携带任何信息，于是它从**判据**变成了**结论**。`scale` 的两个实例占端口
+5、6（`relu_weight` 占 7、8）。四条通路里哪一张表会被读由 dtype 组合算出来；
 int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应 Cout，host tiling
 都会拒绝。原来的两个 per-tensor float quant_scale attr 已删除。
 
 两个 bias 都经 BT（C2）表在第一条 mmad 之前进 L0C，也就是加在**累加器的量纲**上，
-落在量化和 ReLU 之前 —— 正好是 conv + bias → quant → relu。两次 ReLU 由 Fixpipe 的
+落在量化和 ReLU 之前 —— 正好是 conv + bias → scale → relu。两次 ReLU 由 Fixpipe 的
 `reluEn` 随路做，NCHW 的输出排布由 Fixpipe 的 `CO2Layout::COLUMN_MAJOR` 直接写出。
 
 **整个算子是纯 cube 的**：NCHW→NC1HWC0 由 MTE2 的 Dn2Nz 在 GM→L1 的路上做掉，

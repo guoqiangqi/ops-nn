@@ -396,7 +396,7 @@ TilingResult RunTiling(const Invocation& iv)
     // 「每个输入 1 个实例」。
     //
     // 这一条在旧 IR 上**侥幸没踩到**：那时 irNum 有 7 项，而带 bias 的 fp16
-    // 通路摊平后是 5 个张量，7 >= 5 正好通过。合成三个 list 之后 irNum 只有
+    // 通路摊平后是 5 个张量，7 >= 5 正好通过。合成成几个 list 之后 irNum 只有
     // 4 项、摊平仍是 5，于是条件翻转。症状是 filters 的实例数读回来是 1，
     // 看着像 IrInstanceNum 填错了。
     faker.SetOpType(opType)

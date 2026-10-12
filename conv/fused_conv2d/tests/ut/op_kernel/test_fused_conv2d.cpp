@@ -577,7 +577,7 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
     FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-    // 三个 DYNAMIC list（filters / bias / quant）在入口各是**一个指针**，指向
+    // 四个 DYNAMIC list（filters / bias / scale / relu_weight）在入口各是**一个指针**，指向
     // TensorList 的描述区，不是摊平的若干个张量指针。
     //
     // 这一段是这个用例的**全部意义所在**：真正上板的解包代码就在入口那几行

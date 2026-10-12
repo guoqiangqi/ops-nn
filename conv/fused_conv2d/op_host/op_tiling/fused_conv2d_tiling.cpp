@@ -101,7 +101,7 @@ constexpr size_t IR_RELU_WEIGHT = 4;
 // 本算子固定融两层。
 constexpr size_t NUM_CONVS = 2;
 
-// 三个 DYNAMIC list 的实例数**恒为 NUM_CONVS**，instance i 属于 conv_{i+1}。
+// 四个 DYNAMIC list 的实例数**恒为 NUM_CONVS**，instance i 属于 conv_{i+1}。
 //
 // 为什么不让长度随「有几个」变 —— 比如 bias_mask=0 时长度 0：**一个 DYNAMIC
 // 输入的实例数不能是 0**。实测 atc 报
