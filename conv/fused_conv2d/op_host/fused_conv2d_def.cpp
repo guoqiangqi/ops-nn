@@ -176,16 +176,31 @@ public:
         // 对应 F = 58 - 42 = 16，另有三处独立佐证（见下面的语义说明）。所以对
         // fp16 通路来说这是个**合理缺省**，不是陷阱 —— 漏传会得到厂商的默认工作
         // 点，而不是一个必然错的值。
-        this->Attr("fixed_shift1").AttrType(OPTIONAL).Int(42);
-        this->Attr("fixed_shift2").AttrType(OPTIONAL).Int(42);
+        // **每层一个，收成一个 ListInt。** 再融一层卷积只是多一项，不动 IR。
+        //
+        // 长度必须正好等于层数。**短列表不会被补成缺省** —— 那样调用方给的值会被
+        // 悄悄丢掉，而 fixed_shift 写错一个值不报任何错，只是累加器溢出、结果的
+        // 符号退化成掷硬币（这个算子踩过一次）。pads 容忍短形式是因为它的短形式
+        // 有明确语义（H 和 W 同值），这里没有。
+        this->Attr("fixed_shift").AttrType(OPTIONAL).ListInt({42, 42});
         // 两层各自的 ReLU 开关，默认开。ReLU 由 fixpipe 随路做（reluEn），关掉它
         // 不省也不费一条指令 —— 只是不做钳位。
         //
         // 注意 relu 关掉之后负数会原样出来，而开着时 fixpipe 出的是 **-0**
         // （0x8000）而不是 +0。golden 必须照做，否则逐位比对会在所有负数位置上
         // 报错，而数值上 -0 == +0，极难察觉。
-        this->Attr("relu1").AttrType(OPTIONAL).Bool(true);
-        this->Attr("relu2").AttrType(OPTIONAL).Bool(true);
+        // 每层一个，0 = 关、非 0 = 开。缺省全开。
+        //
+        // **只能是 ListInt，不能是 ListBool。** OpDef 里 ListBool 声明得出来
+        // （op_def.h:340），但 tiling 侧**读不到** —— gert::RuntimeAttrs 只有
+        // GetListInt / GetListFloat / GetBool，没有 GetListBool（runtime_attrs.h
+        // 全文只有一处 Bool，就是标量那个）。GetListBool 只存在于 AICPU 的属性
+        // API 里，和 AI Core 算子的 tiling 不是一条路。顺带 ONNX 也只有 INTS、
+        // 没有 BOOLS，所以用 ListInt 连 harness 和插件的转换都省了。
+        //
+        // 长度同样必须正好等于层数，理由见上面 fixed_shift ——
+        // relu 多做一次只表现为数值不对，不会报错。
+        this->Attr("relu").AttrType(OPTIONAL).ListInt({1, 1});
         // ---- 卷积超参 ---------------------------------------------------------
         // 形状本身从张量维度读得出来，这三样读不出来：filter 是 FRACTAL_Z，摊平之后
         // 只能反推 kh*kw 的乘积，分不出 kh 和 kw；stride 和 pad 更是完全不在 shape

@@ -157,6 +157,9 @@ struct Invocation {
     // 属性。空的 vector 表示「这个属性不传」——它们全是 OPTIONAL。
     bool withShift = true;
     int64_t shift1 = 42, shift2 = 42;
+    // relu 每层一个（0 = 关）。单独拿出来是为了能构造「长度不对」这种非法输入 ——
+    // 短列表**不会**被补成缺省，算子会直接拒。
+    std::vector<int64_t> reluFlags{1, 1};
     std::vector<int64_t> kernelSize{3, 3};
     std::vector<int64_t> strides{1, 2};
     std::vector<int64_t> pads{1, 1};
@@ -302,10 +305,13 @@ TilingResult RunTiling(const Invocation& iv)
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
     if (iv.withShift) {
-        attrs.emplace_back("fixed_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.shift1));
-        attrs.emplace_back("fixed_shift2", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.shift2));
-        attrs.emplace_back("relu1", Ops::NN::AnyValue::CreateFrom<bool>(true));
-        attrs.emplace_back("relu2", Ops::NN::AnyValue::CreateFrom<bool>(true));
+        // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
+        // fixed_shift 和 relu 现在是「每层一个」的 ListInt；relu 用整数而不是
+        // bool 列表，因为 gert::RuntimeAttrs 没有 GetListBool（见 def.cpp 的注释）。
+        attrs.emplace_back("fixed_shift", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                              {iv.shift1, iv.shift2}));
+        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                       iv.reluFlags));
         attrs.emplace_back("kernel_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.kernelSize));
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
@@ -954,6 +960,32 @@ TEST_F(FusedConv2dTiling, rejects_list_with_wrong_instance_count)
     Invocation b = BaseInt8();
     b.biasInstOverride = 1;
     EXPECT_EQ(RunTiling(b).status, ge::GRAPH_FAILED);
+}
+
+// fixed_shift / relu 给了就必须正好一层一个。**短列表不会被补成缺省** ——
+// 那样调用方给的那个值会被悄悄丢掉，而这两个属性写错都不报错：fixed_shift 会让
+// 累加器溢出、结果的符号退化成掷硬币；relu 多做一次只是把负数钳成 0。
+TEST_F(FusedConv2dTiling, rejects_per_conv_attr_with_wrong_length)
+{
+    Invocation shortRelu = BaseFp16();
+    shortRelu.reluFlags = {1};
+    EXPECT_EQ(RunTiling(shortRelu).status, ge::GRAPH_FAILED);
+
+    Invocation longRelu = BaseFp16();
+    longRelu.reluFlags = {1, 1, 1};
+    EXPECT_EQ(RunTiling(longRelu).status, ge::GRAPH_FAILED);
+}
+
+// relu 真的能关掉 —— 这条顺带钉住「0 = 关」这个约定（旧 IR 是 bool，新 IR 是
+// 整数列表，约定变了就得有人守着）。
+TEST_F(FusedConv2dTiling, relu_flags_are_per_conv)
+{
+    Invocation iv = BaseFp16();
+    iv.reluFlags = {0, 1};
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.relu1, 0U);
+    EXPECT_EQ(r.data.relu2, 1U);
 }
 
 // bias_mask 里超出层数的位表达不了任何东西：调用方以为给某一层开了 bias，而那一层

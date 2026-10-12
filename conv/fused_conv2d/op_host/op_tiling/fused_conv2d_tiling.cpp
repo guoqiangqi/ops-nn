@@ -51,18 +51,20 @@ namespace S = FusedConv2dShape;
 
 // 属性下标。**追加只能加在末尾** —— ACL 按属性值匹配 .om，中间插一个会让所有
 // 现存的 .om 匹配不上，报出来是「算子没找到」（100024），极难定位。
-constexpr size_t ATTR_FIXED_SHIFT1 = 0;
-constexpr size_t ATTR_FIXED_SHIFT2 = 1;
-constexpr size_t ATTR_RELU1 = 2;
-constexpr size_t ATTR_RELU2 = 3;
-constexpr size_t ATTR_KERNEL_SIZE = 4; // [kh, kw] 或 [kh1, kw1, kh2, kw2]
-constexpr size_t ATTR_STRIDES = 5;     // [stride1, stride2]
-constexpr size_t ATTR_PADS = 6;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
-constexpr size_t ATTR_A16W8_SHIFT1 = 7;
+// 属性下标 = fused_conv2d_def.cpp 里 Attr() 的调用顺序。
+// **fixed_shift1/2 和 relu1/2 收成了两个「每层一个」的 ListInt**，所以属性表从
+// 10 个降到 8 个，它们后面的全部前移 2。这会让所有现存 .om 匹配不上（ACL 按属性
+// 值匹配，报「算子没找到」100024）—— 包和 om 每次都重新生成，所以可以接受。
+constexpr size_t ATTR_FIXED_SHIFT = 0; // ListInt，每层一个
+constexpr size_t ATTR_RELU = 1;        // ListInt，每层一个（0 = 关）
+constexpr size_t ATTR_KERNEL_SIZE = 2; // [kh, kw] 或 [kh1, kw1, kh2, kw2]
+constexpr size_t ATTR_STRIDES = 3;     // [stride1, stride2]
+constexpr size_t ATTR_PADS = 4;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
+constexpr size_t ATTR_A16W8_SHIFT1 = 5;
 // 下面两个是 bias/quant 合并成 DYNAMIC list 之后追加的，序号必须和
 // fused_conv2d_def.cpp 里的声明顺序一致。
-constexpr size_t ATTR_OUT_DTYPE = 8;
-constexpr size_t ATTR_BIAS_MASK = 9;
+constexpr size_t ATTR_OUT_DTYPE = 6;
+constexpr size_t ATTR_BIAS_MASK = 7;
 
 // IR 序号。**提到文件作用域是刻意的**：原来 TilingForFusedConv2d 和
 // InferShapeForFusedConv2d 各自声明了一份，两份要靠人盯着才不漂。
@@ -115,6 +117,44 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
 
 constexpr int DEFAULT_FIXED_SHIFT = 42; // 厂商在 5102 上的工作点，见 def.cpp
 constexpr int DEFAULT_A16W8_SHIFT = 29;
+
+// 读一个「每层一个」的 ListInt 属性（fixed_shift / relu）。属性是 OPTIONAL，
+// 不给就全取缺省；**给了就必须正好 NUM_CONVS 个**。
+//
+// 为什么不像 ReadPads 那样容忍短列表：pads 的短形式（长度 2）有明确语义
+// —— H 和 W 同值；而这两个属性的短列表没有任何合理解释，静默补缺省会让调用方
+// 给的那个值被悄悄丢掉。两边的后果都是「不报错、只是数值不对」：
+// fixed_shift 写错一个值会让累加器溢出、结果的符号退化成掷硬币（这个算子踩过
+// 一次）；relu 多做一次也只是把负数钳成 0。所以这里宁可拒。
+inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
+                            int64_t dflt, const char* nodeName, int64_t out[NUM_CONVS])
+{
+    for (size_t c = 0; c < NUM_CONVS; ++c) {
+        out[c] = dflt;
+    }
+    if (attrs == nullptr || attrs->GetAttrNum() <= idx) {
+        return true; // 整个属性没给 -> 全缺省
+    }
+    // GetListInt 返回 TypedContinuousVector<int64_t>*，不是 ContinuousVector* ——
+    // 后者是它的**私有基类**，写成基类指针编不过（inaccessible base）。
+    const auto* v = attrs->GetListInt(idx);
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->GetSize() != NUM_CONVS) {
+        OP_LOGE(nodeName,
+                "fused_conv2d: 属性 %s 给了就必须正好 %zu 个（每层一个），实际 %zu 个。"
+                "短列表**不会**被补成缺省 —— 那样你给的值会被悄悄丢掉，而这个属性"
+                "写错不报任何错，只表现为数值不对",
+                name, NUM_CONVS, static_cast<size_t>(v->GetSize()));
+        return false;
+    }
+    const int64_t* p = v->GetData();
+    for (size_t c = 0; c < NUM_CONVS; ++c) {
+        out[c] = p[c];
+    }
+    return true;
+}
 
 int64_t DimOr(const gert::StorageShape* s, size_t i)
 {
@@ -365,10 +405,13 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // fixed_shift 是可选的（int8 通路不用它），缺省取厂商工作点 42。
     // 给了就必须在范围内 —— 越界拒绝，不夹紧：夹紧只会让结果差一个 2 的幂而不
     // 报错，照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
-    const int64_t* fs1p = attrs->GetAttrNum() > ATTR_FIXED_SHIFT1 ? attrs->GetInt(ATTR_FIXED_SHIFT1) : nullptr;
-    const int64_t* fs2p = attrs->GetAttrNum() > ATTR_FIXED_SHIFT2 ? attrs->GetInt(ATTR_FIXED_SHIFT2) : nullptr;
-    const int64_t fs1v = (fs1p == nullptr) ? DEFAULT_FIXED_SHIFT : *fs1p;
-    const int64_t fs2v = (fs2p == nullptr) ? DEFAULT_FIXED_SHIFT : *fs2p;
+    int64_t fixedShift[NUM_CONVS];
+    if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, "fixed_shift", DEFAULT_FIXED_SHIFT,
+                         context->GetNodeName(), fixedShift)) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t fs1v = fixedShift[0];
+    const int64_t fs2v = fixedShift[1];
     const int64_t* a16w8p = attrs->GetAttrNum() > ATTR_A16W8_SHIFT1 ? attrs->GetInt(ATTR_A16W8_SHIFT1) : nullptr;
     const int64_t a16w8Shift = (a16w8p == nullptr) ? DEFAULT_A16W8_SHIFT : *a16w8p;
     const int64_t useFs1 = a16w8 ? a16w8Shift : fs1v;
@@ -378,11 +421,14 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
                 static_cast<long>(useFs1), static_cast<long>(fs2v), static_cast<int>(fs1Limit));
         return ge::GRAPH_FAILED;
     }
-    // relu 是可选属性，缺省视为开。GetBool 在属性没给时返回 nullptr。
-    const bool* r1 = attrs->GetAttrNum() > ATTR_RELU1 ? attrs->GetBool(ATTR_RELU1) : nullptr;
-    const bool* r2 = attrs->GetAttrNum() > ATTR_RELU2 ? attrs->GetBool(ATTR_RELU2) : nullptr;
-    const bool relu1 = (r1 == nullptr) ? true : *r1;
-    const bool relu2 = (r2 == nullptr) ? true : *r2;
+    // relu 每层一个，0 = 关，缺省全开。用 ListInt 而不是 ListBool 的理由见
+    // def.cpp —— gert::RuntimeAttrs 没有 GetListBool。
+    int64_t reluFlags[NUM_CONVS];
+    if (!ReadPerConvInts(attrs, ATTR_RELU, "relu", 1, context->GetNodeName(), reluFlags)) {
+        return ge::GRAPH_FAILED;
+    }
+    const bool relu1 = reluFlags[0] != 0;
+    const bool relu2 = reluFlags[1] != 0;
     // 卷积超参。缺省值就是这个算子上一版写死的那一套（3x3，stride 1/2，pad 1/1），
     // 所以不传属性的老调用方行为完全不变。
     int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;

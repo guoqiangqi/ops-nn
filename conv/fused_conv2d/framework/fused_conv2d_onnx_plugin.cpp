@@ -83,7 +83,12 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     bool biasMaskGiven = false;
     for (const auto& attr : node->attribute()) {
         const std::string name = attr.name();
-        if (name == "kernel_size" || name == "strides" || name == "pads") {
+        if (name == "kernel_size" || name == "strides" || name == "pads" ||
+            name == "fixed_shift" || name == "relu") {
+            // fixed_shift 和 relu 也是 INTS 了（每层一项）。
+            // **relu 用 INTS 而不是某种布尔列表**：ONNX 的 AttributeProto 根本没有
+            // BOOLS 这个类型，而算子侧 gert::RuntimeAttrs 也没有 GetListBool ——
+            // 两头都只能走整数列表，所以这里不需要任何转换。
             if (attr.type() != ge::onnx::AttributeProto::INTS || attr.ints_size() == 0) {
                 // 空列表不是「用默认值」，是图写错了：这三个属性都要么不给、要么给
                 // 一个非空列表。静默放过会让 om 用 IR 默认几何编出来，那在板上只
@@ -96,14 +101,7 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
                 v.push_back(attr.ints(i));
             }
             op_dst.SetAttr(name.c_str(), v);
-        } else if (name == "relu1" || name == "relu2") {
-            if (attr.type() != ge::onnx::AttributeProto::INT) {
-                OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s 必须是 INT（0/1）", name.c_str());
-                return FAILED;
-            }
-            op_dst.SetAttr(name.c_str(), attr.i() != 0);
-        } else if (name == "fixed_shift1" || name == "fixed_shift2" || name == "a16w8_shift1" ||
-                   name == "out_dtype") {
+        } else if (name == "a16w8_shift1" || name == "out_dtype") {
             if (attr.type() != ge::onnx::AttributeProto::INT) {
                 OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s 必须是 INT", name.c_str());
                 return FAILED;
@@ -122,9 +120,9 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
             // （比如 kernel_shape vs kernel_size）在「忽略」的策略下会变成一个
             // 能编过、但几何全错的 om。
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上有 FusedConv2d 不认识的属性 %s；IR 认的是 fixed_shift1/"
-                    "fixed_shift2/relu1/relu2/kernel_size/strides/pads/a16w8_shift1/"
-                    "out_dtype/bias_mask",
+                    "onnx 节点上有 FusedConv2d 不认识的属性 %s；IR 认的是 fixed_shift/"
+                    "relu/kernel_size/strides/pads/a16w8_shift1/out_dtype/bias_mask"
+                    "（fixed_shift1/2 和 relu1/2 已经收成每层一项的列表 fixed_shift/relu）",
                     name.c_str());
             return FAILED;
         }

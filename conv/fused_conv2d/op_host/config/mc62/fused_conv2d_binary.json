@@ -67,24 +67,17 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift1",
-          "dtype": "int",
+          "name": "fixed_shift",
+          "dtype": "list_int",
           "value": null
         },
         {
-          "name": "fixed_shift2",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "relu1",
-          "dtype": "bool",
-          "value": true
-        },
-        {
-          "name": "relu2",
-          "dtype": "bool",
-          "value": true
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "kernel_size",
@@ -191,24 +184,17 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift1",
-          "dtype": "int",
+          "name": "fixed_shift",
+          "dtype": "list_int",
           "value": null
         },
         {
-          "name": "fixed_shift2",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "relu1",
-          "dtype": "bool",
-          "value": true
-        },
-        {
-          "name": "relu2",
-          "dtype": "bool",
-          "value": true
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "kernel_size",
@@ -315,24 +301,17 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift1",
-          "dtype": "int",
+          "name": "fixed_shift",
+          "dtype": "list_int",
           "value": null
         },
         {
-          "name": "fixed_shift2",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "relu1",
-          "dtype": "bool",
-          "value": true
-        },
-        {
-          "name": "relu2",
-          "dtype": "bool",
-          "value": true
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "kernel_size",
@@ -439,24 +418,17 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift1",
-          "dtype": "int",
+          "name": "fixed_shift",
+          "dtype": "list_int",
           "value": null
         },
         {
-          "name": "fixed_shift2",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "relu1",
-          "dtype": "bool",
-          "value": true
-        },
-        {
-          "name": "relu2",
-          "dtype": "bool",
-          "value": true
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "kernel_size",

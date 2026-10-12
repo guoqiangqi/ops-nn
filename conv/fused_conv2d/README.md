@@ -27,32 +27,37 @@ x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
   --conv2--> int32 --量化/反量化 + 可选 ReLU--> y（NCHW，直接到 GM）
 ```
 
-**四条通路。入口、两张 filter 和出口 dtype 必须组成下表中的一种合法组合；
-三张 scale tensor 在接口上可选，但在使用它们的 dtype 通路上条件必传：**
+**四条通路，由 dtype 组合唯一确定：** x、两张 filter 和 y 的 dtype 必须组成下表
+中的一种。`quant` 的实例恒存在（list 恒长），**哪一张会被读、按什么方式读，完全
+由这个组合决定** —— 不需要也无法靠「传没传」来选。
+
+`quant[i]` = `quant` list 的 instance i，也就是 conv_{i+1} 出口的定标表。
 
 | | x / filter | mid | y | bias | conv2 出口 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| fp16 定点 | float16 | fp16 | float16 | float16（可选） | DEQF16，定标 `fixed_shift2`（2 的幂） |
-| int8 量化 | int8 | int8 | int8 | int32（可选） | VREQ8，`quant_scale2[Cout2]`，per-channel |
-| **int8 进 / fp16 出** | int8 | int8 | **float16** | int32（可选） | **VDEQF16，`dequant_scale2`，per-channel** |
-| **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32（可选） | conv1 **VREQ8，`quant_scale1`，per-channel**；conv2 VDEQF16 |
+| fp16 定点 | float16 | fp16 | float16 | float16 | DEQF16，定标 `fixed_shift[1]`（2 的幂）；`quant` 的两个实例是纯占位 |
+| int8 量化 | int8 | int8 | int8 | int32 | VREQ8，`quant[1]`，per-channel |
+| **int8 进 / fp16 出** | int8 | int8 | **float16** | int32 | **VDEQF16，`quant[1]`，per-channel** |
+| **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32 | conv1 **VREQ8，`quant[0]`，per-channel**；conv2 VDEQF16 |
 
-第三条的 conv1 和第二条**一模一样**（VREQ8 出 int8 的 mid，`quant_scale1[Cout1]`），只有
+第三条的 conv1 和第二条**一模一样**（VREQ8 出 int8 的 mid，`quant[0]` 是 `[Cout1]`），只有
 conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 fp16。L1 占用也只多
 一张 `Cout2 × uint64` 的表。
 
 第四条使用 5102 的 A16W8 Cube：conv1 是 `fp16 × int8 -> int32`，随后通过
-`quant_scale1[Cout1]` 的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
-`int8 × int8 -> int32`，最后通过 `dequant_scale2[Cout2]` 的 VDEQF16 逐通道转成 fp16。
-两张 scale 表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
-由独立属性 `a16w8_shift1` 控制，避免改变原 fp16×fp16 通路的 `fixed_shift1=42` 契约。
+`quant[0]`（`[Cout1]`）的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
+`int8 × int8 -> int32`，最后通过 `quant[1]`（`[Cout2]`）的 VDEQF16 逐通道转成 fp16。
+两张表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
+由独立属性 `a16w8_shift1` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
 
 依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
 `DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
 `GetQuantPreInt32` 里对 `OutputT == half` 给的正是这两个
 （`conv/common/op_kernel/arch35/conv_instr_impl.h:309`）。
 
-**通路由 dtype 组合和可选输入共同选择。** `dequant_scale2`、`quant_scale1`、
+**通路只由 dtype 组合选择**（四条仅靠 x/filter/y 的 dtype 就两两可分，这正是
+`fused_conv2d_binary.json` 四条 op_list 的分法）。三个 list 恒长之后，「传了哪几张
+定标表」不再携带任何信息，于是它从**判据**变成了**结论**。 `dequant_scale2`、`quant_scale1`、
 `quant_scale2` 分别是输入 5、6、7。纯 fp16 不传表；int8→int8 必须传 q1+q2；
 int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应 Cout，host tiling
 都会拒绝。原来的两个 per-tensor float quant_scale attr 已删除。
@@ -73,7 +78,7 @@ fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是�
 （`dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode`）。
 
 缺省 42（即 F = 16）是厂商在 5102 上的工作点，有三处独立佐证，见
-`op_host/fused_conv2d_def.cpp` 里 `fixed_shift1` 那段注释。
+`op_host/fused_conv2d_def.cpp` 里 `fixed_shift` 那段注释。
 
 ## 支持的形状范围
 
@@ -223,19 +228,41 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 
 ## 算子原型
 
+**四个输入位，三个是 DYNAMIC list，实例都「按层」编号**（instance i 属于
+conv_{i+1}）。再融一层卷积只是每个 list 多一个实例 —— 不动 IR、不动 kernel 签名、
+不动任何按序号取输入的地方。
+
 ```
-x        [N, Ci, Hi, Wi]                          float16 / int8   ND（字节序就是 NCHW）
-filter1  [Ci/WC0*kh1*kw1, Cout1/16, 16, WC0]      float16 / int8   ND（字节序就是 FRACTAL_Z）
-bias1    [Cout1]                     可选          float16 / int32
-filter2  [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]   float16 / int8   ND
-bias2    [Cout2]                     可选        float16 / int32
-dequant_scale2 [Cout2]               可选        uint64（低 32 位是该通道 fp32 系数的位型）
-quant_scale1   [Cout1]                可选        uint64（低 32 位是该通道 fp32 系数的位型）
-quant_scale2   [Cout2]                可选        uint64（低 32 位是该通道 fp32 系数的位型）
+x        [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
+filters  DYNAMIC，每层一张核                      float16 / int8   ND（字节序就是 FRACTAL_Z）
+    [0]  [Ci/WC0*kh1*kw1,   Cout1/16, 16, WC0]
+    [1]  [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]
+bias     DYNAMIC，每层一个                        float16 / int32
+    [0]  [Cout1]      conv1 的；是不是真的 bias 由 bias_mask 的 bit0 说
+    [1]  [Cout2]      conv2 的；bit1
+quant    DYNAMIC，每层一张出口定标表                uint64（低 32 位是该通道 fp32 系数的位型）
+    [0]  [Cout1]      conv1 出口（VREQ8）
+    [1]  [Cout2]      conv2 出口；int8 出口是 VREQ8、fp16 出口是 VDEQF16
    ->
 y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
-         dtype：必须匹配上面的四种通路之一
+         dtype 由 out_dtype 属性决定
 ```
+
+**三个 list 都恒长（每层一个实例），「这一层没有」不能用「list 短一截」表达。**
+这不是设计选择，是三条实测结论把别的路都堵死了：
+
+1. **DYNAMIC 输入的实例数不能是 0** ——
+   `atc: Unsupported_Operator(EZ3002) ... the quantity of dynamic input[bias]
+   should be larger than zero`
+2. **0 元素张量不能占位** ——
+   `atc: Invalid_Argument_Tensor_Input_Shape(E10011) ... Shape values must be
+   positive integers`
+3. **DYNAMIC list 中间不能留洞** —— 节点输入列表里给空串死在 GE 自己的 `Verify`
+   上（`infershape_pass.cc:133`），我们的 infershape 根本不会被调到
+
+所以：哪一层带 bias 由 `bias_mask` 说；哪张定标表会被读由 dtype 组合说。
+没被选中的实例调用方也得给个张量，算子一次都不读它 ——
+全 fp16 通路那两个 quant 实例就是纯占位。
 
 其中 `WC0 = 32 / sizeof(filter element)`。A16W8 通路的两张 filter 都是 int8，
 所以 `WC0=32`；x 自身的 Dn2Nz 搬运仍按 fp16 的 C0=16。
@@ -243,18 +270,39 @@ y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序�
 所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
 声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
 
-属性（全部 OPTIONAL）如下。注意：旧 int8 调用方必须迁移，原先的两个
-per-tensor float `quant_scale1/2` attr 已不在属性列表中，需改为上面的
-per-channel uint64 scale 张量。
+属性（全部 OPTIONAL）如下，**顺序就是属性下标**。
 
-| 属性 | 类型 | 缺省 | 说明 |
-| :-- | :-- | :-- | :-- |
-| `fixed_shift1` / `fixed_shift2` | int | 42 | fp16 定点通路的定标 S，范围 [0, 58] |
-| `a16w8_shift1` | int | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅新混合通路使用 |
-| `relu1` / `relu2` | bool | true | 每层的 ReLU 开关 |
-| `kernel_size` | list_int | [3, 3] | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`（两层各一个核）。见下面「两层的 kernel 可以不一样大」。 |
-| `strides` | list_int | [1, 2] | [stride1, stride2] |
-| `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种。 |
+| # | 属性 | 类型 | 缺省 | 说明 |
+| :-- | :-- | :-- | :-- | :-- |
+| 0 | `fixed_shift` | list_int | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
+| 1 | `relu` | list_int | [1, 1] | 每层一个 ReLU 开关，0 = 关 |
+| 2 | `kernel_size` | list_int | [3, 3] | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`。见下面「两层的 kernel 可以不一样大」 |
+| 3 | `strides` | list_int | [1, 2] | [stride1, stride2] |
+| 4 | `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种 |
+| 5 | `a16w8_shift1` | int | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
+| 6 | `out_dtype` | int | 1 (`DT_FLOAT16`) | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
+| 7 | `bias_mask` | int | 3 | bit i = conv_{i+1} 带 bias。0b00 都不带 / 0b01 只有 conv1 / 0b10 只有 conv2 / 0b11 都带 |
+
+三点要紧的：
+
+* **`fixed_shift` / `relu` 给了就必须正好一层一个，短列表不会被补成缺省。**
+  那样调用方给的值会被悄悄丢掉，而这两个属性写错都不报错 —— `fixed_shift` 会让
+  累加器溢出、结果的符号退化成掷硬币；`relu` 多做一次只是把负数钳成 0。
+  （`pads` 容忍短形式是因为它的短形式有明确语义：H 和 W 同值。这两个没有。）
+* **`relu` 是 `list_int` 而不是布尔列表。** `ListBool` 在 OpDef 里声明得出来
+  （`op_def.h:340`），但 tiling 侧读不到 —— `gert::RuntimeAttrs` 只有
+  `GetListInt` / `GetListFloat` / `GetBool`，**没有 `GetListBool`**。
+  顺带 ONNX 的 `AttributeProto` 也没有 `BOOLS` 这个类型。
+* **`out_dtype` 是必需的，不是冗余。** y 的 dtype 以前靠「`dequant_scale2` 传没传」
+  推断；三张定标表并进 `quant` 之后那个判别消失了 —— 「x int8 出 int8」和
+  「x int8 出 fp16」两条通路的输入侧完全同形（都 2 个 uint64 实例、形状也相同）。
+
+`a16w8_shift1` 是**最后一个名字里还带层号的属性**。它和 `fixed_shift` 不是一回事
+（29 位定点范围 vs 58 位），目前只有 conv1 的 A16W8 通路用。真要融第三层的话，
+它也该收成 `a16w8_shift` 列表。
+
+注意：旧 int8 调用方必须迁移，原先的两个 per-tensor float `quant_scale1/2`
+attr 已不在属性列表中，需改为上面的 `quant` list 里的 per-channel uint64 张量。
 
 ### A16W8 目标 shape 的 tiling
 
