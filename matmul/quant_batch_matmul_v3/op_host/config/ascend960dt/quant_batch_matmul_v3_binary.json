@@ -2,6 +2,434 @@
     "op_type": "QuantBatchMatmulV3",
     "op_list": [
         {
+            "bin_filename": "QuantBatchMatmulV3_ND_ND_int4_int4_uint64_fp16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "uint64",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 1
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_ND_int4_int4_fp32_fp16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 1
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_ND_int4_int4_fp32_bf16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 27
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_ND_int4_int4_bf16_bf16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "int4",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 27
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
             "bin_filename": "QuantBatchMatmulV3_ND_NZ_int8_int8_int32",
             "inputs": [
                 {
@@ -537,113 +965,113 @@
             ]
         },
         {
-                "bin_filename": "QuantBatchMatmulV3_ND_ND_int8_int8_fp32_int32",
-                "inputs": [
-                    {
-                        "name": "x1",
-                        "index": 0,
-                        "dtype": "int8",
-                        "format": "ND",
-                        "paramType": "required",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    },
-                    {
-                        "name": "x2",
-                        "index": 1,
-                        "dtype": "int8",
-                        "format": "ND",
-                        "paramType": "required",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    },
-                    {
-                        "name": "scale",
-                        "index": 2,
-                        "dtype": "float32",
-                        "format": "ND",
-                        "paramType": "required",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault",
-                        "dtype_match_mode": "DtypeByte"
-                    },
-                    {
-                        "name": "offset",
-                        "index": 3,
-                        "dtype": "float32",
-                        "format": "ND",
-                        "paramType": "optional",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    },
-                    {
-                        "name": "bias",
-                        "index": 4,
-                        "dtype": "int32",
-                        "format": "ND",
-                        "paramType": "optional",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    },
-                    {
-                        "name": "pertoken_scale",
-                        "index": 5,
-                        "dtype": "float32",
-                        "format": "ND",
-                        "paramType": "optional",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    }
-                ],
-                "outputs": [
-                    {
-                        "name": "y",
-                        "index": 0,
-                        "dtype": "int32",
-                        "format": "ND",
-                        "paramType": "required",
-                        "shape": [
-                            -2
-                        ],
-                        "format_match_mode": "FormatDefault"
-                    }
-                ],
-                "attrs": [
-                    {
-                        "name": "dtype",
-                        "dtype": "int",
-                        "value": 3
-                    },
-                    {
-                        "name": "transpose_x1",
-                        "dtype": "bool",
-                        "value": null
-                    },
-                    {
-                        "name": "transpose_x2",
-                        "dtype": "bool",
-                        "value": null
-                    },
-                    {
-                        "name": "group_size",
-                        "dtype": "int",
-                        "value": null
-                    }
-                ]
-            },
-            {
+            "bin_filename": "QuantBatchMatmulV3_ND_ND_int8_int8_fp32_int32",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "int8",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "int8",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "int32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 3
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
             "bin_filename": "QuantBatchMatmulV3_ND_ND_int8_int8_fp16",
             "inputs": [
                 {
@@ -9953,7 +10381,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp32",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp32",
             "inputs": [
                 {
                     "name": "x1",
@@ -10060,114 +10488,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp32",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float4_e2m1",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float4_e2m1",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 0
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_bf16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_bf16",
             "inputs": [
                 {
                     "name": "x1",
@@ -10274,114 +10595,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_bf16",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float4_e2m1",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float4_e2m1",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "bfloat16",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 27
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp16",
             "inputs": [
                 {
                     "name": "x1",
@@ -10410,113 +10624,6 @@
                     "index": 2,
                     "dtype": "float8_e8m0",
                     "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "float16",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 1
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp16",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float4_e2m1",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float4_e2m1",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -10809,7 +10916,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp32",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp32",
             "inputs": [
                 {
                     "name": "x1",
@@ -10838,113 +10945,6 @@
                     "index": 2,
                     "dtype": "float8_e8m0",
                     "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 0
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp32",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float8_e4m3fn",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float8_e4m3fn",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -11344,7 +11344,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_bf16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_bf16",
             "inputs": [
                 {
                     "name": "x1",
@@ -11373,113 +11373,6 @@
                     "index": 2,
                     "dtype": "float8_e8m0",
                     "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "bfloat16",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 27
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_bf16",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float8_e4m3fn",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float8_e4m3fn",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -11879,7 +11772,7 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp16",
             "inputs": [
                 {
                     "name": "x1",
@@ -11908,113 +11801,6 @@
                     "index": 2,
                     "dtype": "float8_e8m0",
                     "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault",
-                    "dtype_match_mode": "DtypeByte"
-                },
-                {
-                    "name": "offset",
-                    "index": 3,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "bias",
-                    "index": 4,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "pertoken_scale",
-                    "index": 5,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
-                    "paramType": "optional",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "outputs": [
-                {
-                    "name": "y",
-                    "index": 0,
-                    "dtype": "float16",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                }
-            ],
-            "attrs": [
-                {
-                    "name": "dtype",
-                    "dtype": "int",
-                    "value": 1
-                },
-                {
-                    "name": "transpose_x1",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "transpose_x2",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "group_size",
-                    "dtype": "int",
-                    "value": null
-                }
-            ]
-        },
-        {
-            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp16",
-            "inputs": [
-                {
-                    "name": "x1",
-                    "index": 0,
-                    "dtype": "float8_e4m3fn",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "x2",
-                    "index": 1,
-                    "dtype": "float8_e4m3fn",
-                    "format": "FRACTAL_NZ",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ],
-                    "format_match_mode": "FormatDefault"
-                },
-                {
-                    "name": "scale",
-                    "index": 2,
-                    "dtype": "float8_e8m0",
-                    "format": "ND",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -12200,12 +11986,12 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_ND_hifloat4_hifloat4_hifloat4uint32_bf16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp32",
             "inputs": [
                 {
                     "name": "x1",
                     "index": 0,
-                    "dtype": "hifloat4",
+                    "dtype": "float8_e4m3fn",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -12216,8 +12002,8 @@
                 {
                     "name": "x2",
                     "index": 1,
-                    "dtype": "hifloat4",
-                    "format": "ND",
+                    "dtype": "float8_e4m3fn",
+                    "format": "FRACTAL_NZ",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -12227,7 +12013,7 @@
                 {
                     "name": "scale",
                     "index": 2,
-                    "dtype": "hifloat4_scale",
+                    "dtype": "float8_e8m0",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -12261,7 +12047,114 @@
                 {
                     "name": "pertoken_scale",
                     "index": 5,
-                    "dtype": "hifloat4_scale",
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 0
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_bf16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "float8_e4m3fn",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "float8_e4m3fn",
+                    "format": "FRACTAL_NZ",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float8_e8m0",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
@@ -12307,12 +12200,12 @@
             ]
         },
         {
-            "bin_filename": "QuantBatchMatmulV3_ND_ND_hifloat4_hifloat4_hifloat4uint32_fp16",
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp8e4m3_mxfp8e4m3_float8_e8m0_fp16",
             "inputs": [
                 {
                     "name": "x1",
                     "index": 0,
-                    "dtype": "hifloat4",
+                    "dtype": "float8_e4m3fn",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -12323,8 +12216,8 @@
                 {
                     "name": "x2",
                     "index": 1,
-                    "dtype": "hifloat4",
-                    "format": "ND",
+                    "dtype": "float8_e4m3fn",
+                    "format": "FRACTAL_NZ",
                     "paramType": "required",
                     "shape": [
                         -2
@@ -12334,7 +12227,7 @@
                 {
                     "name": "scale",
                     "index": 2,
-                    "dtype": "hifloat4_scale",
+                    "dtype": "float8_e8m0",
                     "format": "ND",
                     "paramType": "required",
                     "shape": [
@@ -12368,7 +12261,328 @@
                 {
                     "name": "pertoken_scale",
                     "index": 5,
-                    "dtype": "hifloat4_scale",
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 1
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp32",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "float4_e2m1",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "float4_e2m1",
+                    "format": "FRACTAL_NZ",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 0
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_bf16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "float4_e2m1",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "float4_e2m1",
+                    "format": "FRACTAL_NZ",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "y",
+                    "index": 0,
+                    "dtype": "bfloat16",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                }
+            ],
+            "attrs": [
+                {
+                    "name": "dtype",
+                    "dtype": "int",
+                    "value": 27
+                },
+                {
+                    "name": "transpose_x1",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "transpose_x2",
+                    "dtype": "bool",
+                    "value": null
+                },
+                {
+                    "name": "group_size",
+                    "dtype": "int",
+                    "value": null
+                }
+            ]
+        },
+        {
+            "bin_filename": "QuantBatchMatmulV3_ND_NZ_ND_mxfp4e2m1_mxfp4e2m1_float8_e8m0_fp16",
+            "inputs": [
+                {
+                    "name": "x1",
+                    "index": 0,
+                    "dtype": "float4_e2m1",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "x2",
+                    "index": 1,
+                    "dtype": "float4_e2m1",
+                    "format": "FRACTAL_NZ",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "scale",
+                    "index": 2,
+                    "dtype": "float8_e8m0",
+                    "format": "ND",
+                    "paramType": "required",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault",
+                    "dtype_match_mode": "DtypeByte"
+                },
+                {
+                    "name": "offset",
+                    "index": 3,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "bias",
+                    "index": 4,
+                    "dtype": "float32",
+                    "format": "ND",
+                    "paramType": "optional",
+                    "shape": [
+                        -2
+                    ],
+                    "format_match_mode": "FormatDefault"
+                },
+                {
+                    "name": "pertoken_scale",
+                    "index": 5,
+                    "dtype": "float8_e8m0",
                     "format": "ND",
                     "paramType": "optional",
                     "shape": [
