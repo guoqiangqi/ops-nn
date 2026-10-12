@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -119,8 +120,49 @@ static ge::graphStatus InferShapeRangeForSparseSlice(gert::InferShapeRangeContex
 static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Begin to do InferShapeForSparseSlice");
+    const gert::Shape* indices_shape = context->GetInputShape(kInputIndex0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indices_shape);
+    const gert::Shape* values_shape = context->GetInputShape(kInputIndex1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, values_shape);
     const gert::Shape* shape_shape = context->GetInputShape(kInputIndex2);
     OP_CHECK_NULL_WITH_CONTEXT(context, shape_shape);
+    const gert::Shape* start_shape = context->GetInputShape(kInputIndex3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, start_shape);
+    const gert::Shape* size_shape = context->GetInputShape(kInputIndex4);
+    OP_CHECK_NULL_WITH_CONTEXT(context, size_shape);
+    if (Ops::Base::IsUnknownRank(*indices_shape) || Ops::Base::IsUnknownRank(*values_shape) ||
+        Ops::Base::IsUnknownRank(*shape_shape) || Ops::Base::IsUnknownRank(*start_shape) ||
+        Ops::Base::IsUnknownRank(*size_shape)) {
+        gert::Shape* y_indices_shape = context->GetOutputShape(kOutputIndex0);
+        gert::Shape* y_values_shape = context->GetOutputShape(kOutputIndex1);
+        gert::Shape* y_shape_shape = context->GetOutputShape(kOutputIndex2);
+        OP_CHECK_NULL_WITH_CONTEXT(context, y_indices_shape);
+        OP_CHECK_NULL_WITH_CONTEXT(context, y_values_shape);
+        OP_CHECK_NULL_WITH_CONTEXT(context, y_shape_shape);
+        Ops::Base::SetUnknownRank(*y_indices_shape);
+        Ops::Base::SetUnknownRank(*y_values_shape);
+        Ops::Base::SetUnknownRank(*y_shape_shape);
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(indices_shape->GetDimNum() != kNum2 || values_shape->GetDimNum() != kRank1 ||
+                    shape_shape->GetDimNum() != kRank1 || start_shape->GetDimNum() != kRank1 ||
+                    size_shape->GetDimNum() != kRank1,
+                OP_LOGE(context->GetNodeName(), "SparseSlice input ranks must be [2, 1, 1, 1, 1]"),
+                return ge::GRAPH_FAILED);
+    const int64_t rank = shape_shape->GetDim(kInputIndex0);
+    const int64_t indices_rank = indices_shape->GetDim(kInputIndex1);
+    const int64_t start_rank = start_shape->GetDim(kInputIndex0);
+    const int64_t size_rank = size_shape->GetDim(kInputIndex0);
+    OP_CHECK_IF((rank >= 0 && indices_rank >= 0 && rank != indices_rank) ||
+                    (rank >= 0 && start_rank >= 0 && rank != start_rank) ||
+                    (rank >= 0 && size_rank >= 0 && rank != size_rank),
+                OP_LOGE(context->GetNodeName(), "SparseSlice shape, start and size lengths must match indices rank"),
+                return ge::GRAPH_FAILED);
+    const int64_t indices_count = indices_shape->GetDim(kInputIndex0);
+    const int64_t values_count = values_shape->GetDim(kInputIndex0);
+    OP_CHECK_IF(indices_count >= 0 && values_count >= 0 && indices_count != values_count,
+                OP_LOGE(context->GetNodeName(), "SparseSlice values length must match indices first dimension"),
+                return ge::GRAPH_FAILED);
     gert::Shape* y_indices_shape = context->GetOutputShape(kOutputIndex0);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_indices_shape);
     y_indices_shape->SetDimNum(kNum2);
