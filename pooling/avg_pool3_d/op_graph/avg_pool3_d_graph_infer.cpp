@@ -34,7 +34,7 @@ bool IsSupportedDataType(ge::DataType dataType)
             return false;
     }
 }
-} // namespace，测试
+} // namespace
 
 ge::graphStatus InferDataTypeAvgPool3D(gert::InferDataTypeContext* context)
 {
@@ -59,4 +59,4 @@ ge::graphStatus InferDataTypeAvgPool3D(gert::InferDataTypeContext* context)
 
 IMPL_OP(AvgPool3D).InferDataType(InferDataTypeAvgPool3D);
 
-} // namespace ops测试
+} // namespace ops test
