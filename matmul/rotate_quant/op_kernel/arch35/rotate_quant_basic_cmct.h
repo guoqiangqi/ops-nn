@@ -63,8 +63,9 @@ __aicore__ inline void RotateQuantCmctKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADDR
 
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     // v121: HIFLOAT4输出(y=hifloat4x2_t)使用hif4 epilogue, 其余使用主线原epilogue(dtype驱动分发)
+    // 注: hifloat4x2_t为CCE编译器内置类型(同fp4x2_e2m1_t, 不属于AscendC命名空间, 须裸用)
     using BlockEpilogue = typename std::conditional<
-        std::is_same<Y_TYPE, AscendC::hifloat4x2_t>::value,
+        std::is_same<Y_TYPE, hifloat4x2_t>::value,
         Block::BlockEpilogueRotateQuantHif4<CType, OutType, ScaleType, FusionOp>,
         Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType, FusionOp>>::type;
 #else
