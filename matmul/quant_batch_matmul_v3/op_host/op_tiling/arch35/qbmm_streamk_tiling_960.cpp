@@ -66,8 +66,15 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 
 bool QBMMV3StreamKTiling960::IsCapable()
 {
-    if (compileInfo_.aicNum != compileInfo_.aivNum || !(inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ||
-        inputParams_.batchC > 1) {
+    // 量化场景分流：9202保持MX/HIF4 per-group；9201与主线A5(3510)一致——
+    // MX per-group(fp8对/fp4_e2m1对)或非MX per-tensor向量反量化(int8对/fp8对/hif8对)。
+    bool isQuantCapable = false;
+    if (compileInfo_.npuArch == NpuArch::DAV_9202) {
+        isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup;
+    } else {
+        isQuantCapable = IsMxInput() || IsPertensorStreamKInput();
+    }
+    if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
     }
     // 960DT(9201)仅Blaze路径（CMCT kernel仅9202编译），Blaze依赖运行时tensorapi，不可用时本模板放弃。
@@ -76,6 +83,83 @@ bool QBMMV3StreamKTiling960::IsCapable()
         return false;
     }
     return true;
+}
+
+// ================= 主线A5(3510)量化场景判定（移植自qbmm_streamk_tiling.cpp）=================
+
+bool QBMMV3StreamKTiling960::IsMxInput() const
+{
+    bool isMxfp8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
+                   (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
+                   inputParams_.isMxPerGroup;
+    bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
+                   inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
+    return isMxfp8 || isMxfp4;
+}
+
+bool QBMMV3StreamKTiling960::IsPertensorStreamKInput() const
+{
+    const bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
+                                   (inputParams_.bFormat == ge::FORMAT_ND ||
+                                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
+    // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
+    // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
+    const bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
+                                      !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
+                                      !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    if (!isSupportedFormat || !isSupportedQuantMode) {
+        return false;
+    }
+
+    // 非 MX StreamK 的 SK block 把 raw accumulator 写入 workspace，最终在 AIV/UB 上做 scale/bias 反量化。
+    // X2 scale 按 Fixpipe 乘法字段掩码后再乘；uint64/int64 输入从低 32bit 的 deq_scale 编码中取该字段。
+    const bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
+    const bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16;
+
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    if (isInt8) {
+        const bool isSupportedScaleAndOutput = !inputParams_.isDoubleScale &&
+                                               ((isIntScale && (inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                                                inputParams_.cDtype == ge::DT_BF16)) ||
+                                                (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
+        // INT32 bias stays in the MMAD accumulation domain. Matching FP32/BF16 scale and bias are
+        // applied by the AIV epilogue; IsCapable limits that combination to an all-SK schedule.
+        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32 ||
+                                     IsPostDequantBiasInput();
+        return isSupportedScaleAndOutput && isSupportedBias;
+    }
+
+    const auto isFp8 = [](ge::DataType dtype) { return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2; };
+    const bool isHif8Pair = inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
+    const bool isFp8Pair = isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype);
+    if (!isHif8Pair && !isFp8Pair) {
+        return false;
+    }
+
+    const bool isSupportedOutput = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16 ||
+                                   inputParams_.cDtype == ge::DT_FLOAT;
+    const bool isSupportedScale = (!inputParams_.isDoubleScale && isIntScale) ||
+                                  (inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
+    // Encoded integer scale keeps FP32 bias in MMAD. Double-FP32 scale applies FP32 bias after both scale
+    // multiplications in the dedicated AIV epilogue; IsCapable limits that case to an all-SK schedule.
+    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT) ||
+                                 IsPostDequantBiasInput();
+    return isSupportedScale && isSupportedOutput && isSupportedBias;
+}
+
+bool QBMMV3StreamKTiling960::IsPostDequantBiasInput() const
+{
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    const bool isInt8SingleScale = isInt8 && !inputParams_.isDoubleScale && inputParams_.hasBias &&
+                                   (inputParams_.scaleDtype == ge::DT_FLOAT ||
+                                    inputParams_.scaleDtype == ge::DT_BF16) &&
+                                   inputParams_.biasDtype == inputParams_.scaleDtype;
+    const bool isDoubleFp32Scale = inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.hasBias &&
+                                   inputParams_.biasDtype == ge::DT_FLOAT;
+    return isInt8SingleScale || isDoubleFp32Scale;
 }
 
 ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()

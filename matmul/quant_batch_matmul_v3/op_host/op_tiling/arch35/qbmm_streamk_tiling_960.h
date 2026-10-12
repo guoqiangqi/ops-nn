@@ -53,6 +53,12 @@ protected:
     bool CheckDtype() const override;
 
 private:
+    // ---- 主线A5(3510)量化场景判定（移植自qbmm_streamk_tiling.cpp，供9201复用） ----
+    bool IsMxInput() const;
+    bool IsPertensorStreamKInput() const;
+    bool IsPostDequantBiasInput() const;
+
+private:
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
     void Reset();
