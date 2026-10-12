@@ -14,7 +14,7 @@
  */
 
 #include <cstddef>
-//测试
+
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
@@ -34,7 +34,7 @@ bool IsSupportedDataType(ge::DataType dataType)
             return false;
     }
 }
-} // namespace
+} // namespace，测试
 
 ge::graphStatus InferDataTypeAvgPool3D(gert::InferDataTypeContext* context)
 {
@@ -59,4 +59,4 @@ ge::graphStatus InferDataTypeAvgPool3D(gert::InferDataTypeContext* context)
 
 IMPL_OP(AvgPool3D).InferDataType(InferDataTypeAvgPool3D);
 
-} // namespace ops
+} // namespace ops测试
