@@ -37,7 +37,6 @@ def displayOutput(dr, de, start, end, diffThd):
     print("\n--------------------------------------------------------------------")
     print("Loop \t  ExpectOut \t RealOut \t FpDiff \t RateDiff")
     print("--------------------------------------------------------------------")
-    dataCount = dr.size
     splitCount = int(end - start)
 
     if splitCount <= 20:
@@ -86,8 +85,6 @@ def displayErrorOutput(dr, de, rdiff, start, end, diffThd):
     print("--------------------------------------------------------------------")
     print("Loop \t  ExpectOut \t RealOut \t FpDiff \t RateDiff")
     print("--------------------------------------------------------------------")
-    dataCount = dr.size
-    splitCount = int(end - start)
     count = 0
     for i in range(len(rdiff)):
         j = i + start
@@ -128,12 +125,10 @@ def dataCompare(dataCheck, dataExpect, diffThd=0.01, pctThd=0.05):
     )
     rdiff = np.concatenate((rdiff1, rdiff2), axis=0)
     print(len(rdiff1), len(rdiff2), len(rdiff))
-    split_rdiff = rdiff[start : end + 1]
     splitCount = int(end - start + 1) if end != start else 1
     print("splitCount: ", splitCount)
     print("float(splitCount): ", float(splitCount))
     ltNum = rdiff[rdiff < diffThd].size
-    j = 0
     ltNum = (
         ltNum
         + dataExpect[np.isinf(dataExpect)].size
