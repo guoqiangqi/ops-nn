@@ -84,8 +84,8 @@ static ge::graphStatus InferShape4BroadcastGradientArgsImpl(const gert::InferSha
         return ge::GRAPH_SUCCESS;
     }
 
-    size_t x1_shape_len = x1_shape->GetDim(0);
-    size_t x2_shape_len = x2_shape->GetDim(0);
+    size_t x1_shape_len = (x1_shape->GetDimNum() == 0U) ? 0U : static_cast<size_t>(x1_shape->GetDim(0));
+    size_t x2_shape_len = (x2_shape->GetDimNum() == 0U) ? 0U : static_cast<size_t>(x2_shape->GetDim(0));
     size_t max_shape_len = std::max(x1_shape_len, x2_shape_len);
 
     if (max_shape_len == 0) {
@@ -139,8 +139,8 @@ graphStatus InferShape4BroadcastGradientArgs(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, y1_shape);
     gert::Shape* y2_shape = context->GetOutputShape(BROADCASTGRADIENTARGS_OUT_IDX_Y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2_shape);
-    if (x1_shape->GetDimNum() != 1 || x2_shape->GetDimNum() != 1) {
-        OP_LOGE(context->GetNodeName(), "x1 and x2 shape tensors must be 1D, got rank %zu and %zu",
+    if (x1_shape->GetDimNum() > 1 || x2_shape->GetDimNum() > 1) {
+        OP_LOGE(context->GetNodeName(), "x1 and x2 shape tensors must be 0D or 1D, got rank %zu and %zu",
                 x1_shape->GetDimNum(), x2_shape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
