@@ -44,7 +44,7 @@ def relu6_grad_golden(gradients, features, **kwargs):
         output = tf.where(mask, dy, tf.zeros_like(dy))
         if not promote:
             output = tf.cast(output, output_dtype)
-        return output.numpy()
+        return np.asarray(output.numpy())
 
 
 # ----------------------------------------------------------------------------
