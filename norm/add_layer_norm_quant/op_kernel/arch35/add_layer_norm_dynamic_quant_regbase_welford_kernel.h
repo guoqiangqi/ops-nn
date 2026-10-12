@@ -71,8 +71,7 @@ public:
 
         y1Gm_.SetGlobalBuffer((__gm__ int8_t*)(y1) + gmOffset);
         xGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(x) + gmOffset);
-        hasLayernormRes_ = (layernormRes != nullptr);
-        if (hasLayernormRes_) {
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
             layernormResGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(layernormRes) + gmOffset);
         }
         outScale1Gm_.SetGlobalBuffer((__gm__ float*)outScale1 + outScaleOffset);
@@ -317,7 +316,7 @@ public:
                 Mul(y, x, rstd, pregLoop);
                 Mul(y, y, gamma, pregLoop);
                 Add(y, y, beta, pregLoop); // LayerNorm result
-                if (layernormResAddr != nullptr) {
+                if constexpr (IS_LAYERNORM_RES_EXIST) {
                     StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32);
                 }
 
@@ -456,7 +455,10 @@ public:
     __aicore__ inline void Process()
     {
         uint32_t coreIdx = GetBlockIdx();
-        event_t eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        [[maybe_unused]] event_t eIdMte3ToVecRes{};
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        }
 
         int64_t inputOffset = 0;
         int64_t outputOffset = 0;
@@ -540,7 +542,7 @@ public:
                     xQueue_.EnQue(xLocal);
                     xLocal = xQueue_.template DeQue<X1_TYPE>();
                     CopyXToGm(xLocal, outputOffsetTemp, copyLen);
-                    if (hasLayernormRes_) {
+                    if constexpr (IS_LAYERNORM_RES_EXIST) {
                         // 复用同一缓冲：x 已发出 MTE3 搬运，VF 随后要覆写它 -> 必须等 MTE3 读完
                         SetFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
                         WaitFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
@@ -574,7 +576,7 @@ public:
             // calc y with VF
             inputOffsetTemp = inputOffset;
             outputOffsetTemp = outputOffset;
-            int64_t layernormResOffsetTemp = outputOffset;
+            [[maybe_unused]] int64_t layernormResOffsetTemp = outputOffset;
             biasOffset = 0;
             if constexpr (IS_BIAS_ELEWISE) {
                 biasOffset = inputOffsetTemp;
@@ -656,9 +658,9 @@ public:
                 }
                 // layernorm_res 复用 xQueue_ 的一格暂存（x 已在本行/本块的归约阶段拷出，该 queue 此刻空闲；
                 // 与兄弟算子 A2 复用现有缓冲的做法一致，故 host 侧无需为它单列 UB 预算）
-                LocalTensor<X1_TYPE> layernormResLocal;
+                [[maybe_unused]] LocalTensor<X1_TYPE> layernormResLocal;
                 __ubuf__ X1_TYPE* layernormResAddr = nullptr;
-                if (hasLayernormRes_) {
+                if constexpr (IS_LAYERNORM_RES_EXIST) {
                     layernormResLocal = xQueue_.template AllocTensor<X1_TYPE>();
                     layernormResAddr = (__ubuf__ X1_TYPE*)layernormResLocal[0].GetPhyAddr();
                 }
@@ -671,7 +673,7 @@ public:
                 CopyNormToWorkspace(smoothedNorm1Local, smoothedNorm2Local, (workspaceOffset + workspaceBaseOffset),
                                     copyLen);
 
-                if (hasLayernormRes_) {
+                if constexpr (IS_LAYERNORM_RES_EXIST) {
                     xQueue_.EnQue(layernormResLocal);
                     layernormResLocal = xQueue_.template DeQue<X1_TYPE>();
                     CopyLayernormResToGm(layernormResLocal, layernormResOffsetTemp, copyLen);
@@ -804,7 +806,9 @@ public:
 
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_MTE2>(eIdMte3ToMte2Ping);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_MTE2>(eIdMte3ToMte2Pong);
-        GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+        }
     }
 
 private:
@@ -845,7 +849,6 @@ private:
     GlobalTensor<int8_t> y2Gm_;
     GlobalTensor<X1_TYPE> xGm_;
     GlobalTensor<X1_TYPE> layernormResGm_;
-    bool hasLayernormRes_{false};
     GlobalTensor<float> outScale1Gm_;
     GlobalTensor<float> outScale2Gm_;
     GlobalTensor<float> workspaceGm_;

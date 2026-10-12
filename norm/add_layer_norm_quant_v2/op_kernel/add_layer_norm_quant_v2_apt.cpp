@@ -71,7 +71,10 @@
 #define ZERO_OFFSET2_STATUS 0
 #endif
 
-#define OPT_STATUS ((SCALES1_STATUS) | (SCALES2_STATUS) | (ZERO_OFFSET1_STATUS) | (ZERO_OFFSET2_STATUS))
+// V2 产出 layernorm_res：在 OPT_CODE 上置 LAYERNORM_RES_CODE，使内核编译期特化出写该输出的代码。
+// V1 入口(add_layer_norm_quant_apt.cpp)不置位，其内核实例化不含任何 layernorm_res 路径代码。
+#define OPT_STATUS \
+    ((SCALES1_STATUS) | (SCALES2_STATUS) | (ZERO_OFFSET1_STATUS) | (ZERO_OFFSET2_STATUS) | (LAYERNORM_RES_CODE))
 
 #define CREATE_EMPTY_INPUT_KRENEL(tilingKeyNum, KernelClass)        \
     do {                                                            \

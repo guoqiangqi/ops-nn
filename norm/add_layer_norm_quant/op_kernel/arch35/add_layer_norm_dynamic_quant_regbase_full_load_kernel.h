@@ -91,8 +91,7 @@ public:
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_, blockSize_); // 32 element aligned
 
-        hasLayernormRes_ = (layernormRes != nullptr);
-        if (hasLayernormRes_) {
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
             layernormResGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(layernormRes) + gmOffset);
         }
 
@@ -298,7 +297,7 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
-                    if (layernormResAddr != nullptr) {
+                    if constexpr (IS_LAYERNORM_RES_EXIST) {
                         StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
                     }
 
@@ -401,7 +400,10 @@ public:
     __aicore__ inline void Process()
     {
         uint32_t coreIdx = GetBlockIdx();
-        event_t eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        [[maybe_unused]] event_t eIdMte3ToVecRes{};
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        }
 
         int64_t inputOffset = 0;
         int64_t outputOffset = 0;
@@ -472,7 +474,7 @@ public:
                 xQueue_.EnQue(xOutLocal);
                 xOutLocal = xQueue_.template DeQue<X1_TYPE>();
                 CopyXToGm(xOutLocal, inputOffset, COLS_PER_LOOP_, rowsCount);
-                if (hasLayernormRes_) {
+                if constexpr (IS_LAYERNORM_RES_EXIST) {
                     // 复用同一缓冲：x 已发出 MTE3 搬运，VF 随后要覆写它 -> 必须等 MTE3 读完
                     SetFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
                     WaitFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
@@ -499,7 +501,7 @@ public:
 
             // layernorm_res 复用 xOutLocal 暂存（x 已拷出、该缓冲此刻空闲；与兄弟算子 A2 的复用做法一致）
             __ubuf__ X1_TYPE* layernormResAddr = nullptr;
-            if (hasLayernormRes_) {
+            if constexpr (IS_LAYERNORM_RES_EXIST) {
                 layernormResAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
             }
 
@@ -527,7 +529,7 @@ public:
                 outScale2Local = outScale2Queue_.template DeQue<float>();
             }
             CopyYToGm(y1Local, y2Local, outputOffset, COLS_PER_LOOP_, rowsCount);
-            if (hasLayernormRes_) {
+            if constexpr (IS_LAYERNORM_RES_EXIST) {
                 xQueue_.EnQue(xOutLocal);
                 xOutLocal = xQueue_.template DeQue<X1_TYPE>();
                 CopyLayernormResToGm(xOutLocal, outputOffset, COLS_PER_LOOP_, rowsCount);
@@ -554,7 +556,9 @@ public:
             SyncAll();
             LocalTensor<float> tmpLocal = x32Buf_.Get<float>();
             MergeOutScales<IS_SCALE2_EXIST>(tmpLocal, ws1Gm_, ws2Gm_, outScale1Gm_, outScale2Gm_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+            if constexpr (IS_LAYERNORM_RES_EXIST) {
+                GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+            }
         }
     }
 
@@ -594,7 +598,6 @@ private:
     GlobalTensor<X1_TYPE> layernormResGm_;
     GlobalTensor<float> outScale1Gm_;
     GlobalTensor<float> outScale2Gm_;
-    bool hasLayernormRes_{false};
     GlobalTensor<float> ws1Gm_;
     GlobalTensor<float> ws2Gm_;
 
