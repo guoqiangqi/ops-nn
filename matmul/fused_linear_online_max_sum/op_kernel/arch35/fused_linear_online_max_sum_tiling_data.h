@@ -38,6 +38,7 @@ struct alignas(STRUCT_ALIGNAS) FusedLinearOnlineMaxSumTilingData {
     uint64_t initWorkspaceLength;
     uint64_t cubeCoreNumAligned;
     uint64_t matmulInputEmptyFlag;
+    uint64_t isDeterministicFlag;
     TCubeTiling mmTiling;
 };
 #pragma pack(pop)
