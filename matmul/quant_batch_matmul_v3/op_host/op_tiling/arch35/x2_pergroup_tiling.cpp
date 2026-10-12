@@ -204,10 +204,10 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // copies mTileActual rows only), so the padded area is never read.
     const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // bias is added on the AIV side after the FP32 accumulation of all groups, so it occupies one
-    // N0-wide row of UB. Per-group bias is always FLOAT (FP32), so the row costs the accumulator
-    // element size; biasDtype == DT_FLOAT doubles as the kernel's bias-present sentinel.
-    const uint64_t biasUbSize = inputParams_.hasBias ?
+    // A8W8 adds FLOAT bias on AIV and therefore needs one N0-wide UB row. A8W4 injects INT32 bias
+    // in Cube and keeps it in L1, so it must not consume this AIV UB allowance.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t biasUbSize = inputParams_.hasBias && !isA8W4 ?
                                     baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
     // UB floor plan of the GM-ring backend (SRS 4.1.3.1, D6 / plan P26 changelog #19; byte-exact with
@@ -224,6 +224,15 @@ bool X2PerGroupTiling::CalcBaseBlock()
                aicoreParams_.ubSize) {
         baseM = std::max(ops::FloorAlign(baseM >> 1UL, m0SizeAlign), m0SizeAlign);
     }
+    const uint64_t usedUbSize = qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR *
+                                    (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
+                                biasUbSize;
+    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X2PerGroup UB budget overflow after baseM fallback: used(%lu) > "
+                                          "ubSize(%lu), baseM=%lu baseN=%lu.",
+                                          usedUbSize, aicoreParams_.ubSize, baseM, baseN),
+                    return false);
     // baseN is not shrunk further: SRS 4.1.2.3 requires it to stay aligned to C0 (32 for INT8, 64
     // for INT4), and halving 192 would give 96, which is no longer a multiple of 64.
     // This UB cap also binds L1: with baseN x baseM capped by the 14x budget, one baseK step of A+B
@@ -254,28 +263,27 @@ bool X2PerGroupTiling::CalcBaseBlock()
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
     // Plan D8 (C3) / SRS 4.1.2.3: K0 aligns to 64 for both A8W8 and A8W4, not GetBaseKAlignSize()
-    // (32, keyed off the dtype). The checker enforces G % 64 == 0, so the halving loop below
-    // always converges to a baseK that divides G.
+    // (32, keyed off the dtype). The checker enforces G % 64 == 0, so the search always finds at
+    // least the 64-wide fallback.
     const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
-    // FloorAlign returns 0 once the value drops below one unit, so max() holds baseK at that floor.
+    // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
+    // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
     uint64_t baseK = std::max(
         ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
-    while (baseK > baseKAlign && inputParams_.groupSizeK % baseK != 0UL) {
-        baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
+    for (; baseK >= baseKAlign; baseK -= baseKAlign) {
+        const uint64_t l0aBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseM) /
+                qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK,
+            inputParams_.aDtype);
+        const uint64_t l0bBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
+        if (inputParams_.groupSizeK % baseK == 0UL &&
+            l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
+            l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+            return baseK;
+        }
     }
-    // Defensive against the shared calculator, which knows the MMAD_S8S4 block rules but not the
-    // per-group split: the kernel pingpongs L0A/L0B chunk halves of baseM/2 x baseK and baseN x
-    // baseK INT8 elements respectively, each against the 32 KB half of the 64 KB buffers. The
-    // divisibility condition is re-checked inside the same loop, because FloorAlign-halving may land
-    // on a non-divisor of G (e.g. 320 -> 128 when G = 320k with odd k); 64 itself always divides G,
-    // so the loop always terminates with a valid baseK.
-    while (baseK > baseKAlign &&
-           (inputParams_.groupSizeK % baseK != 0UL ||
-            (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK) > (32UL * 1024UL) ||
-            (basicTiling_.baseN * baseK) > (32UL * 1024UL))) {
-        baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
-    }
-    return baseK;
+    return baseKAlign;
 }
 
 // 2D tiling over M/N times batch; the kernel maps blockIdx back to (batchIdx, mIdx, nIdx) itself.
@@ -337,16 +345,23 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
     if (stepKPerGroup == 0UL || stepABSize == 0UL) {
         return 0UL;
     }
-    // bias takes no L1: SRS 4.1.7 adds it on the AIV side after the FP32 accumulation of all
-    // groups, so it goes GM -> UB and never reaches L1 or the BT_Buffer.
+    // A8W4 injects one INT32 bias row in Cube and keeps one copy in each L1 ring slot. A8W8 applies
+    // FLOAT bias on AIV and therefore has no bias L1 cost.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t biasPerTile = inputParams_.hasBias && isA8W4 ?
+        static_cast<uint64_t>(basicTiling_.baseN) *
+            static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.biasDtype)) *
+            qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+        0UL;
+    const uint64_t fixedL1Size = scalePerTile + biasPerTile;
     const uint64_t budget = aicoreParams_.l1Size;
 
     // Whole-group branch: each group costs stepKPerGroup steps of A/B; the two scale rows are shared
     // by all groups of the tile through the slot pingpong.
     const uint64_t perGroupSize = stepKPerGroup * stepABSize;
     uint64_t groupCntInL1 = 0UL;
-    if (budget > scalePerTile) {
-        groupCntInL1 = (budget - scalePerTile) / perGroupSize;
+    if (budget > fixedL1Size) {
+        groupCntInL1 = (budget - fixedL1Size) / perGroupSize;
     }
     if (groupCntInL1 > 0UL) {
         // Never reach past K: the tile would only hold groups that do not exist.
@@ -356,10 +371,10 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
 
     // Fraction branch: a single group does not fit, so take the largest factor of it that does. The
     // two scale rows still have to be there, since even a partial tile reads that group's scale.
-    if (budget <= scalePerTile) {
+    if (budget <= fixedL1Size) {
         return 0UL;
     }
-    uint64_t stepK = std::min(stepKPerGroup, (budget - scalePerTile) / stepABSize);
+    uint64_t stepK = std::min(stepKPerGroup, (budget - fixedL1Size) / stepABSize);
     while (stepK > 1UL && stepKPerGroup % stepK != 0UL) {
         --stepK;
     }
@@ -392,9 +407,10 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
     // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    // 0 even when a bias is present: SRS 1.2.1 and 4.1.7 add it on the AIV side after every group
-    // has been accumulated in FP32, so the cube must not take the bias path. UB reserves it instead.
-    tilingData_.matmulTiling.isBias = 0U;
+    // A8W4 consumes INT32 bias in Cube. A8W8 keeps isBias=0 and uses
+    // params.biasDtype==DT_FLOAT as its AIV post-bias presence sentinel.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    tilingData_.matmulTiling.isBias = static_cast<uint8_t>(inputParams_.hasBias && isA8W4 ? 1U : 0U);
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(

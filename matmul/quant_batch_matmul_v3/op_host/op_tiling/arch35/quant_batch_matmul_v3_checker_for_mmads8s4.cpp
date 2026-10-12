@@ -25,6 +25,7 @@
 namespace {
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+constexpr size_t BIAS_THREE_DIM = 3;
 // Lower bound on the rank of an X2 Per-Group scale, whose shape is [..., ceilDiv(K, G), N].
 constexpr size_t X2_PERGROUP_SCALE_MIN_RANK = 2;
 } // namespace
@@ -75,24 +76,21 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
-    // bias supports INT32 only. The X2 per-group mode adds bias once on the AIV side after the FP32
-    // accumulation of all groups (plan P2 / SRS 4.1.7), so per SRS 1.2.1 it is FLOAT (FP32) instead;
-    // AnalyzeDtype() keeps INT32 as the "no bias" default, which is what makes
-    // biasDtype == DT_FLOAT the kernel's bias-present sentinel (SRS 4.1.2.1).
-    // NOTE: isX2PerGroup is not set yet here (SetQuantMode runs in AnalyzeInputs, after this check),
-    // but on 1952 the only strategy that accepts a non-zero group_size attr is X2 per-group: the MX
-    // and perblock strategies register for DAV_3510 only, and this checker serves DAV_RESV only.
-    const bool isX2PerGroupBias = inputParams_.groupSizeK != 0UL;
-    const bool isBiasDtypeLegal = isX2PerGroupBias ? inputParams_.biasDtype == ge::DT_FLOAT :
-                                                     inputParams_.biasDtype == ge::DT_INT32;
+    // A8W4 X2 Per-Group injects INT32 bias in Cube. A8W8 X2
+    // Per-Group follows its own FP32 post-bias contract. Other S8S4 modes keep
+    // the original INT32 requirement. isX2PerGroup is set after this dtype check,
+    // so use the non-zero group_size attribute as the early per-group discriminator.
+    const bool isA8W8PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
+                                inputParams_.bDtype == ge::DT_INT8;
+    const ge::DataType expectedBiasDtype = isA8W8PerGroup ? ge::DT_FLOAT : ge::DT_INT32;
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
-            !isBiasDtypeLegal,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-            isX2PerGroupBias ? "for X2 Per-Group, the dtype of bias must be FLOAT" :
-                               "the dtype of bias must be INT32"),
+            inputParams_.biasDtype != expectedBiasDtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
+                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
+                                              isA8W8PerGroup ? "for A8W8 X2 Per-Group, bias must be FLOAT"
+                                                             : "the dtype of bias must be INT32"),
         return false);
     // pertokenScale is not supported in the mmad S8S4 path.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
@@ -135,14 +133,28 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtype() const
 
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckBias(const gert::StorageShape* biasShape) const
 {
-    // Bias must be 1D in this path.
     if (biasShape != nullptr) {
         auto biasDimNum = biasShape->GetStorageShape().GetDimNum();
-        OP_TILING_CHECK(biasDimNum != 1,
+        const bool isA8W4PerGroup = inputParams_.isX2PerGroup && inputParams_.aDtype == ge::DT_INT8 &&
+                                    inputParams_.bDtype == ge::DT_INT4;
+        const bool isValidBiasDim = biasDimNum == 1 || (isA8W4PerGroup && biasDimNum == BIAS_THREE_DIM);
+        OP_TILING_CHECK(!isValidBiasDim,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias",
                                                                  FormatString("%zuD", biasDimNum).c_str(),
-                                                                 "the shape dim of bias must be 1"),
+                                                                 isA8W4PerGroup
+                                                                     ? "the shape dim of bias must be 1 or 3"
+                                                                     : "the shape dim of bias must be 1"),
                         return false);
+        auto outputShape = context_->GetOutputShape(0);
+        const std::string outputDim =
+            outputShape == nullptr ? "null" : FormatString("%zuD", outputShape->GetStorageShape().GetDimNum());
+        OP_TILING_CHECK(
+            biasDimNum == BIAS_THREE_DIM &&
+                (outputShape == nullptr || outputShape->GetStorageShape().GetDimNum() != BIAS_THREE_DIM),
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                inputParams_.opName, "output", outputDim.c_str(),
+                "when the shape dim of bias is 3, the shape dim of output must be 3"),
+            return false);
     }
     return true;
 }
@@ -299,7 +311,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
-    // 4) offset and pertokenScale must be null; bias is allowed (supported since 2026-09-17)
+    // 4) offset and pertokenScale must be null. A8W4 bias is INT32 [N] or
+    // [batchC, 1, N] for 3D output; A8W8 bias is FLOAT [N].
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",
@@ -371,14 +384,30 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape& scaleS
                         inputParams_.opName, "x1 K, x2 K", FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"),
                     return false);
-    // Bias shape must match N.
-    OP_TILING_CHECK(
-        biasShape != nullptr && static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(0)) != inputParams_.nSize,
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            inputParams_.opName, "biasDim, n",
-            FormatString("%ld, %lu", biasShape->GetStorageShape().GetDim(0), inputParams_.nSize).c_str(),
-            "dimension 0 of bias must be equal to n"),
-        return false);
+    if (biasShape != nullptr) {
+        const auto& bias = biasShape->GetStorageShape();
+        if (bias.GetDimNum() == BIAS_THREE_DIM) {
+            const auto biasBatch = static_cast<uint64_t>(bias.GetDim(0));
+            const auto biasMiddle = static_cast<uint64_t>(bias.GetDim(1));
+            const auto biasN = static_cast<uint64_t>(bias.GetDim(2));
+            OP_TILING_CHECK(
+                biasBatch != inputParams_.batchC || biasMiddle != 1UL || biasN != inputParams_.nSize,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    inputParams_.opName, "bias shape, expected bias shape",
+                    FormatString("[%lu, %lu, %lu], [%lu, 1, %lu]", biasBatch, biasMiddle, biasN,
+                                 inputParams_.batchC, inputParams_.nSize).c_str(),
+                    "when bias is 3D, its shape must be [batchC, 1, N]"),
+                return false);
+        } else {
+            OP_TILING_CHECK(
+                static_cast<uint64_t>(bias.GetDim(0)) != inputParams_.nSize,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    inputParams_.opName, "biasDim, n",
+                    FormatString("%ld, %lu", bias.GetDim(0), inputParams_.nSize).c_str(),
+                    "dimension 0 of bias must be equal to n"),
+                return false);
+        }
+    }
     // offset shape must be 1 or N.
     OP_TILING_CHECK(offsetShape != nullptr &&
                         !(offsetShape->GetStorageShape().GetDim(0) == 1 ||
