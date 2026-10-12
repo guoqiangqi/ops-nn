@@ -55,7 +55,9 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, NUM_N_);
         gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, NUM_N_);
         rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx());
-        wsGm_.SetGlobalBuffer((__gm__ float*)(workspace + MIGIC_AND_WONDERFUL_BYTES * GetBlockIdx()));
+        if (MAGIC_CONDITION) {
+            wsGm_.SetGlobalBuffer((__gm__ float*)(workspace + MIGIC_AND_WONDERFUL_BYTES * GetBlockIdx()));
+        }
         InitUBBuffer();
     }
 
