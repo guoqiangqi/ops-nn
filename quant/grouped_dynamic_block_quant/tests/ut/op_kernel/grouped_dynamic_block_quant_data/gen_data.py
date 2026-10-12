@@ -13,7 +13,6 @@
 import sys
 import os
 import numpy as np
-import torch
 import tensorflow as tf
 
 bfp16 = tf.bfloat16.as_numpy_dtype
@@ -27,9 +26,7 @@ def parse_str_to_shape_list(shape_str):
 
 def gen_data(x_shape_str, group_num_str, d_type="float16"):
     d_type_dict = {"float16": np.float16, "bfloat16": bfp16}
-    torch_type_dict = {"float16": torch.float16, "bfloat16": torch.bfloat16}
     np_type = d_type_dict[d_type]
-    torch_type = torch_type_dict[d_type]
 
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
     group_num = int(group_num_str)
