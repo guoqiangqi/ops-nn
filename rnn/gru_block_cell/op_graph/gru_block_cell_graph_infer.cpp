@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License).
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED on an "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -25,7 +25,7 @@
 // 输入非 ND / 声明输出非 ND → 拒绝，输出推导恒 ND。
 //
 // 注册面：InferShape/InferDataType 经 IMPL_OP_INFERSHAPE 分离注册，Tiling 经
-// IMPL_OP_OPTILING 注册（op_host/arch35/gru_block_cell_tiling_arch35.cpp）。
+// IMPL_OP_OPTILING 注册（op_host/arch35/gru_block_cell_tiling.cpp）。
 //
 // CONTENTS:
 // - InferDataTypeForGruBlockCell() — the type inference function

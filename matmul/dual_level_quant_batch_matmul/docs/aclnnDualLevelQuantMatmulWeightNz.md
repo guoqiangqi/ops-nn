@@ -6,7 +6,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2系列产品</term>：不支持
@@ -249,7 +249,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td>out(aclTensor)</td>
         <td>输出</td>
-        <td>举证计算的输出out。</td>
+        <td>矩阵计算的输出out。</td>
         <td>
           <ul>
             <li>不支持空Tensor。</li>

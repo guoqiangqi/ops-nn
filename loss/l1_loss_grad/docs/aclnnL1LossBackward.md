@@ -8,7 +8,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2系列产品</term>：支持
@@ -169,7 +169,7 @@ aclnnStatus aclnnL1LossBackward(
       <tr>
         <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
         <td class="tg-0pky">161001</td>
-        <td class="tg-0pky">传入的gradOutput、self、target和out是空指针。</td>
+        <td class="tg-0pky">传入的gradOutput、self、target和gradInput是空指针。</td>
       </tr>
       <tr>
         <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>

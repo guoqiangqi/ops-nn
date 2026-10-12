@@ -8,7 +8,7 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
 - <term>Atlas A2系列产品</term>：支持
@@ -184,7 +184,7 @@ aclnnStatus aclnnConvolution(
   <tr>
   <td>groups（int64_t）</td>
   <td>输入</td>
-  <td>表示从输入通道到输出通道的块链接个数。</td>
+  <td>表示从输入通道到输出通道的块连接个数。</td>
   <td>数值需要在[1,65535]的范围内，且满足groups*weight的C维度=input的C维度。</td>
   <td>INT64</td>
   <td>-</td>
@@ -340,7 +340,7 @@ aclnnStatus aclnnConvolution(
     <tr>
      <th>约束类型</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
      <!-- npu="310b" id8 -->
      <th><term>Atlas 200I/500 A2推理产品</term></th>
