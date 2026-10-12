@@ -256,50 +256,55 @@ private:
     DataCopyExtParams dataCopyOutParams_;
     DataCopyExtParams dataCopyOutScaleParams_;
 
-    constexpr static MicroAPI::CastTrait castTrait_ = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                       MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    constexpr static AscendC::Reg::CastTrait castTrait_ = {AscendC::Reg::RegLayout::ZERO,
+                                                           AscendC::Reg::SatMode::UNKNOWN,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     static __simd_vf__ inline void ComputeMaxPer4(uint16_t regLoop, __ubuf__ float* xAddr1,
                                                   __ubuf__ uint16_t* maxPer4BufAddr)
     {
-        MicroAPI::RegTensor<DataTypeIn> vregIn1;
-        MicroAPI::RegTensor<DataTypeIn> vregIn2;
-        MicroAPI::RegTensor<DataTypeIn> vregIn3;
-        MicroAPI::RegTensor<DataTypeIn> vregIn4;
-        MicroAPI::RegTensor<DataTypeIn> vregMax1;
-        MicroAPI::RegTensor<DataTypeIn> vregMax2;
-        MicroAPI::RegTensor<DataTypeIn> vregOut;
-        MicroAPI::RegTensor<bfloat16_t> vregOutbf16;
-        AscendC::MicroAPI::RegTensor<uint16_t> expMaskBF16;
-        AscendC::MicroAPI::Duplicate(expMaskBF16, 0x7fff);
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
-        static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
-            AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        AscendC::Reg::RegTensor<DataTypeIn> vregIn1;
+        AscendC::Reg::RegTensor<DataTypeIn> vregIn2;
+        AscendC::Reg::RegTensor<DataTypeIn> vregIn3;
+        AscendC::Reg::RegTensor<DataTypeIn> vregIn4;
+        AscendC::Reg::RegTensor<DataTypeIn> vregMax1;
+        AscendC::Reg::RegTensor<DataTypeIn> vregMax2;
+        AscendC::Reg::RegTensor<DataTypeIn> vregOut;
+        AscendC::Reg::RegTensor<bfloat16_t> vregOutbf16;
+        AscendC::AscendC::Reg::RegTensor<uint16_t> expMaskBF16;
+        AscendC::AscendC::Reg::Duplicate(expMaskBF16, 0x7fff);
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
+        static constexpr AscendC::AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
+            AscendC::AscendC::Reg::RegLayout::UNKNOWN, AscendC::AscendC::Reg::SatMode::UNKNOWN,
+            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < regLoop; loopIdx++) {
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B32>(
-                (MicroAPI::RegTensor<float>&)vregIn1, (MicroAPI::RegTensor<float>&)vregIn2, xAddr1, gmCopyInRegStep_);
-            AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn1,
-                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn1, expMaskBF16, maskAll);
-            AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn2,
-                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn2, expMaskBF16, maskAll);
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B32>(
-                (MicroAPI::RegTensor<float>&)vregIn3, (MicroAPI::RegTensor<float>&)vregIn4, xAddr1, gmCopyInRegStep_);
-            AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn3,
-                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn3, expMaskBF16, maskAll);
-            AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn4,
-                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)vregIn4, expMaskBF16, maskAll);
-            MicroAPI::Max(vregMax1, vregIn1, vregIn2, maskAll);
-            MicroAPI::Max(vregMax2, vregIn3, vregIn4, maskAll);
-            MicroAPI::DeInterleave(vregMax1, vregMax2, vregMax1, vregMax2);
-            MicroAPI::Max(vregOut, vregMax1, vregMax2, maskAll);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DINTLV_B32>((AscendC::Reg::RegTensor<float>&)vregIn1,
+                                                                            (AscendC::Reg::RegTensor<float>&)vregIn2,
+                                                                            xAddr1, gmCopyInRegStep_);
+            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn1,
+                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn1, expMaskBF16, maskAll);
+            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn2,
+                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn2, expMaskBF16, maskAll);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DINTLV_B32>((AscendC::Reg::RegTensor<float>&)vregIn3,
+                                                                            (AscendC::Reg::RegTensor<float>&)vregIn4,
+                                                                            xAddr1, gmCopyInRegStep_);
+            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn3,
+                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn3, expMaskBF16, maskAll);
+            AscendC::AscendC::Reg::And((AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn4,
+                                       (AscendC::AscendC::Reg::RegTensor<uint16_t>&)vregIn4, expMaskBF16, maskAll);
+            AscendC::Reg::Max(vregMax1, vregIn1, vregIn2, maskAll);
+            AscendC::Reg::Max(vregMax2, vregIn3, vregIn4, maskAll);
+            AscendC::Reg::DeInterleave(vregMax1, vregMax2, vregMax1, vregMax2);
+            AscendC::Reg::Max(vregOut, vregMax1, vregMax2, maskAll);
             if constexpr (IsSameType<DataTypeIn, half>::value) {
-                AscendC::MicroAPI::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(vregOutbf16, vregOut, maskAll);
-                AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    maxPer4BufAddr, (MicroAPI::RegTensor<uint16_t>&)vregOutbf16, gmCopyInRegStep2_, maskAll);
+                AscendC::AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(vregOutbf16, vregOut, maskAll);
+                AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                    maxPer4BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vregOutbf16, gmCopyInRegStep2_, maskAll);
             } else {
-                AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    maxPer4BufAddr, (MicroAPI::RegTensor<uint16_t>&)vregOut, gmCopyInRegStep2_, maskAll);
+                AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                    maxPer4BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vregOut, gmCopyInRegStep2_, maskAll);
             }
         }
     }
@@ -307,50 +312,51 @@ private:
     static __simd_vf__ inline void ComputeMaxPer8(uint16_t maxPer8RegLoop, __ubuf__ uint16_t* maxPer4BufReadAddr,
                                                   __ubuf__ uint16_t* e8BufAddr, __ubuf__ uint16_t* maxPer8BufAddr)
     {
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper4;
-        MicroAPI::RegTensor<bfloat16_t> vreg1Maxper4;
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper8;
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper64;
-        MicroAPI::RegTensor<bfloat16_t> vreg1Maxper64;
-        MicroAPI::RegTensor<uint16_t> vreg0E6m2;
-        MicroAPI::RegTensor<uint16_t> vreg1E6m2;
-        MicroAPI::RegTensor<uint16_t> vregBf16E6M2ScaleBias;
-        MicroAPI::Duplicate(vregBf16E6M2ScaleBias, 0x3e12);
-        MicroAPI::UnalignReg ureg1;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
-        static constexpr AscendC::MicroAPI::CastTrait castTraitE6M2 = {
-            AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper4;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg1Maxper4;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper8;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper64;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg1Maxper64;
+        AscendC::Reg::RegTensor<uint16_t> vreg0E6m2;
+        AscendC::Reg::RegTensor<uint16_t> vreg1E6m2;
+        AscendC::Reg::RegTensor<uint16_t> vregBf16E6M2ScaleBias;
+        AscendC::Reg::Duplicate(vregBf16E6M2ScaleBias, 0x3e12);
+        AscendC::Reg::UnalignReg ureg1;
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
+        static constexpr AscendC::AscendC::Reg::CastTrait castTraitE6M2 = {
+            AscendC::AscendC::Reg::RegLayout::ZERO, AscendC::AscendC::Reg::SatMode::SAT,
+            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < maxPer8RegLoop; loopIdx++) {
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, (MicroAPI::RegTensor<uint16_t>&)vreg1Maxper4,
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
+                (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper4, (AscendC::Reg::RegTensor<uint16_t>&)vreg1Maxper4,
                 maxPer4BufReadAddr, gmCopyInRegStep2_ * HIF4_DIGIT_TWO);
-            MicroAPI::Max(vreg0Maxper8, vreg0Maxper4, vreg1Maxper4, maskAll);
-            MicroAPI::Interleave(vreg0Maxper4, vreg1Maxper4, vreg0Maxper4, vreg1Maxper4);
+            AscendC::Reg::Max(vreg0Maxper8, vreg0Maxper4, vreg1Maxper4, maskAll);
+            AscendC::Reg::Interleave(vreg0Maxper4, vreg1Maxper4, vreg0Maxper4, vreg1Maxper4);
 
-            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t>&)vreg0Maxper64,
-                                                       (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock<uint16_t>((MicroAPI::RegTensor<uint16_t>&)vreg1Maxper64,
-                                                       (MicroAPI::RegTensor<uint16_t>&)vreg1Maxper4, maskAll);
+            AscendC::Reg::ReduceMaxWithDataBlock<uint16_t>((AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper64,
+                                                           (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper4, maskAll);
+            AscendC::Reg::ReduceMaxWithDataBlock<uint16_t>((AscendC::Reg::RegTensor<uint16_t>&)vreg1Maxper64,
+                                                           (AscendC::Reg::RegTensor<uint16_t>&)vreg1Maxper4, maskAll);
 
-            MicroAPI::Mul(vreg0Maxper64, vreg0Maxper64, (MicroAPI::RegTensor<bfloat16_t>&)vregBf16E6M2ScaleBias,
-                          maskAll);
-            MicroAPI::Mul(vreg1Maxper64, vreg1Maxper64, (MicroAPI::RegTensor<bfloat16_t>&)vregBf16E6M2ScaleBias,
-                          maskAll);
+            AscendC::Reg::Mul(vreg0Maxper64, vreg0Maxper64, (AscendC::Reg::RegTensor<bfloat16_t>&)vregBf16E6M2ScaleBias,
+                              maskAll);
+            AscendC::Reg::Mul(vreg1Maxper64, vreg1Maxper64, (AscendC::Reg::RegTensor<bfloat16_t>&)vregBf16E6M2ScaleBias,
+                              maskAll);
 
-            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0E6m2,
-                                                                  vreg0Maxper64, maskAll);
-            MicroAPI::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((MicroAPI::RegTensor<fp8_e6m2_t>&)vreg1E6m2,
-                                                                  vreg1Maxper64, maskAll);
+            AscendC::Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((AscendC::Reg::RegTensor<fp8_e6m2_t>&)vreg0E6m2,
+                                                                      vreg0Maxper64, maskAll);
+            AscendC::Reg::Cast<fp8_e6m2_t, bfloat16_t, castTraitE6M2>((AscendC::Reg::RegTensor<fp8_e6m2_t>&)vreg1E6m2,
+                                                                      vreg1Maxper64, maskAll);
 
-            AscendC::MicroAPI::DataCopy<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                maxPer8BufAddr, (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper8, gmCopyInRegStep2_, maskAll);
-            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::AscendC::Reg::DataCopy<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                maxPer8BufAddr, (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper8, gmCopyInRegStep2_, maskAll);
+            AscendC::AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                 e8BufAddr, vreg0E6m2, ureg1, 8);
-            AscendC::MicroAPI::DataCopyUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            AscendC::AscendC::Reg::DataCopyUnAlign<uint16_t, AscendC::AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
                 e8BufAddr, vreg1E6m2, ureg1, 8);
         }
-        AscendC::MicroAPI::DataCopyUnAlignPost(e8BufAddr, ureg1, 0);
+        AscendC::AscendC::Reg::DataCopyUnAlignPost(e8BufAddr, ureg1, 0);
     }
 
     static __simd_vf__ inline void ComputeTmpScale(uint16_t regLoop, __ubuf__ uint16_t* maxPer4BufRead2Addr,
@@ -358,113 +364,122 @@ private:
                                                    __ubuf__ uint16_t* e8BufRead1Addr, __ubuf__ uint32_t* e1p8BufAddr,
                                                    __ubuf__ uint8_t* e1p16BufAddr, __ubuf__ uint16_t* tmpScaleAddr)
     {
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper4;
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper8;
-        MicroAPI::RegTensor<bfloat16_t> vreg0Maxper64;
-        MicroAPI::RegTensor<bfloat16_t> vb16_Ea_rec_bf16;
-        MicroAPI::RegTensor<bfloat16_t> vregTmpScale;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper4;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper8;
+        AscendC::Reg::RegTensor<bfloat16_t> vreg0Maxper64;
+        AscendC::Reg::RegTensor<bfloat16_t> vb16_Ea_rec_bf16;
+        AscendC::Reg::RegTensor<bfloat16_t> vregTmpScale;
 
         float number1 = 1.0;
-        MicroAPI::RegTensor<bfloat16_t> vregNum1;
-        MicroAPI::Duplicate(vregNum1, number1);
+        AscendC::Reg::RegTensor<bfloat16_t> vregNum1;
+        AscendC::Reg::Duplicate(vregNum1, number1);
         float numberhalf = 0.5;
-        MicroAPI::RegTensor<bfloat16_t> vregNumhalf;
-        MicroAPI::Duplicate(vregNumhalf, static_cast<bfloat16_t>(numberhalf));
+        AscendC::Reg::RegTensor<bfloat16_t> vregNumhalf;
+        AscendC::Reg::Duplicate(vregNumhalf, static_cast<bfloat16_t>(numberhalf));
 
-        MicroAPI::MaskReg vb1E8Comp;
-        MicroAPI::MaskReg vb1E16Comp;
-        MicroAPI::UnalignReg ureg1;
+        AscendC::Reg::MaskReg vb1E8Comp;
+        AscendC::Reg::MaskReg vb1E16Comp;
+        AscendC::Reg::UnalignReg ureg1;
 
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
         for (uint16_t loopIdx = 0; loopIdx < regLoop; loopIdx++) {
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_E2B_B16>(
-                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper64, e8BufRead1Addr, 8);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_US_B16>(
-                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper8, maxPer8BufReadAddr, 64);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maxPer4BufRead2Addr, 128);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_E2B_B16>(
+                (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper64, e8BufRead1Addr, 8);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_US_B16>(
+                (AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper8, maxPer8BufReadAddr, 64);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_NORM>((AscendC::Reg::RegTensor<uint16_t>&)vreg0Maxper4,
+                                                                      maxPer4BufRead2Addr, 128);
 
-            MicroAPI::FusedReciprocalCast((MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16,
-                                          (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64, maskAll);
-            MicroAPI::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
-            MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, 4, maskAll);
-            MicroAPI::Select(vreg0Maxper8, vregNumhalf, vregNum1, vb1E8Comp);
-            MicroAPI::Mul(vreg0Maxper4, vreg0Maxper4, vb16_Ea_rec_bf16, maskAll);
-            MicroAPI::Mul(vreg0Maxper4, vreg0Maxper4, vreg0Maxper8, maskAll);
-            MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp, vreg0Maxper4, 2, maskAll);
-            MicroAPI::Select(vreg0Maxper4, vregNumhalf, vregNum1, vb1E16Comp);
-            MicroAPI::Mul(vreg0Maxper4, vreg0Maxper4, vreg0Maxper8, maskAll);
-            MicroAPI::Mul(vregTmpScale, vreg0Maxper4, vb16_Ea_rec_bf16, maskAll);
+            AscendC::Reg::FusedReciprocalCast((AscendC::Reg::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16,
+                                              (AscendC::Reg::RegTensor<fp8_e6m2_t>&)vreg0Maxper64, maskAll);
+            AscendC::Reg::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
+            AscendC::Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, 4, maskAll);
+            AscendC::Reg::Select(vreg0Maxper8, vregNumhalf, vregNum1, vb1E8Comp);
+            AscendC::Reg::Mul(vreg0Maxper4, vreg0Maxper4, vb16_Ea_rec_bf16, maskAll);
+            AscendC::Reg::Mul(vreg0Maxper4, vreg0Maxper4, vreg0Maxper8, maskAll);
+            AscendC::Reg::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E16Comp, vreg0Maxper4, 2, maskAll);
+            AscendC::Reg::Select(vreg0Maxper4, vregNumhalf, vregNum1, vb1E16Comp);
+            AscendC::Reg::Mul(vreg0Maxper4, vreg0Maxper4, vreg0Maxper8, maskAll);
+            AscendC::Reg::Mul(vregTmpScale, vreg0Maxper4, vb16_Ea_rec_bf16, maskAll);
 
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
-                tmpScaleAddr + loopIdx * gmCopyTmpBufOtherStep_, (MicroAPI::RegTensor<uint16_t>&)vregTmpScale,
-                (MicroAPI::RegTensor<uint16_t>&)vregTmpScale, maskAll);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::StoreDist::DIST_INTLV_B16>(
+                tmpScaleAddr + loopIdx * gmCopyTmpBufOtherStep_, (AscendC::Reg::RegTensor<uint16_t>&)vregTmpScale,
+                (AscendC::Reg::RegTensor<uint16_t>&)vregTmpScale, maskAll);
 
-            MicroAPI::DataCopyUnAlign<uint32_t>(e1p8BufAddr, vb1E8Comp, ureg1);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::MaskDist::DIST_PACK>(
-                e1p16BufAddr, vb1E16Comp, 16);
+            AscendC::Reg::DataCopyUnAlign<uint32_t>(e1p8BufAddr, vb1E8Comp, ureg1);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::MaskDist::DIST_PACK>(e1p16BufAddr, vb1E16Comp, 16);
         }
-        MicroAPI::DataCopyUnAlignPost<uint32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(e1p8BufAddr, ureg1, 0);
+        AscendC::Reg::DataCopyUnAlignPost<uint32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(e1p8BufAddr, ureg1, 0);
     }
 
     static __simd_vf__ inline void ComputeScale(uint16_t scaleRegLoop, __ubuf__ uint8_t* e8BufRead2Addr,
                                                 __ubuf__ uint8_t* e1p8BufReadAddr, __ubuf__ uint8_t* e1p16BufReadAddr,
                                                 __ubuf__ uint16_t* scaleAddr)
     {
-        MicroAPI::RegTensor<uint8_t> vregE8;
-        MicroAPI::RegTensor<uint8_t> vreg1E8;
-        MicroAPI::RegTensor<uint8_t> vreg1E16First;
-        MicroAPI::RegTensor<uint8_t> vreg1E16Second;
+        AscendC::Reg::RegTensor<uint8_t> vregE8;
+        AscendC::Reg::RegTensor<uint8_t> vreg1E8;
+        AscendC::Reg::RegTensor<uint8_t> vreg1E16First;
+        AscendC::Reg::RegTensor<uint8_t> vreg1E16Second;
 
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
         for (uint16_t loopIdx = 0; loopIdx < scaleRegLoop; loopIdx++) {
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DS_B8>(
-                vregE8, e8BufRead2Addr, gmCopyTmpBufE8Step_);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                vreg1E8, e1p8BufReadAddr, gmCopyTmpBufOtherStep_);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                vreg1E16First, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                vreg1E16Second, e1p16BufReadAddr, gmCopyTmpBufOtherStep_);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DS_B8>(vregE8, e8BufRead2Addr, gmCopyTmpBufE8Step_);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_NORM>(vreg1E8, e1p8BufReadAddr, gmCopyTmpBufOtherStep_);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_NORM>(vreg1E16First, e1p16BufReadAddr,
+                                                                      gmCopyTmpBufOtherStep_);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_NORM>(vreg1E16Second, e1p16BufReadAddr,
+                                                                      gmCopyTmpBufOtherStep_);
 
-            MicroAPI::Interleave<uint8_t>(vregE8, vreg1E8, vregE8, vreg1E8);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
-                scaleAddr + loopIdx * gmCopyTmpBufE8Step_, (MicroAPI::RegTensor<uint16_t>&)vregE8,
-                (MicroAPI::RegTensor<uint16_t>&)vreg1E16First, maskAll);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+            AscendC::Reg::Interleave<uint8_t>(vregE8, vreg1E8, vregE8, vreg1E8);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::StoreDist::DIST_INTLV_B16>(
+                scaleAddr + loopIdx * gmCopyTmpBufE8Step_, (AscendC::Reg::RegTensor<uint16_t>&)vregE8,
+                (AscendC::Reg::RegTensor<uint16_t>&)vreg1E16First, maskAll);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::StoreDist::DIST_INTLV_B16>(
                 scaleAddr + loopIdx * gmCopyTmpBufE8Step_ + gmCopyTmpBufOtherStep_,
-                (MicroAPI::RegTensor<uint16_t>&)vreg1E8, (MicroAPI::RegTensor<uint16_t>&)vreg1E16Second, maskAll);
+                (AscendC::Reg::RegTensor<uint16_t>&)vreg1E8, (AscendC::Reg::RegTensor<uint16_t>&)vreg1E16Second,
+                maskAll);
         }
     }
 
     static __simd_vf__ inline void ComputeOut(uint16_t outRegLoop, __ubuf__ DataTypeIn* xAddr2,
                                               __ubuf__ uint16_t* tmpScaleReadAddr, __ubuf__ int32_t* yAddr)
     {
-        MicroAPI::RegTensor<DataTypeIn> vregOut;
-        MicroAPI::RegTensor<uint16_t> vregScaleTmp;
-        MicroAPI::RegTensor<fp4x2_e1m2_t> vbOut;
-        MicroAPI::RegTensor<bfloat16_t> vregOutbf16;
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
-        static constexpr AscendC::MicroAPI::CastTrait castTraitHalf2Bf16 = {
-            AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
-            AscendC::MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        AscendC::Reg::RegTensor<DataTypeIn> vregOut;
+        AscendC::Reg::RegTensor<uint16_t> vregScaleTmp;
+        AscendC::Reg::RegTensor<fp4x2_e1m2_t> vbOut;
+        AscendC::Reg::RegTensor<bfloat16_t> vregOutbf16;
+        AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint8_t>();
+        static constexpr AscendC::AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
+            AscendC::AscendC::Reg::RegLayout::UNKNOWN, AscendC::AscendC::Reg::SatMode::UNKNOWN,
+            AscendC::AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         for (uint16_t loopIdx = 0; loopIdx < outRegLoop; loopIdx++) {
             if constexpr (IsSameType<DataTypeIn, half>::value) {
-                MicroAPI::DataCopy<DataTypeIn, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                    vregOut, xAddr2, gmCopyInRegStep2_);
-                AscendC::MicroAPI::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(
-                    (MicroAPI::RegTensor<bfloat16_t>&)vregOutbf16, vregOut, maskAll);
+                AscendC::Reg::DataCopy<DataTypeIn, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                       AscendC::Reg::LoadDist::DIST_NORM>(vregOut, xAddr2, gmCopyInRegStep2_);
+                AscendC::AscendC::Reg::Cast<bfloat16_t, DataTypeIn, castTraitHalf2Bf16>(
+                    (AscendC::Reg::RegTensor<bfloat16_t>&)vregOutbf16, vregOut, maskAll);
             } else {
-                MicroAPI::DataCopy<DataTypeIn, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
-                    vregOutbf16, xAddr2, gmCopyInRegStep2_);
+                AscendC::Reg::DataCopy<DataTypeIn, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                       AscendC::Reg::LoadDist::DIST_NORM>(vregOutbf16, xAddr2, gmCopyInRegStep2_);
             }
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_US_B16>(
-                vregScaleTmp, tmpScaleReadAddr, gmCopyOutScaleRegStep_);
-            MicroAPI::Mul((MicroAPI::RegTensor<bfloat16_t>&)vregOutbf16, (MicroAPI::RegTensor<bfloat16_t>&)vregOutbf16,
-                          (MicroAPI::RegTensor<bfloat16_t>&)vregScaleTmp, maskAll);
-            MicroAPI::Cast<fp4x2_e1m2_t, bfloat16_t, castTrait_>(vbOut, vregOutbf16, maskAll);
-            MicroAPI::DataCopy<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::StoreDist::DIST_PACK4_B32>(
-                yAddr, (MicroAPI::RegTensor<int32_t>&)vbOut, gmCopyOutRegStep_, maskAll);
+            AscendC::Reg::DataCopy<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_US_B16>(vregScaleTmp, tmpScaleReadAddr,
+                                                                        gmCopyOutScaleRegStep_);
+            AscendC::Reg::Mul((AscendC::Reg::RegTensor<bfloat16_t>&)vregOutbf16,
+                              (AscendC::Reg::RegTensor<bfloat16_t>&)vregOutbf16,
+                              (AscendC::Reg::RegTensor<bfloat16_t>&)vregScaleTmp, maskAll);
+            AscendC::Reg::Cast<fp4x2_e1m2_t, bfloat16_t, castTrait_>(vbOut, vregOutbf16, maskAll);
+            AscendC::Reg::DataCopy<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                yAddr, (AscendC::Reg::RegTensor<int32_t>&)vbOut, gmCopyOutRegStep_, maskAll);
         }
     }
 };
