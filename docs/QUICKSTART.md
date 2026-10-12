@@ -16,6 +16,8 @@
 
 5. **[算子验证](#四算子验证)**：学习如何修改算子example样例，以验证算子在不同输入下的功能正确性。
 
+> **说明**：除标准AscendC算子外，项目还提供了PyPTO版本示例`examples/add_example_pypto`（功能同为逐元素加法，kernel由PyPTO DSL编写）。其与标准流程的差异及编译方式参见[五、PyPTO算子示例](#五pypto算子示例)。
+
 ## 一、编译运行
 
 本阶段目的是**快速体验项目标准流程**，验证环境能否成功进行算子源码编译、打包、安装和运行。
@@ -288,6 +290,44 @@ int aclnnAddExampleTest(int32_t deviceId, aclrtStream& stream) {
     ```
 
 3. 观察算子输出结果是否符合预期。
+
+## 五、PyPTO算子示例
+
+本阶段简要介绍PyPTO算子`AddExamplePypto`（`examples/add_example_pypto`），其功能与AddExample一致（逐元素加法），区别在于Kernel由PyPTO DSL（`op_kernel/add_example_pypto.py`）编写，而非AscendC C++，用于演示PyPTO算子的接入方式。与前述标准流程的主要差异如下。
+
+| 维度 | 标准算子（AddExample） | PyPTO算子（AddExamplePypto） |
+| --- | --- | --- |
+| Kernel语言 | AscendC C++（`op_kernel/add_example.h`） | PyPTO DSL Python（`op_kernel/add_example_pypto.py`） |
+| Host接入 | 直接调用`add_modules_sources` | 需在`add_modules_sources`**之前**增加`require_pypto_pro`、`enable_pypto_kernel`两行 |
+| Tiling | 手写tiling结构体与头文件 | configure阶段由`scripts/util/pypto_codegen.py`从`.py`生成tiling/tilingkey头文件，`*_tiling*.cpp`需显式include（顺序：tilingkey在前，tiling在后） |
+| 编译产物 | wrapper调用`compile_op` | wrapper调用`pypto_compile_op` |
+| 环境依赖 | 仅需CANN | 需环境中存在`pypto_pro`，否则告警并跳过该算子（不中断configure） |
+| 芯片支持 | ascend910b / ascend910_93 / ascend950 | 仅`ascend950` |
+
+PyPTO算子的编译、安装与运行命令如下：
+
+```bash
+# 编译（仅支持ascend950）
+bash build.sh --pkg --soc=ascend950 --ops=add_example_pypto -j16
+
+# 安装
+./build_out/cann-ops-nn-*linux*.run
+
+# 运行样例（运行方式与标准流程一致）
+bash build.sh --run_example add_example_pypto eager cust --vendor_name=custom --soc=ascend950
+```
+
+预期输出：打印算子`AddExamplePypto`的加法计算结果（`first input`为1、`second input`为2，则`result`为3），表明算子已成功部署并正确执行。
+
+```bash
+add_example_pypto first input[0] is: 1.000000, second input[0] is: 2.000000, result[0] is: 3.000000
+add_example_pypto first input[1] is: 1.000000, second input[1] is: 2.000000, result[1] is: 3.000000
+...
+```
+
+> **说明**：若安装时提示`Shared library validation failed`（如报`undefined symbol: aclsysGetVersionNum`），可执行`./build_out/cann-ops-nn-*linux*.run --force`跳过该校验后继续安装。
+
+> **说明**：`enable_pypto_kernel(<op_file>)`的参数需与`op_kernel/<op_file>.py`及算子定义中`ExtendCfgInfo("opFile.value", ...)`三者保持一致。详细接入说明请参见[`examples/add_example_pypto/README.md`](../examples/add_example_pypto/README.md)。
 
 ## 结语
 
