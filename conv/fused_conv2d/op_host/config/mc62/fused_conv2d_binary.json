@@ -42,9 +42,21 @@
         ],
         [
           {
-            "name": "quant",
+            "name": "scale",
             "index": 3,
             "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "relu_weight",
+            "index": 4,
+            "dtype": "float32",
             "format": "ND",
             "paramType": "dynamic",
             "shape": [
@@ -67,17 +79,9 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
+          "name": "dtype",
+          "dtype": "int",
           "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
         },
         {
           "name": "kernel_size",
@@ -95,19 +99,70 @@
           "value": null
         },
         {
-          "name": "a16w8_shift1",
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
+          "name": "fixed_shift",
+          "dtype": "list_int",
+          "value": [
+            42,
+            42
+          ]
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
+        },
+        {
+          "name": "a16w8_shift",
           "dtype": "int",
           "value": 29
         },
         {
-          "name": "out_dtype",
-          "dtype": "int",
-          "value": null
+          "name": "dilations",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1,
+            1,
+            1
+          ]
         },
         {
-          "name": "bias_mask",
+          "name": "groups",
           "dtype": "int",
-          "value": null
+          "value": 1
+        },
+        {
+          "name": "data_format",
+          "dtype": "string",
+          "value": "NCHW"
+        },
+        {
+          "name": "offset_x",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
+          "value": "rint"
+        },
+        {
+          "name": "pad_mode",
+          "dtype": "string",
+          "value": "SPECIFIC"
+        },
+        {
+          "name": "enable_hf32",
+          "dtype": "bool",
+          "value": false
         }
       ]
     },
@@ -150,9 +205,21 @@
         ],
         [
           {
-            "name": "quant",
+            "name": "scale",
             "index": 3,
             "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "relu_weight",
+            "index": 4,
+            "dtype": "float32",
             "format": "ND",
             "paramType": "dynamic",
             "shape": [
@@ -175,17 +242,9 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
+          "name": "dtype",
+          "dtype": "int",
           "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
         },
         {
           "name": "kernel_size",
@@ -203,19 +262,70 @@
           "value": null
         },
         {
-          "name": "a16w8_shift1",
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
+          "name": "fixed_shift",
+          "dtype": "list_int",
+          "value": [
+            42,
+            42
+          ]
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
+        },
+        {
+          "name": "a16w8_shift",
           "dtype": "int",
           "value": 29
         },
         {
-          "name": "out_dtype",
-          "dtype": "int",
-          "value": null
+          "name": "dilations",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1,
+            1,
+            1
+          ]
         },
         {
-          "name": "bias_mask",
+          "name": "groups",
           "dtype": "int",
-          "value": null
+          "value": 1
+        },
+        {
+          "name": "data_format",
+          "dtype": "string",
+          "value": "NCHW"
+        },
+        {
+          "name": "offset_x",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
+          "value": "rint"
+        },
+        {
+          "name": "pad_mode",
+          "dtype": "string",
+          "value": "SPECIFIC"
+        },
+        {
+          "name": "enable_hf32",
+          "dtype": "bool",
+          "value": false
         }
       ]
     },
@@ -258,9 +368,21 @@
         ],
         [
           {
-            "name": "quant",
+            "name": "scale",
             "index": 3,
             "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "relu_weight",
+            "index": 4,
+            "dtype": "float32",
             "format": "ND",
             "paramType": "dynamic",
             "shape": [
@@ -283,17 +405,9 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
+          "name": "dtype",
+          "dtype": "int",
           "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
         },
         {
           "name": "kernel_size",
@@ -311,19 +425,70 @@
           "value": null
         },
         {
-          "name": "a16w8_shift1",
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
+          "name": "fixed_shift",
+          "dtype": "list_int",
+          "value": [
+            42,
+            42
+          ]
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
+        },
+        {
+          "name": "a16w8_shift",
           "dtype": "int",
           "value": 29
         },
         {
-          "name": "out_dtype",
-          "dtype": "int",
-          "value": null
+          "name": "dilations",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1,
+            1,
+            1
+          ]
         },
         {
-          "name": "bias_mask",
+          "name": "groups",
           "dtype": "int",
-          "value": null
+          "value": 1
+        },
+        {
+          "name": "data_format",
+          "dtype": "string",
+          "value": "NCHW"
+        },
+        {
+          "name": "offset_x",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
+          "value": "rint"
+        },
+        {
+          "name": "pad_mode",
+          "dtype": "string",
+          "value": "SPECIFIC"
+        },
+        {
+          "name": "enable_hf32",
+          "dtype": "bool",
+          "value": false
         }
       ]
     },
@@ -366,9 +531,21 @@
         ],
         [
           {
-            "name": "quant",
+            "name": "scale",
             "index": 3,
             "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "relu_weight",
+            "index": 4,
+            "dtype": "float32",
             "format": "ND",
             "paramType": "dynamic",
             "shape": [
@@ -391,17 +568,9 @@
       ],
       "attrs": [
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
+          "name": "dtype",
+          "dtype": "int",
           "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
         },
         {
           "name": "kernel_size",
@@ -419,19 +588,70 @@
           "value": null
         },
         {
-          "name": "a16w8_shift1",
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
+          "name": "fixed_shift",
+          "dtype": "list_int",
+          "value": [
+            42,
+            42
+          ]
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
+        },
+        {
+          "name": "a16w8_shift",
           "dtype": "int",
           "value": 29
         },
         {
-          "name": "out_dtype",
-          "dtype": "int",
-          "value": null
+          "name": "dilations",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1,
+            1,
+            1
+          ]
         },
         {
-          "name": "bias_mask",
+          "name": "groups",
           "dtype": "int",
-          "value": null
+          "value": 1
+        },
+        {
+          "name": "data_format",
+          "dtype": "string",
+          "value": "NCHW"
+        },
+        {
+          "name": "offset_x",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "round_mode",
+          "dtype": "string",
+          "value": "rint"
+        },
+        {
+          "name": "pad_mode",
+          "dtype": "string",
+          "value": "SPECIFIC"
+        },
+        {
+          "name": "enable_hf32",
+          "dtype": "bool",
+          "value": false
         }
       ]
     }

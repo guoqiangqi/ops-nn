@@ -14,16 +14,23 @@
  *
  * ABI（op_host/fused_conv2d_def.cpp 是同一份声明）：
  *
- *   x        [N, Ci, Hi, Wi]                       fp16 或 int8，NCHW 字节序
- *   filter1  [Ci/WC0*kh*kw, Cout1/16, 16, WC0]     FRACTAL_Z of [Cout1, Ci, kh, kw]
- *   bias1    [Cout1]        可选                    fp16 通路 fp16 / int8 通路 int32
- *   filter2  [Cout1/WC0*kh*kw, Cout2/16, 16, WC0]  FRACTAL_Z of [Cout2, Cout1, kh, kw]
- *   bias2    [Cout2]        可选
- *   dequant_scale2  [Cout2]  可选               uint64，per-channel 反量化系数
- *   quant_scale1    [Cout1]  可选               uint64，int8 mid 的 per-channel VREQ8
- *   quant_scale2    [Cout2]  可选               uint64，int8 y 的 per-channel VREQ8
- *   y        [N, Cout2, Ho2, Wo2]                  NCHW 字节序。dtype：带了
- *                                                  dequant_scale2 就是 fp16，否则和 x 同
+ *   x            [N, Ci, Hi, Wi]                   fp16 或 int8，NCHW 字节序
+ *   filters      DYNAMIC，每层一张核                 FRACTAL_Z 字节序
+ *       [0]  [Ci/WC0*kh1*kw1,   Cout1/16, 16, WC0]   = [Cout1, Ci,    kh1, kw1]
+ *       [1]  [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]  = [Cout2, Cout1, kh2, kw2]
+ *   bias         DYNAMIC，每层一个                   fp16 通路 fp16 / int8 通路 int32
+ *       [0]  [Cout1]   是不是真的 bias 由 bias_mask 的 entry 0 说
+ *       [1]  [Cout2]   entry 1
+ *   scale        DYNAMIC，每层一张出口定标表          uint64（低 32 位是 fp32 系数的位型）
+ *       [0]  [Cout1]   conv1 出口（VREQ8）
+ *       [1]  [Cout2]   conv2 出口；int8 出口是 VREQ8、fp16 出口是 VDEQF16
+ *   relu_weight  DYNAMIC，每层一张 ReLU 斜率表        float32
+ *       **恒不被读**：host 侧把 relu 属性的模式 2/3 一律拒了，见下面入口处的说明
+ *   y            [N, Cout2, Ho2, Wo2]               NCHW 字节序，dtype 由 dtype 属性说
+ *
+ * 四个 list 都恒长（每层一个实例），没被选中的实例是调用方给的占位张量 ——
+ * **DYNAMIC 输入的实例数不能是 0**（atc 报 EZ3002），所以「这一层没有」只能
+ * 由属性说，不能由 list 短一截说。
  *
  * WC0 = 32 / sizeof(filter element)。A16W8 的 x C0=16，而 int8 filter/mid 的 C0=32。
  *
@@ -68,16 +75,24 @@ __aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t i)
     return reinterpret_cast<GM_ADDR>(ptrs[i]);
 }
 
-// **一个 DYNAMIC list 在 kernel 侧是一个形参，不是摊平成 N 个指针。** 三个 list
-// （filters / bias / quant）因此只占 3 个形参，入口是 7 个实参。
-// 旧版是 10 个：(x, filters, bias1, bias2, dq2, q1, q2, y, ws, tiling)。
+// **一个 DYNAMIC list 在 kernel 侧是一个形参，不是摊平成 N 个指针。** 四个 list
+// （filters / bias / scale / relu_weight）因此只占 4 个形参，入口是 8 个实参。
+// 上一版是 7 个（没有 relu_weight），再上一版是 10 个：
+//   (x, filters, bias1, bias2, dq2, q1, q2, y, ws, tiling)
 // 「一个 list 一个形参」这件事不是推测，是 opc 生成的 wrapper 直接给出的
 // （当时的报错逐字如此）：
 //   note: candidate function not viable: requires 11 arguments, but 10 were provided
+//
+// **relu_weight 现在恒不被读。** 它在原型里声明了（照 ExtendConv2d 的
+// relu_weight0/1），但 host 侧 tiling 把 relu 属性的模式 2/3（SCALAR_RELU /
+// VECTOR_RELU）一律拒掉了，所以走到这里时它永远是占位张量。形参必须在 ——
+// IR 声明了输入就有形参位，少一个会和 opc 的 wrapper 对不上。
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias,
-                                                   GM_ADDR quant, GM_ADDR y,
+                                                   GM_ADDR scale, GM_ADDR relu_weight, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
+    // relu_weight 还没落地（见上面）。显式忽略，省掉 unused-parameter 告警。
+    (void)relu_weight;
     if (workspace == nullptr) {
         return;
     }
@@ -89,7 +104,7 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, G
     GET_TILING_DATA(tilingData, tiling);
 
     // ---- bias：instance i 属于 conv_{i+1}，恒长 -------------------------------
-    // 三个 list 的实例数恒为层数，所以 instance 0/1 一定存在、下标不随
+    // 四个 list 的实例数恒为层数，所以 instance 0/1 一定存在、下标不随
     // 「有几个是真的」漂移。为什么恒长：**DYNAMIC 输入的实例数不能是 0**
     // （atc 报 EZ3002 the quantity of dynamic input should be larger than zero），
     // 所以「这一层没有 bias」只能靠属性说，不能靠 list 短一截。
@@ -100,24 +115,24 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, G
     GM_ADDR bias1 = (tilingData.hasBias1 != 0) ? TensorListAt(bias, 0) : nullptr;
     GM_ADDR bias2 = (tilingData.hasBias2 != 0) ? TensorListAt(bias, 1) : nullptr;
 
-    // ---- quant：槽位**按层** ---------------------------------------------------
+    // ---- scale：槽位**按层** ---------------------------------------------------
     // instance 0 是 conv1 出口的定标表、instance 1 是 conv2 出口的。conv2 那张落到
     // quant_scale2（VREQ8，int8 出口）还是 dequant_scale2（VDEQF16，fp16 出口）由
     // **编译期**的 dtype 组合决定 —— DefaultCfg 就是按 binary.json 的 DTYPE_* 实例
     // 化的，所以这里是 if constexpr，运行期没有分支。
     //
     // NEEDS_Q1_TABLE = !MID_IS_FP16。全 fp16 通路的 mid 是 fp16、不读任何定标表 ——
-    // 它的 quant list 里那两个实例是调用方给的占位张量（恒长要求必须给），
+    // 它的 scale list 里那两个实例是调用方给的占位张量（恒长要求必须给），
     // 这里连地址表都不去解。
     GM_ADDR dequant_scale2 = nullptr;
     GM_ADDR quant_scale1 = nullptr;
     GM_ADDR quant_scale2 = nullptr;
     if constexpr (FusedConv2d::DefaultCfg::NEEDS_Q1_TABLE) {
-        quant_scale1 = TensorListAt(quant, 0);
+        quant_scale1 = TensorListAt(scale, 0);
         if constexpr (FusedConv2d::DefaultCfg::NEEDS_DEQ_TABLE) {
-            dequant_scale2 = TensorListAt(quant, 1);
+            dequant_scale2 = TensorListAt(scale, 1);
         } else {
-            quant_scale2 = TensorListAt(quant, 1);
+            quant_scale2 = TensorListAt(scale, 1);
         }
     }
 

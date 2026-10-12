@@ -228,27 +228,52 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 
 ## 算子原型
 
-**四个输入位，三个是 DYNAMIC list，实例都「按层」编号**（instance i 属于
-conv_{i+1}）。再融一层卷积只是每个 list 多一个实例 —— 不动 IR、不动 kernel 签名、
-不动任何按序号取输入的地方。
+**原型按 `ExtendConv2d` 重排和扩充**（`conv/extend_conv2d`）。两件事得先说清，
+否则很容易照 ExtendConv2d 的直觉读错：
+
+* ExtendConv2d 是**一个卷积 + 两条 fixpipe 分支**，它的 `scale0`/`scale1`、
+  `dtype0`/`dtype1`、`y0`/`y1` 编的是**输出分支**。
+  本算子是**两个串联卷积 + 一个输出**，四个 DYNAMIC list 的 instance i 编的是
+  **第 i+1 层卷积**。索引轴的含义不同。
+* ExtendConv2d 不需要 `kernel_size`，因为它的 filter 声明了语义 format，kh/kw 是
+  从 format 名字里找 `'H'`/`'W'` 反推的（`conv_base.cpp:220-226`）。本算子的
+  filter 是 `FORMAT_ND`，那套机器返回 `IDX_LIST_END_IDX` —— 所以 `kernel_size`
+  必须显式给。
+
+顺带一个值得知道的事实：**ExtendConv2d 已经声明支持 mc62**
+（`op_kernel/CMakeLists.txt:13` 的 `COMPUTE_UNITS ascend950 ascend350 mc62`、
+`extend_conv2d_mdc_tiling.cpp:25` 的 `NpuArch::DAV_5102`），而且 `conv_base.h` 里
+那套 `NPU_ARCH_KEY_FUSE` 的 dtype 表里就有 fp16-x + int8-weight 那几行（A16W8）。
+所以这不是把一个 950 独占的算子往我们平台上搬。
 
 ```
-x        [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
-filters  DYNAMIC，每层一张核                      float16 / int8   ND（字节序就是 FRACTAL_Z）
-    [0]  [Ci/WC0*kh1*kw1,   Cout1/16, 16, WC0]
-    [1]  [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]
-bias     DYNAMIC，每层一个                        float16 / int32
-    [0]  [Cout1]      conv1 的；是不是真的 bias 由 bias_mask 的 bit0 说
-    [1]  [Cout2]      conv2 的；bit1
-quant    DYNAMIC，每层一张出口定标表                uint64（低 32 位是该通道 fp32 系数的位型）
-    [0]  [Cout1]      conv1 出口（VREQ8）
-    [1]  [Cout2]      conv2 出口；int8 出口是 VREQ8、fp16 出口是 VDEQF16
+x            [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
+filters      DYNAMIC，每层一张核                      float16 / int8   ND（字节序就是 FRACTAL_Z）
+    [0]      [Ci/WC0*kh1*kw1,   Cout1/16, 16, WC0]
+    [1]      [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]
+bias         DYNAMIC，每层一个                        float16 / int32
+    [0]      [Cout1]      conv1 的；是不是真的 bias 由 bias_mask 的 entry 0 说
+    [1]      [Cout2]      conv2 的；entry 1
+scale        DYNAMIC，每层一张出口定标表                uint64（低 32 位是该通道 fp32 系数的位型）
+    [0]      [Cout1]      conv1 出口（VREQ8）
+    [1]      [Cout2]      conv2 出口；int8 出口是 VREQ8、fp16 出口是 VDEQF16
+relu_weight  DYNAMIC，每层一张 ReLU 斜率表              float32
+    [0]      [Cout1]      **恒不被读**，见下面「声明了但还不支持」
+    [1]      [Cout2]
    ->
-y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
-         dtype 由 out_dtype 属性决定
+y            [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
+             dtype 由 dtype 属性决定
 ```
 
-**三个 list 都恒长（每层一个实例），「这一层没有」不能用「list 短一截」表达。**
+名字上的三处改动，都是跟房间惯例对齐（不是重新发明）：
+
+| 轴 | 现在 | 上一版 | 房间里的情况 |
+| :-- | :-- | :-- | :-- |
+| per-channel 定标表 | `scale` | `quant` | 13 个算子叫 `scale`（5 个 conv 里 4 个）；叫 `quant` 的只有本算子 |
+| 输出 dtype 属性 | `dtype` | `out_dtype` | 21 个算子叫 `dtype`，两个 `quant_conv` 兄弟还都把它排在第一位 |
+| 「哪几层带 bias」 | `bias_mask`，**ListBool** | `bias_mask`，Int 位掩码 | 4 个算子用 `output_mask`（ListBool，一位一个被门控的端口） |
+
+**四个 list 都恒长（每层一个实例），「这一层没有」不能用「list 短一截」表达。**
 这不是设计选择，是三条实测结论把别的路都堵死了：
 
 1. **DYNAMIC 输入的实例数不能是 0** ——
@@ -260,30 +285,73 @@ y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序�
 3. **DYNAMIC list 中间不能留洞** —— 节点输入列表里给空串死在 GE 自己的 `Verify`
    上（`infershape_pass.cc:133`），我们的 infershape 根本不会被调到
 
-所以：哪一层带 bias 由 `bias_mask` 说；哪张定标表会被读由 dtype 组合说。
-没被选中的实例调用方也得给个张量，算子一次都不读它 ——
-全 fp16 通路那两个 quant 实例就是纯占位。
+所以：哪一层带 bias 由 `bias_mask` 说；哪张定标表会被读由 dtype 组合说；
+哪层用斜率表由 `relu` 的模式说。没被选中的实例调用方也得给个张量，算子一次都不读
+它 —— 全 fp16 通路那两个 `scale` 实例和**所有通路**的两个 `relu_weight` 实例就是
+纯占位。
+
+> 注意这三条约束只管 **DYNAMIC**。`OPTIONAL` 输入是可以真的缺席的
+> （节点输入列表里给空串，`GetOptionalInputShape` 返回 `nullptr`），而且**空槽
+> 可以在中间** —— 正是杀死 DYNAMIC 的那个形状。所以如果哪天觉得「调用方必须传
+> 占位张量」这个代价不划算，把 bias/scale 改回编号 OPTIONAL 端口（ExtendConv2d
+> 就是那么做的）能让 `bias_mask` 和占位张量一起消失，代价是融第三层卷积要动 IR。
 
 其中 `WC0 = 32 / sizeof(filter element)`。A16W8 通路的两张 filter 都是 int8，
 所以 `WC0=32`；x 自身的 Dn2Nz 搬运仍按 fp16 的 C0=16。
 
 所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
 声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
+代价就是上面说的 `kernel_size` 必须显式给。
 
-属性如下，**顺序就是属性下标**（下标按位置算，中间不能留空）。
+**kernel 入口是 8 个实参**（一个 DYNAMIC list 一个形参）：
+
+```c
+fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
+```
+
+### 属性
+
+**顺序就是属性下标**（按位置算，中间不能留空）。
 
 | # | 属性 | 类型 | 必填 | 缺省 | 说明 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| 0 | `fixed_shift` | list_int | 可选 | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
-| 1 | `relu` | list_int | 可选 | [1, 1] | 每层一个 ReLU 开关，0 = 关 |
-| 2 | `kernel_size` | list_int | **必填** | — | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`。见下面「两层的 kernel 可以不一样大」 |
-| 3 | `strides` | list_int | **必填** | — | [stride1, stride2] |
-| 4 | `pads` | list_int | **必填** | — | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种 |
-| 5 | `a16w8_shift1` | int | 可选 | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
-| 6 | `out_dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
-| 7 | `bias_mask` | int | **必填** | — | bit i = conv_{i+1} 带 bias。0b00 都不带 / 0b01 只有 conv1 / 0b10 只有 conv2 / 0b11 都带 |
+| 0 | `dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
+| 1 | `kernel_size` | list_int | **必填** | — | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]` |
+| 2 | `strides` | list_int | **必填** | — | `[stride1, stride2]` |
+| 3 | `pads` | list_int | **必填** | — | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`。非方核必须用长度 4 的 |
+| 4 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
+| 5 | `fixed_shift` | list_int | 可选 | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
+| 6 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
+| 7 | `a16w8_shift` | int | 可选 | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
+| 8 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
+| 9 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
+| 10 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
+| 11 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
+| 12 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
+| 13 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
+| 14 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
 
-**必填 / 可选的判据：缺省值对一个不知道这个属性存在的调用方是不是对的。**
+#### `relu` 是模式，不是开关
+
+值就是硬件的 `ReluMode` 枚举
+（`cann-9.2.0/.../utils/kernel_utils_mode.h:54`）：
+
+```cpp
+enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2, VECTOR_RELU = 3 };
+```
+
+**今天 tiling 只放过 0 和 1，2/3 一律拒**（斜率还没在 kernel 里落地）。
+
+为什么不做成「`relu` 布尔 + 另一个 `relu_weight_mask` 布尔」：那两个属性合起来
+编码的正好就是这个四态枚举，而且会多出「`relu=false` 而 `relu_weight_mask=true`」
+这种自相矛盾的状态。ExtendConv2d 用的是「`enable_relu` 布尔 + 斜率张量在不在 +
+斜率长度」（`conv2d_v2_base_tiling_check_attrs.cpp:382-404`：absent → NORMAL、
+len 1 → SCALAR、len > 1 → VECTOR），但我们的 `relu_weight` 是**恒长** DYNAMIC
+list，表达不了「不在」，所以那套编码在这里不成立。
+
+#### 必填 / 可选的判据
+
+**缺省值对一个不知道这个属性存在的调用方是不是对的。**
 
 那五个必填的，缺省值都是任意的，漏传不会报错、而是静默编出一个几何或通路全错的
 om，只在板上表现为数值不对：
@@ -291,37 +359,80 @@ om，只在板上表现为数值不对：
 * `kernel_size` / `strides` / `pads` 的「缺省」只是这个算子上一版写死的那一套
   （3×3、stride 1/2、pad 1/1），对任何别的形状都是错的。
   先例：CANN 自己的 `conv2d` / `conv2d_v2` / `quant_conv2d` 的 `strides` 和 `pads`
-  都是 REQUIRED；`deformable_conv2d`（和本算子一样把权重声明成 ND，所以也需要
-  `kernel_size`）那三个也都是 REQUIRED。
-* `out_dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
+  都是 REQUIRED。
+* `dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
   —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，conv2 的出口从 VREQ8
   变成了 VDEQF16，而 om 本身编得过去。
-* `bias_mask` 漏传按 0b11 走。而 bias list 恒长、调用方**必须**传两个张量，那两个
-  占位张量的长度恰好就是 `Cout1`/`Cout2`（形状校验因此也过得去）—— 于是不想要
-  bias 的调用方会静默多加一次 bias。
+* `bias_mask` 漏传按「两层都有」走。而 bias list 恒长、调用方**必须**传两个张量，
+  那两个占位张量的长度恰好就是 `Cout1`/`Cout2`（形状校验因此也过得去）—— 于是
+  不想要 bias 的调用方会**静默多加一次 bias**。
 
-三个可选的，缺省值对不知道它的调用方是对的：`fixed_shift` 和 `a16w8_shift1`
+三个可选的，缺省值对不知道它的调用方是对的：`fixed_shift` 和 `a16w8_shift`
 在 4 条通路里各只有 1 条会读（别的通路被迫传一个毫无意义的值更糟），缺省分别是
-厂商在 5102 上的工作点和硬件的定点范围；`relu` 缺省全开 —— 这个算子本身就是
-conv+relu 的融合。**`relu` 是三个里最靠边的一个**：想关 relu 却漏传会静默多做一次
-钳位，如果以后觉得这个代价不划算，它就该跟着改必填。
+厂商在 5102 上的工作点和硬件的定点范围；`relu` 缺省是两层都做普通 relu ——
+这个算子本身就是 conv+relu 的融合。
 
-另外两点要紧的：
+**`fixed_shift` / `relu` / `bias_mask` 给了就必须正好一层一项，短列表不会被补成
+缺省。** 那样调用方给的值会被悄悄丢掉，而这三个属性写错都不报错 ——
+`fixed_shift` 会让累加器溢出、结果的符号退化成掷硬币；`relu` 多做一次只是把负数
+钳成 0；`bias` 多加一次只是数值不对。（`pads` 容忍短形式是因为它的短形式有明确
+语义：H 和 W 同值。这三个没有。）
 
-* **`fixed_shift` / `relu` 给了就必须正好一层一个，短列表不会被补成缺省。**
-  那样调用方给的值会被悄悄丢掉，而这两个属性写错都不报错 —— `fixed_shift` 会让
-  累加器溢出、结果的符号退化成掷硬币；`relu` 多做一次只是把负数钳成 0。
-  （`pads` 容忍短形式是因为它的短形式有明确语义：H 和 W 同值。这两个没有。）
-* **`relu` 是 `list_int` 而不是布尔列表。** `ListBool` 在 OpDef 里声明得出来
-  （`op_def.h:340`），但 tiling 侧读不到 —— `gert::RuntimeAttrs` 只有
-  `GetListInt` / `GetListFloat` / `GetBool`，**没有 `GetListBool`**。
-  顺带 ONNX 的 `AttributeProto` 也没有 `BOOLS` 这个类型。
-`a16w8_shift1` 是**最后一个名字里还带层号的属性**。它和 `fixed_shift` 不是一回事
-（29 位定点范围 vs 58 位），目前只有 conv1 的 A16W8 通路用。真要融第三层的话，
-它也该收成 `a16w8_shift` 列表。
+#### `bias_mask` / `relu` 为什么能用 ListBool / 读得到
 
-注意：旧 int8 调用方必须迁移，原先的两个 per-tensor float `quant_scale1/2`
-attr 已不在属性列表中，需改为上面的 `quant` list 里的 per-channel uint64 张量。
+上一版这里写着「`ListBool` 在 OpDef 里声明得出来（`op_def.h:340`），但 tiling 侧
+**读不到** —— `gert::RuntimeAttrs` 只有 `GetListInt` / `GetListFloat` / `GetBool`，
+没有 `GetListBool`」。**那个结论是错的**，只查了有没有 `GetListBool` 这个方法名、
+没查有没有别的路。走的是通用指针 + 手工转换：
+
+```cpp
+// norm/batch_norm_grad/op_host/batch_norm_grad_tiling_infer_base.cpp:362
+auto outputMask = attrs->GetAttrPointer<gert::ContinuousVector>(PARAM_ATTRS_OUTPUT_MASK);
+OP_CHECK_IF(outputMask->GetSize() != 3, ...);
+auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
+enableDx = static_cast<bool>(outputMaskData[0]);
+```
+
+`layer_norm_grad_v3` 同样写法。整条链都通：UT faker 用
+`AnyValue::CreateFrom<std::vector<bool>>`、onnx 插件用
+`Operator::SetAttr(name, std::vector<bool>)`（`graph/operator.h:347`）、tiling 侧
+用上面那个。所以 `bias_mask` 改成了 ListBool（和房间的 `output_mask` 同形，也不用
+再做位运算）。
+
+`relu` 反而**不能**是 ListBool —— 它现在是四态的 ReluMode，装不进布尔。
+
+#### 「声明了但还不支持」那七个
+
+tiling 侧 `CheckReservedAttrs` 逐个拒非缺省值并给明确报错，**不是静默忽略** ——
+忽略会让调用方以为自己开了空洞卷积 / 分组卷积，而算子按 1 算，板上只表现为数值
+不对。
+
+先例就是 ExtendConv2d 自己：它的 `enable_hf32` / `enable_relu0` / `enable_relu1` /
+`dual_output` 文档上都写着「Must be false」，拦在一个三行的
+`CheckExtendConv2DUnsupportCase` 里（`conv_forward_infershape.cpp:1095-1099`）。
+查过了：这种「保留属性」的成本就是**一个 guard 函数 + 一个下标常量**，不会串进
+tiling 的其它地方。
+
+一个警告：**CANN 自己给 ExtendConv2D 读 `enable_hf32` 的那条路是坏的。**
+`EXTENDCONV_ATTR_ENABLE_HF32_INDEX = 8`（`conv2d_v2_tiling_utils.h:69`）声明了零
+引用，唯一调用点无条件传 Conv2DV2 的 index 7（`conv2d_v2_base_tiling.cpp:377`），
+而对 ExtendConv2D 来说 7 是 `pad_mode`、一个 String，被 `GetBool` 读。只因为
+`GetConvParasHf32Mode` 在非全 fp32 时提前返回才没炸。这是「两张平行 index 表」
+这种写法的典型腐烂方式 —— 本算子的属性下标只有一张 constexpr 表、零个裸
+`GetInt(n)`，不会复现它。
+
+#### 没有采纳 ExtendConv2d 的哪些东西
+
+| 项 | 为什么不要 |
+| :-- | :-- |
+| `clip_value0/1` | **全仓是死的。** ExtendConv2d 自己只是把指针取出来打了条 debug log（`conv2d_v2_base_tiling_check_attrs.cpp:390,406-408`），不设任何 tiling 字段，arch35 kernel 里没有 clip 逻辑；`ClipReluMode::CLIP_RELU` 全仓一次都没被设过。MC62 虽然是唯一有真 clip SPR 的 arch（`dav_m510:29 set_fix_clip_relu`），但它**只能是标量**（`FixpipeParamsArch3510` 里没有 clip 张量指针），而且 `dav_m510:610-613` 断言 CLIP_RELU 要求 `preReluMode == NORMAL_RELU` —— clip 和斜率**互斥**。照搬它「out_channels or 1」的声明等于在原型上写一个硬件做不到的承诺 |
+| `offset_w` | ExtendConv2d 文档写「未使用」，tiling 非空就拒。连它自己 proto 的文档块都把名字写成 `offset`（`extend_conv2d_proto.h:31` vs `:164`），照抄会把这个错一起抄过来 |
+| `y1` / `dual_output` / `dtype1` / `enable_relu0/1` | 这些是「两个输出分支」的东西，本算子单输出。真要有「第二个输出」，它该是**中间张量**（conv1 的输出）而不是同一个卷积的第二条 fixpipe —— 那是另一张单子 |
+
+`relu_weight` 则是**采纳了的**：硬件支持，而且 `preReluMode` 在 dav_m510 出现 26 次、
+在 dav_3510 和 dav_c220 是 0 次，`set_relu_alpha` 只有 dav_m510 有 —— **MC62 是全仓
+唯一真正实现它的 arch**。落地时还有三件已经查清的事，记在
+`op_host/fused_conv2d_def.cpp` 的 `relu_weight` 声明处。
 
 ### A16W8 目标 shape 的 tiling
 

@@ -56,8 +56,8 @@ namespace G = fc2d_golden;
 // 出包用的入口按构建给的 X/filter1/filter2/Y dtype 实例化（UT 构建不传时落到
 // 全 fp16）。real_entry_abi 专门钉住 ABI 和 tiling 结构体字段顺序。
 //
-// **7 个参数。** 三个 DYNAMIC list（filters / bias / quant）各占**一个** kernel
-// 参数，不摊平成 N 个指针 —— 实测过：多给一个会报
+// **8 个参数。** 四个 DYNAMIC list（filters / bias / scale / relu_weight）各占
+// **一个** kernel 参数，不摊平成 N 个指针 —— 实测过：多给一个会报
 // "requires N arguments, but M were provided"。
 //
 // 签名必须和 op_kernel/fused_conv2d.cpp 里的定义逐字一致。不一致时编译器实例化
@@ -65,7 +65,7 @@ namespace G = fc2d_golden;
 // 「kern_fwk.h:137 too few arguments to function」的形式冒出来的，报错位置在
 // CANN 的头文件里，隔着一层模板实例化，看不出根因在 UT 自己这一行。
 extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias,
-                                                   GM_ADDR quant, GM_ADDR y,
+                                                   GM_ADDR scale, GM_ADDR relu_weight, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling);
 
 // UT 自己的四个入口：kernel 本体是模板，四条通路（CfgS8 / CfgS8F16 / CfgF16 /
@@ -584,19 +584,24 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     // （op_kernel/fused_conv2d.cpp 的 TensorListAt），写错了（比如直接当
     // filters[0] 用）在板上表现为取到一堆乱地址。
     //
-    // 三个 list 的实例数**恒为层数**，所以这里恒给两个 —— DYNAMIC 输入的实例数
-    // 不允许为 0（atc 报 EZ3002），「这一层没有」只能靠 bias_mask 属性和 dtype
-    // 组合表达，不能靠 list 短一截。没被选中的实例算子不读，但图里必须有。
+    // 四个 list 的实例数**恒为层数**，所以这里恒给两个 —— DYNAMIC 输入的实例数
+    // 不允许为 0（atc 报 EZ3002），「这一层没有」只能靠属性和 dtype 组合表达，
+    // 不能靠 list 短一截。没被选中的实例算子不读，但图里必须有。
     uint8_t* filtersBuf = MakeTensorList(b, {w1Buf, w2Buf});
     // bias 恒两个实例，instance i 属于 conv_{i+1}。入口按 tilingData 的
     // hasBias1/hasBias2 决定读不读，不再数槽位。
     uint8_t* biasBuf = MakeTensorList(b, {b1Buf, b2Buf});
-    // quant 也恒两个。这一条是全 fp16 通路，两个都是占位 —— 入口里那个
+    // scale 也恒两个。这一条是全 fp16 通路，两个都是占位 —— 入口里那个
     // `if constexpr (NEEDS_Q1_TABLE)` 在编译期就把读它们的代码剪掉了，所以
     // 指向哪里都无所谓；这里指向权重缓冲，纯粹为了让 list 的结构是真的。
-    uint8_t* quantBuf = MakeTensorList(b, {w1Buf, w2Buf});
+    uint8_t* scaleBuf = MakeTensorList(b, {w1Buf, w2Buf});
+    // relu_weight 恒两个，而且**这一版里恒是占位**：host 侧 tiling 把用到斜率的
+    // relu 模式（2/3）一律拒了，所以入口拿到它之后一次都不会解。这里照样给一个
+    // 结构正确的 list —— 形参必须在（IR 声明了输入就有形参位），少一个会和 opc
+    // 生成的 wrapper 对不上。
+    uint8_t* reluWeightBuf = MakeTensorList(b, {w1Buf, w2Buf});
 
-    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, filtersBuf, biasBuf, quantBuf,
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, filtersBuf, biasBuf, scaleBuf, reluWeightBuf,
                 yBuf, wsBuf, tilingBuf);
 
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);

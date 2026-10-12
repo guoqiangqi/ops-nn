@@ -140,12 +140,17 @@ struct Invocation {
     int64_t bias1Len = 64;
     int64_t bias2Len = 96;
     bool hasBias = true;
-    // bias_mask 默认由 hasBias 推（两层都带 = 0b11，都不带 = 0b00）。
-    // >= 0 时覆盖它 —— 专门用来构造「mask 超出层数范围」这种非法输入。
-    int64_t biasMaskOverride = -1;
-    // 两个 list 的实例数恒为 NUM_CONVS。>= 0 时覆盖，用来构造「长度不对」。
+    // bias_mask 现在是 **ListBool**（每层一个布尔），默认由 hasBias 推
+    // （两层都带 = {true,true}，都不带 = {false,false}）。
+    // useBiasMaskOverride = true 时用 biasMaskOverride 原样下发 —— 专门用来构造
+    // 「长度不对」这种非法输入（上一版是 Int 位掩码，用 0b100 表达「第三层」；
+    // 换成列表之后同一件事是「给了 3 项」）。
+    std::vector<int64_t> biasMaskOverride{};
+    bool useBiasMaskOverride = false;
+    // 四个 list 的实例数恒为 NUM_CONVS。>= 0 时覆盖，用来构造「长度不对」。
     int biasInstOverride = -1;
-    int quantInstOverride = -1;
+    int scaleInstOverride = -1;
+    int reluWeightInstOverride = -1;
     // 传了 dequant_scale2 就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无选。
     bool hasDeq = false;
     int64_t deqLen = 96; // = cout2
@@ -161,17 +166,27 @@ struct Invocation {
     // 要不要往节点上放属性。**属性是按位置取的，中间不能留空**，所以这里只能
     // 「全给」或「全不给」—— 没法表达「只漏掉某一个」。
     //
-    // 真实的 GE 节点属性表恒有 8 项（OPTIONAL 的由 IR 缺省填上），所以
+    // 真实的 GE 节点属性表恒有 15 项（OPTIONAL 的由 IR 缺省填上），所以
     // withAttrs = false 对应的是**真实图里不会出现**的情形；留着它是为了查
     // tiling 自己那道 RequiredAttrsPresent 后备校验。
     bool withAttrs = true;
     int64_t shift1 = 42, shift2 = 42;
-    // relu 每层一个（0 = 关）。单独拿出来是为了能构造「长度不对」这种非法输入 ——
+    // relu 每层一个，**值是 ReluMode**（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
+    // 单独拿出来是为了能构造「长度不对」和「模式还不支持」这两种非法输入 ——
     // 短列表**不会**被补成缺省，算子会直接拒。
-    std::vector<int64_t> reluFlags{1, 1};
+    std::vector<int64_t> reluModes{1, 1};
     std::vector<int64_t> kernelSize{3, 3};
     std::vector<int64_t> strides{1, 2};
     std::vector<int64_t> pads{1, 1};
+    // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个。缺省值就是 IR 缺省，
+    // 所以正常用例完全不受影响；改动其中任何一个都该被 tiling 拒掉。
+    std::vector<int64_t> dilations{1, 1, 1, 1};
+    int64_t groups = 1;
+    const char* dataFormat = "NCHW";
+    int64_t offsetX = 0;
+    const char* roundMode = "rint";
+    const char* padMode = "SPECIFIC";
+    bool enableHf32 = false;
     const char* npuArch = "5102";
 };
 
@@ -241,20 +256,36 @@ TilingResult RunTiling(const Invocation& iv)
     //
     // 用例里的 hasBias / hasQ1 / hasQ2 / hasDeq 是**旧 IR** 的槽位标志，现在
     // 只用来挑形状和算 bias_mask，不再决定实例数。
+    //
+    // quant 这个名字已经改成 scale（房间惯例），又多了第四个 list relu_weight。
     const ge::DataType filterDt = iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype;
-    const int64_t biasMask = (iv.biasMaskOverride >= 0) ? iv.biasMaskOverride : (iv.hasBias ? 3 : 0);
+    std::vector<bool> biasMask;
+    if (iv.useBiasMaskOverride) {
+        for (int64_t v : iv.biasMaskOverride) {
+            biasMask.push_back(v != 0);
+        }
+    } else {
+        biasMask.assign(2, iv.hasBias);
+    }
     // bias 的两个实例恒给 b1/b2 的形状。mask 没选中的那个算子不读，所以形状
     // 是什么都不影响 —— 给真形状是为了让用例读起来像真实调用。
     std::vector<gert::StorageShape*> biasInst{&b1, &b2};
-    // quant 的 instance 1 按出口 dtype 挑形状：出 fp16 用 dq 的，出 int8 用 q2 的。
+    // scale 的 instance 1 按出口 dtype 挑形状：出 fp16 用 dq 的，出 int8 用 q2 的。
     // 全 fp16 通路两个都是占位，形状随便给（这里给 q1/q2 的）。
     gert::StorageShape* qc2 = iv.hasDeq ? &dq : &q2;
-    std::vector<gert::StorageShape*> quantInst{&q1, qc2};
+    std::vector<gert::StorageShape*> scaleInst{&q1, qc2};
+    // relu_weight 的两个实例在这一版里**恒是占位**：tiling 把 relu 模式 2/3
+    // （用到斜率的那两个）一律拒了，所以算子一次都不会读它们。形状给 [cout_i]
+    // 是为了让用例读起来像真实调用。
+    std::vector<gert::StorageShape*> reluWeightInst{&q1, qc2};
     if (iv.biasInstOverride >= 0) {
         biasInst.resize(static_cast<size_t>(iv.biasInstOverride), &b1);
     }
-    if (iv.quantInstOverride >= 0) {
-        quantInst.resize(static_cast<size_t>(iv.quantInstOverride), &q1);
+    if (iv.scaleInstOverride >= 0) {
+        scaleInst.resize(static_cast<size_t>(iv.scaleInstOverride), &q1);
+    }
+    if (iv.reluWeightInstOverride >= 0) {
+        reluWeightInst.resize(static_cast<size_t>(iv.reluWeightInstOverride), &q1);
     }
 
     std::vector<void*> inputShapes;
@@ -274,14 +305,19 @@ TilingResult RunTiling(const Invocation& iv)
     }
     irNum.push_back(static_cast<uint32_t>(biasInst.size()));
     inputDtypes.push_back(iv.biasDtype);
-    for (gert::StorageShape* s : quantInst) {
+    for (gert::StorageShape* s : scaleInst) {
         inputShapes.push_back(s);
     }
-    irNum.push_back(static_cast<uint32_t>(quantInst.size()));
+    irNum.push_back(static_cast<uint32_t>(scaleInst.size()));
     inputDtypes.push_back(ge::DT_UINT64);
+    for (gert::StorageShape* s : reluWeightInst) {
+        inputShapes.push_back(s);
+    }
+    irNum.push_back(static_cast<uint32_t>(reluWeightInst.size()));
+    inputDtypes.push_back(ge::DT_FLOAT);
     std::vector<void*> outputShapes = {&y};
-    // y 的 dtype。真实节点上它由 InferDataType 按 out_dtype 属性写出来，但这个
-    // UT 只调 impl->tiling，所以这里直接设输出 TD；out_dtype 属性照样传下去，
+    // y 的 dtype。真实节点上它由 InferDataType 按 dtype 属性写出来，但这个
+    // UT 只调 impl->tiling，所以这里直接设输出 TD；dtype 属性照样传下去，
     // 让用例和真实节点保持一致。
     const ge::DataType yDt = (iv.yDtype != ge::DT_UNDEFINED)
                                  ? iv.yDtype
@@ -315,26 +351,37 @@ TilingResult RunTiling(const Invocation& iv)
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
     if (iv.withAttrs) {
         // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
-        // fixed_shift 和 relu 现在是「每层一个」的 ListInt；relu 用整数而不是
-        // bool 列表，因为 gert::RuntimeAttrs 没有 GetListBool（见 def.cpp 的注释）。
-        attrs.emplace_back("fixed_shift", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                              {iv.shift1, iv.shift2}));
-        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                       iv.reluFlags));
+        // 这一版按 ExtendConv2d 的原型重排过：dtype 提到第 0 位（两个 quant_conv
+        // 兄弟也是这么排的），bias_mask 排第 4 位且类型改成 ListBool。
+        //
+        // **必须全给或全不给。** 属性是按位置取的，不能只漏掉中间某一个 ——
+        // 放在这个块外面会让 withAttrs=false 的用例把后面的属性挤到 0/1 号位上，
+        // 于是 tiling 读 dtype 读到的是别人的值。踩过一次：症状是
+        // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
+        attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
         attrs.emplace_back("kernel_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.kernelSize));
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
-        attrs.emplace_back("a16w8_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
-        // **顺序必须和 fused_conv2d_def.cpp 的 Attr() 调用顺序逐项一致** ——
-        // 属性的下标就是声明顺序，out_dtype 是 8、bias_mask 是 9。
-        //
-        // 而且**必须在这个块里面**：属性要么一个都不给（全走 IR 默认），要么从
-        // 0 号开始连续给齐。放在块外面时，withShift=false 的用例前 8 个都没给，
-        // 这两个就落到 0/1 号位上，于是 tiling 读 fixed_shift1 读到的是
-        // bias_mask 的值 —— 两个错叠在一起，报出来是
-        // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
-        attrs.emplace_back("out_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
-        attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<int64_t>(biasMask));
+        // bias_mask 是 ListBool。AnyValue 有 vector<bool> 的 CreateFrom，faker 侧
+        // 的先例是 norm/batch_norm_grad/tests/ut/op_host/test_batch_norm_grad_tiling.cpp:145
+        // 的 output_mask；tiling 侧用 GetAttrPointer<gert::ContinuousVector> 读。
+        attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(biasMask));
+        attrs.emplace_back("fixed_shift", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
+                                              {iv.shift1, iv.shift2}));
+        // relu 的值是 ReluMode（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
+        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
+        attrs.emplace_back("a16w8_shift", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
+        // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个 ----
+        attrs.emplace_back("dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dilations));
+        attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.groups));
+        attrs.emplace_back("data_format",
+                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.dataFormat)));
+        attrs.emplace_back("offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.offsetX));
+        attrs.emplace_back("round_mode",
+                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.roundMode)));
+        attrs.emplace_back("pad_mode",
+                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.padMode)));
+        attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(iv.enableHf32));
     }
 
     // TilingContextFaker 不可拷贝（拷贝构造是 deleted），链式调用返回的又是引用，
@@ -947,7 +994,7 @@ TEST_F(FusedConv2dTiling, per_channel_scale_tables_must_have_the_right_length)
 //     b) BaseInt8  + yDtype=FLOAT16 「没带 dq 表却说 y 是 fp16」
 // **它的前提在新 IR 下消失了，不是被放宽了。** quant list 的两个实例就是
 // 「conv1 的表、conv2 的表」，其中哪一张是重量化（VREQ8）、哪一张是反量化
-// （VDEQF16）由 out_dtype 决定，不由槽位决定。于是 (a) 恰好就是合法的 int8 通路、
+// （VDEQF16）由 dtype 属性决定，不由槽位决定。于是 (a) 恰好就是合法的 int8 通路、
 // (b) 恰好就是合法的 s8f16 通路 —— 旧 IR 里那个自相矛盾的输入组合在新 IR 里
 // 压根构造不出来。不可表达比「能表达但靠校验拦」更强，所以这是合并的收益；
 // 留这段话是因为**悄悄删掉一条拒绝用例**看起来和放松校验没区别。
@@ -957,18 +1004,24 @@ TEST_F(FusedConv2dTiling, per_channel_scale_tables_must_have_the_right_length)
 //   rejects_unsupported_dtype           dtype 组合本身不合法
 // 新 IR 自己的两条长度约束由下面两条守。
 
-// bias 和 quant 的实例数都必须正好是层数。多了少了都当非法形状拒 —— 少了会让
+// 四个 list 的实例数都必须正好是层数。多了少了都当非法形状拒 —— 少了会让
 // GetDynamicInputShape(ir, 1) 返回 nullptr，错误漂到更远的地方；而 0 个实例根本
 // 走不到这里（atc 在选引擎时就报 EZ3002）。
 TEST_F(FusedConv2dTiling, rejects_list_with_wrong_instance_count)
 {
     Invocation a = BaseInt8();
-    a.quantInstOverride = 1;
+    a.scaleInstOverride = 1;
     EXPECT_EQ(RunTiling(a).status, ge::GRAPH_FAILED);
 
     Invocation b = BaseInt8();
     b.biasInstOverride = 1;
     EXPECT_EQ(RunTiling(b).status, ge::GRAPH_FAILED);
+
+    // relu_weight 虽然恒不被读，实例数照样要对 —— 否则「声明了的输入」和
+    // 「图里给的张量」就对不上了，而那种错在别处才会暴露。
+    Invocation c = BaseInt8();
+    c.reluWeightInstOverride = 1;
+    EXPECT_EQ(RunTiling(c).status, ge::GRAPH_FAILED);
 }
 
 // fixed_shift / relu 给了就必须正好一层一个。**短列表不会被补成缺省** ——
@@ -977,24 +1030,94 @@ TEST_F(FusedConv2dTiling, rejects_list_with_wrong_instance_count)
 TEST_F(FusedConv2dTiling, rejects_per_conv_attr_with_wrong_length)
 {
     Invocation shortRelu = BaseFp16();
-    shortRelu.reluFlags = {1};
+    shortRelu.reluModes = {1};
     EXPECT_EQ(RunTiling(shortRelu).status, ge::GRAPH_FAILED);
 
     Invocation longRelu = BaseFp16();
-    longRelu.reluFlags = {1, 1, 1};
+    longRelu.reluModes = {1, 1, 1};
     EXPECT_EQ(RunTiling(longRelu).status, ge::GRAPH_FAILED);
 }
 
-// relu 真的能关掉 —— 这条顺带钉住「0 = 关」这个约定（旧 IR 是 bool，新 IR 是
-// 整数列表，约定变了就得有人守着）。
+// relu 真的能逐层关掉 —— 这条钉住「0 = NO_RELU、1 = NORMAL_RELU」这个约定。
 TEST_F(FusedConv2dTiling, relu_flags_are_per_conv)
 {
     Invocation iv = BaseFp16();
-    iv.reluFlags = {0, 1};
+    iv.reluModes = {0, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.relu1, 0U);
     EXPECT_EQ(r.data.relu2, 1U);
+}
+
+// relu 的模式 2（SCALAR_RELU）和 3（VECTOR_RELU）要用 relu_weight 那张斜率表，
+// kernel 侧还没落地 —— 必须当场拒，**不能静默降级成普通 relu**。降级的话调用方
+// 以为自己开了 leaky relu，而算子按斜率 0 算，不报错、只是数值不对。
+//
+// 这条同时是「relu_weight 这个输入今天恒不被读」的那个门。
+TEST_F(FusedConv2dTiling, rejects_relu_modes_that_need_the_slope_table)
+{
+    for (int64_t mode : {2, 3}) {
+        Invocation first = BaseFp16();
+        first.reluModes = {mode, 1};
+        EXPECT_EQ(RunTiling(first).status, ge::GRAPH_FAILED) << "relu[0] = " << mode;
+
+        Invocation second = BaseFp16();
+        second.reluModes = {1, mode};
+        EXPECT_EQ(RunTiling(second).status, ge::GRAPH_FAILED) << "relu[1] = " << mode;
+    }
+}
+
+// 枚举外的值也要拒 —— 不能当成「非 0 即开」。
+TEST_F(FusedConv2dTiling, rejects_relu_mode_outside_the_enum)
+{
+    Invocation iv = BaseFp16();
+    iv.reluModes = {4, 1};
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+// 从 ExtendConv2d 继承、但还没实现的那七个属性：给了非缺省值必须当场拒。
+//
+// **静默忽略是这里唯一不能接受的行为** —— 调用方以为自己开了空洞卷积或分组
+// 卷积，而算子按 1 算，板上只表现为数值不对。先例是 ExtendConv2d 自己那四个
+// 「Must be false」，拦在 CheckExtendConv2DUnsupportCase 里。
+TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
+{
+    Invocation dil = BaseFp16();
+    dil.dilations = {1, 1, 2, 2};
+    EXPECT_EQ(RunTiling(dil).status, ge::GRAPH_FAILED) << "dilations";
+
+    Invocation grp = BaseFp16();
+    grp.groups = 2;
+    EXPECT_EQ(RunTiling(grp).status, ge::GRAPH_FAILED) << "groups";
+
+    Invocation fmt = BaseFp16();
+    fmt.dataFormat = "NHWC";
+    EXPECT_EQ(RunTiling(fmt).status, ge::GRAPH_FAILED) << "data_format";
+
+    Invocation off = BaseFp16();
+    off.offsetX = 3;
+    EXPECT_EQ(RunTiling(off).status, ge::GRAPH_FAILED) << "offset_x";
+
+    Invocation rnd = BaseFp16();
+    rnd.roundMode = "round";
+    EXPECT_EQ(RunTiling(rnd).status, ge::GRAPH_FAILED) << "round_mode";
+
+    Invocation pm = BaseFp16();
+    pm.padMode = "SAME";
+    EXPECT_EQ(RunTiling(pm).status, ge::GRAPH_FAILED) << "pad_mode";
+
+    Invocation hf = BaseFp16();
+    hf.enableHf32 = true;
+    EXPECT_EQ(RunTiling(hf).status, ge::GRAPH_FAILED) << "enable_hf32";
+}
+
+// 反过来：那七个按 IR 缺省值给，必须照样通过。这条看着像废话，但它守的是
+// 「加了七个保留属性之后正常通路没被带坏」—— 属性是按位置取的，少算一个位置
+// 就会让后面所有属性错位。
+TEST_F(FusedConv2dTiling, reserved_attrs_at_their_defaults_do_not_disturb_anything)
+{
+    const TilingResult r = RunTiling(BaseFp16());
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
 }
 
 // bias_mask 能**逐层**开关，不是只有「都带/都不带」两档。
@@ -1007,7 +1130,8 @@ TEST_F(FusedConv2dTiling, bias_mask_selects_layers_independently)
 {
     // 只有 conv1 带。b2 故意给错长度，证明未选中的实例不参与形状校验。
     Invocation onlyConv1 = BaseFp16();
-    onlyConv1.biasMaskOverride = 0b01;
+    onlyConv1.biasMaskOverride = {1, 0};
+    onlyConv1.useBiasMaskOverride = true;
     onlyConv1.bias2Len = 7;
     const TilingResult a = RunTiling(onlyConv1);
     ASSERT_EQ(a.status, ge::GRAPH_SUCCESS);
@@ -1016,7 +1140,8 @@ TEST_F(FusedConv2dTiling, bias_mask_selects_layers_independently)
 
     // 只有 conv2 带。
     Invocation onlyConv2 = BaseFp16();
-    onlyConv2.biasMaskOverride = 0b10;
+    onlyConv2.biasMaskOverride = {0, 1};
+    onlyConv2.useBiasMaskOverride = true;
     onlyConv2.bias1Len = 7;
     const TilingResult b = RunTiling(onlyConv2);
     ASSERT_EQ(b.status, ge::GRAPH_SUCCESS);
@@ -1025,18 +1150,34 @@ TEST_F(FusedConv2dTiling, bias_mask_selects_layers_independently)
 
     // 反过来：被选中的那个形状不对，必须拦。
     Invocation badSelected = BaseFp16();
-    badSelected.biasMaskOverride = 0b01;
+    badSelected.biasMaskOverride = {1, 0};
+    badSelected.useBiasMaskOverride = true;
     badSelected.bias1Len = 7;
     EXPECT_EQ(RunTiling(badSelected).status, ge::GRAPH_FAILED);
 }
 
-// bias_mask 里超出层数的位表达不了任何东西：调用方以为给某一层开了 bias，而那一层
-// 不存在。静默忽略的话，他拿到的是一个「bias 没生效」的正确编译结果。
-TEST_F(FusedConv2dTiling, rejects_bias_mask_out_of_range)
+// bias_mask 的长度必须正好等于层数。
+//
+// 上一版它是 Int 位掩码，这条测的是「超出层数的位」（0b100 指第三层）；换成
+// ListBool 之后同一件事就是长度不对。多一项 = 给了不存在的那层开 bias，少一项 =
+// 有一层没说 —— 两种都不能静默放过：补缺省会让调用方给的值被悄悄丢掉，而
+// bias 多加少加一次都不报错，只是数值不对。
+TEST_F(FusedConv2dTiling, rejects_bias_mask_with_wrong_length)
 {
-    Invocation iv = BaseFp16();
-    iv.biasMaskOverride = 0b100; // 第三层，不存在
-    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    Invocation tooLong = BaseFp16();
+    tooLong.biasMaskOverride = {1, 1, 1}; // 第三层，不存在
+    tooLong.useBiasMaskOverride = true;
+    EXPECT_EQ(RunTiling(tooLong).status, ge::GRAPH_FAILED);
+
+    Invocation tooShort = BaseFp16();
+    tooShort.biasMaskOverride = {1};
+    tooShort.useBiasMaskOverride = true;
+    EXPECT_EQ(RunTiling(tooShort).status, ge::GRAPH_FAILED);
+
+    Invocation empty = BaseFp16();
+    empty.biasMaskOverride = {};
+    empty.useBiasMaskOverride = true;
+    EXPECT_EQ(RunTiling(empty).status, ge::GRAPH_FAILED);
 }
 
 // 表短了是唯一不会自行暴露的 shape 错误 —— kernel 无论如何都搬固定的字节数。
@@ -1060,10 +1201,10 @@ TEST_F(FusedConv2dTiling, bias_is_optional)
 
 // 这里原来有一条 attributes_are_all_optional_and_default_to_the_old_fixed_shape，
 // 查的是「一个属性都不传时回落到上一版写死的那套几何（3x3 / stride 1,2 / pad 1,1）」。
-// **它的前提被刻意去掉了**：kernel_size / strides / pads / out_dtype / bias_mask
+// **它的前提被刻意去掉了**：dtype / kernel_size / strides / pads / bias_mask
 // 现在是 REQUIRED。那些「缺省值」只是历史残留，对任何别的形状都是错的 ——
 // 漏传不报错、而是静默编出一个几何或通路全错的 om，只在板上表现为数值不对。
-// 原来留 OPTIONAL 的理由是「老调用方不用改」，而三个 DYNAMIC list + 属性表重排
+// 原来留 OPTIONAL 的理由是「老调用方不用改」，而四个 DYNAMIC list + 属性表重排
 // 已经把兼容性彻底打断，不存在老调用方了。
 //
 // 换成下面这条：漏传必须**被拒**。
@@ -1074,10 +1215,10 @@ TEST_F(FusedConv2dTiling, rejects_node_without_required_attrs)
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
-// 三个仍然 OPTIONAL 的属性（fixed_shift / relu / a16w8_shift1）的缺省值。
+// 三个仍然 OPTIONAL 的属性（fixed_shift / relu / a16w8_shift）的缺省值。
 //
 // **这条测的是「给了缺省值」而不是「没给」** —— 属性按位置取，这三个的下标是
-// 0/1/5 不在尾部，faker 没法只漏掉它们而保住后面的；真实 GE 节点也恒有 8 项、
+// 5/6/7 不在尾部，faker 没法只漏掉它们而保住后面的；真实 GE 节点也恒有 15 项、
 // OPTIONAL 的由 IR 缺省填上。所以能钉住的是「IR 缺省值是这几个数」，钉不住
 // 「tiling 在属性缺位时的回落」—— 后者由上面那条 reject 用例间接覆盖。
 TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
@@ -1085,7 +1226,7 @@ TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
     Invocation iv = BaseFp16();
     iv.shift1 = DEFAULT_FIXED_SHIFT_UT;
     iv.shift2 = DEFAULT_FIXED_SHIFT_UT;
-    iv.reluFlags = {1, 1};
+    iv.reluModes = {1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.fixedShift1, 42U) << "42 是厂商在 5102 上的工作点";

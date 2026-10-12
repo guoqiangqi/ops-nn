@@ -16,21 +16,18 @@
  * FusedConv2d 不是标准 ONNX 算子，不写这个插件 atc 不认图上的这个节点。
  * `atc --singleop` 走不通的原因另有记载：它给 DYNAMIC 输入只实例化一个。
  *
- * **这一版从 ParseParamsByOperatorFn 换成了 ParseParamsFn**，理由有两条，都和
- * bias/quant 变成 DYNAMIC list 直接相关：
+ * 用 **ParseParamsFn + NodeProto**，不是 ParseParamsByOperatorFn。理由：后者从 GE
+ * 序列化出来的 json 串里读属性，而 **GE 会省略值为 0 的 "i" 字段** —— relu=0（关）
+ * 恰好就是那种情况，当成「没给」就会回落到 IR 默认值，编出来的 om 静悄悄多做一次
+ * relu，板上只表现为数值不对。NodeProto 是类型化访问（attr.type() 说类型、
+ * attr.i() 取值），「给了 0」和「没给」由它在不在 attribute() 列表里区分，不会混。
  *
- *   1. quant 的实例数推不出来。 bias 的实例数能从 bias_mask 算（popcount），
- *      但 quant 是 0 个（全 fp16 通路）还是 N 个（有量化）取决于 dtype，而解析
- *      期拿不到 dtype。NodeProto 有 input_size()，一减就出来了：
- *          quantNum = input_size() - 1(x) - N(filters) - popcount(bias_mask)
- *      仓里 deformable_conv2d_onnx_plugin.cpp:27 和 unique_onnx_plugin.cpp:42
- *      都是这么拿实例数的，这是惯例而不是特例。
+ * **四个 list 恒长，所以实例数不用推。** 上一版还得从 bias_mask 算 popcount、
+ * 再用 input_size() 反推 quant 的实例数；现在 filters/bias/scale/relu_weight 都
+ * 恒为 kNumConvs 个，输入个数是定死的 9，对不上直接报错。
  *
- *   2. 顺带填掉一个坑。 旧版从 GE 序列化出来的 json 串里读属性，而 **GE 会省略
- *      值为 0 的 "i" 字段** —— relu=false 恰好就是那种情况，当成「没给」就会
- *      回落到 IR 默认的 true，编出来的 om 静悄悄多做一次 relu，板上只表现为
- *      数值不对。NodeProto 是类型化访问（attr.type() 说类型、attr.i() 取值），
- *      「给了 0」和「没给」由它在不在 attribute() 列表里区分，不会混。
+ * ONNX 的 AttributeProto 没有 BOOL / BOOLS，所以 IR 里的 Bool（enable_hf32）和
+ * ListBool（bias_mask）分别从 INT 和 INTS 读，非 0 即 true。
  */
 
 #include <algorithm>
@@ -46,27 +43,56 @@ namespace domi {
 using NodeProto = ge::onnx::NodeProto;
 
 namespace {
-// 本算子固定融两层，所以 filters 恒 2 个实例。tiling 里也有一条「实例数必须
+// 本算子固定融两层，所以每个 list 恒 2 个实例。tiling 里也有一条「实例数必须
 // 正好 NUM_CONVS」的硬校验，两边是同一个约定。
 constexpr uint32_t kNumConvs = 2U;
-// IR 输入表里的序号（见 fused_conv2d_def.cpp）：0 x | 1 filters | 2 bias | 3 quant。
+// 四个 DYNAMIC list。IR 输入表里的序号（见 fused_conv2d_def.cpp）：
+//   0 x | 1 filters | 2 bias | 3 scale | 4 relu_weight
 //
 // 但 **DynamicInputRegisterByIndex 的 index 不是 IR 下标，是节点输入表里的起始
 // 端口位置**。两者只在「只有一个 DYNAMIC 输入」时重合（filters 的 IR 下标和起始
-// 端口都是 1）。三个 list 时必须按实例数累加，否则端口会重叠，而
+// 端口都是 1）。多个 list 时必须按实例数累加，否则端口会重叠，而
 // GE 要求**一个 IR 输入对应的端口集合必须连续**：
 //     sym_dtype.cc:550 MappingDynamicIrDesc: Assert failed:
 //         (indexes.size() <= 1U) || (*indexes.rbegin() - *indexes.begin() == indexes.size() - 1U)
 // 之后 bg_kernel_context_extend.cc:32 报 ir_index_to_instance_index_pair_map
 // is empty，infershape 的上下文建不出来，atc 只给一句 E19999「Internal error!」。
 // **那三条线索是 WARNING/INFO 级的，--log=error 下完全看不到。**
-constexpr size_t kFiltersPort = 1U;                        // x 占端口 0
-constexpr size_t kBiasPort = kFiltersPort + kNumConvs;      // 3
-constexpr size_t kQuantPort = kBiasPort + kNumConvs;        // 5
-// bias_mask 的 IR 默认值：两层都带 bias。
-constexpr int64_t kBiasMaskDefault = 3;
+constexpr size_t kFiltersPort = 1U;                             // x 占端口 0
+constexpr size_t kBiasPort = kFiltersPort + kNumConvs;           // 3
+constexpr size_t kScalePort = kBiasPort + kNumConvs;             // 5
+constexpr size_t kReluWeightPort = kScalePort + kNumConvs;       // 7
 // x 自己占一个输入位。
 constexpr int kNumFixedInputs = 1;
+constexpr int kNumLists = 4;
+
+// 属性名分四类处理。**不认识的名字直接报错**，不要忽略：IR 上的属性名是手写的，
+// 拼错一个字（比如 kernel_shape vs kernel_size）在「忽略」的策略下会变成一个能
+// 编过、但几何全错的 om。
+//
+// ONNX 的 AttributeProto 只有 INT / INTS / STRING 这几个我们用得到的类型，
+// **没有 BOOL / BOOLS**，所以：
+//   * bias_mask（IR 里是 ListBool）从 INTS 读，非 0 即 true
+//   * enable_hf32（IR 里是 Bool）从 INT 读，非 0 即 true
+// GE 侧 Operator::SetAttr 有 std::vector<bool> 和 bool 的重载
+// （graph/operator.h:345,347），所以转换是无损的。
+const char* const kListIntAttrs[] = {"kernel_size", "strides", "pads",
+                                     "fixed_shift", "relu", "dilations"};
+const char* const kIntAttrs[] = {"dtype", "a16w8_shift", "groups", "offset_x"};
+const char* const kStringAttrs[] = {"data_format", "round_mode", "pad_mode"};
+const char* const kListBoolAttrs[] = {"bias_mask"};
+const char* const kBoolAttrs[] = {"enable_hf32"};
+
+template <size_t N>
+bool NameIn(const char* const (&tab)[N], const std::string& name)
+{
+    for (size_t i = 0; i < N; ++i) {
+        if (name == tab[i]) {
+            return true;
+        }
+    }
+    return false;
+}
 }  // namespace
 
 static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst)
@@ -78,27 +104,22 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     }
 
     // -----------------------------------------------------------------------
-    // 1) 属性先读完 —— bias 的实例数要靠 bias_mask 才能算出来。
+    // 1) 属性
+    //
+    // 用 ParseParamsFn + NodeProto 而不是 ParseParamsByOperatorFn 的理由：
+    // 后者从 GE 序列化出来的 json 串里读属性，而 **GE 会省略值为 0 的 "i" 字段**
+    // —— relu=0（关）恰好就是那种情况，当成「没给」就会回落到 IR 默认值，编出来
+    // 的 om 静悄悄多做一次 relu，板上只表现为数值不对。NodeProto 是类型化访问
+    // （attr.type() 说类型、attr.i() 取值），「给了 0」和「没给」由它在不在
+    // attribute() 列表里区分，不会混。
     // -----------------------------------------------------------------------
-    // IR 里是 REQUIRED 的那几个。在这里查一遍是为了把错误提前到**解析期**，
-    // 报「onnx 节点上少了属性 X」，而不是 GE 那句笼统的 verify 失败 ——
-    // 手写 onnx 的时候这个差别很大。
-    static const char* const kRequiredAttrs[] = {"kernel_size", "strides", "pads",
-                                                 "out_dtype", "bias_mask"};
     std::vector<std::string> seen;
-    int64_t biasMask = kBiasMaskDefault;
-    bool biasMaskGiven = false;
     for (const auto& attr : node->attribute()) {
         const std::string name = attr.name();
         seen.push_back(name);
-        if (name == "kernel_size" || name == "strides" || name == "pads" ||
-            name == "fixed_shift" || name == "relu") {
-            // fixed_shift 和 relu 也是 INTS 了（每层一项）。
-            // **relu 用 INTS 而不是某种布尔列表**：ONNX 的 AttributeProto 根本没有
-            // BOOLS 这个类型，而算子侧 gert::RuntimeAttrs 也没有 GetListBool ——
-            // 两头都只能走整数列表，所以这里不需要任何转换。
+        if (NameIn(kListIntAttrs, name)) {
             if (attr.type() != ge::onnx::AttributeProto::INTS || attr.ints_size() == 0) {
-                // 空列表不是「用默认值」，是图写错了：这三个属性都要么不给、要么给
+                // 空列表不是「用默认值」，是图写错了：这些属性都要么不给、要么给
                 // 一个非空列表。静默放过会让 om 用 IR 默认几何编出来，那在板上只
                 // 表现为结果不对。
                 OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s 必须是非空的 INTS 列表", name.c_str());
@@ -109,95 +130,122 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
                 v.push_back(attr.ints(i));
             }
             op_dst.SetAttr(name.c_str(), v);
-        } else if (name == "a16w8_shift1" || name == "out_dtype") {
+        } else if (NameIn(kListBoolAttrs, name)) {
+            // ONNX 没有 BOOLS，所以从 INTS 读，非 0 即 true。
+            if (attr.type() != ge::onnx::AttributeProto::INTS || attr.ints_size() == 0) {
+                OP_LOGE(GetOpName(op_dst).c_str(),
+                        "属性 %s 必须是非空的 INTS 列表（IR 里它是 ListBool，但 ONNX 没有 "
+                        "BOOLS 这个类型，所以用 0/1 的整数列表表达）",
+                        name.c_str());
+                return FAILED;
+            }
+            if (attr.ints_size() != static_cast<int>(kNumConvs)) {
+                OP_LOGE(GetOpName(op_dst).c_str(),
+                        "属性 %s 必须正好 %u 项（每层一个），实际 %d 项",
+                        name.c_str(), kNumConvs, attr.ints_size());
+                return FAILED;
+            }
+            std::vector<bool> v;
+            for (int i = 0; i < attr.ints_size(); ++i) {
+                v.push_back(attr.ints(i) != 0);
+            }
+            op_dst.SetAttr(name.c_str(), v);
+        } else if (NameIn(kIntAttrs, name)) {
             if (attr.type() != ge::onnx::AttributeProto::INT) {
                 OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s 必须是 INT", name.c_str());
                 return FAILED;
             }
             op_dst.SetAttr(name.c_str(), attr.i());
-        } else if (name == "bias_mask") {
+        } else if (NameIn(kBoolAttrs, name)) {
+            // 同样：ONNX 没有 BOOL，用 INT 的 0/1。
             if (attr.type() != ge::onnx::AttributeProto::INT) {
-                OP_LOGE(GetOpName(op_dst).c_str(), "属性 bias_mask 必须是 INT");
+                OP_LOGE(GetOpName(op_dst).c_str(),
+                        "属性 %s 必须是 INT（IR 里它是 Bool，ONNX 没有 BOOL，用 0/1 表达）",
+                        name.c_str());
                 return FAILED;
             }
-            biasMask = attr.i();
-            biasMaskGiven = true;
-            op_dst.SetAttr(name.c_str(), biasMask);
+            op_dst.SetAttr(name.c_str(), attr.i() != 0);
+        } else if (NameIn(kStringAttrs, name)) {
+            if (attr.type() != ge::onnx::AttributeProto::STRING) {
+                OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s 必须是 STRING", name.c_str());
+                return FAILED;
+            }
+            // 先例：conv/deformable_conv2d/framework/deformable_conv2d_onnx_plugin.cpp
+            // 也是这么读 STRING 属性的。
+            // 用 .c_str() 是为了精确命中 SetAttr(const char_t*, const char_t*)
+            // （graph/operator.h:339）。传 std::string 也编得过（上面那个先例的
+            // :96 就是），但那条走的是隐式转换，这里不留这个余地。
+            op_dst.SetAttr(name.c_str(), attr.s().c_str());
         } else {
-            // 不认识的属性直接报错，不要忽略：IR 上的属性名是手写的，拼错一个字
-            // （比如 kernel_shape vs kernel_size）在「忽略」的策略下会变成一个
-            // 能编过、但几何全错的 om。
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上有 FusedConv2d 不认识的属性 %s；IR 认的是 fixed_shift/"
-                    "relu/kernel_size/strides/pads/a16w8_shift1/out_dtype/bias_mask"
-                    "（fixed_shift1/2 和 relu1/2 已经收成每层一项的列表 fixed_shift/relu）",
+                    "onnx 节点上有 FusedConv2d 不认识的属性 %s。IR 认的是："
+                    "dtype / kernel_size / strides / pads / bias_mask / fixed_shift / relu / "
+                    "a16w8_shift / dilations / groups / data_format / offset_x / round_mode / "
+                    "pad_mode / enable_hf32。"
+                    "（out_dtype 改名 dtype、a16w8_shift1 改名 a16w8_shift、"
+                    "bias_mask 从整数位掩码改成每层一项的 0/1 列表）",
                     name.c_str());
             return FAILED;
         }
     }
+
+    // IR 里是 REQUIRED 的那五个。在这里查一遍是为了把错误提前到**解析期**，
+    // 报「onnx 节点上少了属性 X」，而不是 GE 那句笼统的 verify 失败 ——
+    // 手写 onnx 的时候这个差别很大。
+    static const char* const kRequiredAttrs[] = {"dtype", "kernel_size", "strides", "pads",
+                                                 "bias_mask"};
     for (const char* req : kRequiredAttrs) {
         if (std::find(seen.begin(), seen.end(), std::string(req)) == seen.end()) {
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上少了必填属性 %s。这几个都是必填的：kernel_size / strides / "
-                    "pads / out_dtype / bias_mask —— 它们没有可用的缺省值，漏传会静默编出"
+                    "onnx 节点上少了必填属性 %s。这五个都是必填的：dtype / kernel_size / "
+                    "strides / pads / bias_mask —— 它们没有可用的缺省值，漏传会静默编出"
                     "一个几何或通路全错的 om",
                     req);
             return FAILED;
         }
     }
 
-    // mask 里超出 kNumConvs 的位表达不了任何东西 —— 拦在这里，否则调用方以为自己
-    // 给某一层开了 bias，而那一层根本不存在。
-    if ((biasMask >> static_cast<int64_t>(kNumConvs)) != 0 || biasMask < 0) {
-        OP_LOGE(GetOpName(op_dst).c_str(),
-                "bias_mask = 0x%llx 超出 %u 层的范围（合法值 0..0x%x）",
-                static_cast<unsigned long long>(biasMask), kNumConvs, (1U << kNumConvs) - 1U);
-        return FAILED;
-    }
-
     // -----------------------------------------------------------------------
-    // 2) 输入个数是**定死的**：1(x) + 3 个 list x kNumConvs。
+    // 2) 输入个数是**定死的**：1(x) + 4 个 list x kNumConvs = 9。
     //
-    // 三个 list 恒长，因为 **DYNAMIC 输入的实例数不能是 0** —— 实测 atc 报
+    // 四个 list 恒长，因为 **DYNAMIC 输入的实例数不能是 0** —— 实测 atc 报
     //     Unsupported_Operator(EZ3002): ... the quantity of dynamic input[bias]
     //     should be larger than zero
-    // 所以「这一层没 bias」「全 fp16 通路没有定标表」都不能用「list 短一截」表达，
-    // 只能恒长 + 由 bias_mask 属性和 dtype 组合说哪些实例是真的。没被选中的实例
-    // 调用方也得给个张量，算子不读它。
+    // 所以「这一层没 bias」「全 fp16 通路没有定标表」「斜率还没落地」都不能用
+    // 「list 短一截」表达，只能恒长 + 由属性和 dtype 组合说哪些实例是真的。
+    // 没被选中的实例调用方也得给个张量，算子不读它。
     // -----------------------------------------------------------------------
-    const int kExpectedInputs = kNumFixedInputs + 3 * static_cast<int>(kNumConvs);
+    const int kExpectedInputs = kNumFixedInputs + kNumLists * static_cast<int>(kNumConvs);
     const int totalInputs = node->input_size();
     if (totalInputs != kExpectedInputs) {
         OP_LOGE(GetOpName(op_dst).c_str(),
-                "输入个数必须正好 %d 个：x(1) + filters(%u) + bias(%u) + quant(%u)，实际 %d。"
-                "三个 list 都恒长 —— DYNAMIC 输入的实例数不允许为 0，所以「没有」要靠"
-                "bias_mask 属性和 dtype 组合表达，不能少给张量",
-                kExpectedInputs, kNumConvs, kNumConvs, kNumConvs, totalInputs);
+                "输入个数必须正好 %d 个：x(1) + filters(%u) + bias(%u) + scale(%u) + "
+                "relu_weight(%u)，实际 %d。四个 list 都恒长 —— DYNAMIC 输入的实例数不允许"
+                "为 0，所以「没有」要靠属性和 dtype 组合表达，不能少给张量",
+                kExpectedInputs, kNumConvs, kNumConvs, kNumConvs, kNumConvs, totalInputs);
         return FAILED;
     }
 
     // -----------------------------------------------------------------------
-    // 3) 注册三个 DYNAMIC list。不注册的话节点上没有那些槽，解析器接下来按序号
+    // 3) 注册四个 DYNAMIC list。不注册的话节点上没有那些槽，解析器接下来按序号
     //    连边会把后面的输入连到错误的位置上。
     //
     //    **必须用 ByIndex 变体。** DynamicInputRegister() 默认 is_push_back=true，
-    //    把动态输入追加到输入表**末尾**（operator_reg.h 的 DYNAMIC_INPUT 宏）；
-    //    filters 在 IR 里是序号 1，追加到末尾会让节点输入表和 IR 错位。症状极
+    //    把动态输入追加到输入表**末尾**（operator_reg.h 的 DYNAMIC_INPUT 宏），
+    //    而 filters 在 IR 里是序号 1，追加到末尾会让节点输入表和 IR 错位。症状极
     //    隐蔽：Operator 上读回 desc 是对的，但 infershape 里
     //    GetDynamicInputShape(1, 1) 拿到的是 dimNum=1。图模式上踩过一次，另一个
     //    算子也记过（multi_add_rms_norm_dynamic_quant_tiling_arch35.cpp:79）。
-    //
-    //    三个 list 都注册 kNumConvs 个实例，一个不少 —— 0 个实例是非法的，
-    //    详见上面第 2 步那段。
     // -----------------------------------------------------------------------
     op_dst.DynamicInputRegisterByIndex("filters", kNumConvs, kFiltersPort);
     op_dst.DynamicInputRegisterByIndex("bias", kNumConvs, kBiasPort);
-    op_dst.DynamicInputRegisterByIndex("quant", kNumConvs, kQuantPort);
+    op_dst.DynamicInputRegisterByIndex("scale", kNumConvs, kScalePort);
+    op_dst.DynamicInputRegisterByIndex("relu_weight", kNumConvs, kReluWeightPort);
 
     OP_LOGI(GetOpName(op_dst).c_str(),
-            "FusedConv2d onnx 解析完成：filters/bias/quant 各 %u 个实例，bias_mask=0x%llx%s",
-            kNumConvs, static_cast<unsigned long long>(biasMask),
-            biasMaskGiven ? "" : "（未给，用 IR 默认 3）");
+            "FusedConv2d onnx 解析完成：filters/bias/scale/relu_weight 各 %u 个实例，"
+            "属性 %zu 个",
+            kNumConvs, seen.size());
     return SUCCESS;
 }
 

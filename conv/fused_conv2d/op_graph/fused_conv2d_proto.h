@@ -40,26 +40,46 @@
 
 namespace ge {
 
-// 三个 DYNAMIC list 的顺序**就是** IR 序号 0/1/2/3，下游所有按序号取输入的地方
-// （infershape、tiling、kernel 入口、onnx 插件）都依赖它。
+// 四个 DYNAMIC list 的顺序**就是** IR 序号 0/1/2/3/4，下游所有按序号取输入的
+// 地方（infershape、tiling、kernel 入口、onnx 插件）都依赖它。
+//
+// 原型按 ExtendConv2d（conv/extend_conv2d/op_graph/extend_conv2d_proto.h）重排和
+// 扩充。属性 8..14 是从它继承的标准卷积属性面，**声明了但 tiling 先拒非缺省值**
+// —— 先例就是 ExtendConv2d 自己的 enable_hf32 / enable_relu0 / enable_relu1 /
+// dual_output 四个「Must be false」。
+//
+// **这份必须和 opbuild 从 op_host/fused_conv2d_def.cpp 生成的那份逐字一致**，
+// 名字、类型、顺序都算。
 REG_OP(FusedConv2d)
     .INPUT(x, ge::TensorType::ALL())
     .DYNAMIC_INPUT(filters, ge::TensorType::ALL())
     .DYNAMIC_INPUT(bias, ge::TensorType::ALL())
-    .DYNAMIC_INPUT(quant, ge::TensorType::ALL())
+    .DYNAMIC_INPUT(scale, ge::TensorType::ALL())
+    .DYNAMIC_INPUT(relu_weight, ge::TensorType::ALL())
     .OUTPUT(y, ge::TensorType::ALL())
-    .ATTR(fixed_shift, ListInt, {42, 42})
-    .ATTR(relu, ListInt, {1, 1})
-    // 这三个是 REQUIRED：它们的「缺省值」只是上一版写死的那套，漏传会静默编出
-    // 几何全错的 om。先例 conv/quant_conv3d/op_graph/quant_conv3d_proto.h:144。
+    // 五个 REQUIRED：缺省值都是任意的，漏传会静默编出几何或通路全错的 om。
+    // 先例 conv/quant_conv3d/op_graph/quant_conv3d_proto.h:144。
+    .REQUIRED_ATTR(dtype, Int)
     .REQUIRED_ATTR(kernel_size, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
-    .ATTR(a16w8_shift1, Int, 29)
-    // 这两个也是 REQUIRED，理由见 def 文件：漏传会分别静默换掉整条通路
-    // （out_dtype）和静默多加一次 bias（bias_mask）。顺序必须和 def 一致。
-    .REQUIRED_ATTR(out_dtype, Int)
-    .REQUIRED_ATTR(bias_mask, Int)
+    // 每层一个布尔。房间惯例是 ListBool（norm 里四个算子的 output_mask），
+    // 上一版用 Int 位掩码是因为误判了「tiling 读不到 ListBool」—— 读得到，
+    // 走 GetAttrPointer<gert::ContinuousVector>，见 def 文件里的说明。
+    .REQUIRED_ATTR(bias_mask, ListBool)
+    .ATTR(fixed_shift, ListInt, {42, 42})
+    // 值就是硬件的 ReluMode 枚举：0=NO_RELU 1=NORMAL_RELU 2=SCALAR_RELU
+    // 3=VECTOR_RELU。今天 tiling 只放过 0/1。
+    .ATTR(relu, ListInt, {1, 1})
+    .ATTR(a16w8_shift, Int, 29)
+    // ---- 以下七个从 ExtendConv2d 继承，声明了但先不支持 ----
+    .ATTR(dilations, ListInt, {1, 1, 1, 1})
+    .ATTR(groups, Int, 1)
+    .ATTR(data_format, String, "NCHW")
+    .ATTR(offset_x, Int, 0)
+    .ATTR(round_mode, String, "rint")
+    .ATTR(pad_mode, String, "SPECIFIC")
+    .ATTR(enable_hf32, Bool, false)
     .OP_END_FACTORY_REG(FusedConv2d);
 
 }  // namespace ge
