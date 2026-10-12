@@ -690,9 +690,9 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalTensor()
                                                        "The shapes of y2 and x1 should be the same"),
                 return false);
 
-    const gert::StorageShape* outScale1Shape = this->context_->GetOutputShape(OUT_SCALE1_IDX);
+    const gert::StorageShape* outScale1Shape = this->context_->GetOutputShape(OutScale1Idx());
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, outScale1Shape);
-    const gert::StorageShape* outScale2Shape = this->context_->GetOutputShape(OUT_SCALE2_IDX);
+    const gert::StorageShape* outScale2Shape = this->context_->GetOutputShape(OutScale2Idx());
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, outScale2Shape);
     size_t outScaleDimNum = outScale1Shape->GetStorageShape().GetDimNum();
     OP_LOGI("CheckOptionalTensor", "outScaleDimNum=%zu", outScaleDimNum);
@@ -857,11 +857,11 @@ bool AddLayerNormQuantRegbaseTiling::CheckOutputDtype(ge::DataType x1Dtype)
     if (!checkEq(this->needOutputX_, X_IDX, "x", x1Dtype, "x dtype must be the same as x1 dtype")) {
         return false;
     }
-    if (!checkEq(this->isDynamicQuant_, OUT_SCALE1_IDX, "out_scales1", ge::DT_FLOAT,
+    if (!checkEq(this->isDynamicQuant_, OutScale1Idx(), "out_scales1", ge::DT_FLOAT,
                  "out_scales1 dtype must be float32")) {
         return false;
     }
-    if (!checkEq(this->isDynamicQuant_ && this->scale2Exist_, OUT_SCALE2_IDX, "out_scales2", ge::DT_FLOAT,
+    if (!checkEq(this->isDynamicQuant_ && this->scale2Exist_, OutScale2Idx(), "out_scales2", ge::DT_FLOAT,
                  "out_scales2 dtype must be float32")) {
         return false;
     }

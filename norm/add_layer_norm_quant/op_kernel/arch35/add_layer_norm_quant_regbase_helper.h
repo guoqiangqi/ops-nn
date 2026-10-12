@@ -31,11 +31,15 @@ using AscendC::Reg::Truncate;
 #define SCALE2_CODE 0x4
 #define OFFSET1_CODE 0x2
 #define OFFSET2_CODE 0x1
+// V2(AddLayerNormQuantV2) 额外产出 layernorm_res：仅 V2 入口置位，V1 入口不置位。
+// 置位后内核编译期特化出写 layernorm_res 的代码，V1 的实例化不含任何该路径代码（零运行时开销）。
+#define LAYERNORM_RES_CODE 0x10
 
 #define IS_SCALE1_EXIST ((OPT_CODE & SCALE1_CODE) > 0)
 #define IS_SCALE2_EXIST ((OPT_CODE & SCALE2_CODE) > 0)
 #define IS_OFFSET1_EXIST ((OPT_CODE & OFFSET1_CODE) > 0)
 #define IS_OFFSET2_EXIST ((OPT_CODE & OFFSET2_CODE) > 0)
+#define IS_LAYERNORM_RES_EXIST ((OPT_CODE & LAYERNORM_RES_CODE) > 0)
 
 #define IS_DIV_SCALE (((TILING_KEY / 10) % 10) == 1)
 

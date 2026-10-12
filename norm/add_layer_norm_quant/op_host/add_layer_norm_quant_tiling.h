@@ -166,6 +166,27 @@ REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8120, AddLayerNormQuantRegbaseTilin
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8121, AddLayerNormQuantRegbaseTilingData);
 REGISTER_TILING_DATA_CLASS(AddLayerNormQuant_8122, AddLayerNormQuantRegbaseTilingData);
 
+// AddLayerNormQuantV2 regbase (arch35) tiling keys: same regbase tiling data as the sibling op
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_9, AddLayerNormQuantEmptyTilingData)
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8000, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8001, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8002, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8010, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8011, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8012, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8020, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8021, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8022, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8100, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8101, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8102, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8110, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8111, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8112, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8120, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8121, AddLayerNormQuantRegbaseTilingData);
+REGISTER_TILING_DATA_CLASS(AddLayerNormQuantV2_8122, AddLayerNormQuantRegbaseTilingData);
+
 enum class BIAS_TYPE { NO_BIAS, BROADCAST_BIAS, ELEWISE_BIAS };
 enum class UB_TILING_POLICY { FULL_LOAD, WELFORD };
 
@@ -235,6 +256,10 @@ public:
     ~AddLayerNormQuantRegbaseTiling() = default;
     bool DoTiling();
     void SetTilingDataAndTilingKeyAndWorkSpace(AddLayerNormQuantRegbaseTilingData* tiling);
+
+    // AddLayerNormQuantV2 declares an extra `layernorm_res` output inserted before out_scales: the
+    // output-scale indices shift by one and one more UB buffer must be reserved for that output.
+    void SetExtraLayernormRes(bool enable) { extraLayernormRes_ = enable; }
 
 private:
     bool GetBaseInfo();
@@ -314,6 +339,11 @@ private:
     bool scale2Exist_{false};
     bool offset1Exist_{false};
     bool offset2Exist_{false};
+
+    bool extraLayernormRes_{false};
+
+    int64_t OutScale1Idx() const { return OUT_SCALE1_IDX + (extraLayernormRes_ ? 1 : 0); }
+    int64_t OutScale2Idx() const { return OUT_SCALE2_IDX + (extraLayernormRes_ ? 1 : 0); }
 };
 
 struct AddLayerNormQuantCompileInfo {
