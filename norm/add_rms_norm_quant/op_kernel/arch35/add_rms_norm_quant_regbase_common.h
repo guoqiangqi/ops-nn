@@ -235,13 +235,11 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                 Mul(xReg, xReg, rstdReg, maskReg);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 // On the target arch, when no scales are present, the gamma multiply and the zeropoints add fuse
-                // into one MulDstAdd (dev baseline semantics). HAS_RESOUT must stay excluded: it stores the
-                // post-gamma, pre-zeropoints intermediate; beta commutes and is added after the fusion.
-                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT) {
+                // into one MulDstAdd (dev baseline semantics). Fusion requires gamma-mul and zp-add to be
+                // adjacent with nothing in between: HAS_RESOUT stores the post-gamma intermediate and HAS_BETA
+                // adds beta between them — both must stay excluded so the computation order is never rearranged.
+                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                     MulDstAdd<float, MaskMergeMode::ZEROING>(xReg, gammaReg, zeroPointsReg, maskReg);
-                    if constexpr (HAS_BETA) {
-                        Add(xReg, xReg, betaReg, maskReg);
-                    }
                 } else
 #endif
                 {
@@ -351,13 +349,11 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                 Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 // On the target arch, when no scales are present, the gamma multiply and the zeropoints add fuse
-                // into one MulDstAdd (dev baseline semantics). HAS_RESOUT must stay excluded: it stores the
-                // post-gamma, pre-zeropoints intermediate; beta commutes and is added after the fusion.
-                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT) {
+                // into one MulDstAdd (dev baseline semantics). Fusion requires gamma-mul and zp-add to be
+                // adjacent with nothing in between: HAS_RESOUT stores the post-gamma intermediate and HAS_BETA
+                // adds beta between them — both must stay excluded so the computation order is never rearranged.
+                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                     MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, zeroPointsRegFp32, maskReg);
-                    if constexpr (HAS_BETA) {
-                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                    }
                 } else
 #endif
                 {
