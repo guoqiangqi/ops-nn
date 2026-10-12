@@ -50,7 +50,10 @@ template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CH
 __global__ __aicore__ void max_pool3d_grad_with_argmax(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // arch35 各模板均不绑定、不读写 workspace，Host 侧已将系统 workspace 置 0，
+    // 运行时会下发 workspace == nullptr，因此不能再以 workspace 为空作为提前返回条件。
+    // 注：legacy(#else) 分支仍真实使用 workspace，其判空逻辑保持不变。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;
