@@ -628,22 +628,22 @@ private:
                     AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNumB32, i,
                                                                                        VL_FP32);
                     LoadTensorForDtypeT(x1, xTensorAddr, mask0, a_idx * processRAlignNum + i * VL_F32);
-                    LoadAlign(tmpMean, meanTensorAddr + regAddr);
-                    LoadAlign(tmpM2, m2TensorAddr + regAddr);
+                    LoadAlign(tmpMean, meanTensorAddr, regAddr);
+                    LoadAlign(tmpM2, m2TensorAddr, regAddr);
                     // delata1 = x1 - mean
                     Sub(delta1, x1, tmpMean, mask0);
                     // delta2 = delta1 * scale
                     Muls(delta2, delta1, scale, mask0);
                     // mean = mean + delta2
                     Add(tmpMean, tmpMean, delta2, mask0);
-                    StoreAlign(meanTensorAddr + regAddr, tmpMean, mask0);
+                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM>(meanTensorAddr, tmpMean, regAddr, mask0);
                     // delta3 = x1 - mean
                     Sub(delta3, x1, tmpMean, mask0);
                     // delta4 = delta1 * delta3
                     Mul(delat4, delta1, delta3, mask0);
                     // M2 = M2 + delta4
                     Add(tmpM2, tmpM2, delat4, mask0);
-                    StoreAlign(m2TensorAddr + regAddr, tmpM2, mask0);
+                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM>(m2TensorAddr, tmpM2, regAddr, mask0);
                 }
             }
         }
