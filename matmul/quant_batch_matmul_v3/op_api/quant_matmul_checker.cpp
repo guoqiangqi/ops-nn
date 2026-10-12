@@ -1940,7 +1940,7 @@ bool QuantMatmulChecker::IsHif4Scale(const aclTensor* x1Scale, const aclTensor* 
     if (x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     return x1Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE &&
            x2Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE;
 #else
