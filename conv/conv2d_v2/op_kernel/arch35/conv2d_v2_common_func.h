@@ -23,6 +23,7 @@
 #include "conv2d_v2_config.h"
 #include "conv2d_v2_dma_impl.h"
 #include "conv2d_v2_util.h"
+#include "conv2d_v2_weight_5hd_impl.h"
 #include "conv2d_v2_weight_ub_trans_impl.h"
 #include "conv2d_v2_instr.h"
 
@@ -157,6 +158,10 @@ struct Init {
                 self->ctx.c04ProcessTools.C04InitIterValue(self);
             } else if constexpr (Intf::weightUbTrans) {
                 self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
+                if constexpr (Intf::weight5HDFlag) {
+                    // AIC 侧：数出 5HD 主循环总轮数（= BL1 装载次数），供 BL1ReadDone 回执门控
+                    self->ctx.weight5HDProcessTools.Weight5HDCalcLoopTimes(self);
+                }
             } else if constexpr (Intf::isDmaFlag) {
                 self->ctx.dmaProcessTools.DmaCalcAL1LoadTimes(self);
                 self->ctx.dmaProcessTools.DmaCubeInit(self);
@@ -168,7 +173,12 @@ struct Init {
             } else if constexpr (Intf::c04NDFlag) {
                 self->ctx.c04ProcessTools.C04VecInit(self);
             } else if constexpr (Intf::weightUbTrans) {
-                self->ctx.weightUbProcessTools.WeightUbTransVecInit(self);
+                if constexpr (Intf::weight5HDFlag) {
+                    // M 模式 NCHW：weight 5HD 数据通路（AIV 转 5HD 到 GM，AIC Nd2Nz 到 L1）
+                    self->ctx.weight5HDProcessTools.Weight5HDVecInit(self);
+                } else {
+                    self->ctx.weightUbProcessTools.WeightUbTransVecInit(self);
+                }
             } else if constexpr (Intf::isDmaFlag) {
                 self->ctx.dmaProcessTools.DmaVecInit(self);
             }
@@ -277,6 +287,10 @@ struct SetSingleOutputShape {
                     self->ctx.c04ProcessTools.C04InitIterValue(self);
                 } else if constexpr (Intf::weightUbTrans) {
                     self->ctx.weightUbProcessTools.WeightUbTransCalcBL1LoadTimes(self);
+                    if constexpr (Intf::weight5HDFlag) {
+                        // 尾块重初始化后重算 5HD 主循环总轮数（与 AIV 侧骨架重初始化同步）
+                        self->ctx.weight5HDProcessTools.Weight5HDCalcLoopTimes(self);
+                    }
                 }
             }
             if ASCEND_IS_AIV_CONV {
