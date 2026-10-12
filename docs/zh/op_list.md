@@ -1020,6 +1020,26 @@
   </tr>
   <tr>
     <td>conv</td>
+    <td><a href="../../conv/conv3d/README.md">conv3d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现3D卷积rt1.0功能。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
+    <td><a href="../../conv/conv2d/README.md">conv2d</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现2D卷积rt1.0功能。</td>
+  </tr>
+  <tr>
+    <td>conv</td>
     <td><a href="../../conv/convolution_backward/README.md">convolution_backward</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2497,6 +2517,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>去除每一个元素后的重复元素。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unique_with_counts_and_sorting/README.md">unique_with_counts_and_sorting</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core/AI CPU</td>
+    <td>将输入张量展平后全局去重，可返回反向索引及出现次数。</td>
   </tr>
   <tr>
     <td>index</td>
