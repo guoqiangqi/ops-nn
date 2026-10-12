@@ -44,6 +44,9 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
             return dav3510Priorities;
         case NpuArch::DAV_RESV:
             return davResvPriorities;
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return dav3510Priorities;
         default:
             return emptyPriorities;
     }

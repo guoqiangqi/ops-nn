@@ -72,7 +72,9 @@ constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
 constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201),
+                                               static_cast<int32_t>(NpuArch::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
 
 uint64_t SafeCeilDiv(uint64_t value, uint64_t factor) { return factor == 0UL ? 0UL : ops::CeilDiv(value, factor); }
@@ -147,7 +149,8 @@ uint64_t GetStreamKTailMnCnt(uint64_t mnCnt, uint64_t coreNum)
 
 uint64_t GetDtypeBytes(ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == ge::DT_HIFLOAT4) {
         return 1UL;
     }
     return static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
@@ -155,7 +158,8 @@ uint64_t GetDtypeBytes(ge::DataType dtype)
 
 uint64_t GetShapeWithDataTypeLocal(uint64_t size, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == ge::DT_HIFLOAT4) {
         return size + size;
     }
     uint64_t dtypeSize = GetDtypeBytes(dtype);
@@ -164,7 +168,8 @@ uint64_t GetShapeWithDataTypeLocal(uint64_t size, ge::DataType dtype)
 
 uint64_t GetSizeWithDataTypeLocal(uint64_t shape, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == ge::DT_HIFLOAT4) {
         return shape / 2UL + shape % 2UL;
     }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
@@ -183,8 +188,9 @@ uint64_t GetBenefitBaseNAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 
 uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE :
-                                      GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
+    return optiling::HasPerGroupScale(inputParams) ?
+               MXFP_DIVISOR_SIZE :
+               GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
 }
 
 std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
@@ -261,7 +267,7 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    if (inputParams.isMxPerGroup &&
+    if (optiling::HasPerGroupScale(inputParams) &&
         (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
     }
@@ -273,12 +279,13 @@ uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, ui
         return UINT64_SATURATED;
     }
 
-    if (!inputParams.isMxPerGroup) {
+    if (!optiling::HasPerGroupScale(inputParams)) {
         // The one or two scalar scales used by non-MX per-tensor input are negligible in this traffic model.
         return totalBytes;
     }
 
-    uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE), MXFP_MULTI_BASE_SIZE);
+    uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE),
+                                    optiling::GetScaleMultiBase(inputParams));
     if (scaleK == UINT64_SATURATED) {
         return UINT64_SATURATED;
     }
@@ -924,7 +931,9 @@ bool QBMMV3StreamKTiling::IsMxInput() const
                    inputParams_.isMxPerGroup;
     bool isMxfp4 = inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
                    inputParams_.bDtype == ge::DT_FLOAT4_E2M1;
-    return isMxfp8 || isMxfp4;
+    bool isHif4 = inputParams_.isHif4PerGroup && inputParams_.aDtype == ge::DT_HIFLOAT4 &&
+                  inputParams_.bDtype == ge::DT_HIFLOAT4;
+    return isMxfp8 || isMxfp4 || isHif4;
 }
 
 bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
@@ -1122,7 +1131,7 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
     uint64_t usedL1Size = GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * kL1_, inputParams_.bDtype) *
                           L1_FOUR_BUFFER;
     usedL1Size += GetSizeWithDataType(
-                      static_cast<uint64_t>(basicTiling_.baseN) * ops::CeilDiv(scaleKL1_, MX_GROUP_SIZE),
+                      static_cast<uint64_t>(basicTiling_.baseN) * ops::CeilDiv(scaleKL1_, GetScaleGroupSize(inputParams_)),
                       inputParams_.scaleDtype) *
                   L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
@@ -1132,7 +1141,7 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
     usedL1Size += GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * kL1_, inputParams_.aDtype) *
                   L1_FOUR_BUFFER;
     usedL1Size += GetSizeWithDataType(
-                      static_cast<uint64_t>(basicTiling_.baseM) * ops::CeilDiv(scaleKL1_, MX_GROUP_SIZE),
+                      static_cast<uint64_t>(basicTiling_.baseM) * ops::CeilDiv(scaleKL1_, GetScaleGroupSize(inputParams_)),
                       inputParams_.perTokenScaleDtype) *
                   L1_TWO_BUFFER;
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
@@ -1159,8 +1168,9 @@ void QBMMV3StreamKTiling::SetTilingData()
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
     if (IsMxInput()) {
-        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        const uint32_t perGroupQuantMode = static_cast<uint32_t>(GetPergroupQuantMode(inputParams_));
+        tilingData_.params.x1QuantMode = perGroupQuantMode;
+        tilingData_.params.x2QuantMode = perGroupQuantMode;
         CalculateNBufferNum4MX();
     } else {
         tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;

@@ -40,7 +40,15 @@
 #define FORMAT_FRACTAL_NZ
 #endif
 
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+// HIF4 组合判定：DT_HIFLOAT4/DT_HIFLOAT4_SCALE 仅在含 hif4 的 APT 组合（新 devkit）下定义，
+// 旧工具链/非 hif4 组合下按 false 处理，保证既有 dtype 组合编译结果不变。
+#if defined(DT_HIFLOAT4) && defined(DT_HIFLOAT4_SCALE)
+#define QBMMV3_KERNEL_HIF4_DTYPE_TPL (ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4)
+#else
+#define QBMMV3_KERNEL_HIF4_DTYPE_TPL false
+#endif
+
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_KERNEL_HIF4_DTYPE_TPL
 #include "qbmm_mx_basic_api_cmct.h"
 #else
 #include "qbmm_cube_basic_api_cmct.h"
@@ -51,7 +59,7 @@
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
 #include "qbmm_pertensor_streamk_tensor_api_blaze.h"
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_KERNEL_HIF4_DTYPE_TPL
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_l0c_pingpong.h"
 #include "qbmm_mx_streamk_tensor_api_blaze.h"
@@ -102,17 +110,18 @@ using namespace matmul;
 
 #if (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(FORMAT_X2))
 #define IS_MX                                                                                                     \
-    ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
-     (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
-     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
+    (((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
+      (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
+      ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) ||                                                                      \
+     QBMMV3_KERNEL_HIF4_DTYPE_TPL)
 #else
 #define IS_MX false
 #endif
 
 #if defined(ORIG_DTYPE_SCALE)
-#define CUBE_TEMPLATE_ND                                                                              \
-    (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 || ORIG_DTYPE_SCALE == DT_FLOAT || \
-     ORIG_DTYPE_SCALE == DT_BF16) &&                                                                  \
+#define CUBE_TEMPLATE_ND                                                                                  \
+    (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64 ||                                    \
+     (ORIG_DTYPE_SCALE == DT_FLOAT && !QBMMV3_KERNEL_HIF4_DTYPE_TPL) || ORIG_DTYPE_SCALE == DT_BF16) && \
         FORMAT_X2 == FORMAT_ND
 #else
 #define CUBE_TEMPLATE_ND false
@@ -158,7 +167,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
-#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 && IS_BLAZE
+#if defined(ORIG_DTYPE_SCALE) && IS_BLAZE && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_KERNEL_HIF4_DTYPE_TPL)
 #define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -206,7 +215,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0
+#if defined(ORIG_DTYPE_SCALE) && ((ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_KERNEL_HIF4_DTYPE_TPL)
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -434,7 +443,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     }
 #endif
 
-    if constexpr (DequantBmm::IsMxType<DTYPE_SCALE>()) {
+    if constexpr (DequantBmm::IsMxOrHif4Type<DTYPE_X1, DTYPE_SCALE>()) {
 #if IS_MX
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
 #if IS_BLAZE
