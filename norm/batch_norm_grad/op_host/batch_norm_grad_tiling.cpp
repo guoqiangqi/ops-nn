@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "batch_norm_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
@@ -503,7 +504,7 @@ uint64_t BatchNormGradRARFullLoadTilingBase::GetTilingKey() const
 ge::graphStatus BatchNormGradRARFullLoadTilingBase::GetWorkspaceSize()
 {
     // workspace size is coreNum * colAlignV * 4 * 2
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -662,7 +663,7 @@ uint64_t BatchNormGradRARRecomputeTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRARRecomputeTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -799,7 +800,7 @@ uint64_t BatchNormGradRAFullLoadTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRAFullLoadTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -891,7 +892,7 @@ uint64_t BatchNormGradRARecomputeTilingBase::GetTilingKey() const
 
 ge::graphStatus BatchNormGradRARecomputeTilingBase::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 

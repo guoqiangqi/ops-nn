@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "platform/soc_spec.h"
 #include "lp_norm_v2_tiling_arch35.h"
 #include "tiling/tiling_api.h"
 #include "log/log.h"
@@ -80,6 +81,17 @@ ge::graphStatus LpNormV2Tiling::SetTilingData()
             "Tiling Key is: %lu, templateNum is: %u, p: %f, recp: %f",
             key_.reduceTiling.patternID, key_.reduceTiling.loopARCount, key_.reduceTiling.loopInnerARCount,
             key_.reduceTiling.batchInvariant, tilingKey, key_.templateNum, p_, recp_);
+
+    auto platform = platform_ascendc::PlatformAscendC(tilingContext_->GetPlatformInfo());
+    if (platform.GetCurNpuArch() == NpuArch::DAV_3510) {
+        size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, workspaces);
+        const size_t systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
+        OP_CHECK_IF(workspaces[0] < systemWorkspaceSize,
+                    OP_LOGE(tilingContext_, "Reduce workspace is smaller than its system reservation."),
+                    return ge::GRAPH_FAILED);
+        workspaces[0] -= systemWorkspaceSize;
+    }
 
     tilingContext_->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;

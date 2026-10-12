@@ -10,3 +10,8 @@
 message(STATUS "=== Debug: start ops.norm.batch_norm_v3.op_host.CMakeLists.txt ")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE batch_norm_v3 ACLNNTYPE aclnn_exclude DEPENDENCIES norm_common)
+
+add_ops_compile_options(BatchNormV3
+    COMPUTE_UNIT ascend950pr_9599 ascend350
+    OPTIONS -DENABLE_CV_COMM_VIA_SSBUF=true
+)

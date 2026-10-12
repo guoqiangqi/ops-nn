@@ -11,7 +11,6 @@
 #include "level0/mul.h"
 #include "level0/div.h"
 #include "level0/sub.h"
-#include "level0/ones_like.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "aclnn_kernels/contiguous.h"
@@ -160,7 +159,10 @@ static aclnnStatus PrepareAndComputeBatchNorm(const aclTensor* input, const aclT
     auto variance = l0op::Mul(invstdContiguous, invstdContiguous, executor);
     CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto one = l0op::OnesLike(variance, executor);
+    // Broadcast a scalar one instead of launching OnesLike with a system workspace.
+    auto oneScalar = executor->AllocScalar(1.0f);
+    CHECK_RET(oneScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto one = executor->ConvertToTensor(oneScalar, variance->GetDataType());
     CHECK_RET(one != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     variance = l0op::Div(one, variance, executor);

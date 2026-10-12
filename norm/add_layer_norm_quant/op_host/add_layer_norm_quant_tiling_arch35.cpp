@@ -12,6 +12,7 @@
  * \file add_layer_norm_quant_tiling_arch35.cpp
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "add_layer_norm_quant_tiling.h"
 
 namespace optiling {
@@ -137,7 +138,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
         OP_LOGW("GetShapeInfo", "AddLayerNorm NO_BIAS");
     }
 
-    size_t usrWorkspaceSize = DEFAULT_WORKSPACE_SIZE;
+    size_t usrWorkspaceSize = this->sysWorkspaceSize_;
     if (isDynamicQuant_) {
         tilingKey += TILING_DYN_MODE;
         if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
@@ -152,9 +153,6 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     if (1 == rowsPerCore_ && isDynamicQuant_) {
         // every core need 128 Bytes
         usrWorkspaceSize += static_cast<size_t>(usedCoreNum_ * 128U * 2U);
-        if (this->ubTilingPolicy_ != UB_TILING_POLICY::WELFORD) {
-            usrWorkspaceSize += this->sysWorkspaceSize_;
-        }
     }
 
     context_->SetTilingKey(tilingKey);
@@ -225,7 +223,7 @@ bool AddLayerNormQuantRegbaseTiling::GetPlatformInfo()
         this->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
         this->blockSize_ = Ops::Base::GetUbBlockSize(this->context_);
         this->vecRegSize_ = Ops::Base::GetVRegSize(this->context_);
-        this->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+        this->sysWorkspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     }
     this->vlFp32_ = this->vecRegSize_ / sizeof(float);
 

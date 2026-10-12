@@ -12,6 +12,7 @@
  * \file batch_norm_v3_tiling_block_split_r_arch35.cpp
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <vector>
 #include <algorithm>
 #include "batch_norm_v3_tiling.h"
@@ -234,7 +235,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::PostTiling()
     auto rawTilingData = context_->GetRawTilingData();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = WSP_RESERVED_SIZE +
+    currentWorkspace[0] = Ops::NN::GetVectorSystemWorkspaceSize(context_) +
                           usedCoreNum * MEAN_AND_VAR_NODE_NUM * batchNormV3TilingData.get_patternAAlign() * FP32_BYTE;
     OP_CHECK_IF(batchNormV3TilingData.GetDataSize() > rawTilingData->GetCapacity(),
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",

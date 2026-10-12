@@ -14,3 +14,9 @@ set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350" "mc62")
 set(SUPPORT_TILING_DIR "arch35" "arch35" "arch35")
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE lp_norm_v2 ACLNNTYPE aclnn_exclude
                     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)
+
+
+add_ops_compile_options(LpNormV2
+    COMPUTE_UNIT ascend950pr_9599 ascend350
+    OPTIONS -DENABLE_CV_COMM_VIA_SSBUF=true
+)
