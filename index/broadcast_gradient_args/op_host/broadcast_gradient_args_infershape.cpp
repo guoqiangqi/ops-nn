@@ -14,6 +14,7 @@
  */
 
 #include "log/log.h"
+#include "op_common/log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "op_api/op_util.h"
@@ -140,8 +141,10 @@ graphStatus InferShape4BroadcastGradientArgs(gert::InferShapeContext* context)
     gert::Shape* y2_shape = context->GetOutputShape(BROADCASTGRADIENTARGS_OUT_IDX_Y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, y2_shape);
     if (x1_shape->GetDimNum() > 1 || x2_shape->GetDimNum() > 1) {
-        OP_LOGE(context->GetNodeName(), "x1 and x2 shape tensors must be 0D or 1D, got rank %zu and %zu",
-                x1_shape->GetDimNum(), x2_shape->GetDimNum());
+        std::string incorrectDims = std::to_string(x1_shape->GetDimNum()) + ", " +
+                                    std::to_string(x2_shape->GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "x1, x2", incorrectDims.c_str(),
+                                                  "x1 and x2 shape tensors must be 0D or 1D");
         return ge::GRAPH_FAILED;
     }
     ge::DataType x1_dtype = x1_tensor->GetDataType();
