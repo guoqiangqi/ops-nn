@@ -435,33 +435,36 @@ private:
         AscendC::DataCopyPadExtParams<uint8_t> padParams;
         uint64_t gmOff = 0;
         if constexpr (TPL_BTRANS) {
-            // B[N,K] NZ layout: (k1, nAlign16, k0=c0); slice K at kTileStart, N at nStart.
-            const uint64_t curAlignN = DequantBmm::Align(nTileActual, X2PG_BLOCK_CUBE);
-            dataCopyParams.blockCount = DequantBmm::CeilDiv(kTileLen, X2PG_C0_BYTES);
-            dataCopyParams.blockLen = curAlignN * X2PG_C0_BYTES;
-            dataCopyParams.srcStride =
-                (DequantBmm::Align(n_, X2PG_BLOCK_CUBE) - curAlignN) * X2PG_C0_BYTES;
-            dataCopyParams.dstStride = 0;
-            gmOff = batchBOffset * DequantBmm::Align(n_, X2PG_BLOCK_CUBE) *
-                        DequantBmm::Align(k_, X2PG_C0_BYTES) +
-                    (kTileStart / X2PG_C0_BYTES) * DequantBmm::Align(n_, X2PG_BLOCK_CUBE) *
-                        X2PG_C0_BYTES +
-                    nStart * X2PG_C0_BYTES;
+            // B[N,K] NZ: K32 strips, with N16-aligned rows inside each strip.
+            const uint64_t gmNAlign16 = DequantBmm::Align(n_, X2PG_BLOCK_CUBE);
+            const uint64_t gmKAlign32 = DequantBmm::Align(k_, X2PG_C0_BYTES);
+            const uint64_t tileNAlign16 = DequantBmm::Align(nTileActual, X2PG_BLOCK_CUBE);
+            const uint64_t tileK32Blocks = DequantBmm::CeilDiv(kTileLen, X2PG_C0_BYTES);
+            const uint64_t k32BlockStart = kTileStart / X2PG_C0_BYTES;
+            dataCopyParams.blockCount = tileK32Blocks;
+            dataCopyParams.blockLen = tileNAlign16 * X2PG_C0_BYTES;
+            dataCopyParams.srcStride = (gmNAlign16 - tileNAlign16) * X2PG_C0_BYTES;
+            dataCopyParams.dstStride = 0; // L1 packs the copied N rows without an extra gap.
+            // Byte offset: batch NZ matrix + K32 strip + N row inside the strip.
+            gmOff = batchBOffset * gmNAlign16 * gmKAlign32 +
+                    k32BlockStart * gmNAlign16 * X2PG_C0_BYTES + nStart * X2PG_C0_BYTES;
         } else {
-            // B[K,N] NZ layout: (n1, kAlign16, n0=c0); slice K at kTileStart, N at nStart.
-            const uint64_t curAlignN = DequantBmm::Align(nTileActual, X2PG_C0_BYTES);
-            const uint64_t curKNZ = DequantBmm::Align(kTileLen, X2PG_BLOCK_CUBE);
-            const uint64_t l1KPad = DequantBmm::Align(kTileLen, X2PG_C0_BYTES);
-            dataCopyParams.blockCount = curAlignN / X2PG_C0_BYTES;
-            dataCopyParams.blockLen = curKNZ * X2PG_C0_BYTES;
-            dataCopyParams.srcStride =
-                (DequantBmm::Align(k_, X2PG_BLOCK_CUBE) - curKNZ) * X2PG_C0_BYTES;
-            dataCopyParams.dstStride = l1KPad - curKNZ;
-            gmOff = batchBOffset * DequantBmm::Align(k_, X2PG_BLOCK_CUBE) *
-                        DequantBmm::Align(n_, X2PG_C0_BYTES) +
-                    kTileStart * X2PG_C0_BYTES +
-                    (nStart / X2PG_C0_BYTES) * DequantBmm::Align(k_, X2PG_BLOCK_CUBE) * X2PG_C0_BYTES;
+            // B[K,N] NZ: N32 strips; GM pads K to 16, while L1 pads K to 32 for LoadData.
+            const uint64_t gmKAlign16 = DequantBmm::Align(k_, X2PG_BLOCK_CUBE);
+            const uint64_t gmNAlign32 = DequantBmm::Align(n_, X2PG_C0_BYTES);
+            const uint64_t tileKAlign16 = DequantBmm::Align(kTileLen, X2PG_BLOCK_CUBE);
+            const uint64_t l1KAlign32 = DequantBmm::Align(kTileLen, X2PG_C0_BYTES);
+            const uint64_t tileN32Blocks = DequantBmm::CeilDiv(nTileActual, X2PG_C0_BYTES);
+            const uint64_t n32BlockStart = nStart / X2PG_C0_BYTES;
+            dataCopyParams.blockCount = tileN32Blocks;
+            dataCopyParams.blockLen = tileKAlign16 * X2PG_C0_BYTES;
+            dataCopyParams.srcStride = (gmKAlign16 - tileKAlign16) * X2PG_C0_BYTES;
+            dataCopyParams.dstStride = l1KAlign32 - tileKAlign16;
+            // Byte offset: batch NZ matrix + N32 strip + K row inside the strip.
+            gmOff = batchBOffset * gmKAlign16 * gmNAlign32 +
+                    n32BlockStart * gmKAlign16 * X2PG_C0_BYTES + kTileStart * X2PG_C0_BYTES;
         }
+        // dstStride reserves gaps between strips; it does not zero-fill those gaps.
         AscendC::DataCopyPad(bL1U8, bGmU8[gmOff], dataCopyParams, padParams);
     }
 
@@ -746,39 +749,48 @@ private:
                                      uint64_t chunkKOffInTile, uint16_t l1Buf, uint64_t l0Off)
     {
         AscendC::LoadData2DParamsV2 loadDataParams;
-        const uint64_t n1 = DequantBmm::CeilDiv(nActual, X2PG_BLOCK_CUBE);
+        const uint64_t nBlocks16 = DequantBmm::CeilDiv(nActual, X2PG_BLOCK_CUBE);
         if constexpr (TPL_BTRANS) {
+            // Source B[N,K]: LoadData M advances N16 rows; LoadData K advances K32 blocks.
+            const uint64_t kChunkStartBlock32 = chunkKOffInTile / X2PG_C0_BYTES;
+            const uint64_t kChunkBlocks32 = DequantBmm::CeilDiv(curKL0, X2PG_C0_BYTES);
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = chunkKOffInTile / X2PG_C0_BYTES;
-            loadDataParams.mStep = n1;
-            loadDataParams.kStep = DequantBmm::CeilDiv(curKL0, X2PG_C0_BYTES);
-            loadDataParams.srcStride = loadDataParams.mStep;
-            loadDataParams.dstStride = loadDataParams.mStep;
+            loadDataParams.kStartPosition = kChunkStartBlock32;
+            loadDataParams.mStep = nBlocks16;
+            loadDataParams.kStep = kChunkBlocks32;
+            loadDataParams.srcStride = nBlocks16;
+            loadDataParams.dstStride = nBlocks16;
             loadDataParams.ifTranspose = false;
             AscendC::LoadData(bL0Local_[l0Off], bL1Local_[L1TileBOff(l1Buf)], loadDataParams);
         } else {
-            loadDataParams.mStartPosition = chunkKOffInTile / X2PG_BLOCK_CUBE;
+            // Source B[K,N]: LoadData M advances K16 rows; LoadData K advances N32 blocks.
+            const uint64_t kChunkStartBlock16 = chunkKOffInTile / X2PG_BLOCK_CUBE;
+            const uint64_t kChunkBlocks16 = DequantBmm::CeilDiv(curKL0, X2PG_BLOCK_CUBE);
+            const uint64_t nBlocks32 = DequantBmm::CeilDiv(nActual, X2PG_C0_BYTES);
+            // CopyB1Tile reserves K32-aligned rows; this pitch is measured in 512B fractals.
+            const uint64_t l1KStrideFractals = DequantBmm::Align(kTileLen, X2PG_C0_BYTES) / X2PG_BLOCK_CUBE;
+            loadDataParams.mStartPosition = kChunkStartBlock16;
             loadDataParams.kStartPosition = 0;
-            if ((n1 & 1) == 0) {
-                loadDataParams.mStep = DequantBmm::Align(DequantBmm::CeilDiv(curKL0, X2PG_BLOCK_CUBE),
-                                                         X2PG_L0_SPLIT);
+            if ((nBlocks16 & 1) == 0) {
+                loadDataParams.mStep = DequantBmm::Align(kChunkBlocks16, X2PG_B8_MIN_STEP);
             } else {
                 loadDataParams.mStep = X2PG_B8_MIN_STEP;
             }
-            loadDataParams.kStep = DequantBmm::CeilDiv(nActual, X2PG_C0_BYTES);
-            loadDataParams.srcStride = DequantBmm::Align(kTileLen, X2PG_C0_BYTES) / X2PG_BLOCK_CUBE;
-            loadDataParams.dstStride = n1;
+            loadDataParams.kStep = nBlocks32;
+            loadDataParams.srcStride = l1KStrideFractals;
+            loadDataParams.dstStride = nBlocks16;
             loadDataParams.ifTranspose = true;
             AscendC::LoadData(bL0Local_[l0Off], bL1Local_[L1TileBOff(l1Buf)], loadDataParams);
-            if ((n1 & 1) != 0) {
-                // never taken under the checker N%32==0 invariant (n1 = nActual/16 is always even);
-                // kept verbatim from cmct as defensive coverage
+            if ((nBlocks16 & 1) != 0) {
+                // Never taken under the checker N%32==0 invariant: N16 block count is even.
+                // One step reads 2 K16 blocks and advances one K32 L0B row.
+                // Finish the previous MTE1 load before issuing the next possibly overlapping write.
                 PipeBarrier<PIPE_MTE1>();
-                const uint64_t loadTimes =
-                    DequantBmm::CeilDiv(DequantBmm::CeilDiv(curKL0, X2PG_BLOCK_CUBE), X2PG_B8_MIN_STEP);
+                const uint64_t loadTimes = DequantBmm::CeilDiv(kChunkBlocks16, X2PG_B8_MIN_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = X2PG_B8_MIN_STEP * i + chunkKOffInTile / X2PG_BLOCK_CUBE;
-                    AscendC::LoadData(bL0Local_[l0Off + i * n1 * X2PG_BLOCK_CUBE * X2PG_C0_BYTES],
+                    loadDataParams.mStartPosition = X2PG_B8_MIN_STEP * i + kChunkStartBlock16;
+                    // One L0B K32 row contains nBlocks16 fractals (16 * 32 int8 elements each).
+                    AscendC::LoadData(bL0Local_[l0Off + i * nBlocks16 * X2PG_BLOCK_CUBE * X2PG_C0_BYTES],
                                       bL1Local_[L1TileBOff(l1Buf)], loadDataParams);
                     PipeBarrier<PIPE_MTE1>();
                 }
