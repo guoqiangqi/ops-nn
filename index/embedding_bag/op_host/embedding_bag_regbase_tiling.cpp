@@ -528,7 +528,20 @@ uint64_t EmbeddingBagRegBaseTiling::GetTilingKey() const
 
 ge::graphStatus EmbeddingBagRegBaseTiling::GetWorkspaceSize()
 {
+    // RegBase kernel 不绑定、不读写 workspace（embedding_bag_apt.cpp 的 gmParam[8] 不含 workspace，
+    // 各分支仅 op.Init(gmParam)），业务区为 0，故 Ascend950 上不预留系统 workspace。
+    // 注意：IsRegbaseSocVersion()（common/inc/op_host/tiling_util.h:29-31）对 DAV_3510(Ascend950) 与
+    // DAV_5102(Ascend350) 均返回 true，本 Tiling 类同时服务这两个 SoC，
+    // 因此必须按 SocVersion 门控，Ascend350 维持原有 16MB 预留不变。
+    // legacy SoC 走 EmbeddingBagTiling（embedding_bag_tiling.cpp:176-178），未触碰。
     workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
+            workspaceSize_ = 0;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
