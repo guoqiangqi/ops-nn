@@ -65,6 +65,7 @@ ge::graphStatus GroupNormGradEmptyTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     const int64_t* gValue = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gValue);
     OP_TILING_CHECK((*gValue <= 0),
                     OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "num_groups", std::to_string(*gValue).c_str(),
                                               "greater than 0"),
