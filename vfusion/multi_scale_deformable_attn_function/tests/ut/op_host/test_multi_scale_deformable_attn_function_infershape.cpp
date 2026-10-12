@@ -40,3 +40,55 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_fp
     auto outputTensor = op.GetOutputDesc("output");
     EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
 }
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_transposed_layout)
+{
+    // regular (bs, q, h, l, p, 2) vs transposed (bs, h, l, p, 2, q) are both supported layouts
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 8, 1, 1, 2, 70}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, 70, 32};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_invalid_rank)
+{
+    // rank of sampling_locations < 6 must be rejected instead of reading dim5 out of range
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 70, 1, 1, 2}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_unknown_rank)
+{
+    // unknown rank (-2) in sampling_locations -> output is unknown rank
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({-2}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), std::vector<int64_t>({-2}));
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_layout)
+{
+    // dim1 unknown (-1): layout undecidable, output propagates (dim0, -1, -1)
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, -1, 1, 1, 6, 2}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, -1, -1};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}

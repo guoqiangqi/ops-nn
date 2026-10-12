@@ -30,6 +30,8 @@ constexpr size_t INPUT_VALUE_DIM_3 = 3;
 constexpr size_t INPUT_LOCAT_DIM_5 = 5;
 constexpr size_t INPUT_LOCAT_DIM_2 = 2;
 constexpr size_t INPUT_LOCAT_DIM_1 = 1;
+constexpr size_t INPUT_VALUE_DIM_NUM = 4;
+constexpr size_t INPUT_LOCAT_DIM_NUM = 6;
 constexpr size_t OUTPUT_DIM_0 = 0;
 constexpr size_t OUTPUT_DIM_1 = 1;
 constexpr size_t OUTPUT_DIM_2 = 2;
@@ -50,28 +52,43 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     if (yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    if (Ops::Base::IsUnknownRank(*valueShape)) {
+    if (Ops::Base::IsUnknownRank(*valueShape) || Ops::Base::IsUnknownRank(*samplingLocationsShape)) {
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
     }
-    bool isTranspose = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) < 32;
+    if (valueShape->GetDimNum() != INPUT_VALUE_DIM_NUM) {
+        OP_LOGE(context->GetNodeName(), "Expected value to be a 4-D tensor, but got %zu dims.",
+                valueShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    if (samplingLocationsShape->GetDimNum() != INPUT_LOCAT_DIM_NUM) {
+        OP_LOGE(context->GetNodeName(), "Expected sampling_locations to be a 6-D tensor, but got %zu dims.",
+                samplingLocationsShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    const size_t outputRank = 3;
+    int64_t locDim1 = samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1);
+    if (locDim1 < 0) {
+        // dim1 (num_heads) unknown, regular/transposed layout cannot be decided, propagate unknown dims.
+        yShape->SetDimNum(outputRank);
+        yShape->SetDim(OUTPUT_DIM_0, valueShape->GetDim(INPUT_VALUE_DIM_0));
+        yShape->SetDim(OUTPUT_DIM_1, locDim1);
+        yShape->SetDim(OUTPUT_DIM_2, locDim1);
+        return ge::GRAPH_SUCCESS;
+    }
+    bool isTranspose = locDim1 < 32;
     uint64_t numHeads = INPUT_LOCAT_DIM_2;
     uint64_t numQueries = INPUT_LOCAT_DIM_1;
     if (isTranspose) {
         numHeads = INPUT_LOCAT_DIM_1;
         numQueries = INPUT_LOCAT_DIM_5;
     }
-    const size_t outputRank = 3;
     yShape->SetDimNum(outputRank);
 
     yShape->SetDim(OUTPUT_DIM_0, valueShape->GetDim(INPUT_VALUE_DIM_0));
     yShape->SetDim(OUTPUT_DIM_1, samplingLocationsShape->GetDim(numQueries));
-    if (samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1) == -1) {
-        yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(INPUT_LOCAT_DIM_1));
-    } else {
-        yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(numHeads) *
-                                         valueShape->GetDim(INPUT_VALUE_DIM_3)); // 1: dim 2; 3: dim 3
-    }
+    yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(numHeads) *
+                                     valueShape->GetDim(INPUT_VALUE_DIM_3)); // 1: dim 2; 3: dim 3
 
     return GRAPH_SUCCESS;
 }

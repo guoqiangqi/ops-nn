@@ -48,6 +48,33 @@ TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_
     EXPECT_EQ(gradAttn.GetShape().GetDims(), expectedAttnShape);
 }
 
+TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_grad_invalid_rank)
+{
+    // rank of sampling_locations < 6 must be rejected instead of reading dim5 out of range
+    ge::op::MultiScaleDeformableAttentionGrad op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 3, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 5, 6, 7}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, 2, 3, 4, 5, 6}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_grad_unknown_rank)
+{
+    // unknown rank (-2) in value -> all grad outputs are unknown rank
+    ge::op::MultiScaleDeformableAttentionGrad op;
+    op.UpdateInputDesc("value", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 5, 6, 7, 70}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, 2, 3, 4, 5, 6}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc("grad_value").GetShape().GetDims(), std::vector<int64_t>({-2}));
+    EXPECT_EQ(op.GetOutputDesc("grad_sampling_locations").GetShape().GetDims(), std::vector<int64_t>({-2}));
+    EXPECT_EQ(op.GetOutputDesc("grad_attention_weights").GetShape().GetDims(), std::vector<int64_t>({-2}));
+}
+
 TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_grad_dtype)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MultiScaleDeformableAttentionGrad"), nullptr);
