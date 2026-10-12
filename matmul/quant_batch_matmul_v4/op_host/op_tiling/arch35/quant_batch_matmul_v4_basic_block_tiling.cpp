@@ -364,7 +364,6 @@ void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeMx(BasicBlockParam& basi
 
     int64_t mte2DataSizeHbm = (sizeX1 + scaleASizeHbm) * basicBlockParam.mDim +
                               (sizeX2 + scaleBSizeHbm) * basicBlockParam.nDim;
-    // TODO 待确认
     int64_t mte2DataSizeL2 = (scaleASizeHbm + sizeX1) * (basicBlockParam.mDim * (basicBlockParam.nDim - 1)) +
                              (scaleBSizeHbm + sizeX2) * (basicBlockParam.nDim * (basicBlockParam.mDim - 1)) +
                              (scaleASizeL2 + scaleBSizeL2 + (scaleASizeHbm + sizeX1) * (singleNLoop - 1) +
