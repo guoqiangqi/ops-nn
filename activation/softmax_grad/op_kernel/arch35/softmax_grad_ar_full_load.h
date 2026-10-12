@@ -174,13 +174,13 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputeSmallR(const int64_t aSize)
                 Duplicate(reg2, reg2, pFull);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulSubDst (vfms FMA dual-issue).
-                //   MulSubDst(dst, src0, src1) => dst = dst - src0*src1
-                //   Mul(reg1, reg0, reg1) => reg1 = x0*x1; MulSubDst(reg1, reg0, reg2) => reg1 = x0*x1 - x0*sum
+                // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulDstSub (vfms FMA dual-issue).
+                //   MulDstSub(dst, src0, src1) => dst = dst - src0*src1
+                //   Mul(reg1, reg0, reg1) => reg1 = x0*x1; MulDstSub(reg1, reg0, reg2) => reg1 = x0*x1 - x0*sum
                 // 2 instructions instead of 3. Output reg1.
                 // 950 keeps original Mul+Neg+MulAddDst.
                 Mul(reg1, reg0, reg1, pMask);
-                MulSubDst(reg1, reg0, reg2, pMask);
+                MulDstSub(reg1, reg0, reg2, pMask);
 #else
                 Mul(reg1, reg0, reg1, pMask);
                 Neg(reg0, reg0, pMask);
@@ -226,16 +226,16 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputeSmallR(const int64_t aSize)
                 Duplicate(reg2, reg2, pFull);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulSubDst (vfms FMA dual-issue).
-                //   MulSubDst(dst, src0, src1) => dst = dst - src0*src1
+                // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulDstSub (vfms FMA dual-issue).
+                //   MulDstSub(dst, src0, src1) => dst = dst - src0*src1
                 //   2 instructions instead of 3. Output reg1/reg1_1.
                 // 950 keeps original Mul+Neg+MulAddDst.
                 Mul(reg1, reg0, reg1, pFull);
-                MulSubDst(reg1, reg0, reg2, pFull);
+                MulDstSub(reg1, reg0, reg2, pFull);
                 StoreTensorForDtypeTOut(dst, reg1, pFull, i * rAligned);
 
                 Mul(reg1_1, reg0_1, reg1_1, pMask);
-                MulSubDst(reg1_1, reg0_1, reg2, pMask);
+                MulDstSub(reg1_1, reg0_1, reg2, pMask);
                 StoreTensorForDtypeTOut(dst, reg1_1, pMask, i * rAligned + VL_FP32);
 #else
                 Mul(reg1, reg0, reg1, pFull);
@@ -409,12 +409,12 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& d
                     LoadTensorForDtypeTIn(x0, reg0, maskOri, offset);
                     LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulSubDst (vfms FMA dual-issue).
-                    //   MulSubDst(dst, src0, src1) => dst = dst - src0*src1
+                    // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulDstSub (vfms FMA dual-issue).
+                    //   MulDstSub(dst, src0, src1) => dst = dst - src0*src1
                     //   2 instructions instead of 3. Output reg1.
                     // 950 keeps original Mul+Neg+MulAddDst.
                     Mul(reg1, reg0, reg1, maskOri);
-                    MulSubDst(reg1, reg0, reg2, maskOri);
+                    MulDstSub(reg1, reg0, reg2, maskOri);
 #else
                     Mul(reg1, reg0, reg1, maskOri);
                     Neg(reg0, reg0, maskOri);
@@ -459,12 +459,12 @@ __aicore__ inline void SoftmaxGradAR<T>::NormComputePost(const LocalTensor<T>& d
                     LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulSubDst (vfms FMA dual-issue).
-                    //   MulSubDst(dst, src0, src1) => dst = dst - src0*src1
+                    // On the target arch, fuse Mul+Neg+MulAddDst into Mul+MulDstSub (vfms FMA dual-issue).
+                    //   MulDstSub(dst, src0, src1) => dst = dst - src0*src1
                     //   2 instructions instead of 3. Output reg1.
                     // 950 keeps original Mul+Neg+MulAddDst.
                     Mul(reg1, reg0, reg1, maskOri);
-                    MulSubDst(reg1, reg0, reg2, maskOri);
+                    MulDstSub(reg1, reg0, reg2, maskOri);
 #else
                     Mul(reg1, reg0, reg1, maskOri);
                     Neg(reg0, reg0, maskOri);
