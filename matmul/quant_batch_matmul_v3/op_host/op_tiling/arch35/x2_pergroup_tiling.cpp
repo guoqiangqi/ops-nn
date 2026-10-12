@@ -436,7 +436,10 @@ ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
                                qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
                                (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) *
                                basicTiling_.baseN * sizeof(uint16_t);
-    workspaceSize_ = inputParams_.libApiWorkSpaceSize + ringBytes;
+    // MC62 device code reserves 16 MiB before GetUserWorkspace(). The platform
+    // API can report the legacy 2 MiB size; never place the ring outside the allocation.
+    const uint64_t sysWorkspaceBytes = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
+    workspaceSize_ = sysWorkspaceBytes + ringBytes;
     return ge::GRAPH_SUCCESS;
 }
 
