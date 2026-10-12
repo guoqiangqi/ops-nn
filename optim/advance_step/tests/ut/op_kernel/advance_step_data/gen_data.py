@@ -94,11 +94,6 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
     slot_mapping_tensor = torch.tensor(slot_mapping.astype(np.int64), dtype=torch.int64)
     block_tables_tensor = torch.tensor(block_tables.astype(np.int64), dtype=torch.int64)
 
-    input_tokens_out = np.random.randint(1, size=size).astype(np_type).flatten()
-    input_positions_out = np.random.randint(1, size=size).astype(np_type).flatten()
-    seq_lens_out = np.random.randint(1, size=size).astype(np_type).flatten()
-    slot_mapping_out = np.random.randint(1, size=size).astype(np_type).flatten()
-
     Advance_step(
         16,
         8,

@@ -30,7 +30,7 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(diff_res != True)[0]
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -50,7 +50,7 @@ def get_file_lists(dtype):
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    result = compare_data(golden_file_lists, output_file_lists, d_type)
+    compare_data(golden_file_lists, output_file_lists, d_type)
 
 
 if __name__ == "__main__":
