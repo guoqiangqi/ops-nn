@@ -1181,24 +1181,31 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             AscendC::PipeBarrier<PIPE_ALL>();
         }
 
+        /* PRODUCER-SIDE flush per cross-core buffer (arch35-rnn-cv-sync-rounds.md rule 5:
+         * flush on the writing core, for the specific buffer, before the barrier; consumer
+         * side fixes measured counterproductive). Each AIV flushes the WS planes IT wrote
+         * that OTHER clusters will read after the barrier. */
         AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+        {
+            /* dgGM: RecVector gate-gradients (read cross-core by RecCube/DwCube on AIC) */
+            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dgGM);
+            /* wParFGM: DwVector w_grad partials (read cross-core by ReduceWGrad on all AIVs) */
+            __gm__ float* wsF0 = (__gm__ float*)ws;
+            AscendC::GlobalTensor<float> wParF_GM;
+            wParF_GM.SetGlobalBuffer(wsF0 + (tdp.offWPar * sizeof(CT)) / 4);
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wParF_GM);
+            /* bParFGM: b_grad partials (read cross-core by ReduceBGrad on worker 0) */
+            AscendC::GlobalTensor<float> bParF_GM;
+            bParF_GM.SetGlobalBuffer(wsF0 + (tdp.offBPar * sizeof(CT)) / 4);
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(bParF_GM);
+            /* peepFGM: peephole partials (read cross-core by ReducePeepGrad on worker 1) */
+            AscendC::GlobalTensor<float> peepF_GM;
+            peepF_GM.SetGlobalBuffer(wsF0 + (tdp.offPeepPar * sizeof(CT)) / 4);
+            AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(peepF_GM);
+        }
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::SyncAll<true>();
-        /* CONSUMER-SIDE INVALIDATE: ReduceWGrad/ReduceBGrad/ReducePeepGrad read the
-         * wParF/bParF/peepF partial planes of EVERY cluster cross-core. The producers
-         * flushed before the barrier above, but each reader's own data cache may hold
-         * stale lines from earlier access to the same WS addresses. SyncAll only
-         * orders execution, not cache visibility. */
-        {
-            AscendC::GlobalTensor<CT> wsInvGM;
-            wsInvGM.SetGlobalBuffer(ws);
-            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsInvGM);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
 
         {
             /* PARALLEL deterministic reduction: every worker sums its stripe of the
@@ -1251,8 +1258,8 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
              * readers can hit stale lines -- measured as ~1e-5 run-to-run jitter on w_grad /
              * b_grad, with the out-of-tolerance index set itself changing between runs.
              * ENTIRE_DATA_CACHE: one call covers wRedGM and bPar whoever wrote them. */
-            AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
+            /* PRODUCER-SIDE flush: wRedGM written by this AIV's row stripe, read
+             * cross-core by the scatter's round-robin striping. Same discipline. */
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -1260,13 +1267,6 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
 
         /* Grid barrier then global segment scatter: the scatter reads WS rows that other clusters wrote. */
         AscendC::SyncAll<true>();
-        /* CONSUMER-SIDE INVALIDATE for the scatter's cross-core wRed/bPar reads. */
-        {
-            AscendC::GlobalTensor<CT> wsInvGM2;
-            wsInvGM2.SetGlobalBuffer(ws);
-            AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsInvGM2);
-            AscendC::PipeBarrier<PIPE_ALL>();
-        }
         {
             const uint32_t workerId = cluster * 2 + sub;
             const uint32_t workers = tdp.blockDim * 2;
