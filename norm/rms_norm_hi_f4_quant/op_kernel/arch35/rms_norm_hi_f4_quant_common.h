@@ -72,6 +72,13 @@ constexpr int64_t HIF4_GROUP_PER_OUT_LOOP = 2;
 constexpr int64_t AR_RECOMPUTE_SUM_BUFFER_BYTES = 32;
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = AR_RECOMPUTE_SUM_BUFFER_BYTES / sizeof(float);
 
+constexpr AscendC::MicroAPI::CastTrait castTraitFp82B16 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
+
 constexpr AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::UNKNOWN,
