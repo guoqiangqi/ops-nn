@@ -244,12 +244,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     uint32_t seqLenMax = T;
     const gert::Tensor* slm = context->GetInputTensor(0);
-    OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: slmTensor=%d shapeSize=%d", (int)(slm != nullptr),
-            (int)(slm != nullptr ? slm->GetShapeSize() : -1));
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
-        OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: p=%d val=%ld T=%u", (int)(p != nullptr),
-                (long)(p != nullptr ? *p : -999), T);
         if (p != nullptr) {
             OP_CHECK_IF(*p < 0 || *p > (int64_t)T,
                         OP_LOGE(context->GetNodeName(),
@@ -258,7 +254,6 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
             seqLenMax = (uint32_t)*p;
         }
     }
-    OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: final seqLenMax=%u", seqLenMax);
 
     /* TF parity: BlockLSTMGrad accepts ANY I and H, but every on-chip NZ tile and
      * every strided UB copy is c0-granular, so the host pads both once (see the

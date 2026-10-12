@@ -3095,7 +3095,6 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
         AscendC::LocalTensor<float> foldB(AscendC::TPosition::VECCALC, 0, (uint32_t)L.hid * cap2 + blg::ALIGN_SLACK);
         for (uint32_t g = 0; g < GATES; ++g) {
             for (uint32_t c0 = 0; c0 < rows2; c0 += cap2) {
-                const uint32_t cn = (rows2 - c0 < cap2) ? (rows2 - cap2 < 0 ? rows2 : cap2) : cap2;
                 const uint32_t cnt = (rows2 - c0 < cap2) ? (rows2 - c0) : cap2;
                 for (uint32_t c = 0; c < cnt; ++c) {
                     AscendC::DataCopy(foldB[(size_t)c * L.hid], bParFGM[(size_t)(c0 + c) * cStride + g * L.hid], L.hid);

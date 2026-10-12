@@ -151,8 +151,6 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
  * amortising the per-round MTE2/flag/PIPE_ALL fixed cost over KW rows. */
 constexpr uint32_t WS_BATCH_ELEMS = 24576;
 constexpr uint32_t WS_BATCH_ROWS = 16;
-constexpr uint32_t TBW_BATCH_ELEMS = 24576;
-constexpr uint32_t TBW_BATCH_ROWS = 16;
 
 /* Phase 0: restage this cluster's share of the REAL inputs into padded fp32 ws copies. */
 template <typename IT, typename CT>
