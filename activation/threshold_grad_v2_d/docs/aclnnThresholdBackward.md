@@ -155,6 +155,8 @@ aclnnStatus aclnnThresholdBackward(
     - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：不支持BFLOAT16、INT64数据类型。
     <!-- end id8 -->
 
+> 说明：上表中的 INT64 是条件支持项，仅当运行时当前 NPU 架构为 Regbase 且 threshold 被实现判定为 0 时可用；其他架构或 threshold 未被判定为 0 时，INT64 不在 `aclnnThresholdBackward` 接口支持范围内。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
