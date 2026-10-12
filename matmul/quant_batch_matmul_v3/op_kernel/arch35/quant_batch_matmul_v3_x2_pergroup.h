@@ -67,10 +67,10 @@
  *        exactly one pre-set and one drain so counts can never leak on 950, F27/S3):
  *          MTE1_MTE2 0/1  L1 A+B tile double buffer (t & 1); paired MTE2_MTE1 self-sync per load.
  *          FIX_MTE2  0/1  per-group scale row L1 slot (g & 1); MTE2_FIX self-sync per load.
- *          M_MTE1    0/1  L0A/B chunk double buffer (ci & 1); MTE1_M self-sync per load.
+ *          M_MTE1    3/4  L0A/B chunk double buffer (ci & 1); MTE1_M 0/1 self-sync per load.
  *          FIX_M     0/1  L0C half availability (g & 1 under dbL0c); M_FIX self-pair at group end.
- *          M_MTE1 pre-sets follow block_mmad_pertile (the cmct a8w8 ctor omits them; treated as a
- *          latent bug there and NOT copied).
+ *          TPipe::Init/Destroy own M_MTE1 IDs 0/1/2 on 5102. Our pre-sets and drains use 3/4,
+ *          matching block_mmad_pertile's QBMM_CUBE_SYNC_MTE1_FLAG=3, to avoid duplicate SetFlag.
  *
  *        A8W8 scope (Phase 2 decision): the A8W4 kernel (BType = AscendC::int4b_t) is deferred --
  *        TODO(A8W4) markers here and a hard checker gate with the same tag.
@@ -191,8 +191,12 @@ constexpr uint8_t X2PG_L1_BUF_0 = 0;      // MTE1_MTE2 / MTE2_MTE1
 constexpr uint8_t X2PG_L1_BUF_1 = 1;
 constexpr uint8_t X2PG_SCALE_SLOT_0 = 0;  // FIX_MTE2 / MTE2_FIX
 constexpr uint8_t X2PG_SCALE_SLOT_1 = 1;
-constexpr uint8_t X2PG_L0_HALF_0 = 0;     // M_MTE1 / MTE1_M
+constexpr uint8_t X2PG_L0_HALF_0 = 0;     // logical L0 slot / MTE1_M id
 constexpr uint8_t X2PG_L0_HALF_1 = 1;
+// TPipe pre-sets and drains M_MTE1 IDs 0/1/2. Same offset as block_mmad_pertile.
+constexpr uint8_t X2PG_L0_REUSE_EVENT_BASE = 3; // M_MTE1 IDs 3/4; memory slot indices stay 0/1.
+static_assert(X2PG_L0_REUSE_EVENT_BASE >= 3 && X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1 < 6,
+              "L0 reuse events must avoid TPipe IDs 0/1/2 and SDK-reserved IDs 6/7");
 constexpr uint8_t X2PG_L0C_HALF_0 = 0;    // FIX_M / M_FIX
 constexpr uint8_t X2PG_L0C_HALF_1 = 1;
 
@@ -280,8 +284,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
-        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_0);
-        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_1);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         AscendC::SetMMLayoutTransform(true); // column-first fixpipe_l0c2out (cmct verbatim)
@@ -363,8 +367,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
-        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_0);
-        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_1);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
@@ -556,7 +560,7 @@ private:
             const uint16_t l0Half = ci & 1;
             const uint64_t l0AOff = l0Half * l0AHalfElems_;
             const uint64_t l0BOff = l0Half * l0BHalfElems_;
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half free for reload
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + l0Half); // L0 half free for reload
             CopyInL0A(mActual, mTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l1M0BlockOff, l0AOff);
             CopyInL0B(nTileActual, kTileLen, curKL0, chunkKOffInTile, l1Buf, l0BOff);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Half);
@@ -593,7 +597,7 @@ private:
                 AscendC::PRINTF("[X2PG][AIC MMAD instruction done] ci=%lu\n", ci);
             }
 #endif
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half consumable again
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + l0Half); // L0 half consumable again
         }
 
 #if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
@@ -773,8 +777,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
-        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_0);
-        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_1);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         AscendC::SetMMLayoutTransform(true); // column-first fixpipe_l0c2out (cmct verbatim)
@@ -792,8 +796,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
-        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_0);
-        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_HALF_1);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         X2pgWaitCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
