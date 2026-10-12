@@ -146,6 +146,13 @@ ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DoOpTiling()
 }
 ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::GetWorkspaceSize()
 {
+    // Ascend950/arch35 MulCore 模板（TilingKey 400001~400006）必须保留 16MB 系统预留 +
+    // VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE(=768B) 业务区。
+    // 该路径虽以裸 workspace（偏移 0）绑定业务区
+    // （max_pool_with_argmax_v3_big_kernel_mul_core.h:222 maxValueWorkspaceGm 位于 workspace+0，
+    // :223 maxValueIndexWorkspaceGm 位于 workspace+VALUE_WORKSPACE_SIZE），未经 GetUserWorkspace()，
+    // 但同源 A/B 实测确认：删除 WS_SYS_SIZE 后 TilingKey 400005 出现 VEC_ERROR，保留时精度 PASS。
+    // 运行时对该系统区的内部用途尚未完全查明，在查明前不得削减，业务区布局与基线保持一致。
     auto sysWorkspace = WS_SYS_SIZE + VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);

@@ -42,6 +42,9 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    // Ascend950/arch35 kernel 不使用 workspace，覆写基类以不预留系统 workspace。
+    // 不改基类实现，避免影响同样继承 MaxPoolGradWithArgmaxTilingCommon 的 MaxPoolGrad。
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 };
 } // namespace optiling
