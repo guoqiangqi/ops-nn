@@ -15,6 +15,11 @@
 
 #define K_MAX_SHAPE_DIM 0
 
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+#include "conv2d_v2_common_tilingdata.h"
+using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
+#endif
+
 #include "arch35/conv2d_v2.h"
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
@@ -93,6 +98,9 @@ template <int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0Pi
 __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y,
                                     GM_ADDR workspace, GM_ADDR tiling)
 {
+#if !defined(__DAV_35_FAMILY__) && !defined(KERNELUT)
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv2dV2::Conv2DTilingData);
+#endif
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)
