@@ -272,6 +272,8 @@ ge::graphStatus Conv3dBaseTilingV2::ParseBiasShape()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus Conv3dBaseTilingV2::CheckBiasShape() const { return ge::GRAPH_SUCCESS; }
+
 ge::graphStatus Conv3dBaseTilingV2::CheckOutputShape()
 {
     if (oriShapeAttrInfo_.oriOutputD < 1 || oriShapeAttrInfo_.oriOutputD > MAX_DOUT_SHAPE) {
