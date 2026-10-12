@@ -29,3 +29,19 @@ TEST_F(GeluMul, GeluMul_infershape_case_0)
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
     EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
 }
+
+TEST_F(GeluMul, GeluMul_infershape_rejects_odd_last_dimension)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({4, 1, 127}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+TEST_F(GeluMul, GeluMul_infershape_rejects_rank_one)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({128}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}

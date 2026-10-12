@@ -36,6 +36,13 @@ static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
     size_t xDimNum = xShape->GetDimNum();
+    OP_CHECK_IF(xDimNum < SIZE_2, OP_LOGE(context->GetNodeName(), "Input shape rank should be no less than 2."),
+                return GRAPH_FAILED);
+
+    const int64_t lastDim = xShape->GetDim(xDimNum - 1);
+    OP_CHECK_IF(lastDim >= 0 && lastDim % SIZE_2 != 0,
+                OP_LOGE(context->GetNodeName(), "Input shape last dimension should be even."), return GRAPH_FAILED);
+
     yShape->SetDimNum(xDimNum);
 
     *yShape = *xShape;
