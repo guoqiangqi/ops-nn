@@ -103,7 +103,7 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(GM_ADDR x1, GM_ADDR x
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     AscendC::TPipe pipe;
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    GM_ADDR usrWorkspace = workspace;
     GET_TILING_DATA_WITH_STRUCT(AddLayerNormQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddLayerNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
 
@@ -150,21 +150,27 @@ extern "C" __global__ __aicore__ void add_layer_norm_quant(GM_ADDR x1, GM_ADDR x
     }
 
     else if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_NONE_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_FULL_LOAD_BIAS_NONE_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseFullLoad);
     } else if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_ELEWISE_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_FULL_LOAD_BIAS_ELEWISE_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseFullLoad);
     } else if (TILING_KEY_IS(TILING_FULL_LOAD_BIAS_BRC_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_FULL_LOAD_BIAS_BRC_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseFullLoad);
     } else if (TILING_KEY_IS(TILING_WELFORD_BIAS_NONE_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_WELFORD_BIAS_NONE_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseWelford);
     } else if (TILING_KEY_IS(TILING_WELFORD_BIAS_ELEWISE_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_WELFORD_BIAS_ELEWISE_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseWelford);
     } else if (TILING_KEY_IS(TILING_WELFORD_BIAS_BRC_DYN_QUANT)) {
+        usrWorkspace = AscendC::GetUserWorkspace(workspace);
         CREATE_DYNAMIC_QUANT_KRENEL(TILING_WELFORD_BIAS_BRC_DYN_QUANT,
                                     AddLayerNormQuantRegbase::KernelAddLayerNormDynamicQuantRegbaseWelford);
     } else if (TILING_KEY_IS(TILING_EMPTY_INPUT)) {

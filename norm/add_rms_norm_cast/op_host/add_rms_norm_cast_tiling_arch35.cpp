@@ -467,6 +467,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::PostTiling()
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
     size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    if (usrWorkspaceSize == 0) {
+        sysWorkSpaceSize = 0;
+    }
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
