@@ -35,13 +35,6 @@ class Functionavgpool3dApi(BaseApi):
         else:
             is_16 = False
 
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
-
         model_result = torch.ops.aten.avg_pool3d_backward(
             x1,
             x2,
