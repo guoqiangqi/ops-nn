@@ -33,6 +33,7 @@
  *      「给了 0」和「没给」由它在不在 attribute() 列表里区分，不会混。
  */
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -79,10 +80,17 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     // -----------------------------------------------------------------------
     // 1) 属性先读完 —— bias 的实例数要靠 bias_mask 才能算出来。
     // -----------------------------------------------------------------------
+    // IR 里是 REQUIRED 的那几个。在这里查一遍是为了把错误提前到**解析期**，
+    // 报「onnx 节点上少了属性 X」，而不是 GE 那句笼统的 verify 失败 ——
+    // 手写 onnx 的时候这个差别很大。
+    static const char* const kRequiredAttrs[] = {"kernel_size", "strides", "pads",
+                                                 "out_dtype", "bias_mask"};
+    std::vector<std::string> seen;
     int64_t biasMask = kBiasMaskDefault;
     bool biasMaskGiven = false;
     for (const auto& attr : node->attribute()) {
         const std::string name = attr.name();
+        seen.push_back(name);
         if (name == "kernel_size" || name == "strides" || name == "pads" ||
             name == "fixed_shift" || name == "relu") {
             // fixed_shift 和 relu 也是 INTS 了（每层一项）。
@@ -127,6 +135,17 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
             return FAILED;
         }
     }
+    for (const char* req : kRequiredAttrs) {
+        if (std::find(seen.begin(), seen.end(), std::string(req)) == seen.end()) {
+            OP_LOGE(GetOpName(op_dst).c_str(),
+                    "onnx 节点上少了必填属性 %s。这几个都是必填的：kernel_size / strides / "
+                    "pads / out_dtype / bias_mask —— 它们没有可用的缺省值，漏传会静默编出"
+                    "一个几何或通路全错的 om",
+                    req);
+            return FAILED;
+        }
+    }
+
     // mask 里超出 kNumConvs 的位表达不了任何东西 —— 拦在这里，否则调用方以为自己
     // 给某一层开了 bias，而那一层根本不存在。
     if ((biasMask >> static_cast<int64_t>(kNumConvs)) != 0 || biasMask < 0) {

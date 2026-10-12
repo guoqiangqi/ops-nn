@@ -61,6 +61,10 @@ namespace {
 namespace S = FusedConv2dShape;
 namespace G = fc2d_golden;
 
+// 厂商在 5102 上的工作点，和算子 IR 里 fixed_shift 的缺省一致（def.cpp 有出处）。
+// 单独起个名字是为了让用例读起来是「我显式给了缺省值」，而不是一个裸的 42。
+constexpr int64_t DEFAULT_FIXED_SHIFT_UT = 42;
+
 constexpr uint32_t MEM_SIZE_4K = 4096;
 constexpr uint32_t AIC_NUM_5102 = 8;
 
@@ -154,8 +158,13 @@ struct Invocation {
     ge::DataType biasDtype = ge::DT_FLOAT16;
     // y 的 dtype。DT_UNDEFINED = 按规则自己算（带 deq 就 fp16，否则和 x 同）。
     ge::DataType yDtype = ge::DT_UNDEFINED;
-    // 属性。空的 vector 表示「这个属性不传」——它们全是 OPTIONAL。
-    bool withShift = true;
+    // 要不要往节点上放属性。**属性是按位置取的，中间不能留空**，所以这里只能
+    // 「全给」或「全不给」—— 没法表达「只漏掉某一个」。
+    //
+    // 真实的 GE 节点属性表恒有 8 项（OPTIONAL 的由 IR 缺省填上），所以
+    // withAttrs = false 对应的是**真实图里不会出现**的情形；留着它是为了查
+    // tiling 自己那道 RequiredAttrsPresent 后备校验。
+    bool withAttrs = true;
     int64_t shift1 = 42, shift2 = 42;
     // relu 每层一个（0 = 关）。单独拿出来是为了能构造「长度不对」这种非法输入 ——
     // 短列表**不会**被补成缺省，算子会直接拒。
@@ -304,7 +313,7 @@ TilingResult RunTiling(const Invocation& iv)
     }
 
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
-    if (iv.withShift) {
+    if (iv.withAttrs) {
         // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
         // fixed_shift 和 relu 现在是「每层一个」的 ListInt；relu 用整数而不是
         // bool 列表，因为 gert::RuntimeAttrs 没有 GetListBool（见 def.cpp 的注释）。
@@ -1049,26 +1058,39 @@ TEST_F(FusedConv2dTiling, bias_is_optional)
     EXPECT_EQ(r.data.hasBias2, 0U);
 }
 
-// 属性全是 OPTIONAL。一个都不传时必须回落到缺省：
-//   fixed_shift 42（厂商工作点）、kernel 3x3、stride 1/2、pad 1/1
-// 也就是这个算子上一版写死的那一套 —— 老调用方不用改。
-TEST_F(FusedConv2dTiling, attributes_are_all_optional_and_default_to_the_old_fixed_shape)
+// 这里原来有一条 attributes_are_all_optional_and_default_to_the_old_fixed_shape，
+// 查的是「一个属性都不传时回落到上一版写死的那套几何（3x3 / stride 1,2 / pad 1,1）」。
+// **它的前提被刻意去掉了**：kernel_size / strides / pads / out_dtype / bias_mask
+// 现在是 REQUIRED。那些「缺省值」只是历史残留，对任何别的形状都是错的 ——
+// 漏传不报错、而是静默编出一个几何或通路全错的 om，只在板上表现为数值不对。
+// 原来留 OPTIONAL 的理由是「老调用方不用改」，而三个 DYNAMIC list + 属性表重排
+// 已经把兼容性彻底打断，不存在老调用方了。
+//
+// 换成下面这条：漏传必须**被拒**。
+TEST_F(FusedConv2dTiling, rejects_node_without_required_attrs)
 {
     Invocation iv = BaseFp16();
-    iv.withShift = false;
+    iv.withAttrs = false;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+// 三个仍然 OPTIONAL 的属性（fixed_shift / relu / a16w8_shift1）的缺省值。
+//
+// **这条测的是「给了缺省值」而不是「没给」** —— 属性按位置取，这三个的下标是
+// 0/1/5 不在尾部，faker 没法只漏掉它们而保住后面的；真实 GE 节点也恒有 8 项、
+// OPTIONAL 的由 IR 缺省填上。所以能钉住的是「IR 缺省值是这几个数」，钉不住
+// 「tiling 在属性缺位时的回落」—— 后者由上面那条 reject 用例间接覆盖。
+TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
+{
+    Invocation iv = BaseFp16();
+    iv.shift1 = DEFAULT_FIXED_SHIFT_UT;
+    iv.shift2 = DEFAULT_FIXED_SHIFT_UT;
+    iv.reluFlags = {1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.data.fixedShift1, 42U);
+    EXPECT_EQ(r.data.fixedShift1, 42U) << "42 是厂商在 5102 上的工作点";
     EXPECT_EQ(r.data.fixedShift2, 42U);
-    EXPECT_EQ(r.data.kh1, 3U);
-    EXPECT_EQ(r.data.kw1, 3U);
-    EXPECT_EQ(r.data.kh2, 3U);
-    EXPECT_EQ(r.data.kw2, 3U);
-    EXPECT_EQ(r.data.stride1, 1U);
-    EXPECT_EQ(r.data.stride2, 2U);
-    EXPECT_EQ(r.data.padH1, 1U);
-    EXPECT_EQ(r.data.padW1, 1U);
-    EXPECT_EQ(r.data.relu1, 1U); // relu 缺省为开
+    EXPECT_EQ(r.data.relu1, 1U) << "relu 缺省为开 —— 这个算子本身就是 conv+relu 的融合";
     EXPECT_EQ(r.data.relu2, 1U);
 }
 

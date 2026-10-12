@@ -82,26 +82,17 @@
         {
           "name": "kernel_size",
           "dtype": "list_int",
-          "value": [
-            3,
-            3
-          ]
+          "value": null
         },
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": [
-            1,
-            2
-          ]
+          "value": null
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
+          "value": null
         },
         {
           "name": "a16w8_shift1",
@@ -111,7 +102,7 @@
         {
           "name": "out_dtype",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
           "name": "bias_mask",
@@ -199,26 +190,17 @@
         {
           "name": "kernel_size",
           "dtype": "list_int",
-          "value": [
-            3,
-            3
-          ]
+          "value": null
         },
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": [
-            1,
-            2
-          ]
+          "value": null
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
+          "value": null
         },
         {
           "name": "a16w8_shift1",
@@ -228,7 +210,7 @@
         {
           "name": "out_dtype",
           "dtype": "int",
-          "value": 2
+          "value": null
         },
         {
           "name": "bias_mask",
@@ -316,26 +298,17 @@
         {
           "name": "kernel_size",
           "dtype": "list_int",
-          "value": [
-            3,
-            3
-          ]
+          "value": null
         },
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": [
-            1,
-            2
-          ]
+          "value": null
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
+          "value": null
         },
         {
           "name": "a16w8_shift1",
@@ -345,7 +318,7 @@
         {
           "name": "out_dtype",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
           "name": "bias_mask",
@@ -433,26 +406,17 @@
         {
           "name": "kernel_size",
           "dtype": "list_int",
-          "value": [
-            3,
-            3
-          ]
+          "value": null
         },
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": [
-            1,
-            2
-          ]
+          "value": null
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": [
-            1,
-            1
-          ]
+          "value": null
         },
         {
           "name": "a16w8_shift1",
@@ -462,7 +426,7 @@
         {
           "name": "out_dtype",
           "dtype": "int",
-          "value": 1
+          "value": null
         },
         {
           "name": "bias_mask",

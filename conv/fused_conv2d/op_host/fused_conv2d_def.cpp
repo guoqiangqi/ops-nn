@@ -166,8 +166,12 @@ public:
         // 注：CANN 的 conv2d_v2 tiling 侧读同名属性（ATTR_FIXED_SHIFT_VALUE_INDEX），
         // 但它的 conv2d_v2_def.cpp 只声明了 8 个属性、并不含 fixed_shift，所以那条
         // 路径在当前版本上跑不通，不能当作可直接复用的先例。
-        // **只有 fp16 定点通路用这两个。** int8 通路的缩放走 per-channel scale 输入，
-        // 所以这里是 OPTIONAL —— 否则 int8 的调用方要被迫传两个对它毫无意义的值。
+        // **只有 fp16 定点通路用它。** int8 通路的缩放走 per-channel 定标表，
+        // 所以这里**保持 OPTIONAL** —— 否则 int8 的调用方要被迫传两个对它毫无
+        // 意义的值。判据是「缺省值对一个不知道这个属性存在的调用方是不是对的」：
+        // 这里是对的（4 条通路里 3 条根本不读它，剩下那条的缺省就是厂商工作点），
+        // 而 kernel_size/strides/pads/out_dtype/bias_mask 不是，所以那五个改成了
+        // REQUIRED。
         //
         // 缺省 42 不是随手挑的：它是厂商在 5102 上的工作点
         //   matmul/common/cmct/block/block_mmad_pingpong_without_que.h:144
@@ -190,6 +194,11 @@ public:
         // （0x8000）而不是 +0。golden 必须照做，否则逐位比对会在所有负数位置上
         // 报错，而数值上 -0 == +0，极难察觉。
         // 每层一个，0 = 关、非 0 = 开。缺省全开。
+        //
+        // **保持 OPTIONAL，但这是三个 OPTIONAL 里最靠边的一个。** 理由：这个算子
+        // 本身就是 conv+relu 的融合，不知道这个属性存在的调用方几乎必然就是要
+        // relu。代价是「想关 relu 却漏传」会静默多做一次钳位 —— 如果以后觉得这个
+        // 代价不划算，它就该跟着改 REQUIRED。
         //
         // **只能是 ListInt，不能是 ListBool。** OpDef 里 ListBool 声明得出来
         // （op_def.h:340），但 tiling 侧**读不到** —— gert::RuntimeAttrs 只有
@@ -219,9 +228,18 @@ public:
         //
         // **追加只能加在末尾。** ACL 是按属性值匹配 .om 的，中间插一个会让所有现存
         // 的 .om 匹配不上，报出来是「算子没找到」（100024），极难定位。
-        this->Attr("kernel_size").AttrType(OPTIONAL).ListInt({3, 3});
-        this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 2});
-        this->Attr("pads").AttrType(OPTIONAL).ListInt({1, 1});
+        //
+        // **这三个是 REQUIRED。** 它们的「缺省值」只是这个算子上一版写死的那一套，
+        // 对任何别的形状都是错的 —— 漏传不会报错，而是静默编出一个几何全错的 om，
+        // 只在板上表现为数值不对。原来留 OPTIONAL 的理由是「老调用方不用改」，
+        // 而三个 DYNAMIC list + 属性表重排已经把兼容性彻底打断，不存在老调用方了。
+        //
+        // 先例：CANN 自己的 conv2d / conv2d_v2 / quant_conv2d 的 strides 和 pads
+        // 都是 REQUIRED；deformable_conv2d（和本算子一样把权重声明成 ND，所以也
+        // 需要 kernel_size）的 kernel_size / stride / padding 三个也都是 REQUIRED。
+        this->Attr("kernel_size").AttrType(REQUIRED).ListInt();
+        this->Attr("strides").AttrType(REQUIRED).ListInt();
+        this->Attr("pads").AttrType(REQUIRED).ListInt();
         // A16W8 has a 29-bit fixed-point range, distinct from A16W16's 58.
         // Keeping a separate appended attribute preserves the three existing
         // paths and gives the mixed path a legal default.
@@ -239,7 +257,10 @@ public:
         //
         // 缺省 DT_FLOAT16：不传属性时按 fp16 出口走，对全 fp16 通路（最常见的
         // 缺省调用方）是对的。
-        this->Attr("out_dtype").AttrType(OPTIONAL).Int(static_cast<int64_t>(ge::DT_FLOAT16));
+        // **REQUIRED。** 漏传时按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的
+        // s8f16 通路** —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，
+        // 整条通路都换了（conv2 出口从 VREQ8 变成 VDEQF16），om 本身编得过去。
+        this->Attr("out_dtype").AttrType(REQUIRED).Int();
         // 哪些层带 bias。bit i = conv_{i+1} 带 bias。
         //   0b00 = 都不带   0b01 = 只有 conv1   0b10 = 只有 conv2   0b11 = 都带
         //
@@ -247,8 +268,11 @@ public:
         // **这条一致性由 tiling 做死校验**，不一致当场拒 —— 否则 list 里的实例会
         // 被安到错误的层上，结果是错数而不是报错。
         //
-        // 缺省 0b11 = 两层都带，和旧行为（两个 OPTIONAL 都传）一致。
-        this->Attr("bias_mask").AttrType(OPTIONAL).Int(3);
+        // **REQUIRED。** 漏传时按 0b11 走，等于说「两层都有 bias」。而 bias list
+        // 恒长、调用方必须传两个张量，那两个占位张量的长度恰好就是 cout1/cout2
+        // （形状校验因此也过得去）—— 于是不想要 bias 的调用方会**静默多加一次
+        // bias**。这类「不报错、只是数值不对」是最难查的。
+        this->Attr("bias_mask").AttrType(REQUIRED).Int();
 
         this->Output("y")
             .ParamType(REQUIRED)

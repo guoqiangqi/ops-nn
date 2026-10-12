@@ -50,13 +50,16 @@ REG_OP(FusedConv2d)
     .OUTPUT(y, ge::TensorType::ALL())
     .ATTR(fixed_shift, ListInt, {42, 42})
     .ATTR(relu, ListInt, {1, 1})
-    .ATTR(kernel_size, ListInt, {3, 3})
-    .ATTR(strides, ListInt, {1, 2})
-    .ATTR(pads, ListInt, {1, 1})
+    // 这三个是 REQUIRED：它们的「缺省值」只是上一版写死的那套，漏传会静默编出
+    // 几何全错的 om。先例 conv/quant_conv3d/op_graph/quant_conv3d_proto.h:144。
+    .REQUIRED_ATTR(kernel_size, ListInt)
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
     .ATTR(a16w8_shift1, Int, 29)
-    // 下面两个是追加的，顺序必须和 def 文件一致。
-    .ATTR(out_dtype, Int, 1)
-    .ATTR(bias_mask, Int, 3)
+    // 这两个也是 REQUIRED，理由见 def 文件：漏传会分别静默换掉整条通路
+    // （out_dtype）和静默多加一次 bias（bias_mask）。顺序必须和 def 一致。
+    .REQUIRED_ATTR(out_dtype, Int)
+    .REQUIRED_ATTR(bias_mask, Int)
     .OP_END_FACTORY_REG(FusedConv2d);
 
 }  // namespace ge

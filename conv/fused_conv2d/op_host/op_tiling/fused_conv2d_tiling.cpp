@@ -118,6 +118,43 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
 constexpr int DEFAULT_FIXED_SHIFT = 42; // 厂商在 5102 上的工作点，见 def.cpp
 constexpr int DEFAULT_A16W8_SHIFT = 29;
 
+// kernel_size / strides / pads / out_dtype / bias_mask 在 IR 里是 REQUIRED
+// （fused_conv2d_def.cpp）。GE 本该在 Verify 阶段就挡住漏传，这里是**后备**：
+// 没有它的话，下面的 ReadPads / ListInt2 / ReadIntAttr 会照样回落到缺省，
+// 于是漏传又变成「静默编出一个几何全错的 om」—— 正是改 REQUIRED 要消灭的那件事。
+//
+// 判据用 GetAttrNum() 的边界 + 取值指针是否为空：REQUIRED 被真正执行时这条恒真，
+// 所以它平时是死代码；而它一旦触发，说明有一条路径绕过了 Verify，那更该知道。
+inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* nodeName)
+{
+    struct Req {
+        size_t idx;
+        const char* name;
+        bool isList;
+    };
+    static const Req kReq[] = {
+        {ATTR_KERNEL_SIZE, "kernel_size", true},
+        {ATTR_STRIDES, "strides", true},
+        {ATTR_PADS, "pads", true},
+        {ATTR_OUT_DTYPE, "out_dtype", false},
+        {ATTR_BIAS_MASK, "bias_mask", false},
+    };
+    for (const Req& r : kReq) {
+        const bool missing =
+            (attrs == nullptr) || (attrs->GetAttrNum() <= r.idx) ||
+            (r.isList ? (attrs->GetListInt(r.idx) == nullptr) : (attrs->GetInt(r.idx) == nullptr));
+        if (missing) {
+            OP_LOGE(nodeName,
+                    "fused_conv2d: 属性 %s 是必填的，节点上没有。"
+                    "它没有可用的缺省值 —— 回落到缺省会静默编出一个几何或通路全错的 om，"
+                    "只在板上表现为数值不对（属性总数 %zu，它的下标是 %zu）",
+                    r.name, attrs == nullptr ? static_cast<size_t>(0) : attrs->GetAttrNum(), r.idx);
+            return false;
+        }
+    }
+    return true;
+}
+
 // 读一个「每层一个」的 ListInt 属性（fixed_shift / relu）。属性是 OPTIONAL，
 // 不给就全取缺省；**给了就必须正好 NUM_CONVS 个**。
 //
@@ -400,6 +437,9 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // 属性对象本身必须在，但**不能**要求「至少 N 个」—— 属性全是 OPTIONAL，一个
     // 都不传是合法的：int8 通路不用 fixed_shift，fp16 通路不用 scale 张量。
     if (attrs == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!RequiredAttrsPresent(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
     // fixed_shift 是可选的（int8 通路不用它），缺省取厂商工作点 42。

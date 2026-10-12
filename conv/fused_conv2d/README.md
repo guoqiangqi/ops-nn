@@ -270,20 +270,43 @@ y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序�
 所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
 声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
 
-属性（全部 OPTIONAL）如下，**顺序就是属性下标**。
+属性如下，**顺序就是属性下标**（下标按位置算，中间不能留空）。
 
-| # | 属性 | 类型 | 缺省 | 说明 |
-| :-- | :-- | :-- | :-- | :-- |
-| 0 | `fixed_shift` | list_int | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
-| 1 | `relu` | list_int | [1, 1] | 每层一个 ReLU 开关，0 = 关 |
-| 2 | `kernel_size` | list_int | [3, 3] | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`。见下面「两层的 kernel 可以不一样大」 |
-| 3 | `strides` | list_int | [1, 2] | [stride1, stride2] |
-| 4 | `pads` | list_int | [1, 1] | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种 |
-| 5 | `a16w8_shift1` | int | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
-| 6 | `out_dtype` | int | 1 (`DT_FLOAT16`) | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
-| 7 | `bias_mask` | int | 3 | bit i = conv_{i+1} 带 bias。0b00 都不带 / 0b01 只有 conv1 / 0b10 只有 conv2 / 0b11 都带 |
+| # | 属性 | 类型 | 必填 | 缺省 | 说明 |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| 0 | `fixed_shift` | list_int | 可选 | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
+| 1 | `relu` | list_int | 可选 | [1, 1] | 每层一个 ReLU 开关，0 = 关 |
+| 2 | `kernel_size` | list_int | **必填** | — | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]`。见下面「两层的 kernel 可以不一样大」 |
+| 3 | `strides` | list_int | **必填** | — | [stride1, stride2] |
+| 4 | `pads` | list_int | **必填** | — | [p1, p2]，或 [padH1, padW1, padH2, padW2]。非方核必须用长度 4 的那种 |
+| 5 | `a16w8_shift1` | int | 可选 | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
+| 6 | `out_dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
+| 7 | `bias_mask` | int | **必填** | — | bit i = conv_{i+1} 带 bias。0b00 都不带 / 0b01 只有 conv1 / 0b10 只有 conv2 / 0b11 都带 |
 
-三点要紧的：
+**必填 / 可选的判据：缺省值对一个不知道这个属性存在的调用方是不是对的。**
+
+那五个必填的，缺省值都是任意的，漏传不会报错、而是静默编出一个几何或通路全错的
+om，只在板上表现为数值不对：
+
+* `kernel_size` / `strides` / `pads` 的「缺省」只是这个算子上一版写死的那一套
+  （3×3、stride 1/2、pad 1/1），对任何别的形状都是错的。
+  先例：CANN 自己的 `conv2d` / `conv2d_v2` / `quant_conv2d` 的 `strides` 和 `pads`
+  都是 REQUIRED；`deformable_conv2d`（和本算子一样把权重声明成 ND，所以也需要
+  `kernel_size`）那三个也都是 REQUIRED。
+* `out_dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
+  —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，conv2 的出口从 VREQ8
+  变成了 VDEQF16，而 om 本身编得过去。
+* `bias_mask` 漏传按 0b11 走。而 bias list 恒长、调用方**必须**传两个张量，那两个
+  占位张量的长度恰好就是 `Cout1`/`Cout2`（形状校验因此也过得去）—— 于是不想要
+  bias 的调用方会静默多加一次 bias。
+
+三个可选的，缺省值对不知道它的调用方是对的：`fixed_shift` 和 `a16w8_shift1`
+在 4 条通路里各只有 1 条会读（别的通路被迫传一个毫无意义的值更糟），缺省分别是
+厂商在 5102 上的工作点和硬件的定点范围；`relu` 缺省全开 —— 这个算子本身就是
+conv+relu 的融合。**`relu` 是三个里最靠边的一个**：想关 relu 却漏传会静默多做一次
+钳位，如果以后觉得这个代价不划算，它就该跟着改必填。
+
+另外两点要紧的：
 
 * **`fixed_shift` / `relu` 给了就必须正好一层一个，短列表不会被补成缺省。**
   那样调用方给的值会被悄悄丢掉，而这两个属性写错都不报错 —— `fixed_shift` 会让
@@ -293,10 +316,6 @@ y        [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序�
   （`op_def.h:340`），但 tiling 侧读不到 —— `gert::RuntimeAttrs` 只有
   `GetListInt` / `GetListFloat` / `GetBool`，**没有 `GetListBool`**。
   顺带 ONNX 的 `AttributeProto` 也没有 `BOOLS` 这个类型。
-* **`out_dtype` 是必需的，不是冗余。** y 的 dtype 以前靠「`dequant_scale2` 传没传」
-  推断；三张定标表并进 `quant` 之后那个判别消失了 —— 「x int8 出 int8」和
-  「x int8 出 fp16」两条通路的输入侧完全同形（都 2 个 uint64 实例、形状也相同）。
-
 `a16w8_shift1` 是**最后一个名字里还带层号的属性**。它和 `fixed_shift` 不是一回事
 （29 位定点范围 vs 58 位），目前只有 conv1 的 A16W8 通路用。真要融第三层的话，
 它也该收成 `a16w8_shift` 列表。
