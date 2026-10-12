@@ -14,6 +14,7 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
+#include "op_common/op_host/util/shape_util.h"
 #include "util/math_util.h"
 #include "graph/utils/type_utils.h"
 
@@ -57,6 +58,15 @@ static ge::graphStatus DynamicQuantInferShape(gert::InferShapeContext* context)
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     gert::Shape* scaleShape = context->GetOutputShape(1);
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*scaleShape);
+        return GRAPH_SUCCESS;
+    }
+    const size_t inputRank = xShape->GetDimNum();
+    OP_CHECK_IF(inputRank == 0, OP_LOGE(context->GetNodeName(), "DynamicQuant input x must have rank greater than 0"),
+                return GRAPH_FAILED);
+
     *yShape = *xShape;
     scaleShape->SetDimNum(xShape->GetDimNum() - 1);
     for (uint32_t i = 0; i < xShape->GetDimNum() - 1; ++i) {
