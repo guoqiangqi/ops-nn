@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "op_kernel/platform_util.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 
 template <typename T>
@@ -38,12 +39,43 @@ struct noConcalcParams {
     uint64_t nonIndexStride_[4] = {0, 0, 0, 0};
     uint64_t valueStride_[8] = {0, 0, 0, 0};
     uint64_t valueViewStride_[8] = {0, 0, 0, 0};
+    T indexShape_[4] = {0, 0, 0, 0};
+    T indexCum_[4] = {1, 1, 1, 1};
     bool isIndexPut_{false};
     int32_t valueDimNum_{0};
 };
 
 namespace Index {
 using namespace AscendC;
+
+// One-pass SIMT pre-scan over all indices tensors (which may be non-contiguous views):
+// O(indices) bounds check, decoupled from the output-length hot loop.
+template <typename P, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtCheckIndicesNoCon(
+    uint32_t idxCount_, uint32_t idxDimNum_, __ubuf__ noConcalcParams<T2>* calcParamsPtr_)
+{
+    T2 total_ = calcParamsPtr_->indexCum_[0] * calcParamsPtr_->indexShape_[0];
+    for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < total_; i += gridDim.x * blockDim.x) {
+        T2 coord[4] = {0, 0, 0, 0};
+        T2 rem = i;
+        for (uint32_t k = 0; k + 1 < idxDimNum_; ++k) {
+            coord[k] = rem / calcParamsPtr_->indexCum_[k];
+            rem -= coord[k] * calcParamsPtr_->indexCum_[k];
+        }
+        if (idxDimNum_ > 0) {
+            coord[idxDimNum_ - 1] = rem;
+        }
+        for (uint32_t j = 0; j < idxCount_; ++j) {
+            uint64_t addr = 0;
+            for (uint32_t k = 0; k < idxDimNum_; ++k) {
+                addr += static_cast<uint64_t>(coord[k]) * calcParamsPtr_->indexedDimStride_[j][k];
+            }
+            int64_t curIdx = ((const __gm__ P*)calcParamsPtr_->indexList_[j])[addr];
+            int64_t bound = calcParamsPtr_->usedIndexInputShape[j];
+            assert(curIdx < bound && curIdx >= -bound);
+        }
+    }
+}
 
 constexpr uint32_t NOCON_DIM_NUMS_ONE = 1;
 constexpr uint32_t NOCON_DIM_NUMS_TWO = 2;
@@ -206,6 +238,14 @@ __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::ComputeParameter(In
         indexContinue_ = 0;
     }
 
+    {
+        T2 cum = 1;
+        for (int32_t k = static_cast<int32_t>(indexedDimNum_) - 1; k >= 0; --k) {
+            calcParamsPtr_->indexCum_[k] = cum;
+            calcParamsPtr_->indexShape_[k] = static_cast<T2>(tilingData.indexShape[k]);
+            cum *= static_cast<T2>(tilingData.indexShape[k]);
+        }
+    }
     for (uint16_t i = 0; i < indexedDimNum_; i++) {
         calcParamsPtr_->indexedDimStride_[0][i] = tilingData.indexStride1[i];
         calcParamsPtr_->indexedDimStride_[1][i] = tilingData.indexStride2[i];
@@ -279,6 +319,8 @@ template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexNoContiguous<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
+    asc_vf_call<SimtCheckIndicesNoCon<P, T2, THREAD_DIM_LAUNCH_BOUND>>(dim3{NONCON_THREAD_DIM}, indexedNum_,
+                                                                       indexedDimNum_, calcParamsPtr_);
     if (indexedNum_ == NOCON_COUNT_NUMS_ONE && indexedDimNum_ == NOCON_DIM_NUMS_ONE &&
         inputDimNum_ == NOCON_DIM_NUMS_ONE) {
         asc_vf_call<SimtComputeNoContinuous<T, F, P, NOCON_COUNT_NUMS_ONE, NOCON_DIM_NUMS_ONE, NOCON_DIM_NUMS_ONE, T2>>(

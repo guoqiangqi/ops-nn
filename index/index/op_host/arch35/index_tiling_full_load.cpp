@@ -33,6 +33,8 @@ static constexpr size_t DIM_THRESHOLD = 2;
 static constexpr size_t DIM_NUM_TWO = 2;
 static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t INDEX_THRESHOLD = 16;
+static constexpr int64_t
+    CHECK_BUF_SIZE = 1024 * 4 * 3; // UB scratch reserved for the vectorized bounds check (acc + tmp + reduce work)
 static constexpr int64_t LAST_AXIS_THRESHOLD = 64;
 static constexpr int64_t MAX_INT32_NUM = 2147483647;
 static constexpr int64_t MAX_UINT16_NUM = 65535;
@@ -139,12 +141,12 @@ ge::graphStatus IndexFullLoadTiling::CalcUBBuffer()
     int64_t inputSize = Ops::Base::CeilAlign(inputShape_.GetShapeSize() * inputOutputDtypeSize, blockSize_);
     if (indicesDtypeSize == dtypeSizeB64) {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
-                      indicesTensorNum_ * blockSize_ * DOUBLE - blockSize_) /
+                      indicesTensorNum_ * blockSize_ * DOUBLE - blockSize_ - CHECK_BUF_SIZE) /
                      (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + dtypeSizeB32 * indicesTensorNum_ * DOUBLE +
                       indicesDtypeSize);
     } else {
         ubIndices_ = (static_cast<int64_t>(ubSize_) - inputSize - DOUBLE * blockSize_ -
-                      indicesTensorNum_ * blockSize_ * DOUBLE) /
+                      indicesTensorNum_ * blockSize_ * DOUBLE - CHECK_BUF_SIZE) /
                      (lastAxisSize_ * inputOutputDtypeSize * DOUBLE + indicesDtypeSize * indicesTensorNum_ * DOUBLE);
     }
     if (ubIndices_ <= 0) {

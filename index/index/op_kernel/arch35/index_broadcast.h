@@ -42,6 +42,33 @@ namespace Index {
 constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t BC_LARGE_TAIL_FACTOR = 2;
 constexpr uint32_t BC_SUB_GROUPS = 4;
+constexpr uint32_t BC_CHECK_THREAD_DIM = 1024;
+
+// One-pass SIMT pre-scan over all (possibly broadcast) indices tensors: tensor j's real element
+// count = prod over broadcast dims d of (effectiveStride[j][d] != 0 ? broadcastShape[d] : 1),
+// where broadcastShape is recovered from broadcastDivisor (cumulative strides).
+template <typename P, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtCheckIndicesBoundsBc(
+    uint32_t indexedDimNum_, uint32_t bDimNum_, T2 indexSizeTotal_, __ubuf__ BroadcastCalcParams<T2>* calcParamsPtr_)
+{
+    for (uint32_t j = 0; j < indexedDimNum_; ++j) {
+        const __gm__ P* indexTensor = (const __gm__ P*)calcParamsPtr_->indexList_[j];
+        int64_t bound = calcParamsPtr_->indexedShape_[j];
+        T2 tensorSize = 1;
+        for (uint32_t d = 0; d < bDimNum_; ++d) {
+            if (calcParamsPtr_->effectiveStride_[j][d] != 0) {
+                T2 shapeD = (d == 0) ?
+                                (indexSizeTotal_ / calcParamsPtr_->broadcastDivisor_[0]) :
+                                (calcParamsPtr_->broadcastDivisor_[d - 1] / calcParamsPtr_->broadcastDivisor_[d]);
+                tensorSize *= shapeD;
+            }
+        }
+        for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < tensorSize; i += gridDim.x * blockDim.x) {
+            int64_t curIdx = indexTensor[i];
+            assert(curIdx < bound && curIdx >= -bound);
+        }
+    }
+}
 
 template <typename T, typename F, typename P, int Dim, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
 __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtComputeBroadcastContinue(
@@ -509,6 +536,9 @@ template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexBroadcast<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
+    asc_vf_call<SimtCheckIndicesBoundsBc<P, T2, BC_CHECK_THREAD_DIM>>(dim3{BC_CHECK_THREAD_DIM}, indexedDimNum_,
+                                                                      calcParamsPtr_->broadcastDimNum_,
+                                                                      static_cast<T2>(indexSize_), calcParamsPtr_);
     if (indexContinue_) {
         const uint32_t continueLaunchedDim = (indexedDimNum_ <= DIM_NUMS_FOUR) ? threadDim_ : smallThreadDim_;
         if (thirdLoopLength_ >= static_cast<T2>(continueLaunchedDim) * static_cast<T2>(BC_LARGE_TAIL_FACTOR)) {

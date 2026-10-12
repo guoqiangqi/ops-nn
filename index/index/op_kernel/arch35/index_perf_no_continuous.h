@@ -21,6 +21,7 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 struct SimtParams {
     uint64_t indexedStride[4][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};
@@ -69,6 +70,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        assert(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -77,6 +80,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        assert(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -112,6 +117,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        assert(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -120,6 +127,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        assert(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -128,6 +137,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
+        assert(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
+               indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO]);
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -165,6 +176,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx1 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ZERO][j];
         }
         int64_t indexValue1 = indexTensor0[idx1];
+        assert(indexValue1 < simtParamsPtr_->xShape[LIST_INDEX_ZERO] &&
+               indexValue1 >= -simtParamsPtr_->xShape[LIST_INDEX_ZERO]);
         if (indexValue1 < 0) {
             indexValue1 += simtParamsPtr_->xShape[LIST_INDEX_ZERO];
         }
@@ -173,6 +186,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx2 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_ONE][j];
         }
         int64_t indexValue2 = indexTensor1[idx2];
+        assert(indexValue2 < simtParamsPtr_->xShape[LIST_INDEX_ONE] &&
+               indexValue2 >= -simtParamsPtr_->xShape[LIST_INDEX_ONE]);
         if (indexValue2 < 0) {
             indexValue2 += simtParamsPtr_->xShape[LIST_INDEX_ONE];
         }
@@ -181,6 +196,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx3 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_TWO][j];
         }
         int64_t indexValue3 = indexTensor2[idx3];
+        assert(indexValue3 < simtParamsPtr_->xShape[LIST_INDEX_TWO] &&
+               indexValue3 >= -simtParamsPtr_->xShape[LIST_INDEX_TWO]);
         if (indexValue3 < 0) {
             indexValue3 += simtParamsPtr_->xShape[LIST_INDEX_TWO];
         }
@@ -189,6 +206,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM_LAUNCH_BOUND) inline void SimtDim
             idx4 += indexDim[j] * simtParamsPtr_->indexedStride[LIST_INDEX_THREE][j];
         }
         int64_t indexValue4 = indexTensor3[idx4];
+        assert(indexValue4 < simtParamsPtr_->xShape[LIST_INDEX_THREE] &&
+               indexValue4 >= -simtParamsPtr_->xShape[LIST_INDEX_THREE]);
         if (indexValue4 < 0) {
             indexValue4 += simtParamsPtr_->xShape[LIST_INDEX_THREE];
         }

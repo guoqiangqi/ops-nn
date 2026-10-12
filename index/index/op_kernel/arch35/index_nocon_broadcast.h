@@ -32,10 +32,41 @@ struct noConBcCalcParams {
     T indexPara[4] = {0, 0, 0, 0};
     uint64_t usedIndexStride_[4] = {0, 0, 0, 0};
     uint64_t nonIndexStride_[4] = {0, 0, 0, 0};
+    T broadcastShape_[4] = {0, 0, 0, 0};
+    T indexCum_[4] = {1, 1, 1, 1};
 };
 
 namespace Index {
 using namespace AscendC;
+
+// One-pass SIMT pre-scan over all broadcast indices tensors (possibly non-contiguous views):
+// address of broadcast coord c = sum_k c_k * indexBcStride[j][k]; bounds from usedIndexInputShape.
+template <typename P, typename T2, uint16_t LAUNCH_BOUND_LIMIT>
+__simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtCheckIndicesNoConBc(
+    uint32_t idxCount_, uint32_t bDimNum_, __ubuf__ noConBcCalcParams<T2>* calcParamsPtr_)
+{
+    T2 total_ = calcParamsPtr_->indexCum_[0] * calcParamsPtr_->broadcastShape_[0];
+    for (T2 i = blockIdx.x * blockDim.x + threadIdx.x; i < total_; i += gridDim.x * blockDim.x) {
+        T2 coord[4] = {0, 0, 0, 0};
+        T2 rem = i;
+        for (uint32_t k = 0; k + 1 < bDimNum_; ++k) {
+            coord[k] = rem / calcParamsPtr_->indexCum_[k];
+            rem -= coord[k] * calcParamsPtr_->indexCum_[k];
+        }
+        if (bDimNum_ > 0) {
+            coord[bDimNum_ - 1] = rem;
+        }
+        for (uint32_t j = 0; j < idxCount_; ++j) {
+            uint64_t addr = 0;
+            for (uint32_t k = 0; k < bDimNum_; ++k) {
+                addr += static_cast<uint64_t>(coord[k]) * calcParamsPtr_->indexBcStride_[j][k];
+            }
+            int64_t curIdx = ((const __gm__ P*)calcParamsPtr_->indexList_[j])[addr];
+            int64_t bound = calcParamsPtr_->usedIndexInputShape[j];
+            assert(curIdx < bound && curIdx >= -bound);
+        }
+    }
+}
 
 #define NOCON_BC_VF_CALL(IdxCount, BcDim, InputDim)                                                      \
     asc_vf_call<SimtComputeNoConBroadcast<T, F, P, IdxCount, BcDim, InputDim, T2>>(                      \
@@ -175,6 +206,14 @@ __aicore__ inline void KernelIndexNoConBroadcast<T, F, P, T2>::ComputeParameter(
         indexContinue_ = 0;
     }
 
+    {
+        T2 cum = 1;
+        for (int32_t k = static_cast<int32_t>(broadcastDimNum_) - 1; k >= 0; --k) {
+            calcParamsPtr_->indexCum_[k] = cum;
+            calcParamsPtr_->broadcastShape_[k] = static_cast<T2>(tilingData.broadcastShape[k]);
+            cum *= static_cast<T2>(tilingData.broadcastShape[k]);
+        }
+    }
     for (uint16_t i = 0; i < broadcastDimNum_; i++) {
         calcParamsPtr_->indexBcStride_[0][i] = tilingData.indexBcStride[0][i];
         calcParamsPtr_->indexBcStride_[1][i] = tilingData.indexBcStride[1][i];
@@ -232,6 +271,8 @@ template <typename T, typename F, typename P, typename T2>
 __aicore__ inline void KernelIndexNoConBroadcast<T, F, P, T2>::Process()
 {
     DataSyncBarrier<MemDsbT::UB>();
+    asc_vf_call<SimtCheckIndicesNoConBc<P, T2, THREAD_DIM_LAUNCH_BOUND>>(dim3{NONCON_THREAD_DIM}, indexedNum_,
+                                                                         broadcastDimNum_, calcParamsPtr_);
     if (indexedNum_ == NOCON_COUNT_NUMS_ONE && broadcastDimNum_ == NOCON_DIM_NUMS_ONE &&
         inputDimNum_ == NOCON_DIM_NUMS_ONE) {
         NOCON_BC_VF_CALL(NOCON_COUNT_NUMS_ONE, NOCON_DIM_NUMS_ONE, NOCON_DIM_NUMS_ONE);

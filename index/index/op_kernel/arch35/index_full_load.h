@@ -20,10 +20,15 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "utils/debug/asc_assert.h"
 #include "index_tiling_data.h"
 
 namespace Index {
 using namespace AscendC;
+
+// Bounds check scratch: acc[FL_CHECK_PIECE] + tmp[FL_CHECK_PIECE] + reduce work[FL_CHECK_PIECE] (int32 each)
+constexpr uint32_t FL_CHECK_PIECE = 1024;
+constexpr uint32_t FL_CHECK_BUF_SIZE = FL_CHECK_PIECE * 4 * 3;
 
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr uint32_t B8 = 1;
@@ -56,6 +61,9 @@ private:
     __aicore__ inline void CopyInX();
     __aicore__ inline void CopyInIndices(int64_t loopIdx, int64_t length);
     __aicore__ inline __gm__ SrcU* GetTensorAddr(int64_t index, int64_t offset);
+    __aicore__ inline void AccumulateBoundsCheck(LocalTensor<U>& indicesLocal, uint32_t offsetElems,
+                                                 uint32_t indicesCount, int64_t bound);
+    __aicore__ inline void VerdictBoundsCheck();
     __aicore__ inline void Compute(LocalTensor<T>& inputLocal, uint32_t indicesCount);
     __aicore__ inline void ComputeDim1Each(Reg::MaskReg& maskValue, Reg::MaskReg& maskIndex, uint16_t loopIdx,
                                            uint16_t repeatElem, __ubuf__ T* inputAddr, __ubuf__ U* indicesAddr,
@@ -84,6 +92,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> indicesQueue_;
     TBuf<QuePosition::VECCALC> castBuff_;
+    TBuf<QuePosition::VECCALC> checkBuf_;
     int64_t currentCoreLoop_ = 0;
     int64_t currentCoreTail_ = 0;
     uint32_t blockIdx_ = 0;
@@ -116,6 +125,9 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Init
         pipe_.InitBuffer(castBuff_,
                          Ops::Base::CeilAlign(tilingData_.ubIndices * sizeof(SrcU), static_cast<uint64_t>(blockSize_)));
     }
+    pipe_.InitBuffer(checkBuf_, static_cast<uint64_t>(FL_CHECK_BUF_SIZE));
+    LocalTensor<U> checkAcc = checkBuf_.Get<U>();
+    Duplicate<U>(checkAcc, static_cast<U>(0), FL_CHECK_PIECE);
     return;
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
@@ -134,6 +146,7 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Proc
     CopyInIndices(currentCoreLoop_ - 1, currentCoreTail_);
     Compute(inputLocal, static_cast<uint32_t>(currentCoreTail_));
     CopyOut(currentCoreLoop_ - 1, currentCoreTail_);
+    VerdictBoundsCheck();
     inQueue_.FreeTensor(inputLocal);
     return;
 }
@@ -185,6 +198,43 @@ __aicore__ inline __gm__ SrcU* KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NU
     return inputList_.GetDataPtr<SrcU>(index) + offset;
 }
 template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::AccumulateBoundsCheck(
+    LocalTensor<U>& indicesLocal, uint32_t offsetElems, uint32_t indicesCount, int64_t bound)
+{
+    // Vectorized bounds check on the indices already in UB:
+    //   diff = idx - clamp(idx, -bound, bound-1);  acc = max(acc, |diff|)
+    // accumulate into checkBuf_ (UB-carried across chunks); verdict is read once per core in
+    // VerdictBoundsCheck() at the end of Process(). Runs fully on the vector pipe.
+    LocalTensor<U> checkAcc = checkBuf_.Get<U>();
+    LocalTensor<U> checkTmp = checkAcc[FL_CHECK_PIECE];
+    uint32_t done = 0;
+    while (done < indicesCount) {
+        uint32_t cur = (indicesCount - done < FL_CHECK_PIECE) ? (indicesCount - done) : FL_CHECK_PIECE;
+        Mins<U>(checkTmp, indicesLocal[offsetElems + done], static_cast<U>(bound - 1), cur);
+        Maxs<U>(checkTmp, checkTmp, static_cast<U>(-bound), cur);
+        Sub<U>(checkTmp, indicesLocal[offsetElems + done], checkTmp, cur);
+        Abs<U>(checkTmp, checkTmp, cur);
+        Max<U>(checkAcc, checkAcc, checkTmp, cur);
+        done += cur;
+    }
+    return;
+}
+
+template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
+__aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::VerdictBoundsCheck()
+{
+    LocalTensor<U> checkAcc = checkBuf_.Get<U>();
+    LocalTensor<U> checkTmp = checkAcc[FL_CHECK_PIECE];
+    LocalTensor<U> reduceTmp = checkAcc[FL_CHECK_PIECE * 2];
+    ReduceMax<U>(checkTmp, checkAcc, reduceTmp, FL_CHECK_PIECE, false);
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    assert(checkTmp.GetValue(0) == 0);
+    return;
+}
+
+template <typename T, typename U, typename SrcU, uint8_t MASK_MODE, uint8_t DIM_NUM>
 __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Compute(LocalTensor<T>& inputLocal,
                                                                                     uint32_t indicesCount)
 {
@@ -193,6 +243,14 @@ __aicore__ inline void KernelIndexFullLoad<T, U, SrcU, MASK_MODE, DIM_NUM>::Comp
     __ubuf__ T* inputAddr = (__ubuf__ T*)inputLocal.GetPhyAddr();
     __ubuf__ U* indicesAddr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
     __ubuf__ T* outputAddr = (__ubuf__ T*)outputLocal.GetPhyAddr();
+    if constexpr (DIM_NUM == DIM1) {
+        AccumulateBoundsCheck(indicesLocal, 0, indicesCount, tilingData_.inputShape[INPUT_AXIS_7]);
+    } else {
+        for (uint32_t j = 0; j < tilingData_.indicesNum; ++j) {
+            AccumulateBoundsCheck(indicesLocal, j * indicesQueOffset_, indicesCount,
+                                  tilingData_.inputShape[INPUT_AXIS_6 + j]);
+        }
+    }
     uint16_t repeatTimes = 0;
     uint16_t inputRepeatElem = 0;
     uint16_t indexRepeatElem = 0;
