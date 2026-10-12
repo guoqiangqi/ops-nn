@@ -12,13 +12,16 @@
  * \file transpose_quant_batch_mat_mul.cpp
  * \brief
  */
+#ifndef TQBMM_COMPAT_HIF4_TYPES
+#define TQBMM_COMPAT_HIF4_TYPES
+typedef hifloat4x2_t hif4x2_t;
+using hif4_scale = uint32_t;
+#endif
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 #include "transpose_quant_batch_mat_mul_tiling_key.h"
 #include "transpose_quant_batch_mat_mul_asw_kernel_advanced.h"
 #include "transpose_quant_batch_mat_mul_tiling_key_public.h"
 #include "transpose_quant_batch_mat_mul_asw_block_advanced.h"
-#include "blaze/gemm/block/block_mmad_a8w8_fixpipe_quant.h"
-#include "blaze/gemm/block/block_mmad_a8w8_mix.h"
 #include "transpose_quant_batch_mat_mul_mx.h"
 #include "transpose_quant_batch_mat_mul_fixpipe_quant.h"
 #include "transpose_quant_batch_mat_mul_mix.h"

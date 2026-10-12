@@ -13,6 +13,11 @@
  * \brief TQBMM fixpipe quant tensor API wrapper (HIFP8)
  */
 #pragma once
+#ifndef TQBMM_COMPAT_HIF4_TYPES
+#define TQBMM_COMPAT_HIF4_TYPES
+typedef hifloat4x2_t hif4x2_t;
+using hif4_scale = uint32_t;
+#endif
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
