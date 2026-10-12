@@ -97,7 +97,7 @@ aclnnStatus aclnnMatmulCompress(
       <td>输入</td>
       <td>表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
       <td>-</td>
-      <td>FLOAT16</td>
+      <td>INT8</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -470,7 +470,7 @@ aclnnStatus aclnnMatmulCompress(
       // 创建mat2Compressed aclTensor
       std::string mat2FilePath = rootPath + "weight/weight.dat";
       ret = CreateAclTensor(mat2FilePath, mat2CompressedShape, sizeof(int8_t), &mat2CompressedDeviceAddr,
-                            aclDataType::ACL_FLOAT16, &mat2Compressed);
+                            aclDataType::ACL_INT8, &mat2Compressed);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Create mat2 tensor failed. ERROR: %d\n", ret); return ret);
       // 创建index aclTensor
       std::string indexFilePath = rootPath + "index/weight.dat";
