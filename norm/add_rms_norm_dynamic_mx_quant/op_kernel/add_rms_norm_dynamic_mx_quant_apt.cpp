@@ -28,9 +28,6 @@ __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(GM_ADDR x1, GM_ADDR x2,
                                                          GM_ADDR x3, GM_ADDR y, GM_ADDR x, GM_ADDR mxscale,
                                                          GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr) {
-        return;
-    }
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
@@ -47,12 +44,12 @@ __global__ __aicore__ void add_rms_norm_dynamic_mx_quant(GM_ADDR x1, GM_ADDR x2,
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_FULL_LOAD) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantRFullLoad<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y, HAS_X3 != 0> op(&pipe);
-        op.Init(x1, x2, gamma, beta, x3, y, x, mxscale, workspace, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x3, y, x, mxscale, rstd, &tilingDataIn);
         op.Process();
     } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_SPLIT_R) {
         GET_TILING_DATA_WITH_STRUCT(AddRmsNormDynamicMxQuantSplitRTilingData, tilingDataIn, tiling);
         AddRmsNormDynamicMxQuantSplitR<DTYPE_X1, DTYPE_GAMMA, DTYPE_Y, HAS_X3 != 0> op(&pipe);
-        op.Init(x1, x2, gamma, beta, x3, y, x, mxscale, workspace, rstd, &tilingDataIn);
+        op.Init(x1, x2, gamma, beta, x3, y, x, mxscale, rstd, &tilingDataIn);
         op.Process();
     }
 

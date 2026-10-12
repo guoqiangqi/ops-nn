@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_tiling.h"
@@ -225,7 +226,7 @@ ge::graphStatus LayerNormGradRecomputeTiling::GetWorkspaceSize()
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    workspaces[0] = static_cast<size_t>(DEFAULT_WORKSPACE_SIZE);
+    workspaces[0] = static_cast<size_t>(Ops::NN::GetVectorSystemWorkspaceSize(context_));
     return ge::GRAPH_SUCCESS;
 }
 

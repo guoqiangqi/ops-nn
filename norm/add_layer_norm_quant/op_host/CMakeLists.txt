@@ -9,3 +9,8 @@
 message(STATUS "=== Debug: start ops.norm.add_layer_norm_quant.op_host.CMakeLists.txt ")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE add_layer_norm_quant ACLNNTYPE aclnn_exclude DEPENDENCIES add_layer_norm)
+
+add_ops_compile_options(AddLayerNormQuant
+    COMPUTE_UNIT ascend950pr_9599
+    OPTIONS -DENABLE_CV_COMM_VIA_SSBUF=true
+)

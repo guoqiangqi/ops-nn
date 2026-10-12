@@ -11,6 +11,7 @@
  * \file group_norm_grad_regbase_tiling.cc
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "group_norm_grad_tiling_arch35.h"
 #include "op_host/tiling_templates_registry.h"
 

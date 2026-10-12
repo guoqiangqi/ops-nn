@@ -16,6 +16,7 @@
 #ifndef NORM_BATCH_NORM_TILING_H
 #define NORM_BATCH_NORM_TILING_H
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "register/tilingdata_base.h"
 #include "log/log.h"
 #include "error_util.h"
@@ -292,7 +293,7 @@ protected:
         auto platformInfo = context_->GetPlatformInfo();
         OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+        workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
         return ge::GRAPH_SUCCESS;
     }
     // 7、保存Tiling数据

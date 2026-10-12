@@ -9,3 +9,8 @@
 # ----------------------------------------------------------------------------
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE rms_norm_grad ACLNNTYPE aclnn)
+
+add_ops_compile_options(RmsNormGrad
+    COMPUTE_UNIT ascend950pr_9599 ascend350
+    OPTIONS -DENABLE_CV_COMM_VIA_SSBUF=true
+)

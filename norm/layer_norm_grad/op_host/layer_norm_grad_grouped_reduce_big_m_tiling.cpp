@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_tiling.h"
@@ -178,7 +179,7 @@ ge::graphStatus LayerNormGradGroupedReduceBigMTiling::GetWorkspaceSize()
 {
     constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     constexpr int64_t NUM_TWO = 2;
-    int64_t wsSize = commonParams.coreNum * commonParams.colSize * NUM_TWO * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
+    int64_t wsSize = commonParams.coreNum * commonParams.colSize * NUM_TWO * sizeof(float) + Ops::NN::GetVectorSystemWorkspaceSize(context_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;

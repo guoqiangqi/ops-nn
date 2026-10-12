@@ -13,6 +13,7 @@
  * \brief RmsNormGrad regbase tiling file
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
@@ -213,7 +214,7 @@ ge::graphStatus RmsNormGradBigMTiling::GetWorkspaceSize()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
 
     constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
-    int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
+    int64_t wsSize = usedCoreNumDgamma_ * cols_ * sizeof(float) + Ops::NN::GetVectorSystemWorkspaceSize(context_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = static_cast<size_t>(wsSize);

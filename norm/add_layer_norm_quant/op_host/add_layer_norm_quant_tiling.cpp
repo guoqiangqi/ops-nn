@@ -674,7 +674,8 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
-    compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510
+        ? 0 : ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     compileInfo->isRegbase = (IsRegbaseSocVersion(context) || npuArch == NpuArch::DAV_5102) ? true : false;
     uint64_t ubSizePlatform;

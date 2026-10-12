@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <iostream>
 #include <vector>
 #include "layer_norm_grad_v3_tiling.h"
@@ -253,7 +254,7 @@ ge::graphStatus LayerNormGradV3TransposeRegBaseTiling::GetWorkspaceSize()
     int64_t gammaBetaNAlign = td_.get_gammaBetaNAlign();
     size_t usrWorkspaceSize = static_cast<size_t>(gammaBetaUsedCoreNum * gammaBetaNAlign * NUM_TWO *
                                                   static_cast<int64_t>(FLOAT_SIZE));
-    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t sysWorkSpaceSize = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
