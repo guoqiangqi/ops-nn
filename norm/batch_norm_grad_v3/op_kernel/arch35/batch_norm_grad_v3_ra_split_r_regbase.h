@@ -141,7 +141,7 @@ private:
     // fused-single 与 fused-pair 的 UB 布局完全一致，仅 dy/x 输入 que 的深度不同(inBufNum)：
     // single 双缓冲驻留 1 个 tile，pair 需 4 buffer 同时驻留 2 个 tile。
     // 【重要】任何这里的 buffer 增删/大小改动，必须同步 host GetTilingKey() 的 fusedCommonUb/inBuf 合计
-    // UB 兜底估算，否则兜底会失真、放过它本要拒绝的 NO_OUTPUT。
+    // UB 兜底估算，否则兜底会失真、放过它本要拦截的 NO_OUTPUT。
     __aicore__ inline void FusedInitBuffer(const int32_t inBufNum)
     {
         int64_t rDimSize = currLoopFactor_ * aFactorAlign_;
@@ -158,6 +158,7 @@ private:
         pipe_->InitBuffer(gammaInQue_, SINGLE_BUFFER, aDimSize);
         pipe_->InitBuffer(dbetaWsOutQue_, SINGLE_BUFFER, aDimSize * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma
         pipe_->InitBuffer(dbetaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
+        pipe_->InitBuffer(rstdInQue_, 1, aDimSize); // 对齐用: 跨核归约终点的 rstd
         pipe_->InitBuffer(dgammaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
         pipe_->InitBuffer(dbetaWsInQue_, SINGLE_BUFFER, stage1InSize); // 合并 dbeta+dgamma
         if (blockIdx_ == 0) {
@@ -443,7 +444,7 @@ private:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyMainReg, pMask, offset);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, meanReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, dyMainReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
+                    // 对齐 CUDA native: 段内不乘 rstd, 跨核归约终点统一乘一次(先归约后乘)
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                     StoreOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
                 }
@@ -483,7 +484,7 @@ private:
                     LoadOneTensor<DY_TYPE>(xFoldAddr, xFoldReg, pMask, offset);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, meanReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, dyFoldReg, pMask);
-                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xFoldReg, xFoldReg, rstdReg, pMask);
+                    // 对齐 CUDA native: 段内不乘 rstd, 跨核归约终点统一乘一次(先归约后乘)
                     Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, xFoldReg, pMask);
                     StoreOneTensor<float>(xMainAddr, xMainReg, pMask, offset);
                 }
@@ -536,13 +537,13 @@ private:
     __aicore__ inline void Stage1InitBuffer()
     {
         pipe_->Reset();
-
         pipe_->InitBuffer(dbetaWsInQue_, BUFFER_NUM, // 合并 dbeta+dgamma,两段各按 VL 取整预留
                           MERGED_QUE_NODE_NUM * Stage1VlAlignedSpan() * sizeof(float));
         pipe_->InitBuffer(dbetaWsOutQue_, BUFFER_NUM,
                           aFactorAlign_ * sizeof(float) * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma
         pipe_->InitBuffer(dbetaOutQue_, BUFFER_NUM,
                           aFactorAlign_ * sizeof(WEIGHT_TYPE) * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma 输出
+        pipe_->InitBuffer(rstdInQue_, 1, aFactorAlign_ * sizeof(float)); // 对齐用: 跨核归约终点的 rstd
     }
 
     __aicore__ inline void LoadDbetaDgammaFromWs(const int64_t offset, const int64_t rowSize, const uint32_t colSize,
@@ -620,6 +621,22 @@ private:
         ReduceSum<float, Pattern::Reduce::RA, true>(dbetaTmpTensor, dbetaWsTensor, srcShape, false);
         ReduceSum<float, Pattern::Reduce::RA, true>(dgammaTmpTensor, dgammaWsTensor, srcShape, false);
         dbetaWsInQue_.FreeTensor(dbetaWsTensor);
+        // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 跨核归约完成后统一乘一次(先归约后乘, native cuh:448)
+        // rstd 从 GM 按 baseOffset 段加载(stage1 的 pipe Reset 使 rstdTensor_ 不可依赖, 故此处自加载)
+        {
+            LocalTensor<float> rstdLocal = rstdInQue_.AllocTensor<float>();
+            DataCopyExtParams rstdCopyParams;
+            rstdCopyParams.blockCount = 1;
+            rstdCopyParams.blockLen = aLength * sizeof(float);
+            rstdCopyParams.srcStride = 0;
+            rstdCopyParams.dstStride = 0;
+            DataCopyPadExtParams<float> rstdPadParams{false, 0, 0, 0};
+            DataCopyPad(rstdLocal, rstdGm_[baseOffset], rstdCopyParams, rstdPadParams);
+            rstdInQue_.EnQue(rstdLocal);
+            rstdLocal = rstdInQue_.template DeQue<float>();
+            Mul(dgammaTmpTensor, dgammaTmpTensor, rstdLocal, aLength);
+            rstdInQue_.FreeTensor(rstdLocal);
+        }
 
         LocalTensor<WEIGHT_TYPE> dbetaOutTensor = dbetaOutQue_.AllocTensor<WEIGHT_TYPE>();
         LocalTensor<WEIGHT_TYPE> dgammaOutTensor = dbetaOutTensor[aFactorAlign_];
@@ -771,12 +788,19 @@ private:
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
+                    // P1 回退: 恢复出厂合并减 dy - fl(fl(xhat*dgamma + dbeta)*(1/N)),
+                    // 该指令组合在 arch35 上吞吐更高(反汇编实证: 两版向量指令数相同、纯类型
+                    // 替换, 与"编译器融合 FMA"无关——编译器不自动融合 Reg 级 Mul+Add);
+                    // 分离减(fused 序)实测慢 3.3~4.5x
+                    // 且真实数据下精度不优(见报告 §5.3)。dgamma 保持 P4, dx 标量保持预合并
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
                     Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                     Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
+                    Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
@@ -866,6 +890,7 @@ private:
     TQue<QuePosition::VECIN, 1> dyInQue_, xInQue_, meanInQue_;
     TBuf<TPosition::VECCALC> dyTmpQue_, xTmpQue_;
     TBuf<TPosition::VECCALC> dbetaCacheBuffer_, dgammaCacheBuffer_;
+    TQue<QuePosition::VECIN, 1> rstdInQue_; // 对齐用: 跨核归约终点的 per-channel rstd 加载
     // dbetaWsOutQue_ 合并存放 [dbeta | dgamma]，dgamma 在 aFactorAlign_ 偏移处
     TQue<QuePosition::VECOUT, 1> dbetaWsOutQue_;
     // dbetaWsInQue_ 合并存放 [dbeta | dgamma]，dgamma 在 rowSize*aFactorAlign_ 偏移处(行数随 stage 变)
