@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <cstdlib>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -42,6 +43,9 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
+    if (std::getenv("UT_DUMP_ALL_TILINGDATA") != nullptr) {
+        return true;
+    }
     // 0-18 23-27 30-32 48-57 表示mm实际用到的tilingdata
     // 新增rowStride后原字段innerBatch的index=22 按照之前设计, 非连续字段不在参数化用例中验证，单独设计ut验证即可
     // 特修改此处index >= 23UL，跳过innerBatch slice rowStride这些字段
@@ -438,9 +442,9 @@ static TilingTestParam ascend950_cases_params[] = {
      false,
      0,
      0,
-     27,
-     24578UL,
-     "27 1280 32 16384 48 32 256 48 32 128 16384 128 1 1 1 1 0 0 33686016 0 48 1 16384 0 ",
+     32,
+     28674UL,
+     "32 1280 32 16384 256 32 128 256 32 32 2731 128 1 1 1 1 0 0 16843264 0 256 1 16384 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_basic_testNZ_streamk_fp32",
@@ -1140,7 +1144,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      24642UL,
-     "32 512 16 1024 16 16 1024 16 16 512 1024 128 1 1 1 1 0 0 33686528 0 16 1 1024 0 ",
+     "32 512 16 1024 16 16 1024 16 16 512 1024 512 1 1 1 1 0 0 33686016 0 16 1 1024 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_abl1_full_load_29",
@@ -1231,7 +1235,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      24594UL,
-     "32 1022 25 1024 32 32 1024 32 32 256 1024 128 1 1 1 1 0 0 33686016 0 32 1 1 0 ",
+     "32 1022 25 1024 32 32 1024 32 32 256 1024 256 1 1 1 1 0 0 33686016 0 32 1 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_fixpipe_opti_01",
@@ -1320,9 +1324,9 @@ static TilingTestParam ascend950_cases_params[] = {
      false,
      0,
      0,
-     20,
-     24578UL,
-     "20 160 128 2080000 32 32 512 32 32 256 2080000 1024 1 1 1 1 0 0 33686016 0 32 1 2080000 0 ",
+     32,
+     28674UL,
+     "32 160 128 2080000 160 128 128 160 128 32 65000 256 1 1 1 1 0 0 16843264 3 160 1 2080000 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     // ASWT大于一轮切换基础API
