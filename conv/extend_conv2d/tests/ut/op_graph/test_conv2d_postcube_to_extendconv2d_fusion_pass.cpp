@@ -534,6 +534,20 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv
              return graph;
          },
          CONV_NOT_CHANGED},
+        {"a16w8_dtype_on_nonfuse_soc",
+         [this]() {
+             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_INT32, FORMAT_NCHW);
+             convCfg.inputs[1].SetDtype(DT_INT8);
+             convCfg.inputs[1].tensorDesc.SetDataType(DT_INT8);
+             TestGraph builder("conv2d_no_fusion_a16w8_dtype_nonfuse");
+             return builder.SetSocAscend950()
+                 .AddConv2D(convCfg)
+                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                 .Connect("Conv2D", 0, "AscendDequant", 0)
+                 .SetOutput("AscendDequant")
+                 .Build();
+         },
+         CONV_NOT_CHANGED},
     };
 
     for (const auto& p : points) {
@@ -941,6 +955,22 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_weight_
                  .Build();
          },
          false},
+        {"a16w8_insert_with_desc",
+         []() {
+             TestGraph builder("a16w8_desc");
+             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_INT32, FORMAT_NCHW);
+             convCfg.inputs[1].SetDtype(DT_INT8);
+             convCfg.inputs[1].tensorDesc.SetDataType(DT_INT8);
+             auto graph = builder.SetSocFuse()
+                              .AddConv2D(convCfg)
+                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                              .Connect("Conv2D", 0, "AscendDequant", 0)
+                              .SetOutput("AscendDequant")
+                              .Build();
+             builder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_FRACTAL_Z);
+             return graph;
+         },
+         true},
     };
 
     for (const auto& p : points) {
@@ -949,6 +979,16 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_weight_
         TestTotalPass(std::string("a16w8_") + p.pointName, graph, SUCCESS);
         if (p.expectRearrange) {
             EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+            GNode rearrange;
+            EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "RearrangeA16W8WeightFzOp", rearrange));
+            TensorDesc inDesc;
+            ASSERT_EQ(rearrange.GetInputDesc(0, inDesc), GRAPH_SUCCESS);
+            EXPECT_EQ(inDesc.GetFormat(), FORMAT_FRACTAL_Z);
+            EXPECT_EQ(inDesc.GetDataType(), DT_INT8);
+            TensorDesc outDesc;
+            ASSERT_EQ(rearrange.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+            EXPECT_EQ(outDesc.GetFormat(), FORMAT_FRACTAL_Z);
+            EXPECT_EQ(outDesc.GetDataType(), DT_INT8);
         } else {
             EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
         }

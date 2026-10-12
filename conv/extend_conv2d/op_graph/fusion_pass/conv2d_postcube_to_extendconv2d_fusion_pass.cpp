@@ -56,7 +56,8 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
     if (convDescInfo.hasBias) {
         convDtypes.emplace_back(convDescInfo.biasDtype);
     }
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(CONV_SUPPORT_DTYPES, convDtypes),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(
+                          CONV_SUPPORT_DTYPES_MAP.at(ConvFusionUtilsPass::GetArchKey()), convDtypes),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D dtype not supported, no fusion."), return false);
 
     // Check cur node's formats whether it is supported.
@@ -652,16 +653,20 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::InsertA16W8WeightRearrange(const Gr
                               .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                               .Build();
 
+    TensorDesc rearrangeInDesc = weightDesc;
+    rearrangeInDesc.SetFormat(convDescInfo.filterFormat);
+    FUSION_PASS_CHECK(rearrangeNode.UpdateInputDesc(INPUT_INDEX_0, rearrangeInDesc) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "Update rearrange input desc failed."), return false);
+
     TensorDesc rearrangeOutDesc = weightDesc;
     rearrangeOutDesc.SetDataType(DT_INT8);
-    rearrangeOutDesc.SetOriginFormat(rearrangeOutDesc.GetFormat());
+    rearrangeOutDesc.SetFormat(convDescInfo.filterFormat);
     FUSION_PASS_CHECK(rearrangeNode.UpdateOutputDesc(OUTPUT_INDEX, rearrangeOutDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Update rearrange output desc failed."), return false);
 
-    ConvBaseAttrs baseAttrs;
-    FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvBaseAttr(extendConv2DNode, baseAttrs, convDescInfo),
-                            return false);
-    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, baseAttrs.groups) != GRAPH_SUCCESS,
+    int64_t groups = 1;
+    (void)extendConv2DNode.GetAttr(GROUPS, groups);
+    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, groups) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set groups for rearrange node failed."), return false);
 
     auto weightPair = extendConv2DNode.GetInDataNodesAndPortIndexs(INPUT_FILTER_INDEX);

@@ -112,7 +112,6 @@ struct SocConfig {
 
     static SocConfig Ascend950() { return SocConfig("Ascend950", "Ascend950PR_9589"); }
     static SocConfig MC62() { return SocConfig("MC62", "Ascend950PR_9589"); }
-    // 52 家族：cube_vector_combine=fuse（IsFuseSoc 依据），用 UpdatePlatformInfos 注入覆盖 ini 默认 split
     static SocConfig FuseSoc() { return SocConfig("Ascend950", "Ascend950PR_9589", "fuse"); }
 
     void Apply() const
