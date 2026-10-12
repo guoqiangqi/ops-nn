@@ -34,6 +34,13 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support AL1 full load.");
         return false;
     }
+    bool isBasicApi = args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV ||
+                      !(strcmp(context_->GetNodeType(), "BatchMatMulV3"));
+    bool isSplitK = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !isBasicApi);
+    // 全载模板不支持切K
+    if (isSplitK) {
+        return false;
+    }
     bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
