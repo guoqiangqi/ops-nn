@@ -638,6 +638,16 @@ private:
                             l0cSlot * l0cHalfElems_ * sizeof(AccType),
                             L1ScaleOff(l1Buf, ringSlot) * sizeof(uint64_t),
                             ringSlotHalfs_ * sizeof(GroupOutType));
+            // The compiler wrapper already passes the user workspace. Compare it with
+            // the system allocation base before touching GM; host must budget this prefix.
+            const uint64_t sysWorkspaceAddr = reinterpret_cast<uint64_t>(GetSysWorkSpacePtr());
+            const uint64_t userWorkspaceAddr = reinterpret_cast<uint64_t>(user1_);
+            const uint64_t ringBytes = ringPerCoreHalfs_ * sizeof(GroupOutType) * AscendC::GetBlockNum();
+            AscendC::PRINTF("[X2PG][workspace bounds] sys=%lu user=%lu offset=%lu reserved=%lu ringBytes=%lu required=%lu\n",
+                            sysWorkspaceAddr, userWorkspaceAddr,
+                            userWorkspaceAddr >= sysWorkspaceAddr ? userWorkspaceAddr - sysWorkspaceAddr : 0,
+                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE), ringBytes,
+                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE) + ringBytes);
             // Validate FIX->S and the preceding scale/MMAD/ring gates BEFORE any transfer.
             AscendC::PRINTF("[X2PG][AIC FIX preflight wait] FIX->S before transfers\n");
             X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
@@ -653,11 +663,15 @@ private:
                 constexpr AccType gmProbe = static_cast<AccType>(0x12345678);
                 AscendC::PRINTF("[X2PG][AIC GM probe begin] scalar write/read\n");
                 rawGm.SetValue(0, gmProbe);
+                AscendC::PRINTF("[X2PG][AIC GM probe store submitted] DCCI begin\n");
                 AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
                                                 AscendC::DcciDst::CACHELINE_OUT>(rawGm);
+                AscendC::PRINTF("[X2PG][AIC GM probe DCCI submitted] DDR barrier begin\n");
                 AscendC::DataSyncBarrier<AscendC::MemDsbT::DDR>();
+                AscendC::PRINTF("[X2PG][AIC GM probe DDR done] scalar read begin\n");
+                const AccType gmProbeActual = rawGm.GetValue(0);
                 AscendC::PRINTF("[X2PG][AIC GM probe done] value=%d expected=%d\n",
-                                static_cast<int32_t>(rawGm.GetValue(0)), static_cast<int32_t>(gmProbe));
+                                static_cast<int32_t>(gmProbeActual), static_cast<int32_t>(gmProbe));
                 AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
                                                 AscendC::DcciDst::CACHELINE_OUT>(rawGm);
                 // NZ bypasses NZ2ND. Its dstStride is in 32-byte blocks, not ND elements.
