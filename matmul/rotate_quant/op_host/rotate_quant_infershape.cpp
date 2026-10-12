@@ -55,6 +55,14 @@ static bool IsRotateQuant950Support()
     return (ret == ge::GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
 }
 
+static bool IsGroupedRotateQuantSupport()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
+    return ret == ge::GRAPH_SUCCESS && platformInfo.str_info.short_soc_version == "Ascend950";
+}
+
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
 {
     size_t inputNum = context->GetComputeNodeInputNum();
@@ -106,10 +114,6 @@ static ge::graphStatus CheckAlphaShape(gert::InferShapeContext* context)
 
 static ge::graphStatus CheckInputShape4Int(gert::InferShapeContext* context)
 {
-    if (context->GetOptionalInputShape(3) != nullptr) {
-        OP_LOGE(context, "Grouped RotateQuant requires MX output on DAV_3510.");
-        return ge::GRAPH_FAILED;
-    }
     const gert::Shape* xShape = context->GetInputShape(X_INDEX);
     const gert::Shape* rotShape = context->GetInputShape(ROT_INDEX);
 
@@ -266,6 +270,10 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
     }
     OP_LOGD(context->GetNodeName(), "Begin to do InferShape RotateQuant");
     if (InferShapeCheck(context) == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (context->GetOptionalInputShape(3) != nullptr && !IsGroupedRotateQuantSupport()) {
+        OP_LOGE(context, "Grouped RotateQuant is only supported on Ascend950.");
         return ge::GRAPH_FAILED;
     }
 

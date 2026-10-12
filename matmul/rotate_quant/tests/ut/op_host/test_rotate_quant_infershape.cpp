@@ -165,13 +165,13 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
     }
 }
 
-TEST_F(RotateQuantInferShape, GroupedRotationWithoutAlphaUsesOptionalInputIndex)
+static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphStatus expected)
 {
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
-    platform.str_info.short_soc_version = "Ascend950";
-    optional.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platform;
+    platform.str_info.short_soc_version = socVersion;
+    optional.soc_version = socVersion;
+    fe::PlatformInfoManager::Instance().platform_info_map_[socVersion] = platform;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional);
     auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("RotateQuant");
     ASSERT_NE(impl, nullptr);
@@ -199,7 +199,20 @@ TEST_F(RotateQuantInferShape, GroupedRotationWithoutAlphaUsesOptionalInputIndex)
                     {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
         .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
-    ASSERT_EQ(impl->infer_shape(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
-    EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, 2, 2}));
+    ASSERT_EQ(impl->infer_shape(context), expected);
+    if (expected == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(*context->GetOutputShape(0), gert::Shape({29, 96}));
+        EXPECT_EQ(*context->GetOutputShape(1), gert::Shape({29, 2, 2}));
+    }
+}
+
+TEST_F(RotateQuantInferShape, GroupedRotationWithoutAlphaUsesOptionalInputIndex)
+{
+    CheckGroupedInferShapePlatform("Ascend950", ge::GRAPH_SUCCESS);
+}
+
+TEST_F(RotateQuantInferShape, GroupedRotationRequiresAscend950)
+{
+    CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED);
+    CheckGroupedInferShapePlatform("Ascend910B", ge::GRAPH_FAILED);
 }

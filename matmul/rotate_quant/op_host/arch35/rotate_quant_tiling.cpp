@@ -416,6 +416,12 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeGroups()
     if (context_->GetOptionalInputDesc(GROUP_INDEX) == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
+    auto platformInfo = context_->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    const auto& platform = platform_ascendc::PlatformAscendC(platformInfo);
+    OP_TILING_CHECK(platform.GetSocVersion() != platform_ascendc::SocVersion::ASCEND950,
+                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant is only supported on Ascend950."),
+                    return ge::GRAPH_FAILED);
     auto groups = context_->GetOptionalInputShape(GROUP_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groups);
     const auto& shape = groups->GetStorageShape();

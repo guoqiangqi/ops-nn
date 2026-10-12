@@ -481,8 +481,8 @@ static bool CheckTransValid(bool trans)
 static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const aclTensor* groupList,
                            int64_t groupListType, const aclTensor* yOut, const aclTensor* scaleOut)
 {
-    OP_CHECK(GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped RotateQuant requires DAV_3510."), return false);
+    OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped RotateQuant is only supported on Ascend950."), return false);
     const auto& xs = x->GetViewShape();
     const auto& rs = rotation->GetViewShape();
     const auto& gs = groupList->GetViewShape();

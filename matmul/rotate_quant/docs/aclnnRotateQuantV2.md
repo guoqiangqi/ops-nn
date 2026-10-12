@@ -2,7 +2,7 @@
 
 ## 功能
 
-在 `aclnnRotateQuant` 基础上增加 M 轴分组旋转量化。分组模式用于 Ascend 950 / DAV_3510：
+在 `aclnnRotateQuant` 基础上增加 M 轴分组旋转量化。分组模式仅用于 Ascend950（arch35）；Ascend350 即使同属 DAV_3510 也不支持，A2/A3 同样不支持：
 
 - `x` 为二维 `(M, N)`，`rotation` 为三维 `(E, K, K)`。
 - `groupList` 是 Device 侧 INT64、ND 格式的一维张量 `(E,)`，`1 <= E <= 1024`。
@@ -67,17 +67,18 @@ count 模式要求每个值非负，所有值之和 `M_eff <= M`；cumsum 模式
 
 ## 兼容性与构建
 
-原 `aclnnRotateQuant` 的对外签名不变。内部 RotateQuant 增加可选输入 `group_list` 和末尾属性 `group_list_type`，kernel 内部参数表及 arch35 tiling 结构同步更新，必须配套构建 host、kernel 和本次 ops-tensor 修改。
+原 `aclnnRotateQuant` 的对外签名不变。公共 IR 声明可选 `group_list` 和末尾属性 `group_list_type`，仅 Ascend950 注册分组输入、扩展 kernel 参数表。L0 按 SoC 选择参数列表，其他平台保留原来的三个输入及六个属性；arch22 Tiling、kernel 入口和直接调用测试恢复至新增分组前的实现。
 
-本地联调可以通过 `OPS_TENSOR_SOURCE_DIR` 指定修改后的 ops-tensor 工作副本，避免默认依赖路径选中另一个 checkout：
+Ascend950 单独配置编译宏 `ROTATE_QUANT_ENABLE_GROUPED=1`；同一 arch35 源码在 Ascend350 上编译时保留旧参数表且不实例化分组 kernel。必须配套构建 Host、Kernel 和本次 ops-tensor 修改。
+
+本地联调前请核实当前 `cmake/third_party/ops-tensor.cmake` 实际选择的 ops-tensor 工作副本包含分组实现。用户已在工作区撤销此前的 `OPS_TENSOR_SOURCE_DIR` 扩展，本次保留该修改，不再将此变量作为当前构建入口：
 
 ```bash
 # 在已配置 CANN 环境的 Linux 构建机上执行，路径替换为实际 checkout 路径。
-export OPS_TENSOR_SOURCE_DIR=/path/to/ops-tensor_rotate_quant_blaze
 cd /path/to/ops-nn_rotate_quant_blaze
 bash build.sh --pkg --soc=ascend950 --ops=rotate_quant
 ```
 
-该变量也可作为 CMake PATH 参数传入；显式指定的目录不会被构建脚本 fetch 或 checkout。Tensor API 优先使用当前 CANN SDK，缺少 SDK 头文件时使用已初始化的 asc-devkit 子模块。
+构建日志中的实际依赖目录和提交应与本次 ops-tensor 代码一致；不要仅凭工作副本目录名判断依赖已经切换。
 
 实现细节和验证范围见 [分组实现说明](rotate_quant_grouped_implementation.md)。

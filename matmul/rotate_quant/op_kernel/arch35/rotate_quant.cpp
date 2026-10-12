@@ -23,7 +23,12 @@ using namespace AscendC;
 using namespace RotateQuantNS;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
 
-extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList,
+// The Ascend950-only build option must agree with its binary input list.
+// Ascend350 shares arch35 but retains the original kernel ABI.
+extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha,
+#if defined(ROTATE_QUANT_ENABLE_GROUPED)
+                                                   GM_ADDR groupList,
+#endif
                                                    GM_ADDR y, GM_ADDR scale,
                                                    GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -37,11 +42,13 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
         return;
     }
 
+#if defined(ROTATE_QUANT_ENABLE_GROUPED)
     if (tilingData.groupMode != 0) {
         RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
             x, rot, alpha, y, scale, userWorkspace, tilingData, groupList);
-    } else {
-        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
-            x, rot, alpha, y, scale, userWorkspace, tilingData);
+        return;
     }
+#endif
+    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
+        x, rot, alpha, y, scale, userWorkspace, tilingData);
 }

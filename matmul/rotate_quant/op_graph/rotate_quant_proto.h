@@ -62,6 +62,9 @@ quantization.
 * - x and rot must have the same data type.
 * - scale output shape is [*, ceilDiv(N,64), 2].
 * - K must be one of {32, 64, 128}. \n
+* - Optional group_list and group_list_type enable M-axis grouping only on Ascend950.
+*   Grouped shapes are x[M,N], rot[E,K,K], group_list[E], with 1 <= E <= 1024.
+*   Other platforms retain the original ungrouped interface and kernel input list. \n
 
 * | x        | rot      | alpha | y              | scale       |
 * |----------|----------|-------|----------------|-------------|

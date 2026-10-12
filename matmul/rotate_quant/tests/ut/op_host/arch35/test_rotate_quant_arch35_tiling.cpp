@@ -228,10 +228,14 @@ INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
                          testing::ValuesIn(rotate_quant_arch35_cases));
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType,
-                               ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true)
+                               ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true,
+                               const string& socVersion = "Ascend950")
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_950;
+    const auto socPos = test_params.compile_info.find("Ascend950");
+    ASSERT_NE(socPos, string::npos);
+    test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
     test_params.x_shape = gert::StorageShape({29, 96}, {29, 96});
     test_params.rot_shape = gert::StorageShape({rotNum, 32, 32}, {rotNum, 32, 32});
     test_params.y_shape = gert::StorageShape({29, 96}, {29, 96});
@@ -245,6 +249,9 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    // Both SoCs use arch35. Reach its grouped-mode SoC guard even when the
+    // common UT platform-name map has no Ascend350 entry.
+    soc_version["NpuArch"] = "3510";
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -350,4 +357,9 @@ TEST(RotateQuantGroupedTiling, GroupMetadataAndFixedBufferLimits)
     CheckGroupedTiling(0, 0, 0, ge::DT_INT64, ge::GRAPH_FAILED);
     CheckGroupedTiling(7, 7, 2, ge::DT_INT64, ge::GRAPH_FAILED);
     CheckGroupedTiling(7, 7, 0, ge::DT_INT32, ge::GRAPH_FAILED);
+}
+
+TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
+{
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");
 }

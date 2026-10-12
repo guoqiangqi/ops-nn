@@ -667,3 +667,34 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_v2_rejects_grouped_mode)
     uint64_t size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_rotate_quant_test, ascend350_rotate_quant_v2_rejects_groups_on_same_arch)
+{
+    // Ascend350 shares DAV_3510; checking only the NPU architecture is insufficient.
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    SocVersionManager versionManager(SocVersion::ASCEND350);
+    TensorDesc x = TensorDesc({7, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({3, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc groups = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 96}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({7, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+        INPUT(x, rot, (aclTensor*)nullptr, groups, 1, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_rotate_quant_test, ascend350_rotate_quant_v2_null_groups_keep_legacy_mx)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    SocVersionManager versionManager(SocVersion::ASCEND350);
+    TensorDesc x = TensorDesc({7, 96}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({3, 32, 32}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 96}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({7, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuantV2,
+        INPUT(x, rot, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
+        OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+}

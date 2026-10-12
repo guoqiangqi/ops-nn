@@ -1,5 +1,7 @@
 # RotateQuant M 轴分组实现说明
 
+分组特性仅在 Ascend950 生效。公共 ACLNN/L0、InferShape 和 arch35 Tiling 按具体 SoC 限制；不将 DAV_3510 架构检查作为 Ascend350 的分组授权。
+
 ## 分层修改
 
 | 层次 | 实现位置 | 行为 |
@@ -7,7 +9,7 @@
 | ACLNN | `op_api/aclnn_rotate_quant.cpp`、`aclnn_rotate_quant_v2.h` | 新增 V2 导出；新旧接口共享公共流程；分组独立校验；处理非连续输出保留 |
 | L0 | `op_api/rotate_quant.cpp` | 输入按 x/rot/alpha/group_list 传入；group_list_type 追加到原属性末尾 |
 | 算子定义 | `op_host/rotate_quant_def.cpp`、`op_graph/rotate_quant_proto.h` | 声明可选列表和属性 |
-| 编译配置 | 四个平台的 `rotate_quant_binary.json` | 为可选列表生成占位参数，保证原调用参数不会错位 |
+| 编译配置 | Ascend950 的 `rotate_quant_binary.json` 与算子 CMake | 仅 Ascend950 追加列表占位并定义 `ROTATE_QUANT_ENABLE_GROUPED`，其他平台恢复原参数表 |
 | InferShape | `op_host/rotate_quant_infershape.cpp` | 分组时检查 `(M,N)/(E,K,K)/(E,)`，输出整体 shape 保持；按 IR 索引读取可选输入 |
 | Tiling | `op_host/arch35/rotate_quant_tiling.*` | 追加 groupMode/groupNum/groupListType；分组时 B=1，确定单 tile 容量，组尾在 Device 计算 |
 | 外层 kernel | `op_kernel/arch35/blaze/rotate_quant.h` | 默认 `EnableGrouped=false`；根据 groupMode 选择旧 kernel 或新的分组 kernel |
@@ -16,7 +18,7 @@
 | BlockMmad | ops-tensor `block_mmad_rotate_quant.h` | 复用，不修改；调用方在首次加载及组切换时传入 true |
 | Epilogue | ops-tensor `block_epilogue_rotate_quant.h` | 复用量化、布局与搬出逻辑；只将奇数 scale 分支的行偏移中间值扩为 uint64，避免乘法溢出 |
 
-arch22 只同步内部参数占位，并拒绝非空 group_list；原 INT8/INT4 路径保留。原非分组 arch35 调度和 tiling 分支保留。内部 tiling key 继续为 0，由新字段 groupMode 在统一入口分派。
+arch22 Tiling、旧 kernel 入口及其直接调用测试恢复到新增分组前的实现，无新增列表参数或分组判断。L0 在非 Ascend950 平台使用原三输入、六属性的调用形式；Ascend350 的原 MX 功能保留，只有 Ascend950 的入口具有分组参数及分派分支。Ascend950 内部 tiling key 继续为 0，由 groupMode 选择普通或分组 kernel。
 
 ## 调度与数据地址
 
@@ -80,7 +82,11 @@ cd /path/to/ops-tensor_rotate_quant_blaze
 bash build.sh --opkernel -u --ops=rotate_quant --soc=ascend950
 ```
 
-本地 Windows 环境未安装可用的 CANN/C++ 编译工具链及 NPU，以上 C++ UT 和设备 ST 尚未执行。已执行差异空白检查、20 个 binary 配置条目的参数一致性检查、旧 scheduler 主体/旧内层 kernel/BlockMmad 的逐文本不变性检查、golden Python 语法和 CSV 字段检查，以及 CMake 本地依赖选择测试。这些检查不能替代两仓联合编译、设备精度、同步死锁和性能验证。
+本地 Windows 环境未安装可用的 CANN/C++ 编译工具链及 NPU，以上 C++ UT 和设备 ST 尚未执行。此前已经记录旧 scheduler/旧内层 kernel/BlockMmad 的文本检查、golden Python 语法、CSV 及调度算术模型检查。平台范围收敛后，重点重新检查 Ascend950 的扩展 ABI 与其他三平台的原 ABI、arch22 文件恢复情况以及按 SoC 配置的编译宏。这些静态检查不能替代两仓联合编译、设备精度、同步死锁和性能验证。
+
+补充 Host UT 覆盖同属 arch35 的 Ascend350 拒绝非空分组、空 groupList 保留旧 MX 接口，以及 InferShape/Tiling 的 SoC 限制。当前工作区原有的第三方依赖 CMake 修改保持，不依赖此前已撤销的 `OPS_TENSOR_SOURCE_DIR` 功能。
+
+本次平台范围修订已完成：6 个撤回文件与分组前基线一致；Ascend950 的 6 个 binary 条目为四输入/七属性，其余三平台的 14 个条目为原三输入/六属性；对应 kernel 参数数量为 8/7。通过 `cmake -P` 执行仓库实际 `add_kernel_sources()` 函数，四平台配置均通过，只有 Ascend950 携带分组宏。本次改动的差异格式检查通过；这些结果仍是静态及构建配置检查，不是 CANN 编译或设备测试通过。
 
 另已运行调度及地址算术模型：5728 组配置、431298 个 tile 通过，检查了组归属、核归属、输出前缀连续覆盖、空组、奇数 N/K 的 scale padding 和跨组应答边界。该结果是模型检查，不表示实际 C++ kernel 已通过运行验证。
 

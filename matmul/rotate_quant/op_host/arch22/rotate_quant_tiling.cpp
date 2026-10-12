@@ -97,10 +97,6 @@ ge::graphStatus RotateQuantTiling::GetShapeAttrsInfo()
     }
 
     inputParams_.opName = context_->GetNodeName();
-    auto nodeInfo = context_->GetComputeNodeInfo();
-    OP_TILING_CHECK(nodeInfo != nullptr && context_->GetOptionalInputDesc(3) != nullptr,
-                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant is not supported on this platform."),
-                    return ge::GRAPH_FAILED);
     OP_LOGI(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
     OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid context."),
                     return ge::GRAPH_FAILED);

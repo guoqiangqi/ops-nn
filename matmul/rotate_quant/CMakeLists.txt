@@ -32,7 +32,15 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_quant.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS ascend950
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true" "-DROTATE_QUANT_ENABLE_GROUPED=1"
+)
+
+add_kernel_sources(
+    KERNEL_SRC arch35/rotate_quant.cpp
+    COMPUTE_UNITS ascend350
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
