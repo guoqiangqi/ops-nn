@@ -92,8 +92,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
 
     auto y1Out = executor->AllocTensor(x1->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
 
-    // Fix the requested norm output on RegBase; preserve legacy launcher attributes.
-    bool outputRes = Ops::NN::AclnnUtil::IsRegbase() ? (resOut != nullptr) : (xOut != nullptr);
+    bool outputRes = (resOut != nullptr);
     resOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), op::Format::FORMAT_ND);
     OP_LOGD("resOut shape=[%s].", op::ToString(resOut->GetViewShape()).GetString());
 
