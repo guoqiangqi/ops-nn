@@ -36,7 +36,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR bias, GM_ADDR smooth1,
                                 GM_ADDR smooth2, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR outScale1,
-                                GM_ADDR outScale2, GM_ADDR workspace,
+                                GM_ADDR outScale2, GM_ADDR layernormRes, GM_ADDR workspace,
                                 const AddLayerNormQuantRegbaseTilingData* tilingData)
     {
         uint32_t coreIdx = GetBlockIdx();
@@ -90,6 +90,10 @@ public:
         }
 
         colsPerLoopAlign_ = BLOCK_ALIGN(COLS_PER_LOOP_, blockSize_); // 32 element aligned
+
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            layernormResGm_.SetGlobalBuffer((__gm__ X1_TYPE*)(layernormRes) + gmOffset);
+        }
 
         pipe_->InitBuffer(x1Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(x2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
@@ -159,6 +163,18 @@ public:
         DataCopyPad(xGm_[xOffset], xLocal, dataCopyParams);
     }
 
+    __aicore__ inline void CopyLayernormResToGm(LocalTensor<X1_TYPE> resLocal, int64_t resOffset, int32_t copyLen,
+                                                int32_t rowsCount)
+    {
+        DataCopyExtParams dataCopyParams;
+        dataCopyParams.blockCount = rowsCount;
+        dataCopyParams.blockLen = copyLen * sizeof(X1_TYPE);
+        dataCopyParams.srcStride = dmaStride_;
+        dataCopyParams.dstStride = 0;
+
+        DataCopyPad(layernormResGm_[resOffset], resLocal, dataCopyParams);
+    }
+
     __aicore__ inline void CopyYToGm(LocalTensor<int8_t> y1Local, LocalTensor<int8_t> y2Local, int64_t yOffset,
                                      int32_t copyLen, int32_t rowsCount)
     {
@@ -216,7 +232,7 @@ public:
         LocalTensor<float>& meanLocal, LocalTensor<float>& rstdLocal, LocalTensor<SMOOTH_TYPE>& smooth1Local,
         LocalTensor<SMOOTH_TYPE>& smooth2Local, LocalTensor<X1_TYPE>& yOutLocal, LocalTensor<float>& outScale1Local,
         LocalTensor<float>& outScale2Local, uint32_t rowsCount, uint32_t colsCount, uint32_t colsPerLoopAlign,
-        uint32_t vlFp32)
+        uint32_t vlFp32, __ubuf__ X1_TYPE* layernormResAddr = nullptr)
     {
         __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
         __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
@@ -281,6 +297,9 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+                    if constexpr (IS_LAYERNORM_RES_EXIST) {
+                        StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+                    }
 
                     // Do LocalMax1:
                     if constexpr (IS_SCALE2_EXIST) {
@@ -381,6 +400,10 @@ public:
     __aicore__ inline void Process()
     {
         uint32_t coreIdx = GetBlockIdx();
+        [[maybe_unused]] event_t eIdMte3ToVecRes{};
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            eIdMte3ToVecRes = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        }
 
         int64_t inputOffset = 0;
         int64_t outputOffset = 0;
@@ -451,8 +474,12 @@ public:
                 xQueue_.EnQue(xOutLocal);
                 xOutLocal = xQueue_.template DeQue<X1_TYPE>();
                 CopyXToGm(xOutLocal, inputOffset, COLS_PER_LOOP_, rowsCount);
+                if constexpr (IS_LAYERNORM_RES_EXIST) {
+                    // 复用同一缓冲：x 已发出 MTE3 搬运，VF 随后要覆写它 -> 必须等 MTE3 读完
+                    SetFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+                    WaitFlag<HardEvent::MTE3_V>(eIdMte3ToVecRes);
+                }
             }
-            xQueue_.FreeTensor(xOutLocal);
 
             // // calc rstd
             NormCommon::ComputeRstdNewtonRaphson<false>(rstdLocal, rstdLocal, rowsCount, EPS_, 1.0f, vlFp32_);
@@ -472,10 +499,16 @@ public:
             LocalTensor<float> outScale2Local;
             CONST_CONDITIONAL_ASSIGN(IS_SCALE2_EXIST, outScale2Local, outScale2Queue_.template AllocTensor<float>());
 
+            // layernorm_res 复用 xOutLocal 暂存（x 已拷出、该缓冲此刻空闲；与兄弟算子 A2 的复用做法一致）
+            __ubuf__ X1_TYPE* layernormResAddr = nullptr;
+            if constexpr (IS_LAYERNORM_RES_EXIST) {
+                layernormResAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
+            }
+
             // calc outScale with VF
             VFCalcYNormlization(x32Local, betaLocal, gammaLocal, meanLocal, rstdLocal, smooth1Local, smooth2Local,
                                 xOutLocal, outScale1Local, outScale2Local, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_,
-                                vlFp32_);
+                                vlFp32_, layernormResAddr);
 
             // calc quant with VF
             LocalTensor<int8_t> y1Local = y1Queue_.template AllocTensor<int8_t>();
@@ -496,6 +529,12 @@ public:
                 outScale2Local = outScale2Queue_.template DeQue<float>();
             }
             CopyYToGm(y1Local, y2Local, outputOffset, COLS_PER_LOOP_, rowsCount);
+            if constexpr (IS_LAYERNORM_RES_EXIST) {
+                xQueue_.EnQue(xOutLocal);
+                xOutLocal = xQueue_.template DeQue<X1_TYPE>();
+                CopyLayernormResToGm(xOutLocal, outputOffset, COLS_PER_LOOP_, rowsCount);
+            }
+            xQueue_.FreeTensor(xOutLocal);
             CopyOutScaleToGm(outScale1Local, outScale2Local, outScaleOffset, rowsCount);
             inputOffset += rowsCount * COLS_PER_LOOP_;
             outputOffset = inputOffset;
@@ -517,6 +556,10 @@ public:
             SyncAll();
             LocalTensor<float> tmpLocal = x32Buf_.Get<float>();
             MergeOutScales<IS_SCALE2_EXIST>(tmpLocal, ws1Gm_, ws2Gm_, outScale1Gm_, outScale2Gm_);
+        }
+        // 事件 ID 在 Process 入口 Alloc 一次，须无条件释放一次
+        if constexpr (IS_LAYERNORM_RES_EXIST) {
+            GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_V>(eIdMte3ToVecRes);
         }
     }
 
@@ -553,6 +596,7 @@ private:
     GlobalTensor<int8_t> y1Gm_;
     GlobalTensor<int8_t> y2Gm_;
     GlobalTensor<X1_TYPE> xGm_;
+    GlobalTensor<X1_TYPE> layernormResGm_;
     GlobalTensor<float> outScale1Gm_;
     GlobalTensor<float> outScale2Gm_;
     GlobalTensor<float> ws1Gm_;
