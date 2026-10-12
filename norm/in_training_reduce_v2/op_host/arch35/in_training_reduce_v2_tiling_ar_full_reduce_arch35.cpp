@@ -44,17 +44,18 @@ constexpr uint32_t SUB_R_SOLVE_MAX_ITER = 32;
 bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
 {
     td_ = {};
-    // 一期仅 NCHW / NCDHW / ND（NHWC/NDHWC C>1 二期）。
-    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND) {
+    // NHWC/NDHWC C=1 时 [N,R,1] 与 [N,1,R] 物理连续布局相同，复用 AR 的连续归约。
+    const bool contiguousChannelLast = (format == FORMAT_NHWC || format == FORMAT_NDHWC) && a0 == 1;
+    if (format != FORMAT_NCHW && format != FORMAT_NCDHW && format != FORMAT_ND && !contiguousChannelLast) {
         return false;
     }
-    // A1-Main 骨架仅 R 全载路径：R=0 由后续 REDUCE_EMPTY 承接（本迭代不含）。
+    // Empty reductions are rejected; nonempty reductions use full-load or sub-R tiling.
     if (r <= 0) {
         return false;
     }
     if (aicoreParams_.ubSize <= static_cast<uint64_t>(RESERVE_FOR_ALIGN) || aicoreParams_.blockDim == 0 ||
         ubBlockSize <= 0 || vlfp32 <= 0) {
-        OP_LOGE(context_->GetNodeName(), "invalid platform capacity: ubSize=%lu, blockDim=%lu, blockSize=%ld, vl=%ld",
+        OP_LOGE(GetNodeName(), "invalid platform capacity: ubSize=%lu, blockDim=%lu, blockSize=%ld, vl=%ld",
                 aicoreParams_.ubSize, aicoreParams_.blockDim, ubBlockSize, vlfp32);
         return false;
     }
@@ -100,6 +101,9 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     }
     const uint64_t bytesPerRow = alignedInputBytes * DOUBLE_BUFFER_COUNT + outputBytesPerRow +
                                  binAddBufferOneline * REDUCE_SCRATCH_COUNT;
+    // Unmasked vector loads on the final row must stay within this input allocation.
+    const uint64_t lastVectorBytes = Ops::Base::CeilAlign(rValue, static_cast<uint64_t>(vlfp32)) * elemSizeValue;
+    const uint64_t inputTailBytes = lastVectorBytes - alignedInputBytes;
     uint64_t cInner = usable / bytesPerRow;
     // 可全载的行数不超过 C
     cInner = std::min(cInner, static_cast<uint64_t>(a0));
@@ -107,7 +111,7 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     uint64_t outputBufferBytes = 0;
     uint64_t scratchBufferBytes = 0;
     while (cInner > 0) {
-        inputBufferBytes = alignedInputBytes * cInner;
+        inputBufferBytes = alignedInputBytes * cInner + inputTailBytes;
         outputBufferBytes = Ops::Base::CeilAlign(cInner * sizeof(float), blockSize);
         scratchBufferBytes = binAddBufferOneline * cInner + static_cast<uint64_t>(vlfp32) * sizeof(float);
         const uint64_t exactUbBytes = inputBufferBytes * DOUBLE_BUFFER_COUNT +
@@ -125,10 +129,9 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     const uint64_t a1Value = static_cast<uint64_t>(a1);
     uint64_t cOuter = a0Value / cInner + ((a0Value % cInner) != 0 ? 1 : 0);
     uint64_t cTail = a0Value - (cOuter - 1) * cInner;
-    OP_CHECK_IF(
-        cOuter != 0 && a1Value > std::numeric_limits<uint64_t>::max() / cOuter,
-        OP_LOGE(context_->GetNodeName(), "full-load tile count overflows uint64, N=%lu, cOuter=%lu", a1Value, cOuter),
-        return false);
+    OP_CHECK_IF(cOuter != 0 && a1Value > std::numeric_limits<uint64_t>::max() / cOuter,
+                OP_LOGE(GetNodeName(), "full-load tile count overflows uint64, N=%lu, cOuter=%lu", a1Value, cOuter),
+                return false);
     uint64_t totalTileCnt = cOuter * a1Value;
     uint64_t perCoreCnt = Ops::Base::CeilDiv(totalTileCnt, aicoreParams_.blockDim);
     blockNum_ = Ops::Base::CeilDiv(totalTileCnt, perCoreCnt);
@@ -196,11 +199,10 @@ bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
     // 部分和缓存（Σx/Σx² 各 ceil(numChunks/VL)*VL 个 fp32）的初始预留：此刻 numChunks 还依赖
     // 待定的 rFactor，先按 1/8 usable 估一版，估偏了由下面的联合求解修正。
     uint64_t partialReserve = usable / PARTIAL_RESERVE_DIV;
-    OP_CHECK_IF(
-        outReserve >= usable || partialReserve >= usable - outReserve,
-        OP_LOGE(context_->GetNodeName(), "sub-R fixed buffers leave no input budget: usable=%lu out=%lu partial=%lu",
-                usable, outReserve, partialReserve),
-        return false);
+    OP_CHECK_IF(outReserve >= usable || partialReserve >= usable - outReserve,
+                OP_LOGE(GetNodeName(), "sub-R fixed buffers leave no input budget: usable=%lu out=%lu partial=%lu",
+                        usable, outReserve, partialReserve),
+                return false);
     uint64_t inputBudget = usable - outReserve - partialReserve;
     // 输入块双 buffer：rFactor * elemSize * 2
     uint64_t rFactor = inputBudget / (static_cast<uint64_t>(elemSize) * DOUBLE_BUFFER_COUNT);
@@ -264,7 +266,7 @@ bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
         }
     }
     OP_CHECK_IF(CalcSubRUbBytes(rFactor, chunksPerGroup, numGroups, elemSize) > usable,
-                OP_LOGE(context_->GetNodeName(),
+                OP_LOGE(GetNodeName(),
                         "sub-R tiling cannot fit UB: r=%ld needs %luB > %luB usable (rFactor=%lu chunksPerGroup=%lu "
                         "numGroups=%lu).",
                         r, CalcSubRUbBytes(rFactor, chunksPerGroup, numGroups, elemSize), usable, rFactor,
@@ -284,7 +286,7 @@ bool INTrainingReduceV2ARFullReduceTiling::DoSubRTiling(uint64_t rAlign, uint64_
     OP_CHECK_IF(rFactor > std::numeric_limits<uint32_t>::max() || tailLen > std::numeric_limits<uint32_t>::max() ||
                     chunksPerGroup > std::numeric_limits<uint32_t>::max() ||
                     tailChunks > std::numeric_limits<uint32_t>::max(),
-                OP_LOGE(context_->GetNodeName(),
+                OP_LOGE(GetNodeName(),
                         "sub-R kernel parameter exceeds uint32: rFactor=%lu tailLen=%lu chunksPerGroup=%lu "
                         "tailChunks=%lu",
                         rFactor, tailLen, chunksPerGroup, tailChunks),
@@ -325,15 +327,15 @@ uint64_t INTrainingReduceV2ARFullReduceTiling::GetTilingKey() const { return TIL
 ge::graphStatus INTrainingReduceV2ARFullReduceTiling::PostTiling()
 {
     OP_CHECK_IF(context_->SetBlockDim(static_cast<uint32_t>(blockNum_)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "Set blockDim failed"), return ge::GRAPH_FAILED);
+                OP_LOGE(GetNodeName(), "Set blockDim failed"), return ge::GRAPH_FAILED);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = workspaceSize_;
     auto rawTilingData = context_->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, rawTilingData);
-    OP_CHECK_IF(sizeof(td_) > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-                        sizeof(td_), rawTilingData->GetCapacity()),
+    OP_CHECK_IF(rawTilingData->GetCapacity() < sizeof(td_),
+                OP_LOGE(GetNodeName(), "actual tiling data size %zu > context tiling data size %zu", sizeof(td_),
+                        rawTilingData->GetCapacity()),
                 return ge::GRAPH_FAILED);
     auto capSize = rawTilingData->GetCapacity();
     void* ptrData = rawTilingData->GetData();
@@ -341,7 +343,7 @@ ge::graphStatus INTrainingReduceV2ARFullReduceTiling::PostTiling()
     void* ptrStruct = static_cast<void*>(&td_);
     OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
     OP_CHECK_IF(memcpy_s(ptrData, capSize, ptrStruct, sizeof(td_)) != 0,
-                OP_LOGE(context_->GetNodeName(), "Failed to copy tiling data."), return ge::GRAPH_FAILED);
+                OP_LOGE(GetNodeName(), "Failed to copy tiling data."), return ge::GRAPH_FAILED);
     rawTilingData->SetDataSize(sizeof(td_));
     return ge::GRAPH_SUCCESS;
 }
