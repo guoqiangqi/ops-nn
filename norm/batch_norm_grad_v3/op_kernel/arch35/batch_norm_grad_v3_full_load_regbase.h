@@ -352,10 +352,8 @@ public:
                     LoadAlign(binaryAddR2,
                               (__ubuf__ float*)(xhatAddr) + aOffset + i * VL_FP32 + binaryAddQuotientOffset);
                     Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                    Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-                    Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
-                    Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
-                    Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregLoop);
+                    // 对齐 CUDA native: 余段元素乘加 MulAddDst 单次舍入(P3); 本循环掩码恒满, ZEROING 无损
+                    MulAddDst(binaryAddQ1, binaryAddR1, binaryAddR2, pregLoop);
                     Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
                     StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
                                                                               pregMerge);
@@ -370,10 +368,10 @@ public:
                 LoadAlign(binaryAddR2,
                           (__ubuf__ float*)(xhatAddr) + aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
                 Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-                Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
-                Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
-                Add(binaryAddRes, binaryAddQ1, binaryAddR1, pregLoop);
+                // 对齐 CUDA native: 余段元素乘加 MulAddDst 单次舍入(P3)。末向量掩码可能部分有效而
+                // MulAddDst 仅支持 ZEROING, 先 Move 将商段积带入 dst, 掩码外由 Select 从 Q1 恢复
+                Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddRes, binaryAddQ1, pregLoop);
+                MulAddDst(binaryAddRes, binaryAddR1, binaryAddR2, pregLoop);
                 Select(binaryAddRes, binaryAddRes, binaryAddQ1, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
                 StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral,
@@ -385,7 +383,6 @@ public:
                     LoadAlign(binaryAddQ2,
                               (__ubuf__ float*)(xhatAddr) + aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
                     Mul(binaryAddQ1, binaryAddQ1, binaryAddQ2, pregMain);
-                    Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
                     Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
                     StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
                         (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
@@ -406,6 +403,7 @@ public:
                 Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
                 LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
                 Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
+                Mul(dgamma, dgamma, rstdValue, pregMerge); // 对齐: 先归约后乘(P4)
                 StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, dgamma,
                                                                           pregMerge);
                 Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
@@ -413,9 +411,11 @@ public:
         }
     }
 
-    __aicore__ inline void CalcDgammaLessThanVL64VF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* xhatAddr,
-                                                    const __ubuf__ float* rstdAddr, const __ubuf__ float* dgammaAddr,
-                                                    uint32_t a, uint32_t r, uint32_t rAlign)
+    __aicore__ inline void CalcDgammaLessThanVL64VF(const __ubuf__ DY_TYPE* dyAddr,
+                                                            const __ubuf__ float* xhatAddr,
+                                                            const __ubuf__ float* rstdAddr,
+                                                            const __ubuf__ float* dgammaAddr, uint32_t a, uint32_t r,
+                                                            uint32_t rAlign)
     {
         __VEC_SCOPE__
         {
@@ -433,8 +433,8 @@ public:
                 LoadAlign(x, (__ubuf__ float*)(xhatAddr) + aOffset);
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(rstdValue, (__ubuf__ float*)(rstdAddr) + k);
                 Mul(x, y, x, pregLoop);
-                Mul(x, x, rstdValue, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+                Mul(sum, sum, rstdValue, pregMerge);
                 StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, sum,
                                                                           pregMerge);
             }
@@ -457,8 +457,8 @@ public:
     }
 
     __aicore__ inline void CalcDx(LocalTensor<DY_TYPE>& xhat, LocalTensor<DY_TYPE>& dy, LocalTensor<float> rstd,
-                                  LocalTensor<WEIGHT_TYPE>& gamma, LocalTensor<float>& dgamma,
-                                  LocalTensor<float>& dbeta, uint32_t a, uint32_t r, uint32_t rAlign)
+                                         LocalTensor<WEIGHT_TYPE>& gamma, LocalTensor<float>& dgamma,
+                                         LocalTensor<float>& dbeta, uint32_t a, uint32_t r, uint32_t rAlign)
     {
         __ubuf__ DY_TYPE* xhatAddr = (__ubuf__ DY_TYPE*)xhat.GetPhyAddr();
         __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
@@ -474,10 +474,9 @@ public:
         {
             Reg::RegTensor<float> rstdValue, gammaValue;
             Reg::RegTensor<float> dx, dgammaValue, dbetaValue;
-            Reg::RegTensor<float> gammaMulSubDy, divH, subDy;
+            Reg::RegTensor<float> proj, t1, subDy, gradScale, gmH;
             Reg::MaskReg pregR;
             Reg::RegTensor<float> dy, xhat;
-            Reg::RegTensor<float> mulRstd, mulDgamma, addDbeta;
             Reg::MaskReg preg = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
             for (uint16_t i = 0; i < (uint16_t)a; i++) {
@@ -485,18 +484,31 @@ public:
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr) + i);
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr) + i);
                 LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
+                // 预合并 grad_scale = invstd * weight（j 循环外每通道一次）
+                Mul(gradScale, rstdValue, gammaValue, preg);
+                // grad_mean = dbeta * (1/N)（通道标量，j 循环外一次）
+                Muls(gmH, dbetaValue, hRecipValue, preg);
                 uint32_t sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
                     pregR = Reg::UpdateMask<float>(sregMask);
                     LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + i * rAlign + VL * j);
                     LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
-                    Mul(mulRstd, xhat, rstdValue, pregR);
-                    Mul(mulDgamma, mulRstd, dgammaValue, pregR);
-                    Add(addDbeta, mulDgamma, dbetaValue, preg);
-                    Muls(divH, addDbeta, hRecipValue, pregR);
-                    Sub(subDy, dy, divH, pregR);
-                    Mul(gammaMulSubDy, gammaValue, subDy, pregR);
-                    Mul(dx, rstdValue, gammaMulSubDy, pregR);
+                    // xhat 入参是 (x−mean)，先补乘 rstd 得到真 x̂；dgamma = fl(dot_p·rstd)
+                    // proj = x̂·dgamma·norm = (x−m)·dot_p·rstd²·norm（数学同 native cuh:428/437）
+                    Mul(t1, xhat, rstdValue, pregR);
+                    Mul(proj, t1, dgammaValue, pregR);
+                    Muls(proj, proj, hRecipValue, pregR);
+// 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+// (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+if ((static_cast<int64_t>(aDim_) * r1Dim_ * r0Dim_) >= 2147483647LL) {
+                        Sub(t1, dy, gmH, pregR);
+                        Sub(subDy, t1, proj, pregR);
+} else {
+                        Sub(t1, dy, proj, pregR);
+                        Sub(subDy, t1, gmH, pregR);
+}
+                    // dx = correction * grad_scale
+                    Mul(dx, subDy, gradScale, pregR);
                     StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
                 }
                 if constexpr (IsSameType<WEIGHT_TYPE, half>::value || IsSameType<WEIGHT_TYPE, bfloat16_t>::value) {

@@ -376,6 +376,15 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input small shapes are invalid."),
                     return ge::GRAPH_FAILED);
 
+    // R 维（r1Dim * r0Dim）为 0 时（N=0 或 H/W=0），归约长度为 0，kernel 无法给出定义良好的结果，
+    // 显式报错取代返回未初始化内存（对齐 CUDA native 的报错行为方向；native 侧 N=0 报
+    // reshape 歧义错、H=0 正常返回 0，两者的精确区分留待后续按需实现）
+    OP_TILING_CHECK(r1Dim * r0Dim == 0,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+                                                    "Reduction size (r1Dim * r0Dim) should be positive, but got %ld.",
+                                                    r1Dim * r0Dim),
+                    return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
