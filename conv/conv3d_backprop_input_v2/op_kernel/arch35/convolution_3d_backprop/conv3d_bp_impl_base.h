@@ -157,6 +157,20 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
         DEFINE_STUCT_FIELD(uint8_t, enableL0PingPong_);
+        DEFINE_STUCT_FIELD(uint8_t, a1HeadPreloaded_);
+        DEFINE_STUCT_FIELD(uint8_t, b1HeadPreloaded_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkASrcOff_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkADstOff_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkCinSize_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkCoutSize_);
+        // 跨块预取的下一块load3d_/realWoSize_快照: 武装点Calc后保存, 下一块kIdx=0的
+        // skip分支直接拷贝(免完整参数重算的除法开销), 当前块值由武装点save/restore保护
+        DEFINE_STUCT_FIELD(uint32_t, xblkRealWoSize_);
+        using XBkpDn2NzParams = AscendC::Dn2NzParams;
+        DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
         DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
@@ -164,13 +178,24 @@ public:
 
         using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcAT>;
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
+        DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, xblkLoad3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
+        // B1块间驻留复用(matmul Hit模式): 同核连续块offsetB_相等(权重切片相同)时,
+        // 后续块跳过B1重装, 直接复用L1驻留数据。b1KeepNext_由武装点按offsetB_相等
+        // 设置(供下一块), 块起始消费为b1KeepActive_; b1KeepHead_/b1KeepG2_记忆装载块
+        // 两个ping-pong槽的句柄(FreeTensor后地址仍有效, 复用块无新Alloc覆盖)
+        DEFINE_STUCT_FIELD(uint8_t, b1KeepNext_);
+        DEFINE_STUCT_FIELD(uint8_t, b1KeepActive_);
+        DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepHead_);
+        DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepG2_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, cacheB1Buf_);
         using GlobalTnesorA = GlobalTensor<typename Intf::SrcAT>;
         using GlobalTnesorB = GlobalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(GlobalTnesorA, outBackPropGlobal_);
+        DEFINE_STUCT_FIELD(GlobalTnesorA, xblkOutBp_);
+        DEFINE_STUCT_FIELD(GlobalTnesorB, xblkWeightB_);
         DEFINE_STUCT_FIELD(GlobalTnesorA, fmapGlobal_);
         DEFINE_STUCT_FIELD(GlobalTnesorB, weightGlobal_);
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::BiasT>, biasGlobal_);
