@@ -169,7 +169,6 @@ private:
     const ScatterTilingData* tilingData_;
 
     int32_t ubBlockSize_{0};
-    int32_t idNumOnce{0};
     int64_t blockIdx_{0};
     int64_t curCoreData_{0};
 };
@@ -182,18 +181,9 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::Init(GM_ADDR x, 
     updatesGm_.SetGlobalBuffer((__gm__ int8_t*)(updates));
     indicesGm_.SetGlobalBuffer((__gm__ IDX_T*)(indices));
     ubBlockSize_ = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
-    pipe_->InitBuffer(inQueue_, DB_BUFFER, tilingData_->loopLength * tilingData_->dtypeSize);
-    pipe_->InitBuffer(offsetQue_, DB_BUFFER,
-                      Ops::Base::CeilAlign(static_cast<int32_t>(tilingData_->maxRowsOnce * sizeof(int64_t)),
-                                           ubBlockSize_)); // offset dtype is int64
-
-    if constexpr (SIMD_MODE == 0) {
-        idNumOnce = tilingData_->maxRowsOnce / (tilingData_->updatesDim1 * tilingData_->updatesDim2) + 1;
-    } else {
-        idNumOnce = tilingData_->maxRowsOnce / tilingData_->updatesDim1 + 1;
-    }
-    pipe_->InitBuffer(indexQue_, DB_BUFFER,
-                      Ops::Base::CeilAlign(static_cast<int32_t>(idNumOnce * sizeof(IDX_T)), ubBlockSize_));
+    pipe_->InitBuffer(inQueue_, DB_BUFFER, tilingData_->updatesUbSize);
+    pipe_->InitBuffer(offsetQue_, DB_BUFFER, tilingData_->offsetUbSize);
+    pipe_->InitBuffer(indexQue_, DB_BUFFER, tilingData_->indicesUbSize);
 
     blockIdx_ = GetBlockIdx();
     curCoreData_ = blockIdx_ != (tilingData_->aivCoreNum - 1) ? tilingData_->blockFactor : tilingData_->tailBlockData;

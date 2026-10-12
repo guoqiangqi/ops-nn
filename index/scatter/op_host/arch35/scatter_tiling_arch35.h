@@ -63,6 +63,8 @@ TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockColLoop);
 TILING_DATA_FIELD_DEF(int64_t, updatesNormBlockTailLoopSize);
 TILING_DATA_FIELD_DEF(int64_t, updatesTailBlockTailLoopSize);
 TILING_DATA_FIELD_DEF(int64_t, maxRowsOnce);
+TILING_DATA_FIELD_DEF(int64_t, offsetUbSize);
+TILING_DATA_FIELD_DEF(int64_t, updatesUbSize);
 
 END_TILING_DATA_DEF;
 
@@ -121,6 +123,8 @@ private:
     int64_t tailBlockData = 0;
     int64_t loopLength = 0;
     int64_t indicesUbSize = 0;
+    int64_t offsetUbSize = 0;
+    int64_t updatesUbSize = 0;
     uint64_t simdTemp = 0;
     int32_t axis = 1;
     int32_t indicesDim = 0;
