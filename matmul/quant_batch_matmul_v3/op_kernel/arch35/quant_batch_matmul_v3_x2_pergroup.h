@@ -135,10 +135,30 @@ namespace QuantBatchMatmulV3 {
 using namespace AscendC;
 
 #if QBMM_X2PG_DEBUG
+// A print proves scalar progress only. Wait on the producing pipe explicitly before reporting
+// completion, so a timeout can be attributed to MMAD, Fixpipe, DMA, or the all-pipe barrier.
+template <AscendC::HardEvent EVENT>
+__aicore__ inline void X2pgDebugSyncToScalar()
+{
+    const AscendC::TEventID eventId = GetTPipePtr()->FetchEventID(EVENT);
+    AscendC::SetFlag<EVENT>(eventId);
+    AscendC::WaitFlag<EVENT>(eventId);
+}
+
 template <typename T>
 __aicore__ inline void X2pgDebugPrintLocal(const AscendC::LocalTensor<T>& tensor, uint32_t desc)
 {
+#if X2PG_CV_FUSION_ONLY
+    // The UB sample can come from either MTE2 or Vector. Do not use an all-pipe barrier here:
+    // targeted waits identify the producer that has not completed, without waiting on Cube pipes.
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u MTE2->S begin\n", desc);
+    X2pgDebugSyncToScalar<AscendC::HardEvent::MTE2_S>();
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u MTE2->S done, V->S begin\n", desc);
+    X2pgDebugSyncToScalar<AscendC::HardEvent::V_S>();
+    AscendC::PRINTF("[X2PG][sample sync] desc=%u V->S done\n", desc);
+#else
     PipeBarrier<PIPE_ALL>(); // vector/MTE work must finish before scalar GetValue.
+#endif
     for (uint32_t i = 0; i < 8; ++i) {
         AscendC::PRINTF("[X2PG][sample] desc=%u i=%u value=%f\n",
                         desc, i, static_cast<float>(tensor.GetValue(i)));
@@ -540,6 +560,13 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Half); // L0 half consumable again
         }
 
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][AIC MMAD wait] M->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::M_S>();
+            AscendC::PRINTF("[X2PG][AIC MMAD done] M->S complete\n");
+        }
+#endif
         // Group end: FixPipe the dequantized FP16 block into the ring slot (ringSlot == g & 1).
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cSlot);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cSlot); // all MMAD writes landed in L0C
@@ -565,6 +592,13 @@ private:
         X2pgSetCvFlag<PIPE_FIX, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot); // L0C slot free for its next group
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot); // scale slot reloadable at g + 2
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][AIC Fixpipe wait] FIX->S begin\n");
+            X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+            AscendC::PRINTF("[X2PG][AIC Fixpipe done] FIX->S complete\n");
+        }
+#endif
     }
 
     // cmct CopyInL0A (non-transA branch) with the m0 half slice (m1-row start/width) and the chunk
@@ -1036,6 +1070,13 @@ public:
             AscendC::Cast(accUB_[m0 * m0n0Elems_], blockG_, AscendC::RoundMode::CAST_RINT, cnt);
             accInit[m0] = true;
         }
+#if QBMM_X2PG_DEBUG
+        if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
+            AscendC::PRINTF("[X2PG][AIV vector wait] m0=%u V->S begin\n", m0);
+            X2pgDebugSyncToScalar<AscendC::HardEvent::V_S>();
+            AscendC::PRINTF("[X2PG][AIV barrier] m0=%u vector done, PIPE_ALL begin\n", m0);
+        }
+#endif
         PipeBarrier<PIPE_ALL>();
 #if QBMM_X2PG_DEBUG
         if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
