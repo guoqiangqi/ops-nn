@@ -627,6 +627,38 @@ private:
         intriParams.quantPre = QuantMode_t::VDEQF16; // L0C is int32, output dtype is half (cmct verbatim)
         intriParams.unitFlag = (dbL0c_ == 2) ? 0 : X2PG_FINAL_ACCUMULATION; // release single-buffer UnitFlag
         intriParams.params = {1, 1, 1};
+#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
+        if (debugFirstFrame) {
+            AscendC::PRINTF("[X2PG][Fixpipe params] M=%u N=%u srcStride=%u dstStride=%u quantPre=%u unitFlag=%u\n",
+                            mActual, nTileActual, static_cast<uint32_t>(intriParams.srcStride),
+                            intriParams.dstStride, static_cast<uint32_t>(intriParams.quantPre),
+                            static_cast<uint32_t>(intriParams.unitFlag));
+            AscendC::PRINTF("[X2PG][Fixpipe address] gmDst=%lu l0cByteOff=%lu scaleL1ByteOff=%lu slotBytes=%lu\n",
+                            reinterpret_cast<uint64_t>(ringGm[ringSlot * ringSlotHalfs_].GetPhyAddr()),
+                            l0cSlot * l0cHalfElems_ * sizeof(AccType),
+                            L1ScaleOff(l1Buf, ringSlot) * sizeof(uint64_t),
+                            ringSlotHalfs_ * sizeof(GroupOutType));
+            // Probe the base L0C->GM path before enabling tensor dequantization. Borrow ONLY
+            // the current acquired slot, and skip when an int32 tile would exceed its capacity.
+            // The normal half Fixpipe below overwrites this scratch data before notifying AIV.
+            const uint64_t rawBytes = static_cast<uint64_t>(mActual) * nTileActual * sizeof(AccType);
+            if (rawBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
+                auto rawGm = ringGm[ringSlot * ringSlotHalfs_].template ReinterpretCast<AccType>();
+                auto rawParams = intriParams;
+                rawParams.quantPre = QuantMode_t::NoQuant;
+                rawParams.deqScalar = 0;
+                rawParams.unitFlag = 0; // do not change the UnitFlag bits needed by the real Fixpipe
+                AscendC::PRINTF("[X2PG][AIC raw Fixpipe wait] int32->int32 begin, bytes=%lu\n", rawBytes);
+                AscendC::Fixpipe(rawGm, c1Local_[l0cSlot * l0cHalfElems_], rawParams);
+                X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
+                AscendC::PRINTF("[X2PG][AIC raw Fixpipe done] dot00=%d\n",
+                                static_cast<int32_t>(rawGm.GetValue(0)));
+            } else {
+                AscendC::PRINTF("[X2PG][AIC raw Fixpipe skipped] int32 tile exceeds ring slot\n");
+            }
+            AscendC::PRINTF("[X2PG][AIC quant Fixpipe begin] L1 scale -> FB -> half GM\n");
+        }
+#endif
         AscendC::Fixpipe(ringGm[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[L1ScaleOff(l1Buf, ringSlot)], intriParams);
         X2pgSetCvFlag<PIPE_FIX, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
