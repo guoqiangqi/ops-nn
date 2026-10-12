@@ -258,9 +258,11 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage1()
     int64_t weightBaseLen = weightDtype == ge::DT_FLOAT ? blockFp32Nums_ : blockFp16Nums_;
 
     // 计算公式: ubSize >= aInnerStg1 * sizeof(float) * usedCoreNums_ * DOUBLE_BUFFER * 2 +
-    // aInnerStg1 * DOUBLE_BUFFER * 2 * (sizeof(float) + sizeof(DTYPE_WEIGHT))
-    int64_t factorMax = ubSize / (DOUBLE_BUFFER * CONST_TWO * weightBaseLen *
-                                  (FLOAT32_BYTES * usedCoreNums_ + (FLOAT32_BYTES + weightDtypeSize)));
+    // aInnerStg1 * DOUBLE_BUFFER * (3 * sizeof(float) + 2 * sizeof(DTYPE_WEIGHT))
+    // (float-in×2·usedCores + float-out×3[含rstdInQue_] + weight-out×2, 各双缓冲; rstdInQue_ 单缓冲)
+    int64_t factorMax = ubSize / (DOUBLE_BUFFER * weightBaseLen *
+                                  (CONST_TWO * FLOAT32_BYTES * usedCoreNums_ + CONST_TWO * FLOAT32_BYTES +
+                                   FLOAT32_BYTES + CONST_TWO * weightDtypeSize));
 
     OP_TILING_CHECK(factorMax <= 0,
                     OP_LOGI(context_->GetNodeName(),
