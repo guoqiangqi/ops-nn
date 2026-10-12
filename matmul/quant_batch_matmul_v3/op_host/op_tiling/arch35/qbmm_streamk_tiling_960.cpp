@@ -66,13 +66,13 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 
 bool QBMMV3StreamKTiling960::IsCapable()
 {
-    // 量化场景分流：9202保持MX/HIF4 per-group；9201与主线A5(3510)一致——
-    // MX per-group(fp8对/fp4_e2m1对)或非MX per-tensor向量反量化(int8对/fp8对/hif8对)。
+    // 量化场景分流：9202保持MX/HIF4 per-group；9201在主线A5(3510)场景（MX per-group +
+    // 非MX per-tensor向量反量化）基础上追加HIF4 per-group。
     bool isQuantCapable = false;
     if (compileInfo_.npuArch == NpuArch::DAV_9202) {
         isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup;
     } else {
-        isQuantCapable = IsMxInput() || IsPertensorStreamKInput();
+        isQuantCapable = IsMxInput() || IsPertensorStreamKInput() || inputParams_.isHif4PerGroup;
     }
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
