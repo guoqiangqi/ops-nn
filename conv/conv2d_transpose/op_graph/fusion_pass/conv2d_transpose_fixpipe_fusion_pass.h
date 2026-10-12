@@ -39,6 +39,11 @@ const ge::AscendString kAscendRequantOp = "AscendRequant";
 const ge::AscendString kAscendQuantOp = "AscendQuant";
 const ge::AscendString kReluOp = "Relu";
 const ge::AscendString SET_M1_DEQUANT_OP = "SetM1Dequant";
+// output transpose fusion (migrated from the original fixpipe pass): the single Transpose
+// successor of the output path with a 4D NHWC output is removed, the ExtendConvTranspose output
+// becomes NDHWC and the Squeeze output takes the removed Transpose 4D desc
+const ge::AscendString TRANSPOSE_OP = "Transpose";
+constexpr int64_t TRANSPOSE_OUTPUT_DIM = 4;
 
 // A16W8 weight rearrange host op: rearranges the int8 weight into the layout required by the AIC
 // of ExtendConvTranspose, it has no registered op_proto and is rebuilt inside the replacement graph
@@ -48,9 +53,11 @@ const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp"
 constexpr char const* kAttrRearrangeGroups = "groups";
 constexpr char const* kAttrReverseMode = "attrReverseMode";
 constexpr int64_t REARRANGE_REVERSE_MODE = 1;
-// only the groups == 1 A16W8 scenario rearranges the weight, the multi-group scenario keeps the
-// original weight layout
-constexpr int64_t A16W8_REARRANGE_GROUPS = 1;
+// A16W8 (fp16/fp32 x + int8 filter, both group and non-group scenarios) always rearranges the
+// weight for the AIC (migrated from the original fixpipe pass)
+// fixed shift value derived from the original filter dtype when the attr is absent/zero
+constexpr int64_t FIXED_SHIFT_VALUE_FP16 = 42;
+constexpr int64_t FIXED_SHIFT_VALUE_INT8 = 13;
 // RearrangeA16W8WeightFzOp input "x" is at index 0
 constexpr int32_t REARRANGE_INPUT_X_INDEX = 0;
 
@@ -72,8 +79,10 @@ constexpr int32_t INPUT_SIZE_INDEX = 0;
 constexpr int32_t X_INDEX = 1;
 constexpr int32_t FILTER_INDEX = 2;
 constexpr int32_t BIAS_INDEX = 3;
-// ExtendConvTranspose input index: input_size(0), x(1), filter(2), bias(3), scale(4)
+// ExtendConvTranspose input index: input_size(0), x(1), filter(2), bias(3), scale(4);
+// ExtendConvTransposeV2 additionally contains scale1(5) (migrated from the updated fixpipe pass)
 constexpr int32_t SCALE_INDEX = 4;
+constexpr int32_t SCALE1_INDEX = 5;
 constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 // PostCube(FixPipe) input index: quant_scale_0 is at index 2
 constexpr int32_t POST_CUBE_INPUT_QUANT_SCALE_0_INDEX = 2;
@@ -86,11 +95,22 @@ constexpr int32_t DUAL_OUTPUT_NUM = 2;
 constexpr size_t PADS_3D_SIZE = 6;
 constexpr int64_t DEFAULT_FUSION_MODE = 0;
 constexpr int64_t RELU_FUSION_MODE = 1;
+constexpr int64_t RELU1_FUSION_MODE = 2;
 constexpr int64_t DEFAULT_Y_QUANT_MODE = 0;
 
 // postcube fusion result: kSkipNode means the graph has already been changed by PostCubeUtils,
 // the conv2dtranspose to extendconvtranspose conversion must be skipped to keep the graph consistent
 enum class PostCubeFusionResult : std::uint8_t { kNoPostCube, kFused, kSkipNode };
+
+// output case of the postcube fusion (migrated from the updated fixpipe pass): the dual output
+// cases create ExtendConvTransposeV2 and are enabled only on the cube vector fuse soc with
+// exactly two outputs of the conv2dtranspose
+enum class OutputCase : std::uint8_t {
+    SINGLE,          // single FixPipe branch, no passthrough consumer
+    DUAL_FIXPIPE,    // both outputs are FixPipe branches
+    FIXPIPE_CONV2DT, // FixPipe branch first + passthrough consumer second
+    CONV2DT_FIXPIPE  // passthrough consumer first + FixPipe branch second
+};
 } // namespace Conv2DTransposeFixpipeFusion
 
 class __attribute__((visibility("default"))) Conv2DTransposeFixpipeFusionPass : public ConvBackpropFusionBasePass {
@@ -127,13 +147,27 @@ private:
                                      const std::vector<ops::PostCubePassInfo>& matchLists) const;
 
     Conv2DTransposeFixpipeFusion::PostCubeFusionResult GetPostCubeNodes(const ge::GNode& convTransposeNode);
-    bool ReadAndCheckPostCubeFusionOps();
+    bool ReadAndCheckPostCubeFusionOps(const ge::GNode& postCubeNode, std::vector<ge::AscendString>& fusionOps) const;
     bool HasScaleNode() const;
     bool HasReluNode() const;
 
+    // dual output support (migrated from the updated fixpipe pass): collect the FixPipe branches
+    // and the passthrough consumers of the conv2dtranspose output, decide the output case (only
+    // the cube vector fuse soc with exactly two outputs enables the dual output)
+    void CollectOutputNodes(const ge::GNode& convTransposeNode);
+    void SetOutputCase();
+    bool IsCubeVectorFusePlatform() const;
+    bool IsScaleEnable(const std::vector<ge::AscendString>& fusionOps) const;
+    bool IsReluEnable(const std::vector<ge::AscendString>& fusionOps) const;
+
     // trace SetM1Dequant node which produces postcube quant_scale_0 (dequant param -> M1 scale),
     // nullptr if quant_scale_0 is not produced by SetM1Dequant
-    ge::GNodePtr GetScaleSetM1Node() const;
+    ge::GNodePtr GetScaleSetM1Node(const ge::GNode& postCubeNode) const;
+
+    // detect the removable Transpose successor of the output path (single successor + Transpose
+    // type + 4D NHWC output, migrated from the original fixpipe pass), the result is stored in
+    // hasFusedTranspose/transposeOutputDesc
+    void CheckOutputTranspose(const ge::GNode& outputNode);
 
     // A16W8 weight trans scenario: fp16 x + int8 filter + groups == 1, the int8 weight must be
     // rearranged by the RearrangeA16W8WeightFzOp host node before entering ExtendConvTranspose
@@ -152,6 +186,7 @@ private:
     // symmetric int8 requant default (-128); the resolved zero point is stored 9-bit
     // encoded ((zp & 0x1FF)) for the M1 high word packing of the SetM1Dequant host op
     void ResolveRequantOffset();
+    float ResolveRequantZeroPoint(const ge::GNode& setM1Node, const ge::GNode& postCubeNode) const;
 
     // replacement graph input index of scale, must be consistent with the boundary index and
     // keep continuous from 0 when the optional bias input is absent
@@ -162,11 +197,43 @@ private:
 
     // update input/output tensor desc of ExtendConvTranspose node
     bool UpdateExtendConvTransposeDesc(ge::GNode& extendConvTransposeNode, const ge::TensorDesc& unsqueezeXOutDesc,
-                                       const ge::TensorDesc& unsqueezeFilterOutDesc,
-                                       const ge::TensorDesc& output3DDesc);
+                                       const ge::TensorDesc& unsqueezeFilterOutDesc, const ge::TensorDesc& output3DDesc,
+                                       const ge::TensorDesc& output3DDesc1);
+
+    // rebuild the SetM1Dequant host node inside the replacement graph (the original one has no
+    // registered op_proto and is pruned during subgraph replace): the attrs are copied from the
+    // original node, the int8 path forces the dequantouttype and sets the 9-bit encoded requant
+    // zero point as the float offset attr
+    bool BuildSetM1DequantNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& iScale,
+                               const ge::GNode& setM1Node, const std::string& setM1Name, float requantOffsetValue,
+                               const ge::TensorDesc& pathOutputDesc, ge::es::EsTensorHolder& scaleOutput);
+
+    // replacement graph input index of scale1 (the dual output second scale), must be consistent
+    // with the boundary index and keep continuous from 0 when the optional bias input is absent
+    int64_t GetScale1GraphInputIndex() const;
 
     ge::GNodePtr postCubeNode = nullptr;
     std::vector<ge::AscendString> postCubeFusionOps = {};
+
+    // dual output support (migrated from the updated fixpipe pass): all FixPipe branches, their
+    // fusion op lists, the passthrough consumers (node + input index) and the output case;
+    // postCubeNode/postCubeFusionOps above always alias the first FixPipe branch
+    std::vector<ge::GNodePtr> allPostCubeNodes = {};
+    std::vector<std::vector<ge::AscendString>> allPostCubeFusionOps = {};
+    std::vector<std::pair<ge::GNodePtr, int32_t>> allOtherNodes = {};
+    Conv2DTransposeFixpipeFusion::OutputCase outputCase = Conv2DTransposeFixpipeFusion::OutputCase::SINGLE;
+    // the first consumer of the conv2dtranspose output (decides the output order of the mixed
+    // dual output cases) and the conv2dtranspose original output desc (the passthrough path desc)
+    ge::GNodePtr firstOutputNode = nullptr;
+    ge::TensorDesc convTransposeOutputDesc;
+    // the second FixPipe branch carries a quant scale op
+    bool hasScale1 = false;
+
+    // output transpose fusion (migrated from the original fixpipe pass): the removable Transpose
+    // node of the output path, its 4D NHWC output desc and the detection result
+    ge::GNodePtr transposeNode = nullptr;
+    ge::TensorDesc transposeOutputDesc;
+    bool hasFusedTranspose = false;
 
     bool hasPostCube = false;
     bool hasScale = false;
@@ -177,10 +244,15 @@ private:
     bool hasRearrangeWeight = false;
 
     // 9-bit encoded requant zero point ((zp & 0x1FF)) for the rebuilt SetM1Dequant offset
-    // attr (resolved by ResolveRequantOffset before the replacement changes the graph)
+    // attr (resolved by ResolveRequantOffset before the replacement changes the graph), the
+    // second value is for the scale1 path of the dual output
     float requantOffset = 0.0f;
+    float requantOffset1 = 0.0f;
 
     ge::TensorDesc biasDesc;
+    // the y1 output desc of the dual output cases (from the back FixPipe branch or the
+    // conv2dtranspose original output of the mixed case, migrated from the updated fixpipe pass)
+    ge::TensorDesc outputDesc1;
     std::vector<int64_t> outputPadding = {};
     int64_t offsetX = 0;
     int64_t fusionMode = Conv2DTransposeFixpipeFusion::DEFAULT_FUSION_MODE;

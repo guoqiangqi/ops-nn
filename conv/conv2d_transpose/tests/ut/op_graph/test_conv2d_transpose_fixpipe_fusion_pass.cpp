@@ -81,6 +81,29 @@ struct Conv2DTransposeConfig : public NodeConfig {
     TensorInfo biasTensor;
 };
 
+struct TransposeConfig : public NodeConfig {
+    TransposeConfig()
+    {
+        name = "Transpose";
+        opType = "Transpose";
+        inputDefs = {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                     {"perm", CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+        SetAttr("perm", std::vector<int64_t>{0, 2, 3, 1});
+    }
+
+    static TransposeConfig Basic(const std::string& nodeName, DataType dataType, Format format,
+                                 const std::vector<int64_t>& inShape, const std::vector<int64_t>& outShape)
+    {
+        TransposeConfig config;
+        config.SetName(nodeName)
+            .AddInput(dataType, format, inShape, nodeName + "_x")
+            .AddInput(DT_INT32, FORMAT_ND, {4}, nodeName + "_perm", true)
+            .AddOutput(dataType, format, outShape, "y");
+        return config;
+    }
+};
+
 struct SetM1DequantConfig : public NodeConfig {
     SetM1DequantConfig()
     {
@@ -108,14 +131,15 @@ struct SetM1DequantConfig : public NodeConfig {
     }
 };
 
-void RunPassAndCheck(GraphPtr& graph, Status expectRes, bool expectFused)
+void RunPassAndCheck(GraphPtr& graph, Status expectRes, bool expectFused, bool expectDual = false)
 {
     CustomPassContext passContext;
     passContext.SetPassName("Conv2DTransposeFixpipeFusionPass");
     Conv2DTransposeFixpipeFusionPass pass({AscendString("Conv2DTranspose")});
     auto res = pass.Run(graph, passContext);
     EXPECT_EQ(res, expectRes);
-    EXPECT_EQ(GraphChecker::HasNode(graph, "ExtendConvTranspose"), expectFused);
+    EXPECT_EQ(GraphChecker::HasNode(graph, "ExtendConvTranspose"), expectFused && !expectDual);
+    EXPECT_EQ(GraphChecker::HasNode(graph, "ExtendConvTransposeV2"), expectDual);
     EXPECT_EQ(GraphChecker::HasNode(graph, "Unsqueeze"), expectFused);
     EXPECT_EQ(GraphChecker::HasNode(graph, "Squeeze"), expectFused);
     EXPECT_EQ(GraphChecker::HasNode(graph, "Conv2DTranspose"), !expectFused);
@@ -129,7 +153,29 @@ protected:
 
     static void TearDownTestCase() {}
 
-    void SetUp() override { SocConfig::Ascend950().Apply(); }
+    // the cube vector combine res is global in the PlatformInfoManager, patch it in place
+    // (get the full PlatFormInfos, modify the SoCInfo section and update back) so the other
+    // platform resources are kept and the previous testcase never leaks its fuse state
+    static void SetCubeVectorCombine(const std::string& value)
+    {
+        fe::PlatFormInfos platformInfos;
+        fe::OptionalInfos optionalInfos;
+        if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) !=
+            GRAPH_SUCCESS) {
+            return;
+        }
+        std::map<std::string, std::string> socInfos;
+        platformInfos.GetPlatformRes("SoCInfo", socInfos);
+        socInfos["cube_vector_combine"] = value;
+        platformInfos.SetPlatformRes("SoCInfo", socInfos);
+        PlatformInfoManager::Instance().UpdatePlatformInfos(platformInfos);
+    }
+
+    void SetUp() override
+    {
+        SocConfig::Ascend950().Apply();
+        SetCubeVectorCombine("");
+    }
 };
 
 // Test 1: patternTest - basic fusion success, 2D expand to 3D input, 3D squeeze to 2D output
@@ -531,7 +577,8 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8RearrangeWeightFusionSuccess)
 }
 
 // Test 23: a16w8GroupsNotOneFusionSuccess - fp16 x + int8 filter with groups > 1, the weight is
-// not rearranged and the unsqueezed weight enters ExtendConvTranspose directly
+// still rearranged for the AIC (migrated from the updated fixpipe pass: both group and
+// non-group A16W8 scenarios insert the rearrange node)
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8GroupsNotOneFusionSuccess)
 {
     TestGraph builder("a16w8GroupsNotOneFusionSuccess");
@@ -542,13 +589,13 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, a16w8GroupsNotOneFusionSuccess)
     auto graph = builder.SetSocAscend950().AddNode(config, {0, 1, 2}).SetOutput("Conv2DTranspose").Build();
     RunPassAndCheck(graph, SUCCESS, true);
 
-    // the multi-group A16W8 scenario keeps the original weight layout, no rearrange node is created
-    EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    // the multi-group A16W8 scenario also rearranges the weight now
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
     GNode extendNode;
     EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
     std::string filterProducerType;
     EXPECT_TRUE(GraphChecker::GetInputProducerType(extendNode, EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterProducerType));
-    EXPECT_EQ(filterProducerType, "Unsqueeze");
+    EXPECT_EQ(filterProducerType, "RearrangeA16W8WeightFzOp");
     TensorDesc filterDesc;
     EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
     EXPECT_EQ(filterDesc.GetDataType(), DT_INT8);
@@ -645,4 +692,204 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, fractalFilterA16W8RearrangeSuccess)
     EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
     EXPECT_EQ(filterDesc.GetFormat(), FORMAT_FRACTAL_Z);
     EXPECT_EQ(filterDesc.GetDataType(), DT_INT8);
+}
+
+// Test 28: fp32XA16W8FusionSuccess - fp32 x is converted to the fp16 path, the int8 filter is
+// still rearranged and the fixed shift value is derived from the int8 filter (migrated from the
+// updated fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32XA16W8FusionSuccess)
+{
+    TestGraph builder("fp32XA16W8FusionSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT, DT_INT8, DT_FLOAT16), {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    // the x input is converted to fp16 after the Unsqueeze node
+    TensorDesc xDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_X_INDEX, xDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(xDesc.GetDataType(), DT_FLOAT16);
+    // the int8 filter is rearranged
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    // the fixed shift value is derived from the int8 filter dtype
+    int64_t fixedShiftVal = 0;
+    EXPECT_EQ(extendNode.GetAttr(ge::AscendString("fixed_shift_value"), fixedShiftVal), GRAPH_SUCCESS);
+    EXPECT_EQ(fixedShiftVal, 13);
+}
+
+// Test 29: int32OutputConvertedSuccess - int32 output without postcube is converted to the int8
+// path of ExtendConvTranspose (migrated from the updated fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, int32OutputConvertedSuccess)
+{
+    TestGraph builder("int32OutputConvertedSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    TensorDesc outDesc;
+    EXPECT_EQ(extendNode.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetDataType(), DT_INT8);
+    GNode squeezeNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Squeeze", squeezeNode));
+    TensorDesc squeezeOutDesc;
+    EXPECT_EQ(squeezeNode.GetOutputDesc(0, squeezeOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(squeezeOutDesc.GetDataType(), DT_INT8);
+}
+
+// Test 30: fp32FilterConvertedSuccess - fp32 x + fp32 filter are both converted to the fp16
+// path, no rearrange node is inserted and the fixed shift value is derived from the fp32 filter,
+// the fp32 bias keeps its dtype with the _keep_dtype attr
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32FilterConvertedSuccess)
+{
+    TestGraph builder("fp32FilterConvertedSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT, DT_FLOAT, DT_FLOAT)
+                                  .WithBias(DT_FLOAT, {32}),
+                              {0, 1, 2, 3})
+                     .SetOutput("Conv2DTranspose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    // the x and filter inputs are both converted to fp16
+    TensorDesc xDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_X_INDEX, xDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(xDesc.GetDataType(), DT_FLOAT16);
+    TensorDesc filterDesc;
+    EXPECT_EQ(extendNode.GetInputDesc(EXTEND_CONV_TRANSPOSE_FILTER_INDEX, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetDataType(), DT_FLOAT16);
+    // the fp32 filter takes no rearrange node
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "RearrangeA16W8WeightFzOp"));
+    // the fixed shift value is derived from the fp32 filter dtype
+    int64_t fixedShiftVal = 0;
+    EXPECT_EQ(extendNode.GetAttr(ge::AscendString("fixed_shift_value"), fixedShiftVal), GRAPH_SUCCESS);
+    EXPECT_EQ(fixedShiftVal, 42);
+    // the fp32 bias keeps its dtype by the _keep_dtype attr
+    int64_t keepDtype = 0;
+    EXPECT_EQ(extendNode.GetAttr(ge::AscendString("_keep_dtype"), keepDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(keepDtype, 1);
+}
+
+// Test 31: outputTransposeFusionSuccess - the single Transpose successor with a 4D NHWC output
+// is removed, the ExtendConvTranspose output becomes NDHWC and the Squeeze output takes the
+// removed Transpose 4D desc (migrated from the updated fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, outputTransposeFusionSuccess)
+{
+    TestGraph builder("outputTransposeFusionSuccess");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose"), {0, 1, 2})
+                     .AddNode(
+                         TransposeConfig::Basic("Transpose", DT_FLOAT16, FORMAT_NHWC, {1, 32, 32, 32}, {1, 32, 32, 32}))
+                     .Connect("Conv2DTranspose", 0, "Transpose", 0)
+                     .SetOutput("Transpose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+
+    // the Transpose node is removed by the subgraph replace
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+
+    // the ExtendConvTranspose output becomes NDHWC with the D dim inserted at index 1
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    TensorDesc outDesc;
+    EXPECT_EQ(extendNode.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetFormat(), FORMAT_NDHWC);
+    EXPECT_EQ(outDesc.GetShape().GetDims(), std::vector<int64_t>({1, 1, 32, 32, 32}));
+
+    // the Squeeze output takes the removed Transpose 4D NHWC desc
+    GNode squeezeNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Squeeze", squeezeNode));
+    TensorDesc squeezeOutDesc;
+    EXPECT_EQ(squeezeNode.GetOutputDesc(0, squeezeOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(squeezeOutDesc.GetFormat(), FORMAT_NHWC);
+    EXPECT_EQ(squeezeOutDesc.GetShape().GetDims(), std::vector<int64_t>({1, 32, 32, 32}));
+    EXPECT_EQ(squeezeOutDesc.GetDataType(), DT_FLOAT16);
+}
+
+// Test 32: dualFixpipeFusionSuccess - the cube vector fuse soc with two FixPipe branches
+// creates ExtendConvTransposeV2 with the dual output (migrated from the updated fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeFusionSuccess)
+{
+    TestGraph builder("dualFixpipeFusionSuccess");
+    SetCubeVectorCombine("fuse");
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant2"))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant2", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendDequant2")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
+
+    // the V2 node carries the dual output flag and the two squeeze nodes squeeze both outputs
+    GNode extendNode;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTransposeV2", extendNode));
+    bool dualOutput = false;
+    EXPECT_EQ(extendNode.GetAttr(ge::AscendString("dual_output"), dualOutput), GRAPH_SUCCESS);
+    EXPECT_TRUE(dualOutput);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Squeeze"), 2);
+    TensorDesc outDesc0;
+    EXPECT_EQ(extendNode.GetOutputDesc(0, outDesc0), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc0.GetFormat(), FORMAT_NCDHW);
+    TensorDesc outDesc1;
+    EXPECT_EQ(extendNode.GetOutputDesc(1, outDesc1), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc1.GetFormat(), FORMAT_NCDHW);
+}
+
+// Test 33: dualFixpipeEquivalentKeepDualSuccess - the equivalent dual outputs (same dtype and
+// same relu behaviour) keep the dual output form in this migration: the two V2 output paths
+// carry the same value, which is functionally equivalent to the single output downgrade of the
+// original fixpipe pass
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeEquivalentKeepDualSuccess)
+{
+    TestGraph builder("dualFixpipeEquivalentKeepDualSuccess");
+    SetCubeVectorCombine("fuse");
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendRequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
+}
+
+// Test 34: dualOutputPassthroughSuccess - the mixed dual output (one FixPipe branch + one
+// passthrough consumer) creates ExtendConvTransposeV2, the passthrough path takes the
+// conv2dtranspose original output (migrated from the updated fixpipe pass)
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualOutputPassthroughSuccess)
+{
+    TestGraph builder("dualOutputPassthroughSuccess");
+    SetCubeVectorCombine("fuse");
+    Conv2DTransposeConfig convConfig = Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32);
+    auto graph = builder.SetSocMC62()
+                     .AddNode(convConfig, {0, 1, 2})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddNode(DataConfig::Basic("PassthroughData", DT_INT32, FORMAT_NCHW, {1, 32, 32, 32}), {})
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .Connect("Conv2DTranspose", 0, "PassthroughData", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("PassthroughData")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Squeeze"), 2);
 }
