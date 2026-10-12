@@ -232,7 +232,7 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
         tailR = split.tailR;
 
     } else {
-        int64_t rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
+        rUbFactor = Ops::Base::FloorDiv(ubSizeCanUse, aAlignSize * (inOutNodeNum + TBUF_NODE_NUM));
         rUbFactor = std::min(rUbFactor, batchNormTilingData.get_patternR());
         rUbFactor = Ops::Base::FloorAlign(rUbFactor, RA_BINARY_ADD_THRESHOLD);
         OP_CHECK_IF(rUbFactor == 0, OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling rUbFactor == 0"),
