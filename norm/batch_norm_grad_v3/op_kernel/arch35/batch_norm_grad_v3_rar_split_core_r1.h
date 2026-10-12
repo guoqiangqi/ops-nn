@@ -104,6 +104,7 @@ public:
         pipe_->InitBuffer(dgammaTmpInQue_, BUFFER_NUM, aSizeIn);
 
         pipe_->InitBuffer(dbetaTmpOutQue_, BUFFER_NUM, tilingData_->aInnerStg1 * sizeof(float));
+        pipe_->InitBuffer(rstdInQue_, BUFFER_NUM, tilingData_->aInnerStg1 * sizeof(float)); // 对齐用: 归约终点 rstd
         pipe_->InitBuffer(dgammaTmpOutQue_, BUFFER_NUM, tilingData_->aInnerStg1 * sizeof(float));
         pipe_->InitBuffer(dbetaOutQue_, BUFFER_NUM, tilingData_->aInnerStg1 * sizeof(WEIGHT_DTYPE));
         pipe_->InitBuffer(dgammaOutQue_, BUFFER_NUM, tilingData_->aInnerStg1 * sizeof(WEIGHT_DTYPE));
@@ -371,7 +372,7 @@ public:
 
                         Sub(regX, regX, regMean, pregMask);
                         Mul(regX, regX, regDy, pregMask);
-                        Mul(regX, regX, regRstd, pregMask);
+                        // 对齐 CUDA native: 段内不乘 rstd, 跨核归约终点统一乘一次(先归约后乘)
                         StoreAlign((__ubuf__ float*)dgammaReduceTmpLocal + offset, regX, pregMask);
 
                         if constexpr (!IsSameType<DY_DTYPE, float>::value) {
@@ -444,6 +445,18 @@ public:
 
             int64_t offset = i * tilingData_->aInnerStg1;
             CopyInDbetaDgammaTmp(offset, curAInnerLen);
+            // 对齐 CUDA native: 加载 rstd[offset..+curAInnerLen) 供归约终点统一乘(先归约后乘)
+            LocalTensor<float> rstdLocal = rstdInQue_.AllocTensor<float>();
+            DataCopyExtParams rstdCopyParams;
+            rstdCopyParams.blockCount = 1;
+            rstdCopyParams.blockLen = curAInnerLen * sizeof(float);
+            rstdCopyParams.srcStride = 0;
+            rstdCopyParams.dstStride = 0;
+            DataCopyPadExtParams<float> rstdPadParams{false, 0, 0, 0};
+            DataCopyPad(rstdLocal, rstdGm_[offset], rstdCopyParams, rstdPadParams);
+            rstdInQue_.EnQue(rstdLocal);
+            rstdLocal = rstdInQue_.template DeQue<float>();
+            __ubuf__ float* rstdLocalAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
             LocalTensor<float> dbetaTmpIn = dbetaTmpInQue_.template DeQue<float>();
             LocalTensor<float> dgammaTmpIn = dgammaTmpInQue_.template DeQue<float>();
@@ -476,11 +489,15 @@ public:
                 uint32_t sreg = curAInnerLen;
                 RegTensor<float> regDbeta, regDgamma;
 
+                RegTensor<float> regRstd;
                 for (uint16_t i = 0; i < loopNum; i++) {
                     pregMask = UpdateMask<float>(sreg);
                     uint32_t offset = i * VL_FP32;
                     LoadOneTensor<float>(dbetaTmpOutLocal, regDbeta, pregMask, offset);
                     LoadOneTensor<float>(dgammaTmpOutLocal, regDgamma, pregMask, offset);
+                    // 对齐 CUDA native: dgamma = fl(dot_p*rstd), 跨核归约完成后统一乘一次(native cuh:448)
+                    LoadOneTensor<float>(rstdLocalAddr, regRstd, pregMask, offset);
+                    Mul(regDgamma, regDgamma, regRstd, pregMask);
                     StoreOneTensor<WEIGHT_DTYPE>(dbetaOutLocal, regDbeta, pregMask, offset);
                     StoreOneTensor<WEIGHT_DTYPE>(dgammaOutLocal, regDgamma, pregMask, offset);
                 }
@@ -491,6 +508,8 @@ public:
 
             dbetaOutQue_.EnQue(dbetaOutTensor);
             dgammaOutQue_.EnQue(dgammaOutTensor);
+
+            rstdInQue_.FreeTensor(rstdLocal); // 归约终点 rstd 用毕释放(配合上方 P4 自加载)
 
             CopyOutDbetaDgammaAndTmp(offset, curAInnerLen);
         }
@@ -616,6 +635,7 @@ public:
                         MaskReg pregMask;
 
                         RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+                        RegTensor<float> regGs, regGm;
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -623,6 +643,10 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
+                            // 对齐 CUDA native fused: grad_scale = fl(rstd*gamma) 预合并(源码序 invstd 在前),
+                            // gm = dbeta*(1/N) (native cuh:429)
+                            Mul(regGs, regRstd, regGamma, pregMaskAll);
+                            Muls(regGm, regDbetaTmp, hRecipVal_, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -633,14 +657,23 @@ public:
                                     LoadOneTensor<DY_DTYPE>(dyLocal, regDy, pregMask, offset);
                                     LoadOneTensor<DY_DTYPE>(xLocal, regX, pregMask, offset);
 
+                                    // 对齐 CUDA native fused: correction = (dy - proj) - gm, 分离减先减 proj;
+                                    // dx = correction * grad_scale (预合并, native cuh:438)
                                     Sub(regX, regX, regMean, pregMask);
                                     Mul(regX, regX, regRstd, pregMask);
                                     Mul(regX, regX, regDgammaTmp, pregMask);
-                                    Add(regX, regX, regDbetaTmp, pregMask);
                                     Muls(regX, regX, hRecipVal_, pregMask);
-                                    Sub(regX, regDy, regX, pregMask);
-                                    Mul(regX, regX, regGamma, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
+                                    // 对齐 CUDA native 的路径跟随: numel >= INT32_MAX 时 native 走 int64 two-step
+                                    // (elemt 序: 先减 grad_mean), kernel 侧自判无需 tiling 传参
+                                    if ((static_cast<int64_t>(tilingData_->aDim) * tilingData_->r1Dim *
+                                         tilingData_->r0Dim) >= 2147483647LL) {
+                                        Sub(regDy, regDy, regGm, pregMask);
+                                        Sub(regX, regDy, regX, pregMask);
+                                    } else {
+                                        Sub(regX, regDy, regX, pregMask);
+                                        Sub(regX, regX, regGm, pregMask);
+                                    }
+                                    Mul(regX, regX, regGs, pregMask);
 
                                     StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
                                 }
