@@ -230,7 +230,7 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
     int64_t tailCoreNums = 0;
     int64_t formerCoreNums = 0;
     int64_t tailR = 0;
-    const int64_t patternR = batchNormTilingData.get_patternR();
+    const int64_t patternR = batchNormV3TilingData.get_patternR();
     const int64_t blockDim = static_cast<int64_t>(aicoreParams_.blockDim);
 
     if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
@@ -249,8 +249,8 @@ ge::graphStatus BatchNormV3BlockSplitRTiling::DoOpTiling()
                     return ge::GRAPH_PARAM_INVALID);
 
         rUbFactor = split.rUbFactor;
-        usedCoreNums_ = split.coreNums;
-        tBufUbFactor = std::max(rUbFactor, usedCoreNums_);
+        usedCoreNum = split.coreNums;
+        tBufUbFactor = std::max(rUbFactor, usedCoreNum);
         formerCoreBlockFactor = split.formerCoreBlockFactor;
         tailCoreBlockFactor = split.tailCoreBlockFactor;
         tailCoreNums = split.tailCoreNums;
