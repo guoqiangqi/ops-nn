@@ -95,7 +95,7 @@ public:
         copyInParams.blockLen = dataCount * sizeof(T);
         copyInParams.srcStride = 0;
         copyInParams.dstStride = 0;
-        DataCopyPad(dataLocal, inTensorGM[1ULL * index * maxDataCount], copyInParams, dataCopyPadExtParams);
+        DataCopyPad(dataLocal, inTensorGM[1ULL * index * maxDataCount], copyInParams, dataCopyPadExtParams, true);
         inQueue.EnQue(dataLocal);
     }
 

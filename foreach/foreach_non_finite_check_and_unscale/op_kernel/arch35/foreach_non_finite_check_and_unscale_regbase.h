@@ -15,6 +15,7 @@
 #ifndef FOREACH_NON_FINITE_CHECK_AND_UNSCALE_REGBASE_H
 #define FOREACH_NON_FINITE_CHECK_AND_UNSCALE_REGBASE_H
 
+#include "../../foreach_utils/arch35/foreach_regbase_common.h"
 #include "kernel_operator.h"
 #include "kernel_operator_list_tensor_intf.h"
 #include "../inc/kernel_utils.h"
@@ -102,6 +103,7 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleNDRegbase<T>::Init(
     pipe_.InitBuffer(tempValQueue_, BUFFER_NUM, reduceTempValUbSize_);
     pipe_.InitBuffer(maxBuf_, TEM_BUFFER_REMAIN);
     pipe_.InitBuffer(minBuf_, TEM_BUFFER_REMAIN);
+    AscendC::WaitPreTaskEnd();
     invScaleVal_ = invScaleGM_.GetValue(0);
     perBlockCount_ = BYTE_BLOCK / sizeof(T);
     maxDataCount_ = scaledGradsUbSize_ / sizeof(T);
