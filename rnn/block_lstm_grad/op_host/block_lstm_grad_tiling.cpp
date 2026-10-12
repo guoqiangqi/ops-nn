@@ -339,19 +339,12 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     /* The grid upper bound is the probed AIC (cube) core count -- ALL of it.
      *
-     * This used to be aicNum-1, leaving one AIC idle because the cross-core grid barrier
-     * (SyncAll -> ffts_cross_core_sync) deadlocked on a FULLY packed grid: a flag-counting
-     * barrier only reaches its count if every launched core is resident, and on 950 the stream
-     * scheduler may not dispatch the last one. Measured at the time as "blockDim 27 clean,
-     * 28 hangs".
-     *
-     * The real fix is the batch schedule mode this tiling already requests below
-     * (SetScheduleMode(1)), which guarantees all launched cores are co-resident -- the same
-     * remedy ops-nn PR#11210 applied for fused_linear_cross_entropy_loss_grad on ascend950.
-     * With it, the full pack is stable: re-measured across the 27 slowest / precision-critical
-     * shapes, blockDim 27->28 gave 1.03x-1.41x (median ~1.27x) with NO precision regression
-     * and three shapes IMPROVING FAIL->PASS (120_odd / 121_odd / 420_base, whose row grouping
-     * changed). Keeping the spare core idle was costing a quarter of the kernel. */
+     * A flag-counting grid barrier (SyncAll -> ffts_cross_core_sync) only reaches its count
+     * if every launched core is resident, and on 950 the stream scheduler may not dispatch
+     * the last one -- hence the historical aicNum-1 with one AIC idle. The batch schedule
+     * mode requested below (SetScheduleMode(1)) guarantees all launched cores are
+     * co-resident, so the full pack is stable and keeping a spare core idle was costing a
+     * quarter of the kernel. */
     uint32_t aicNum = 0;
     const auto* gradCi = context->GetCompileInfo<BlockLstmGradCompileInfo>();
     if (gradCi != nullptr && gradCi->coreNumAic > 0) {
@@ -384,23 +377,19 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
                 OP_LOGE(context->GetNodeName(),
                         "[BlockLstmGrad] no row-chunked tiling fits on chip (even with the K-streamed recurrence)"),
                 return ge::GRAPH_FAILED);
-    /* DEGENERATE-DIVISOR RESCUE: ceil(B/cores) can be divisor-hostile -- B16384/28 = 586
-     * = 2*293, every divisor above 2 overruns UB, so the search collapses to mBlk=2 and
-     * the whole B axis runs as 293 rounds of M=2 micro-GEMMs with per-round W-restage,
-     * handshakes and drains (517ms measured against a ~5ms roofline on 300_large).
-     * Rounding mBlkFull up a few rows reaches smooth numbers (586 -> 592/600/608/640...)
-     * whose mBlk = 148..192 fits UB: rowChunks 293 -> 4 and recSplit/accInter collapse
-     * 16/8 -> 1/1. pad-to-divisible already carries extra rows (phase-0 zero-fill +
-     * GM-write clamp), so the only cost is ~2% padding compute. Engaged ONLY when the
-     * base layout is degenerate (mBlk < 16); healthy layouts keep their exact previous
-     * tiling bit-for-bit. TRIGGER is divisor-COLLAPSE only (mBlk < mBlkFull): a small
-     * mBlk that EQUALS mBlkFull is the healthy per-core row floor of a small batch
-     * (B257 -> 10 rows/core, B32 -> 2), not a pathology -- probing those (B32 -> a
-     * 16-row chunk on 2 clusters) was measured 4x SLOWER (216_odd 117->508us,
-     * 238_odd 873->2858us). mBlkFull >= base keeps blockDim <= hangSafeCores by
-     * construction. Probes write scratch outputs only; the winner re-runs
-     * PickGradRowChunk so tcX/iChunk/tcW/jChunk stay consistent with the chosen
-     * mBlkFull. */
+    /* DEGENERATE-DIVISOR RESCUE: ceil(B/cores) can be divisor-hostile -- e.g. B16384/28
+     * = 586 = 2*293, every divisor above 2 overruns UB, so the search collapses to mBlk=2
+     * and the whole B axis runs as hundreds of rounds of M=2 micro-GEMMs with per-round
+     * W-restage, handshakes and drains. Rounding mBlkFull up a few rows reaches smooth
+     * numbers whose mBlk fits UB, collapsing rowChunks/recSplit/accInter to ~1. pad-to-
+     * divisible already carries extra rows (phase-0 zero-fill + GM-write clamp), so the
+     * only cost is ~2% padding compute. Engaged ONLY when the base layout is degenerate
+     * (mBlk < 16); healthy layouts keep their exact previous tiling bit-for-bit. TRIGGER
+     * is divisor-COLLAPSE only (mBlk < mBlkFull): a small mBlk that EQUALS mBlkFull is
+     * the healthy per-core row floor of a small batch, not a pathology. mBlkFull >= base
+     * keeps blockDim <= hangSafeCores by construction. Probes write scratch outputs only;
+     * the winner re-runs PickGradRowChunk so tcX/iChunk/tcW/jChunk stay consistent with
+     * the chosen mBlkFull. */
     if (mBlk < 16u && mBlk < mBlkFull) {
         uint32_t bestFull = mBlkFull;
         uint32_t bestBlk = mBlk;

@@ -26,8 +26,7 @@
  * DETERMINISTIC REDUCTION: w_grad, b_grad, and peephole grads are written as per-cluster partials
  * to workspace. After all AIVs finish, SyncAll<true>() syncs only AIVs across clusters (AIC is
  * not involved -- it returns immediately from SyncAll<true>()). Cluster 0's AIV-0 then reads all
- * partials and sums them in a fixed order, producing a deterministic result. This replaces the
- * non-deterministic atomic-add approach.
+ * partials and sums them in a fixed order, producing a deterministic result.
  *
  * TF PARITY / ODD SHAPES: the op accepts ANY I and H. Phase 0 restages every REAL-extent user
  * input into a zero-padded workspace copy (padI/padH = extents rounded up to the dtype's C0),
@@ -203,13 +202,10 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
      * is the only AIV activity at this point, so growing the transient region is
      * free up to the UB cap. */
     uint32_t itStageElems = anyOdd ? (2 * itElems + blg::ALIGN_SLACK) : itElems;
-    /* W whole-row batch gate: UN-ROW-CHUNKED layouts only. Measured (twice
-     * reproduced): row-chunked shapes (023_odd T2 B2049 I1025 H513, rowChunks=19)
-     * crash the aicore (PC 0x2b4) with the batch active -- even with kw clamped
-     * to 1 -- while the same shape runs clean on the per-gate restage, and
-     * un-row-chunked shapes (008_odd, rowChunks=1) run the batch clean. The
-     * staging region is therefore grown ONLY when the batch runs; row-chunked
-     * layouts keep the pre-batch region and the per-gate restage below. */
+    /* W whole-row batch gate: UN-ROW-CHUNKED layouts only. Row-chunked shapes crash the
+     * aicore with the batch active (even with kw clamped to 1), while the same shapes run
+     * clean on the per-gate restage. The staging region is therefore grown ONLY when the
+     * batch runs; row-chunked layouts keep the pre-batch region and the per-gate restage. */
     const bool wBatchOk = !wSlab && tdp.layout.rowChunks == 1;
     if (wBatchOk) {
         const uint32_t wRawW = blg::GATES * H;
@@ -222,11 +218,9 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             kw = 1;
         }
         /* slot base MUST be 32B-aligned (VF slide dst + PadOut src contract):
-         * wRawW*sizeof is only 16B-aligned for odd-4H shapes (H=257 -> wRawW
-         * =1028 -> 4112B = 16 mod 32), so kw*wRawW lands 16B off whenever kw
-         * is odd -- measured as an AIV trap that hangs the pipe and surfaces
-         * as EZ9999 "notify wait" (024/046/086-class; 008 only survived
-         * because kw clamps to the even WS_BATCH_ROWS=16). */
+         * wRawW*sizeof is only 16B-aligned for odd-4H shapes (H=257 -> wRawW=1028
+         * -> 4112B = 16 mod 32), so kw*wRawW lands 16B off whenever kw is odd --
+         * an AIV trap that hangs the pipe and surfaces as EZ9999 "notify wait". */
         const uint32_t alignE = 32 / sizeof(IT);
         const uint32_t need = ch::CeilAlign(kw * wRawW + blg::ALIGN_SLACK, alignE) + kw * wRow;
         if (need > itStageElems) {
@@ -362,13 +356,11 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    /* PARALLEL W RESTAGE (ported from block_lstm's phase-0 fix): the rows of W are
-     * striped across ALL AIV workers instead of running on cluster0/sub0 alone while
-     * every other cluster idles at the phase-0 SyncAll. Workers write disjoint dstRow
-     * ranges, so the split is race-free. No cluster is ever idle here (L.b is the
-     * PADDED batch = blockDim*mClus), so all blockDim*2 workers reach this point.
-     * Measured on the perf-bar shapes: this restage was 45% (238_odd) / 66%
-     * (397_base) / 22% (122_odd) / 17% (027_odd) of the whole kernel. */
+    /* PARALLEL W RESTAGE: the rows of W are striped across ALL AIV workers instead of
+     * running on cluster0/sub0 alone while every other cluster idles at the phase-0
+     * SyncAll. Workers write disjoint dstRow ranges, so the split is race-free. No
+     * cluster is ever idle here (L.b is the PADDED batch = blockDim*mClus), so all
+     * blockDim*2 workers reach this point. */
     const uint32_t wWorkers = tdp.blockDim * 2u;
     const uint32_t wId = cluster * 2u + sub;
     {
@@ -382,22 +374,14 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             const uint32_t rowsPad = padI + padH;
             const uint32_t wTensEnd = (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(IT));
             const uint32_t rowDstW = oddW ? (itElems + blg::ALIGN_SLACK) : 0;
-            /* Stripe boundaries are kept on GM cache-line boundaries. Two workers
-             * writing the SAME line can lose one of them: a partial-line write fetches
-             * the line first, and the later ENTIRE_DATA_CACHE write-back then pushes the
-             * fetcher's stale half over whatever the neighbour landed there. padW's row
-             * pitch is wRow*sizeof(CT) bytes, so a row starts on a 512B line every
-             * P = 512/gcd(pitch,512) rows; rounding rowsPerW up to a multiple of P makes
-             * every boundary line-aligned. P is 1 or 2 on the perf-bar shapes, so the
-             * rounding costs no measurable parallelism.
-             * PREVENTIVE, not a bug fix: with the boundaries deliberately left
-             * unaligned, w_grad came out bit-identical to the aligned form on every case
-             * of the 32-case verify set, so this hazard does not currently fire here. It
-             * is kept because the write-back semantics make it load- and shape-dependent
-             * rather than impossible. (An earlier w_grad mare difference that looked like
-             * this hazard turned out to be a test-harness artifact: TTK draws inputs from
-             * one seeded RNG stream shared by the whole batch, so the same case gets
-             * different input values when run alone vs inside a batch.) */
+            /* Stripe boundaries are kept on GM cache-line boundaries: two workers
+             * writing the SAME line can lose one of them -- a partial-line write
+             * fetches the line first, and the later ENTIRE_DATA_CACHE write-back then
+             * pushes the fetcher's stale half over whatever the neighbour landed
+             * there. padW's row pitch is wRow*sizeof(CT) bytes, so a row starts on a
+             * 512B line every P = 512/gcd(pitch,512) rows; rounding rowsPerW up to a
+             * multiple of P makes every boundary line-aligned (P is 1 or 2 on the
+             * perf-bar shapes, so the rounding costs no measurable parallelism). */
             const uint32_t rowPitchB = wRow * (uint32_t)sizeof(CT);
             uint32_t gcdA = rowPitchB, gcdB = 512u;
             while (gcdB != 0u) {
@@ -519,22 +503,15 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                     AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
-            /* : this ROW-WISE restage must ONLY run when !wSlab.
-             * : this ROW-WISE restage must ONLY run when !wSlab. The wSlab
-             */
             if (!wSlab) {
                 if constexpr (sizeof(IT) == sizeof(CT)) {
-                    /* WHOLE-ROW BATCHED restage (fp32 lane only for now): KW rows per round. Per round: ONE MTE2
-                     * (the flat [KW, 4H] source block is contiguous), KW*4 VF slides (gate
-                     * g of row i lands at slot_i + g*padH -- the padded row layout), ONE
-                     * S->MTE3 + V->MTE3 pair set, KW whole-row PadOuts, ONE PIPE_ALL. The
-                     * per-gate form this replaces issued 4 MTE2 + 12 flag pairs + 4 MTE3 +
-                     * 4 PIPE_ALL per row -- on the B/H>=1024 shapes that per-call fixed
-                     * overhead WAS phase 0 (measured 4.7 GB/s effective vs ~400 GB/s HBM;
-                     * W alone 77% of the remaining restage calls). Reads of the VF slides'
-                     * destination stay on MTE3 (the V->MTE3 pair fences it); the block's
-                     * trailing PIPE_ALL carries the slot/chunk reuse WAR -- the MTE3->V
-                     * HardEvent pair does NOT fence the async VF engine (measured). */
+                    /* WHOLE-ROW BATCHED restage (fp32 lane): KW rows per round. Per round: ONE MTE2
+                     * (the flat [KW, 4H] source block is contiguous), KW*4 VF slides (gate g of
+                     * row i lands at slot_i + g*padH -- the padded row layout), ONE S->MTE3 +
+                     * V->MTE3 pair set, KW whole-row PadOuts, ONE PIPE_ALL. Reads of the VF
+                     * slides' destination stay on MTE3 (the V->MTE3 pair fences it); the block's
+                     * trailing PIPE_ALL carries the slot/chunk reuse WAR -- the MTE3->V HardEvent
+                     * pair does NOT fence the async VF engine. */
                     if (wBatchOk) {
                         const uint32_t wRawW = blg::GATES * H;
                         const uint32_t perRowW = wRawW + wRow;
@@ -621,14 +598,13 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                 }
                 if (!(sizeof(IT) == sizeof(CT) && wBatchOk)) {
                     /* PER-GATE restage (fp16 lane, and the fp32 fallback when the whole-row
-                     * batch is off -- see the wBatchOk note at the staging budget): each gate's H elements slide into
-                     * rowDstW (a 32B-aligned base) and leave through ONE aligned PadOut to dst[dstRow*wRow + g*padH].
-                     * The old scheme slid the FLAT 4H row once and then repacked per gate with SCALAR GetValue/SetValue
-                     * reads of the slide's destination -- nothing fences async VF stores against scalar reads (the
-                     * V->MTE3 flag pair only orders the FOLLOWING MTE3 op), so the repack raced the slide and read the
-                     * PREVIOUS row's staging (measured: padW row k's gate-0 segment == w_in[k-1]). Landing each gate
-                     * separately keeps every read of the VF destination on the MTE3 pipe, which the flag pair DOES
-                     * fence -- the same discipline as PadTBW and the wSlab branch above. */
+                     * batch is off -- see the wBatchOk note at the staging budget): each gate's H
+                     * elements slide into rowDstW (a 32B-aligned base) and leave through ONE
+                     * aligned PadOut to dst[dstRow*wRow + g*padH]. Landing each gate separately
+                     * keeps every read of the VF destination on the MTE3 pipe: nothing fences
+                     * async VF stores against scalar reads (the V->MTE3 flag pair only orders
+                     * the FOLLOWING MTE3 op), so the read side must stay on MTE3 -- the same
+                     * discipline as PadTBW and the wSlab branch above. */
                     const uint32_t castN = (H + 15) & ~15u;
                     for (uint32_t row = rowLo; row < rowHi; ++row) {
                         const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
@@ -799,12 +775,9 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             /* B == 0: the three batch-carried outputs (x_grad [T,0,I],
              * cs_prev_grad/h_prev_grad [0,H]) are empty, but the five
              * parameter grads are NON-EMPTY empty sums (sums over zero
-             * (t,b) pairs) -- they must be written as ZERO. The old
-             * "nothing to write" return left them unwritten, and a caller
+             * (t,b) pairs) -- they must be written as ZERO, because a caller
              * that does not pre-zero its output buffers reads back stale
-             * bytes (measured: TTK's 1.0-prefilled buffers came back
-             * all-ones on w_grad/wci/wcf/wco/b_grad). Mirrors the T == 0
-             * branch's sub0/sub1 split below. */
+             * bytes. Mirrors the T == 0 branch's sub0/sub1 split below. */
             if ASCEND_IS_AIV {
                 const uint32_t sub = AscendC::GetSubBlockIdx();
                 const uint64_t wg = (uint64_t)(tdp.inputSize + tdp.hiddenSize) * blg::GATES * tdp.hiddenSize;
@@ -867,14 +840,9 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
 
     /* seq_len_max == 0: every (t, b) pair is masked out of the sums, so all
      * eight gradients are EMPTY SUMS -- exactly zero, bit-agreeing with the
-     * fp64 golden. The full pipeline (phase-0 restage of ~11 planes + the
-     * recurrence + both GEMMs + the cross-cluster reduction) would burn tens
-     * of milliseconds restaging inputs that no consumer ever reads (measured:
-     * 17-64 ms on the B/H >= 1024 shapes, >95% of it phase 0). Zero-fill the
-     * outputs worker-striped and return. BOTH engine sides exit here, BEFORE
-     * the first V2C/C2V handshake round, so no cross-core wait is left
-     * dangling. Equivalence with the old seqMax == 0 degenerate paths is
-     * exact: they produced the same all-zero outputs, just slowly. */
+     * fp64 golden. Zero-fill the outputs worker-striped and return. BOTH
+     * engine sides exit here, BEFORE the first V2C/C2V handshake round, so no
+     * cross-core wait is left dangling. */
     if (seqLenMaxOv == 0) {
         if ASCEND_IS_AIV {
             const uint32_t cl = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
@@ -1003,9 +971,8 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
      * offset and is what DwVector WRITES its partials through. The reduction below
      * must NOT use it: ReduceWGrad indexes all blockDim planes with c*cStride from
      * the view base, so a cluster-k reader would reach (k + blockDim-1)*planeStride
-     * and run past the region end (measured: aicore MTE read overflow on every
-     * cluster >= 1). The reduction gets the REGION base instead; the local plane is
-     * simply c == cluster. */
+     * and run past the region end. The reduction gets the REGION base instead; the
+     * local plane is simply c == cluster. */
     AscendC::GlobalTensor<float> wParFGM;
     {
         __gm__ float* wsF = (__gm__ float*)ws;
@@ -1180,8 +1147,8 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
         }
 
         /* PRODUCER-SIDE flush per cross-core buffer (arch35-rnn-cv-sync-rounds.md rule 5:
-         * flush on the writing core, for the specific buffer, before the barrier; consumer
-         * side fixes measured counterproductive). Each AIV flushes the WS planes IT wrote
+         * flush on the writing core, for the specific buffer, before the barrier; consumer-
+         * side fixes are counterproductive). Each AIV flushes the WS planes IT wrote
          * that OTHER clusters will read after the barrier. */
         AscendC::PipeBarrier<PIPE_ALL>();
         {
@@ -1252,12 +1219,9 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
              * both CROSS-CORE, and with a DIFFERENT striping: ScatterTensor walks rows
              * round-robin (r = workerId; r += workers), so a worker reads wRed rows other
              * workers wrote. SyncAll<true> only orders pipes (PipeBarrier +
-             * ffts_cross_core_sync) and does NO cache maintenance, so without this flush the
-             * readers can hit stale lines -- measured as ~1e-5 run-to-run jitter on w_grad /
-             * b_grad, with the out-of-tolerance index set itself changing between runs.
-             * ENTIRE_DATA_CACHE: one call covers wRedGM and bPar whoever wrote them. */
-            /* PRODUCER-SIDE flush: wRedGM written by this AIV's row stripe, read
-             * cross-core by the scatter's round-robin striping. Same discipline. */
+             * ffts_cross_core_sync) and does NO cache maintenance, so without this flush
+             * the readers can hit stale lines. ENTIRE_DATA_CACHE: one call covers wRedGM
+             * and bPar whoever wrote them. */
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCacheCleanAndInvalid<CT, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wRedGM);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -1270,20 +1234,16 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
             const uint32_t workers = tdp.blockDim * 2;
             /* THE WHOLE UB, because at this point the whole UB is idle: this block runs after
              * the final SyncAll, and every other region (recCub, the RecVector plane set,
-             * dwCub, t1..t3) belongs to a phase that has already retired. Handing the scatter
-             * one n4- or max(I,H)-wide slice instead was leaving almost all of it unused, and
-             * bufElems is the ONLY lever on the odd-row path's chunk width:
-             *     chunkE = (bufElems - 160) / 5      (kRegions = 5 CT scratch regions)
-             * At bufElems = n4 = 544 (238_odd, non-slab) that gives chunkE = 64 -- a 128-byte
-             * chunk for a 4098-byte row, so 32 VF-rebase rounds per row, and the async VF engine
-             * is only fenced by PIPE_ALL, which is exactly the cost the row-chunked path exists
-             * to amortise. Ablation measured this scatter at 450us of a 1155us kernel (39%),
-             * against ~18MB of actual traffic that should cost ~20us.
+             * dwCub, t1..t3) belongs to a phase that has already retired. bufElems is the
+             * ONLY lever on the odd-row path's chunk width:
+             *     chunkE = (bufElems - 160) / 5     (kRegions = 5 CT scratch regions)
+             * and a narrow slice forces many VF-rebase rounds per row -- the exact cost the
+             * row-chunked path exists to amortise.
              *
              * ScatterTensor self-limits: chunkE is clamped to wReal and to 32768/esz, and the
-             * region layout is re-checked against bufElems before the row-chunked path is taken,
-             * so a huge bufElems on a huge-hidden slab shape degrades to the old behaviour
-             * rather than overrunning. */
+             * region layout is re-checked against bufElems before the row-chunked path is
+             * taken, so a huge bufElems on a huge-hidden slab shape degrades to the old
+             * behaviour rather than overrunning. */
             const uint32_t sbufElems = (uint32_t)(ch::CAP_UB / sizeof(CT));
             const uint32_t sbufOff = 0;
             AscendC::LocalTensor<CT> sbuf(AscendC::TPosition::VECCALC, sbufOff, sbufElems);

@@ -34,8 +34,8 @@ constexpr float SIGMOID_SAFE_EXP = 20.0f; /* exp(2x) stays within fp32 for x <= 
 constexpr uint32_t PEEP_MAX_SEG = 8192;   /* peep scatter staging upper bound */
 constexpr uint32_t BRED_BATCH_SLOTS = 32; /* ReduceBGrad batch: per-row UB slots cap */
 /* Batched-reduction UB budget (fp32 elems): acc + scratch must stay inside the
- * 256KB VECCALC. segW*32 alone is 257KB at H=2049 (padH 2056) -- measured as an
- * out-of-UB write and an EZ9999 device fault (086/141/372/399-class shapes). */
+ * 256KB VECCALC. segW*32 alone is 257KB at H=2049 (padH 2056) -- an out-of-UB
+ * write and an EZ9999 device fault. */
 constexpr uint32_t RED_UB_ELEMS = 65536 - 512;
 
 /* cube_helper.h -- the AIC-side datapath of the raw Ascend 950PR (dav_3510) kernels. */
@@ -88,15 +88,10 @@ __aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1, const Asce
     AscendC::DataCopy(l1, gm, p);
 }
 
-/* The SAME NZ tile in L1, but read from a GM source whose CONTIGUOUS axis is `rows` (n) rather
- * than `cols` (d) -- i.e. the transposed operand, converted in transit by MTE2 instead of being
- * materialised first. `srcRowStride` is then the pitch between consecutive `cols` (d) values.
- * nValue/dValue/dst* keep exactly the meanings they have in CopyInNd2Nz, so the two are
- * drop-in for one another; only the source's contiguous axis differs. This is the arch35
- * intrinsic `Intrinsic_data_move_out2l1_dn2nz` (Ascend950DT platform_config id 106, dtypes
- * include f32; Ascend910_93 does not have it). Reference usage in-tree:
- * conv/conv2d_v2/op_kernel/arch35/conv2d_small_kernel.h:700-725 loads the SAME A operand via
- * Nd2Nz for NHWC (cin contiguous) and Dn2Nz for NCHW (spatial contiguous). */
+/* The SAME NZ tile in L1 as CopyInNd2Nz, but the GM source's CONTIGUOUS axis is `rows` (n)
+ * instead of `cols` (d): the transposed operand, converted in transit by MTE2. Arguments are
+ * drop-in for CopyInNd2Nz; `srcRowStride` is the pitch between consecutive `cols` values.
+ * arch35 intrinsic Intrinsic_data_move_out2l1_dn2nz (f32 supported). */
 template <typename T>
 __aicore__ inline void CopyInDn2Nz(const AscendC::LocalTensor<T>& l1, const AscendC::GlobalTensor<T>& gm, uint32_t rows,
                                    uint32_t cols, uint32_t srcRowStride, uint32_t parentRows)
@@ -425,10 +420,10 @@ __simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, ui
         uint32_t n = (rem < oneRepeatSize) ? rem : oneRepeatSize;
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<T>(n);
         /* POST_MODE_UPDATE's pointer write-back does not survive the loop-carried
-         * parameter: every rep i>=1 re-read the slide base (measured: restaged rows
-         * came back as dst[64+k] == src[k]). Advance the source EXPLICITLY and let
-         * the Pre re-lock the advanced unaligned base each rep. The advance is a
-         * whole number of 256B reps, so the byte shift mod 32 is rep-invariant. */
+         * parameter: every rep i>=1 re-read the slide base. Advance the source
+         * EXPLICITLY and let the Pre re-lock the advanced unaligned base each rep.
+         * The advance is a whole number of 256B reps, so the byte shift mod 32 is
+         * rep-invariant. */
         __ubuf__ T* src = srcAddr + off;
         AscendC::Reg::LoadUnAlignPre(uregIn, src);
         AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(regT, uregIn, src, n);
@@ -589,33 +584,19 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
     const uint32_t segs = (totalB + 31) / 32;
     AscendC::LocalTensor<IT> ibuf = buf.template ReinterpretCast<IT>();
 
-    /* ---- ROW-CHUNKED PATH --------------------------------------------------------
-     * The segment loop below costs one full gather/cast/store round per 32 BYTES, and an
-     * odd row (rowB % 32 != 0) puts every segment on it -- the in-row MTE2 fast path is
-     * gated on rowB % 32 == 0, which is exactly the aligned condition that routed us
-     * here, so it is unreachable. Measured on the perf-bar odd shapes the scatter was
-     * 32-69% of the whole kernel, and decomposing it: dropping only the 32B MTE3 burst
-     * recovered 7-22%, so the per-element gather is roughly two thirds of it.
-     * Two cheaper fixes were measured and BOTH failed, which is why this is row-granular:
-     *   - staging each 32B segment into UB first (one MTE2 + PIPE_ALL per segment) ran
-     *     3-14% SLOWER -- a full pipe drain per 32B costs more than the GM reads it saved;
-     *   - narrowing the two per-segment PIPE_ALL to S_MTE3/MTE3_S pairs gave 1.00-1.03x,
-     *     i.e. the fence is not the cost, the GRANULARITY is.
-     * The async VF engine is only gated by PIPE_ALL (a named MTE3->V pair does not fence
-     * it -- see the phase-0 notes), so VF re-basing has to be amortised over a row chunk,
-     * never over a 32B segment. This is block_lstm's Phase-C odd-H rewrite, retargeted.
+    /* ---- ROW-CHUNKED PATH ---------------------------------------------------------
+     * Odd rows (rowB % 32 != 0) land here: the in-row MTE2 fast path requires rowB % 32 == 0,
+     * and the per-element gather dominates the scatter cost. Work is amortised over a whole
+     * row chunk rather than a 32B segment, because a pipe drain per segment costs more than
+     * it saves and the async VF engine is only fenced by PIPE_ALL.
      *
-     * Byte ownership, exact per 32B block (rowB >= 32 is guarded below):
-     *   middle(r)   = [ceil32(start_r), floor32(end_r))  -- owner: row r's worker, written
-     *                 as aligned bursts of chunkE*esz bytes (a multiple of 32 by construction)
-     *   boundary(r) = [floor32(start_r), +32)            -- owner: row r's worker; holds
-     *                 row r-1's tail bytes + row r's head bytes (scalar, <= 32/esz each)
-     *   final tail  = [floor32(totalB), totalB)          -- owner: the LAST row's worker
-     * middle(r-1) ends exactly where boundary(r) starts, and boundary(r) ends exactly where
-     * middle(r) starts, so every byte has one writer. r == 0 skips its boundary (no
-     * predecessor; middle(0) starts at byte 0). When start_r happens to be 32B-aligned
-     * boundary(r) and middle(r) overlap -- same worker, same bytes, idempotent.
-     * ----------------------------------------------------------------------------- */
+     * Byte ownership per 32B block (rowB >= 32 guarded below):
+     *   middle(r)   = [ceil32(start_r), floor32(end_r)) -- row r's worker, aligned bursts
+     *                 of chunkE*esz bytes (a multiple of 32 by construction)
+     *   boundary(r) = [floor32(start_r), +32)           -- row r's worker, scalar, <= 32/esz
+     *   final tail  = [floor32(totalB), totalB)         -- LAST row's worker
+     * Every byte has exactly one writer. r == 0 skips its boundary (no predecessor); an
+     * aligned start_r makes boundary(r) and middle(r) overlap -- same worker, idempotent. */
     const uint32_t kRegions = 5u; /* CT regions sized per chunk element (worst case IT==CT) */
     uint32_t chunkE = 0;
     if (rowsReal > 0 && rowB >= BLK && bufElems >= 256u) {
@@ -627,15 +608,11 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
         if (chunkE * esz > 32768u) {
             chunkE = 32768u / esz;
         }
-        /* The middle bursts step the GM destination in chunkB = chunkE*esz bytes
-         * starting from a 32B-aligned midLo, so every step must stay 32B-aligned.
-         * The /16 sizing above guarantees that, but the wReal and 32768 clamps can
-         * break it (wReal 33/95/8196 measured): a misaligned MTE3 burst silently
-         * corrupts small odd rows (216/439_base) and device-faults the B2049/H2049
-         * family (372_base, 0x7bc83). Re-align to whole 32B units AFTER the clamps;
-         * rows narrower than one unit fall back to the segment path (chunkE = 0),
-         * matching the routing these shapes took before the staging buffer was
-         * widened to whole-UB. */
+        /* The middle bursts step GM in chunkE*esz bytes from a 32B-aligned base, so every
+         * step must stay 32B-aligned: the wReal and 32768 clamps can break the /16 sizing's
+         * alignment. A misaligned MTE3 burst silently corrupts small odd rows and
+         * device-faults large ones. Re-align to whole 32B units AFTER the clamps; rows
+         * narrower than one unit (chunkE < 16) fall back to the segment path. */
         chunkE = (chunkE / (32u / esz)) * (32u / esz);
         if (chunkE < 16u) {
             chunkE = 0;
@@ -756,14 +733,11 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
         if (s + len > totalB) {
             len = totalB - s;
         }
-        /* IN-ROW FAST PATH: when the whole 32B segment lies inside ONE source row,
-         * the copy is a single aligned WS->UB MTE2 (the WS row pitch wPad is
-         * 8-aligned, so every in-row 32B span is 32B-aligned in WS) followed by ONE
-         * MTE3 -- the per-element scalar GetValue/SetValue loop (8 ops/segment, ~7k
-         * segments/worker on the B/H>=1024 shapes) measured as the scatter's
-         * dominant cost. Segments straddling a row boundary (1 in rowB/32) fall
-         * back to the scalar loop. fp16: the MTE2 brings fp32 into the ct view,
-         * then ONE vector Cast (+inf mapping preserved) lands IT in ibuf. */
+        /* IN-ROW FAST PATH: when the whole 32B segment lies inside ONE source row, the copy
+         * is a single aligned WS->UB MTE2 (the WS row pitch wPad is 8-aligned, so every
+         * in-row 32B span is 32B-aligned in WS) followed by ONE MTE3. Segments straddling a
+         * row boundary (1 in rowB/32) fall back to the scalar loop. fp16: the MTE2 brings
+         * fp32 into the ct view, then ONE vector Cast (+inf mapping preserved) lands IT. */
         const uint32_t absByte0 = s;
         const uint32_t row0 = absByte0 / rowB;
         const uint32_t coff0 = absByte0 - row0 * rowB;
@@ -1083,13 +1057,11 @@ __aicore__ inline void FeedbackToL1(const AscendC::LocalTensor<T>& l1, const Asc
 
 namespace sh {
 
-/* BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`) -- this kernel DOES use it: the host
- * tiling calls context->SetScheduleMode(1) (see block_lstm_grad_tiling.cpp). It guarantees every
- * launched core is co-resident, which is what makes the cross-core flag-counting grid barrier
- * (SyncAll -> ffts_cross_core_sync) safe on a FULLY PACKED grid; without it the 950 stream
- * scheduler may leave a core undispatched and the barrier count never completes -> hang. That is
- * why the grid bound is aicNum and not aicNum-1.
- */
+/* BATCH SCHEDULING (`__schedmode__` / `SetScheduleMode`): the host tiling calls
+ * context->SetScheduleMode(1), which guarantees every launched core is co-resident -- the
+ * precondition for the cross-core grid barrier (SyncAll -> ffts_cross_core_sync) on a fully
+ * packed grid. Without it a core may be left undispatched and the barrier never completes.
+ * Hence the grid bound is aicNum, not aicNum-1. */
 
 /* Intra-core: order one pipe against another, within a single core. */
 template <AscendC::HardEvent E>
@@ -1102,11 +1074,10 @@ __aicore__ inline void PipeWait(event_t id = EVENT_ID0)
 __aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); } // GM->L1 before L1->L0
 __aicore__ inline void WaitMte1ToM() { PipeWait<AscendC::HardEvent::MTE1_M>(); }       // L1->L0/BT before Mmad
 /* Point-to-point WAR guards for a SINGLE-buffered L1/L0 tile stream. Together they replace a
- * PipeBarrier<PIPE_ALL> per K segment, which drained every pipe and so serialised
- * GM->L1, L1->L0 and the Mmad into one another: msprof on 141_odd gave aic_mte2 29.3% +
- * aic_mac 47.6% + aic_mte1 4.8% = 81.7% against cube_utilization 82.3%, i.e. zero overlap.
- * With these, segment i+1's MTE2 issues as soon as segment i's MTE1 has released L1 -- while
- * segment i's Mmad is still running -- so the load hides behind the multiply. */
+ * PipeBarrier<PIPE_ALL> per K segment, which drained every pipe and serialised GM->L1, L1->L0
+ * and the Mmad into one another. With these, segment i+1's MTE2 issues as soon as segment i's
+ * MTE1 has released L1 -- while segment i's Mmad is still running -- so the load hides behind
+ * the multiply. */
 __aicore__ inline void WaitMte1ToMte2()
 {
     PipeWait<AscendC::HardEvent::MTE1_MTE2>();
@@ -1984,7 +1955,7 @@ __aicore__ inline void RecVector(
                          * (half a multiple of 8 floats); the guard keeps wf a 16
                          * multiple so every issued half qualifies. The remaining <= 40
                          * lanes fold on the scalar unit -- a vector op at a sub-32B
-                         * offset is an alignment fault (measured: aivec error 340). */
+                         * offset is an alignment fault. */
                         uint32_t wf = L.n4;
                         while (wf >= 16 && (wf & 15u) == 0) {
                             const uint32_t half = wf >> 1;
@@ -1994,9 +1965,8 @@ __aicore__ inline void RecVector(
                         }
                         /* The scalar tail folds as a TREE, not a sequential chain: the
                          * tail lanes are same-magnitude partial sums of a cancelling dot
-                         * (ortho draws), so a wf-deep rounding chain amplified the carry
-                         * error 2.2x over the pairwise fold (measured against the fp64
-                         * golden). Tree depth is log2(wf). */
+                         * (ortho draws), so a wf-deep rounding chain amplifies the carry
+                         * error ~2x over the pairwise fold. Tree depth is log2(wf). */
                         float tail[REC_VEC_TAIL_MAX];
                         for (uint32_t e = 0; e < wf; ++e) {
                             tail[e] = prod.GetValue(e);
@@ -2236,15 +2206,11 @@ __aicore__ inline void DxCube(AscendC::GlobalTensor<T> wGM, AscendC::GlobalTenso
         const uint32_t iSz = (L.in - i0 < L.iChunk) ? (L.in - i0) : L.iChunk;
         for (uint32_t g = 0; g < GATES; ++g) {
             AscendC::LocalTensor<T> b1(AscendC::TPosition::B1, L.dxBOff[g], L.dxB);
-            /* parentRows MUST be iSz, not L.iChunk: SplitBFromNK below derives the L1
-             * source stride from iSz (CeilDiv(iSz, CUBE_BLOCK)), while CopyInNd2Nz lays the
-             * NZ tile out with dstNzC0Stride = CeilAlign(parentRows, CUBE_BLOCK). Passing
-             * iChunk here makes the two disagree on every SHORT LAST CHUNK (iSz < iChunk),
-             * which only happens when iChunk does not divide padI -- so the mismatch is
-             * invisible while the divisibility gate is up, and shows up as dx/dcs_prev
-             * error the moment it is lifted. The K-streamed path above already passes iSz
-             * on both sides. The L1 region stays budgeted at the full iChunk, so the
-             * smaller footprint only wastes space, never overruns. */
+            /* parentRows MUST be iSz, not L.iChunk: SplitBFromNK derives the L1 source
+             * stride from iSz, while CopyInNd2Nz lays out the NZ tile with
+             * dstNzC0Stride = CeilAlign(parentRows, CUBE_BLOCK). They disagree on every
+             * short last chunk (iSz < iChunk). The L1 region stays budgeted at the full
+             * iChunk, so the smaller footprint only wastes space, never overruns. */
             ch::CopyInNd2Nz<T>(b1, wGM[i0 * L.n4 + gCol[g] * L.hid], iSz, L.hid, L.n4, iSz);
         }
         sh::WaitMte2ToMte1();
@@ -2365,20 +2331,15 @@ __aicore__ inline void DxVector(AscendC::GlobalTensor<T> oXGM, uint32_t blockBas
 /* dW's A operand, straight from the phase-0 padded planes.
  *
  * A is xh^T[j, k] with M=j and K=k=(t, cluster-row). The padded x / h planes hold row k as
- * [., j] with j CONTIGUOUS and pitch L.in (x) or L.hid (h) -- which is precisely the DN view of
- * that A tile. So the GM->L1 load transposes in transit and no xh^T plane ever has to exist.
- * It used to: a staging phase materialised xh^T into GM with a scalar UB gather per element plus
- * one `count`-float MTE3 per column, which msprof put at aiv_mte3 42.9% / aiv_scalar 26.1% on
- * 238_odd against aiv_vec at just 10.4%. Reading the DN view directly removes that phase, the
- * plane's GM footprint, its write bandwidth and its DataCacheCleanAndInvalid.
+ * [., j] with j CONTIGUOUS and pitch L.in (x) or L.hid (h) -- precisely the DN view of that
+ * A tile, so the GM->L1 load transposes in transit and no xh^T plane ever has to exist.
  *
- * No new synchronisation is needed: these planes are written only by phase 0, which ends in an
- * ENTIRE_DATA_CACHE clean+invalidate and a SyncAll<true>(), so they are immutable and globally
- * visible before any compute phase -- strictly easier than the old path, where the cube had to be
- * ordered against the AIVs' xh^T writes.
+ * No new synchronisation: these planes are written only by phase 0, which ends in an
+ * ENTIRE_DATA_CACHE clean+invalidate and a SyncAll<true>(), so they are immutable and
+ * globally visible before any compute phase.
  *
- * half 0 is the x columns, half 1 the h columns; h at t==0 is the h_prev INPUT, afterwards the
- * forward's saved h plane (fhGM indexes t-1). */
+ * half 0 is the x columns, half 1 the h columns; h at t==0 is the h_prev INPUT, afterwards
+ * the forward's saved h plane (fhGM indexes t-1). */
 template <typename T>
 __aicore__ inline void LoadDwA(const AscendC::LocalTensor<T>& a1, const AscendC::GlobalTensor<T>& xGM,
                                const AscendC::GlobalTensor<T>& hPrevGM, const AscendC::GlobalTensor<T>& fhGM,
@@ -2549,27 +2510,22 @@ __aicore__ inline void DwCube(AscendC::GlobalTensor<T> xGM, AscendC::GlobalTenso
 }
 
 /* One multi-block strided MTE3 for the whole row stripe, instead of one `ns`-float burst per
- * row each followed by a PipeBarrier<PIPE_ALL>. The per-row form was the same anti-pattern the
- * xh^T staging and DwCube's K loop had: on 238_odd it issued ~23,600 bursts of 224 bytes with
- * ~23,600 full pipeline drains between them, and msprof put aiv_mte3 at 30.1% of an AIV-bound
- * kernel (aiv pipes sum to 91%). The destination rows are n4 apart and the source is contiguous
- * at pitch ns, so blockCount=st.count / blockLen=ns*4 / srcStride=0 / dstStride=(n4-ns)/8
- * expresses the whole stripe in one instruction.
+ * row each followed by a PipeBarrier<PIPE_ALL>. The destination rows are n4 apart and the
+ * source is contiguous at pitch ns, so blockCount=st.count / blockLen=ns*4 / srcStride=0 /
+ * dstStride=(n4-ns)/8 expresses the whole stripe in one instruction.
  *
- * STRIDE UNITS DIFFER PER SIDE, and getting this wrong fails SILENTLY: in DataCopyExtParams the
- * GM side counts bytes while the UB side counts 32B units (DataCopyParams -- what Slab2D uses --
- * counts 32B units on BOTH, so it is not a precedent to copy). This is a CopyOut, so dstStride is
- * the GM side and takes plain bytes: (n4 - ns) * sizeof(T). srcStride is the UB side, and since
- * blockLen is already 32B-aligned its gap is 0.
+ * STRIDE UNITS DIFFER PER SIDE, and getting this wrong fails SILENTLY: in DataCopyExtParams
+ * the GM side counts bytes while the UB side counts 32B units. This is a CopyOut, so dstStride
+ * is the GM side and takes plain bytes: (n4 - ns) * sizeof(T). srcStride is the UB side, and
+ * since blockLen is already 32B-aligned its gap is 0.
  *
  * Legal because ns is always a multiple of C0F=8 (WedgeSafeWidth steps down by C0F and every
  * cap feeding it is a CUBE_BLOCK/C0F multiple or padH), so blockLen is a whole number of 32B
- * units -- the multi-block form drops the tail otherwise. Both the source base (a UB offset) and
- * every destination row base (all index terms are multiples of 8) are 32B-aligned.
+ * units. Both the source base and every destination row base are 32B-aligned.
  *
  * Bit-exact: same bytes to same addresses, only the instruction grouping changes. The
- * accumulating variant (rowChunks > 1) keeps the per-row read-modify-write -- batching it would
- * need a st.count*ns UB buffer that the budget does not provide. */
+ * accumulating variant (rowChunks > 1) keeps the per-row read-modify-write -- batching it
+ * would need a st.count*ns UB buffer the budget does not provide. */
 template <typename T>
 __aicore__ inline void DwVector(AscendC::GlobalTensor<T> wParGM, AscendC::GlobalTensor<float> wParFGM, uint32_t subIdx,
                                 const Layout& L, uint32_t gateOrder, bool accum = false)
@@ -2733,12 +2689,9 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     const uint32_t hReal = tdp.hiddenSize;
     const uint32_t rowW = GATES * hReal; // packed real row width
 
-    /* PARALLEL REDUCTION: the real-row space [0, iReal+hReal) is striped across ALL
-     * workers. The old form ran this whole reduction on cluster0/AIV-0 -- one core
-     * summing blockDim x [padI+padH, 4H] fp32 partials (GBs of GM reads) while every
-     * other core idled between the two surrounding SyncAlls: the dominant stall of the
-     * kernel (profiled: ~93% of task span with all pipes idle). Per-element cluster
-     * order (c = 0..blockDim-1) is unchanged, so the sum stays bit-deterministic. */
+    /* PARALLEL REDUCTION: the real-row space [0, iReal+hReal) is striped across ALL workers;
+     * a single-core form would serialise GBs of GM reads between two SyncAlls. Per-element
+     * cluster order (c = 0..blockDim-1) is unchanged, so the sum stays bit-deterministic. */
     const uint32_t realRows = iReal + hReal;
     const uint32_t rowsPerW = (realRows + workers - 1u) / workers;
     const uint32_t rLo = workerId * rowsPerW;
@@ -2746,20 +2699,14 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
 
     if (L.recSlab) {
         /* SLAB-BATCH reduction: one (row, gate, segment) round issues ALL blockDim
-         * cluster-partial MTE2 copies into per-cluster UB slots back-to-back (the
-         * MTE2 pipe is in-order, no interleaved sync needed), then ONE MTE2->V flag
-         * pair, then the in-order vector Add chain, then the write. The old form put
-         * a PIPE_ALL between EVERY copy and EVERY add -- ~3 barriers x blockDim x
-         * rows x gates per worker (~9k PIPE_ALL on the B/H>=1024 shapes), measured
-         * as ~5 ms of the kernel. Per-element cluster order (c ascending) is
-         * unchanged => the sum stays bit-deterministic. */
+         * cluster-partial MTE2 copies into per-cluster UB slots back-to-back (the MTE2
+         * pipe is in-order, no interleaved sync needed), then ONE MTE2->V flag pair,
+         * then the in-order vector Add chain, then the write. Per-element cluster order
+         * (c ascending) is unchanged => the sum stays bit-deterministic. */
         const uint32_t segW = (L.hid < PEEP_MAX_SEG) ? L.hid : PEEP_MAX_SEG;
-        /* UB-BUDGETED SLOTS (parity with ReduceBGrad's ubSlots, cf236ff51): slots
-         * was tdp.blockDim raw -- on 32-AIC devices blockDim reaches 31 and
-         * 31*segW(2056)*4B = 257KB OVERFLOWS the 248KB VECCALC (the
-         * 086/141/372/399/407_base B2049/H2049 hang family: every core traps
-         * with l1-parity + notify-wait). Cap at what fits; the c0 chunk loop
-         * below folds blockDim in ceil(blockDim/slots) chunks, accF carries
+        /* UB-BUDGETED SLOTS: slots must be capped at what fits -- blockDim=31 with
+         * segW=2056 fp32 needs 257KB and OVERFLOWS the 248KB VECCALC. The c0 chunk
+         * loop below folds blockDim in ceil(blockDim/slots) chunks, accF carries
          * across chunks, cluster order stays c-ascending => deterministic. */
         const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
         uint32_t slots = tdp.blockDim;
@@ -2801,8 +2748,7 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                     if (tdp.blockDim == 1) {
                         /* B=1 degenerate shapes: the single partial row IS the
                          * sum. The pairwise Add below would read the
-                         * UNINITIALIZED slot 1 -- measured as dw filled with
-                         * stale VECCALC data (mere 1e7, 323_edge family). */
+                         * UNINITIALIZED slot 1 -- stale VECCALC data. */
                         AscendC::DataCopy(accF, tmpF[0], sn); /* sn: multiple of 8 (padH), 32B-safe */
                         AscendC::PipeBarrier<PIPE_ALL>();
                     } else {
@@ -2869,24 +2815,20 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     /* ROW-BLOCKED, GATE-MERGED reduction -- taken when the partials are small enough that a
      * whole block of rows fits in UB twice over.
      *
-     * WHY: the loop below reads one (row, gate) of every cluster partial before moving on, so
-     * the DRAM sees `blockDim` interleaved streams that each advance hid*4 bytes and then jump
-     * away by cStride. On 238_odd that measured aiv_mte2 360 us for 123 MB = 342 GB/s across 52
-     * AIVs (6.6 GB/s each), while the same reduction on 141_odd runs at ~1.38 TB/s -- so this
-     * shape was issue/locality-bound at a quarter of achievable bandwidth, not bandwidth-bound.
-     * Reading RB consecutive rows per cluster visit turns those into 26 streams of RB*n4F*4
-     * contiguous bytes (34 KB at RB=32), and merging the four gates (contiguous in GM: n4F =
-     * GATES*hid) cuts the copy AND the Add count by 4x -- at hid=136 a per-gate Add of 136
-     * floats does not even fill one vector instruction.
+     * WHY: the narrow path reads one (row, gate) of every cluster partial before moving on,
+     * so the DRAM sees `blockDim` interleaved streams that each advance hid*4 bytes and jump
+     * away -- issue/locality-bound, not bandwidth-bound. Reading RB consecutive rows per
+     * cluster visit turns those into few contiguous streams, and merging the four gates
+     * (contiguous in GM: n4F = GATES*hid) cuts the copy and Add count by 4x.
      *
      * BIT-EXACT: cluster 0 seeds the accumulator and the rest fold in c-ascending order, so
-     * every output element sees the identical sequence of fp32 adds as the narrow path (seeding
-     * with 0.0f instead would turn -0.0 into +0.0). Gates are independent elements, so widening
-     * the vector reorders nothing.
+     * every output element sees the identical sequence of fp32 adds as the narrow path
+     * (seeding with 0.0f instead would turn -0.0 into +0.0). Gates are independent elements,
+     * so widening the vector reorders nothing.
      *
      * GATED on UbFitSlots(n4F) == blockDim -- the same "partials are small" regime where the
-     * reduction is issue-bound. Bandwidth-bound shapes gain nothing from bigger copies and keep
-     * the validated path below byte-for-byte. */
+     * reduction is issue-bound. Bandwidth-bound shapes keep the validated path below
+     * byte-for-byte. */
     {
         const uint32_t n4F = GATES * L.hid;
         const size_t cStride = (size_t)(L.in + L.hid) * n4F;
@@ -2902,11 +2844,8 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
             AscendC::LocalTensor<float> tmpB(AscendC::TPosition::VECCALC, (size_t)RB * n4F * sizeof(float) + 32,
                                              RB * n4F);
             /* one Cast slot PER GATE, so the four stores of a row issue back to back with a
-             * single V->MTE3 fence between the casts and the stores, and only one drain per row
-             * for the WAR before the next row's casts. The per-(row, gate) form needed two
-             * PipeBarrier<PIPE_ALL> each -- 42 rows x 4 gates x 2 = 336 full pipeline drains per
-             * worker -- and ReduceWGrad ablated at 125us of a ~1200us kernel with this loop as
-             * most of what was left in it. */
+             * single V->MTE3 fence between the casts and the stores, and only one drain per
+             * row for the WAR before the next row's casts. */
             AscendC::LocalTensor<T> acc4(AscendC::TPosition::VECCALC, (size_t)2u * RB * n4F * sizeof(float) + 64,
                                          GATES * L.hid);
             for (uint32_t rr0 = rLo; rr0 < rHi;) {
@@ -2964,11 +2903,10 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
     }
     /* NON-SLAB BATCH reduction (see the slab branch's note): all blockDim cluster
      * partials are MTE2'd into per-cluster UB slots back-to-back, ONE MTE2->V pair
-     * fences them, the in-order Add chain folds, ONE write per (row, gate). The old
-     * form's per-copy/per-add PIPE_ALL pairs (~2 x blockDim x rows x gates per
-     * worker) dominated the reduction on large-B/H shapes. Cluster order c ascending
-     * is preserved => bit-deterministic. The per-cluster slots live on a widened
-     * fp32 scratch (wPar partials are ALWAYS fp32); both dtypes fold in fp32. */
+     * fences them, the in-order Add chain folds, ONE write per (row, gate). Cluster
+     * order c ascending is preserved => bit-deterministic. The per-cluster slots live
+     * on a widened fp32 scratch (wPar partials are ALWAYS fp32); both dtypes fold in
+     * fp32. */
     {
         /* UB-BUDGETED SLOTS (parity with the slab branch): foldF was blockDim*L.hid
          * raw -- blockDim 31 * hid 2056 * 4B = 257KB OVERFLOWS the 248KB
@@ -3006,9 +2944,7 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                 if (tdp.blockDim == 1) {
                     /* B=1 degenerate shapes: the single partial row IS the sum;
                      * the pairwise Add below would read the never-copied slot 1
-                     * (stale VECCALC data -- measured as dw garbage with mere
-                     * 1e7 on the 323_edge family). Mirrors the slab branch's
-                     * guard. */
+                     * (stale VECCALC data). Mirrors the slab branch's guard. */
                     AscendC::DataCopy(acc2, foldF[0], L.hid); /* hid: multiple of 8, 32B-safe */
                     AscendC::PipeBarrier<PIPE_ALL>();
                 } else {
@@ -3111,13 +3047,8 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                /* Chunk-fold structure (mirrors ReducePeepGrad's): c0==0
-                 * INITIALISES accS for this segment, c0>0 ACCUMULATES into it.
-                 * The previous form ran the pairwise Add unconditionally -- for
-                 * multi-chunk row sets (rows > slotCap, e.g. 1026 partials on
-                 * B1025 row-chunked slabs) it CLOBBERED the accumulated sum at
-                 * every chunk and then counted the chunk TWICE (measured: db
-                 * mere 6e-3..3e-2 on 119/207-class shapes). */
+                /* Chunk-fold structure (mirrors ReducePeepGrad's): c0==0 INITIALISES
+                 * accS for this segment, c0>0 ACCUMULATES into it. */
                 if (c0 == 0) {
                     if (cn < 2) {
                         AscendC::DataCopy(accS, tmpS[0], sn);
@@ -3233,12 +3164,10 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut, __gm
              * chain -- replaces the per-row DataCopy+Add+PIPE_ALL triples. Worker
              * order c ascending preserved => bit-deterministic. */
             uint32_t pCap = (workers < BRED_BATCH_SLOTS) ? workers : BRED_BATCH_SLOTS;
-            /* foldP MUST start after accS/tmpS/ostF (3*segW): at offset 0 it
-             * OVERLAYS accS, and every chunk's slot-0 copy then clobbers the
-             * accumulated sum -- multi-chunk row sets (workers > pCap) lost all
-             * but the last chunk and double-added its slot 0 (measured: dwci
-             * mostly zeros on 119-class shapes; the other batched reductions
-             * all place their slot array strictly after the accumulator). */
+            /* foldP MUST start after accS/tmpS/ostF (3*segW): at offset 0 it overlays
+             * accS and every chunk's slot-0 copy clobbers the accumulated sum. The
+             * other batched reductions all place their slot array strictly after the
+             * accumulator. */
             const uint32_t ubSlotsP = (RED_UB_ELEMS > 5 * segW) ? ((RED_UB_ELEMS - 5 * segW) / segW) : 1;
             if (pCap > ubSlotsP) {
                 pCap = ubSlotsP; /* keep accS+tmpS+ostF+foldP inside RED_UB_ELEMS */
@@ -3247,8 +3176,7 @@ __aicore__ inline void ReducePeepGrad(__gm__ IT* wciOut, __gm__ IT* wcfOut, __gm
                 pCap = 1;
             }
             /* 4*segW: past accS(0) + tmpS(segW) + ostF(2*segW, size segW+ALIGN_SLACK
-             * -- 3*segW is NOT enough, its ALIGN_SLACK tail reaches into 3*segW+16;
-             * measured: fp16 ost corruption on 131-class shapes). */
+             * -- 3*segW is NOT enough, its ALIGN_SLACK tail reaches into 3*segW+16). */
             AscendC::LocalTensor<float> foldP(AscendC::TPosition::VECCALC, 4 * segW * sizeof(float),
                                               (uint32_t)segW * pCap + blg::ALIGN_SLACK);
             for (uint32_t s0 = 0; s0 < L.hid; s0 += segW) {

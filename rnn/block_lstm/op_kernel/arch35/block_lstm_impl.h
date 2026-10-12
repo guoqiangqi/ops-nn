@@ -406,13 +406,11 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
             AscendC::LoadDataWithTranspose(l0b[i * dstOffset], l1[i * srcOffset], p);
         }
     } else {
-        /* The V1 transposing LoadData only supports repeatTimes in {1,2,3,4,8} -- that
-         * is exactly what the slab picker's supported-N list {16,32,48,64,128} encodes.
-         * A resident-path N outside that set (fp16 padH 80/96/112/144..256 -> nRep
-         * 5,6,7,9..16) intermittently leaves single L0B fractals unwritten, and the
-         * Mmad then folds STALE L0B content into one output cell. Decompose the
-         * repeats into a greedy sum of supported widths (8s, then 4, 2, 1); the
-         * fp32 V2 form is immune (measured green at nRep 9 on the H=129 corpus). */
+        /* The V1 transposing LoadData only supports repeatTimes in {1,2,3,4,8} -- exactly
+         * what the slab picker's supported-N list {16,32,48,64,128} encodes. A resident-path
+         * N outside that set intermittently leaves single L0B fractals unwritten, and the
+         * Mmad then folds STALE L0B content into one output cell. Decompose the repeats
+         * into a greedy sum of supported widths (8s, then 4, 2, 1). */
         uint32_t done = 0;
         while (done < nRep) {
             uint32_t r = 0;
@@ -800,24 +798,17 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
  *
  * Implementation: the covering aligned chunk [a0, a1) is copied with ONE DataCopyPad
  * (a0 32B-aligned inside the tensor, length a1-a0 bytes, byte-granular). The payload then
- * sits at byte offset (byteStart - a0) inside `stage`; one vector-shift right by that many
- * BYTES moves it to the front. The shift uses element-width moves: for fp32/fp16 the byte
- * offset is not a multiple of esz, so the shift is a strided Gather with byte-granular
- * source addressing -- on this vector unit the portable form is a 2-step lane slide:
- * slide whole elements, then a sub-element byte fixup is IMPOSSIBLE in element space.
- * => We instead slide BYTES via uint8 reinterpretation (esz-agnostic, exact): src offset in
- *    uint8 units, dst offset 0. Vector uint8 adds with byte offset are exact. */
-/* THE SLIDE IS ALWAYS ELEMENT-ALIGNED: GM tensor bases are esz-aligned and every row
- * offset is a multiple of esz, so `shift = byteStart & 31` is a multiple of esz (fp32: 4/8/...
- * fp16: 2/4/...). dst[i] = stage[i + shiftE] is therefore an element-indexed copy with a
- * small constant source offset -- one vectorized elementwise Add against a zero plane, no
- * byte games. `stage` must hold rowElems + 32 bytes (the chunk overshoot); `zero` is a UB
- * scratch of >= rowElems + 8 elements, zeroed by the caller once. */
+ * sits at byte offset (byteStart - a0) inside `stage`.
+ * THE SLIDE IS ALWAYS ELEMENT-ALIGNED: GM tensor bases are esz-aligned and every row
+ * offset is a multiple of esz, so `shift = byteStart & 31` is a multiple of esz (fp32:
+ * 4/8/... fp16: 2/4/...). dst[i] = stage[i + shiftE] is therefore an element-indexed copy
+ * with a small constant source offset -- one vectorized elementwise Add against a zero
+ * plane, no byte games. `stage` must hold rowElems + 32 bytes (the chunk overshoot);
+ * `zero` is a UB scratch of >= rowElems + 8 elements, zeroed by the caller once. */
 /* VF shift-copy: dst[0..n) = src[0..n) where the SRC address is byte-unaligned (the odd-shape
  * row slide) and dst is aligned. Vectorized replacement for the per-element scalar
  * GetValue/SetValue loop -- LoadUnAlign/StoreAlign is the CANN pad_3510 production idiom,
- * moving oneRepeatSize elements per instruction instead of one scalar pair per element
- * (the odd-path restage/repack loops were 50-80% aiv_scalar on worst shapes). */
+ * moving oneRepeatSize elements per instruction instead of one scalar pair per element. */
 template <typename T>
 __simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count, uint32_t oneRepeatSize,
                                     uint32_t repeatTimes)
@@ -830,10 +821,10 @@ __simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, ui
         uint32_t n = (rem < oneRepeatSize) ? rem : oneRepeatSize;
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<T>(n);
         /* POST_MODE_UPDATE's pointer write-back does not survive the loop-carried
-         * parameter: every rep i>=1 re-read the slide base (measured: restaged rows
-         * came back as dst[64+k] == src[k]). Advance the source EXPLICITLY and let
-         * the Pre re-lock the advanced unaligned base each rep. The advance is a
-         * whole number of 256B reps, so the byte shift mod 32 is rep-invariant. */
+         * parameter: every rep i>=1 re-read the slide base. Advance the source
+         * EXPLICITLY and let the Pre re-lock the advanced unaligned base each rep.
+         * The advance is a whole number of 256B reps, so the byte shift mod 32 is
+         * rep-invariant. */
         __ubuf__ T* src = srcAddr + off;
         AscendC::Reg::LoadUnAlignPre(uregIn, src);
         AscendC::Reg::LoadUnAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(regT, uregIn, src, n);
@@ -1567,13 +1558,11 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
                 sh::WaitMte1ToM();
                 ch::MmadAccum(c, a2, b2, L.m, L.n, L.hid);
             }
-            /* The next gate reuses L0B (and fp16 reuses a2), so its MTE1 loads must
-             * not overtake this Mmad's reads. Without this the last gate silently wins
-             * parts of the earlier ones. PipeBarrier alone is NOT sufficient for the
+            /* The next gate reuses L0B (and fp16 reuses a2), so its MTE1 loads must not
+             * overtake this Mmad's reads. PipeBarrier alone is NOT sufficient for the
              * M-read -> MTE1-write direction on L0A/L0B reuse (the M pipe retires the
-             * Mmad before its operand reads complete): the wave loop hit the same
-             * intermittent, data-dependent corruption and pins the pairing with an
-             * explicit M_MTE1 HardEvent -- see WaitMToMte1. Mirror that here. */
+             * Mmad before its operand reads complete): the pairing needs an explicit
+             * M_MTE1 HardEvent -- see WaitMToMte1. */
             sh::WaitMToMte1();
             AscendC::PipeBarrier<PIPE_ALL>();
         }
@@ -2117,12 +2106,10 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, AscendC::Glob
                             ch::MmadAccum(SLAB_CG(g), a2, b2, mWork, n, k);
                         }
 #undef SLAB_CG
-                        /* The PROVEN pairing (resident + wave loops pin this): the next
-                         * gate's SplitB rewrites b2 while this Mmad still reads it on M --
-                         * the M pipe retires the Mmad before its operand reads complete,
-                         * so WaitMToMte1 ALONE does not fence the M-read -> MTE1-write
-                         * direction on L0A/L0B reuse (measured: fp32 wave+slab shapes
-                         * corrupt to mere ~1e5 with the bare HardEvent). Both, always. */
+                        /* The next gate's SplitB rewrites b2 while this Mmad still reads
+                         * it on M -- the M pipe retires the Mmad before its operand reads
+                         * complete, so WaitMToMte1 ALONE does not fence the M-read ->
+                         * MTE1-write direction on L0A/L0B reuse. Both, always. */
                         sh::WaitMToMte1();
                         AscendC::PipeBarrier<PIPE_ALL>();
                     }
@@ -2923,8 +2910,7 @@ struct Layout {
                        // A straddling chunk (t0 < stepsRun < t0+tc) runs UNCLAMPED: its
                        // tc and A-tile layout stay byte-identical to the unclamped run,
                        // because the projection's per-element sums are only split-invariant
-                       // at a FIXED tc (measured: clamping tc flipped ~101 saturation-
-                       // boundary gate values on T4/B32/H63 seq_len=1).
+                       // at a FIXED tc.
     uint32_t wsBatch;  // PADDED batch (blockDim*mBlk): stride of the WS planes.
                        // `batch` is the stride of xSrc, which is the REAL B under
                        // xDirect and wsBatch otherwise -- they are NOT the same.

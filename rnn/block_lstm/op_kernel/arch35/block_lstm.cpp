@@ -173,11 +173,9 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
          * -> padW row r; real Whh row q (= real row I+q) -> padW row padI+q (the K axis
          * carries an I->padI row GAP; mapping r->r would misplace Whh and leave the gap
          * rows unwritten).
-         * PARALLEL RESTAGE: the rows are split across ALL workers. The old single-worker
-         * form (cluster 0 / sub 0 only) ran the odd-shape scalar path (~8*H scalar moves
-         * per row) on ONE core while every other cluster idled at the phase-0 SyncAll --
-         * for I=2049,H=4097 that is ~2e8 scalar ops (seconds), dominating the whole
-         * kernel. Workers write disjoint dstRow ranges, so the split is race-free. ---- */
+         * PARALLEL RESTAGE: the rows are split across ALL workers (the odd-shape scalar
+         * path on a single core would dominate the whole kernel). Workers write disjoint
+         * dstRow ranges, so the split is race-free. ---- */
         const uint32_t rowsReal = I + H;
         const uint32_t rowsPad = padI + padH;
         const uint32_t rowsPerW = (rowsReal + wWorkers - 1u) / wWorkers;
@@ -194,11 +192,10 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
             const uint32_t srcBase = oddW ? stageDstW : rgnChunk;
             /* PER-GATE dst MUST sit clear of the chunk scratch (rgnChunk == 0 under
              * oddW): gate 0's ReadRowUnaligned would otherwise shift the chunk INTO
-             * ITSELF (dst == chunk), corrupting the row (measured: small-H oddW
-             * shapes, mere ~1e6). rgnZero's region ([rgnZero, stageOdd), sized
-             * stageElems+16 >= wRow+16) is dead in this path -- land the padded row
-             * there. The flat path (padH == H) never loads gate-wise, so srcBase /
-             * dstBase keep their historical roles for it. */
+             * ITSELF (dst == chunk), corrupting the row. rgnZero's region
+             * ([rgnZero, stageOdd), sized stageElems+16 >= wRow+16) is dead in this
+             * path -- land the padded row there. The flat path (padH == H) never loads
+             * gate-wise, so srcBase / dstBase keep their historical roles for it. */
             const uint32_t dstBase = (padH > H) ? rgnZero : (oddW ? rgnChunk : stageDstW);
             if (padH > H) {
                 /* per-gate direct path below -- skip the whole-row load entirely */
@@ -215,21 +212,13 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
                                      AscendC::DataCopyPadExtParams<T>(true, 0, 0, static_cast<T>(0)));
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
-            /* PER-GATE REPACK WHEN padH > H. The cube reads gate g's columns at padW offsets
-             * [g*padH, (g+1)*padH) -- a PADDED per-gate layout -- while the raw w row is FLAT
-             * ([g0's H | g1's H | g2's H | g3's H], no gaps), so a flat copy misaligns every
-             * gate but the first. Scalar repack into the OTHER staging region (disjoint from
-             * the source), then one aligned row write. Skipped when padH == H: the flat row
-             * already IS the padded layout. */
-            /* PER-GATE DIRECT LOAD (padH > H): each gate's [H] slice is read from GM
-             * straight into its PADDED padW window [g*padH, g*padH+H) via
-             * ReadRowUnaligned -- the SAME primitive and argument shape as the
-             * proven x/w row loads (unaligned GM src, aligned UB dst, count == H
-             * exactly). No repack, no overrun, no slot interplay; the tail zeros
-             * ([H, padH) per gate) stay scalar. Replaces the whole-row load +
-             * repack whose small-H band was either all-scalar (the aiv_scalar
-             * dominator on tiny shapes) or a forced-2-repeat shift that splashed
-             * past gate windows. padH == H keeps the flat path (flat == padded). */
+            /* PER-GATE DIRECT LOAD (padH > H): the cube reads gate g's columns at padW
+             * offsets [g*padH, (g+1)*padH) -- a PADDED per-gate layout -- while the raw w
+             * row is FLAT ([g0's H | g1's H | g2's H | g3's H], no gaps). Each gate's [H]
+             * slice is read from GM straight into its PADDED window via
+             * ReadRowUnaligned (unaligned GM src, aligned UB dst, count == H exactly);
+             * the tail zeros ([H, padH) per gate) stay scalar. No repack, no overrun, no
+             * slot interplay. padH == H keeps the flat path (flat == padded). */
             if (padH > H) {
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
                     odda::ReadRowUnaligned<T>(wGM, (static_cast<uint64_t>(row) * fwd::GATES + g) * H * sizeof(T), H,
@@ -282,9 +271,9 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
          * unaligned whenever H is odd), tail-zeroed to padH, one padded row out.
          * INVARIANT: the staging is TWO compact [padH]-class rows at the LOW end of UB,
          * peaking at ~2*padH elements -- never a whole [4H] buffer.
-         * Single worker (cluster 0 / sub 1 -- the same core that did it before); reaching
-         * here with !bDirect implies !wDirect (wDirect requires the same 4H alignment),
-         * so worker 1 has already finished its (tiny or empty) w slice. ---- */
+         * Single worker (cluster 0 / sub 1); reaching here with !bDirect implies !wDirect
+         * (wDirect requires the same 4H alignment), so worker 1 has already finished its
+         * (tiny or empty) w slice. ---- */
         AscendC::GlobalTensor<T> padBGM;
         padBGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadB));
         const uint32_t bDst = ch::CeilAlign(H + 16, al); // dst row, past the chunk
@@ -710,18 +699,14 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                         __ubuf__ T* sh = (__ubuf__ T*)stH.GetPhyAddr();
                         __ubuf__ T* sm = (__ubuf__ T*)stM.GetPhyAddr();
                         constexpr uint32_t oneRep = AscendC::GetVecLen() / sizeof(T);
-                        /* The multi-repeat VF shift is the PROVEN form (phase-0's H=129
-                         * repack = 128+1 masked, cell-exact); single-repeat LoadUnAlign
-                         * drops cells. When midE itself lands in the single-repeat band
-                         * (small rows: H=129 gives midE ~= 97-113), FORCE two repeats by
-                         * shifting oneRep+1 elements -- but ONLY when the staging row can
-                         * hold the span [headE, headE+oneRep+1). The unguarded force
-                         * (4ab5b5502) put EVERY midE <= oneRep row -- H=17/33/65 class --
-                         * on the masked-short-rep form, which drops cells at slot-
-                         * alignment-dependent positions (measured: 157_odd/334/338
-                         * scattered ~1e6-1e10 garbage, only rows whose (slot, headE) byte
-                         * class hits the dropping alignment). Guard restored from
-                         * bda444d84; the raw scalar copy is the alignment-proof fallback. */
+                        /* The multi-repeat VF shift is the PROVEN form; single-repeat
+                         * LoadUnAlign drops cells. When midE itself lands in the
+                         * single-repeat band (small rows), FORCE two repeats by shifting
+                         * oneRep+1 elements -- but ONLY when the staging row can hold the
+                         * span [headE, headE+oneRep+1). Forcing on rows that cannot hold
+                         * the span puts them on the masked-short-rep form, which drops
+                         * cells at slot-alignment-dependent positions. The raw scalar
+                         * copy is the alignment-proof fallback. */
                         const uint32_t shiftE = (midE > oneRep) ?
                                                     midE :
                                                     ((headE + oneRep + 1u <= hStride / esz) ? oneRep + 1u : 0u);
@@ -974,8 +959,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
      * padded restage of x/w/b), the cube projection, the whole recurrence and the
      * scatter, and zero-fill the outputs worker-striped instead. Both engine sides
      * return here BEFORE any cross-core handshake, so no V2C/C2V round is left
-     * dangling. Measured on the B/H >= 1024 odd shapes this replaces 5-33 ms of
-     * restage-dominated work with a pure zero-fill at write bandwidth. */
+     * dangling. */
     if (seqLen == 0 && Tsteps > 0) {
         if ASCEND_IS_AIV {
             const uint32_t wId = cluster * 2 + AscendC::GetSubBlockIdx();
@@ -996,9 +980,9 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     /* STEP CLAMP: every compute loop (phase-A projection, phase-0 x restage, the whole
      * recurrence) runs only the LIVE prefix t < stepsRun = min(Tsteps, seqLen). Steps
      * t >= seq_len produce ZERO outputs (the scatter handles them from the scrubbed WS),
-     * so their igates/recurrence/mirror writes are pure waste -- on T3/seq_len=1 shapes
-     * that was 2/3 of the kernel. The scatter itself keeps the REAL Tsteps (it must
-     * zero the dead output rows), and the seq_len==0 fast path above has already exited. */
+     * so their igates/recurrence/mirror writes are pure waste. The scatter itself keeps
+     * the REAL Tsteps (it must zero the dead output rows), and the seq_len==0 fast path
+     * above has already exited. */
     const uint32_t stepsRun = (seqLen < Tsteps) ? seqLen : Tsteps;
 
     /* Workspace offsets are BYTES (see TilingFunc); igates is ALWAYS fp32. */
@@ -1055,8 +1039,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         /* ENTRY WS SCRUB: zero every READ-side plane [offIgates, wsBytes) before any
          * producer runs. Launch-to-launch WS residue otherwise leaks into this launch
          * through whichever cell a later reader touches before its producer lands
-         * (measured: a previous case's fp32 igates value ~1e5 flips a gate's saturated
-         * sign; deterministic per predecessor, invisible on a fresh process). The
+         * (deterministic per predecessor, invisible on a fresh process). The
          * phase-0 staging planes (padX/padW/padB, before offIgates) are excluded --
          * phase 0 fully writes them. Worker-striped over the AIV subcores. */
         {
@@ -1094,15 +1077,12 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         if (!tdp.xDirect || !tdp.wDirect || !tdp.bDirect) {
             PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH, stepsRun);
         }
-        /* ONE whole-data-cache clean covers every restaged plane: the three
-         * historical calls were all ENTIRE_DATA_CACHE (range-ignoring), so two of
-         * them were pure re-flushes of the same cache -- on tiny-shape kernels
-         * that was measurable. Why the clean exists at all: SyncAll orders
-         * execution, not data visibility across cores -- the cube's MTE2 reads of
-         * the restaged X/W/B raced the AIV's writeback on exactly these planes
-         * (measured: a sparse per-column perturbation of the last gates'
-         * projection, x_pad-residue * w-residue terms, deterministic per launch
-         * order). Any one of the plane tensors scopes the ENTIRE flush. */
+        /* ONE whole-data-cache clean covers every restaged plane (the clean is
+         * ENTIRE_DATA_CACHE / range-ignoring, so one call per pipe suffices). Why the
+         * clean exists at all: SyncAll orders execution, not data visibility across
+         * cores -- the cube's MTE2 reads of the restaged X/W/B race the AIV's
+         * writeback on exactly these planes. Any one of the plane tensors scopes the
+         * ENTIRE flush. */
         if (!tdp.xDirect || !tdp.wDirect || !tdp.bDirect) {
             AscendC::GlobalTensor<T> padWGM;
             padWGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offPadW));
@@ -1165,10 +1145,6 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         AscendC::SyncAll<true>();
     }
     if ASCEND_IS_AIV {
-        /* seq_len_max was read and clamped ONCE above the AIV/AIC split (the
-         * seq_len_max == 0 fast path exits there); the vector half reuses that
-         * value -- a second GM read would be redundant and could even disagree
-         * with the value the early exit already acted on. */
         /* Phase A vector half: resident or wave, per tdp.tiledA. bSrcV rides along for the
          * I == 0 path only (the bias broadcast seeds igates when the x-side is empty). It is
          * the SAME source the cube half reads -- bDirect picks the user b, otherwise the

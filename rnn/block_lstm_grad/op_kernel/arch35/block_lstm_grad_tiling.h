@@ -225,20 +225,14 @@ struct Layout {
     uint32_t xtmp, xgat; // RecVector's `io` staging [rowsMax, xhtBlk or max(I,H)] + a vestigial gather row
     /* 0 = xtmp is sized for the FULL [count, in] row width. Non-zero = it is sized for
      * [count, xhtBlk] column blocks instead. Full width is always preferred; the narrow form
-     * exists because the full-width tile is rowsMax*padI floats, which on wide-I shapes is
-     * what caps mBlk: at I=4097 it is 19*4104*4 = 312 KB, more than the whole UB, so
-     * PickGradRowChunk had to reject every mBlk above 2 -- and mBlk=2 costs twice over, since
-     * the dX cube then runs M = tc*mBlk = 2 rows in a 16-row fractal (12.5% utilisation; dX
-     * measured at 50.3% of 027_odd's kernel). Decoupling this width from I is the same move as
-     * the paradigm's UB/sM decoupling (arch35-rnn-tiling-strategy.md 1.3.2). */
+     * exists because the full-width tile is rowsMax*padI floats, which on wide-I shapes caps
+     * mBlk (at I=4097 it exceeds the whole UB), and a small mBlk wastes the dX cube's fractal
+     * utilisation. */
     /* VESTIGIAL -- the xh^T staging phase they parameterised is gone (phase C now reads the
-     * padded x / h planes directly and the GM->L1 load transposes in transit, see
-     * blg::LoadDwA). They are retained ONLY because xtmp and xgat are still carved out of the
-     * UB bump allocator at exactly these sizes, and that allocation is what the validated
-     * tiling budget was measured against: xtmp is RecVector's `io` staging, and freeing xgat's
-     * <=4KB would let the phase-B search widen iChunk, which is NOT reliably faster (measured
-     * 0.78x on 419_base at iChunk 992->1360 -- see PickGradRowChunk's full-width-first note).
-     * Reclaiming them is a separate, separately-validated change. */
+     * padded x / h planes directly, see blg::LoadDwA). Retained ONLY because xtmp and xgat
+     * are still carved out of the UB bump allocator at exactly these sizes; freeing them
+     * lets the phase-B search widen iChunk, which is not reliably faster. Reclaiming them
+     * is a separate, separately-validated change. */
     uint32_t xhtBlk;
     uint32_t xhtNC, xhtSlotE;
     uint32_t db;                                             // [GATES*H] -- survives all three phases
@@ -404,11 +398,8 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
             } else {
                 /* gate: the streamed mode still keeps the WHOLE [mBlk, 4H] dG.
                  * The slab path is ALSO required when the non-slab vector planes would not
-                 * fit UB on their own. The old test looked only at L1, so a shape whose
-                 * recA1 fits L1 but whose 11 [rowsMax, hid] planes do not fit UB was routed
-                 * to the non-slab branch and rejected outright -- that is how I=255/H=513/
-                 * B=513 landed at mBlk=1 (L1 399 KB < 448 KB passes the old test;
-                 * 11*10*520*4 = 229 KB > 248 KB/2 fails the budget). Slabbing makes the
+                 * fit UB on their own (a shape whose recA1 fits L1 but whose 11 [rowsMax,
+                 * hid] planes do not fit UB must slab, not reject). Slabbing makes the
                  * planes [rowsMax, recHS], decoupled from hid. */
                 const uint64_t nonSlabPlanes = (uint64_t)UB_VEC_PLANES * rowsMax * hid * sizeof(float);
                 if (recA1 * sizeof(float) > ch::CAP_L1 - ch::CAP_L0B || nonSlabPlanes > ch::CAP_UB / 2) {
@@ -615,13 +606,10 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
                  * and minimised when they are equal -- while the product jChunk*dwNS is pinned
                  * by L0C and, in practice, by the UB drain buffer dwCub ~= jChunk*dwNS/2. The
                  * caps above are all product-shaped, so without this one `nsCap` runs to the
-                 * L0B/L0C ceiling and the picker -- which descends from jMax and takes the first
-                 * feasible jChunk -- lands on a badly skewed tile: 141_odd got jChunk=32 with
-                 * dwNS=1024, i.e. 98 j chunks and therefore 98 re-reads of the whole B operand.
-                 * Capping the slab at jChunk makes the large-jChunk candidates affordable, so the
-                 * same descending search now stops near sqrt(P): 141_odd -> 176/176, 18 j chunks,
-                 * ~2.8x less cube MTE2 -- and msprof puts aic_mte2 at 31.9% of an AIC-bound
-                 * 25.3ms (cube_utilization 82%, aiv idle at vec 3.8%). */
+                 * L0B/L0C ceiling and the picker lands on a badly skewed tile with many j
+                 * chunks, each re-reading the whole B operand. Capping the slab at jChunk
+                 * makes the large-jChunk candidates affordable, so the descending search
+                 * stops near sqrt(P). */
                 if (nsCap > jCa) {
                     nsCap = jCa;
                 }
@@ -731,20 +719,15 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         db = ub.TakeT<float>(recSlab ? GATES * recHS : n4 * accInter); // below every phase's scratch
         zbuf = ub.TakeT<float>(Max2(in, hid));                         // a row of zeros, for the x_grad tail
         xhtBlk = xhtBlocked ? XHT_BLK : 0u;
-        /* OVER-ALLOCATED, DELIBERATELY -- measured, and right-sizing it is NOT a win.
-         * This is still sized for a whole [count, in] row because the xh^T staging phase that
-         * parked one here is gone; its only remaining consumer is RecVector's `io`, which needs
-         * just `work = stripe.count * hid` elements of T, and the H-slabbed recurrence does not
-         * touch it at all (that branch returns before the io code). So this wastes 37.5KB of UB
-         * on 238_odd (in=2056 vs hid=136) and 153KB on 141_odd.
-         *
-         * Sizing it `recSlab ? 0 : rowsMax*hid` was tried: the freed UB is spent by the phase-B
-         * search on a wider iChunk / tcX, which does not convert into speed. On the 27-shape
-         * slow + precision-critical subset it gave 314_val 1587->1375us (+15%) but 419_base
-         * 8279->8950us (-7%, iChunk 976->1360 -- exactly the regression PickGradRowChunk's
-         * full-width-first note warns about), 238_odd unchanged (jChunk stayed 400, phase-C
-         * rounds stayed 28), precision unchanged on all 26. Net neutral, so the reclaim stays on
-         * the table until phase B's "wider iChunk is always better" preference is revisited. */
+        /* OVER-ALLOCATED, DELIBERATELY -- right-sizing it is not a win. This is still sized
+         * for a whole [count, in] row because the xh^T staging phase that parked one here is
+         * gone; its only remaining consumer is RecVector's `io`, which needs just
+         * `work = stripe.count * hid` elements of T, and the H-slabbed recurrence does not
+         * touch it at all (that branch returns before the io code). Sizing it
+         * `recSlab ? 0 : rowsMax*hid` frees UB that the phase-B search spends on a wider
+         * iChunk / tcX, which does not convert into speed (net neutral across the slow +
+         * precision-critical shape subset). The reclaim stays on the table until phase B's
+         * "wider iChunk is always better" preference is revisited. */
         xtmp = ub.TakeT<float>(rowsMax * (xhtBlocked ? Max2(XHT_BLK, paW) : Max2(in, paW)));
         /* VESTIGIAL, kept at its exact validated size -- see the note on Layout::xhtBlk. This
          * was the batched xh^T store buffer; the staging phase it served is gone, so nothing

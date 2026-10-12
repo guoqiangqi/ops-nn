@@ -369,9 +369,9 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     uint32_t tChunk = 0, kChunk = 0;
     /* The fp16 V1 SplitB wedge at nRep > 8 was fixed by the supported-width
      * decomposition in SplitB (greedy {8,4,2,1} chunks). The resident path is now
-     * safe for ALL padH -- let RecurrenceFits decide naturally. The old forced
-     * routing (fp16 padH > 128 -> wave) was a 3-4x performance regression on
-     * large-I shapes (measured: I=2049 H=129 wave=204+ rounds vs resident ~48). */
+     * safe for ALL padH -- let RecurrenceFits decide naturally. A forced wave
+     * routing on fp16 padH > 128 was a 3-4x performance regression on large-I
+     * shapes (wave 204+ rounds vs resident ~48 at I=2049 H=129). */
     const bool residentNarrowOk = true;
     if (residentNarrowOk && blv2::RecurrenceFits(B, padH, T, mBlk, dtypeSize) &&
         blv2::PickProjTiling(mBlk, padI, padH, T, &tChunk, &kChunk, dtypeSize)) {

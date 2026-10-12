@@ -62,10 +62,9 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     /* iChunk need NOT divide padI: DxCube's resident path clamps the B tile with
      * iSz (the short last chunk), DxVector stages cub rows at iSz width, and the
      * B-tile's NZ footprint is budgeted at the FULL iChunk rows anyway (aligned
-     * up to CUBE_BLOCK) -- a short tail never grows the budget. The old
-     * divisibility gate forced ic=8 on padI=8*prime shapes (e.g. I=2049 ->
-     * padI=2056=8*257), which multiplied the per-i0 handshake rounds by 257 and
-     * measured as the dX phase's dominant cost. */
+     * up to CUBE_BLOCK) -- a short tail never grows the budget. A divisibility
+     * gate would force ic=8 on padI=8*prime shapes (I=2049 -> padI=2056=8*257),
+     * multiplying the per-i0 handshake rounds by 257. */
     for (uint32_t ic = I; ic >= c0Step && !foundB; ic -= c0Step) {
         for (uint32_t tc = T; tc >= 1; --tc) {
             /* minM gates the RUNTIME first-block width; with minM == 1 (the GEMV path
@@ -89,19 +88,15 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     }
 
     /* phase C: (tcW, jChunk), scored by ROUND COUNT ----------------------------------------.
-     * This used to take the largest feasible jChunk. But phase C's wall cost is driven by how
-     * many rounds it runs, not by how big each tile is: every (j0, gate, n-slab) round is a full
-     * cube<->vector handshake (VecSignalCube / VecWaitCube against CubeWaitVec / CubeSignalVec)
-     * plus a PIPE_ALL on the vector side. msprof on 238_odd shows the AIV idle 285us out of a
-     * 1218us kernel with its four pipes only 76% busy -- a quarter of the kernel is handshake and
-     * barrier stall, not work.
+     * Phase C's wall cost is driven by how many rounds it runs, not by how big each tile is:
+     * every (j0, gate, n-slab) round is a full cube<->vector handshake (VecSignalCube /
+     * VecWaitCube against CubeWaitVec / CubeSignalVec) plus a PIPE_ALL on the vector side.
      *
      * rounds = (ceil(I/jc) + ceil(H/jc)) * GATES * ceil(H/dwNS), and dwNS SHRINKS as jc grows
-     * because L0C bounds the product jc*dwNS. So "largest jc" is not "fewest rounds": on 238_odd
-     * jc=984 lands at dwNS=56 -> 3 n-slabs -> 48 rounds, while a smaller jc reaches dwNS=hid ->
-     * 1 n-slab -> about half that. Score every feasible jc and take the minimum; ties go to the
-     * larger jc because the scan descends. tc keeps its old meaning (largest feasible for the
-     * chosen jc), so only the jc selection changes. */
+     * because L0C bounds the product jc*dwNS. So "largest jc" is not "fewest rounds". Score
+     * every feasible jc and take the minimum; ties go to the larger jc because the scan
+     * descends. tc keeps its old meaning (largest feasible for the chosen jc), so only the
+     * jc selection changes. */
     const uint32_t jMax = (I > H) ? I : H;
     uint32_t bestJc = 0;
     uint32_t bestTc = 0;
@@ -161,10 +156,9 @@ inline bool PickGradRowChunk(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uin
         const uint32_t minK = 1;
         /* FULL WIDTH FIRST, blocked only as the fallback. Shrinking the xh^T staging frees
          * UB, and the phase-B search spends every byte it is given on a wider iChunk (and
-         * sometimes a larger dxSplit) -- measured SLOWER on shapes that already fit full
-         * width (419_base iChunk 992->1360 gave 0.78x, 399_base dxSplit 1->2 gave 0.87x).
-         * Trying full width first keeps those shapes' layouts bit-identical to before and
-         * only buys the extra mBlk where full width genuinely does not fit. */
+         * sometimes a larger dxSplit), which is slower on shapes that already fit full
+         * width. Trying full width first keeps those shapes' layouts bit-identical to
+         * before and only buys the extra mBlk where full width genuinely does not fit. */
         for (int blk = 0; blk < 2; ++blk) {
             if (PickGradTiling(B, I, H, T, seqMax, m, tcX, iChunk, tcW, jChunk, c0Step, minM, minK, mBlkFull,
                                blk == 1)) {
