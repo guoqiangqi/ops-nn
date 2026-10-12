@@ -289,5 +289,14 @@ ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::GetWorkspaceSize()
+{
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus MaxPoolGradWithArgmaxV3BaseTiling::PostTiling() { return ge::GRAPH_SUCCESS; }
 } // namespace optiling

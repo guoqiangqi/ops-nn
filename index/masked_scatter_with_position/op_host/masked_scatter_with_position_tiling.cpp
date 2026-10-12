@@ -41,7 +41,10 @@ static constexpr int64_t DIGIT_TEN = 10;
 
 static constexpr uint32_t DCACHE_SIZE = 128U * 1024U;
 static constexpr int64_t THREAD_NUM = 1024;
-static constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
+// Ascend950/arch35 kernel 不绑定、不读写 workspace（masked_scatter_with_position.cpp:24 的 workspace 形参
+// 全程未被引用，各分支仅 op.Init(x, mask, position, updates)），业务区为 0，故不预留系统 workspace。
+// 本算子 op_def 仅注册 ascend950（masked_scatter_with_position_def.cpp:78），不影响其他 SoC。
+static constexpr uint32_t DEFAULT_WORKSPACE_SIZE = 0U;
 
 static const std::set<ge::DataType> SUPPORT_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_DOUBLE, ge::DT_UINT8,
                                                      ge::DT_INT8,  ge::DT_INT16,   ge::DT_INT32,  ge::DT_INT64,
