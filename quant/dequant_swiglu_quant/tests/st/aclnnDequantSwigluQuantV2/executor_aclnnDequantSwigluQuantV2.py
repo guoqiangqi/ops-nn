@@ -232,7 +232,6 @@ class DequantSwigluQuantAclnnApi(AclnnBaseApi):
             )
         else:
             input_data.kwargs["quant_offset"] = null_tensor_ptr
-        x = input_data.kwargs.get("x")
         group_index_list = json.loads(input_data.kwargs.get("group_index", "[]"))
         input_data.kwargs["group_index"] = torch.tensor(
             group_index_list, dtype=torch.int64

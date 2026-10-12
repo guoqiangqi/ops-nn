@@ -75,7 +75,6 @@ def CrossEntropyLossForward(
         none_out = loss_out
         ret = (1 - label_smoothing) * none_out + smooth_loss * label_smoothing / C
     ret = torch.tensor([ret])
-    empty_tensor = torch.tensor([1]).to(input_dtype)
     return ret.to(input_dtype), log_softmax_probs.to(input_dtype)
 
 
@@ -104,7 +103,7 @@ class AclnnCrossEntropyLossApi(BaseApi):
 
 
 @register("pyaclnn_aclnn_cross_entropy_loss_alcnnbase")
-class AclnnCrossEntropyLossApi(AclnnBaseApi):
+class AclnnCrossEntropyLossAclnnBaseApi(AclnnBaseApi):
     def __call__(self):
         self.backend.aclnn_x_get_workspace_size()
         self.backend.aclnn_x()

@@ -73,13 +73,9 @@ def check_op_info(tbe_ops):
     Check info info
     """
     print("\n\n==============check valid for ops info start==============")
-    not_valid_op = []
     required_op_input_info_keys = ["paramType", "name"]
     required_op_output_info_keys = ["paramType", "name"]
-    shape_type_valid_value = ["fix", "range", "list"]
-    need_compile_valid_value = ["true", "false"]
     param_type_valid_value = ["dynamic", "optional", "required"]
-    required_attr_key = ["type", "value", "paramType"]
     is_valid = True
     for op_key in tbe_ops:
         op = tbe_ops[op_key]

@@ -12,7 +12,6 @@
 
 import torch
 import ctypes
-import logging
 from torch.nn.functional import gelu as torch_gelu
 import copy
 
@@ -48,7 +47,6 @@ class AclnnFusedQuantMatmul(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 值域截断点
-        value_max = 127 if self.x1.dtype == torch.int8 else 7
 
         if self.device == "cpu":
             if self.bias is None:
@@ -196,8 +194,6 @@ class PyAclnnFusedQuantMatmul(AclnnBaseApi):
 
     def get_storage_shape(self, input_data: InputDataset, index=None, name=None):
         if name == "x2":
-            mat2NdShape = self.ori_input_data.kwargs[name].shape
-
             b = self.ori_input_data.kwargs["x1"].shape[:-2]
             if self.ori_input_data.kwargs["transposeX2"]:
                 n, k = self.ori_input_data.kwargs["x2"].shape[-2:]
