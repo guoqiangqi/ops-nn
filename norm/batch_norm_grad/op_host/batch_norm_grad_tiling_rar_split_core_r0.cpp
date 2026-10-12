@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "batch_norm_grad_tiling.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_templates_registry.h"
@@ -335,7 +336,7 @@ uint64_t BatchNormGradRARSplitCoreR0::GetTilingKey() const { return BATCH_NORM_G
 
 ge::graphStatus BatchNormGradRARSplitCoreR0::GetWorkspaceSize()
 {
-    workspaceSize_ = BNG_WORKSPACE_RESERVED + usedCoreNums_ * aDimAligned_ * FLOAT32_BYTES * CONST_TWO;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_) + usedCoreNums_ * aDimAligned_ * FLOAT32_BYTES * CONST_TWO;
 
     OP_LOGI(context_, "Workspace size: %ld", workspaceSize_);
 

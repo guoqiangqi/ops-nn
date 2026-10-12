@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "layer_norm_grad_v3_tiling.h"
 namespace optiling {
 constexpr static int64_t CONST_ZERO = 0;
@@ -210,7 +211,7 @@ ge::graphStatus LayerNormGradV3GroupedReduceBigNTiling::GetWorkspaceSize()
 {
     constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     constexpr int64_t NUM_THREE = 3;
-    int64_t wsSize = commonParams.coreNum * commonParams.rowSize * NUM_THREE * sizeof(float) + DEFAULT_WORKSPACE_SIZE;
+    int64_t wsSize = commonParams.coreNum * commonParams.rowSize * NUM_THREE * sizeof(float) + Ops::NN::GetVectorSystemWorkspaceSize(context_);
     size_t* workspaces = context_->GetWorkspaceSizes(CONST_ONE);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;

@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "platform/soc_spec.h"
 #include "add_rms_norm_dynamic_quant_tiling_arch35.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
@@ -466,7 +467,10 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::PostTiling()
     rawTilingData->SetDataSize(sizeof(tilingData));
 
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
-    size_t sysWorkSpaceSize = DEFAULT_SYS_WORKSPACE;
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    size_t sysWorkSpaceSize = usrWorkspaceSize == 0 ||
+        ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510
+            ? 0 : ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;

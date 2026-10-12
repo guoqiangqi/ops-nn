@@ -416,7 +416,7 @@ ge::graphStatus LayerNormV3TilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCE
 ge::graphStatus LayerNormV3TilingBase::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = BASE_WSP_SIZE;
+    workspaces[0] = 0;
 
     return ge::GRAPH_SUCCESS;
 }

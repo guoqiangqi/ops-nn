@@ -12,6 +12,7 @@
  * \file batch_norm_v3_tiling_infer_arch35.cpp
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include <vector>
 #include <algorithm>
 #include "batch_norm_v3_tiling.h"
@@ -353,7 +354,7 @@ ge::graphStatus BatchNormV3InferTiling::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -644,7 +644,8 @@ ge::graphStatus SetTilingData(gert::TilingContext* context)
     context->SetBlockDim(tilingData.get_realCoreNum());
     context->SetTilingKey(tilingData.get_tilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    workspaces[0] = RESERVED_WORKSPACE_SIZE_950;
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 

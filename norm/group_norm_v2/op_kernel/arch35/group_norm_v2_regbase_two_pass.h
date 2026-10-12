@@ -25,7 +25,7 @@ class GroupNormV2TwoPass {
 public:
     __aicore__ inline GroupNormV2TwoPass(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd,
-                                GM_ADDR workspace, const GroupNormV2TilingData* tilingData)
+                                const GroupNormV2TilingData* tilingData)
     {
         tiling = tilingData;
         blockIdx = GetBlockIdx();
@@ -118,6 +118,10 @@ private:
                 SetFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
             }
         }
+        // Finish vector reads before the next outer tile reloads x/gamma/beta.
+        // The outer MTE3_V dependency does not block the MTE2 input pipeline.
+        SetFlag<HardEvent::V_MTE2>(eventIDVToMte2Ping);
+        WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2Ping);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToVPing);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToVPong);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(eventIDVToMte3Ping);

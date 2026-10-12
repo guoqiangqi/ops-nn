@@ -13,6 +13,7 @@
  * \brief RmsNormGrad regbase tiling file
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
@@ -262,7 +263,7 @@ ge::graphStatus RmsNormGradRegbaseTiling::DoLibApiTiling() { return ge::GRAPH_SU
 
 ge::graphStatus RmsNormGradRegbaseTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 

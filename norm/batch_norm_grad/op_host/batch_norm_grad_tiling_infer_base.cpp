@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "batch_norm_grad_tiling.h"
 #include "batch_norm_grad_tiling_infer_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -455,7 +456,7 @@ ge::graphStatus BatchNormGradInferBase::DoLibApiTiling() { return ge::GRAPH_SUCC
 ge::graphStatus BatchNormGradInferBase::GetWorkspaceSize()
 {
     // 计算workspace大小
-    workspaceSize_ = MINIMAL_WORKSPACE;
+    workspaceSize_ = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     return ge::GRAPH_SUCCESS;
 }
 

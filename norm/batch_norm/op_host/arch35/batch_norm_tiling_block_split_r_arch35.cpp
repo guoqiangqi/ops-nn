@@ -12,6 +12,7 @@
  * \file batch_norm_tiling_block_split_r_arch35.cpp
  * \brief
  */
+#include "norm/norm_common/op_host/vector_workspace.h"
 #include "batch_norm_tiling.h"
 
 using namespace ge;
@@ -212,7 +213,7 @@ ge::graphStatus BatchNormBlockSplitRTiling::PostTiling()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t sysWorkSpaceSize = Ops::NN::GetVectorSystemWorkspaceSize(context_);
     currentWorkspace[0] = sysWorkSpaceSize + usedCoreNums_ * MEAN_AND_VAR_NODE_NUM *
                                                  batchNormTilingData.get_patternAAlign() * FLOAT32_BYTES;
     auto rawTilingData = context_->GetRawTilingData();

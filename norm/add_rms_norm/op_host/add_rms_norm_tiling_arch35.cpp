@@ -15,6 +15,7 @@
 #ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_ARCH35_H_
 
+#include "platform/soc_spec.h"
 #include <limits>
 #include "register/op_impl_registry.h"
 #include "add_rms_norm_tiling.h"
@@ -54,7 +55,7 @@ constexpr uint32_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 2;
 // 静态双缓冲的性能准入：每核跨 A 累计至少 8 次 UB tile 迭代。
 constexpr uint32_t SPLIT_AR_MIN_DB_TILES_PER_CORE = 8;
 constexpr uint32_t AR_CACHE_LEVEL_COUNT = std::numeric_limits<uint64_t>::digits;
-constexpr uint64_t DEFAULT_USER_WORKSPACE_SIZE = 256;
+constexpr uint64_t DEFAULT_USER_WORKSPACE_SIZE = 0;
 
 const std::map<ge::DataType, uint32_t> dTypeByteMap = {
     {ge::DT_FLOAT16, sizeof(uint16_t)},
@@ -74,7 +75,10 @@ ge::graphStatus SetRegbaseWorkspaceSize(gert::TilingContext* context, uint64_t u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     // 系统 workspace 大小由平台接口提供。
-    const uint64_t systemWorkspaceSize = static_cast<uint64_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
+    const uint64_t systemWorkspaceSize =
+        userWorkspaceSize == 0 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510
+            ? 0
+            : static_cast<uint64_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     constexpr uint64_t maxWorkspaceSize = std::numeric_limits<size_t>::max();
     OP_CHECK_IF(systemWorkspaceSize > maxWorkspaceSize || userWorkspaceSize > maxWorkspaceSize - systemWorkspaceSize,
                 OP_LOGE(context, "The total workspace size exceeds the size_t range."), return ge::GRAPH_FAILED);
