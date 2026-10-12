@@ -72,7 +72,7 @@ bool QBMMV3StreamKTiling960::IsCapable()
     if (compileInfo_.npuArch == NpuArch::DAV_9202) {
         isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup;
     } else {
-        isQuantCapable = IsMxInput() || IsPertensorStreamKInput() || inputParams_.isHif4PerGroup;
+        isQuantCapable = inputParams_.isMxPerGroup|| inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
     }
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
