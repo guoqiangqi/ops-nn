@@ -12,7 +12,6 @@
 
 import torch
 import ctypes
-import logging
 from torch.nn.functional import gelu as torch_gelu
 import copy
 
@@ -47,7 +46,6 @@ class AclnnFusedQuantMatmul(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         # 值域截断点
-        value_max = 127 if self.x1.dtype == torch.int8 else 7
 
         if self.device == "cpu":
             if self.bias is None:
