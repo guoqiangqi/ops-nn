@@ -81,6 +81,7 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
         op.Init(x, scale, offset, mean, variance, y, batch_mean, batch_variance, reserve_space_1, reserve_space_2);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_RA_BLOCK_SPLIT_R)) {
+        workspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(BatchNormBlockSplitRTilingData, tiling_data_in, tiling);
         const BatchNormBlockSplitRTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormBlockSplitR<DTYPE_X, DTYPE_SCALE> op(tilingData, &pipe);
@@ -123,6 +124,7 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
                 &pipe);
         op.Process();
     } else if (TILING_KEY_IS(TILINGKEY_RAR_BLOCK_SPLIT_R)) {
+        workspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(BatchNormRARBlockSplitRTilingData, tiling_data_in, tiling);
         const BatchNormRARBlockSplitRTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormRARBlockSplitR<DTYPE_X, DTYPE_SCALE> op(tilingData, &pipe);
