@@ -349,8 +349,15 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::FoldBlockVF(const LocalTens
 
             Reg::LoadAlign(vreg1, grad1Addr);
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            // On the target arch, Add<MERGING> fuses Add<ZEROING> + Move<MERGING> into one call (SDK internally
+            // does Add<ZEROING> to a temp reg then MoveMerging back to dst). dst==src0 (vreg1) is
+            // safe: temp reg holds the sum, then merge-write preserves vreg1's tail lanes.
+            Reg::Add<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg1, vreg2, mask);
+#else
             Reg::Add(vreg3, vreg1, vreg2, mask);
             Reg::Move<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg3, mask);
+#endif
 
             Reg::StoreAlign(grad1Addr, vreg1, maskFull);
         }
