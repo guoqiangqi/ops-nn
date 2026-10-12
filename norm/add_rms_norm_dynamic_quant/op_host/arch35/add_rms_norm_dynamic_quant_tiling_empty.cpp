@@ -70,7 +70,7 @@ ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::DoLibApiTiling() { return ge:
 
 ge::graphStatus AddRmsNormDynamicQuantEmptyTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = MIN_WORKSPACE_SIZE;
+    workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 

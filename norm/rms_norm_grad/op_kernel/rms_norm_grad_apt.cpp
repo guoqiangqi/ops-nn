@@ -42,6 +42,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         pipe.Reset();
         const RmsNormGradBigMTilingData* __restrict tilingDataDgamma = &tilingDataIn;
         RmsNormGrad::RmsNormGradDgammaBigM<DTYPE_DY> opDgamma;
+        workspace = AscendC::GetUserWorkspace(workspace);
         opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
         opDgamma.Process();
     } else if (TILING_KEY_IS(9010)) {
@@ -55,6 +56,7 @@ extern "C" __global__ __aicore__ void rms_norm_grad(GM_ADDR dy, GM_ADDR x, GM_AD
         pipe.Reset();
         const RmsNormGradBigMTilingData* __restrict tilingDataDgamma = &tilingDataIn;
         RmsNormGrad::RmsNormGradDgammaBigM<DTYPE_DY> opDgamma;
+        workspace = AscendC::GetUserWorkspace(workspace);
         opDgamma.Init(dy, x, rstd, dgamma, workspace, tilingDataDgamma, &pipe);
         opDgamma.Process();
     } else {
