@@ -870,6 +870,34 @@ static void CheckFormat(const aclTensor* self)
     }
 }
 
+// src is the single-element tensor converted from the Scalar API's value.
+static aclnnStatus ExecScatterScalar(const aclTensor* self, int64_t dim, const aclTensor* index, const aclTensor* src,
+                                     int64_t reduce, aclTensor* out, aclOpExecutor* executor)
+{
+    auto ret = CheckParams(self, index, src, out);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
+    CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
+
+    auto selfContiguous = InitializeTensor(self, executor);
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto indexContiguous = InitializeTensor(index, executor);
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto srcContiguous = InitializeTensor(src, executor);
+    CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto dimFinal = GetFinalDim(dim, selfContiguous->GetViewShape().GetDimNum());
+    auto scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimFinal,
+                                        self->GetData() != out->GetData(), GetReduceStr(reduce), executor);
+    CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (self->GetViewShape().GetDimNum() == 0) {
+        scatterRes = l0op::SqueezeNd(scatterRes, int64_t{0}, executor);
+        CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto viewCopyResult = l0op::ViewCopy(scatterRes, out, executor);
+    CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
                                                     const aclScalar* value, int64_t reduce, aclTensor* out,
                                                     uint64_t* workspaceSize, aclOpExecutor** executor)
@@ -901,47 +929,25 @@ static aclnnStatus ExecScatterValueGetWorkspaceSize(const aclTensor* self, int64
 
     auto src = uniqueExecutor.get()->ConvertToTensor(value, self->GetDataType());
     CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "ConvertToTensor value failed!");
+    aclnnStatus res;
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
         l0op::UseScatterElementsV2(self, index, src, dim, self->GetViewShape().GetDimNum(), GetReduceStr(reduce))) {
-        auto ret = CheckParams(self, index, src, out);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        CHECK_COND(CheckShape(self, index, out, dim), ACLNN_ERR_PARAM_INVALID, "checkshape failed!");
-        CHECK_COND(CheckDimRange(self, dim), ACLNN_ERR_PARAM_INVALID, "dim must in [-N, N-1]!");
-
-        auto selfContiguous = InitializeTensor(self, uniqueExecutor.get());
-        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto indexContiguous = InitializeTensor(index, uniqueExecutor.get());
-        CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto srcContiguous = InitializeTensor(src, uniqueExecutor.get());
-        CHECK_RET(srcContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto dimFinal = GetFinalDim(dim, selfContiguous->GetViewShape().GetDimNum());
-        auto scatterRes = DoScatterElements(selfContiguous, indexContiguous, srcContiguous, dimFinal,
-                                            self->GetData() != out->GetData(), GetReduceStr(reduce),
-                                            uniqueExecutor.get());
-        CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        if (self->GetViewShape().GetDimNum() == 0) {
-            scatterRes = l0op::SqueezeNd(scatterRes, int64_t{0}, uniqueExecutor.get());
-            CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-        auto viewCopyResult = l0op::ViewCopy(scatterRes, out, uniqueExecutor.get());
-        CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewCopy output failed!");
-        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-    bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
-    if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
-        auto indexShape = GetTensorShape(index, uniqueExecutor.get());
-        CHECK_COND(indexShape != nullptr, ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!");
-        src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
-        CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!");
-    }
-
-    aclnnStatus res;
-    if (supportNoTranspose) {
-        res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        res = ExecScatterScalar(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        CHECK_RET(res == ACLNN_SUCCESS, res);
     } else {
-        res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        bool supportNoTranspose = l0op::SupportNoTranspose(self, index, src, dim, GetReduceStr(reduce));
+        if (self->GetViewShape().GetDimNum() != 0 && !supportNoTranspose) {
+            auto indexShape = GetTensorShape(index, uniqueExecutor.get());
+            CHECK_COND(indexShape != nullptr, ACLNN_ERR_INNER_NULLPTR, "get indexShape failed!");
+            src = l0op::BroadcastTo(src, indexShape, uniqueExecutor.get());
+            CHECK_COND(src != nullptr, ACLNN_ERR_INNER_NULLPTR, "value broadcast failed!");
+        }
+
+        if (supportNoTranspose) {
+            res = ExecScatterNoTranspose(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        } else {
+            res = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get());
+        }
     }
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
