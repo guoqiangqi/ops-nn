@@ -17,7 +17,7 @@
 #include "op_host/tiling_templates_registry.h"
 
 namespace optiling {
-constexpr uint32_t MIN_WORKSPACE_SIZE = 16 * 1024 * 1024;
+constexpr uint32_t MIN_WORKSPACE_SIZE = 0;
 static constexpr uint16_t INPUT_IDX_DY = 0;
 static constexpr uint16_t INPUT_IDX_MEAN = 1;
 static constexpr uint16_t INPUT_IDX_RSTD = 2;

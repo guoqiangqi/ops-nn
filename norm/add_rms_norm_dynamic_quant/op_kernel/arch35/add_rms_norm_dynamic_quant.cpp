@@ -20,6 +20,9 @@ __global__ __aicore__ void add_rms_norm_dynamic_quant(GM_ADDR x1, GM_ADDR x2, GM
                                                       GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, GM_ADDR workspace,
                                                       GM_ADDR tiling)
 {
+    if constexpr (COMPUTE_MODE == COMPUTE_MODE_SPLIT) {
+        workspace = AscendC::GetUserWorkspace(workspace);
+    }
     add_rms_norm_dynamic_quant_impl<COMPUTE_MODE, Y3_MODE, Y4_MODE>(x1, x2, gamma, smoothScale1, smoothScale2, beta, y1,
                                                                     y2, nullptr, nullptr, x, scale1, scale2, workspace,
                                                                     tiling);
