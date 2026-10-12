@@ -89,7 +89,8 @@ constexpr int64_t ATTR_MODE = 2;
 constexpr int64_t PIPE_META_RESERVE = 16 * 1024;
 constexpr int64_t MAX_GENERIC_C_VECTORS = 8;
 constexpr int64_t SMALL_CF_Q_LIMIT = 32;
-constexpr int64_t SMALL_CL_C_LIMIT = 8;
+// Pack multiple spatial rows into each FP32 vector for small channel-last tensors.
+constexpr int64_t SMALL_CL_C_LIMIT = 16;
 constexpr int64_t SMALL_CL_MIN_B = 65536;
 constexpr int64_t MIN_SMALL_CF_N_PER_CORE = 2;
 constexpr int64_t FP32_BYTES = 4;
