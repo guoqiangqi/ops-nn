@@ -13,7 +13,11 @@
  * \brief
  */
 #include "flat_quant_high_v2.h"
-#include "blaze/flat_quant.h"
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#include "flat_quant_cmct.h" // ascend960(v121): CMCT kernel
+#else
+#include "blaze/flat_quant.h" // ascend950/350(3510): Blaze kernel
+#endif
 #include "../flat_quant_vec.h"
 #include "../flat_quant_cube.h"
 #include "../flat_quant_vec_one.h"
@@ -35,16 +39,17 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
     const FlatQuantTilingData* __restrict tiling_data = &tilingData;
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
-        // mxfp4 对齐: Blaze 路径 (key6), capTag=TPL_CAP_MXFP
+        // mxfp4 对齐: CMCT 路径 (key6), capTag=TPL_CAP_MXFP
         if (TILING_KEY_IS(6)) {
-            FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, asc::te::nd_ext_layout_ptn>(
+            FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, Cmct::Gemm::layout::RowMajor, TPL_CAP_MXFP>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else if constexpr (std::is_same<DTYPE_OUT, hifloat4x2_t>::value) {
-        // hif4 输出: Blaze 路径 (key6), capTag=TPL_CAP_HIF4, 仅 v121 (9201/9202) 支持
+        // hif4 输出: CMCT 路径 (key6), capTag=TPL_CAP_HIF4, 仅 v121 支持
         if (TILING_KEY_IS(6)) {
-            FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, asc::te::nd_ext_layout_ptn, TPL_CAP_HIF4>(
+            FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, Cmct::Gemm::layout::RowMajor, TPL_CAP_HIF4>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else {
@@ -55,4 +60,20 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
             op.Process();
         }
     }
+#else
+    if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
+        // mxfp4 对齐: Blaze 路径 (key6)
+        if (TILING_KEY_IS(6)) {
+            FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, asc::te::nd_ext_layout_ptn>(
+                x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
+        }
+    } else {
+        if (TILING_KEY_IS(4)) {
+            FlatQuantHigh<DTYPE_X> op;
+            REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
+            op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);
+            op.Process();
+        }
+    }
+#endif
 }
