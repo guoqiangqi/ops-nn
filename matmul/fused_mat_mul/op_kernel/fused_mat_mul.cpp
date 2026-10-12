@@ -34,6 +34,7 @@
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
 #include "./arch35/fused_mat_mul_with_scale_add_asw_basic.h"           // BMM scale/add epilogue
+#include "./arch35/fused_mat_mul_add_mul_blaze.h"                      // MM add/mul Blaze epilogue
 #endif
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -243,10 +244,26 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD, "Tensor API only supports scale_add");
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
-                                                                             tilingData);
+        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
+                      "Tensor API only supports scale_add/add/mul");
+        if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
+            FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
+                                                                                 tilingData);
+        } else if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO) {
+            // MM K=0 add/mul on the Tensor-API path: AIV-only copy/zero through the Tensor API.
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3KEqZeroBasicTilingData, tilingData, tilingGM);
+            if constexpr (OPTYPE == F_OPTYPE_ADD) {
+                FusedMatMulBlaze::FusedMatMulKEqZeroAddMm<DTYPE_Y>(x3GM, yGM, tilingData);
+            } else {
+                FusedMatMulBlaze::FusedMatMulKEqZeroMulMm(biasGM, yGM, tilingData);
+            }
+        } else {
+            // MM add/mul Blaze path: fixpipe-opti 1V2 pipeline with the AIV add/mul epilogue.
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            FusedMatMulBlaze::FusedMatMulAddMulBasicDispatch<OPTYPE, INNER_PRECISE>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData, aTran, bTran);
+        }
     } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
         if constexpr (OPTYPE == F_OPTYPE_NONE) {             // opType=empty
             if constexpr (BATCH_ITER_MODEL == MAT_MUL_MERGE_BATCH) {

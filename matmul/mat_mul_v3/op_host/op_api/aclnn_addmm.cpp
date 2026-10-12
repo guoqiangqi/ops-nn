@@ -18,6 +18,7 @@
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/fusedmatmul.h"
 #include "level0/muls.h"
 
 #include "aclnn/aclnn_base.h"
@@ -779,6 +780,90 @@ public:
     ~AddmmGemmV3Graph() override = default;
 };
 
+// ================================================================================================
+// fmm(add) 路由: addmm -> FusedMatMul(fusedOpType="add") 单kernel融合
+// 仅当 fmm 的支持域完整覆盖当前入参时启用，否则回退小算子拼接(AddmmMatmulGraph)，行为不变。
+// fmm add 语义: y = (x1@x2 + bias) + x3, bias=nullptr, x3=self
+// ================================================================================================
+constexpr int64_t FMM_INNER_PRECISE_HIGH_PRECISION = 0;
+constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
+
+static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
+                               const aclTensor* out, const aclScalar* alpha, const aclScalar* beta)
+{
+    // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
+    if (fabs(alpha->ToFloat() - 1.0f) > numeric_limits<float>::epsilon() ||
+        fabs(beta->ToFloat() - 1.0f) > numeric_limits<float>::epsilon()) {
+        return false;
+    }
+    // fmm x3 硬约束：self 必须已是完整 (M,N)，不支持 (n,)/(1,n) 广播（回退默认通路的广播链路）
+    const op::Shape& selfShape = self->GetViewShape();
+    const op::Shape& mat1Shape = mat1->GetViewShape();
+    const op::Shape& mat2Shape = mat2->GetViewShape();
+    if (mat1Shape.GetDimNum() != 2 || mat2Shape.GetDimNum() != 2 || selfShape.GetDimNum() != 2) {
+        return false;
+    }
+    if (selfShape.GetDim(0) != mat1Shape.GetDim(0) || selfShape.GetDim(1) != mat2Shape.GetDim(1)) {
+        return false;
+    }
+    // fmm dtype 组合约束：x1/x2/y/x3 同 dtype 且 ∈ {FP16, BF16, FP32}（默认通路的隐式提升不覆盖）
+    const op::DataType matDtype = mat1->GetDataType();
+    if (matDtype != op::DataType::DT_FLOAT16 && matDtype != op::DataType::DT_BF16 &&
+        matDtype != op::DataType::DT_FLOAT) {
+        return false;
+    }
+    if (mat2->GetDataType() != matDtype || self->GetDataType() != matDtype || out->GetDataType() != matDtype) {
+        return false;
+    }
+    // storage format 必须 ND（非 ND 视图回退原通路）
+    if (mat1->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND ||
+        self->GetStorageFormat() != op::Format::FORMAT_ND || out->GetStorageFormat() != op::Format::FORMAT_ND) {
+        return false;
+    }
+    return true;
+}
+
+class AddmmFmmGraph : public Ops::NN::MatmulGraphImpl {
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus Impl() override
+    {
+        // 单kernel融合: out = (mat1 @ mat2) + self (bias成员即self)
+        MmOpInfo mmOpInfo = GetMatmulOpInfo(matA, matB, nullptr, output, cubeMathType);
+        auto selfCastOut = matA;
+        bool selfCastRes = ContiguousAndCast(matA, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
+                                             mmOpInfo.support_info.self_dtype, executor);
+        CHECK_RET(selfCastRes, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2CastOut = matB;
+        bool mat2CastRes = ContiguousAndCast(matB, mat2CastOut, mmOpInfo.shapeInfo.transposeX2,
+                                             mmOpInfo.support_info.mat2_dtype, executor);
+        CHECK_RET(mat2CastRes, ACLNN_ERR_INNER_NULLPTR);
+        auto selfContiguous = l0op::Contiguous(bias, executor);
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        selfContiguous = l0op::ReFormat(selfContiguous, op::Format::FORMAT_ND);
+        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto selfNd = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
+        CHECK_RET(selfNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto mat2Nd = l0op::ReFormat(mat2CastOut, op::Format::FORMAT_ND);
+        CHECK_RET(mat2Nd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // innerPrecise 与 fmm GetInnerPrecise 同构: FP16/BF16 + USE_FP32_ADD 走高精度(累加FP32域)
+        int64_t innerPrecise = FMM_INNER_PRECISE_HIGH_PERFORMANCE;
+        if (cubeMathType == USE_FP32_ADD &&
+            (matA->GetDataType() == DataType::DT_FLOAT16 || matA->GetDataType() == DataType::DT_BF16)) {
+            innerPrecise = FMM_INNER_PRECISE_HIGH_PRECISION;
+        }
+        auto fmmOut = l0op::FusedMatMulNd(selfNd, mat2Nd, nullptr, selfContiguous, mmOpInfo.shapeInfo.transposeX1,
+                                          mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, "add", innerPrecise,
+                                          executor);
+        CHECK_RET(fmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        convOut = fmmOut;
+        return ACLNN_SUCCESS;
+    }
+
+    ~AddmmFmmGraph() override = default;
+};
+
 // 创建计算图
 std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, const aclTensor* mat1,
                                                       const aclTensor* mat2, const aclScalar* beta,
@@ -841,6 +926,14 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
             matmulGraph->SetOpInfo(mmOpInfo); // 将CheckGemmV3Support计算出的mmOpInfo 直接赋值;
             return matmulGraph;
         }
+    }
+
+    // fmm(add) 单kernel融合: 3510系列 && 门禁通过时路由到 FusedMatMul（MM 走 Blaze 通路），
+    // 消除小算子拼接的中间tensor HBM往返与多次kernel下发。
+    if (IsNpuArch3510Series() && CheckFmmAddSupport(self, mat1, mat2, out, alpha, beta)) {
+        OP_LOGI("run in AddmmFmmGraph branch (FusedMatMul add, single fused kernel)");
+        matmulGraph = std::make_shared<AddmmFmmGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
     }
 
     // 多数场景

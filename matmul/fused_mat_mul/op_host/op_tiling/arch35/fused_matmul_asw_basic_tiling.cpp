@@ -286,6 +286,16 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
             .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
+    if (opType == "add" || opType == "mul") {
+        // MM add/mul Blaze (Tensor API) path: single fixpipe-opti 1V2 form; fusedOpType/innerPrecise are
+        // already populated by GetTilingKeyObj and flow into the final key through the virtual GetTilingKey.
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetModel(MatMulV3Model::BASIC)
+            .SetL0C2Out(MatMulV3L0C2Out::ND_FIXPIPE_1_2)
+            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+            .GetTilingKey();
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
