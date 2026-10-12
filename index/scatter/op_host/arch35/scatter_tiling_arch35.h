@@ -140,7 +140,7 @@ private:
     int64_t updatesNormBlockTailLoopSize_ = 0;
     int64_t updatesTailBlockTailLoopSize_ = 0;
     int64_t maxRowsOnce_ = 0;
-    bool isAscend960DT_ = false;
+    bool isDav9201_ = false;
     bool isScatterDmaTiling_ = false;
     ge::DataType inputDtype = ge::DT_UNDEFINED;
     ge::DataType indicesDtype = ge::DT_UNDEFINED;

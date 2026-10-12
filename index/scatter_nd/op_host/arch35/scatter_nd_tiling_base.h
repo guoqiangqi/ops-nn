@@ -211,7 +211,7 @@ private:
     uint64_t isDeterminTemplate_ = 0;
     uint64_t isScatterDataCopy_ = 0;
     uint32_t ubSliceFactor_ = 0;
-    bool isAscend960DT_ = false;
+    bool isDav9201_ = false;
     bool isNotSimdDmaBlock_ = false;
     uint64_t dmaBlockFactor_ = 0;
     uint32_t tailDmaBlockFactor_ = 0;

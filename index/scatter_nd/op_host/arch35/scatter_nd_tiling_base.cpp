@@ -96,7 +96,7 @@ ge::graphStatus ScatterNdTiling::GetPlatformInfo()
                 return ge::GRAPH_FAILED);
     // UB Size Need reserve space for Dcache / CCEC Compile Stack.
     ubSize_ = static_cast<uint32_t>(ubSizePlatForm);
-    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isDav9201_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -434,7 +434,7 @@ void ScatterNdTiling::IsSimdDmaTiling()
     uint32_t indiceBytesPerSlice = rankSize_ * static_cast<uint32_t>(indiceDtypeSize_);
     ubIndicesFactor_ = HALF_UB_PROCESS_INDICES_SIZE / indiceBytesPerSlice;
     ubOutOffsetSizeAlign_ = Ops::Base::CeilDiv(ubIndicesFactor_ * idxOffsetDtypeSize_, ubBlock_) * ubBlock_;
-    if (!isNotSimdDmaBlock_ && sliceBytes > SCATTER_DATA_COPY_SLICE_THRESHOLD && isAscend960DT_ &&
+    if (!isNotSimdDmaBlock_ && sliceBytes > SCATTER_DATA_COPY_SLICE_THRESHOLD && isDav9201_ &&
         (halfUbSize_ - ubOutOffsetSizeAlign_) / oneSliceBytesAlign_ > SCATTER_DATA_COPY_MIN_SLICE_CNT) {
         isScatterDataCopy_ = static_cast<uint64_t>(1);
         return;
