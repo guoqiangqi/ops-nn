@@ -59,6 +59,59 @@ constexpr size_t ATTR_KERNEL_SIZE = 4; // [kh, kw] 或 [kh1, kw1, kh2, kw2]
 constexpr size_t ATTR_STRIDES = 5;     // [stride1, stride2]
 constexpr size_t ATTR_PADS = 6;        // [p1,p2] 或 [padH1,padW1,padH2,padW2]
 constexpr size_t ATTR_A16W8_SHIFT1 = 7;
+// 下面两个是 bias/quant 合并成 DYNAMIC list 之后追加的，序号必须和
+// fused_conv2d_def.cpp 里的声明顺序一致。
+constexpr size_t ATTR_OUT_DTYPE = 8;
+constexpr size_t ATTR_BIAS_MASK = 9;
+
+// IR 序号。**提到文件作用域是刻意的**：原来 TilingForFusedConv2d 和
+// InferShapeForFusedConv2d 各自声明了一份，两份要靠人盯着才不漂。
+//   0 x        REQUIRED
+//   1 filters  DYNAMIC  N 个实例，instance i 是 conv_{i+1} 的核
+//   2 bias     DYNAMIC  popcount(bias_mask) 个实例，只放真的存在的，按 conv 顺序
+//   3 quant    DYNAMIC  0 或 N 个实例，instance i 是 conv_{i+1} 出口的定标表
+constexpr size_t IR_X = 0;
+constexpr size_t IR_FILTERS = 1;
+constexpr size_t IR_BIAS = 2;
+constexpr size_t IR_QUANT = 3;
+// 本算子固定融两层。
+constexpr size_t NUM_CONVS = 2;
+
+// 三个 DYNAMIC list 的实例数**恒为 NUM_CONVS**，instance i 属于 conv_{i+1}。
+//
+// 为什么不让长度随「有几个」变 —— 比如 bias_mask=0 时长度 0：**一个 DYNAMIC
+// 输入的实例数不能是 0**。实测 atc 报
+//     Unsupported_Operator(EZ3002): ... the quantity of dynamic input[bias]
+//     should be larger than zero
+// 所以「完全不带 bias」和「全 fp16 通路一张定标表都没有」这两种情况，用长度
+// 表达不了，只能恒长 + 另有东西说哪些实例是真的：
+//     bias   -> bias_mask 属性的第 i 位
+//     quant  -> dtype 组合（见下面 allFp16/allInt8/s8f16/a16w8）
+// 没被选中的实例在图里仍然存在（调用方得给个张量），但 kernel 一次都不读它。
+inline bool ExpectedInstanceNum(const char* name, size_t got, const char* nodeName)
+{
+    if (got == NUM_CONVS) {
+        return true;
+    }
+    OP_LOGE(nodeName,
+            "fused_conv2d: %s 这个 DYNAMIC list 必须正好 %zu 个实例（每层一个），实际 %zu。"
+            "实例数不能随「有几个是真的」变 —— DYNAMIC 输入的实例数不允许为 0"
+            "（atc 报 EZ3002 the quantity of dynamic input should be larger than zero），"
+            "所以恒长，哪些是真的由 bias_mask 属性和 dtype 组合决定",
+            name, NUM_CONVS, got);
+    return false;
+}
+
+// 读一个 OPTIONAL 的 Int 属性。属性全是 OPTIONAL，一个都不传是合法的，所以
+// GetAttrNum() 的边界和 nullptr 都要兜住。
+inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t dflt)
+{
+    if (attrs == nullptr || attrs->GetAttrNum() <= idx) {
+        return dflt;
+    }
+    const int64_t* p = attrs->GetInt(idx);
+    return (p == nullptr) ? dflt : *p;
+}
 
 constexpr int DEFAULT_FIXED_SHIFT = 42; // 厂商在 5102 上的工作点，见 def.cpp
 constexpr int DEFAULT_A16W8_SHIFT = 29;
@@ -165,19 +218,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 
     // 通路由 x/filter/y dtype 与两张可选 scale 表共同决定。A16W8 的 x C0=16，
     // filter/mid C0=32，因此几何必须分别携带各类张量的元素宽度。
-    // IR 序号。filters 是一个 DYNAMIC list，占**一个** IR 位置、两个实例，
-    // 所以它后面所有输入的 IR 序号都比旧版（x filter1 bias1 filter2 bias2 ...）小 1。
-    constexpr size_t IR_X = 0;
-    constexpr size_t IR_FILTERS = 1;   // DYNAMIC: 0 = conv1, 1 = conv2
-    constexpr size_t IR_BIAS1 = 2;
-    constexpr size_t IR_BIAS2 = 3;
-    constexpr size_t IR_DEQUANT_SCALE2 = 4;
-    constexpr size_t IR_QUANT_SCALE1 = 5;
-    constexpr size_t IR_QUANT_SCALE2 = 6;
-    // 本算子固定融两层，所以实例数必须正好是 2。多了少了都当非法形状拒掉 ——
-    // 否则 GetDynamicInputShape(IR_FILTERS, 1) 返回 nullptr，错误会漂到更远的地方。
+    // IR 序号在文件作用域（IR_X / IR_FILTERS / IR_BIAS / IR_QUANT）。
+    // 本算子固定融两层，所以 filters 的实例数必须正好是 NUM_CONVS。多了少了都当
+    // 非法形状拒掉 —— 否则 GetDynamicInputShape(IR_FILTERS, 1) 返回 nullptr，
+    // 错误会漂到更远的地方。
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
-    if (filtersInfo == nullptr || filtersInfo->GetInstanceNum() != 2) {
+    if (filtersInfo == nullptr || filtersInfo->GetInstanceNum() != NUM_CONVS) {
         OP_LOGE(context->GetNodeName(),
                 "fused_conv2d: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu",
                 filtersInfo == nullptr ? static_cast<size_t>(0) : filtersInfo->GetInstanceNum());
@@ -210,8 +256,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const ge::DataType yDtype = yDesc->GetDataType();
 
     // 输入顺序钉死（fused_conv2d_def.cpp）：
-    //   0 x, 1 filters(DYNAMIC: 0=conv1 1=conv2), 2 bias1, 3 bias2,
-    //   4 dequant_scale2, 5 quant_scale1, 6 quant_scale2  ->  y
+    //   0 x, 1 filters(DYNAMIC), 2 bias(DYNAMIC), 3 quant(DYNAMIC)  ->  y
     //
     // **必须用 GetRequiredInputShape，不能用 GetInputShape。** 两者的下标语义不同：
     //   GetInputShape(i)          i 是**实际传进来的**输入的序号
@@ -226,48 +271,84 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     const gert::StorageShape* xShape = context->GetRequiredInputShape(IR_X);
     const gert::StorageShape* f1Shape = context->GetDynamicInputShape(IR_FILTERS, 0);
     const gert::StorageShape* f2Shape = context->GetDynamicInputShape(IR_FILTERS, 1);
-    const gert::StorageShape* b1Shape = context->GetOptionalInputShape(IR_BIAS1);
-    const gert::StorageShape* b2Shape = context->GetOptionalInputShape(IR_BIAS2);
-    // 传了它就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无来选，不另加属性。
-    const gert::StorageShape* dq2Shape = context->GetOptionalInputShape(IR_DEQUANT_SCALE2);
-    // conv1 的逐通道 VREQ8 表；所有 int8 mid 路径都必须传入。
-    const gert::StorageShape* q1Shape = context->GetOptionalInputShape(IR_QUANT_SCALE1);
-    // int8 y 的逐通道 VREQ8 表；只在全 int8 路径存在。
-    const gert::StorageShape* q2Shape = context->GetOptionalInputShape(IR_QUANT_SCALE2);
+    // ---- 三个 list 的实例数都必须是 NUM_CONVS -------------------------------
+    const auto* biasInfo = context->GetIrInputInstanceInfo(IR_BIAS);
+    const auto* quantInfo = context->GetIrInputInstanceInfo(IR_QUANT);
+    const size_t biasNum = (biasInfo == nullptr) ? 0U : biasInfo->GetInstanceNum();
+    const size_t quantNum = (quantInfo == nullptr) ? 0U : quantInfo->GetInstanceNum();
+    if (!ExpectedInstanceNum("bias", biasNum, context->GetNodeName()) ||
+        !ExpectedInstanceNum("quant", quantNum, context->GetNodeName())) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // ---- 通路由 **dtype 组合**决定，不再由「传了哪几张表」决定 -----------------
+    // 四条通路仅靠 (x, filter, y) 的 dtype 就两两可分 —— binary.json 的 4 条
+    // op_list 正是这么分的。恒长之后「传了哪几张表」不携带任何信息（恒为全传），
+    // 所以它从**判据**变成了**结论**。
+    //
+    // 这一步顺带把一个脆弱的旧设计拆掉了：原来 y 的 dtype 和通路都靠
+    // 「dequant_scale2 传没传」推断，注释里自己就在警告下标容易弄错。现在 y 的
+    // dtype 由 out_dtype 属性显式声明（InferDataType 读它），通路由 dtype 组合
+    // 判定，两件事都不再依赖「某个可选输入在不在」。
+    const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 &&
+                         f2Dtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
+    const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
+                         f2Dtype == ge::DT_INT8 && yDtype == ge::DT_INT8;
+    const bool s8f16 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
+                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16;
+    const bool a16w8 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_INT8 &&
+                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16;
+    if (!allFp16 && !allInt8 && !s8f16 && !a16w8) {
+        OP_LOGE(context->GetNodeName(),
+            "fused_conv2d: unsupported dtype combination x=%d filter1=%d filter2=%d y=%d。"
+            "合法的四条是 fp16/fp16->fp16、int8/int8->int8、int8/int8->fp16、fp16/int8->fp16"
+            "（y 的 dtype 由 out_dtype 属性决定）",
+            static_cast<int>(xDtype), static_cast<int>(f1Dtype), static_cast<int>(f2Dtype),
+            static_cast<int>(yDtype));
+        return ge::GRAPH_FAILED;
+    }
+    // 这条通路实际会读哪几张定标表 —— 现在是算出来的。
+    const bool hasQuantScale1 = !allFp16;        // 每个 int8 mid 都要 conv1 的 VREQ8 表
+    const bool hasQuantScale2 = allInt8;         // 只有 int8 出口要 conv2 的 VREQ8 表
+    const bool hasDeqScale2 = s8f16 || a16w8;    // fp16 出口要 conv2 的 VDEQF16 表
+
+    // ---- bias：instance i 属于 conv_{i+1}，bias_mask 说哪些是真的 --------------
+    const auto* biasAttrsEarly = context->GetAttrs();
+    const int64_t biasMask = ReadIntAttr(biasAttrsEarly, ATTR_BIAS_MASK, 3);
+    if ((biasMask >> static_cast<int64_t>(NUM_CONVS)) != 0 || biasMask < 0) {
+        OP_LOGE(context->GetNodeName(),
+                "fused_conv2d: bias_mask = 0x%llx 超出 %zu 层的范围（合法 0..0x%x）",
+                static_cast<unsigned long long>(biasMask), NUM_CONVS,
+                (1U << NUM_CONVS) - 1U);
+        return ge::GRAPH_FAILED;
+    }
+    const bool hasBias1 = ((biasMask >> 0) & 1) != 0;
+    const bool hasBias2 = ((biasMask >> 1) & 1) != 0;
+
+    // ---- 取形状。**没被选中/不会被读的那些置 nullptr** ------------------------
+    // 恒长意味着图里一定有 NUM_CONVS 个 bias 实例和 NUM_CONVS 个 quant 实例，
+    // 但没被 bias_mask 选中的 bias、以及这条通路不读的那张定标表，都是调用方
+    // 随便给的占位张量。置 nullptr 之后，下面那套形状校验就只校验**真正会被读**
+    // 的那些 —— 否则全 fp16 通路那两个占位张量的形状会被当成真表来校验。
+    const gert::StorageShape* b1Shape = hasBias1 ? context->GetDynamicInputShape(IR_BIAS, 0) : nullptr;
+    const gert::StorageShape* b2Shape = hasBias2 ? context->GetDynamicInputShape(IR_BIAS, 1) : nullptr;
+    // quant 的 instance 0 恒是 conv1 的表、instance 1 恒是 conv2 的表。conv2 那张
+    // 落到 q2（重量化）还是 dq2（反量化）由出口 dtype 决定 —— 这正是三张表能合并
+    // 成一个 list 而无损的原因。
+    const gert::StorageShape* q1Shape =
+        hasQuantScale1 ? context->GetDynamicInputShape(IR_QUANT, 0) : nullptr;
+    const gert::StorageShape* q2Shape =
+        hasQuantScale2 ? context->GetDynamicInputShape(IR_QUANT, 1) : nullptr;
+    const gert::StorageShape* dq2Shape =
+        hasDeqScale2 ? context->GetDynamicInputShape(IR_QUANT, 1) : nullptr;
     const gert::StorageShape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    const bool hasBias1 = (b1Shape != nullptr);
-    const bool hasBias2 = (b2Shape != nullptr);
-    const bool hasDeqScale2 = (dq2Shape != nullptr);
-    const bool hasQuantScale1 = (q1Shape != nullptr);
-    const bool hasQuantScale2 = (q2Shape != nullptr);
-
-    const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 &&
-                         f2Dtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16 &&
-                         !hasQuantScale1 && !hasQuantScale2 && !hasDeqScale2;
-    const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
-                         f2Dtype == ge::DT_INT8 && yDtype == ge::DT_INT8 &&
-                         hasQuantScale1 && hasQuantScale2 && !hasDeqScale2;
-    const bool s8f16 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
-                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16 &&
-                       hasQuantScale1 && !hasQuantScale2 && hasDeqScale2;
-    const bool a16w8 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_INT8 &&
-                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16 &&
-                       hasQuantScale1 && !hasQuantScale2 && hasDeqScale2;
-    if (!allFp16 && !allInt8 && !s8f16 && !a16w8) {
-        OP_LOGE(context->GetNodeName(),
-            "fused_conv2d: unsupported dtype/input combination x=%d f1=%d f2=%d y=%d q1=%d q2=%d dq2=%d",
-            static_cast<int>(xDtype), static_cast<int>(f1Dtype), static_cast<int>(f2Dtype),
-            static_cast<int>(yDtype), hasQuantScale1 ? 1 : 0, hasQuantScale2 ? 1 : 0,
-            hasDeqScale2 ? 1 : 0);
-        return ge::GRAPH_FAILED;
-    }
 
     const ge::DataType wantBias = allFp16 ? ge::DT_FLOAT16 : ge::DT_INT32;
-    const auto* b1Desc = context->GetOptionalInputDesc(IR_BIAS1);
-    const auto* b2Desc = context->GetOptionalInputDesc(IR_BIAS2);
+    const auto* b1Desc = hasBias1 ? context->GetDynamicInputDesc(IR_BIAS, 0) : nullptr;
+    const auto* b2Desc = hasBias2 ? context->GetDynamicInputDesc(IR_BIAS, 1) : nullptr;
     if ((b1Desc != nullptr && b1Desc->GetDataType() != wantBias) ||
         (b2Desc != nullptr && b2Desc->GetDataType() != wantBias)) {
         OP_LOGE(context->GetNodeName(), "fused_conv2d: bias dtype must be %d for this path",
@@ -473,8 +554,7 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 {
     // 同样的下标语义问题，见上面 TilingForFusedConv2d 里那段注释。
     // filters 是 DYNAMIC list，conv2 的核是它的 instance 1（infer_shape_context.h:76）。
-    constexpr size_t IR_X = 0;
-    constexpr size_t IR_FILTERS = 1;
+    // IR 序号在文件作用域。
     // 实例数先拿出来：它既是校验对象，也是失败时最该打出来的那个数。
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
     const size_t filtersNum = (filtersInfo == nullptr) ? 0U : filtersInfo->GetInstanceNum();
@@ -551,21 +631,26 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 
 static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* context)
 {
-    // y 的 dtype 由**有没有传 dequant_scale2** 决定，不看属性：
-    //   x fp16                      -> y fp16
-    //   x int8，不带 dequant_scale2 -> y int8   （出口 VREQ8，per-channel 重量化）
-    //   x int8，带  dequant_scale2  -> y fp16   （出口 VDEQF16，per-channel 反量化）
-    //   x fp16 + int8 filters，带两张表 -> y fp16（A16W8 mixed）
+    // y 的 dtype 由 **out_dtype 属性**说。
     //
-    // GetOptionalInputDataType 的下标是 **IR 原型里的**下标，而且在该输入没有
-    // 实例化时返回 DT_UNDEFINED（infer_datatype_context.h:43）—— 「传没传」这件事
-    // 就是这么问出来的。用 GetInputDataType(4) 是错的：那个下标是实际传进来的
-    // 输入的序号，bias 不传时会整体前移。
-    const ge::DataType xDt = context->GetRequiredInputDataType(0);
-    // dequant_scale2 的 IR 序号从 5 变成 4：filter1/filter2 合成一个 DYNAMIC list
-    // 之后，它后面每个输入的 IR 序号都少 1。
-    const bool hasDeqScale2 = (context->GetOptionalInputDataType(4) != ge::DT_UNDEFINED);
-    context->SetOutputDataType(0, (xDt == ge::DT_INT8 && !hasDeqScale2) ? ge::DT_INT8 : ge::DT_FLOAT16);
+    // 以前是推断出来的：「x int8 且没传 dequant_scale2」-> int8 出，否则 fp16 出。
+    // 三张定标表并进 quant list 之后那个判别**消失了** —— 下面两条通路的输入侧
+    // 完全同形，没有任何可读的差别：
+    //   x int8 + quant 2 个实例 -> y int8    （conv2 出口 VREQ8）
+    //   x int8 + quant 2 个实例 -> y fp16    （conv2 出口 VDEQF16）
+    // dtype 都是 uint64、实例数都是 2、形状也都是 [Cout1] 和 [Cout2]。
+    // 所以改成显式声明，这也比原来结实：「输出 dtype 由某个输入传没传决定」本身
+    // 很脆，原来那段注释自己就在警告下标容易弄错。
+    auto attrs = context->GetAttrs();
+    const int64_t outDt = ReadIntAttr(attrs, ATTR_OUT_DTYPE, static_cast<int64_t>(ge::DT_FLOAT16));
+    if (outDt != static_cast<int64_t>(ge::DT_FLOAT16) && outDt != static_cast<int64_t>(ge::DT_INT8)) {
+        OP_LOGE(context->GetNodeName(),
+                "fused_conv2d: out_dtype 只支持 DT_FLOAT16(%d) 和 DT_INT8(%d)，实际 %lld",
+                static_cast<int>(ge::DT_FLOAT16), static_cast<int>(ge::DT_INT8),
+                static_cast<long long>(outDt));
+        return ge::GRAPH_FAILED;
+    }
+    context->SetOutputDataType(0, static_cast<ge::DataType>(outDt));
     return ge::GRAPH_SUCCESS;
 }
 

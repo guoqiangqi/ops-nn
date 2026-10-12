@@ -55,13 +55,17 @@ namespace G = fc2d_golden;
 
 // 出包用的入口按构建给的 X/filter1/filter2/Y dtype 实例化（UT 构建不传时落到
 // 全 fp16）。real_entry_abi 专门钉住 ABI 和 tiling 结构体字段顺序。
-// **10 个参数，不是 11。** filters 改成 DYNAMIC list 之后，整个 list 只占
-// **一个** kernel 参数 —— 实测过：按 11 个参数编会报
-// "requires 11 arguments, but 10 were provided"。签名必须和
-// op_kernel/fused_conv2d.cpp:58 逐字一致，否则这里是静默的 ABI 错配。
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias1,
-                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
-                                                   GM_ADDR quant_scale2, GM_ADDR y,
+//
+// **7 个参数。** 三个 DYNAMIC list（filters / bias / quant）各占**一个** kernel
+// 参数，不摊平成 N 个指针 —— 实测过：多给一个会报
+// "requires N arguments, but M were provided"。
+//
+// 签名必须和 op_kernel/fused_conv2d.cpp 里的定义逐字一致。不一致时编译器实例化
+// 的是**声明**的那个签名，错配不在这里报 —— 上一轮它是以
+// 「kern_fwk.h:137 too few arguments to function」的形式冒出来的，报错位置在
+// CANN 的头文件里，隔着一层模板实例化，看不出根因在 UT 自己这一行。
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias,
+                                                   GM_ADDR quant, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling);
 
 // UT 自己的四个入口：kernel 本体是模板，四条通路（CfgS8 / CfgS8F16 / CfgF16 /
@@ -521,6 +525,26 @@ TEST_F(FusedConv2dKernelTest, a16w8_target_shape_plumbing)
 // UT 构建不传 DTYPE_* 宏，所以 fused_conv2d() 编的是缺省的 fp16 —— 因此这里
 // 只能验搬运（f162s32 在 CPU 仿真里没有模型，见文件头）。
 // ===========================================================================
+// 搭一个 TensorList 的描述区。GM 布局（和 op_kernel/fused_conv2d.cpp 的
+// TensorListAt 对应，公式抄自 foreach_cosh_simt.h:39-45 /
+// foreach_int_to_float_unary.h:208-214）：
+//     第一个 uint64 是到地址表的**字节偏移**，>>3 换成 uint64 单位，
+//     表里依次放各个实例的地址。
+// 这里偏移取 16（= 2 个 uint64），于是 desc[2] 起就是地址表。
+// desc[1] 放实例数：kernel 不读它，但 dump 出来能一眼看出这个 list 有几项。
+uint8_t* MakeTensorList(Bufs& b, const std::vector<uint8_t*>& ptrs)
+{
+    const size_t head = 2;
+    uint8_t* buf = b.New((head + ptrs.size()) * sizeof(uint64_t));
+    uint64_t* desc = reinterpret_cast<uint64_t*>(buf);
+    desc[0] = head * sizeof(uint64_t);
+    desc[1] = static_cast<uint64_t>(ptrs.size());
+    for (size_t i = 0; i < ptrs.size(); ++i) {
+        desc[head + i] = reinterpret_cast<uint64_t>(ptrs[i]);
+    }
+    return buf;
+}
+
 TEST_F(FusedConv2dKernelTest, real_entry_abi)
 {
     AscendC::SetKernelMode(KernelMode::AIC_MODE);
@@ -553,24 +577,27 @@ TEST_F(FusedConv2dKernelTest, real_entry_abi)
     const uint32_t blockDim = (uint32_t)(g.chunkTotal < 8 ? g.chunkTotal : 8);
     FillTiling(reinterpret_cast<FusedConv2dTilingData*>(tilingBuf), g, blockDim, c);
 
-    // filters 是 DYNAMIC list：入口拿到的是**一个指针**，指向 TensorList 的描述区，
-    // 不是两个独立的权重指针。GM 布局（和 op_kernel/fused_conv2d.cpp:77-80 的解法
-    // 对应，公式抄自 foreach_cosh_simt.h:39-45 / foreach_int_to_float_unary.h:208-214）：
-    //     第一个 uint64 是到地址表的**字节偏移**，>>3 换成 uint64 单位，
-    //     表里依次放各个实例的地址。
-    // 这里取偏移 16（= 2 个 uint64），于是 desc[2] / desc[3] 就是两个核的地址。
+    // 三个 DYNAMIC list（filters / bias / quant）在入口各是**一个指针**，指向
+    // TensorList 的描述区，不是摊平的若干个张量指针。
     //
-    // 这一段是这个用例的**全部意义所在**：真正上板的解包代码就在入口那几行，
-    // 写错了（比如直接当 filters[0] 用）在板上表现为取到一堆乱地址。
-    uint8_t* filtersBuf = b.New(4 * sizeof(uint64_t));
-    uint64_t* fdesc = reinterpret_cast<uint64_t*>(filtersBuf);
-    fdesc[0] = 2 * sizeof(uint64_t);                        // 到地址表的字节偏移
-    fdesc[1] = 2;                                           // 实例数；kernel 不读，便于 dump 时看
-    fdesc[2] = reinterpret_cast<uint64_t>(w1Buf);
-    fdesc[3] = reinterpret_cast<uint64_t>(w2Buf);
+    // 这一段是这个用例的**全部意义所在**：真正上板的解包代码就在入口那几行
+    // （op_kernel/fused_conv2d.cpp 的 TensorListAt），写错了（比如直接当
+    // filters[0] 用）在板上表现为取到一堆乱地址。
+    //
+    // 三个 list 的实例数**恒为层数**，所以这里恒给两个 —— DYNAMIC 输入的实例数
+    // 不允许为 0（atc 报 EZ3002），「这一层没有」只能靠 bias_mask 属性和 dtype
+    // 组合表达，不能靠 list 短一截。没被选中的实例算子不读，但图里必须有。
+    uint8_t* filtersBuf = MakeTensorList(b, {w1Buf, w2Buf});
+    // bias 恒两个实例，instance i 属于 conv_{i+1}。入口按 tilingData 的
+    // hasBias1/hasBias2 决定读不读，不再数槽位。
+    uint8_t* biasBuf = MakeTensorList(b, {b1Buf, b2Buf});
+    // quant 也恒两个。这一条是全 fp16 通路，两个都是占位 —— 入口里那个
+    // `if constexpr (NEEDS_Q1_TABLE)` 在编译期就把读它们的代码剪掉了，所以
+    // 指向哪里都无所谓；这里指向权重缓冲，纯粹为了让 list 的结构是真的。
+    uint8_t* quantBuf = MakeTensorList(b, {w1Buf, w2Buf});
 
-    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, filtersBuf, b1Buf, b2Buf,
-                nullptr, nullptr, nullptr, yBuf, wsBuf, tilingBuf);
+    ICPU_RUN_KF(fused_conv2d, blockDim, xBuf, filtersBuf, biasBuf, quantBuf,
+                yBuf, wsBuf, tilingBuf);
 
     const uint16_t* got = reinterpret_cast<const uint16_t*>(yBuf);
     size_t unwritten = 0;

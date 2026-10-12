@@ -49,15 +49,33 @@ using namespace AscendC;
 // 注意 UT 侧要跟着用 SetKernelMode(AIC_MODE)。
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-// **一个 DYNAMIC list 在 kernel 侧是一个形参，不是摊平成 N 个指针。** 所以这里是
-// 10 个实参而不是 11 个 —— 两层的核合并成了 `filters` 一个参数。这不是推测，是
-// opc 生成的 wrapper 直接给出的（上一次构建的报错逐字如此）：
-//   fused_conv2d(x_in__, filters_in__, bias1_in__, bias2_in__, dequant_scale2_in__,
-//                quant_scale1_in__, quant_scale2_in__, y_out_, usrWorkspace, tiling);
+// TensorList 的 GM 布局：首个 uint64 是**到地址表的字节偏移**，>>3 换成 uint64
+// 为单位，表里每个实例一个基址。公式照抄仓里现成的 DYNAMIC 算子，SIMT 和
+// 非 SIMT 两个版本逐字相同：
+//   foreach/foreach_cosh/op_kernel/arch35/foreach_cosh_simt.h:39-45
+//   foreach/foreach_utils/op_kernel/foreach_int_to_float_unary.h:208-214
+// 纯标量读，不占 UB，所以 AIC_ONLY 下也成立。
+//
+// **不要写成 list[i]。** 地址表不在块首，中间有描述符头；少了这一层间接会读到
+// 描述符当地址用，解引用到任意地址。
+__aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t i)
+{
+    if (list == nullptr) {
+        return nullptr;
+    }
+    __gm__ uint64_t* desc = reinterpret_cast<__gm__ uint64_t*>(list);
+    __gm__ uint64_t* ptrs = desc + (*desc >> 3);
+    return reinterpret_cast<GM_ADDR>(ptrs[i]);
+}
+
+// **一个 DYNAMIC list 在 kernel 侧是一个形参，不是摊平成 N 个指针。** 三个 list
+// （filters / bias / quant）因此只占 3 个形参，入口是 7 个实参。
+// 旧版是 10 个：(x, filters, bias1, bias2, dq2, q1, q2, y, ws, tiling)。
+// 「一个 list 一个形参」这件事不是推测，是 opc 生成的 wrapper 直接给出的
+// （当时的报错逐字如此）：
 //   note: candidate function not viable: requires 11 arguments, but 10 were provided
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias1,
-                                                   GM_ADDR bias2, GM_ADDR dequant_scale2, GM_ADDR quant_scale1,
-                                                   GM_ADDR quant_scale2, GM_ADDR y,
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias,
+                                                   GM_ADDR quant, GM_ADDR y,
                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
@@ -65,21 +83,43 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filters, G
     }
     SetSysWorkspace(workspace);
 
-    // TensorList 的 GM 布局：首个 uint64 是**到地址表的字节偏移**，>>3 换成 uint64
-    // 为单位，表里每个实例一个基址。公式照抄仓里现成的 DYNAMIC 算子，SIMT 和
-    // 非 SIMT 两个版本逐字相同：
-    //   foreach/foreach_cosh/op_kernel/arch35/foreach_cosh_simt.h:39-45
-    //   foreach/foreach_utils/op_kernel/foreach_int_to_float_unary.h:208-214
-    // 纯标量读，不占 UB，所以 AIC_ONLY 下也成立。
-    //
-    // **不要写成 filters[0] / filters[1]。** 地址表不在块首，中间有描述符头；
-    // 少了这一层间接会读到描述符当地址用，解引用到任意地址。
-    __gm__ uint64_t* filterDesc = reinterpret_cast<__gm__ uint64_t*>(filters);
-    __gm__ uint64_t* filterPtrs = filterDesc + (*filterDesc >> 3);
-    GM_ADDR filter1 = reinterpret_cast<GM_ADDR>(filterPtrs[0]);
-    GM_ADDR filter2 = reinterpret_cast<GM_ADDR>(filterPtrs[1]);
+    GM_ADDR filter1 = TensorListAt(filters, 0);
+    GM_ADDR filter2 = TensorListAt(filters, 1);
 
     GET_TILING_DATA(tilingData, tiling);
+
+    // ---- bias：instance i 属于 conv_{i+1}，恒长 -------------------------------
+    // 三个 list 的实例数恒为层数，所以 instance 0/1 一定存在、下标不随
+    // 「有几个是真的」漂移。为什么恒长：**DYNAMIC 输入的实例数不能是 0**
+    // （atc 报 EZ3002 the quantity of dynamic input should be larger than zero），
+    // 所以「这一层没有 bias」只能靠属性说，不能靠 list 短一截。
+    //
+    // **不需要下发 bias_mask。** host 已经把 mask 的两位解成 hasBias1/hasBias2
+    // 放进 tilingData 了，少下发一个字段也少一处两边可能不一致的地方。
+    // 没被选中的那个实例在图里仍然存在（调用方给的占位张量），这里不去读它。
+    GM_ADDR bias1 = (tilingData.hasBias1 != 0) ? TensorListAt(bias, 0) : nullptr;
+    GM_ADDR bias2 = (tilingData.hasBias2 != 0) ? TensorListAt(bias, 1) : nullptr;
+
+    // ---- quant：槽位**按层** ---------------------------------------------------
+    // instance 0 是 conv1 出口的定标表、instance 1 是 conv2 出口的。conv2 那张落到
+    // quant_scale2（VREQ8，int8 出口）还是 dequant_scale2（VDEQF16，fp16 出口）由
+    // **编译期**的 dtype 组合决定 —— DefaultCfg 就是按 binary.json 的 DTYPE_* 实例
+    // 化的，所以这里是 if constexpr，运行期没有分支。
+    //
+    // NEEDS_Q1_TABLE = !MID_IS_FP16。全 fp16 通路的 mid 是 fp16、不读任何定标表 ——
+    // 它的 quant list 里那两个实例是调用方给的占位张量（恒长要求必须给），
+    // 这里连地址表都不去解。
+    GM_ADDR dequant_scale2 = nullptr;
+    GM_ADDR quant_scale1 = nullptr;
+    GM_ADDR quant_scale2 = nullptr;
+    if constexpr (FusedConv2d::DefaultCfg::NEEDS_Q1_TABLE) {
+        quant_scale1 = TensorListAt(quant, 0);
+        if constexpr (FusedConv2d::DefaultCfg::NEEDS_DEQ_TABLE) {
+            dequant_scale2 = TensorListAt(quant, 1);
+        } else {
+            quant_scale2 = TensorListAt(quant, 1);
+        }
+    }
 
     FusedConv2d::KernelArgs a;
     // 几何逐字段抄进来。清单在共用头的 FC2D_FLAT_FIELDS 里 —— tiling 那边下发用的

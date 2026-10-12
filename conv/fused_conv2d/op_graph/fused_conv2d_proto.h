@@ -40,14 +40,13 @@
 
 namespace ge {
 
+// 三个 DYNAMIC list 的顺序**就是** IR 序号 0/1/2/3，下游所有按序号取输入的地方
+// （infershape、tiling、kernel 入口、onnx 插件）都依赖它。
 REG_OP(FusedConv2d)
     .INPUT(x, ge::TensorType::ALL())
     .DYNAMIC_INPUT(filters, ge::TensorType::ALL())
-    .OPTIONAL_INPUT(bias1, ge::TensorType::ALL())
-    .OPTIONAL_INPUT(bias2, ge::TensorType::ALL())
-    .OPTIONAL_INPUT(dequant_scale2, ge::TensorType::ALL())
-    .OPTIONAL_INPUT(quant_scale1, ge::TensorType::ALL())
-    .OPTIONAL_INPUT(quant_scale2, ge::TensorType::ALL())
+    .DYNAMIC_INPUT(bias, ge::TensorType::ALL())
+    .DYNAMIC_INPUT(quant, ge::TensorType::ALL())
     .OUTPUT(y, ge::TensorType::ALL())
     .ATTR(fixed_shift1, Int, 42)
     .ATTR(fixed_shift2, Int, 42)
@@ -57,6 +56,9 @@ REG_OP(FusedConv2d)
     .ATTR(strides, ListInt, {1, 2})
     .ATTR(pads, ListInt, {1, 1})
     .ATTR(a16w8_shift1, Int, 29)
+    // 下面两个是追加的，顺序必须和 def 文件一致。
+    .ATTR(out_dtype, Int, 1)
+    .ATTR(bias_mask, Int, 3)
     .OP_END_FACTORY_REG(FusedConv2d);
 
 }  // namespace ge

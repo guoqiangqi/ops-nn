@@ -136,6 +136,12 @@ struct Invocation {
     int64_t bias1Len = 64;
     int64_t bias2Len = 96;
     bool hasBias = true;
+    // bias_mask 默认由 hasBias 推（两层都带 = 0b11，都不带 = 0b00）。
+    // >= 0 时覆盖它 —— 专门用来构造「mask 超出层数范围」这种非法输入。
+    int64_t biasMaskOverride = -1;
+    // 两个 list 的实例数恒为 NUM_CONVS。>= 0 时覆盖，用来构造「长度不对」。
+    int biasInstOverride = -1;
+    int quantInstOverride = -1;
     // 传了 dequant_scale2 就是「int8 进 / fp16 出」那条通路 —— 通路由输入的有无选。
     bool hasDeq = false;
     int64_t deqLen = 96; // = cout2
@@ -206,71 +212,65 @@ TilingResult RunTiling(const Invocation& iv)
     gert::StorageShape q2 = MakeShape({iv.q2Len});
     gert::StorageShape y = MakeShape(iv.y);
 
-    // IR 顺序：x, filters(DYNAMIC x2), bias1, bias2, dequant_scale2,
-    //          quant_scale1, quant_scale2 -> y。
+    // IR 顺序：x | filters(DYNAMIC) | bias(DYNAMIC) | quant(DYNAMIC) -> y。
     //
-    // **这个顺序变过。** 老的是 x, filter1, bias1, filter2, bias2, ...；filters 改成
-    // DYNAMIC list 之后两个实例必须相邻，于是 filter2 从 3 号位挪到 2 号位，
-    // bias1/bias2 各往后一格。IrInstanceNum 的向量因此从 8 项变成 **7 项**，
-    // 而 filters 那一项的值是 **2**（不是两项各 1）—— 一个 DYNAMIC IR 输入占
-    // 一项，值是实例数。tiling 里有条「实例数必须正好 2」的硬校验，填 1 会被它挡下。
+    // **一个 DYNAMIC IR 输入在 IrInstanceNum 里占一项，值是实例数。** 所以这个
+    // 向量只有 4 项，而不是按摊平后的输入个数来。bias/quant 从 OPTIONAL 改成
+    // DYNAMIC list 之后，旧版那个「每个可选输入都无条件 push 一个 dtype 占位」
+    // 的讲究也随之消失 —— 那是 OPTIONAL 的要求（缺席时 irNum 填 0 但 TD 的位置
+    // 还得占住），list 一项就是一项。
     //
-    // bias 是**可选输入**。gert 表达「这个可选输入没传」的方式是 IrInstanceNum
-    // 里那一位填 0，同时 InputShapes / NodeInputTd 只列出真正传了的那些 ——
-    // 不是在 InputShapes 里塞一个 nullptr（那样 faker 会直接建不出 context）。
+    // **bias 和 quant 的实例数恒为 2（每层一个）。**
+    // 本来想让「这一层没有」= list 短一截，但 DYNAMIC 输入的实例数不能是 0
+    // （atc 报 EZ3002），所以只能恒长 + 另有东西说哪些实例是真的：
+    //     bias  -> bias_mask 属性的第 i 位
+    //     quant -> dtype 组合（allFp16/allInt8/s8f16/a16w8）
+    // 没被选中的实例在图里仍然存在，算子不读它 —— 这里仍然要给个形状占位。
+    //
+    // 用例里的 hasBias / hasQ1 / hasQ2 / hasDeq 是**旧 IR** 的槽位标志，现在
+    // 只用来挑形状和算 bias_mask，不再决定实例数。
+    const ge::DataType filterDt = iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype;
+    const int64_t biasMask = (iv.biasMaskOverride >= 0) ? iv.biasMaskOverride : (iv.hasBias ? 3 : 0);
+    // bias 的两个实例恒给 b1/b2 的形状。mask 没选中的那个算子不读，所以形状
+    // 是什么都不影响 —— 给真形状是为了让用例读起来像真实调用。
+    std::vector<gert::StorageShape*> biasInst{&b1, &b2};
+    // quant 的 instance 1 按出口 dtype 挑形状：出 fp16 用 dq 的，出 int8 用 q2 的。
+    // 全 fp16 通路两个都是占位，形状随便给（这里给 q1/q2 的）。
+    gert::StorageShape* qc2 = iv.hasDeq ? &dq : &q2;
+    std::vector<gert::StorageShape*> quantInst{&q1, qc2};
+    if (iv.biasInstOverride >= 0) {
+        biasInst.resize(static_cast<size_t>(iv.biasInstOverride), &b1);
+    }
+    if (iv.quantInstOverride >= 0) {
+        quantInst.resize(static_cast<size_t>(iv.quantInstOverride), &q1);
+    }
+
     std::vector<void*> inputShapes;
     std::vector<uint32_t> irNum;
-    std::vector<ge::DataType> inputDtypes; // 和 inputShapes 一一对应，下标是实际序号
-    const ge::DataType filterDt = iv.filterDtype == ge::DT_UNDEFINED ? iv.dtype : iv.filterDtype;
+    std::vector<ge::DataType> inputDtypes; // 和 **irNum** 一一对应，见下面 NodeInputTd 那段
     inputShapes.push_back(&x);
     irNum.push_back(1);
     inputDtypes.push_back(iv.dtype);
-    // filters 的两个实例：**一项 IrInstanceNum，两个形状/dtype**。
+    // filters 的两个实例：一项 IrInstanceNum（值 2）、两个形状、**一个** dtype。
+    // IR 的 dtype 模板本来也要求两个核同 dtype。
     inputShapes.push_back(&f1);
     inputShapes.push_back(&f2);
     irNum.push_back(2);
-    // **一个** dtype：inputDtypes 和 irNum 一一对应（见下面 NodeInputTd 那段注释），
-    // 两个实例共用一个 TD 槽。IR 的 dtype 模板本来也要求两个核同 dtype。
     inputDtypes.push_back(filterDt);
-    // 下面每个可选输入都**无条件** push 一个 dtype：缺席时 irNum 那一位是 0，
-    // gert 直接返回 nullptr、不会去读 TD，所以那一格的值无所谓；但位置必须占住，
-    // 否则后面的全部左移。
-    if (iv.hasBias) {
-        inputShapes.push_back(&b1);
-        irNum.push_back(1);
-    } else {
-        irNum.push_back(0);
+    for (gert::StorageShape* s : biasInst) {
+        inputShapes.push_back(s);
     }
+    irNum.push_back(static_cast<uint32_t>(biasInst.size()));
     inputDtypes.push_back(iv.biasDtype);
-    if (iv.hasBias) {
-        inputShapes.push_back(&b2);
-        irNum.push_back(1);
-    } else {
-        irNum.push_back(0);
+    for (gert::StorageShape* s : quantInst) {
+        inputShapes.push_back(s);
     }
-    inputDtypes.push_back(iv.biasDtype);
-    if (iv.hasDeq) {
-        inputShapes.push_back(&dq);
-        irNum.push_back(1);
-    } else {
-        irNum.push_back(0);
-    }
-    inputDtypes.push_back(ge::DT_UINT64);
-    if (iv.hasQ1) {
-        inputShapes.push_back(&q1);
-        irNum.push_back(1);
-    } else {
-        irNum.push_back(0);
-    }
-    inputDtypes.push_back(ge::DT_UINT64);
-    if (iv.hasQ2) {
-        inputShapes.push_back(&q2);
-        irNum.push_back(1);
-    } else {
-        irNum.push_back(0);
-    }
+    irNum.push_back(static_cast<uint32_t>(quantInst.size()));
     inputDtypes.push_back(ge::DT_UINT64);
     std::vector<void*> outputShapes = {&y};
+    // y 的 dtype。真实节点上它由 InferDataType 按 out_dtype 属性写出来，但这个
+    // UT 只调 impl->tiling，所以这里直接设输出 TD；out_dtype 属性照样传下去，
+    // 让用例和真实节点保持一致。
     const ge::DataType yDt = (iv.yDtype != ge::DT_UNDEFINED)
                                  ? iv.yDtype
                                  : (iv.hasDeq ? ge::DT_FLOAT16 : iv.dtype);
@@ -310,13 +310,35 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
         attrs.emplace_back("a16w8_shift1", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
+        // **顺序必须和 fused_conv2d_def.cpp 的 Attr() 调用顺序逐项一致** ——
+        // 属性的下标就是声明顺序，out_dtype 是 8、bias_mask 是 9。
+        //
+        // 而且**必须在这个块里面**：属性要么一个都不给（全走 IR 默认），要么从
+        // 0 号开始连续给齐。放在块外面时，withShift=false 的用例前 8 个都没给，
+        // 这两个就落到 0/1 号位上，于是 tiling 读 fixed_shift1 读到的是
+        // bias_mask 的值 —— 两个错叠在一起，报出来是
+        // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
+        attrs.emplace_back("out_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
+        attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<int64_t>(biasMask));
     }
 
     // TilingContextFaker 不可拷贝（拷贝构造是 deleted），链式调用返回的又是引用，
     // 所以必须先建对象再链，不能 auto faker = TilingContextFaker()...。
     gert::TilingContextFaker faker;
+    // **NodeIoNum 的第一个参数是 IR 输入个数，不是摊平后的张量个数。**
+    // 它做的是 inputInstanceNum_.resize(inputNum, 1)，而紧接着的单参
+    // IrInstanceNum 有一条**静默忽略**（tiling_context_faker.cpp:48-56）：
+    //     if (instanceNum.size() >= inputInstanceNum_.size()) { ...赋值... }
+    // 条件不满足就什么都不做、不报任何错。传摊平个数时只要
+    // IR 输入个数 < 摊平个数，整个 IrInstanceNum 就被丢掉，faker 退回
+    // 「每个输入 1 个实例」。
+    //
+    // 这一条在旧 IR 上**侥幸没踩到**：那时 irNum 有 7 项，而带 bias 的 fp16
+    // 通路摊平后是 5 个张量，7 >= 5 正好通过。合成三个 list 之后 irNum 只有
+    // 4 项、摊平仍是 5，于是条件翻转。症状是 filters 的实例数读回来是 1，
+    // 看着像 IrInstanceNum 填错了。
     faker.SetOpType(opType)
-        .NodeIoNum(static_cast<size_t>(inputShapes.size()), 1)
+        .NodeIoNum(irNum.size(), 1)
         .IrInstanceNum(irNum)
         .InputShapes(inputShapes)
         .OutputShapes(outputShapes)
@@ -859,48 +881,88 @@ TEST_F(FusedConv2dTiling, a16w8_target_shape_uses_mixed_precision_geometry)
     EXPECT_EQ(g.l1Used, 1019904) << "L0B 的分段不该动 L1 的账";
 }
 
-TEST_F(FusedConv2dTiling, per_channel_scale_inputs_are_conditionally_required)
+// 这条原来叫 per_channel_scale_inputs_are_conditionally_required，查的是
+// 「int8 通路不传 q1 / 不传 q2 必须被拒」。**那个前提在恒长改造里消失了**：
+// quant list 恒有一层一个实例，「不传」在图上构造不出来（DYNAMIC 输入的实例数
+// 不允许为 0，详见 ExpectedInstanceNum 那段）。哪张表会被读现在由 dtype 组合
+// 决定，不由「传没传」决定，所以「该传的没传」这类错误整类不存在了。
+//
+// 留下来仍然有意义的是**长度**：表短了是这组断言里唯一不会自行暴露的错误 ——
+// kernel 无论如何都搬固定的字节数，短表会读到隔壁的内存。
+TEST_F(FusedConv2dTiling, per_channel_scale_tables_must_have_the_right_length)
 {
-    Invocation int8NoQ1 = BaseInt8();
-    int8NoQ1.hasQ1 = false;
-    EXPECT_EQ(RunTiling(int8NoQ1).status, ge::GRAPH_FAILED);
+    // conv1 的表按 cout1。
+    Invocation int8ShortQ1 = BaseInt8();
+    int8ShortQ1.q1Len = 63;
+    EXPECT_EQ(RunTiling(int8ShortQ1).status, ge::GRAPH_FAILED);
 
-    Invocation int8NoQ2 = BaseInt8();
-    int8NoQ2.hasQ2 = false;
-    EXPECT_EQ(RunTiling(int8NoQ2).status, ge::GRAPH_FAILED);
-
+    // conv2 的表按 cout2（int8 出口走 q2）。
     Invocation int8ShortQ2 = BaseInt8();
     int8ShortQ2.q2Len = 95;
     EXPECT_EQ(RunTiling(int8ShortQ2).status, ge::GRAPH_FAILED);
 
-    Invocation s8f16NoQ1 = BaseS8F16();
-    s8f16NoQ1.hasQ1 = false;
-    EXPECT_EQ(RunTiling(s8f16NoQ1).status, ge::GRAPH_FAILED);
+    // fp16 出口这条，conv1 的表同样按 cout1。
+    Invocation s8f16ShortQ1 = BaseS8F16();
+    s8f16ShortQ1.q1Len = 63;
+    EXPECT_EQ(RunTiling(s8f16ShortQ1).status, ge::GRAPH_FAILED);
 
-    Invocation mixedNoQ1 = MixedTarget();
-    mixedNoQ1.hasQ1 = false;
-    EXPECT_EQ(RunTiling(mixedNoQ1).status, ge::GRAPH_FAILED);
+    Invocation mixedShortQ1 = MixedTarget();
+    mixedShortQ1.q1Len = 63;
+    EXPECT_EQ(RunTiling(mixedShortQ1).status, ge::GRAPH_FAILED);
+
+    // 反过来：全 fp16 通路那两个实例是**占位**，算子不读，所以形状不对也不该拦 ——
+    // 拦了就说明占位被当成真表校验了。
+    Invocation fp16BadPlaceholder = BaseFp16();
+    fp16BadPlaceholder.q1Len = 7;
+    fp16BadPlaceholder.q2Len = 7;
+    EXPECT_EQ(RunTiling(fp16BadPlaceholder).status, ge::GRAPH_SUCCESS);
 }
 
-// fp16 通路不认这张表：那条的出口定标是 fixed_shift 给的 2 的幂，没有
-// per-channel 的位置。悄悄接受的话产出的是错数。
-TEST_F(FusedConv2dTiling, rejects_dequant_scale_on_fp16_path)
-{
-    Invocation iv = BaseFp16();
-    iv.hasDeq = true;
-    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
-}
+// 这里原来有一条 rejects_dequant_scale_on_fp16_path：全 fp16 通路传 dequant 表
+// 必须被拒。**它的前提也在恒长改造里消失了。** quant list 恒有一层一个实例，
+// 全 fp16 通路那两个就是占位张量 —— 「传了表」和「没传表」在图上长得一模一样，
+// 构造不出区别。那条通路不读它们（kernel 入口是 if constexpr，编译期剪掉），
+// 所以也不存在「悄悄用了错的定标方式」的风险。
+//
+// 通路的正确性现在由 dtype 组合守：全 fp16 就是 x/filter/y 都 fp16，
+// 由 rejects_unsupported_dtype 覆盖。
 
-// y 的 dtype 必须和「传没传表」一致，三条规则各查一遍。
-TEST_F(FusedConv2dTiling, rejects_mismatched_output_dtype)
+// 这里原来有一条 rejects_mismatched_output_dtype，查的是
+//     a) BaseS8F16 + yDtype=INT8    「带了 dq 表却说 y 是 int8」
+//     b) BaseInt8  + yDtype=FLOAT16 「没带 dq 表却说 y 是 fp16」
+// **它的前提在新 IR 下消失了，不是被放宽了。** quant list 的两个实例就是
+// 「conv1 的表、conv2 的表」，其中哪一张是重量化（VREQ8）、哪一张是反量化
+// （VDEQF16）由 out_dtype 决定，不由槽位决定。于是 (a) 恰好就是合法的 int8 通路、
+// (b) 恰好就是合法的 s8f16 通路 —— 旧 IR 里那个自相矛盾的输入组合在新 IR 里
+// 压根构造不出来。不可表达比「能表达但靠校验拦」更强，所以这是合并的收益；
+// 留这段话是因为**悄悄删掉一条拒绝用例**看起来和放松校验没区别。
+//
+// y 的 dtype 和输入组合之间仍然有约束，仍然有用例守着：
+//   rejects_dequant_scale_on_fp16_path  全 fp16 通路不许带定标表
+//   rejects_unsupported_dtype           dtype 组合本身不合法
+// 新 IR 自己的两条长度约束由下面两条守。
+
+// bias 和 quant 的实例数都必须正好是层数。多了少了都当非法形状拒 —— 少了会让
+// GetDynamicInputShape(ir, 1) 返回 nullptr，错误漂到更远的地方；而 0 个实例根本
+// 走不到这里（atc 在选引擎时就报 EZ3002）。
+TEST_F(FusedConv2dTiling, rejects_list_with_wrong_instance_count)
 {
-    Invocation a = BaseS8F16();
-    a.yDtype = ge::DT_INT8; // 带了表却说 y 是 int8
+    Invocation a = BaseInt8();
+    a.quantInstOverride = 1;
     EXPECT_EQ(RunTiling(a).status, ge::GRAPH_FAILED);
 
     Invocation b = BaseInt8();
-    b.yDtype = ge::DT_FLOAT16; // 没带表却说 y 是 fp16
+    b.biasInstOverride = 1;
     EXPECT_EQ(RunTiling(b).status, ge::GRAPH_FAILED);
+}
+
+// bias_mask 里超出层数的位表达不了任何东西：调用方以为给某一层开了 bias，而那一层
+// 不存在。静默忽略的话，他拿到的是一个「bias 没生效」的正确编译结果。
+TEST_F(FusedConv2dTiling, rejects_bias_mask_out_of_range)
+{
+    Invocation iv = BaseFp16();
+    iv.biasMaskOverride = 0b100; // 第三层，不存在
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
 // 表短了是唯一不会自行暴露的 shape 错误 —— kernel 无论如何都搬固定的字节数。

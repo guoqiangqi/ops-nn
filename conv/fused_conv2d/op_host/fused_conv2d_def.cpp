@@ -20,17 +20,26 @@
  *
  * THE ABI IS PINNED -- op_kernel/fused_conv2d.cpp and the kernel UT must agree
  * with this list, in this order:
- *   x, filters(DYNAMIC), bias1, bias2, dequant_scale2,
- *   quant_scale1, quant_scale2, y.
+ *   x, filters(DYNAMIC), bias(DYNAMIC), quant(DYNAMIC), y.
  *
- * `filters` is ONE dynamic input list, not two inputs: instance 0 is conv1's
- * kernel, instance 1 is conv2's. Flattened for the kernel entry that is
- *   x, filters0, filters1, bias1, bias2, dq2, q1, q2, y
- * -- the same 8 slots as before, but bias1 now comes AFTER filter2 because
- * a list's instances are contiguous. The point of the list is that fusing a
- * third conv layer then costs one more instance instead of a new IR input.
- * Scale tensors are optional in the IR but conditionally required by dtype:
- * q1 for every int8 mid, q2 for int8 y, and dq2 for fp16 y from int8 mid.
+ * 三个 list 都「按层」编号：instance i 属于 conv_{i+1}。
+ *   filters  N 个实例，每层一张核。当前 N = 2。
+ *   bias     popcount(bias_mask) 个实例，只放真的存在的那些，按 conv 顺序。
+ *   quant    0 或 N 个实例，instance i 是 conv_{i+1} 出口的 per-channel 定标表。
+ *
+ * 这样再融一层卷积就只是每个 list 多一个实例 —— 不动 IR、不动 kernel 签名、
+ * 不动任何按序号取输入的地方。
+ *
+ * **kernel 侧一个 DYNAMIC list 是一个形参**，所以入口是 7 个实参：
+ *   fused_conv2d(x, filters, bias, quant, y, workspace, tiling)
+ * 旧的是 10 个（x, filters, bias1, bias2, dq2, q1, q2, y, ws, tiling）。
+ *
+ * 两条由本地实测确立、决定了上面设计的事实：
+ *   * 0 元素张量表达不了「这一层没有」：atc 的 --input_shape 直接拒，
+ *     E10011「Shape values must be positive integers」。
+ *   * DYNAMIC list 中间留洞也表达不了：死在 GE 自己的 Verify，
+ *     我们的 infershape 不会被调到。
+ * 所以「哪一层带 bias」只能由属性（bias_mask）说，不能由张量本身说。
  */
 
 #include "register/op_def_registry.h"
@@ -86,50 +95,56 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // bias1，**可选**。经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，
-        // 落在反缩放和 conv1 的 relu 之前，顺序正好是 conv + bias -> relu。
+        // 两层的 bias 合成**一个 DYNAMIC list**，和 filters 同构。
+        // 经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，落在反缩放和
+        // relu 之前，顺序正好是 conv + bias -> relu。某一层不带 bias 时 kernel
+        // 走另一条：首条 mmad 用 cmatrixInitVal = 1 把 L0C 清零，不碰 BT。
         //
-        // 不传时 kernel 走另一条：首条 mmad 用 cmatrixInitVal = 1 把 L0C 清零，
-        // 不碰 BT。两条路的区别只在累加初值从哪来，别的完全一样。
-        this->Input("bias1")
-            .ParamType(OPTIONAL)
+        // **list 恒有一层一个实例，instance i 属于 conv_{i+1}；哪些是真的 bias 由
+        // bias_mask 属性的第 i 位说。** 没被选中的实例调用方也得给个张量（随便
+        // 给，算子不读），这一点不好看，但三条实测结论把别的路都堵死了：
+        //
+        //   1. **DYNAMIC 输入的实例数不能是 0。** atc 报
+        //      Unsupported_Operator(EZ3002)「the quantity of dynamic input[bias]
+        //      should be larger than zero」。所以「完全不带 bias」没法用
+        //      「list 长度 0」表达 —— 这条直接否掉了「长度 = popcount(mask)」。
+        //   2. **0 元素张量不能用来占位。** atc 的 --input_shape 直接拒，
+        //      E10011「Shape values must be positive integers」。
+        //   3. **DYNAMIC list 中间不能留洞。** 节点输入列表里给空串会死在 GE 自己的
+        //      Verify 上，我们的 infershape 根本不会被调到。
+        //
+        // 恒长也换来一点好处：instance 下标不随「有几个是真的」漂移，kernel 侧
+        // 直接按 conv 序号取，不用先数 mask 再算偏移。
+        this->Input("bias")
+            .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // [96] int32。和 bias1 走同一条路:经 BT（C2）表进 L0C 当累加初值。于是
-        // conv2 的收尾没有任何向量指令 —— 反量化、relu、NCHW 排布全由 fixpipe
-        // 随路做掉。
-        this->Input("bias2")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        // conv2 出口的 per-channel 反量化表，**可选**。[Cout2] 个 uint64，
-        // 每个的低 32 位是那个通道 fp32 系数的位型。
+        // 三张 per-channel 定标表合成**一个 DYNAMIC list**，名字就叫 quant。
+        // [Cout_i] 个 uint64。
         //
-        // 组合 2 和组合 3 都传它，y 为 fp16。InferDataType 用输入 5 的有无选择
-        // int8 出口或 fp16 出口。
+        // **槽位按层，不按用途**：instance i 是 conv_{i+1} 出口的定标表。
+        // 那张表到底是「重量化」（VREQ8，int8 出口）还是「反量化」（VDEQF16，
+        // fp16 出口）由 dtype 决定，不由槽位决定 —— 所以合并是无损的：
         //
-        // 组合 0 / 1 不传它。全 fp16 通路传了会被 tiling 拒掉（那条的出口定标是
-        // fixShiftVal 给的 2 的幂，没有 per-channel 的位置）。
-        this->Input("dequant_scale2")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-
-        // conv1 per-channel requantization table. Required whenever mid is
-        // int8; one uint64 VREQ8 entry per Cout1.
-        this->Input("quant_scale1")
-            .ParamType(OPTIONAL)
-            .DataType({ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-
-        // conv2 per-channel requantization table. Required only when y is
-        // int8; one uint64 VREQ8 entry per Cout2.
-        this->Input("quant_scale2")
-            .ParamType(OPTIONAL)
+        //   x fp16 + filter fp16 -> y fp16   0 个实例（出口定标走 fixed_shift）
+        //   x int8               -> y int8   2 个 = [conv1 的 VREQ8, conv2 的 VREQ8]
+        //   x int8               -> y fp16   2 个 = [conv1 的 VREQ8, conv2 的 VDEQF16]
+        //   x fp16 + filter int8 -> y fp16   2 个 = [conv1 的 VREQ8, conv2 的 VDEQF16]
+        //
+        // 注意这和旧 ABI **换了位**：旧的槽序是 dequant_scale2, quant_scale1,
+        // quant_scale2，dq2 在 q1 **前面**。新约定下 conv1 的表恒在槽 0。
+        //
+        // **list 恒有一层一个实例**，和 bias 同理（DYNAMIC 实例数不能为 0）。
+        // 全 fp16 通路一张表都不读，但仍然要给两个占位张量 —— 算子一次都不会去
+        // 解它们的地址（kernel 入口那里是 if constexpr，编译期就剪掉了）。
+        //
+        // 合并之后 y 的 dtype 不能再靠「dq2 传没传」推断了 —— 上面第 2、3 行
+        // 的输入侧完全同形（x 都 int8、都 2 个 uint64 实例、形状也相同），
+        // 判别信息消失。**这就是 out_dtype 属性存在的理由。**
+        // 通路本身则改由 dtype 组合判定（四条两两可分，正是 binary.json 的分法）。
+        this->Input("quant")
+            .ParamType(DYNAMIC)
             .DataType({ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64, ge::DT_UINT64})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
@@ -196,6 +211,29 @@ public:
         // Keeping a separate appended attribute preserves the three existing
         // paths and gives the mixed path a legal default.
         this->Attr("a16w8_shift1").AttrType(OPTIONAL).Int(29);
+        // ---- 以下两个是 bias/quant 合并成 DYNAMIC list 之后新增的 -------------
+        // **它们是追加的，不是插入的**：上面那条「追加只能加在末尾」对它们同样
+        // 适用，往中间塞会让所有现存 .om 匹配不上。
+        //
+        // y 的 dtype。值就是 ge::DataType（DT_FLOAT16 = 1，DT_INT8 = 2）。
+        //
+        // 以前这件事是**推断**出来的：dq2 传了就 fp16 出、没传就 int8 出。三张
+        // 定标表并进 quant 之后那个判别没了（见上面 quant 的注释），所以改成显式
+        // 声明。这其实也更结实 —— 「输出 dtype 由某个输入传没传决定」本身很脆，
+        // 原来那段注释自己就在警告下标容易弄错。
+        //
+        // 缺省 DT_FLOAT16：不传属性时按 fp16 出口走，对全 fp16 通路（最常见的
+        // 缺省调用方）是对的。
+        this->Attr("out_dtype").AttrType(OPTIONAL).Int(static_cast<int64_t>(ge::DT_FLOAT16));
+        // 哪些层带 bias。bit i = conv_{i+1} 带 bias。
+        //   0b00 = 都不带   0b01 = 只有 conv1   0b10 = 只有 conv2   0b11 = 都带
+        //
+        // bias list 的长度必须恒等于 popcount(bias_mask)，实例按 conv 顺序排。
+        // **这条一致性由 tiling 做死校验**，不一致当场拒 —— 否则 list 里的实例会
+        // 被安到错误的层上，结果是错数而不是报错。
+        //
+        // 缺省 0b11 = 两层都带，和旧行为（两个 OPTIONAL 都传）一致。
+        this->Attr("bias_mask").AttrType(OPTIONAL).Int(3);
 
         this->Output("y")
             .ParamType(REQUIRED)

@@ -28,56 +28,30 @@
             ]
           }
         ],
-        {
-          "name": "bias1",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "bias2",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "dequant_scale2",
-          "index": 4,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale1",
-          "index": 5,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale2",
-          "index": 6,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        }
+        [
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "quant",
+            "index": 3,
+            "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ]
       ],
       "outputs": [
         {
@@ -140,6 +114,16 @@
           "name": "a16w8_shift1",
           "dtype": "int",
           "value": 29
+        },
+        {
+          "name": "out_dtype",
+          "dtype": "int",
+          "value": 1
+        },
+        {
+          "name": "bias_mask",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -168,56 +152,30 @@
             ]
           }
         ],
-        {
-          "name": "bias1",
-          "index": 2,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "bias2",
-          "index": 3,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "dequant_scale2",
-          "index": 4,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale1",
-          "index": 5,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale2",
-          "index": 6,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        }
+        [
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "quant",
+            "index": 3,
+            "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ]
       ],
       "outputs": [
         {
@@ -280,6 +238,16 @@
           "name": "a16w8_shift1",
           "dtype": "int",
           "value": 29
+        },
+        {
+          "name": "out_dtype",
+          "dtype": "int",
+          "value": 2
+        },
+        {
+          "name": "bias_mask",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -308,56 +276,30 @@
             ]
           }
         ],
-        {
-          "name": "bias1",
-          "index": 2,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "bias2",
-          "index": 3,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "dequant_scale2",
-          "index": 4,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale1",
-          "index": 5,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale2",
-          "index": 6,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        }
+        [
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "quant",
+            "index": 3,
+            "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ]
       ],
       "outputs": [
         {
@@ -420,6 +362,16 @@
           "name": "a16w8_shift1",
           "dtype": "int",
           "value": 29
+        },
+        {
+          "name": "out_dtype",
+          "dtype": "int",
+          "value": 1
+        },
+        {
+          "name": "bias_mask",
+          "dtype": "int",
+          "value": null
         }
       ]
     },
@@ -448,56 +400,30 @@
             ]
           }
         ],
-        {
-          "name": "bias1",
-          "index": 2,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "bias2",
-          "index": 3,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "dequant_scale2",
-          "index": 4,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale1",
-          "index": 5,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        },
-        {
-          "name": "quant_scale2",
-          "index": 6,
-          "dtype": "uint64",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ]
-        }
+        [
+          {
+            "name": "bias",
+            "index": 2,
+            "dtype": "int32",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ],
+        [
+          {
+            "name": "quant",
+            "index": 3,
+            "dtype": "uint64",
+            "format": "ND",
+            "paramType": "dynamic",
+            "shape": [
+              -2
+            ]
+          }
+        ]
       ],
       "outputs": [
         {
@@ -560,6 +486,16 @@
           "name": "a16w8_shift1",
           "dtype": "int",
           "value": 29
+        },
+        {
+          "name": "out_dtype",
+          "dtype": "int",
+          "value": 1
+        },
+        {
+          "name": "bias_mask",
+          "dtype": "int",
+          "value": null
         }
       ]
     }
