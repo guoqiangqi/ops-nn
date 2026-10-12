@@ -21,6 +21,9 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
                                      RMSNormTilingData& rmsNormTilingData,
                                      RMSNormArch35TilingData& rmsNormArch35TilingData)
 {
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = 0;
     uint64_t blockFactor = 1ULL;
     uint64_t tileNum = CeilDiv(numRow, static_cast<uint64_t>(numCore));
     blockFactor *= tileNum;
