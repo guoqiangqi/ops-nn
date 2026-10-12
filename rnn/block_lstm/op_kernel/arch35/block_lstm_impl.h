@@ -819,8 +819,8 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
  * moving oneRepeatSize elements per instruction instead of one scalar pair per element
  * (the odd-path restage/repack loops were 50-80% aiv_scalar on worst shapes). */
 template <typename T>
-__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
-                                    uint32_t oneRepeatSize, uint32_t repeatTimes)
+__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count, uint32_t oneRepeatSize,
+                                    uint32_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regT;
     AscendC::Reg::UnalignRegForLoad uregIn;
@@ -1617,10 +1617,8 @@ __aicore__ inline void CubeLoop(AscendC::GlobalTensor<T> wtGM, const Layout& L)
  * ------------------------------------------------------------------------------------------- */
 /* fp32 mirror gate store: 4 gates from fp32 locals to a fp32 GM plane. */
 __aicore__ inline void StoreGatePlaneF32(const AscendC::GlobalTensor<float>& gm, uint32_t sOff,
-                                         const AscendC::LocalTensor<float>& gi,
-                                         const AscendC::LocalTensor<float>& gf,
-                                         const AscendC::LocalTensor<float>& gg,
-                                         const AscendC::LocalTensor<float>& go,
+                                         const AscendC::LocalTensor<float>& gi, const AscendC::LocalTensor<float>& gf,
+                                         const AscendC::LocalTensor<float>& gg, const AscendC::LocalTensor<float>& go,
                                          uint32_t rows, uint32_t hid)
 {
     AscendC::DataCopyParams cp;
@@ -2005,8 +2003,8 @@ __aicore__ inline void VectorLoop(const ch::RowStripe& stripe, uint32_t blockBas
  * --------------------------------------------------------------------------------------- */
 template <typename T>
 __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, AscendC::GlobalTensor<T> hAllGM,
-                                    AscendC::GlobalTensor<T> hLoGM, const SlabLayout& L,
-                                    uint32_t steps, uint32_t mBlk, uint32_t blockBase)
+                                    AscendC::GlobalTensor<T> hLoGM, const SlabLayout& L, uint32_t steps, uint32_t mBlk,
+                                    uint32_t blockBase)
 {
     /* A-SOURCE IS GM, NOT L1 FEEDBACK: the AIV
      * stores h_{t-1} to the hAll WS plane anyway (slot t; slot 0 = h_0), and the V2C
@@ -2133,8 +2131,8 @@ __aicore__ inline void CubeLoopSlab(AscendC::GlobalTensor<T> wtGM, AscendC::Glob
                      * recurrence at fp32-grade precision (the resident loop's dual
                      * capture, adapted to the slab K-streaming). */
                     if constexpr (sizeof(T) == 2) {
-                        ch::CopyInNd2Nz<T>(a1, hLoGM[((size_t)t * L.mAll + chunkBase) * L.hid + k0], mWork, k,
-                                           L.hid, mWork);
+                        ch::CopyInNd2Nz<T>(a1, hLoGM[((size_t)t * L.mAll + chunkBase) * L.hid + k0], mWork, k, L.hid,
+                                           mWork);
                         sh::WaitMte2ToMte1();
                         ch::SplitA<T>(a2, a1, mWork, k);
                         sh::WaitMte1ToM();
@@ -2675,7 +2673,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                             }
                         }
                     }
-/* fp32 MIRROR: h slab for the scatter -- the source is the UNQUANTISED
+                    /* fp32 MIRROR: h slab for the scatter -- the source is the UNQUANTISED
                      * fp32 chain plane (no Cast), exact for both dtypes. Column-window
                      * layout mirrors the hAllGM store above: full slabs take the strided
                      * copy (n*4 stays 32B-aligned), the odd-H tail goes per-row Pad. */
@@ -2764,7 +2762,7 @@ __aicore__ inline void VectorLoopSlab(const ch::RowStripe& stripe, uint32_t bloc
                                 }
                             }
                         }
-/* fp32 MIRROR: gate slab for the scatter (fp32 chain, no Cast).
+                        /* fp32 MIRROR: gate slab for the scatter (fp32 chain, no Cast).
                          * Per-row Pad for every slab width -- the GATES*hid row stride is
                          * what the T-store itself uses, so alignment is already settled. */
                         for (uint32_t g = 0; g < GATES; ++g) {
@@ -2927,18 +2925,18 @@ struct Layout {
                        // because the projection's per-element sums are only split-invariant
                        // at a FIXED tc (measured: clamping tc flipped ~101 saturation-
                        // boundary gate values on T4/B32/H63 seq_len=1).
-    uint32_t wsBatch; // PADDED batch (blockDim*mBlk): stride of the WS planes.
-                      // `batch` is the stride of xSrc, which is the REAL B under
-                      // xDirect and wsBatch otherwise -- they are NOT the same.
-    uint32_t m;       // rows in one chunk = tChunk * mBlk
+    uint32_t wsBatch;  // PADDED batch (blockDim*mBlk): stride of the WS planes.
+                       // `batch` is the stride of xSrc, which is the REAL B under
+                       // xDirect and wsBatch otherwise -- they are NOT the same.
+    uint32_t m;        // rows in one chunk = tChunk * mBlk
     uint32_t a1Elems, bElems, cElems;
     uint32_t rowsMax, plane;
-    uint32_t bOff, biasL1Off;        // L1 offsets
-    uint32_t btOffArr[4];           // C2: PER-GATE BT slots -- a single shared slot
-                                     // bleeds content between the projection's gate
-                                     // rounds (same finding as the wave loop's fix);
-                                     // the residue reaches the MmadBias as stale bias.
-    uint32_t cubOff;                 // UB
+    uint32_t bOff, biasL1Off; // L1 offsets
+    uint32_t btOffArr[4];     // C2: PER-GATE BT slots -- a single shared slot
+                              // bleeds content between the projection's gate
+                              // rounds (same finding as the wave loop's fix);
+                              // the residue reaches the MmadBias as stale bias.
+    uint32_t cubOff;          // UB
     uint32_t l1Bytes, ubBytes;
 
     __aicore__ inline Layout(uint32_t mBlkIn, uint32_t tcIn, uint32_t kcIn, uint32_t iIn, uint32_t hIn, uint32_t bIn,

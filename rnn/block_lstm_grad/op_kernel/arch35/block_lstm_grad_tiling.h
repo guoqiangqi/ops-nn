@@ -113,10 +113,10 @@ constexpr uint32_t XHT_BLK = 256;
 /* Columns per batched xh^T MTE3, and the UB element cap for the batch buffer (~4KB). */
 constexpr uint32_t XHT_NC = 16;
 constexpr uint32_t XGAT_MAX_ELEMS = 1024;
-constexpr uint32_t UB_EXTRA_BUFS = 12;    /* db, zbuf, xtmp, xgat + alignment slack */
-constexpr uint32_t ALIGN_SLACK = 16;      /* scalar-safe alignment margin */
-constexpr uint32_t CT_REPACK_SLACK = 32;  /* CT repack staging guard */
-constexpr uint32_t CT_STAGE_SLACK = 64;   /* CT staging cast-scratch guard */
+constexpr uint32_t UB_EXTRA_BUFS = 12;   /* db, zbuf, xtmp, xgat + alignment slack */
+constexpr uint32_t ALIGN_SLACK = 16;     /* scalar-safe alignment margin */
+constexpr uint32_t CT_REPACK_SLACK = 32; /* CT repack staging guard */
+constexpr uint32_t CT_STAGE_SLACK = 64;  /* CT staging cast-scratch guard */
 
 constexpr uint32_t GATES = 4;
 
@@ -241,8 +241,8 @@ struct Layout {
      * Reclaiming them is a separate, separately-validated change. */
     uint32_t xhtBlk;
     uint32_t xhtNC, xhtSlotE;
-    uint32_t db;         // [GATES*H] -- survives all three phases
-    uint32_t zbuf;       // max(I, H) zeros -- ditto
+    uint32_t db;                                             // [GATES*H] -- survives all three phases
+    uint32_t zbuf;                                           // max(I, H) zeros -- ditto
     uint32_t dh, dc, cprev, gi, gf, gg, go, gco, t1, t2, t3; // phase A planes
     uint32_t dwci, dwcf, dwco, wciUB, wcfUB, wcoUB;          // peephole grad accumulators + weights
     uint32_t dxCub;                                          // phase B drain [rowsMaxX, iChunk]

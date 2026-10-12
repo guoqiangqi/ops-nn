@@ -160,15 +160,14 @@ template <typename IT, typename CT>
 __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingData& tdp, uint32_t cluster, uint32_t sub,
                                      uint32_t blockBase, uint32_t mBlk, uint32_t B, uint32_t I, uint32_t H,
                                      uint32_t padI, uint32_t padH, uint32_t Tsteps, uint32_t tLive,
-                                     AscendC::GlobalTensor<IT> xReal,
-                                     AscendC::GlobalTensor<IT> wReal, AscendC::GlobalTensor<IT> wciReal,
-                                     AscendC::GlobalTensor<IT> wcfReal, AscendC::GlobalTensor<IT> wcoReal,
-                                     AscendC::GlobalTensor<IT> iReal, AscendC::GlobalTensor<IT> fReal,
-                                     AscendC::GlobalTensor<IT> oReal, AscendC::GlobalTensor<IT> ciReal,
-                                     AscendC::GlobalTensor<IT> coReal, AscendC::GlobalTensor<IT> hReal,
-                                     AscendC::GlobalTensor<IT> csReal, AscendC::GlobalTensor<IT> csGradReal,
-                                     AscendC::GlobalTensor<IT> hGradReal, AscendC::GlobalTensor<IT> csPrevReal,
-                                     AscendC::GlobalTensor<IT> hPrevReal)
+                                     AscendC::GlobalTensor<IT> xReal, AscendC::GlobalTensor<IT> wReal,
+                                     AscendC::GlobalTensor<IT> wciReal, AscendC::GlobalTensor<IT> wcfReal,
+                                     AscendC::GlobalTensor<IT> wcoReal, AscendC::GlobalTensor<IT> iReal,
+                                     AscendC::GlobalTensor<IT> fReal, AscendC::GlobalTensor<IT> oReal,
+                                     AscendC::GlobalTensor<IT> ciReal, AscendC::GlobalTensor<IT> coReal,
+                                     AscendC::GlobalTensor<IT> hReal, AscendC::GlobalTensor<IT> csReal,
+                                     AscendC::GlobalTensor<IT> csGradReal, AscendC::GlobalTensor<IT> hGradReal,
+                                     AscendC::GlobalTensor<IT> csPrevReal, AscendC::GlobalTensor<IT> hPrevReal)
 {
     const uint32_t r0 = blockBase;
     /* PAD-TO-DIVISIBLE: every batch-strided WS plane is [T, padBatch, W] with
@@ -525,164 +524,164 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
              */
             if (!wSlab) {
                 if constexpr (sizeof(IT) == sizeof(CT)) {
-                /* WHOLE-ROW BATCHED restage (fp32 lane only for now): KW rows per round. Per round: ONE MTE2
-                 * (the flat [KW, 4H] source block is contiguous), KW*4 VF slides (gate
-                 * g of row i lands at slot_i + g*padH -- the padded row layout), ONE
-                 * S->MTE3 + V->MTE3 pair set, KW whole-row PadOuts, ONE PIPE_ALL. The
-                 * per-gate form this replaces issued 4 MTE2 + 12 flag pairs + 4 MTE3 +
-                 * 4 PIPE_ALL per row -- on the B/H>=1024 shapes that per-call fixed
-                 * overhead WAS phase 0 (measured 4.7 GB/s effective vs ~400 GB/s HBM;
-                 * W alone 77% of the remaining restage calls). Reads of the VF slides'
-                 * destination stay on MTE3 (the V->MTE3 pair fences it); the block's
-                 * trailing PIPE_ALL carries the slot/chunk reuse WAR -- the MTE3->V
-                 * HardEvent pair does NOT fence the async VF engine (measured). */
-                if (wBatchOk) {
-                    const uint32_t wRawW = blg::GATES * H;
-                    const uint32_t perRowW = wRawW + wRow;
-                    uint32_t kw = (perRowW > 0) ? (WS_BATCH_ELEMS / perRowW) : 0;
-                    if (kw > WS_BATCH_ROWS) {
-                        kw = WS_BATCH_ROWS;
-                    }
-                    if (kw < 1) {
-                        kw = 1;
-                    }
-                    const uint32_t chunkBase = 0;               /* raw flat rows */
-                    const uint32_t slotBase = ch::CeilAlign(kw * wRawW + blg::ALIGN_SLACK, 32 / sizeof(IT)); /* padded rows, 32B-aligned (see the budget note) */
-                    const uint32_t tailW = padH - H;
-                    for (uint32_t row0 = rowLo; row0 < rowHi; row0 += kw) {
-                        const uint32_t rk = (rowHi - row0 < kw) ? (rowHi - row0) : kw;
-                        /* ONE aligned-chunk MTE2 covering the rk flat rows */
-                        {
-                            const uint64_t byteStart = (uint64_t)row0 * wRawW * sizeof(IT);
-                            const uint32_t lo = (uint32_t)(byteStart & ~static_cast<uint64_t>(31));
-                            uint32_t bend = (uint32_t)(byteStart + (uint64_t)rk * wRawW * sizeof(IT));
-                            if (bend > wTensEnd) {
-                                bend = wTensEnd;
-                            }
-                            if (bend > lo) {
-                                AscendC::DataCopyExtParams p;
-                                p.blockCount = 1;
-                                p.blockLen = bend - lo;
-                                p.srcStride = 0;
-                                p.dstStride = 0;
-                                AscendC::DataCopyPad(itStage[chunkBase], wReal[lo / sizeof(IT)], p,
-                                                     AscendC::DataCopyPadExtParams<IT>());
-                            }
-                            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                    /* WHOLE-ROW BATCHED restage (fp32 lane only for now): KW rows per round. Per round: ONE MTE2
+                     * (the flat [KW, 4H] source block is contiguous), KW*4 VF slides (gate
+                     * g of row i lands at slot_i + g*padH -- the padded row layout), ONE
+                     * S->MTE3 + V->MTE3 pair set, KW whole-row PadOuts, ONE PIPE_ALL. The
+                     * per-gate form this replaces issued 4 MTE2 + 12 flag pairs + 4 MTE3 +
+                     * 4 PIPE_ALL per row -- on the B/H>=1024 shapes that per-call fixed
+                     * overhead WAS phase 0 (measured 4.7 GB/s effective vs ~400 GB/s HBM;
+                     * W alone 77% of the remaining restage calls). Reads of the VF slides'
+                     * destination stay on MTE3 (the V->MTE3 pair fences it); the block's
+                     * trailing PIPE_ALL carries the slot/chunk reuse WAR -- the MTE3->V
+                     * HardEvent pair does NOT fence the async VF engine (measured). */
+                    if (wBatchOk) {
+                        const uint32_t wRawW = blg::GATES * H;
+                        const uint32_t perRowW = wRawW + wRow;
+                        uint32_t kw = (perRowW > 0) ? (WS_BATCH_ELEMS / perRowW) : 0;
+                        if (kw > WS_BATCH_ROWS) {
+                            kw = WS_BATCH_ROWS;
                         }
-                        const uint32_t headE0 =
-                            (uint32_t)(((uint64_t)row0 * wRawW * sizeof(IT) & ~static_cast<uint64_t>(31)) /
-                                       sizeof(IT));
-                        const uint32_t headBase = (uint32_t)((uint64_t)row0 * wRawW) - headE0;
-                        for (uint32_t i = 0; i < rk; ++i) {
-                            const uint32_t row = row0 + i;
-                            const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
-                            const uint32_t slot = slotBase + i * wRow;
-                            const uint32_t srcE = headBase + i * wRawW;
-                            for (uint32_t g = 0; g < blg::GATES; ++g) {
-                                odda::ShiftCopyVec<IT>(itStage[slot], g * padH, itStage[chunkBase], srcE + g * H, H);
+                        if (kw < 1) {
+                            kw = 1;
+                        }
+                        const uint32_t chunkBase = 0; /* raw flat rows */
+                        const uint32_t slotBase = ch::CeilAlign(
+                            kw * wRawW + blg::ALIGN_SLACK,
+                            32 / sizeof(IT)); /* padded rows, 32B-aligned (see the budget note) */
+                        const uint32_t tailW = padH - H;
+                        for (uint32_t row0 = rowLo; row0 < rowHi; row0 += kw) {
+                            const uint32_t rk = (rowHi - row0 < kw) ? (rowHi - row0) : kw;
+                            /* ONE aligned-chunk MTE2 covering the rk flat rows */
+                            {
+                                const uint64_t byteStart = (uint64_t)row0 * wRawW * sizeof(IT);
+                                const uint32_t lo = (uint32_t)(byteStart & ~static_cast<uint64_t>(31));
+                                uint32_t bend = (uint32_t)(byteStart + (uint64_t)rk * wRawW * sizeof(IT));
+                                if (bend > wTensEnd) {
+                                    bend = wTensEnd;
+                                }
+                                if (bend > lo) {
+                                    AscendC::DataCopyExtParams p;
+                                    p.blockCount = 1;
+                                    p.blockLen = bend - lo;
+                                    p.srcStride = 0;
+                                    p.dstStride = 0;
+                                    AscendC::DataCopyPad(itStage[chunkBase], wReal[lo / sizeof(IT)], p,
+                                                         AscendC::DataCopyPadExtParams<IT>());
+                                }
+                                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+                                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                             }
-                            if (tailW > 0) {
+                            const uint32_t headE0 = (uint32_t)(((uint64_t)row0 * wRawW * sizeof(IT) &
+                                                                ~static_cast<uint64_t>(31)) /
+                                                               sizeof(IT));
+                            const uint32_t headBase = (uint32_t)((uint64_t)row0 * wRawW) - headE0;
+                            for (uint32_t i = 0; i < rk; ++i) {
+                                const uint32_t row = row0 + i;
+                                const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
+                                const uint32_t slot = slotBase + i * wRow;
+                                const uint32_t srcE = headBase + i * wRawW;
                                 for (uint32_t g = 0; g < blg::GATES; ++g) {
-                                    for (uint32_t e = H; e < padH; ++e) {
-                                        itStage.SetValue(slot + g * padH + e, static_cast<IT>(0));
+                                    odda::ShiftCopyVec<IT>(itStage[slot], g * padH, itStage[chunkBase], srcE + g * H,
+                                                           H);
+                                }
+                                if (tailW > 0) {
+                                    for (uint32_t g = 0; g < blg::GATES; ++g) {
+                                        for (uint32_t e = H; e < padH; ++e) {
+                                            itStage.SetValue(slot + g * padH + e, static_cast<IT>(0));
+                                        }
                                     }
                                 }
                             }
-                        }
-                        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
-                        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
-                        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        for (uint32_t i = 0; i < rk; ++i) {
-                            const uint32_t row = row0 + i;
-                            const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
-                            if constexpr (sizeof(IT) != sizeof(CT)) {
-                                /* per-row INDEPENDENT ct slot: cast(i+1) never touches
-                                 * the row PadOut(i) reads (the MTE3->V pair is not a
-                                 * V-pipe fence, so slot reuse inside the block is out). */
-                                AscendC::Cast(ctStage[i * wRow], itStage[slotBase + i * wRow],
-                                             AscendC::RoundMode::CAST_NONE, (wRow + 15) & ~15u);
-                                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                                PadOut(dst[(size_t)dstRow * wRow], ctStage[i * wRow], wRow);
-                            } else {
-                                PadOut(dst[(size_t)dstRow * wRow], itStage[slotBase + i * wRow], wRow);
+                            AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                            AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+                            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                            for (uint32_t i = 0; i < rk; ++i) {
+                                const uint32_t row = row0 + i;
+                                const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
+                                if constexpr (sizeof(IT) != sizeof(CT)) {
+                                    /* per-row INDEPENDENT ct slot: cast(i+1) never touches
+                                     * the row PadOut(i) reads (the MTE3->V pair is not a
+                                     * V-pipe fence, so slot reuse inside the block is out). */
+                                    AscendC::Cast(ctStage[i * wRow], itStage[slotBase + i * wRow],
+                                                  AscendC::RoundMode::CAST_NONE, (wRow + 15) & ~15u);
+                                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+                                    PadOut(dst[(size_t)dstRow * wRow], ctStage[i * wRow], wRow);
+                                } else {
+                                    PadOut(dst[(size_t)dstRow * wRow], itStage[slotBase + i * wRow], wRow);
+                                }
                             }
+                            /* slot + chunk region reuse WAR for the NEXT block: the one
+                             * barrier per KW rows (the MTE3->V pair is not a VF fence). */
+                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
-                        /* slot + chunk region reuse WAR for the NEXT block: the one
-                         * barrier per KW rows (the MTE3->V pair is not a VF fence). */
-                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                }
                 }
                 if (!(sizeof(IT) == sizeof(CT) && wBatchOk)) {
-                /* PER-GATE restage (fp16 lane, and the fp32 fallback when the whole-row
-                 * batch is off -- see the wBatchOk note at the staging budget): each gate's H elements slide into rowDstW (a
-                 * 32B-aligned base) and leave through ONE aligned PadOut to
-                 * dst[dstRow*wRow + g*padH]. The old scheme slid the FLAT 4H row once
-                 * and then repacked per gate with SCALAR GetValue/SetValue reads of the
-                 * slide's destination -- nothing fences async VF stores against scalar
-                 * reads (the V->MTE3 flag pair only orders the FOLLOWING MTE3 op), so
-                 * the repack raced the slide and read the PREVIOUS row's staging
-                 * (measured: padW row k's gate-0 segment == w_in[k-1]). Landing each
-                 * gate separately keeps every read of the VF destination on the MTE3
-                 * pipe, which the flag pair DOES fence -- the same discipline as PadTBW
-                 * and the wSlab branch above. */
-                const uint32_t castN = (H + 15) & ~15u;
-                for (uint32_t row = rowLo; row < rowHi; ++row) {
-                    const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
-                    for (uint32_t g = 0; g < blg::GATES; ++g) {
-                        if (oddW) {
-                            odda::ReadRowUnaligned<IT>(wReal,
-                                                        (uint32_t)(((size_t)row * blg::GATES + g) * H * sizeof(IT)), H,
-                                                        wTensEnd, itStage[rowDstW], itStage[0]);
-                        } else {
-                            PadIn(itStage[rowDstW], wReal[(size_t)row * blg::GATES * H + g * H], H);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                        }
-                        if constexpr (sizeof(IT) != sizeof(CT)) {
-                            /* promote this gate's IT elements to CT once; the cast
-                             * over-reads [H, castN) staging garbage, which the tail
-                             * zero below overwrites before the store. */
-                            AscendC::Cast(ctStage, itStage[rowDstW], AscendC::RoundMode::CAST_NONE, castN);
-                            AscendC::PipeBarrier<PIPE_ALL>();
-                            if (padH > H) {
-                                for (uint32_t j = H; j < padH; ++j) {
-                                    ctStage.SetValue(j, static_cast<CT>(0));
-                                }
+                    /* PER-GATE restage (fp16 lane, and the fp32 fallback when the whole-row
+                     * batch is off -- see the wBatchOk note at the staging budget): each gate's H elements slide into
+                     * rowDstW (a 32B-aligned base) and leave through ONE aligned PadOut to dst[dstRow*wRow + g*padH].
+                     * The old scheme slid the FLAT 4H row once and then repacked per gate with SCALAR GetValue/SetValue
+                     * reads of the slide's destination -- nothing fences async VF stores against scalar reads (the
+                     * V->MTE3 flag pair only orders the FOLLOWING MTE3 op), so the repack raced the slide and read the
+                     * PREVIOUS row's staging (measured: padW row k's gate-0 segment == w_in[k-1]). Landing each gate
+                     * separately keeps every read of the VF destination on the MTE3 pipe, which the flag pair DOES
+                     * fence -- the same discipline as PadTBW and the wSlab branch above. */
+                    const uint32_t castN = (H + 15) & ~15u;
+                    for (uint32_t row = rowLo; row < rowHi; ++row) {
+                        const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
+                        for (uint32_t g = 0; g < blg::GATES; ++g) {
+                            if (oddW) {
+                                odda::ReadRowUnaligned<IT>(wReal,
+                                                           (uint32_t)(((size_t)row * blg::GATES + g) * H * sizeof(IT)),
+                                                           H, wTensEnd, itStage[rowDstW], itStage[0]);
+                            } else {
+                                PadIn(itStage[rowDstW], wReal[(size_t)row * blg::GATES * H + g * H], H);
                                 AscendC::PipeBarrier<PIPE_ALL>();
                             }
-                            PadOut(dst[(size_t)dstRow * wRow + g * padH], ctStage, padH);
-                        } else {
-                            if (padH > H) {
-                                for (uint32_t j = H; j < padH; ++j) {
-                                    itStage.SetValue(rowDstW + j, static_cast<IT>(0));
-                                }
+                            if constexpr (sizeof(IT) != sizeof(CT)) {
+                                /* promote this gate's IT elements to CT once; the cast
+                                 * over-reads [H, castN) staging garbage, which the tail
+                                 * zero below overwrites before the store. */
+                                AscendC::Cast(ctStage, itStage[rowDstW], AscendC::RoundMode::CAST_NONE, castN);
                                 AscendC::PipeBarrier<PIPE_ALL>();
+                                if (padH > H) {
+                                    for (uint32_t j = H; j < padH; ++j) {
+                                        ctStage.SetValue(j, static_cast<CT>(0));
+                                    }
+                                    AscendC::PipeBarrier<PIPE_ALL>();
+                                }
+                                PadOut(dst[(size_t)dstRow * wRow + g * padH], ctStage, padH);
+                            } else {
+                                if (padH > H) {
+                                    for (uint32_t j = H; j < padH; ++j) {
+                                        itStage.SetValue(rowDstW + j, static_cast<IT>(0));
+                                    }
+                                    AscendC::PipeBarrier<PIPE_ALL>();
+                                }
+                                PadOut(dst[(size_t)dstRow * wRow + g * padH], itStage[rowDstW], padH);
                             }
-                            PadOut(dst[(size_t)dstRow * wRow + g * padH], itStage[rowDstW], padH);
+                            AscendC::PipeBarrier<PIPE_ALL>();
                         }
-                        AscendC::PipeBarrier<PIPE_ALL>();
                     }
-                }
                 }
                 /* zero-fill BOTH gaps: rows [I, padI) and [padI+H, padI+padH) -- each gap
                  * is written by the worker that owns the adjacent real row (see gapAOwner).
                  * The bounds below degenerate to an empty range for the gap this worker
                  * does NOT own (padI >= I and rowsPad >= padI+H always hold). */
                 if (wId == gapAOwner || wId == gapBOwner) {
-                AscendC::Duplicate<CT>(ctStage, static_cast<CT>(0), wRow);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                for (uint32_t row = (wId == gapAOwner) ? I : padI; row < ((wId == gapAOwner) ? padI : I); ++row) {
-                    PadOut(dst[(size_t)row * wRow], ctStage, wRow);
+                    AscendC::Duplicate<CT>(ctStage, static_cast<CT>(0), wRow);
                     AscendC::PipeBarrier<PIPE_ALL>();
-                }
-                for (uint32_t row = (wId == gapBOwner) ? (padI + H) : rowsPad; row < rowsPad; ++row) {
-                    PadOut(dst[(size_t)row * wRow], ctStage, wRow);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
+                    for (uint32_t row = (wId == gapAOwner) ? I : padI; row < ((wId == gapAOwner) ? padI : I); ++row) {
+                        PadOut(dst[(size_t)row * wRow], ctStage, wRow);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
+                    for (uint32_t row = (wId == gapBOwner) ? (padI + H) : rowsPad; row < rowsPad; ++row) {
+                        PadOut(dst[(size_t)row * wRow], ctStage, wRow);
+                        AscendC::PipeBarrier<PIPE_ALL>();
+                    }
                 }
             }
         }
@@ -701,7 +700,7 @@ __aicore__ inline void ZeroFillOutput(GM_ADDR out, uint64_t elems)
     }
     AscendC::GlobalTensor<IT> gm;
     gm.SetGlobalBuffer((__gm__ IT*)out);
-    constexpr uint32_t kBlk = 8192; // elements per chunk
+    constexpr uint32_t kBlk = 8192;         // elements per chunk
     const uint32_t unit = 32u / sizeof(IT); /* 32B granularity: plain DataCopy silently
         truncates a non-block-multiple length (1028 -> drops the last 4 fp16 elements,
         caught in npusim as 1.0 prefills surviving on b_grad) */
@@ -1026,10 +1025,9 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
         /* Phase 0: padded restage. */
         const uint32_t sub = AscendC::GetSubBlockIdx();
         if (!idle) {
-            PadGradInputs(ws, tdp, cluster, sub, blockBase, L.mClus, B, I, H, padI, padH, tdp.timeStep, L.seqMax,
-                          xReal, wReal,
-                          wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal, coReal, hReal, csReal, csGradReal,
-                          hGradReal, csPrevReal, hPrevReal);
+            PadGradInputs(ws, tdp, cluster, sub, blockBase, L.mClus, B, I, H, padI, padH, tdp.timeStep, L.seqMax, xReal,
+                          wReal, wciReal, wcfReal, wcoReal, iReal, fReal, oReal, ciReal, coReal, hReal, csReal,
+                          csGradReal, hGradReal, csPrevReal, hPrevReal);
             {
                 AscendC::GlobalTensor<CT> padXGM;
                 padXGM.SetGlobalBuffer(ws + tdp.offPadX);
@@ -1234,18 +1232,18 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
                     blg::ReducePeepGrad<CT, IT>((__gm__ IT*)wci_grad, (__gm__ IT*)wcf_grad, (__gm__ IT*)wco_grad,
                                                 peepFGM, tdp, L);
                 } else {
-                /* No peephole: the three peep outputs are exactly zero. The zero row is
-                 * IT-typed (byte-reinterpreted off the L.db float region); Duplicate
-                 * count rounded to 16 so the half lane stays on 32B boundaries. */
-                AscendC::LocalTensor<CT> zeroF(AscendC::TPosition::VECCALC, L.db, L.hid);
-                AscendC::LocalTensor<IT> zero = zeroF.template ReinterpretCast<IT>();
-                const uint32_t zeroN = (L.hid + 15) & ~15u;
-                AscendC::Duplicate<IT>(zero, static_cast<IT>(0), zeroN);
-                AscendC::PipeBarrier<PIPE_ALL>();
-                PadOut(oWciG, zero, H);
-                PadOut(oWcfG, zero, H);
-                PadOut(oWcoG, zero, H);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                    /* No peephole: the three peep outputs are exactly zero. The zero row is
+                     * IT-typed (byte-reinterpreted off the L.db float region); Duplicate
+                     * count rounded to 16 so the half lane stays on 32B boundaries. */
+                    AscendC::LocalTensor<CT> zeroF(AscendC::TPosition::VECCALC, L.db, L.hid);
+                    AscendC::LocalTensor<IT> zero = zeroF.template ReinterpretCast<IT>();
+                    const uint32_t zeroN = (L.hid + 15) & ~15u;
+                    AscendC::Duplicate<IT>(zero, static_cast<IT>(0), zeroN);
+                    AscendC::PipeBarrier<PIPE_ALL>();
+                    PadOut(oWciG, zero, H);
+                    PadOut(oWcfG, zero, H);
+                    PadOut(oWcoG, zero, H);
+                    AscendC::PipeBarrier<PIPE_ALL>();
                 }
             }
             /* PRODUCER-SIDE FLUSH, same discipline as the dgGM flush before the barrier

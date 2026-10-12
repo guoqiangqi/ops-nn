@@ -67,7 +67,6 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
      * padI=2056=8*257), which multiplied the per-i0 handshake rounds by 257 and
      * measured as the dX phase's dominant cost. */
     for (uint32_t ic = I; ic >= c0Step && !foundB; ic -= c0Step) {
-
         for (uint32_t tc = T; tc >= 1; --tc) {
             /* minM gates the RUNTIME first-block width; with minM == 1 (the GEMV path
              * owns mNow == 1 on the AIV side) every width is admissible. seqMax == 0
@@ -112,8 +111,8 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
             if (tc * mBlk < minK) {
                 break;
             }
-            const Layout probe =
-                MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0, 0, xhtBlocked);
+            const Layout probe = MakeLayout(B, I, H, T, seqMax, mBlk, *tcX, *iChunk, tc, jc, mClusIn, 1, 0, 0,
+                                            xhtBlocked);
             if (probe.ok) {
                 const uint32_t nJ = ch::CeilDiv(I, jc) + ch::CeilDiv(H, jc);
                 const uint32_t nN = (probe.dwSlab && probe.dwNS > 0) ? ch::CeilDiv(H, probe.dwNS) : 1u;

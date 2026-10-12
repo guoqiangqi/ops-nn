@@ -414,8 +414,8 @@ CH_BOTH bool RowsAligned(uint32_t n, uint32_t esz) { return (n * esz) % BLK == 0
  * replacement for the per-element scalar slide (Reg::LoadUnAlign/StoreAlign -- the CANN
  * pad_3510 production idiom). Same helper as block_lstm's odda::ShiftCopyVF. */
 template <typename T>
-__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count,
-                                    uint32_t oneRepeatSize, uint32_t repeatTimes)
+__simd_vf__ inline void ShiftCopyVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count, uint32_t oneRepeatSize,
+                                    uint32_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regT;
     AscendC::Reg::UnalignRegForLoad uregIn;
@@ -657,11 +657,11 @@ __aicore__ inline void ScatterTensor(const AscendC::GlobalTensor<IT>& gm, const 
             AscendC::LocalTensor<IT> bnd = buf[oBnd].template ReinterpretCast<IT>();
             /* IT == CT: ReadRowUnaligned already landed the store type, so the burst reads
              * straight out of ctDst; fp16: it reads the saturation-corrected cast result. */
-            AscendC::LocalTensor<IT> outBuf =
-                buf[(sizeof(IT) == sizeof(CT)) ? oCt : oIt].template ReinterpretCast<IT>();
-            const uint64_t wsTensEnd =
-                ((uint64_t)ScatterWsRow(rowsReal - 1, gapAt, gapSize, rowsPerT, srcRowsPerT) + 1ull) * wPad *
-                sizeof(CT);
+            AscendC::LocalTensor<IT> outBuf = buf[(sizeof(IT) == sizeof(CT)) ? oCt : oIt]
+                                                  .template ReinterpretCast<IT>();
+            const uint64_t wsTensEnd = ((uint64_t)ScatterWsRow(rowsReal - 1, gapAt, gapSize, rowsPerT, srcRowsPerT) +
+                                        1ull) *
+                                       wPad * sizeof(CT);
             const uint32_t chunkB = chunkE * esz;
             for (uint32_t r = workerId; r < rowsReal; r += workers) {
                 const uint64_t start = (uint64_t)r * rowB;
@@ -1107,11 +1107,14 @@ __aicore__ inline void WaitMte1ToM() { PipeWait<AscendC::HardEvent::MTE1_M>(); }
  * aic_mac 47.6% + aic_mte1 4.8% = 81.7% against cube_utilization 82.3%, i.e. zero overlap.
  * With these, segment i+1's MTE2 issues as soon as segment i's MTE1 has released L1 -- while
  * segment i's Mmad is still running -- so the load hides behind the multiply. */
-__aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2>(); } // L1 read done before refilling it
-__aicore__ inline void WaitMToMte1() { PipeWait<AscendC::HardEvent::M_MTE1>(); }        // L0A/L0B read done before refilling
-__aicore__ inline void WaitMToFix() { PipeWait<AscendC::HardEvent::M_FIX>(); }         // Mmad before the drain
-__aicore__ inline void WaitFixToM() { PipeWait<AscendC::HardEvent::FIX_M>(); }         // drain read before reusing L0C
-__aicore__ inline void WaitVToMte3() { PipeWait<AscendC::HardEvent::V_MTE3>(); }       // vector math before UB->GM/L1
+__aicore__ inline void WaitMte1ToMte2()
+{
+    PipeWait<AscendC::HardEvent::MTE1_MTE2>();
+} // L1 read done before refilling it
+__aicore__ inline void WaitMToMte1() { PipeWait<AscendC::HardEvent::M_MTE1>(); } // L0A/L0B read done before refilling
+__aicore__ inline void WaitMToFix() { PipeWait<AscendC::HardEvent::M_FIX>(); }   // Mmad before the drain
+__aicore__ inline void WaitFixToM() { PipeWait<AscendC::HardEvent::FIX_M>(); }   // drain read before reusing L0C
+__aicore__ inline void WaitVToMte3() { PipeWait<AscendC::HardEvent::V_MTE3>(); } // vector math before UB->GM/L1
 
 /* Needed when the cube pushes L1 -> UB (MTE1) and then raises the cross-core flag, which is
  * raised FROM THE FIX PIPE and therefore orders only FIX work. Without this the AIV reads the UB
@@ -2699,8 +2702,9 @@ __aicore__ inline uint32_t UbFitSlots(const uint32_t ubFloats, const uint32_t pi
     if (blockDim <= 1u) {
         return blockDim;
     }
-    const uint32_t fit = (ubFloats > 2u * pitch + blg::ALIGN_SLACK)
-                             ? (ubFloats - 2u * pitch - blg::ALIGN_SLACK) / pitch : 0u;
+    const uint32_t fit = (ubFloats > 2u * pitch + blg::ALIGN_SLACK) ?
+                             (ubFloats - 2u * pitch - blg::ALIGN_SLACK) / pitch :
+                             0u;
     return (blockDim <= fit) ? blockDim : ((fit > 1u) ? fit : 1u);
 }
 
@@ -2760,8 +2764,9 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
         const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
         uint32_t slots = tdp.blockDim;
         if (slots > 1) {
-            const uint32_t fit = (ubFloats > 2u * segW + blg::ALIGN_SLACK)
-                                     ? (ubFloats - 2u * segW - blg::ALIGN_SLACK) / segW : 0u;
+            const uint32_t fit = (ubFloats > 2u * segW + blg::ALIGN_SLACK) ?
+                                     (ubFloats - 2u * segW - blg::ALIGN_SLACK) / segW :
+                                     0u;
             if (slots > fit) {
                 slots = (fit > 1) ? fit : 1;
             }
@@ -2827,8 +2832,9 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                                 const uint32_t cNext = c0 + slots;
                                 const uint32_t cEndN = (cNext + slots < tdp.blockDim) ? (cNext + slots) : tdp.blockDim;
                                 for (uint32_t c = cNext; c < cEndN; ++c) {
-                                    AscendC::DataCopy(tmpF[(size_t)(c - cNext) * segW],
-                                                      wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
+                                    AscendC::DataCopy(
+                                        tmpF[(size_t)(c - cNext) * segW],
+                                        wParFGM[(size_t)c * cStride + rowIdx * n4F + gCol[g] * L.hid + s0], sn);
                                 }
                                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -2893,16 +2899,16 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
         const uint32_t RB = (rbCap > 32u) ? 32u : rbCap; /* 32 rows is already ~34KB per visit */
         if (UbFitSlots(ubFloats, n4F, tdp.blockDim) == tdp.blockDim && RB >= 2u) {
             AscendC::LocalTensor<float> accB(AscendC::TPosition::VECCALC, 0, RB * n4F);
-            AscendC::LocalTensor<float> tmpB(AscendC::TPosition::VECCALC,
-                                             (size_t)RB * n4F * sizeof(float) + 32, RB * n4F);
+            AscendC::LocalTensor<float> tmpB(AscendC::TPosition::VECCALC, (size_t)RB * n4F * sizeof(float) + 32,
+                                             RB * n4F);
             /* one Cast slot PER GATE, so the four stores of a row issue back to back with a
              * single V->MTE3 fence between the casts and the stores, and only one drain per row
              * for the WAR before the next row's casts. The per-(row, gate) form needed two
              * PipeBarrier<PIPE_ALL> each -- 42 rows x 4 gates x 2 = 336 full pipeline drains per
              * worker -- and ReduceWGrad ablated at 125us of a ~1200us kernel with this loop as
              * most of what was left in it. */
-            AscendC::LocalTensor<T> acc4(AscendC::TPosition::VECCALC,
-                                         (size_t)2u * RB * n4F * sizeof(float) + 64, GATES * L.hid);
+            AscendC::LocalTensor<T> acc4(AscendC::TPosition::VECCALC, (size_t)2u * RB * n4F * sizeof(float) + 64,
+                                         GATES * L.hid);
             for (uint32_t rr0 = rLo; rr0 < rHi;) {
                 uint32_t rb = rHi - rr0;
                 if (rb > RB) {
@@ -2944,7 +2950,8 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                         /* fp32: no rounding step, the folded row is written straight out */
                         for (uint32_t g = 0; g < GATES; ++g) {
                             AscendC::DataCopyPad(oWRedGM[dstRow + gCol[g] * hReal],
-                                                 accB[rowOff + (size_t)gCol[g] * L.hid].template ReinterpretCast<T>(), pr);
+                                                 accB[rowOff + (size_t)gCol[g] * L.hid].template ReinterpretCast<T>(),
+                                                 pr);
                         }
                     }
                     AscendC::PipeBarrier<PIPE_ALL>();
@@ -2970,8 +2977,9 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
         const uint32_t ubFloats = static_cast<uint32_t>(ch::CAP_UB / sizeof(float));
         uint32_t slots = tdp.blockDim;
         if (slots > 1) {
-            const uint32_t fit = (ubFloats > 2u * L.hid + blg::ALIGN_SLACK)
-                                     ? (ubFloats - 2u * L.hid - blg::ALIGN_SLACK) / L.hid : 0u;
+            const uint32_t fit = (ubFloats > 2u * L.hid + blg::ALIGN_SLACK) ?
+                                     (ubFloats - 2u * L.hid - blg::ALIGN_SLACK) / L.hid :
+                                     0u;
             if (slots > fit) {
                 slots = (fit > 1) ? fit : 1;
             }
@@ -3045,8 +3053,9 @@ __aicore__ inline void ReduceWGrad(AscendC::GlobalTensor<T> oWRedGM, AscendC::Gl
                      * padded row stride of the wPar region makes a direct DataCopy
                      * from acc2 equivalent to the old acc path. */
                 }
-                AscendC::DataCopyPad(oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal],
-                                     (sizeof(T) == 2) ? acc.template ReinterpretCast<T>() : acc2.template ReinterpretCast<T>(), pr);
+                AscendC::DataCopyPad(
+                    oWRedGM[(size_t)wsRow * rowW + gCol[g] * hReal],
+                    (sizeof(T) == 2) ? acc.template ReinterpretCast<T>() : acc2.template ReinterpretCast<T>(), pr);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
         }
@@ -3152,15 +3161,13 @@ __aicore__ inline void ReduceBGrad(AscendC::GlobalTensor<IT> oBGM, AscendC::Glob
         if (cap2 < 1) {
             cap2 = 1;
         }
-        AscendC::LocalTensor<float> foldB(AscendC::TPosition::VECCALC, 0,
-                                          (uint32_t)L.hid * cap2 + blg::ALIGN_SLACK);
+        AscendC::LocalTensor<float> foldB(AscendC::TPosition::VECCALC, 0, (uint32_t)L.hid * cap2 + blg::ALIGN_SLACK);
         for (uint32_t g = 0; g < GATES; ++g) {
             for (uint32_t c0 = 0; c0 < rows2; c0 += cap2) {
                 const uint32_t cn = (rows2 - c0 < cap2) ? (rows2 - cap2 < 0 ? rows2 : cap2) : cap2;
                 const uint32_t cnt = (rows2 - c0 < cap2) ? (rows2 - c0) : cap2;
                 for (uint32_t c = 0; c < cnt; ++c) {
-                    AscendC::DataCopy(foldB[(size_t)c * L.hid], bParFGM[(size_t)(c0 + c) * cStride + g * L.hid],
-                                      L.hid);
+                    AscendC::DataCopy(foldB[(size_t)c * L.hid], bParFGM[(size_t)(c0 + c) * cStride + g * L.hid], L.hid);
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);

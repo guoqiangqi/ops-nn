@@ -398,8 +398,8 @@ struct BlockLstmTilingData {
     uint64_t offHLo; // fp16 LO-capture plane for the slab cube's second mmad round
     uint64_t offStoreF;
     uint64_t offCoAllF;
-    uint64_t wsBytes;     // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
-                        //                   scatter source; T+1 matches hAll/cAll)
+    uint64_t wsBytes; // [T+1, B, padH]   co post-activation (slot t+1, odd-shape
+                      //                   scatter source; T+1 matches hAll/cAll)
 
     // ---- wave tiling: decouples B/I/H from whole-operand on-chip residency ----
     // The resident pickers demand the A tile whole-K resident in L1, all four gate B-tiles

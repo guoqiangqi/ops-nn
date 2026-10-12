@@ -46,11 +46,11 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                                      AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<T> storeGM,
                                      AscendC::GlobalTensor<T> coAllGM, AscendC::GlobalTensor<float> hAllF,
                                      AscendC::GlobalTensor<float> storeF, AscendC::GlobalTensor<float> coAllF,
-                                     AscendC::GlobalTensor<T> outI,
-                                     AscendC::GlobalTensor<T> outCs, AscendC::GlobalTensor<T> outF,
-                                     AscendC::GlobalTensor<T> outO, AscendC::GlobalTensor<T> outCi,
-                                     AscendC::GlobalTensor<T> outCo, AscendC::GlobalTensor<T> outH,
-                                     const fwd::Layout& L, uint32_t seqLenMax, uint32_t hidReal, uint32_t blockDim);
+                                     AscendC::GlobalTensor<T> outI, AscendC::GlobalTensor<T> outCs,
+                                     AscendC::GlobalTensor<T> outF, AscendC::GlobalTensor<T> outO,
+                                     AscendC::GlobalTensor<T> outCi, AscendC::GlobalTensor<T> outCo,
+                                     AscendC::GlobalTensor<T> outH, const fwd::Layout& L, uint32_t seqLenMax,
+                                     uint32_t hidReal, uint32_t blockDim);
 
 /* Phase 0: restage x [T,B,I] -> ws[offPadX] as [T,padBatch,padI], w [I+H,4H] -> ws[offPadW] as
  * [padI+padH, 4*padH], b [4H] -> ws[offPadB] as [4*padH], all tails ZERO-filled.
@@ -203,9 +203,8 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
             if (padH > H) {
                 /* per-gate direct path below -- skip the whole-row load entirely */
             } else if (oddW) {
-                odda::ReadRowUnaligned<T>(wGM, static_cast<uint64_t>(row) * fwd::GATES * H * sizeof(T),
-                                          fwd::GATES * H, wTensEnd, stage[stageDstW], stage[rgnChunk],
-                                          stage[stageZeroW]);
+                odda::ReadRowUnaligned<T>(wGM, static_cast<uint64_t>(row) * fwd::GATES * H * sizeof(T), fwd::GATES * H,
+                                          wTensEnd, stage[stageDstW], stage[rgnChunk], stage[stageZeroW]);
             } else {
                 AscendC::DataCopyExtParams pe;
                 pe.blockCount = 1;
@@ -233,9 +232,8 @@ __aicore__ inline void PadInputsToWs(AscendC::GlobalTensor<T> xGM, AscendC::Glob
              * past gate windows. padH == H keeps the flat path (flat == padded). */
             if (padH > H) {
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
-                    odda::ReadRowUnaligned<T>(
-                        wGM, (static_cast<uint64_t>(row) * fwd::GATES + g) * H * sizeof(T), H, wTensEnd,
-                        stage[dstBase + g * padH], stage[rgnChunk], stage[stageZeroW]);
+                    odda::ReadRowUnaligned<T>(wGM, (static_cast<uint64_t>(row) * fwd::GATES + g) * H * sizeof(T), H,
+                                              wTensEnd, stage[dstBase + g * padH], stage[rgnChunk], stage[stageZeroW]);
                 }
                 AscendC::PipeBarrier<PIPE_ALL>();
                 for (uint32_t g = 0; g < fwd::GATES; ++g) {
@@ -323,11 +321,11 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                                      AscendC::GlobalTensor<float> cAllGM, AscendC::GlobalTensor<T> storeGM,
                                      AscendC::GlobalTensor<T> coAllGM, AscendC::GlobalTensor<float> hAllF,
                                      AscendC::GlobalTensor<float> storeF, AscendC::GlobalTensor<float> coAllF,
-                                     AscendC::GlobalTensor<T> outI,
-                                     AscendC::GlobalTensor<T> outCs, AscendC::GlobalTensor<T> outF,
-                                     AscendC::GlobalTensor<T> outO, AscendC::GlobalTensor<T> outCi,
-                                     AscendC::GlobalTensor<T> outCo, AscendC::GlobalTensor<T> outH,
-                                     const fwd::Layout& L, uint32_t seqLenMax, uint32_t hidReal, uint32_t blockDim)
+                                     AscendC::GlobalTensor<T> outI, AscendC::GlobalTensor<T> outCs,
+                                     AscendC::GlobalTensor<T> outF, AscendC::GlobalTensor<T> outO,
+                                     AscendC::GlobalTensor<T> outCi, AscendC::GlobalTensor<T> outCo,
+                                     AscendC::GlobalTensor<T> outH, const fwd::Layout& L, uint32_t seqLenMax,
+                                     uint32_t hidReal, uint32_t blockDim)
 {
     (void)blockDim;
     /* The staging sits at UB offset 0: offset 0 is dead after SyncAll (every phase's buffers
@@ -567,7 +565,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
         const uint32_t fStride = (sizeof(T) == 2) ? ch::CeilAlign((uint32_t)hidReal * 4u, odda::BLK) : 0u;
         const uint32_t hStride = ch::CeilAlign((uint32_t)hidReal * esz, odda::BLK);
         const uint32_t perRow = fStride + 2u * hStride + odda::BLK;
-        const uint32_t slackE = AscendC::GetVecLen() / sizeof(T) + 1u; /* 2-rep span overflow */
+        const uint32_t slackE = AscendC::GetVecLen() / sizeof(T) + 1u;   /* 2-rep span overflow */
         const uint32_t stageExtra = 2u * odda::BLK + 96u + slackE * esz; // tail + window + slack
         uint32_t rowsPerBatch = 0;
         if (perRow > 0) {
@@ -579,8 +577,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                 rowsPerBatch = 1u;
             }
         }
-        if (rowB >= odda::BLK && rowsPerBatch >= 1u &&
-            rowsPerBatch * perRow + stageExtra <= 160u * 1024u) {
+        if (rowB >= odda::BLK && rowsPerBatch >= 1u && rowsPerBatch * perRow + stageExtra <= 160u * 1024u) {
             /* DEAD-RUN BULK ZERO: rows [seqLenMax*b, steps*b) are one CONTIGUOUS
              * zero range per output plane. Bulk-write each plane's
              * [ceil32(firstDeadStart), totalB) from a zeroed staging; only the
@@ -608,8 +605,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                         }
                         uint64_t off = z0;
                         while (off < totalB) {
-                            const uint32_t takeB =
-                                (totalB - off >= 8192u) ? 8192u : static_cast<uint32_t>(totalB - off);
+                            const uint32_t takeB = (totalB - off >= 8192u) ? 8192u :
+                                                                             static_cast<uint32_t>(totalB - off);
                             AscendC::DataCopyExtParams pz2;
                             pz2.blockCount = 1;
                             pz2.blockLen = takeB;
@@ -725,8 +722,9 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                          * scattered ~1e6-1e10 garbage, only rows whose (slot, headE) byte
                          * class hits the dropping alignment). Guard restored from
                          * bda444d84; the raw scalar copy is the alignment-proof fallback. */
-                        const uint32_t shiftE =
-                            (midE > oneRep) ? midE : ((headE + oneRep + 1u <= hStride / esz) ? oneRep + 1u : 0u);
+                        const uint32_t shiftE = (midE > oneRep) ?
+                                                    midE :
+                                                    ((headE + oneRep + 1u <= hStride / esz) ? oneRep + 1u : 0u);
                         if (shiftE > oneRep) {
                             ShiftCopyVec<T>(stM, 0, stH, headE, shiftE);
                         } else {
@@ -743,8 +741,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                             const uint32_t live1 = (t1v < seqLenMax) ? 1u : 0u;
                             const uint32_t slot1 = (plane < 4) ? t1v : (t1v + 1u);
                             const uint64_t srcRow1 = (uint64_t)slot1 * L.mAll + rib1;
-                            const uint64_t srcOff1 =
-                                srcRow1 * srcRowStride + ((plane < 4) ? (uint64_t)plane * hid : 0u);
+                            const uint64_t srcOff1 = srcRow1 * srcRowStride +
+                                                     ((plane < 4) ? (uint64_t)plane * hid : 0u);
                             if (live1) {
                                 /* Row r-1's tail as ONE aligned window read: the tail is
                                  * <= 60B (fp32 mirror) ending at the row's UNALIGNED end,
@@ -764,8 +762,8 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                                                      AscendC::DataCopyPadExtParams<float>(true, 0, 0, 0.0f));
                                 AscendC::PipeBarrier<PIPE_ALL>();
                                 __ubuf__ float* wv = (__ubuf__ float*)winF.GetPhyAddr();
-                                const uint32_t wOff =
-                                    static_cast<uint32_t>((srcOff1 + hidReal - prevTailE) * 4u - wB) / 4u;
+                                const uint32_t wOff = static_cast<uint32_t>((srcOff1 + hidReal - prevTailE) * 4u - wB) /
+                                                      4u;
                                 for (uint32_t i = 0; i < prevTailE; ++i) {
                                     bd[i] = static_cast<T>(wv[wOff + i]);
                                 }
@@ -812,8 +810,7 @@ __aicore__ inline void ScatterPlanes(uint32_t workerId, uint32_t workers, Ascend
                             pb.blockLen = odda::BLK;
                             pb.srcStride = 0;
                             pb.dstStride = 0;
-                            AscendC::DataCopyPad(
-                                dst[(start & ~static_cast<uint64_t>(odda::BLK - 1u)) / esz], bnd, pb);
+                            AscendC::DataCopyPad(dst[(start & ~static_cast<uint64_t>(odda::BLK - 1u)) / esz], bnd, pb);
                         }
                         if (row == rowsOut - 1u && (totalB & (odda::BLK - 1u)) != 0) {
                             AscendC::LocalTensor<T> tal(AscendC::TPosition::VECCALC, tBase, al);
@@ -1010,7 +1007,7 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
     AscendC::GlobalTensor<T> xGM, wGM, bGM;
     AscendC::GlobalTensor<T> h0GM, c0GM, hAllGM, storeGM;
     AscendC::GlobalTensor<float> hAllF, storeF, coAllF; /* fp32 MIRROR for scatter */
-    AscendC::GlobalTensor<float> cAllGM; /* ALWAYS-fp32 carry plane */
+    AscendC::GlobalTensor<float> cAllGM;                /* ALWAYS-fp32 carry plane */
     AscendC::GlobalTensor<float> igGM;
     AscendC::GlobalTensor<T> wciGM, wcfGM, wcoGM;
     AscendC::GlobalTensor<T> oI, oCs, oF, oO, oCi, oCo, oH;
@@ -1200,12 +1197,14 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         const ch::RowStripe stripe = ch::DrainStripe(tdp.tiledB ? SL.m : L.m, fwd::SPLIT, AscendC::GetSubBlockIdx());
         if (!tdp.tiledB) {
             fwd::VectorLoop(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oCo, 1, L, wciGM,
-                            wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H, hAllF, storeF, coAllF);
+                            wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H, hAllF,
+                            storeF, coAllF);
         } else {
             AscendC::GlobalTensor<T> hLoGM;
             hLoGM.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHLo));
             fwd::VectorLoopSlab(stripe, blockBase, igGM, coAllGM, h0GM, c0GM, hAllGM, cAllGM, storeGM, oCo, 1, SL, mBlk,
-                                wciGM, wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H, hAllF, storeF, coAllF, hLoGM);
+                                wciGM, wcfGM, wcoGM, tdp.forgetBias, tdp.cellClip, tdp.usePeephole, tdp.gateOrder, H,
+                                hAllF, storeF, coAllF, hLoGM);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll<true>();
@@ -1215,8 +1214,8 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         constexpr uint32_t AIV_PER_CLUSTER = 2; // KERNEL_TYPE_MIX_AIC_1_2
         const uint32_t workerId = cluster * AIV_PER_CLUSTER + AscendC::GetSubBlockIdx();
         const uint32_t workers = tdp.blockDim * AIV_PER_CLUSTER;
-        ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM, hAllF, storeF, coAllF, oI, oCs, oF, oO, oCi, oCo, oH, L, seqLen, H,
-                      tdp.blockDim);
+        ScatterPlanes(workerId, workers, hAllGM, cAllGM, storeGM, coAllGM, hAllF, storeF, coAllF, oI, oCs, oF, oO, oCi,
+                      oCo, oH, L, seqLen, H, tdp.blockDim);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }

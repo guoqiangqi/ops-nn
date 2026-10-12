@@ -244,12 +244,12 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
 
     uint32_t seqLenMax = T;
     const gert::Tensor* slm = context->GetInputTensor(0);
-    OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: slmTensor=%d shapeSize=%d",
-            (int)(slm != nullptr), (int)(slm != nullptr ? slm->GetShapeSize() : -1));
+    OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: slmTensor=%d shapeSize=%d", (int)(slm != nullptr),
+            (int)(slm != nullptr ? slm->GetShapeSize() : -1));
     if (slm != nullptr && slm->GetShapeSize() >= 1) {
         const int64_t* p = slm->GetData<int64_t>();
-        OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: p=%d val=%ld T=%u",
-                (int)(p != nullptr), (long)(p != nullptr ? *p : -999), T);
+        OP_LOGI(context->GetNodeName(), "BLG_SLM_DBG tiling: p=%d val=%ld T=%u", (int)(p != nullptr),
+                (long)(p != nullptr ? *p : -999), T);
         if (p != nullptr) {
             OP_CHECK_IF(*p < 0 || *p > (int64_t)T,
                         OP_LOGE(context->GetNodeName(),
@@ -357,7 +357,8 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     if (gradCi != nullptr && gradCi->coreNumAic > 0) {
         aicNum = static_cast<uint32_t>(gradCi->coreNumAic);
     }
-    const uint32_t hangSafeCores = (aicNum > 1) ? (aicNum) : ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS); /* EXPERIMENT: full pack */
+    const uint32_t hangSafeCores = (aicNum > 1) ? (aicNum) :
+                                                  ((aicNum == 1) ? 1 : blg::MAX_CLUSTERS); /* EXPERIMENT: full pack */
     /* RAGGED batch split (regbase arch35-rnn-tiling-strategy §1.1 "host 手算"): each core
      * carries ceil(B/usedCore) rows, blockDim = ceil(B/mBlkFull) exactly covers B (no idle
      * core, only a ragged LAST core). blockDim = min(B, cap) is WRONG -- it OVER-PROVISIONS
@@ -409,7 +410,7 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
             uint32_t pTcX = 0, pIChunk = 0, pTcW = 0, pJChunk = 0; /* scratch: never touch the live outputs */
             bool pXht = false;
             if (!blg::PickGradRowChunk(B, padI, padH, T, seqLenMax, mf, &probeBlk, &pTcX, &pIChunk, &pTcW, &pJChunk, c0,
-                                        &pXht)) {
+                                       &pXht)) {
                 continue;
             }
             if (probeBlk >= 16u && probeBlk > bestBlk) {

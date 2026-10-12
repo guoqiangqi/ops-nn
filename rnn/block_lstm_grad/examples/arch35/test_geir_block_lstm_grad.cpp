@@ -106,11 +106,11 @@ static int32_t GenScalarInt64(int64_t val, Tensor& tensor, TensorDesc& desc)
 }
 
 int T = 4, B = 4, I_sz = 16, H = 32;
-int g_seedOff = 0; /* diagnostic: shifts every input seed to test data-dependence */
-int g_zeroGrad = 0; /* diagnostic: feed cs_grad/h_grad as zeros -> all outputs must be 0 */
-int g_impulse = 0;  /* diagnostic: impulse response, reads the kernel's column mapping out of b_grad */
+int g_seedOff = 0;                /* diagnostic: shifts every input seed to test data-dependence */
+int g_zeroGrad = 0;               /* diagnostic: feed cs_grad/h_grad as zeros -> all outputs must be 0 */
+int g_impulse = 0;                /* diagnostic: impulse response, reads the kernel's column mapping out of b_grad */
 int g_t0 = 0, g_b0 = 0, g_c0 = 0; /* the impulse position (t, b, c) in h_grad */
-int g_wrow = 0, g_wcol = 0; /* mode 6: the single 1.0's position (row, flatcol) in real w */
+int g_wrow = 0, g_wcol = 0;       /* mode 6: the single 1.0's position (row, flatcol) in real w */
 
 /* Impulse pattern, applied to the generated buffer BEFORE the ge::Tensor is built and
  * BEFORE g_host records it, so the golden sees exactly what the graph is fed.
@@ -219,21 +219,21 @@ Graph* g_graph = nullptr;
         block_lstm_grad_op.update_input_desc_##name(_desc);               \
     } while (0)
 
-#define ADD_DATA_INPUT(name, dtype, shape, scale, seed)                   \
-    do {                                                                  \
-        vector<int64_t> _shp = shape;                                     \
-        auto _data = op::Data("data_" #name);                             \
-        _data.set_attr_index(0);                                          \
-        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype); \
-        _desc.SetPlacement(ge::kPlacementHost);                           \
-        _desc.SetFormat(FORMAT_ND);                                       \
-        Tensor _tensor;                                                   \
-        GenRandomFloat(_shp, _tensor, _desc, scale, seed + g_seedOff, #name);           \
-        _data.update_input_desc_x(_desc);                                 \
-        input_tensors.push_back(_tensor);                                 \
-        g_graph->AddOp(_data);                                            \
-        block_lstm_grad_op.set_input_##name(_data);                       \
-        input_ops.push_back(_data);                                       \
+#define ADD_DATA_INPUT(name, dtype, shape, scale, seed)                       \
+    do {                                                                      \
+        vector<int64_t> _shp = shape;                                         \
+        auto _data = op::Data("data_" #name);                                 \
+        _data.set_attr_index(0);                                              \
+        TensorDesc _desc = TensorDesc(ge::Shape(_shp), FORMAT_ND, dtype);     \
+        _desc.SetPlacement(ge::kPlacementHost);                               \
+        _desc.SetFormat(FORMAT_ND);                                           \
+        Tensor _tensor;                                                       \
+        GenRandomFloat(_shp, _tensor, _desc, scale, seed + g_seedOff, #name); \
+        _data.update_input_desc_x(_desc);                                     \
+        input_tensors.push_back(_tensor);                                     \
+        g_graph->AddOp(_data);                                                \
+        block_lstm_grad_op.set_input_##name(_data);                           \
+        input_ops.push_back(_data);                                           \
     } while (0)
 
 #define ADD_ZERO_INPUT(name, dtype, shape)                                \
@@ -329,10 +329,10 @@ static BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h)
                                               carryCs[static_cast<size_t>(bb) * h + j];
             }
             /* cs_{t-1} and h_{t-1} for this (t,b). */
-            const float* csPrevRow =
-                (tt == 0) ? &csPrev[static_cast<size_t>(bb) * h] : &gcs[(static_cast<size_t>(tt - 1) * b + bb) * h];
-            const float* hPrevRow =
-                (tt == 0) ? &hPrev[static_cast<size_t>(bb) * h] : &gh[(static_cast<size_t>(tt - 1) * b + bb) * h];
+            const float* csPrevRow = (tt == 0) ? &csPrev[static_cast<size_t>(bb) * h] :
+                                                 &gcs[(static_cast<size_t>(tt - 1) * b + bb) * h];
+            const float* hPrevRow = (tt == 0) ? &hPrev[static_cast<size_t>(bb) * h] :
+                                                &gh[(static_cast<size_t>(tt - 1) * b + bb) * h];
             /* Pre-activation grads. */
             std::vector<double> di(h), df(h), dg(h), do_(h);
             for (int j = 0; j < h; ++j) {
@@ -351,8 +351,8 @@ static BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h)
                     double wRowSum = 0.0;
                     for (int c = 0; c < h; ++c) {
                         wRowSum += dgate[g][c] * wRow[c];
-                        out.wGrad[static_cast<size_t>(j) * 4 * h + static_cast<size_t>(g) * h + c] +=
-                            xRow[j] * dgate[g][c];
+                        out.wGrad[static_cast<size_t>(j) * 4 * h + static_cast<size_t>(g) * h + c] += xRow[j] *
+                                                                                                      dgate[g][c];
                     }
                     acc += wRowSum;
                 }
@@ -365,8 +365,8 @@ static BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h)
                     const float* wRow = &w[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h];
                     for (int c = 0; c < h; ++c) {
                         dhPrev[j] += dgate[g][c] * wRow[c];
-                        out.wGrad[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h + c] +=
-                            hPrevRow[j] * dgate[g][c];
+                        out.wGrad[static_cast<size_t>(i + j) * 4 * h + static_cast<size_t>(g) * h + c] += hPrevRow[j] *
+                                                                                                          dgate[g][c];
                     }
                 }
             }
@@ -394,8 +394,8 @@ static BackwardGolden ComputeBackwardGolden(int t, int b, int i, int h)
 static const float kAtol = 1.0e-3F;
 static const float kRtol = 1.0e-3F;
 
-static bool CheckTensor(const ge::Tensor& tensor, const vector<int64_t>& expectShape,
-                        const std::vector<double>& golden, const char* name)
+static bool CheckTensor(const ge::Tensor& tensor, const vector<int64_t>& expectShape, const std::vector<double>& golden,
+                        const char* name)
 {
     const TensorDesc& desc = tensor.GetTensorDesc();
     const Shape& actual = desc.GetShape();
@@ -428,8 +428,7 @@ static bool CheckTensor(const ge::Tensor& tensor, const vector<int64_t>& expectS
         const float tolerance = kAtol + kRtol * std::fabs(want);
         if (!std::isfinite(got) || std::fabs(got - want) > tolerance) {
             if (bad < 5) {
-                printf("%s value mismatch at %zu: %.9g vs golden %.9g (tol %.9g)\n", name, index, got, want,
-                       tolerance);
+                printf("%s value mismatch at %zu: %.9g vs golden %.9g (tol %.9g)\n", name, index, got, want, tolerance);
             }
             ++bad;
             badIdx.push_back(index);
@@ -581,7 +580,7 @@ int main(int argc, char* argv[])
                                 "wci_grad", "wcf_grad",     "wco_grad",    "b_grad"};
     const std::vector<double>* goldens[8] = {&golden.xGrad,   &golden.csPrevGrad, &golden.hPrevGrad, &golden.wGrad,
                                              &golden.wciGrad, &golden.wcfGrad,    &golden.wcoGrad,   &golden.bGrad};
-    const vector<int64_t>* outShapes[8] = {&x_shape,  &prev_shape, &prev_shape, &w_shape,
+    const vector<int64_t>* outShapes[8] = {&x_shape, &prev_shape, &prev_shape, &w_shape,
                                            &h_shape, &h_shape,    &h_shape,    &b_shape};
     bool allOk = true;
     for (size_t i = 0; i < 8; ++i) {
@@ -603,8 +602,7 @@ int main(int argc, char* argv[])
          * (batch, column) placement out of cs_prev_grad. Expected: non-zeros ONLY at
          * col == g_c0. A non-zero at col != g_c0 is a restage window shift, and the
          * distance is the shift. */
-        printf("IMPULSE h_grad[t=%d,b=%d,c=%d]=1, gates=0.5, w=x=cs_prev=h_prev=b=peep=cs_grad=0\n", g_t0, g_b0,
-               g_c0);
+        printf("IMPULSE h_grad[t=%d,b=%d,c=%d]=1, gates=0.5, w=x=cs_prev=h_prev=b=peep=cs_grad=0\n", g_t0, g_b0, g_c0);
         const size_t idxB[3] = {7, 1, 2};
         const char* nmB[3] = {"b_grad[gate,col]", "cs_prev_grad[batch,col]", "h_prev_grad[batch,col]"};
         /* x_grad readout ([T,B,I], nonzero only at the impulse's (t0,b0)): which Wx ROW
