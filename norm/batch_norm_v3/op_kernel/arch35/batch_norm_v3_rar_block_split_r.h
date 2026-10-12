@@ -520,7 +520,7 @@ private:
                 for (uint16_t i = 0; i < loopCount; i++) {
                     mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
                     AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNumB32, i,
-                                                                                       VL_FP32);
+                                                                                       VL_F32);
                     LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, a_idx * processRAlignNum + i * VL_F32);
                     LoadAlign(tmpMean, meanTensorAddr, regAddr);
                     LoadAlign(tmpM2, m2TensorAddr, regAddr);
