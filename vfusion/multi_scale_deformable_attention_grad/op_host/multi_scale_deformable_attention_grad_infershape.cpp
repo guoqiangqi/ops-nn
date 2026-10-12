@@ -18,6 +18,7 @@
 #include "register/op_impl_registry.h"
 #include "register/op_def_registry.h"
 #include "util/math_util.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -36,6 +37,22 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttentionGrad(gert::Infe
     gert::Shape* gradSampleLocShape = context->GetOutputShape(1);
     gert::Shape* gradAttnWeightShape = context->GetOutputShape(2);
     if ((gradValueShape == nullptr) || (gradSampleLocShape == nullptr) || (gradAttnWeightShape == nullptr)) {
+        return ge::GRAPH_FAILED;
+    }
+    if (Ops::Base::IsUnknownRank(*valueShape) || Ops::Base::IsUnknownRank(*samplingLocationsShape)) {
+        Ops::Base::SetUnknownRank(*gradValueShape);
+        Ops::Base::SetUnknownRank(*gradSampleLocShape);
+        Ops::Base::SetUnknownRank(*gradAttnWeightShape);
+        return ge::GRAPH_SUCCESS;
+    }
+    if (valueShape->GetDimNum() != 4) {
+        OP_LOGE(context->GetNodeName(), "Expected value to be a 4-D tensor, but got %zu dims.",
+                valueShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    if (samplingLocationsShape->GetDimNum() != 6) {
+        OP_LOGE(context->GetNodeName(), "Expected sampling_locations to be a 6-D tensor, but got %zu dims.",
+                samplingLocationsShape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
     gradValueShape->SetDimNum(0);
