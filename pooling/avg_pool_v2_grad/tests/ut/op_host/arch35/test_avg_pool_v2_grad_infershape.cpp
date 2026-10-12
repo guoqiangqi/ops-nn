@@ -189,6 +189,20 @@ TEST_F(AvgPoolV2GradInfershape, fail_invalid_strides_length)
                                        ge::GRAPH_FAILED, "");
 }
 
+TEST_F(AvgPoolV2GradInfershape, fail_nonpositive_spatial_ksize)
+{
+    ExecuteAvgPoolV2GradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT16,
+                                       "NCHW", "CALCULATED", {1, 1, 0, 2}, {1, 1, 2, 2}, {0, 0, 0, 0}, false, false,
+                                       true, 0, ge::GRAPH_FAILED, "");
+}
+
+TEST_F(AvgPoolV2GradInfershape, fail_nonpositive_spatial_stride)
+{
+    ExecuteAvgPoolV2GradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT16,
+                                       "NCHW", "CALCULATED", {1, 1, 2, 2}, {1, 1, 0, 2}, {0, 0, 0, 0}, false, false,
+                                       true, 0, ge::GRAPH_FAILED, "");
+}
+
 TEST_F(AvgPoolV2GradInfershape, fail_invalid_dim_count_5d)
 {
     ExecuteAvgPoolV2GradInfershapeTest({2, 3, 8, 8, 4}, {{2, 3, 8, 8, 4}, {2, 3, 8, 8, 4}}, ge::FORMAT_ND, ge::DT_FLOAT,

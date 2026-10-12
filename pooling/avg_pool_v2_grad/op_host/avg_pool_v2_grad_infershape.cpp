@@ -127,6 +127,15 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
     }
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
+    for (size_t idx = 0; idx < ATTR_LIST_SHAPE_SIZE; ++idx) {
+        if (ksize_data[idx] <= 0) {
+            std::string attrDimName = "ksize[" + std::to_string(idx) + "]";
+            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), attrDimName.c_str(),
+                                      std::to_string(ksize_data[idx]).c_str(), "greater than 0");
+            return GRAPH_FAILED;
+        }
+    }
+
     if (dataFormatStr == "NCHW" || dataFormatStr == "NHWC") {
         size_t channelDimIdx = dataFormatStr == "NHWC" ? IDX_THREE : IDX_ONE;
         ge::graphStatus ret = CheckNonSpatialDimIsOne(context, ksize_data, "ksize", IDX_ZERO, channelDimIdx);
@@ -143,6 +152,15 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
+
+    for (size_t idx = 0; idx < ATTR_LIST_SHAPE_SIZE; ++idx) {
+        if (strides_data[idx] <= 0) {
+            std::string attrDimName = "strides[" + std::to_string(idx) + "]";
+            OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), attrDimName.c_str(),
+                                      std::to_string(strides_data[idx]).c_str(), "greater than 0");
+            return GRAPH_FAILED;
+        }
+    }
 
     if (dataFormatStr == "NCHW" || dataFormatStr == "NHWC") {
         size_t channelDimIdx = dataFormatStr == "NHWC" ? IDX_THREE : IDX_ONE;
