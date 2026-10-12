@@ -64,7 +64,6 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpSparseApplyAd
     for (uint64_t idx = globalTid; idx < totalU64; idx += stride) {
         int64_t i = static_cast<int64_t>(idx) / innerDim;
         int64_t j = static_cast<int64_t>(idx) % innerDim;
-
         Tindex index = indices[i];
         if (index < 0 || static_cast<int64_t>(index) >= firstDim) {
             continue;
