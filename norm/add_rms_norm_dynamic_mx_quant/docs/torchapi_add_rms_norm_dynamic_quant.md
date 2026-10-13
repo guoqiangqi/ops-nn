@@ -97,17 +97,6 @@
   - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
   - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
 
-## 空 Tensor 与动态形状
-
-令 R 为 x1 最后一轴长度，batch 为其余维度。两类空 Tensor 的行为不同：
-
-- 批维有零，例如 x1 为 `(0,64)`：y、x 均为 `(0,64)`，mxscale 为 `(0,1,2)`；启用 rstd 时为 `(0,1)`，这些输出均没有元素。ACLNN 在此路径返回成功，workspaceSize 为 0。
-- 仅归约轴为空，例如 x1 为 `(2,0)`：y、x 均为 `(2,0)`，mxscale 为 `(2,0,2)`；启用 rstd 时为 `(2,1)`，其元素为 NaN。批维和归约轴同时为零时，所有这些输出均没有元素。
-
-`output_rstd/outputRstd=false` 时，rstd 没有有效数值，调用方不能读取它作为计算结果。GE 的 rstd 仍为必选输出描述符，关闭时使用 `(0,)` 空占位；ACLNN 此时允许 rstdOut 为 nullptr。PyTorch 保留其既有占位返回约定，不为该占位赋予数值含义。PyTorch 的 FP4 y 使用 uint8 打包，尾轴长度为 R/2，空尾轴仍为零。
-
-GE 图编译可使用未知维 `-1` 或未知 rank 的 `[-2]` 表示，输出推导保留相应未知信息。执行时输入须具体化为 rank 1～7，满足尾轴、gamma/beta 和 dtype 约束。ACLNN 的运行时 aclTensor 必须具有具体 shape，不使用负长度分配 Tensor；图编译支持未知形状不表示允许运行时传入未知长度。
-
 ## 函数原型
 
 ```python
@@ -285,6 +274,8 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
 - 参数类型严格校验（eager直调，即`cann_ops_nn.add_rms_norm_dynamic_quant`、`cann_ops_nn.ops.add_rms_norm_dynamic_quant`或直接导入本函数时）：x1/x2/gamma须为`torch.Tensor`，beta/x3须为`torch.Tensor`或`None`；标量参数中dst_type、scale_alg仅接受Python原生int（bool拒绝，`enum.IntEnum`因其为int子类而接受），round_mode仅接受精确str，output_rstd仅接受精确bool，epsilon仅接受精确int/float。传入torch.dtype、numpy标量（含`np.float64`、`np.str_`这类Python内建类型的子类）等第三方类型会在入口直接抛出指名参数的TypeError（如`dst_type=torch.float8_e5m2`被拒绝），不做隐式转换或归一化。
 - 直接经`torch.ops.cann_ops_nn.add_rms_norm_dynamic_quant`调用时（绕过公开入口），标量参数会先由torch dispatcher按schema完成类型转换：torch.dtype会被框架转换为其内部枚举序号（如`torch.float8_e5m2 -> 23`、`torch.int4 -> 40`），入口类型拦截在该路径不生效，由dst_type值域校验兜底。为避免歧义，请显式传入int枚举值（35/36/40/41）。
 - mxscale输出shape约束：rank(mxscale) = rank(x1) + 1，mxscale.shape[-2] = ceil(ceil(x1.shape[-1] / 32) / 2)，mxscale.shape[-1] = 2，其他维度与x1一致。
+- 空Tensor：x1除最后一维外的任一维长度为0时，所有返回Tensor均为空；仅最后一维长度为0时，y、x、mxscale为空，output_rstd为True时rstd元素为NaN。FP4的y仍按返回值说明使用uint8打包，空尾轴长度为0。
+- output_rstd为False时，rstd仍按返回值说明返回占位Tensor，其内容未定义，不能作为有效计算结果读取。
 
 ## 确定性计算
 

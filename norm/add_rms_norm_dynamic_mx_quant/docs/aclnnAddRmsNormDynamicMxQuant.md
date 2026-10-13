@@ -87,22 +87,11 @@
   - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
   - 应用到量化的最终步骤：$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$
 
-## 空 Tensor 与动态形状
-
-令 R 为 x1 最后一轴长度，batch 为其余维度。两类空 Tensor 的行为不同：
-
-- 批维有零，例如 x1 为 `(0,64)`：y、x 均为 `(0,64)`，mxscale 为 `(0,1,2)`；启用 rstd 时为 `(0,1)`，这些输出均没有元素。ACLNN 在此路径返回成功，workspaceSize 为 0。
-- 仅归约轴为空，例如 x1 为 `(2,0)`：y、x 均为 `(2,0)`，mxscale 为 `(2,0,2)`；启用 rstd 时为 `(2,1)`，其元素为 NaN。批维和归约轴同时为零时，所有这些输出均没有元素。
-
-`output_rstd/outputRstd=false` 时，rstd 没有有效数值，调用方不能读取它作为计算结果。GE 的 rstd 仍为必选输出描述符，关闭时使用 `(0,)` 空占位；ACLNN 此时允许 rstdOut 为 nullptr。PyTorch 保留其既有占位返回约定，不为该占位赋予数值含义。PyTorch 的 FP4 y 使用 uint8 打包，尾轴长度为 R/2，空尾轴仍为零。
-
-GE 图编译可使用未知维 `-1` 或未知 rank 的 `[-2]` 表示，输出推导保留相应未知信息。执行时输入须具体化为 rank 1～7，满足尾轴、gamma/beta 和 dtype 约束。ACLNN 的运行时 aclTensor 必须具有具体 shape，不使用负长度分配 Tensor；图编译支持未知形状不表示允许运行时传入未知长度。
-
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用`aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize`接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用`aclnnAddRmsNormDynamicMxQuant`接口执行计算。
 
-```Cpp
+```cpp
 aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
   const aclTensor *x1,
   const aclTensor *x2,
@@ -121,7 +110,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize(
   aclOpExecutor  **executor)
 ```
 
-```Cpp
+```cpp
 aclnnStatus aclnnAddRmsNormDynamicMxQuant(
   void          *workspace,
   uint64_t       workspaceSize,
@@ -156,7 +145,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x1（aclTensor*）</td>
+      <td>x1（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的x1。</td>
       <td><ul><li>支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
@@ -166,7 +155,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2（aclTensor*）</td>
+      <td>x2（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的x2。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与x1保持一致。</li></ul></td>
@@ -176,7 +165,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的gamma。</td>
       <td><ul><li>支持空Tensor。</li><li>shape只能为一维，需要与x1最后一维维度匹配。</li><li>数据类型默认与输入x1一致；若不一致，则显式设为FLOAT32。</li></ul></td>
@@ -186,7 +175,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>√</td>
     </tr>
     <tr>
-      <td>beta（aclTensor*）</td>
+      <td>beta（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>如果提供，shape和数据类型需要与gamma保持一致。</li></ul></td>
@@ -279,7 +268,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输入加法结果的均方根倒数（含 epsilon）。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x1保持一致，除最后一维外各维度与x1对应维度保持一致，最后一维为1。rstdOut shape与x1 shape关系举例：若x1 shape为(2,3,4,8)，则rstdOut shape为(2,3,4,1)。</li><li>当outputRstd为False时，rstdOut为无效输出。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x1保持一致，除最后一维外各维度与x1对应维度保持一致，最后一维为1。rstdOut shape与x1 shape关系举例：若x1 shape为(2,3,4,8)，则rstdOut shape为(2,3,4,1)。</li><li>当outputRstd为False时，允许传入nullptr；传入非空指针时，其内容也不能作为有效计算结果读取。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -408,9 +397,15 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 ## 约束说明
 
+- 输入Tensor的shape须为调用时已确定的具体形状，各维长度须为非负整数。
+
+- **空Tensor说明**
+  - 除最后一维外，x1任一维长度为0时，有效输出均为空Tensor，接口返回成功，workspaceSize为0。
+  - x1仅最后一维长度为0时，yOut、xOut和mxscaleOut为空Tensor；若outputRstd为True，rstdOut最后一维长度为1，其余维度与x1一致，元素填充NaN。例如x1为`(2,0)`时，rstdOut为`(2,1)`。outputRstd为False时不产生有效的rstdOut。
+
 - **边界值场景说明**
-  - 当输入是Inf时：1、输出yOut为0；2、输出xOut为Inf；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为0。
-  - 当输入是NaN时：1、输出yOut为0；2、输出xOut为Nan；3、输出mxscaleOut为255，偶数pad填充值为0；4、输出rstdOut为NaN。
+  - 当输入是Inf时：1、输出yOut为0；2、输出xOut为Inf；3、输出mxscaleOut为255，偶数pad填充值为0；4、outputRstd为True时，输出rstdOut为0。
+  - 当输入是NaN时：1、输出yOut为0；2、输出xOut为NaN；3、输出mxscaleOut为255，偶数pad填充值为0；4、outputRstd为True时，输出rstdOut为NaN。
 
 - **数据格式说明**
 
@@ -457,7 +452,7 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
