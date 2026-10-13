@@ -44,32 +44,18 @@ def search_file(aclnn_cpp):
 def modify_gen_aclnn(build_path):
     auto_gen_cpps = Path(os.path.join(build_path, "autogen")).rglob("aclnn*.cpp")
     for aclnn_cpp in auto_gen_cpps:
-        (op_type, index) = search_file(aclnn_cpp)
-        if op_type:
-            shell_exec(
-                [
-                    "bash",
-                    "-c",
-                    f"""sed -i 's/{op_type}_op_resource.h/op_resource_nn.h/g' {aclnn_cpp}""",
-                ],
-                shell=False,
-            )
-            shell_exec(
-                [
-                    "bash",
-                    "-c",
-                    f"""sed -i 's/{op_type}_RESOURCES/AUTO_GEN_OP_RESOURCE({op_type})/g' {aclnn_cpp}""",
-                ],
-                shell=False,
-            )
-            shell_exec(
-                [
-                    "bash",
-                    "-c",
-                    f"sed -i '{index}i\\EXTERN_OP_RESOURCE({op_type})' {aclnn_cpp}",
-                ],
-                shell=False,
-            )
+        op_type, index = search_file(aclnn_cpp)
+        if not op_type:
+            continue
+        text = aclnn_cpp.read_text(encoding="utf-8")
+        text = text.replace(f"{op_type}_op_resource.h", "op_resource_nn.h")
+        text = text.replace(f"{op_type}_RESOURCES", f"AUTO_GEN_OP_RESOURCE({op_type})")
+        declaration = f"EXTERN_OP_RESOURCE({op_type})"
+        if declaration not in text:
+            lines = text.splitlines(keepends=True)
+            lines.insert(index - 1, declaration + "\n")
+            text = "".join(lines)
+        aclnn_cpp.write_text(text, encoding="utf-8")
     return
 
 
