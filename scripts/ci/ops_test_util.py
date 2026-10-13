@@ -76,11 +76,11 @@ def check_precision(result_csv, op_name=None, testcase_name=None):
     passed = 0
     for row in rows:
         if len(row) <= idx:
-            continue
+            return 1
         total += 1
         if row[idx] == "PASS":
             passed += 1
-    return 0 if passed == total else 1
+    return 0 if total > 0 and passed == total else 1
 
 
 def summarize(result_csv, op_name, test_type, summary_file):
@@ -101,7 +101,7 @@ def summarize(result_csv, op_name, test_type, summary_file):
         for row in rows:
             if len(row) == 0:
                 continue
-            status = "PASS" if idx == -1 else row[idx] if len(row) > idx else "FAIL"
+            status = row[idx] if idx >= 0 and len(row) > idx else "FAIL"
             f.write(f"{op_name},{row[0]},{test_type},{result_csv},{status}\n")
 
 
