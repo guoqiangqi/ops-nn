@@ -14,14 +14,15 @@
 
 /*!
  * \file gmsq_gmm_blaze.h
- * \brief Stage-1 of grouped_matmul_situ_quant: INT4->INT8 weight preprocessing followed by
+ * \brief Stage-1 of grouped_matmul_situ_quant: optional INT4->INT8 weight preprocessing followed by
  *        the ops-tensor Blaze fixpipe-quant GMM, writing gmmOut (BF16) into the user workspace.
  *
  * Assembly ported from ops/gmm/grouped_matmul arch35 gmm_s8s4_perchannel_tensor_api.h
  * (InvokeGmmS8S4TensorApi). Differences from the source template:
  *   - YType is fixed to bfloat16_t (stage-2 K3 kernel expects a BF16 GMM output).
- *   - Weight layout is fixed to FRACTAL_NZ legacy C0=64 KN-NZ (business format), so
- *     inputTransposedNz=false / inputNzC032=false.
+ *   - Weight layout is FRACTAL_NZ. The compatibility input is legacy C0=64 INT4 KN-NZ
+ *     (inputTransposedNz=false / inputNzC032=false); the low-latency input is already
+ *     expanded standard C0=32 INT8 NZ and bypasses preprocessing.
  *   - Symmetric per-channel quantization (deqScale [E,1,N] uint64, fp32 scale in the low
  *     32 bits, KGroupCount=1): quantMode=PERCHANNEL_MODE and withOffset=false; the row-sum
  *     preprocessing stage of the source template is therefore dropped.
@@ -63,13 +64,14 @@ __aicore__ inline void InvokeGmmSituQuantStage1(GM_ADDR x, GM_ADDR weight, GM_AD
 
     const auto &mm = tilingData->gmm;
     const auto &pre = tilingData->pre;
-    GM_ADDR expandedWeight = userWorkspace + pre.expandedWeightOffsetBytes;
+    GM_ADDR expandedWeight = pre.weightPreExpanded != 0U ? weight : userWorkspace + pre.expandedWeightOffsetBytes;
     GM_ADDR tileWorkspace = userWorkspace + pre.tileWorkspaceOffsetBytes;
     GM_ADDR gmmOut = userWorkspace + pre.gmmOutOffsetBytes;
 
-    // Operator-owned preprocessing phase. Both AIV producers finish their GM
-    // writes before all cores enter the compute-only Tensor API kernel.
-    {
+    // Compatibility path: expand packed INT4 C0=64 NZ on every invocation.
+    // The low-latency path accepts model-load-time pre-expanded INT8 C0=32 NZ
+    // and enters the Tensor API kernel directly.
+    if (pre.weightPreExpanded == 0U) {
         using WeightPreprocess = GMSQ::INT4_PREPROCESS::Int4WeightToInt8Preprocess<LayoutB>;
         typename WeightPreprocess::Params weightParams{};
         weightParams.weightGmAddr = reinterpret_cast<GM_ADDR>(weight);

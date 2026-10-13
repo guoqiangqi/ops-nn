@@ -28,9 +28,10 @@ namespace ge {
  *
  * Inputs:
  *   x             (totalM, K) INT8 ND - MoE-concatenated activations.
- *   weight        (E, K, N) INT4 FRACTAL_NZ - logical shape; the payload is the legacy
+ *   weight        (E, K, N) INT4/INT8 FRACTAL_NZ - INT4 payload is the legacy
  *                 C0=64 KN-NZ int4 layout (torch int32 5D (E, ceil(N/64), ceil(K/16), 16, 8)
- *                 carrier reinterpreted as INT4, no byte movement).
+ *                 carrier reinterpreted as INT4, no byte movement). INT8 payload is the
+ *                 pre-expanded C0=32 NZ layout and bypasses per-call preprocessing.
  *   deq_scale     (E, 1, N) UINT64 ND - fp32 scale in the low 32 bits, KGroupCount = 1.
  *   per_token_scale (totalM,) FLOAT ND.
  *   group_list    (E,) INT64 ND - length type when group_list_type=1.
@@ -52,7 +53,7 @@ namespace ge {
  */
 REG_OP(GroupedMatmulSituQuant)
     .INPUT(x, TensorType({DT_INT8}))
-    .INPUT(weight, TensorType({DT_INT4}))
+    .INPUT(weight, TensorType({DT_INT4, DT_INT8}))
     .INPUT(deq_scale, TensorType({DT_UINT64}))
     .INPUT(per_token_scale, TensorType({DT_FLOAT}))
     .INPUT(group_list, TensorType({DT_INT64}))

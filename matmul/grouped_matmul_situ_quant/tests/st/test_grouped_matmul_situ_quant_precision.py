@@ -241,6 +241,21 @@ def pack_int4_nz_carrier(w8: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(carrier.astype(np.int32).copy())
 
 
+def pack_int8_nz_carrier(w8: np.ndarray) -> torch.Tensor:
+    """Pre-expand logical int4-range values into standard INT8 C0=32 KN-NZ.
+
+    This is intended for model initialization/offline conversion. Keeping this
+    carrier resident on NPU lets the fused inference kernel skip stage-0.
+    """
+    e, k, n = w8.shape
+    n1 = (n + 31) // 32
+    k2 = (k + 15) // 16
+    padded = np.zeros((e, k2 * 16, n1 * 32), dtype=np.int8)
+    padded[:, :k, :n] = w8
+    tiles = padded.reshape(e, k2, 16, n1, 32).transpose(0, 3, 1, 2, 4)
+    return torch.from_numpy(np.ascontiguousarray(tiles))
+
+
 def encode_fixpipe_scale(scale_f32: np.ndarray) -> torch.Tensor:
     """Encode fp32 dequant scales into the 950 FixPipe uint64 convention.
 
@@ -487,7 +502,7 @@ def _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, gro
                   f"(rel err={(float(actual_scale[r]) - float(expected_scale[r])) / max(abs(float(expected_scale[r])), 1e-30):.3e})")
 
 
-def run_case(case):
+def run_case(case, preexpanded_weight=False):
     """Run one (name, E, M, K, N, groups, beta, linear_beta, activate_left, style) case."""
     name, e, m, k, n, groups, beta, linear_beta, activate_left, style = case
     assert sum(groups) == m and len(groups) == e and all(g >= 0 for g in groups), \
@@ -495,7 +510,7 @@ def run_case(case):
     assert n % 2 == 0, f"{name}: N must be even"
 
     x, w8, scale, pts = _make_case_data(name, e, m, k, n, style)
-    weight_carrier = pack_int4_nz_carrier(w8)
+    weight_carrier = pack_int8_nz_carrier(w8) if preexpanded_weight else pack_int4_nz_carrier(w8)
     deq_scale = encode_fixpipe_scale(scale)
     group_list = torch.tensor(groups, dtype=torch.int64)
 
@@ -550,7 +565,8 @@ def run_case(case):
                 f"dequant_situ_quant standard rtol=0/atol=1")
     torch.testing.assert_close(actual_scale, expected_scale, rtol=5e-3, atol=1e-5)
 
-    print(f"[PASS] {name}: E={e} M={m} K={k} N={n} | "
+    weight_path = "pre-expanded-int8" if preexpanded_weight else "packed-int4"
+    print(f"[PASS] {name} ({weight_path}): E={e} M={m} K={k} N={n} | "
           f"y max|diff|={y_max_diff} (>1 count={y_bad}/{actual_y.numel()}) | "
           f"scale max rel err={scale_rel_max:.3e}")
 
@@ -582,6 +598,15 @@ def test_grouped_matmul_situ_quant_precision(case):
     if reason is not None:
         pytest.skip(reason)
     run_case(case)
+
+
+def test_grouped_matmul_situ_quant_preexpanded_weight():
+    """Regression for the low-latency path that bypasses per-call weight expansion."""
+    reason = _skip_reason()
+    if reason is not None:
+        pytest.skip(reason)
+    case = next(case for case in STANDARD_CASES if case[0] == "business_decode_1024")
+    run_case(case, preexpanded_weight=True)
 
 
 # ---------------------------------------------------------------------------

@@ -189,6 +189,7 @@ TEST_F(TestGroupedMatmulSituQuantTiling, businessShapeTiling)
     EXPECT_EQ(data->dsq.inputWidth, static_cast<uint32_t>(nDim));
     EXPECT_EQ(data->dsq.outputWidth, static_cast<uint32_t>(nDim / 2));
     EXPECT_EQ(data->dsq.usedCoreNum, 64U); // min(totalM, aivNum)
+    EXPECT_EQ(data->pre.weightPreExpanded, 0U);
     EXPECT_FLOAT_EQ(data->dsq.beta, 4.0f);
     EXPECT_FLOAT_EQ(data->dsq.linearBeta, 25.0f);
 
@@ -202,6 +203,84 @@ TEST_F(TestGroupedMatmulSituQuantTiling, businessShapeTiling)
     size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
     ASSERT_NE(workspaces, nullptr);
     EXPECT_EQ(workspaces[0], 16UL * 1024UL * 1024UL + data->pre.userWorkspaceSizeBytes);
+}
+
+TEST_F(TestGroupedMatmulSituQuantTiling, preExpandedInt8SkipsExpandedWeightWorkspace)
+{
+    const string opType = "GroupedMatmulSituQuant";
+    const int64_t totalM = 1024;
+    const int64_t kDim = 3584;
+    const int64_t nDim = 6144;
+    const int64_t experts = 14;
+
+    gert::StorageShape xShape = {{totalM, kDim}, {totalM, kDim}};
+    gert::StorageShape wShape = {{experts, kDim, nDim}, {experts, kDim, nDim}};
+    gert::StorageShape sShape = {{experts, 1, nDim}, {experts, 1, nDim}};
+    gert::StorageShape pShape = {{totalM}, {totalM}};
+    gert::StorageShape glShape = {{experts}, {experts}};
+    gert::StorageShape yShape = {{totalM, nDim / 2}, {totalM, nDim / 2}};
+    gert::StorageShape ysShape = {{totalM}, {totalM}};
+
+    fe::PlatFormInfos platformInfo;
+    GMSQ_HOST::GmsqCompileInfo compileInfo;
+    SetupTilingParse(opType, kAscend950CompileInfo, platformInfo, compileInfo);
+
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(5, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&xShape, &wShape, &sShape, &pShape, &glShape})
+                      .OutputShapes({&yShape, &ysShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(4.0f)},
+                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(25.0f)},
+                                  {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                                  {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .TilingData(tilingData.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(kAscend950CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
+    aicoreSpec["cube_freq"] = "1800";
+    map<string, string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    auto* raw = tilingContext->GetRawTilingData();
+    ASSERT_NE(raw, nullptr);
+    auto* data = reinterpret_cast<const GroupedMatmulSituQuantTilingData*>(raw->GetData());
+    EXPECT_EQ(data->pre.weightPreExpanded, 1U);
+    EXPECT_EQ(data->pre.tileWorkspaceOffsetBytes, 0UL);
+    EXPECT_EQ(data->gmm.baseM, 64U);
+    const uint64_t tileSize = 32UL * CeilAlignTo(64UL * 256UL * 2UL, 512UL);
+    const uint64_t gmmOutSize = CeilAlignTo(1024UL * 6144UL * 2UL, 512UL);
+    EXPECT_EQ(data->pre.gmmOutOffsetBytes, tileSize);
+    EXPECT_EQ(data->pre.userWorkspaceSizeBytes, tileSize + gmmOutSize);
+    size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+    ASSERT_NE(workspaces, nullptr);
+    EXPECT_EQ(workspaces[0], 16UL * 1024UL * 1024UL + tileSize + gmmOutSize);
 }
 
 TEST_F(TestGroupedMatmulSituQuantTiling, oddWeightNRejected)

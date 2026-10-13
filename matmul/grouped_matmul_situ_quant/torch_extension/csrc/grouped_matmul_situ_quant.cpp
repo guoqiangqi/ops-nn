@@ -19,11 +19,10 @@
  *
  * Follows the pattern of quant_matmul_activation_quant/torch_extension. Two
  * business-side input conventions are handled here:
- *   - weight: passed as the legacy C0=64 KN-NZ int4 carrier, i.e. a torch int32
- *     5D tensor (E, ceil(N/64), ceil(K/16), 16, 8). The aclTensor is created with
- *     the logical 3D view (E, K, N), dtype INT4, format FRACTAL_NZ and the physical
- *     storage shape (E, ceil(N/64), ceil(K/16), 16, 64), sharing the carrier bytes
- *     (zero-copy, same convention as examples/arch35/test_aclnn_grouped_matmul_situ_quant.cpp).
+ *   - weight: either the legacy C0=64 KN-NZ int4 carrier (torch int32 5D
+ *     (E, ceil(N/64), ceil(K/16), 16, 8)), or a model-load-time pre-expanded
+ *     C0=32 INT8 NZ carrier (torch int8 5D (E, ceil(N/32), ceil(K/16), 16, 32)).
+ *     The latter skips the per-inference INT4 expansion and is the low-latency path.
  *   - deq_scale: fp32 scales pre-encoded into the 950 FixPipe uint64 convention
  *     (fp32 bits in the low 32 half-word, bit46 = M1 mode). Callers pass the encoded
  *     values in a torch int64 tensor (E, 1, N) which is reinterpreted as UINT64.
@@ -44,6 +43,7 @@ namespace matmul {
 namespace {
 constexpr int64_t NZ_CARRIER_RANK = 5;   // (E, n1, k2, 16, 8) int32 words
 constexpr int64_t NZ_N0 = 64;            // int4 elements per N block (C0=64)
+constexpr int64_t NZ_INT8_N0 = 32;       // int8 elements per N block (C0=32)
 constexpr int64_t NZ_K0 = 16;            // K rows per K block
 constexpr int64_t NZ_WORDS_PER_KROW = 8; // 64 nibbles / 8 per uint32
 
@@ -56,19 +56,23 @@ std::vector<int64_t> ContiguousStrides(const std::vector<int64_t>& shape)
     return strides;
 }
 
-// Build the INT4 FRACTAL_NZ aclTensor over the int32 carrier storage.
-aclTensor* CreateInt4NzWeightTensor(const at::Tensor& carrier, int64_t e, int64_t k, int64_t n)
+// Build a logical (E,K,N) FRACTAL_NZ aclTensor over either packed INT4 C0=64
+// or pre-expanded INT8 C0=32 carrier storage.
+aclTensor* CreateNzWeightTensor(const at::Tensor& carrier, int64_t e, int64_t k, int64_t n)
 {
     static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
     TORCH_CHECK(aclCreateTensor != nullptr, "aclCreateTensor is not available.");
 
     const std::vector<int64_t> viewShape = {e, k, n};
     const std::vector<int64_t> viewStrides = ContiguousStrides(viewShape);
-    const int64_t n1 = (n + NZ_N0 - 1) / NZ_N0;
+    const bool preExpanded = carrier.scalar_type() == at::kChar;
+    const int64_t innerN = preExpanded ? NZ_INT8_N0 : NZ_N0;
+    const int64_t n1 = (n + innerN - 1) / innerN;
     const int64_t k2 = (k + NZ_K0 - 1) / NZ_K0;
-    const std::vector<int64_t> storageShape = {e, n1, k2, NZ_K0, NZ_N0}; // int4 elements
+    const std::vector<int64_t> storageShape = {e, n1, k2, NZ_K0, innerN};
+    const aclDataType dtype = preExpanded ? ACL_INT8 : ACL_INT4;
 
-    return aclCreateTensor(viewShape.data(), viewShape.size(), ACL_INT4, viewStrides.data(), 0,
+    return aclCreateTensor(viewShape.data(), viewShape.size(), dtype, viewStrides.data(), 0,
                            ACL_FORMAT_FRACTAL_NZ, storageShape.data(), storageShape.size(),
                            const_cast<void*>(carrier.data_ptr()));
 }
@@ -119,12 +123,15 @@ aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType 
 void ParseWeightDims(const at::Tensor& carrier, const c10::optional<std::vector<int64_t>>& weightDims, int64_t& e,
                      int64_t& k, int64_t& n)
 {
-    TORCH_CHECK(carrier.dim() == NZ_CARRIER_RANK, "weight_carrier must be the int32 5D NZ carrier "
-                                                  "(E, ceil(N/64), ceil(K/16), 16, 8), got rank ",
+    TORCH_CHECK(carrier.dim() == NZ_CARRIER_RANK, "weight_carrier must be a 5D NZ carrier, got rank ",
                 carrier.dim());
-    TORCH_CHECK(carrier.scalar_type() == at::kInt, "weight_carrier must be int32, got ",
-                carrier.scalar_type());
+    const bool packedInt4 = carrier.scalar_type() == at::kInt;
+    const bool preExpanded = carrier.scalar_type() == at::kChar;
+    TORCH_CHECK(packedInt4 || preExpanded,
+                "weight_carrier must be packed int32/INT4 or pre-expanded int8, got ", carrier.scalar_type());
     TORCH_CHECK(carrier.is_contiguous(), "weight_carrier must be contiguous.");
+    const int64_t innerN = preExpanded ? NZ_INT8_N0 : NZ_N0;
+    const int64_t trailingN = preExpanded ? NZ_INT8_N0 : NZ_WORDS_PER_KROW;
     if (weightDims.has_value()) {
         const auto& dims = weightDims.value();
         TORCH_CHECK(dims.size() == 3, "weight_dims must be (E, K, N), got size ", dims.size());
@@ -132,21 +139,22 @@ void ParseWeightDims(const at::Tensor& carrier, const c10::optional<std::vector<
         k = dims[1];
         n = dims[2];
         TORCH_CHECK(e > 0 && k > 0 && n > 0, "weight_dims must be positive, got (", e, ", ", k, ", ", n, ")");
-        const int64_t expectN1 = (n + NZ_N0 - 1) / NZ_N0;
+        const int64_t expectN1 = (n + innerN - 1) / innerN;
         const int64_t expectK2 = (k + NZ_K0 - 1) / NZ_K0;
         TORCH_CHECK(carrier.size(0) == e && carrier.size(1) == expectN1 && carrier.size(2) == expectK2 &&
-                        carrier.size(3) == NZ_K0 && carrier.size(4) == NZ_WORDS_PER_KROW,
+                        carrier.size(3) == NZ_K0 && carrier.size(4) == trailingN,
                     "weight_carrier shape (", carrier.size(0), ", ", carrier.size(1), ", ", carrier.size(2), ", ",
                     carrier.size(3), ", ", carrier.size(4), ") does not match weight_dims (E=", e, ", K=", k,
                     ", N=", n, ")");
         return;
     }
-    // Derive from the carrier: only exact when K % 16 == 0 and N % 64 == 0.
+    // Derive from the carrier: exact when K and N are aligned to the carrier's C0.
     e = carrier.size(0);
-    n = carrier.size(1) * NZ_N0;
+    n = carrier.size(1) * innerN;
     k = carrier.size(2) * NZ_K0;
-    TORCH_CHECK(carrier.size(3) == NZ_K0 && carrier.size(4) == NZ_WORDS_PER_KROW,
-                "weight_carrier trailing dims must be (16, 8), got (", carrier.size(3), ", ", carrier.size(4), ")");
+    TORCH_CHECK(carrier.size(3) == NZ_K0 && carrier.size(4) == trailingN,
+                "weight_carrier trailing dims must be (16, ", trailingN, "), got (", carrier.size(3), ", ",
+                carrier.size(4), ")");
 }
 } // namespace
 
@@ -194,7 +202,7 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     TensorWrapper perTokenScaleWrapper = {perTokenScale, ACL_FLOAT};
     TensorWrapper groupListWrapper = {groupList, ACL_INT64};
     TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT};
-    aclTensor* weightAcl = CreateInt4NzWeightTensor(weightCarrier, e, k, n);
+    aclTensor* weightAcl = CreateNzWeightTensor(weightCarrier, e, k, n);
 
     ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleWrapper,
               groupListWrapper, beta, linearBeta, activateLeft, groupListType, yAcl, yScaleWrapper);

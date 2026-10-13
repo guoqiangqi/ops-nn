@@ -19,7 +19,7 @@
  *
  * Layout (three logical sections, one struct so a single memcpy moves it to GM):
  *   gmm : mirrors Blaze::Gemm::Kernel::GemmUniversal(fixpipe-quant)::GMMTiling fields.
- *   pre : INT4->INT8 weight preprocessing + workspace section offsets.
+ *   pre : optional INT4->INT8 weight preprocessing + workspace section offsets.
  *   dsq : stage-2 Situ activation + per-row dynamic quant (K3 kernel port).
  */
 #pragma once
@@ -43,7 +43,7 @@ struct GmsqGmmTiling {
     // K elements sharing one [N] scale vector; for per-channel (KGroupCount=1)
     // this is the full k so quantGroupNum degenerates to 1.
     uint32_t quantGroupSize = 0;
-    uint32_t quantMode = 0; // 1 = PERCHANNEL_MODE (see Blaze::Gemm::QuantMode)
+    uint32_t quantMode = 0; // 0x2 = PERCHANNEL_MODE (see Blaze::Gemm::QuantMode)
     uint32_t kAL1 = 0;
     uint32_t kBL1 = 0;
     uint32_t nBufferNum = 2;
@@ -52,13 +52,15 @@ struct GmsqGmmTiling {
     uint8_t reserved[2] = {0};
 };
 
-// Stage-0 preprocessing + user workspace section bookkeeping. All offsets are
-// relative to the user workspace returned by GetUserWorkspace().
+// Optional stage-0 preprocessing + user workspace section bookkeeping. All
+// offsets are relative to the user workspace returned by GetUserWorkspace().
 struct GmsqPreprocessParams {
     uint32_t coreNum = 0;  // AIC count (blockDim of the mixed kernel)
     uint32_t aivNum = 0;   // AIV count (stage-2 worker pool)
     uint32_t usedCoreNum = 0; // min(totalM, aivNum): stage-2 active cores
-    uint32_t reserved = 0;
+    // 1 when weight is already standard INT8 C0=32 NZ. In that mode stage-0
+    // is skipped and expandedWeightOffsetBytes is unused.
+    uint32_t weightPreExpanded = 0;
     uint64_t expandedWeightOffsetBytes = 0;
     uint64_t tileWorkspaceOffsetBytes = 0;
     uint64_t gmmOutOffsetBytes = 0;

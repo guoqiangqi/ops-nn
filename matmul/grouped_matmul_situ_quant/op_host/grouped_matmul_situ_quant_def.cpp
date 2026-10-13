@@ -19,7 +19,9 @@
  * Fused MoE W4A8 grouped matmul + Situ activation + per-row dynamic INT8 quantization.
  * Interface contract (business shape):
  *   x              (totalM, K)      INT8    ND          MoE-concatenated activations
- *   weight         (E, K, N)        INT4    FRACTAL_NZ  logical shape; data is the legacy
+ *   weight         (E, K, N)        INT4/INT8 FRACTAL_NZ INT4 is the compatibility input;
+ *                                                 INT8 is model-load-time pre-expanded C0=32 NZ
+ *                                                 and skips stage-0. INT4 data is the legacy
  *                                                 C0=64 KN-NZ int4 layout, i.e. the torch
  *                                                 int32 5D (E, ceil(N/64), ceil(K/16), 16, 8)
  *                                                 carrier reinterpreted as INT4.
@@ -45,41 +47,45 @@ class GroupedMatmulSituQuant : public OpDef {
 public:
     explicit GroupedMatmulSituQuant(const char* name) : OpDef(name)
     {
+        // OpDef dtype/format lists are zipped into binary compile configurations.
+        // Keep every input/output list at length two: config 0 is packed INT4,
+        // config 1 is pre-expanded INT8. The bin-param generator does not
+        // broadcast one-item lists across configurations.
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_INT8, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("weight")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT4})
-            .Format({ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_INT4, ge::DT_INT8})
+            .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
         this->Input("deq_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_UINT64})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_UINT64, ge::DT_UINT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("per_token_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Input("group_list")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT64})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_INT8, ge::DT_INT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("y_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(true);

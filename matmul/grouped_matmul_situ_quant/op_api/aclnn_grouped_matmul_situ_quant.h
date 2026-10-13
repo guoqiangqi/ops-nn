@@ -31,8 +31,9 @@ extern "C" {
  * @domain aclnn_ops_infer
  * 算子功能：MoE W4A8 grouped matmul + Situ激活 + 逐行动态INT8量化（ascend950）。
  * @param [in] x: 激活输入，(totalM, K) INT8 ND，按专家顺序拼接。
- * @param [in] weight: 权重，(E, K, N) INT4 FRACTAL_NZ（逻辑shape；数据为legacy C0=64 KN-NZ
- *                     int4布局，与torch int32 5D (E, ceil(N/64), ceil(K/16), 16, 8) 载体逐字节一致）。
+ * @param [in] weight: 权重，(E, K, N) INT4/INT8 FRACTAL_NZ。INT4 为legacy C0=64 KN-NZ兼容布局，
+ *                     与torch int32 5D (E, ceil(N/64), ceil(K/16), 16, 8) 载体逐字节一致；
+ *                     INT8 为模型加载时预展开的 C0=32 NZ，可跳过每次权重预处理。
  * @param [in] deqScale: 反量化scale，(E, 1, N) UINT64，fp32 scale位于低32位，KGroupCount=1。
  * @param [in] perTokenScale: per-token scale，(totalM,) FLOAT。
  * @param [in] groupList: 专家分组列表，(E,) INT64。

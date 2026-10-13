@@ -98,8 +98,11 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
         wK = wShape.GetDim(1);
         n = wShape.GetDim(2);
     } else if (wShape.GetDimNum() == 5UL) {
+        const auto* weightDesc = context->GetInputDesc(WEIGHT_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+        const int64_t nzInnerN = weightDesc->GetDataType() == ge::DT_INT8 ? 32L : 64L;
         wK = wShape.GetDim(2) * 16L;
-        n = wShape.GetDim(1) * 64L;
+        n = wShape.GetDim(1) * nzInnerN;
     } else {
         OP_LOGE(opName, "weight rank must be 3 or 5, got %zu.", wShape.GetDimNum());
         return ge::GRAPH_FAILED;

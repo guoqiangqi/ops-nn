@@ -19,7 +19,7 @@ y = rint(yF32 / yScale)                            (三跳 cast，与 vllm-ascen
 | 名称 | shape | dtype | format | 说明 |
 | --- | --- | --- | --- | --- |
 | x | (totalM, K) | INT8 | ND | 按专家顺序拼接的激活 |
-| weight | (E, K, N) | INT4 | FRACTAL_NZ | 逻辑 shape；数据为 legacy C0=64 KN-NZ int4 布局（torch int32 5D (E, ceil(N/64), ceil(K/16), 16, 8) 载体重解释，零字节搬移） |
+| weight | (E, K, N) | INT4 / INT8 | FRACTAL_NZ | INT4 为 legacy C0=64 KN-NZ 兼容路径；INT8 为模型加载时预展开的 C0=32 NZ 快路径，跳过每次 Stage-0 |
 | deq_scale | (E, 1, N) | UINT64 | ND | fp32 scale 在低 32 位，bit46=1 选 M1 量化模式（编码见示例 `EncodeFixpipeScale`），KGroupCount=1（per-channel） |
 | per_token_scale | (totalM,) | FLOAT | ND | |
 | group_list | (E,) | INT64 | ND | group_list_type=1 为 length 型 |
@@ -32,7 +32,7 @@ y = rint(yF32 / yScale)                            (三跳 cast，与 vllm-ascen
 
 ```
 stage-0  AIV   Int4WeightToInt8Preprocess：INT4 NZ(C0=64) → INT8 NZ workspace
-                legacy NZ 路径每次批量处理 32 个连续 K-block，并跳过 group_list 中的空专家
+                legacy NZ 路径每次批量处理 56 个连续 K-block，并跳过 group_list 中的空专家
          --- SyncAll<false>() + pipe.Reset() ---
 stage-1  AIC+AIV  Blaze GemmUniversal(fixpipe-quant)：
                 MatmulWithScaleFixpipeQuant + BlockMmad<int8, tuple<int8,uint64>, NZ>
@@ -40,6 +40,31 @@ stage-1  AIC+AIV  Blaze GemmUniversal(fixpipe-quant)：
          --- SyncAll() ---
 stage-2  AIV   GmsqSituQuantKernel（vllm-ascend dequant_situ_quant K3 BF16 移植，
                 Tanh 两处改 out-of-place）：整行 Situ + absmax/127 动态量化
+```
+
+当 weight 为预展开 INT8 C0=32 NZ 时，Stage-0 和第一个 barrier 整体跳过，Blaze 直接读取
+常驻权重。Torch 路径可以在模型加载时调用 `prepack_int8_nz_weight(...)`
+生成该布局。输入既可以是逻辑 `(E,K,N)` INT8 权重，也可以是现有
+INT4 `int32` carrier。建议在 CPU/离线加载阶段完成转换，再将结果移到 NPU。
+预展开值需在推理期间复用，不应在 forward 热路径重复生成。
+
+```python
+from cann_ops_nn.ops.matmul.grouped_matmul_situ_quant import (
+    grouped_matmul_situ_quant,
+    prepack_int8_nz_weight,
+)
+
+# model init: logical_w8 为 (E,K,N) int8，值域 [-8,7]
+weight_nz_int8 = prepack_int8_nz_weight(logical_w8)
+
+# 或直接从现有 (E,ceil(N/64),ceil(K/16),16,8) int32 carrier 转换：
+# weight_nz_int8 = prepack_int8_nz_weight(weight_carrier, weight_dims=(E, K, N))
+
+# forward: 复用 weight_nz_int8，不再做 INT4 -> INT8 Stage-0
+y, y_scale = grouped_matmul_situ_quant(
+    x, weight_nz_int8, deq_scale, per_token_scale, group_list,
+    weight_dims=(E, K, N),
+)
 ```
 
 组装来源：ops 仓 `gmm/grouped_matmul` arch35 `gmm_s8s4_perchannel_tensor_api.h`（段1）+
@@ -102,6 +127,8 @@ pip install --force-reinstall dist/cann_ops_nn_*.whl
 
 # ③ 运行精度验证（无 wheel 时脚本自动 JIT 编译本算子 csrc）
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+# 只验证预展开 INT8 NZ 快路径（M=1024 业务 shape）：
+pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py::test_grouped_matmul_situ_quant_preexpanded_weight
 # 含大 shape（21504 / 25600 行）：
 GMSQ_RUN_LARGE=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
 ```
@@ -117,12 +144,21 @@ linear_beta=0 / activate_left=False 分支、宽 N=3072、业务 shape（1024×3
 
 首轮上板 `uneven_groups` / `linear_beta_off` / `activate_right` 精度失败。失败用例的
 tiling baseM 恰为 {32, 48}（totalM ∈ (16,48]）、baseN=128——均为上游 S8S4 fixpipe-quant
-生产路径从未运行的 tile 几何（业务 M≥1024 → baseM=256、N≥6144 → baseN=256）；
+生产路径从未运行的 tile 几何。当前业务 `M=1024,E=14` 按平均 expert M 选
+baseM=64，更大 M 选 256；N=6144 选 baseN=256。
 通过用例全部落在已验证网格 {16,64,256}×{64,256}。修复：tiling 将 baseM/baseN
 吸附到已验证网格（`SnapBaseMToValidatedGrid`/`SnapBaseNToValidatedGrid`），
 已通过 shape 的 tiling 逐字节不变（调度器每组重算 curBaseM，吸附只影响 L1/L0
 槽位、epilogue UB 与 per-core workspace 步长）。同时补齐基线同款 AIC:AIV=1:2
 核比校验。详见 `ops-nn/Anotes/lanqu/fix_bugs/2026-10-09_gmsq_python_precision_verify.md`。
+
+### 小 shape 性能优化（2026-10-13）
+
+原 legacy INT4 预处理在业务 shape 上产生 301056 个细粒度 work item，导致约 1977 us
+的小 M 固定下限。首轮将 32 个 K-block 合并处理后，实测下限降到约 330 us；
+当前进一步使用 56 block/批，并提供模型加载时预展开 INT8 快路径。完整定位、
+原理、实测表、与 A3 基线的差异和剩余局限见
+`Anotes/sg/1012/02_small_shape_performance_optimization.md`。
 
 ## 构建与测试
 

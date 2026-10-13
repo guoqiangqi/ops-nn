@@ -1,4 +1,8 @@
- # grouped_matmul_situ_quant 实现、tiling 与 A8W4/910 系列基线对比
+# grouped_matmul_situ_quant 实现、tiling 与 A8W4/910 系列基线对比
+
+> 2026-10-13 小 shape 性能定位、批处理修复实测以及预展开 INT8 快路径见
+> [02_small_shape_performance_optimization.md](02_small_shape_performance_optimization.md)。本文中关于“预处理无额外
+> 性能开销”和“空 expert 未支持”的早期判断已被新的 profile/代码修正；小 shape 结论以 02 文档为准。
 
 日期：2026-10-12
 
@@ -6,7 +10,7 @@
 
 1. `grouped_matmul_situ_quant` 是 ascend950/arch35 专用的单算子、单次 mixed launch 实现，逻辑上分三段：AIV 做 INT4 legacy C0=64 KN-NZ 解包为 INT8 NZ workspace；AIC+AIV 用 Blaze `GemmUniversal` 做 INT8 grouped matmul、FixPipe per-channel 反量化和 per-token scale，输出 BF16；AIV 再做 Situ 激活和逐行动态 INT8 量化。
 2. **kernel 的 GMM 计算体直接复用了生产 Blaze/S8S4 模板的装配方式；tiling 不是直接复用模板 tiling。** 当前 host tiling 是 `ops-nn` 自写的简化版固定策略，只把生产公式的关键结果写入自有 `GroupedMatmulSituQuantTilingData`。
-3. 业务形状 `E=14, M∈{1024,21504,25600,516096,512000}, K=3584, N=6144` 下，当前 `baseM=256, baseN=256, baseK=128, kAL1=kBL1=256, nBufferNum=2, quantGroupSize=K, quantMode=PERCHANNEL` 与生产 S8S4 路径一致。950 仿真平台 `L0C=256 KB`，256x256xint32 tile 为 256 KB，因此双缓冲需要 512 KB，生产公式和当前固定值都得到 `dbL0C=1`。因此 `dbL0C` 不是该业务形状下已证实的性能差异。
+3. 业务形状 `E=14, M∈{1024,21504,25600,516096,512000}, K=3584, N=6144` 下，当前 `M=1024` 按平均 expert M 选 `baseM=64`，其余大 M 选 256；`baseN=256, baseK=128, kAL1=kBL1=256, nBufferNum=2, quantGroupSize=K, quantMode=PERCHANNEL`。当 baseM=256 时，950 的 256 KB L0C 不足以做 256x256xint32 双缓冲，`dbL0C=1` 是确定的；M=1024/baseM=64 时生产容量公式可能选 2，当前代码为了保持已验证精度仍固定为 1，这是预展开后需要板上 A/B 的剩余调优项。
 4. 相较 A3 两算子链，当前融合结构理论上应节省一次 launch，但没有消除中间 BF16 GM 写回/读回，也没有改善 K3 的逐行串行向量流水。现有记录的“约慢 100%”没有附带完整的 A3/910B/910C/950 同形状实测表，必须以板上 benchmark 补齐。当前最可信的待验证主因是 950 S8S4/Blaze GMM 的绝对效率与 A3 arch22 W4A8/MSD GMM 的平台差异，其次是融合版 stage-2 的实际耗时。
 
 ## 1. 目标算子端到端实现
@@ -85,9 +89,10 @@ q = rint(situ / scale), then three-hop cast to int8
 当前算子做的是更直接的规则：
 
 ```text
-M <= 16       -> baseM = 16
-16 < M <= 64  -> baseM = 64
-M > 64        -> baseM = 256
+M <= 16                         -> baseM = 16
+16 < M <= 64                    -> baseM = 64
+M > 64 and ceil(M/E) <= 128     -> baseM = 64
+otherwise                       -> baseM = 256
 
 N <= 64       -> baseN = 64
 N > 64        -> baseN = 256
@@ -96,7 +101,7 @@ baseK = 128, kAL1 = kBL1 = min(256, ceil_align(K, 128))
 dbL0C = 1, nBufferNum = 2
 ```
 
-因此“固定”指的是：对大量不同的 M/N，tile 只在少数几个预先验证过的值之间跳转，而不是针对每个 shape 自动搜索最优值；`dbL0C` 甚至直接固定为 1。当前业务 `N=6144、M>=1024` 永远得到 `baseM=256、baseN=256`，所以业务 shape 看起来像是“模板 tiling”；但这是因为固定规则的结果恰好和生产规则一致，不代表代码调用了生产 tiling。
+因此“固定”指的是：对大量不同的 M/N，tile 只在少数几个预先验证过的值之间跳转，而不是针对每个 shape 自动搜索最优值；`dbL0C` 甚至直接固定为 1。当前业务 `N=6144` 得到 `baseN=256`；`M=1024,E=14` 得到 `baseM=64`，更大业务 M 得到 256。这仍不代表代码调用了生产 tiling。
 
 ### 2.1.2 什么是“生产公式”
 
@@ -154,7 +159,7 @@ params.gmmParams.baseN = mm.baseN;
 GMM tiling：
 
 ```text
-baseM = M<=16 ? 16 : M<=64 ? 64 : 256
+baseM = M<=16 ? 16 : M<=64 ? 64 : ceil(M/E)<=128 ? 64 : 256
 baseN = N<=64 ? 64 : 256
 baseK = 128
 kAL1 = kBL1 = min(256, ceil_align(K,128))
@@ -164,7 +169,7 @@ nBufferNum = 2
 dbL0C = 1
 ```
 
-`baseM/baseN` 的 snap 是一次精度修复：历史失败集中在 `{32,48}` 和 `baseN=128`，而业务形状落在生产验证网格 256x256。workspace 为：
+`baseM/baseN` 的 snap 是一次精度修复：历史失败集中在 `{32,48}` 和 `baseN=128`，而当前业务形状落在已验证网格 `{64,256}x256`。workspace 为：
 
 ```text
 [expandedWeight]
@@ -178,7 +183,7 @@ dbL0C = 1
 
 | 字段 | 目标业务形状 | 生产行为 | 判定 |
 |---|---:|---:|---|
-| `baseM` | 256 | `ceil_align(min(M,256),16)` | 一致 |
+| `baseM` | M=1024 为 64，其余大 M 为 256 | `ceil_align(min(M,256),16)` | 1024 场景不同 |
 | `baseN` | 256 | `ceil_align(min(N,256),16)` | 一致 |
 | `baseK` | 128 | 128 | 一致 |
 | `kAL1/kBL1` | 256 | `min(256, ceil_align(K,256))` 或等价配置 | 业务形状一致 |

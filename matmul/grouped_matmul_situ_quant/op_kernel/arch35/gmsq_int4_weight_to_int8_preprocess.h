@@ -96,7 +96,7 @@ public:
                 // Legacy C0=64 NZ is contiguous along the K-block axis. Process a batch
                 // of K blocks per queue/cast/DMA transaction instead of paying that
                 // setup cost for every 16x64 tile. For the production 3584x6144x14
-                // weight this reduces work items from 301056 to 9408.
+                // weight this reduces work items from 301056 to 5376.
                 nzInputNarrowBatchCount_ =
                     CeilDiv(nzInputNarrowBlockCount_, static_cast<uint64_t>(NZ_K_BLOCKS_PER_BATCH));
                 workItemCount_ = groupNum_ * nzInputWideBlockCount_ * nzInputNarrowBatchCount_;
@@ -176,7 +176,10 @@ private:
     static constexpr uint32_t NZ_INPUT_TILE_ELEMENTS = NZ_NARROW_AXIS * NZ_INT4_INNER_AXIS;
     static constexpr uint32_t NZ_OUTPUT_TILE_ELEMENTS = NZ_NARROW_AXIS * NZ_INT8_INNER_AXIS;
     static constexpr uint32_t NZ_LINEAR_TILE_ELEMENTS = 2 * NZ_INPUT_TILE_ELEMENTS;
-    static constexpr uint32_t NZ_K_BLOCKS_PER_BATCH = 32;
+    // K=3584 has 224 K16 blocks. A batch of 56 makes exactly four batches per
+    // N64 block while keeping the stage-0 UB footprint below 200 KiB:
+    // 28 KiB packed input + 56 KiB int8 output + 112 KiB half cast + 512 B.
+    static constexpr uint32_t NZ_K_BLOCKS_PER_BATCH = 56;
     static constexpr uint32_t NZ_BATCH_ELEMENTS = NZ_K_BLOCKS_PER_BATCH * NZ_INPUT_TILE_ELEMENTS;
     static constexpr bool WEIGHT_NZ = IsWeightNz<LayoutB>::value;
     static constexpr bool TRANS_B = IsTrans<LayoutB>::value;

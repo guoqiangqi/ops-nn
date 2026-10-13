@@ -23,7 +23,8 @@
  *   dbL0C = 1 (conservative), nBufferNum = 2.
  *
  * User workspace layout (all offsets 512B-aligned, in element order):
- *   [expandedWeight | tileWorkspace (per-AIC half slots) | gmmOut (BF16, totalM x N)]
+ *   packed INT4: [expandedWeight | tileWorkspace (per-AIC half slots) | gmmOut (BF16, totalM x N)]
+ *   INT8 fast path: [tileWorkspace | gmmOut]
  * The reported workspace adds the 16MB system area on top (GetUserWorkspace skips it).
  */
 #include "grouped_matmul_situ_quant_tiling.h"
@@ -155,8 +156,11 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
         wK = wShapeOrig.GetDim(1);
         n = wShapeOrig.GetDim(2);
     } else if (wShapeOrig.GetDimNum() == 5UL) {
+        const auto* weightDesc = context->GetInputDesc(WEIGHT_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+        const int64_t nzInnerN = weightDesc->GetDataType() == ge::DT_INT8 ? 32L : 64L;
         expertNum = wShapeOrig.GetDim(0);
-        n = wShapeOrig.GetDim(1) * 64L;
+        n = wShapeOrig.GetDim(1) * nzInnerN;
         wK = wShapeOrig.GetDim(2) * 16L;
     } else {
             OP_LOGE(opName, "weight rank must be 3 (E, K, N) or 5(NZ), got %zu.",
@@ -250,6 +254,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     const uint32_t aicNum = compileInfoPtr->aicNum;
     const uint32_t aivNum = compileInfoPtr->aivNum;
     const uint64_t ubSize = compileInfoPtr->ubSize;
+    const auto* weightDesc = context->GetInputDesc(WEIGHT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+    const ge::DataType weightDtype = weightDesc->GetDataType();
+    const bool weightPreExpanded = weightDtype == ge::DT_INT8;
+    OP_CHECK_IF(weightDtype != ge::DT_INT4 && !weightPreExpanded,
+                OP_LOGE(opName, "weight dtype must be INT4 or pre-expanded INT8."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
                 OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
@@ -322,7 +332,9 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     const uint64_t expandedK = CeilAlign(uK, GMSQ_NZ_K_ALIGN);
     const uint64_t expandedN = CeilAlign(uN, GMSQ_NZ_N_ALIGN);
     const uint64_t expertStride = expandedK * expandedN; // int8 elements per expert
-    const uint64_t expandedSize = CeilAlign(static_cast<uint64_t>(expertNum) * expertStride, GMSQ_ALIGN_BYTES);
+    const uint64_t expandedSize = weightPreExpanded ?
+                                      0UL :
+                                      CeilAlign(static_cast<uint64_t>(expertNum) * expertStride, GMSQ_ALIGN_BYTES);
     const uint64_t tileStride = CeilAlign(static_cast<uint64_t>(baseM) * baseN * 2UL, GMSQ_ALIGN_BYTES); // half
     const uint64_t tileSize = tileStride * aicNum;
     const uint64_t gmmOutSize = CeilAlign(uM * uN * 2UL, GMSQ_ALIGN_BYTES); // BF16
@@ -347,6 +359,7 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     tilingData.pre.coreNum = aicNum;
     tilingData.pre.aivNum = aivNum;
     tilingData.pre.usedCoreNum = static_cast<uint32_t>(uM < aivNum ? uM : aivNum);
+    tilingData.pre.weightPreExpanded = weightPreExpanded ? 1U : 0U;
     tilingData.pre.expandedWeightOffsetBytes = 0UL;
     tilingData.pre.tileWorkspaceOffsetBytes = expandedSize;
     tilingData.pre.gmmOutOffsetBytes = expandedSize + tileSize;
@@ -380,11 +393,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
 
     OP_LOGD(opName,
-            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u dbL0C=%u(l0c=%lluB) ws=%llu B (exp %llu + tile "
-            "%llu + out %llu)",
+            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u dbL0C=%u(l0c=%lluB) "
+            "preExpanded=%u ws=%llu B (exp %llu + tile %llu + out %llu)",
             static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
             static_cast<long long>(expertNum), baseM, baseN, baseK, kL1, dbL0C,
-            static_cast<unsigned long long>(compileInfoPtr->l0cSize), static_cast<unsigned long long>(workspaces[0]),
+            static_cast<unsigned long long>(compileInfoPtr->l0cSize), weightPreExpanded ? 1U : 0U,
+            static_cast<unsigned long long>(workspaces[0]),
             static_cast<unsigned long long>(expandedSize), static_cast<unsigned long long>(tileSize),
             static_cast<unsigned long long>(gmmOutSize));
     return ge::GRAPH_SUCCESS;

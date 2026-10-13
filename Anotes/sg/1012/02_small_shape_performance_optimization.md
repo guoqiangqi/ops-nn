@@ -1,0 +1,461 @@
+# GroupedMatmulSituQuant 小 shape 性能定位、第一轮修复与预展开快路径
+
+日期：2026-10-13
+
+## 1. 结论
+
+`grouped_matmul_situ_quant` 原本在 `M<=128` 时稳定约 1977 us，不是 Situ/Vector
+计算慢，而是每次调用都把整份 `E=14,K=3584,N=6144` INT4 权重展开成 INT8，
+且原实现以单个 `16x64` tile 为调度单元，产生 301056 个细粒度 work item。
+
+第一轮修复把 32 个连续 K-block 合成一批，并用两次 2D DMA 代替每个 tile 的两次
+输出 DMA，work item 降至 9408。实测的小 shape 固定下限从约 1977 us 降至约
+330 us，证明定位正确。
+
+但 330 us 已经主要是整份权重展开的真实带宽和转换开销，而不再是不合理的小 tile
+调度开销。如果每次 inference 仍然必须输入 packed INT4，950 路径很难稳定达到 A3
+基线的 279 us。为此第二轮修改保留 INT4 兼容路径，同时增加「模型加载时一次性
+预展开为 INT8 C0=32 NZ」快路径。快路径每次调用直接进入 Blaze GMM，删除 Stage-0、
+Stage-0 后的全核 barrier 和 expanded-weight workspace，这才是逼近 279 us 的主要方向。
+
+## 2. 实测数据与反推
+
+### 2.1 修复前
+
+| M | 融合算子 | 注释 V 后 | 解读 |
+| ---: | ---: | ---: | --- |
+| <=128 | 约 1977 us | 几乎不变 | 存在与 M 无关的大额固定开销 |
+| 512 | 2001 us | 1980 us | V 段只占约 21 us |
+| 1024 | 2090 us | 2064 us | V 段只占约 26 us |
+| 约 20k | 约 4000 us | - | M 较大后 GMM 计算量开始占主导 |
+
+因此对 1024 shape，即使把 Situ/Vector 完全删除也只能减少约 26 us，不可能解释
+`2090 - 279` 的差距。
+
+### 2.2 第一轮批处理修复后
+
+| M | 修复前 | 第一轮修复后 | 变化 |
+| ---: | ---: | ---: | ---: |
+| <=128 | 约 1977 us | 约 330 us | 约 -83% |
+| 512 | 2001 us | 约 350 us | 约 -83% |
+| 1024 | 2090 us | 440+ us | 约 -79% |
+| 约 21k | 约 4000 us | 约 2300 us | 约 -43% |
+| 约 25k | - | 约 2800 us | - |
+| 516k | 约 53k us | 约 51k us | 约 -2k us |
+| 512k | 约 52k us | 约 51k us | 约 -1k us |
+
+这组数据有两个含义：
+
+1. 小 M 几乎完整收回了细粒度预处理的固定开销；原始问题已经定位并解决。
+2. 大 M 只改善 1~2 ms，因为此时真正的 GMM 计算占主导；这也证明修改没有修改
+   GMM 数值路径，而是消除了一项几乎与 M 无关的前置开销。
+
+### 2.3 定位链路
+
+1. 先用 M 扫描看增长曲线。`M<=128` 到 `M=512` 几乎是平台，说明核心矛盾是
+   与 M 无关的固定阶段，而不是 GMM FLOP 或 Situ 行数。
+2. 注释 V/Situ 段做 A/B；1024 仅减少约 26 us，排除 Stage-2 是 1.8 ms 差距主因。
+3. 沿 mixed-kernel 入口向前追踪，发现 Blaze 的 B 类型是 INT8，而业务输入是
+   C0=64 INT4，所以每次 forward 都有整权重 Stage-0。
+4. 按物理布局数任务：`14*96*224=301056`；再检查单任务只有 512 B 输入，
+   与「数十万个小 DMA/Cast/queue」的调度瓶颈吻合。
+5. 将 32 个 K-block 合并后再上板 A/B：小 shape 从约 1977 us 降至约 330 us。
+   这个反证同时验证了根因和数值布局修改的正确性。
+6. 最后把 330 us 平台分成「不可避免的当次 GMM/Situ」与「仍可移出热路径的
+   不变权重转换」，由此得到预展开快路径，而不是继续只改小循环。
+
+## 3. 原始 Stage-0 为什么会有约 2 ms 下限
+
+业务权重物理布局为：
+
+```text
+INT4 legacy C0=64 KN-NZ:
+(E, N/64, K/16, 16, 64 int4)
+= (14, 96, 224, 16, 64 int4)
+```
+
+Blaze S8S4 FixPipe 内核的 B 类型是 INT8，所以原算子每次调用都要转成：
+
+```text
+INT8 standard C0=32 KN-NZ:
+(E, N/32, K/16, 16, 32 int8)
+```
+
+原 `ConvertNzTile` 每次只处理一个 `16x64` INT4 tile：
+
+- 读 512 B packed INT4；
+- `INT4 -> FP16 -> INT8` 两次 Cast；
+- 把 16 行中每行的前 32 个 INT8 写到一个 C0=32 block；
+- 把后 32 个 INT8 写到另一个 C0=32 block；
+- 频繁执行 queue alloc/enqueue/dequeue/free 和小 DMA。
+
+业务 shape 的任务数为：
+
+```text
+14 * 96 * 224 = 301056 work items
+```
+
+64 个 AIV 平均每核仍需处理 4704 个小任务。这时并非 HBM 纯带宽慢，而是数十万次
+小任务的 DMA/Cast/queue 发射开销占主导。
+
+同时它确实包含不可忽略的真实数据量：
+
+```text
+INT4 read  = 14*3584*6144/2 = 147 MiB
+INT8 write = 14*3584*6144   = 294 MiB
+total      = 441 MiB / inference
+```
+
+## 4. 第一轮代码如何实现
+
+### 4.1 批量处理连续 K-block
+
+权重物理布局中 K16 block 是连续的，因此把原来的一个 K-block 一次扩大到 32 个：
+
+```text
+input  : 32 * 16 * 64 int4 = 16 KiB
+output : 32 * 16 * 64 int8 = 32 KiB
+cast UB: 32 * 16 * 64 fp16 = 64 KiB
+```
+
+对于 K=3584，`K/16=224` 个 block，每个 N64 block 从 224 次循环降到 7 批：
+
+```text
+14 * 96 * ceil(224/32) = 9408 work items
+```
+
+### 4.2 用两次 2D DMA 完成整批 C0=64 -> 2*C0=32
+
+一个展开后的 source row 是 64 个 INT8。前半块的 source 规律是：
+
+```text
+copy 32 B, skip 32 B, copy 32 B, skip 32 B, ...
+```
+
+而 destination 的 C0=32 block 之间正好连续。因此可以用：
+
+```text
+blockCount = batchKBlocks * 16
+blockLen   = 32 B
+srcStride  = 1 data block
+dstStride  = 0
+```
+
+一次 MTE3 2D DMA 写完整批前半块，再从 local offset=32 做一次后半块。
+数值顺序与原实现逐元素一致，只合并了发射粒度。
+
+### 4.3 空专家裁剪
+
+预处理阶段现在读取 `group_list`：
+
+- length 类型：`group_list[e] > 0` 才展开；
+- offset 类型：`end[e] > end[e-1]` 才展开。
+
+Blaze GMM 不会读空专家权重，因此跳过它们是安全的。这对 token 很少、专家稀疏
+激活的 decode 更有价值。
+
+## 5. 第一轮参考了哪些方案
+
+1. `ops-transformer/gmm/grouped_matmul`：核对 grouped routing、空 expert 跳过以及 arch35
+   weight-quant controller 的处理方式。
+2. `ops-tensor/include/blaze/gemm/kernel/kernel_qgmm_mix_fixpipe_quant.h`：确认目标 Blaze 组件的
+   A/B 实际类型均为 INT8，它不直接消费业务 C0=64 INT4 carrier。
+3. 原 `Int4WeightToInt8Preprocess`：保留它的 signed INT4 Cast 语义、NZ offset 和 C0 拆分规则，
+   只改变批量和 DMA 组织，避免引入数值风险。
+4. `vllm-ascend/csrc/moe/dequant_situ_quant`：用于确认 Situ/Vector 移植的数值路径。通过
+   注释 V 段的 A/B 实测，证明它不是 2 ms 问题的根因。
+5. `ops-transformer/gmm/grouped_matmul_swiglu_quant_v2` arch35 混合核：参考其 AIV 生产、AIC
+   消费的在线 L1 思路。但它在 950 上的 W4 语义是 MX/FP4，不是当前
+   `INT8 x INT4 + UINT64 FixPipe scale`，所以不能直接套用。
+
+## 6. 第一轮解决了原代码哪些局限
+
+| 原局限 | 修复 |
+| --- | --- |
+| 每个 512 B packed tile 单独发射 DMA/Cast/queue | 32 个 K-block 合并为一批 |
+| 每个 tile 发射两次输出 DMA | 每批仅两次 2D DMA |
+| 无论 expert 是否有 token 都展开整份权重 | 按 group list 跳过空 expert |
+| 小 M 时预处理开销完全掩盖 GMM | 固定下限从约 1977 us 降至约 330 us |
+| 无空 expert 精度回归 | 增加 `[0,8,0,8]` length group-list 用例 |
+
+## 7. 为什么第一轮还不能等于 A3 279 us
+
+### 7.1 现在的 330 us 是不同性质的下限
+
+批处理已经把异常的调度开销减少 32 倍，但仍然必须每次：
+
+- 读 147 MiB INT4；
+- 做两级 vector Cast；
+- 写 294 MiB INT8 expanded weight；
+- 全核同步；
+- GMM 再从 GM 读这 294 MiB INT8 weight。
+
+因此 330 us 不是可以继续靠「减少几个循环」完全消除的开销。
+
+### 7.2 A3 基线与当前 950 算法不一样
+
+A3 基线的 GMM 为 arch22 W4A8/MSD 路径，它不是「每次先将整份权重展开到 GM，再用
+INT8 cube 计算」。当前 950 实现则是：
+
+```text
+INT4 C0=64 GM -> INT8 C0=32 GM -> Blaze INT8xINT8 FixPipe -> BF16 GM -> SituQuant
+```
+
+两者只有数值目标相同，硬件、权重供给方式和 kernel pipeline 都不同。因此 279 us
+只能作为业务目标，不能当作当前 950 实现的理论必达值。
+
+## 8. 第二轮：继续优化 INT4 兼容路径
+
+业务 K=3584 对应 224 个 K16 block。批量从 32 调整为 56：
+
+```text
+ceil(224/56) = 4 batches per N64 block
+14 * 96 * 4 = 5376 work items
+```
+
+Stage-0 UB 使用为：
+
+```text
+packed input = 28 KiB
+int8 output  = 56 KiB
+half cast    = 112 KiB
+transpose    = 0.5 KiB
+total        = 196.5 KiB
+```
+
+950 UT 平台 UB 为 240 KiB，仍保留约 43.5 KiB 余量。56 对当前 K 比 64 更合适：两者都是
+4 批，但 56 占用更少 UB，对 compiler/pipe 保留更安全的空间。
+
+这一修改会继续小幅改善 packed-INT4 路径，但它不会删除 441 MiB 数据流量，不应预期
+单靠此处达到 279 us。
+
+## 9. 第二轮：预展开 INT8 NZ 快路径
+
+### 9.1 接口
+
+`weight` 现在支持两种 dtype：
+
+| dtype | 物理布局 | 执行方式 |
+| --- | --- | --- |
+| INT4 | `(E,ceil(N/64),ceil(K/16),16,64 int4)` | 每次执行批处理 Stage-0，保持旧接口 |
+| INT8 | `(E,ceil(N/32),ceil(K/16),16,32 int8)` | 认为已预展开，直接作为 Blaze B 输入 |
+
+Torch 扩展提供 `prepack_int8_nz_weight(weight, weight_dims=None)`，支持两种模型加载输入：
+
+- 值域 `[-8,7]` 的逻辑 `(E,K,N)` INT8 权重；
+- 现有 `(E,ceil(N/64),ceil(K/16),16,8)` INT32 carrier。当 K/N 不对齐时，
+  额外传入真实 `weight_dims=(E,K,N)`。
+
+后一种会按小端字节顺序将每个 byte 的 low/high signed nibble 还原，再把
+C0=64 拆成两个 C0=32 block，因而业务不需要另外保留逻辑权重。建议在 CPU/离线
+加载阶段完成转换，然后把返回的 INT8 NZ 张量移到 NPU 并在整个推理期间常驻。
+这一次性转换不能放在 forward 或性能计时区间内。
+
+### 9.2 host tiling
+
+tiling 根据 weight dtype 填写 `pre.weightPreExpanded`：
+
+- INT4：按原公式分配 expanded-weight workspace；
+- INT8：`expandedSize=0`，tile workspace 直接从 user workspace 起始，整体 workspace 减少
+  约 294 MiB。
+
+### 9.3 device kernel
+
+```cpp
+expandedWeight = weightPreExpanded ? weight : workspace + expandedWeightOffset;
+if (!weightPreExpanded) {
+    Int4WeightToInt8Preprocess(...);
+    SyncAll<false>();
+    pipe.Reset();
+}
+BlazeGmm(expandedWeight, ...);
+```
+
+INT8 快路径删除：
+
+- 整个 Stage-0；
+- Stage-0 之后的 `SyncAll<false>()`；
+- 因 Stage-0 重用 TPipe 而需要的 `pipe.Reset()`；
+- 147 MiB INT4 读、294 MiB INT8 写；
+- 约 294 MiB 临时 expanded-weight workspace。
+
+GMM 和 Situ 数值顺序完全不变，只是把不随 inference 输入变化的 weight-only 转换从热路径
+移到模型初始化。
+
+### 9.4 性能预期与代价
+
+根据第一轮实测，packed INT4 小 M 下限约 330 us，M=1024 总时间约 440+ us。
+预展开快路径直接删除这一固定阶段，因此具备进入 279 us 附近的条件。实际值仍需
+950 上板数据确认，不能用 `440-330` 直接作为预言，因为 kernel 启动、barrier 和 L2 行为
+不一定线性叠加。
+
+代价：
+
+- 业务权重的 INT4 常驻量约 147 MiB；
+- 预展开 INT8 常驻量约 294 MiB；
+- 如果只保留 INT8，相比原 INT4 多约 147 MiB；
+- 如果 INT4 和 INT8 都保留，则额外为完整 294 MiB。
+
+但这不等于运行峰值一定增加：旧路径是 147 MiB 常驻 INT4 加 294 MiB 当次
+expanded workspace；快路径如果转换后释放 INT4，则只保留 294 MiB INT8 且不再申请该
+expanded workspace。实际峰值取决于上层是否同时保留两份权重。
+
+## 10. 当前代码与基线是否一样
+
+不一样。
+
+| 部分 | 当前 950 融合算子 | A3 融合前基线 |
+| --- | --- | --- |
+| GMM 平台 | ascend950 / arch35 | A3 / arch22 路径 |
+| W4 处理 | packed INT4 全量展开，或模型加载时预展开 | W4A8/MSD 流水 |
+| cube 输入 | INT8 x INT8 | MSD/INT4 相关路径 |
+| GMM 组件 | ops-tensor Blaze FixPipe GMM | ops-transformer grouped_matmul 对应平台 kernel |
+| Situ | 移植 vllm-ascend K3 BF16 dynamic 分支 | vllm-ascend dequant_situ_quant |
+| launch | 单 mixed-core kernel，三阶段 | GMM + DSQ 两算子 |
+| BF16 中间量 | 仍写回 workspace GM 再读 | 两算子之间写/GM 读 |
+
+当前代码参考并组装了现有算子组件，但不是把 A3 基线 kernel 原样移植到 950。
+
+## 11. 当前仍存在的局限
+
+1. **预展开快路径需要上层集成**：必须在模型初始化时生成并缓存 INT8 NZ，如果
+   调用方仍传 INT4 carrier，会继续走兼容路径。
+2. **显存换延迟**：INT8 常驻权重是 INT4 的两倍。
+3. **GMM 仍读 294 MiB INT8 B**：快路径删掉了 Stage-0 的 147 MiB 读和 294 MiB 写，
+   但 Blaze 矩阵乘本身仍从 GM 读展开后权重。A3 W4A8/MSD 可以消费更紧凑的 W4
+   表示，所以 279 us 是有机会接近的业务目标，不是靠接口切换就可以保证的理论值。
+4. **仍有 BF16 GM 中转**：GMM 写 `gmmOut`，然后 `SyncAll()`，Situ 再读整行。还没有做
+   tile-level GMM epilogue + Situ 流水融合。
+5. **host tiling 仍是自有简化策略**：业务 shape 的主要参数与生产 S8S4 一致，但没有
+   完整复用生产 tiling registry/搜索。当 `M=1024,E=14` 时，当前按平均 expert M
+   选到 `baseM=64`；生产路径的总 M 公式可能选 256。现有精度数据只证明 64/256
+   都属于已验证 grid，没有证明哪个在预展开后更快，不应在无板上 A/B 时猜测更改。
+   同理，baseM=64 时 L0C 容量可容纳双缓冲，但当前 `dbL0C=1` 是精度保守值；
+   快路径上板后应把 `baseM={64,256}` 与 `dbL0C={1,2}` 作为组合 A/B。
+6. **Stage-2 整行常驻 UB**：N 过大时不支持分块列归约。
+7. **当前环境无 950/CANN toolchain**：只能做静态布局和接口检查，最终精度与性能必须
+   上板确认。
+8. **不能自动使用 workspace 作跨调用缓存**：ACLNN workspace 的生命周期和内容不保证在多次
+   调用间稳定，因此不能仅凭 weight pointer/workspace pointer 在 kernel 内做不安全的隐式缓存。
+
+## 12. 上板验证顺序
+
+1. 重编并安装算子。
+2. 先跑 INT4 兼容路径，确认 batch=56 的精度，对比 batch=32 的
+   `M={1,128,512,1024,21504,25600}` latency。
+3. 用同一份逻辑 w8 生成 pre-expanded INT8 carrier，先跑精度回归。
+   性能计时必须只包含 fused-op forward，`prepack_int8_nz_weight` 只在计时外调用一次；
+   否则测到的仍是「每次展开权重」，失去快路径意义。
+4. 对比三组 timeline：
+
+```text
+A. packed INT4, batch=32（已有实测）
+B. packed INT4, batch=56
+C. pre-expanded INT8 fast path
+```
+
+5. 重点检查 C 中 Stage-0 和第一个 `SyncAll<false>()` 已消失，workspace 减少约 294 MiB。
+6. 如果 C 的 M=1024 仍明显高于 279 us，再分别 profile：
+
+```text
+T_blaze_gmm
+T_gmmOut_write + SyncAll + T_gmmOut_read
+T_situ_quant
+```
+
+下一阶段应根据这三项的真实占比决定是调 GMM tiling，还是把 Situ 下沉到 GMM epilogue。
+如果 `T_blaze_gmm` 占主导，先扫 `baseM={64,256}` 和合法的 `dbL0C={1,2}`；如果
+GM 中转与 barrier 占主导，才值得做更大的 epilogue 融合改造。
+
+性能数据必须在同一频率/同一 stream 下预热，每轮正确同步，且只统计 fused-op
+forward。模型加载期的 prepack、tensor 搬运、`GetWorkspaceSize` 和首次 JIT/注册不应进入
+279 us 对比区间。
+
+## 13. 涉及代码
+
+- `op_kernel/arch35/gmsq_int4_weight_to_int8_preprocess.h`：批处理、2D DMA、空 expert 裁剪、batch=56。
+- `op_kernel/arch35/gmsq_gmm_blaze.h`：INT4 兼容分支和 INT8 快路径分支。
+- `op_kernel/arch35/grouped_matmul_situ_quant_tiling_data.h`：`weightPreExpanded` 标志。
+- `op_host/op_tiling/grouped_matmul_situ_quant_tiling.cpp`：按 weight dtype 选择路径和 workspace。
+- `op_host/grouped_matmul_situ_quant_def.cpp`、`op_graph/grouped_matmul_situ_quant_proto.h`：接受
+  INT4/INT8 NZ weight。
+- `op_api/aclnn_grouped_matmul_situ_quant.cpp`：API dtype 校验支持两条路径。
+- `torch_extension/grouped_matmul_situ_quant.py`：`prepack_int8_nz_weight`。
+- `torch_extension/csrc/grouped_matmul_situ_quant.cpp`：构造 INT4 C0=64 或 INT8 C0=32 NZ aclTensor。
+- `tests/st/test_grouped_matmul_situ_quant_precision.py`：空 expert 和 pre-expanded INT8 精度回归。
+
+## 14. INT8 快路径首次编译报错与修复
+
+### 14.1 现象
+
+增加 INT8 weight 后，编译在生成 AscendC binary input JSON 时报错：
+
+```text
+scripts/util/ascendc_bin_param_build.py, line 66, in gen_input_json
+idtypes = self.input_dtype[idx].split(',')
+IndexError: list index out of range
+```
+
+这不是 kernel 或 tiling 编译错误，而是 `op_host/*_def.cpp` 生成的 ops-info
+中 dtype/format 组合长度不一致。
+
+### 14.2 根因
+
+`ascendc_bin_param_build.py::gen_input_json` 把每个 `.DataType({...})`/
+`.Format({...})` 列表的第 `i` 项当成第 `i` 套完整编译组合。所有 input/output 的
+dtype、format 和 unknown-shape format 必须有相同的组合数，公共生成器不会把单项自动
+广播成两项。
+
+首版改动只把 weight 写成：
+
+```cpp
+.DataType({ge::DT_INT4, ge::DT_INT8})
+```
+
+但 x/deq_scale/per_token_scale/group_list/y/y_scale 仍然是单项列表，因此自动生成的
+组合矩阵不规则，最终在 Python 生成器中下标越界。
+
+### 14.3 修复
+
+`grouped_matmul_situ_quant_def.cpp` 现在显式描述两套完整组合：
+
+| 组合 | x | weight | deq_scale | per_token_scale | group_list | y | y_scale |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0：兼容路径 | INT8 | INT4 | UINT64 | FLOAT | INT64 | INT8 | FLOAT |
+| 1：快路径 | INT8 | INT8 | UINT64 | FLOAT | INT64 | INT8 | FLOAT |
+
+因此不变的输入也写两次，例如：
+
+```cpp
+this->Input("x")
+    .DataType({ge::DT_INT8, ge::DT_INT8})
+    .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+    .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+```
+
+同样对齐了所有 output 和 format 列表。这与仓内 `gemm_v2`、
+`weight_quant_batch_matmul_v2` 等多组合 OpDef 的写法一致。
+
+没有修改公共 `ascendc_bin_param_build.py`：在生成器里隐式广播会影响全仓算子，
+而且会掩盖真正的 OpDef 组合配置错误。
+
+### 14.4 验证要点
+
+重新编译后，binary param 生成阶段应生成两个 dtype 组合，且不再出现
+`input_dtype`/`input_fmt` 下标越界。随后还需分别确认：
+
+1. INT4 组合继续进入 Stage-0；
+2. INT8 组合的 `weightPreExpanded=1`；
+3. INT8 组合的 expanded-weight workspace 为 0；
+4. 两套组合的输出 dtype/format 完全一致。
+
+本地已直接用 `BinParamBuilder` 对修复后的列表做生成器级回归，成功生成两个
+parameter JSON，输入 dtype 分别为：
+
+```text
+(int8, int4, uint64, float, int64)
+(int8, int8, uint64, float, int64)
+```
+
+当前本地环境仍没有 CANN/950 toolchain，因此这里验证的是原报错所在的 binary-param
+生成阶段；完整 kernel 编译和上板运行仍需在 Ascend 环境重跑。

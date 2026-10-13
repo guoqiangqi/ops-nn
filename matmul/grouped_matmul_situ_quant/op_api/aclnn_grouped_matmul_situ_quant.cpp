@@ -63,8 +63,9 @@ aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
 {
     CHECK_COND(params.x->GetDataType() == ACL_INT8, ACLNN_ERR_PARAM_INVALID,
                "x dtype must be INT8, got %d.", static_cast<int32_t>(params.x->GetDataType()));
-    CHECK_COND(params.weight->GetDataType() == ACL_INT4, ACLNN_ERR_PARAM_INVALID,
-               "weight dtype must be INT4, got %d.", static_cast<int32_t>(params.weight->GetDataType()));
+    CHECK_COND(params.weight->GetDataType() == ACL_INT4 || params.weight->GetDataType() == ACL_INT8,
+               ACLNN_ERR_PARAM_INVALID, "weight dtype must be INT4 or pre-expanded INT8, got %d.",
+               static_cast<int32_t>(params.weight->GetDataType()));
     CHECK_COND(params.deqScale->GetDataType() == ACL_UINT64, ACLNN_ERR_PARAM_INVALID,
                "deqScale dtype must be UINT64, got %d.", static_cast<int32_t>(params.deqScale->GetDataType()));
     CHECK_COND(params.perTokenScale->GetDataType() == ACL_FLOAT, ACLNN_ERR_PARAM_INVALID,
