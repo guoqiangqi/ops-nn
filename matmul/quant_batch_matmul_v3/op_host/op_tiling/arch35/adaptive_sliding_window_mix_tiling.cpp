@@ -26,7 +26,8 @@
 namespace {
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
-                                               static_cast<int32_t>(NpuArch::DAV_9201)};
+                                               static_cast<int32_t>(NpuArch::DAV_9201),
+                                               static_cast<int32_t>(NpuArch::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_ASW;
 } // namespace
 
@@ -99,9 +100,11 @@ ge::graphStatus AdaptiveSlidingWindowMixTiling::GetWorkspaceSize()
 
 bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()
 {
-    // DAV_9201(960DT)使用负载均衡基块搜索（参照 ops-nn-dev CalcBasicBlock91096），其余架构沿用DEFAULT。
-    BaseBlockMode mode = compileInfo_.npuArch == NpuArch::DAV_9201 ? BaseBlockMode::LOAD_BALANCE :
-                                                                     BaseBlockMode::DEFAULT;
+    // DAV_9201/9202(960DT/960PR)使用负载均衡基块搜索（参照 ops-nn-dev CalcBasicBlock91096），其余架构沿用DEFAULT。
+    BaseBlockMode mode =
+        (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
+            BaseBlockMode::LOAD_BALANCE :
+            BaseBlockMode::DEFAULT;
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), context_->GetPlatformInfo());
     if (!calculator.Compute(mode)) {
         return false;
