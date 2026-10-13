@@ -39,22 +39,22 @@ namespace ge {
 * Compatible with the TensorFlow operator ScatterNdUpdate.
 */
 REG_OP(ScatterNdUpdate)
-    .INPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
+    .INPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8,
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+                            DT_HIFLOAT4
 #endif
-    }))
+                }))
     .INPUT(indices, TensorType::IndexNumberType())
     .INPUT(updates, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8,
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+                                DT_HIFLOAT4
 #endif
-    }))
-    .OUTPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
+                    }))
+    .OUTPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8,
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+                             DT_HIFLOAT4
 #endif
-    }))
+                 }))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ScatterNdUpdate)
 
