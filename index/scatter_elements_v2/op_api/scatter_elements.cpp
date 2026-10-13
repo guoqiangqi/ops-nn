@@ -292,7 +292,10 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
     }
 
     // 如果dtype不支持
-    if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
+    // BOOL 在 910B/910_93 的 op def(scatter_elements_v2_def.cpp) 与 BaseCheck 中都是放行的，
+    // 这里漏掉会让 bool 落到 legacy ScatterElements(AICPU)，性能劣化数十倍。
+    if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST) &&
+        data->GetDataType() != op::DataType::DT_BOOL) {
         return false;
     }
 
