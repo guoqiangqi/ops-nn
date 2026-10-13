@@ -31,6 +31,8 @@
  */
 
 #include <cstring>
+#include <vector>
+#include "../fused_conv2d_attrs.h"
 #include "../fused_conv2d_tiling.h"
 
 // **和 kernel 共用同一份几何。**这里绝不再推一份。
@@ -49,32 +51,9 @@
 namespace {
 namespace S = FusedConv2dShape;
 
-// 属性下标 = fused_conv2d_def.cpp 里 Attr() 的调用顺序。**属性按位置取，中间
-// 不能留空。**
-//
-// 这一版按 ExtendConv2d 的原型重排，并追加了它的标准卷积属性面（8..14）。
-// 重排会让所有现存 .om 匹配不上，但**当前通路上这不是个问题**：属性由 atc 在
-// 编译期烘进 om，执行时根本不下发（见 harness 的 run_fused_conv2d.py），所以
-// 「属性集和 .om 对不上 -> MatchOpModel 失败 -> 报成 100024 算子没找到」那一类
-// 失败在这条路上已经不存在。代价只是 om 要重编，而我们每次本来都重编。
-//
-// 下标 8..14 是「声明了但先不支持」的那批，CheckReservedAttrs 逐个拒非缺省值。
-constexpr size_t ATTR_DTYPE = 0;        // Int，值就是 ge::DataType
-constexpr size_t ATTR_KERNEL_SIZE = 1;  // [kh, kw] 或 [kh1, kw1, kh2, kw2]
-constexpr size_t ATTR_STRIDES = 2;      // [stride1, stride2]
-constexpr size_t ATTR_PADS = 3;         // [p1,p2] 或 [padH1,padW1,padH2,padW2]
-constexpr size_t ATTR_BIAS_MASK = 4;    // ListBool，每层一个
-constexpr size_t ATTR_FIXED_SHIFT = 5;  // ListInt，每层一个
-constexpr size_t ATTR_RELU = 6;         // ListInt，每层一个，值是 ReluMode
-constexpr size_t ATTR_A16W8_SHIFT = 7;  // Int
-// ---- 以下七个声明了但先不支持 ----
-constexpr size_t ATTR_DILATIONS = 8;
-constexpr size_t ATTR_GROUPS = 9;
-constexpr size_t ATTR_DATA_FORMAT = 10;
-constexpr size_t ATTR_OFFSET_X = 11;
-constexpr size_t ATTR_ROUND_MODE = 12;
-constexpr size_t ATTR_PAD_MODE = 13;
-constexpr size_t ATTR_ENABLE_HF32 = 14;
+// Public attributes precede the private attributes registered below. The shared
+// enum derives private indices from the public attribute count.
+using namespace FusedConv2dAttrs;
 
 // relu 属性的取值 = 硬件的 ReluMode 枚举
 //   cann-9.2.0/.../utils/kernel_utils_mode.h:54
@@ -138,9 +117,6 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
     return (p == nullptr) ? dflt : *p;
 }
 
-constexpr int DEFAULT_FIXED_SHIFT = 42; // 厂商在 5102 上的工作点，见 def.cpp
-constexpr int DEFAULT_A16W8_SHIFT = 29;
-
 // dtype / kernel_size / strides / pads / bias_mask 在 IR 里是 REQUIRED
 // （fused_conv2d_def.cpp）。GE 本该在 Verify 阶段就挡住漏传，这里是**后备**：
 // 没有它的话，下面的 ReadPads / ListInt2 / ReadIntAttr 会照样回落到缺省，
@@ -195,7 +171,7 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
     return true;
 }
 
-// 读一个「每层一个」的 ListInt 属性（fixed_shift / relu）。属性是 OPTIONAL，
+// 读一个「每层一个」的 ListInt 属性（private fixed_shift / public relu）。
 // 不给就全取缺省；**给了就必须正好 NUM_CONVS 个**。
 //
 // 为什么不像 ReadPads 那样容忍短列表：pads 的短形式（长度 2）有明确语义
@@ -627,11 +603,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     if (!CheckReservedAttrs(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
-    // fixed_shift 是可选的（int8 通路不用它），缺省取厂商工作点 42。
+    // fixed_shift is private: the upstream parser/fusion supplies each layer value.
+    // Its registered default is the vendor working point 42, not a shape-derived shift.
     // 给了就必须在范围内 —— 越界拒绝，不夹紧：夹紧只会让结果差一个 2 的幂而不
     // 报错，照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
     int64_t fixedShift[NUM_CONVS];
-    if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, "fixed_shift", DEFAULT_FIXED_SHIFT,
+    if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, FIXED_SHIFT_ATTR, DEFAULT_FIXED_SHIFT,
                          context->GetNodeName(), fixedShift)) {
         return ge::GRAPH_FAILED;
     }
@@ -965,5 +942,15 @@ static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedConv2d).InferShape(InferShapeForFusedConv2d).InferDataType(InferDataTypeForFusedConv2d);
+IMPL_OP_INFERSHAPE(FusedConv2d)
+    .InferShape(InferShapeForFusedConv2d)
+    .InferDataType(InferDataTypeForFusedConv2d)
+    // A16W16: acc_int32 = real_sum * 2^(58-S), one S per convolution.
+    // Default 42 is the MC62 vendor working point. Upstream calibration must
+    // account for partial sums; neither shapes nor dtypes determine this value.
+    .PrivateAttr(FusedConv2dAttrs::FIXED_SHIFT_ATTR,
+                 std::vector<int64_t>{FusedConv2dAttrs::DEFAULT_FIXED_SHIFT,
+                                      FusedConv2dAttrs::DEFAULT_FIXED_SHIFT})
+    // A16W8 conv1 uses a separate 29-bit scale, preserving its previous semantics.
+    .PrivateAttr(FusedConv2dAttrs::A16W8_SHIFT_ATTR, FusedConv2dAttrs::DEFAULT_A16W8_SHIFT);
 } // namespace ops

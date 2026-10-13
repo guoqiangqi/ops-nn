@@ -51,9 +51,11 @@
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "graph/any_value.h"
 // Included so that a syntax error in the tiling data definition fails HERE, at
 // the UT, rather than only in a downstream consumer.
 #include "../../../op_host/fused_conv2d_tiling.h"
+#include "../../../op_host/fused_conv2d_attrs.h"
 
 using namespace ut_util;
 
@@ -61,7 +63,7 @@ namespace {
 namespace S = FusedConv2dShape;
 namespace G = fc2d_golden;
 
-// 厂商在 5102 上的工作点，和算子 IR 里 fixed_shift 的缺省一致（def.cpp 有出处）。
+// 厂商在 5102 上的工作点，和 PrivateAttr 注册的 fixed_shift 缺省一致。
 // 单独起个名字是为了让用例读起来是「我显式给了缺省值」，而不是一个裸的 42。
 constexpr int64_t DEFAULT_FIXED_SHIFT_UT = 42;
 
@@ -166,11 +168,15 @@ struct Invocation {
     // 要不要往节点上放属性。**属性是按位置取的，中间不能留空**，所以这里只能
     // 「全给」或「全不给」—— 没法表达「只漏掉某一个」。
     //
-    // 真实的 GE 节点属性表恒有 15 项（OPTIONAL 的由 IR 缺省填上），所以
+    // 真实 GE 节点的公开属性由 IR 填充，私有属性追加在公开属性之后，所以
     // withAttrs = false 对应的是**真实图里不会出现**的情形；留着它是为了查
     // tiling 自己那道 RequiredAttrsPresent 后备校验。
     bool withAttrs = true;
     int64_t shift1 = 42, shift2 = 42;
+    int64_t a16w8Shift = 29;
+    bool withPrivateAttrs = true;
+    bool useFixedShiftOverride = false;
+    std::vector<int64_t> fixedShiftOverride{};
     // relu 每层一个，**值是 ReluMode**（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
     // 单独拿出来是为了能构造「长度不对」和「模式还不支持」这两种非法输入 ——
     // 短列表**不会**被补成缺省，算子会直接拒。
@@ -366,11 +372,8 @@ TilingResult RunTiling(const Invocation& iv)
         // 的先例是 norm/batch_norm_grad/tests/ut/op_host/test_batch_norm_grad_tiling.cpp:145
         // 的 output_mask；tiling 侧用 GetAttrPointer<gert::ContinuousVector> 读。
         attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(biasMask));
-        attrs.emplace_back("fixed_shift", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(
-                                              {iv.shift1, iv.shift2}));
         // relu 的值是 ReluMode（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
         attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
-        attrs.emplace_back("a16w8_shift", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
         // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个 ----
         attrs.emplace_back("dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dilations));
         attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.groups));
@@ -382,6 +385,17 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("pad_mode",
                            Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.padMode)));
         attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(iv.enableHf32));
+        EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT));
+        // Runtime order is public IR attributes, then PrivateAttr registration order.
+        if (iv.withPrivateAttrs) {
+            const auto shifts = iv.useFixedShiftOverride ? iv.fixedShiftOverride
+                                                        : std::vector<int64_t>{iv.shift1, iv.shift2};
+            attrs.emplace_back(FusedConv2dAttrs::FIXED_SHIFT_ATTR,
+                               Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shifts));
+            attrs.emplace_back(FusedConv2dAttrs::A16W8_SHIFT_ATTR,
+                               Ops::NN::AnyValue::CreateFrom<int64_t>(iv.a16w8Shift));
+            EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::RUNTIME_ATTR_COUNT));
+        }
     }
 
     // TilingContextFaker 不可拷贝（拷贝构造是 deleted），链式调用返回的又是引用，
@@ -1215,17 +1229,14 @@ TEST_F(FusedConv2dTiling, rejects_node_without_required_attrs)
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
-// 三个仍然 OPTIONAL 的属性（fixed_shift / relu / a16w8_shift）的缺省值。
-//
-// **这条测的是「给了缺省值」而不是「没给」** —— 属性按位置取，这三个的下标是
-// 5/6/7 不在尾部，faker 没法只漏掉它们而保住后面的；真实 GE 节点也恒有 15 项、
-// OPTIONAL 的由 IR 缺省填上。所以能钉住的是「IR 缺省值是这几个数」，钉不住
-// 「tiling 在属性缺位时的回落」—— 后者由上面那条 reject 用例间接覆盖。
+// Missing private metadata uses the same defaults as PrivateAttr registration;
+// public relu retains its IR default. Public/private positions must not overlap.
 TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
 {
     Invocation iv = BaseFp16();
     iv.shift1 = DEFAULT_FIXED_SHIFT_UT;
     iv.shift2 = DEFAULT_FIXED_SHIFT_UT;
+    iv.withPrivateAttrs = false;
     iv.reluModes = {1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
@@ -1376,6 +1387,66 @@ TEST_F(FusedConv2dTiling, rejects_short_bias_table)
     Invocation iv = BaseFp16();
     iv.bias2Len = 64; // 应该是 96
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedConv2dTiling, private_shift_registration_preserves_order_and_defaults)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedConv2d");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_EQ(impl->private_attrs.size(), 2U);
+    EXPECT_STREQ(impl->private_attrs[0].first.GetString(), FusedConv2dAttrs::FIXED_SHIFT_ATTR);
+    EXPECT_STREQ(impl->private_attrs[1].first.GetString(), FusedConv2dAttrs::A16W8_SHIFT_ATTR);
+    const auto* shifts = impl->private_attrs[0].second.Get<std::vector<int64_t>>();
+    ASSERT_NE(shifts, nullptr);
+    EXPECT_EQ(*shifts, (std::vector<int64_t>{42, 42}));
+    const auto* a16w8Shift = impl->private_attrs[1].second.Get<int64_t>();
+    ASSERT_NE(a16w8Shift, nullptr);
+    EXPECT_EQ(*a16w8Shift, 29);
+}
+
+TEST_F(FusedConv2dTiling, private_shift_overrides_reach_each_layer)
+{
+    Invocation fp16 = BaseFp16();
+    fp16.shift1 = 34;
+    fp16.shift2 = 37;
+    const TilingResult fp16Result = RunTiling(fp16);
+    ASSERT_EQ(fp16Result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(fp16Result.data.fixedShift1, 34U);
+    EXPECT_EQ(fp16Result.data.fixedShift2, 37U);
+
+    Invocation mixed = MixedTarget();
+    mixed.shift1 = 34; // A16W8 conv1 reads its independent private attr instead.
+    mixed.shift2 = 37;
+    mixed.a16w8Shift = 27;
+    const TilingResult mixedResult = RunTiling(mixed);
+    ASSERT_EQ(mixedResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(mixedResult.data.fixedShift1, 27U);
+    EXPECT_EQ(mixedResult.data.fixedShift2, 37U);
+}
+
+TEST_F(FusedConv2dTiling, private_shift_rejects_malformed_lists)
+{
+    for (const auto& shifts : {std::vector<int64_t>{34}, std::vector<int64_t>{34, 37, 42}}) {
+        Invocation iv = BaseFp16();
+        iv.useFixedShiftOverride = true;
+        iv.fixedShiftOverride = shifts;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(FusedConv2dTiling, private_a16w8_shift_preserves_29_bit_range)
+{
+    for (int64_t shift : {int64_t{-1}, int64_t{30}}) {
+        Invocation iv = MixedTarget();
+        iv.a16w8Shift = shift;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    }
+    Invocation iv = MixedTarget();
+    iv.withPrivateAttrs = false;
+    const TilingResult result = RunTiling(iv);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.fixedShift1, 29U);
+    EXPECT_EQ(result.data.fixedShift2, 42U);
 }
 
 TEST_F(FusedConv2dTiling, rejects_out_of_range_fixed_shift)

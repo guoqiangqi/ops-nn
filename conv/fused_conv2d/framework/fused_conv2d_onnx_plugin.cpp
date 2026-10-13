@@ -34,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include "../op_host/fused_conv2d_attrs.h"
 #include "graph/operator.h"
 #include "onnx_common.h"
 #include "plugin_util.h"
@@ -76,9 +77,8 @@ constexpr int kNumLists = 4;
 //   * enable_hf32（IR 里是 Bool）从 INT 读，非 0 即 true
 // GE 侧 Operator::SetAttr 有 std::vector<bool> 和 bool 的重载
 // （graph/operator.h:345,347），所以转换是无损的。
-const char* const kListIntAttrs[] = {"kernel_size", "strides", "pads",
-                                     "fixed_shift", "relu", "dilations"};
-const char* const kIntAttrs[] = {"dtype", "a16w8_shift", "groups", "offset_x"};
+const char* const kListIntAttrs[] = {"kernel_size", "strides", "pads", "relu", "dilations"};
+const char* const kIntAttrs[] = {"dtype", "groups", "offset_x"};
 const char* const kStringAttrs[] = {"data_format", "round_mode", "pad_mode"};
 const char* const kListBoolAttrs[] = {"bias_mask"};
 const char* const kBoolAttrs[] = {"enable_hf32"};
@@ -113,11 +113,43 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     // （attr.type() 说类型、attr.i() 取值），「给了 0」和「没给」由它在不在
     // attribute() 列表里区分，不会混。
     // -----------------------------------------------------------------------
+    // ONNX/fusion metadata becomes private GE attributes, following ExtendConv2d.
+    // Defaults are also registered by IMPL_OP_INFERSHAPE for non-ONNX producers.
+    using namespace FusedConv2dAttrs;
+    op_dst.SetAttr(FIXED_SHIFT_ATTR,
+                   std::vector<int64_t>{DEFAULT_FIXED_SHIFT, DEFAULT_FIXED_SHIFT});
+    op_dst.SetAttr(A16W8_SHIFT_ATTR, DEFAULT_A16W8_SHIFT);
     std::vector<std::string> seen;
     for (const auto& attr : node->attribute()) {
         const std::string name = attr.name();
         seen.push_back(name);
-        if (NameIn(kListIntAttrs, name)) {
+        if (name == FIXED_SHIFT_ATTR) {
+            if (attr.type() != ge::onnx::AttributeProto::INTS ||
+                attr.ints_size() != static_cast<int>(kNumConvs)) {
+                OP_LOGE(GetOpName(op_dst).c_str(),
+                        "private %s must be an INTS list with exactly %u layer values",
+                        FIXED_SHIFT_ATTR, kNumConvs);
+                return FAILED;
+            }
+            std::vector<int64_t> shifts;
+            for (int i = 0; i < attr.ints_size(); ++i) {
+                if (attr.ints(i) < 0 || attr.ints(i) > 58) {
+                    OP_LOGE(GetOpName(op_dst).c_str(), "private %s[%d] must be in [0, 58]",
+                            FIXED_SHIFT_ATTR, i);
+                    return FAILED;
+                }
+                shifts.push_back(attr.ints(i));
+            }
+            op_dst.SetAttr(FIXED_SHIFT_ATTR, shifts);
+        } else if (name == A16W8_SHIFT_ATTR) {
+            if (attr.type() != ge::onnx::AttributeProto::INT ||
+                attr.i() < 0 || attr.i() > 29) {
+                OP_LOGE(GetOpName(op_dst).c_str(), "private %s must be an INT in [0, 29]",
+                        A16W8_SHIFT_ATTR);
+                return FAILED;
+            }
+            op_dst.SetAttr(A16W8_SHIFT_ATTR, attr.i());
+        } else if (NameIn(kListIntAttrs, name)) {
             if (attr.type() != ge::onnx::AttributeProto::INTS || attr.ints_size() == 0) {
                 // 空列表不是「用默认值」，是图写错了：这些属性都要么不给、要么给
                 // 一个非空列表。静默放过会让 om 用 IR 默认几何编出来，那在板上只
@@ -178,10 +210,10 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
             op_dst.SetAttr(name.c_str(), attr.s().c_str());
         } else {
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上有 FusedConv2d 不认识的属性 %s。IR 认的是："
+                    "onnx 节点上有 FusedConv2d 不认识的属性 %s。公开属性和解析配置认的是："
                     "dtype / kernel_size / strides / pads / bias_mask / fixed_shift / relu / "
                     "a16w8_shift / dilations / groups / data_format / offset_x / round_mode / "
-                    "pad_mode / enable_hf32。"
+                    "pad_mode / enable_hf32（fixed_shift / a16w8_shift 是私有定标配置）。"
                     "（out_dtype 改名 dtype、a16w8_shift1 改名 a16w8_shift、"
                     "bias_mask 从整数位掩码改成每层一项的 0/1 列表）",
                     name.c_str());

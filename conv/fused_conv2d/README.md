@@ -48,7 +48,7 @@ conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 f
 `scale[0]`（`[Cout1]`）的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
 `int8 × int8 -> int32`，最后通过 `scale[1]`（`[Cout2]`）的 VDEQF16 逐通道转成 fp16。
 两张表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
-由独立属性 `a16w8_shift` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
+由独立私有属性 `a16w8_shift` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
 
 依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
 `DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
@@ -71,14 +71,14 @@ int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应
 
 ### 一个必须记牢的方向
 
-fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是属性 `fixed_shift`。
+fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是私有属性 `fixed_shift`。
 **S 越大，定标越小** —— 和「shift 越大精度越高」的直觉正好相反。写反了不报任何错，
 只是累加器溢出、结果的符号退化成掷硬币。依据是 DEQF16 模式下 fixpipe 把 `deqScalar`
 整个丢掉、只按 shift 现搭一个指数为 127−(58−S) 的 float
 （`dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode`）。
 
 缺省 42（即 F = 16）是厂商在 5102 上的工作点，有三处独立佐证，见
-`op_host/fused_conv2d_def.cpp` 里 `fixed_shift` 那段注释。
+`op_host/op_tiling/fused_conv2d_tiling.cpp` 中的 `PrivateAttr` 注册及 `op_host/fused_conv2d_attrs.h`。
 
 ## 支持的形状范围
 
@@ -320,16 +320,32 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 | 2 | `strides` | list_int | **必填** | — | `[stride1, stride2]` |
 | 3 | `pads` | list_int | **必填** | — | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`。非方核必须用长度 4 的 |
 | 4 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
-| 5 | `fixed_shift` | list_int | 可选 | [42, 42] | 每层一个定点定标 S，范围 [0, 58]。只有 fp16 定点通路用 |
-| 6 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
-| 7 | `a16w8_shift` | int | 可选 | 29 | A16W8 conv1 的 Cube shift，范围 [0, 29]；仅混合通路使用 |
-| 8 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
-| 9 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
-| 10 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
-| 11 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
-| 12 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
-| 13 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
-| 14 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
+| 5 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
+| 6 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
+| 7 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
+| 8 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
+| 9 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
+| 10 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
+| 11 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
+| 12 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
+
+#### 私有定标属性
+
+`fixed_shift` 与 `a16w8_shift` 不属于公开原型，不出现在 OpDef、GE proto 或
+binary 配置的公开属性表。参考 ExtendConv2d，由 `IMPL_OP_INFERSHAPE` 注册
+`PrivateAttr`，上游解析或融合阶段写入 GE 节点，tiling 校验后写入
+`fixedShift1/fixedShift2`，kernel 的数值语义保持不变。
+
+| 私有属性 | 类型 | 注册缺省 | 语义 |
+| :-- | :-- | :-- | :-- |
+| `fixed_shift` | list_int | [42, 42] | 每层一个 A16W16 定标 S，范围 [0, 58]；conv2 保留原值 |
+| `a16w8_shift` | int | 29 | A16W8 conv1 独立的 29 位定标，范围 [0, 29] |
+
+ONNX 插件继续接受这两个同名配置，并通过 `SetAttr` 写入私有属性。省略时使用
+上述注册缺省；非 ONNX 融合阶段也应写入同名属性。它们不由 shape/dtype 自动推导，
+输入数值和部分和范围决定合适的定标值。RuntimeAttrs 的顺序是全部公开属性在前，
+随后按注册顺序追加 `fixed_shift`、`a16w8_shift`；下标由共用的
+`fused_conv2d_attrs.h` 从 `PUBLIC_ATTR_COUNT` 推导，公开属性增减时私有下标随之移动。
 
 #### `relu` 是模式，不是开关
 
@@ -367,10 +383,8 @@ om，只在板上表现为数值不对：
   那两个占位张量的长度恰好就是 `Cout1`/`Cout2`（形状校验因此也过得去）—— 于是
   不想要 bias 的调用方会**静默多加一次 bias**。
 
-三个可选的，缺省值对不知道它的调用方是对的：`fixed_shift` 和 `a16w8_shift`
-在 4 条通路里各只有 1 条会读（别的通路被迫传一个毫无意义的值更糟），缺省分别是
-厂商在 5102 上的工作点和硬件的定点范围；`relu` 缺省是两层都做普通 relu ——
-这个算子本身就是 conv+relu 的融合。
+公开 `relu` 的缺省是两层都做普通 relu。私有 `fixed_shift` 和 `a16w8_shift`
+分别保持厂商在 5102 上的工作点与 A16W8 的定点范围，传值规则见上表。
 
 **`fixed_shift` / `relu` / `bias_mask` 给了就必须正好一层一项，短列表不会被补成
 缺省。** 那样调用方给的值会被悄悄丢掉，而这三个属性写错都不报错 ——

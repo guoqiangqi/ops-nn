@@ -274,35 +274,6 @@ public:
         // 张量，那两个占位张量的长度恰好就是 cout1/cout2（形状校验因此也过得去）
         // —— 于是不想要 bias 的调用方会**静默多加一次 bias**。
         this->Attr("bias_mask").AttrType(REQUIRED).ListBool();
-        // 定点定标 S。每层一个，范围 [0, 58]（A16W16），这里融了两层所以有两个。
-        //
-        // 语义（已从 CANN 源码确证，不是推测）：累加器里存的是
-        //     acc_int32 = 真值 * 2^(58 - S)
-        // 出口由 fixpipe 乘回 2^-(58 - S)。DEQF16 模式下 fixpipe 根本不看 deqScalar，
-        // 只按 shift 现搭一个指数为 127-(58-S) 的 float ——
-        //   dav_m510/kernel_operator_fixpipe_impl.h:77 SetDeqScalarDepOnMode。
-        // **所以 S 越大，累加器的定标越小。** 这个方向极易写反，写反了不报任何错，
-        // 只是累加器溢出、结果的符号退化成掷硬币（本算子踩过一次）。
-        //
-        // 取值必须按每层的**部分和**范围标定，不是最终值：L0C 一路累加，中途能到
-        // sum|a*b|，比 |最终值| 大得多，而 L0C 溢出后是回绕还是饱和无从确证。
-        // golden 的自检会算出该传什么值（本 shape 是 34 / 37）。
-        //
-        // **只有 fp16 定点通路用它**，int8 通路的缩放走 per-channel 定标表，所以
-        // 保持 OPTIONAL —— 否则 int8 的调用方要被迫传两个对它毫无意义的值。
-        // 缺省 42 不是随手挑的：它是厂商在 5102 上的工作点
-        //   matmul/common/cmct/block/block_mmad_pingpong_without_que.h:144
-        //       #if __NPU_ARCH__ == 5102
-        //           uint8_t shiftValue_{42};
-        // 对应 F = 58 - 42 = 16。所以对 fp16 通路来说这是个**合理缺省**。
-        //
-        // 顺带：ExtendConv2d 自己也带一个 fixed_shift_value 的 PrivateAttr
-        // （isCubeVectorFuse 门控），所以这个属性在房间里有直接先例。
-        //
-        // **长度必须正好等于层数，短列表不会被补成缺省** —— 那样调用方给的值会被
-        // 悄悄丢掉，而 fixed_shift 写错一个值不报任何错。pads 容忍短形式是因为
-        // 它的短形式有明确语义（H 和 W 同值），这里没有。
-        this->Attr("fixed_shift").AttrType(OPTIONAL).ListInt({42, 42});
         // 每层的 ReLU 模式。**值就是硬件的 ReluMode 枚举**
         //   cann-9.2.0/.../utils/kernel_utils_mode.h:54
         //   enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2,
@@ -320,22 +291,17 @@ public:
         // 的状态（relu=false 而 mask=true 该怎么办？）。
         //
         // **今天 tiling 只放过 0 和 1，2/3 一律拒**（斜率还没在 kernel 里落地）。
-        // 这和下面 8..14 那批是同一种「声明了先不支持」的姿态。
+        // 这和下面保留属性是同一种「声明了先不支持」的姿态。
         //
         // 缺省 {1, 1} = 两层都做普通 relu，和上一版的行为完全一致。
         // 注意 relu 开着时 fixpipe 出的是 **-0**（0x8000）而不是 +0，golden 必须
         // 照做，否则逐位比对会在所有负数位置上报错，而数值上 -0 == +0，极难察觉。
         //
-        // 长度同样必须正好等于层数，理由见上面 fixed_shift。
+        // 长度必须正好等于层数，短列表不做隐式补齐。
         this->Attr("relu").AttrType(OPTIONAL).ListInt({1, 1});
-        // A16W8 的 conv1 Cube shift，范围 [0, 29]，和 fixed_shift 的 58 位不是
-        // 一回事。**只有混合通路读它。**
-        //
-        // 上一版叫 a16w8_shift1，是最后一个名字里还带层号的属性 —— 去掉层号，
-        // 因为它和 fixed_shift 一样是「每层一个」的东西，真要融第三层时该收成
-        // 列表而不是再加一个带数字的名字。目前只有 conv1 的 A16W8 通路用，
-        // 所以先保持标量。
-        this->Attr("a16w8_shift").AttrType(OPTIONAL).Int(29);
+        // fixed_shift / a16w8_shift are internal quantization settings, registered
+        // as PrivateAttr by the infer implementation. They are not public OpDef
+        // attributes and do not enter the generated ACLNN/proto/binary attr list.
         // ---- 以下七个从 ExtendConv2d 继承，声明了但先不支持 -------------------
         // tiling 侧逐个拒非缺省值并给明确报错，**不是静默忽略**：忽略会让调用方
         // 以为自己开了空洞卷积/分组卷积，而算子按 1 算。

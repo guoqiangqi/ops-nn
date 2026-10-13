@@ -44,7 +44,7 @@ namespace ge {
 // 地方（infershape、tiling、kernel 入口、onnx 插件）都依赖它。
 //
 // 原型按 ExtendConv2d（conv/extend_conv2d/op_graph/extend_conv2d_proto.h）重排和
-// 扩充。属性 8..14 是从它继承的标准卷积属性面，**声明了但 tiling 先拒非缺省值**
+// 扩充。保留属性是从它继承的标准卷积属性面，**声明了但 tiling 先拒非缺省值**
 // —— 先例就是 ExtendConv2d 自己的 enable_hf32 / enable_relu0 / enable_relu1 /
 // dual_output 四个「Must be false」。
 //
@@ -67,11 +67,9 @@ REG_OP(FusedConv2d)
     // 上一版用 Int 位掩码是因为误判了「tiling 读不到 ListBool」—— 读得到，
     // 走 GetAttrPointer<gert::ContinuousVector>，见 def 文件里的说明。
     .REQUIRED_ATTR(bias_mask, ListBool)
-    .ATTR(fixed_shift, ListInt, {42, 42})
     // 值就是硬件的 ReluMode 枚举：0=NO_RELU 1=NORMAL_RELU 2=SCALAR_RELU
     // 3=VECTOR_RELU。今天 tiling 只放过 0/1。
     .ATTR(relu, ListInt, {1, 1})
-    .ATTR(a16w8_shift, Int, 29)
     // ---- 以下七个从 ExtendConv2d 继承，声明了但先不支持 ----
     .ATTR(dilations, ListInt, {1, 1, 1, 1})
     .ATTR(groups, Int, 1)

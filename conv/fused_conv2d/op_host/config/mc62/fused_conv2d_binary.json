@@ -104,25 +104,12 @@
           "value": null
         },
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
-          "value": [
-            42,
-            42
-          ]
-        },
-        {
           "name": "relu",
           "dtype": "list_int",
           "value": [
             1,
             1
           ]
-        },
-        {
-          "name": "a16w8_shift",
-          "dtype": "int",
-          "value": 29
         },
         {
           "name": "dilations",
@@ -267,25 +254,12 @@
           "value": null
         },
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
-          "value": [
-            42,
-            42
-          ]
-        },
-        {
           "name": "relu",
           "dtype": "list_int",
           "value": [
             1,
             1
           ]
-        },
-        {
-          "name": "a16w8_shift",
-          "dtype": "int",
-          "value": 29
         },
         {
           "name": "dilations",
@@ -430,25 +404,12 @@
           "value": null
         },
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
-          "value": [
-            42,
-            42
-          ]
-        },
-        {
           "name": "relu",
           "dtype": "list_int",
           "value": [
             1,
             1
           ]
-        },
-        {
-          "name": "a16w8_shift",
-          "dtype": "int",
-          "value": 29
         },
         {
           "name": "dilations",
@@ -593,25 +554,12 @@
           "value": null
         },
         {
-          "name": "fixed_shift",
-          "dtype": "list_int",
-          "value": [
-            42,
-            42
-          ]
-        },
-        {
           "name": "relu",
           "dtype": "list_int",
           "value": [
             1,
             1
           ]
-        },
-        {
-          "name": "a16w8_shift",
-          "dtype": "int",
-          "value": 29
         },
         {
           "name": "dilations",
