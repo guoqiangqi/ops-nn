@@ -37,6 +37,7 @@ protected:
 private:
     void Reset();
     void UpdateTilingData();
+    void ApplyTunedMxTiling();
 
     QMMIA::QbmmiaWithoutBatchTilingData withoutBatchTilingData_;
 };
