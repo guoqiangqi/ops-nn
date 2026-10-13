@@ -217,7 +217,7 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_empty_input)
     auto* countShape = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(2);
 
     // empty input -> all outputs are empty
-    gert::Shape expected_y = {0, 0};
+    gert::Shape expected_y = {0, 5};
     ASSERT_EQ(Ops::Base::ToString(*yShape), Ops::Base::ToString(expected_y));
 
     gert::Shape expected_idx = {0};

@@ -19,10 +19,14 @@
 // ============================================================
 // Shape output helpers (shared between kernel class and apt entry)
 // ============================================================
-__aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor)
+__aicore__ inline void FillEmptyShapeValues(LocalTensor<uint64_t>& shapeTensor, int64_t inputDimNum,
+                                            const int64_t* inputDims)
 {
-    shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-    shapeTensor.SetValue(SHAPE0_DIM0_IDX, 0);
+    // Empty input along dim=0 still preserves the input rank and trailing dims.
+    shapeTensor.SetValue(SHAPE0_SIZE_IDX, 0x80000000 | inputDimNum);
+    for (int64_t i = 0; i < inputDimNum; ++i) {
+        shapeTensor.SetValue(SHAPE0_DIM0_IDX + i, i == 0 ? 0 : inputDims[i]);
+    }
     shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
     shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
     shapeTensor.SetValue(SHAPE2_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
@@ -506,7 +510,7 @@ private:
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
         SyncEvent<HardEvent::V_S>();
 
-        FillEmptyShapeValues(shapeTensor);
+        FillEmptyShapeValues(shapeTensor, inputDimNum_, inputDims_);
 
         DataCopyExtParams dataCopyParams;
         SetShapeCopyParams(dataCopyParams);
