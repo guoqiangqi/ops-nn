@@ -60,6 +60,44 @@ TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infersha
     EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
 }
 
+// 空进非空出场景：N==0 输入为空，infershape 应保证 4 个输出均为非空 (C,)
+TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_empty_dim0)
+{
+    ge::op::SyncBatchNormGatherStats op;
+    op.UpdateInputDesc("total_sum", create_desc({0, 128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("total_square_sum", create_desc({0, 128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sample_count", create_desc({0}, ge::DT_INT32));
+    op.UpdateInputDesc("mean", create_desc({128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("variance", create_desc({128}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected_shape = {128};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
+}
+
+// 空进空出场景：C==0 输入为空，infershape 应保证 4 个输出均为空 (0,)
+TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_empty_dim1)
+{
+    ge::op::SyncBatchNormGatherStats op;
+    op.UpdateInputDesc("total_sum", create_desc({4, 0}, ge::DT_FLOAT));
+    op.UpdateInputDesc("total_square_sum", create_desc({4, 0}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sample_count", create_desc({4}, ge::DT_INT32));
+    op.UpdateInputDesc("mean", create_desc({0}, ge::DT_FLOAT));
+    op.UpdateInputDesc("variance", create_desc({0}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+
+    std::vector<int64_t> expected_shape = {0};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), expected_shape);
+    EXPECT_EQ(op.GetOutputDesc(3).GetShape().GetDims(), expected_shape);
+}
+
 TEST_F(SyncBatchNormGatherStatsInferShapeTest, SyncBatchNormGatherStats_infershape_case_2)
 {
     ge::op::SyncBatchNormGatherStats op;

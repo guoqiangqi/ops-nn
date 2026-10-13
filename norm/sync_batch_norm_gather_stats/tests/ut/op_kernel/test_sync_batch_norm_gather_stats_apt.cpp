@@ -17,6 +17,7 @@
 #include <vector>
 #include <sstream>
 #include <string>
+#include <cmath>
 #include "gtest/gtest.h"
 #include "sync_batch_norm_gather_stats_tiling_def.h"
 
@@ -165,4 +166,66 @@ TEST_F(sync_batch_norm_gather_stats_test, test_not_full_load_float32)
     tilingDatafromBin->momentum = 0.1;
     tilingDatafromBin->eps = 1e-5;
     ExcuteTestCase(sumShape, countShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
+}
+
+// 空进(N==0)非空出场景：输入为空，4 个 (C,) 非空输出应全部填充固定值 NaN(正向算子)
+TEST_F(sync_batch_norm_gather_stats_test, test_n_empty_float32)
+{
+    const int64_t cLen = 64;
+    uint64_t tilingKey = 30001;
+    uint32_t blockNum = 1;
+    size_t tilingSize = sizeof(SyncBatchNormGatherStatsNEmptyTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    SyncBatchNormGatherStatsNEmptyTilingData*
+        tilingDatafromBin = reinterpret_cast<SyncBatchNormGatherStatsNEmptyTilingData*>(tiling);
+
+    tilingDatafromBin->usedCoreNum = 1;
+    tilingDatafromBin->cPerCore = cLen;
+    tilingDatafromBin->cPerTailCore = cLen;
+    tilingDatafromBin->tailCoreStartIndex = 0;
+    tilingDatafromBin->cPerLoop = cLen;
+
+    // 输入为空张量仅占位对齐 32B；输出按 (C,) float32 分配
+    size_t emptyFileSize = 32;
+    size_t outFileSize = (cLen * 4 + 31) / 32 * 32;
+    size_t workspaceFileSize = 16 * 1024 * 1024;
+    uint8_t* total_sum = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* total_square_sum = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* sample_count = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* running_mean = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* running_var = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* batch_mean = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* batch_invstd = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* running_mean_update = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* running_var_update = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(sync_batch_norm_gather_stats, blockNum, total_sum, total_square_sum, sample_count, running_mean,
+                running_var, batch_mean, batch_invstd, running_mean_update, running_var_update, workspace, tiling);
+
+    // 校验 4 个非空输出全部为 NaN
+    float* batchMeanRet = reinterpret_cast<float*>(batch_mean);
+    float* batchInvstdRet = reinterpret_cast<float*>(batch_invstd);
+    float* runningMeanUpdateRet = reinterpret_cast<float*>(running_mean_update);
+    float* runningVarUpdateRet = reinterpret_cast<float*>(running_var_update);
+    for (int64_t i = 0; i < cLen; i++) {
+        EXPECT_TRUE(std::isnan(batchMeanRet[i]));
+        EXPECT_TRUE(std::isnan(batchInvstdRet[i]));
+        EXPECT_TRUE(std::isnan(runningMeanUpdateRet[i]));
+        EXPECT_TRUE(std::isnan(runningVarUpdateRet[i]));
+    }
+
+    AscendC::GmFree(total_sum);
+    AscendC::GmFree(total_square_sum);
+    AscendC::GmFree(sample_count);
+    AscendC::GmFree(running_mean);
+    AscendC::GmFree(running_var);
+    AscendC::GmFree(batch_mean);
+    AscendC::GmFree(batch_invstd);
+    AscendC::GmFree(running_mean_update);
+    AscendC::GmFree(running_var_update);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
 }

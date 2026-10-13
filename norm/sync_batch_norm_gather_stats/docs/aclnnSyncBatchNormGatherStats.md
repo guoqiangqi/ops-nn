@@ -108,7 +108,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>totalSum（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的通道特征和，对应公式中的totalSum。</td>
-      <td>第一维必须大于0。</td>
+      <td><ul><li>支持空Tensor。</li><li>第一维(N)为0时为空进非空出场景，输入无意义，4个非空输出统一填充固定值NaN；第二维(C)为0时为空进空出场景，直接返回。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>totalSquareSum（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的通道特征平方，对应公式中的totalSquareSum。</td>
-      <td><ul><li>第一维必须大于0。</li><li>shape和数据类型与totalSum的shape和数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape和数据类型与totalSum的shape和数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>sampleCount（aclTensor*）</td>
       <td>输入</td>
       <td>表示各设备的样本计数，对应公式中的sampleCount。</td>
-      <td><ul><li>第一维必须大于0。</li><li>shape与totalSum的第一维一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与totalSum的第一维一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -178,7 +178,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>batchMean（aclTensor*）</td>
       <td>输出</td>
       <td>表示全局批均值，对应公式中的batchMean。</td>
-      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchInvstd的数据类型保持一致。</li></ul></td>
+      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchInvstd的数据类型保持一致。</li><li>空进非空出场景下填充固定值NaN。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnSyncBatchNormGatherStats(
       <td>batchInvstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示标准差倒数，对应公式中的batchInvstd。</td>
-      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchMean的数据类型保持一致。</li></ul></td>
+      <td><ul><li>shape与totalSum的第二维一致。</li><li>数据类型与batchMean的数据类型保持一致。</li><li>空进非空出场景下填充固定值NaN。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
       <td>1</td>
