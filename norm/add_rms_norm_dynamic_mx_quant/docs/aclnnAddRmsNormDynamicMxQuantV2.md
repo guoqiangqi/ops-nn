@@ -496,8 +496,6 @@ g++ -std=c++11 -O2 example.cpp -o example \
 ./example
 ```
 
-示例逐元素检查全部有效输出；所有检查通过时打印`All valid outputs: PASS`并返回0，否则返回非零。下方示例关闭rstd输出，不读取其内容。README链接的独立示例启用rstd，还会检查其数值。
-
 ```cpp
 #include <algorithm>
 #include <iostream>
