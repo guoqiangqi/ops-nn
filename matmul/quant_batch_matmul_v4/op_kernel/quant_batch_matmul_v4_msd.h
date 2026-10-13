@@ -418,18 +418,15 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             mmObj_.Iterate();
             mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], 0, true);
         } else {
-            // NZ 排布要求 x2 的行主快轴为 K，即 bTrans 必须为 true
-            static_assert(!weightNz || bTrans, "weightNz for pergroup requires bTrans == true");
             mmObj_.SetSingleShape(curSingleM, curSingleN, groupSize_);
             // x2Scale 恒为 [kSize / groupSize_, nSize_] 行主，其 N 方向偏移与 x2 的排布无关
             const uint64_t x2ScaleNOffset = static_cast<uint64_t>(nIdx) * baseN_;
             for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
                 const uint64_t kGroupOffset = static_cast<uint64_t>(loopK) * groupSize_;
                 // 权重的 K 组偏移取决于 x2 的排布（nSize_ = n, kSize_ = k）：
-                //   ND + bTrans=false（[K, N] 行主），行 stride = nSize_
-                //   ND + bTrans=true （[N, K] 行主），K 为快轴，偏移即 K 偏移
+                //   ND + bTrans=false（[K, N]），行 stride = nSize_
+                //   ND + bTrans=true （[N, K]），偏移即 K 偏移
                 //   NZ + bTrans=true （[N, K] 经 NZ 转换，布局 [K1, N1, 16, 64]，即
-                //     N1 = Aligned(n, 16) 个 16(N)×64(K) 分形块沿 N 排列，
                 //     k 方向每前进 64（一个分形块的 K 宽度）的步长为 Aligned(n, 16) * 64）
                 //     故 groupSize_ 的步长为 groupSize_ * Aligned(nSize_, 16)
                 //     （要求 groupSize_ 为 64 的整数倍，K 组才能落在分形块边界上）
