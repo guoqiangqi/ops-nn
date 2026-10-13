@@ -24,10 +24,10 @@ namespace ge {
 
 * @par Inputs:
 * The input x and weight must have the same type. Inputs include:
-* @li x: A 2D or 4D tensor with shape (N, C) or (N, C, H, W). Support dtype: float32/bfloat16/float16.
-* @li target: A 1D or 3D tensor with shape (N) or (N, H, W). When x is 2D(shape (N, C)),target should be 1D(shape(N)) or
-scalar, when x is 4D(shape(N, C, H, W)), target should be 3d(shape(N, H, W)). Indicating the real label. Support dtype:
-int32/int64/uint8.
+* @li x: A 1D, 2D or 4D tensor with shape (C), (N, C) or (N, C, H, W). Support dtype: float32/bfloat16/float16.
+* @li target: A 0D, 1D or 3D tensor. When x is 1D(shape (C)), target should be 0D(scalar), when x is 2D(shape (N, C)),
+target should be 1D(shape (N)), when x is 4D(shape (N, C, H, W)), target should be 3D(shape (N, H, W)). Indicating the
+real label. Support dtype: int32/int64/uint8.
 * @li weight: A 1D tensor with shape (C) or none. Indicating the scale weight of each class. Support
 dtype:float32/bfloat16/float16. \n
 
@@ -38,10 +38,9 @@ dtype:float32/bfloat16/float16. \n
 *                   Type is int. Defaults to -100 . \n
 
 * @par Outputs:
-* @li y: if reduction is "none", a 1D or 3D tensor with shape (N) or (N, H, W). When x is 2D(shape (N, C)), y should be
-1D(shape(N)) or scalar, when x is 4D(shape(N, C, H, W)), y should be 3d(shape(N, H, W)). Otherwise, shape is (1).
-Support dtype: float32/bfloat16/float16.
-* @li total_weight: A 1D tensor with shape (1). Support dtype: float32/bfloat16/float16. \n
+* @li y: if reduction is "none", a 1D or 3D tensor with shape (N) or (N, H, W) when x is 2D or 4D, or a 0D scalar when
+x is 1D. When reduction is "mean" or "sum", y is a 0D scalar. Support dtype: float32/bfloat16/float16.
+* @li total_weight: A 0D scalar. Support dtype: float32/bfloat16/float16. \n
 
 * @par Third-party framework compatibility
 * Compatible with pytorch NLLLoss operator
