@@ -22,6 +22,7 @@
 #include <securec.h>
 
 #include "conv/common/op_kernel/arch35/conv_tilingkey.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_base.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -479,6 +480,9 @@ ge::graphStatus Conv2dBaseTiling::DoLibApiTiling()
 // calculate total tilingdata
 ge::graphStatus Conv2dBaseTiling::DoOpTiling()
 {
+    if (SetStrideWriteParams() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     PrintTilingInfo();
     flagInfo_.useTilingCache = false;
     flagInfo_.useTilingRepo = false;
@@ -520,6 +524,121 @@ uint64_t Conv2dBaseTiling::GetTilingKey() const
 {
     // default 0
     return tilingKey_;
+}
+
+ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
+{
+    tilingData_.set_valid_shape_cout(0);
+    tilingData_.set_strideWriteDstStride(0);
+
+    if (opInfo_->npuArch != NpuArch::DAV_5102 && opInfo_->npuArch != NpuArch::DAV_RESV) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: strideWrite not enabled, npuArch: %u.",
+                paramInfo_.nodeType.c_str(), static_cast<uint32_t>(opInfo_->npuArch));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    constexpr size_t strideWriteProbeListLimit = 16;
+    constexpr size_t strideWriteKnownAttrNum = 8;
+    constexpr uint64_t strideWriteAlignBytes = 32;
+    std::vector<std::vector<int64_t>> probeLists;
+    std::stringstream probeSs;
+    const size_t attrNum = context_->GetAttrs()->GetAttrNum();
+    for (size_t idx = 0; idx < attrNum; idx++) {
+        const auto attrInt = context_->GetAttrs()->GetInt(idx);
+        if (attrInt == nullptr) {
+            continue;
+        }
+        const char* knownName = (idx == 0) ? "strides" :
+                                (idx == 1) ? "pads" :
+                                (idx == 2) ? "dilations" :
+                                (idx == 3) ? "groups" :
+                                (idx == 4) ? "data_format" :
+                                (idx == 5) ? "offset_x" :
+                                (idx == 6) ? "pad_mode" :
+                                (idx == 7) ? "enable_hf32" :
+                                             "unknown";
+        probeSs << " [" << idx << " " << knownName << "] int: " << *attrInt;
+        const auto attrList = context_->GetAttrs()->GetListInt(idx);
+        if (attrList != nullptr && attrList->GetSize() > 0 && attrList->GetSize() <= strideWriteProbeListLimit) {
+            const int64_t* data = attrList->GetData();
+            std::vector<int64_t> values;
+            for (size_t j = 0; j < attrList->GetSize(); j++) {
+                values.emplace_back(data[j]);
+            }
+            probeSs << " list: [";
+            for (size_t j = 0; j < values.size(); j++) {
+                probeSs << (j == 0 ? "" : ", ") << values[j];
+            }
+            probeSs << "]";
+            if (idx >= strideWriteKnownAttrNum) {
+                probeLists.emplace_back(std::move(values));
+            }
+        }
+    }
+    OP_LOGD(context_->GetNodeName(), "%s AscendC: strideWrite probe attrs, attrNum: %zu:%s",
+            paramInfo_.nodeType.c_str(), attrNum, probeSs.str().c_str());
+
+    const auto outShape = GetOutputShapeVec(context_, OUTPUT_INDEX);
+    if (outShape.size() != CONV2D_DIM_SIZE_LIMIT) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const uint32_t cIdx = (descInfo_.outFormat == ge::FORMAT_NHWC) ? 3 : 1;
+
+    std::vector<int64_t> validShape;
+    std::vector<int64_t> totalShape;
+    int64_t offsetBytes = -1;
+    const size_t strideWriteOffsetListSize = (flagInfo_.extendConvFlag && attrInfo_.dualOutput != 0) ? 2 : 1;
+    for (const auto& values : probeLists) {
+        if (values.size() != CONV2D_DIM_SIZE_LIMIT) {
+            if (offsetBytes < 0 && values.size() == strideWriteOffsetListSize && values[0] >= 0) {
+                offsetBytes = values[0];
+            }
+            continue;
+        }
+        if (validShape.empty() && values == outShape) {
+            validShape = values;
+            continue;
+        }
+        bool onlyCDiff = values[cIdx] > outShape[cIdx];
+        for (size_t d = 0; d < outShape.size(); d++) {
+            if (d != cIdx && values[d] != outShape[d]) {
+                onlyCDiff = false;
+                break;
+            }
+        }
+        if (totalShape.empty() && onlyCDiff) {
+            totalShape = values;
+        }
+    }
+
+    if (validShape.empty() || totalShape.empty() || offsetBytes < 0) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const uint32_t dtypeSize = ge::GetSizeByDataType(descInfo_.outDtype);
+    const uint64_t validShapeCout = static_cast<uint64_t>(totalShape[cIdx]);
+    if (dtypeSize == 0 || static_cast<uint64_t>(offsetBytes) % strideWriteAlignBytes != 0 ||
+        validShapeCout * dtypeSize % strideWriteAlignBytes != 0) {
+        OP_LOGW(context_->GetNodeName(),
+                "%s AscendC: strideWrite attrs invalid, offsetBytes: %ld, dtypeSize: %u, validShapeCout: %lu.",
+                paramInfo_.nodeType.c_str(), offsetBytes, dtypeSize, validShapeCout);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const uint64_t totalH = static_cast<uint64_t>(totalShape[cIdx == 1 ? 2 : 1]);
+    const uint64_t totalW = static_cast<uint64_t>(totalShape[cIdx == 1 ? 3 : 2]);
+    const uint64_t dstStride = (descInfo_.outFormat == ge::FORMAT_NHWC) ? validShapeCout :
+                                                                          totalH * totalW * validShapeCout;
+
+    tilingData_.set_valid_shape_cout(validShapeCout);
+    tilingData_.set_strideWriteDstStride(dstStride);
+
+    OP_LOGD(context_->GetNodeName(),
+            "%s AscendC: strideWrite enabled, valid_shape: [%ld, %ld, %ld, %ld], total_shape: [%ld, %ld, %ld, %ld], "
+            "offsetBytes: %ld, valid_shape_cout: %lu, strideWriteDstStride: %lu.",
+            paramInfo_.nodeType.c_str(), validShape[0], validShape[1], validShape[2], validShape[3], totalShape[0],
+            totalShape[1], totalShape[2], totalShape[3], offsetBytes, validShapeCout, dstStride);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus Conv2dBaseTiling::PostTiling()
