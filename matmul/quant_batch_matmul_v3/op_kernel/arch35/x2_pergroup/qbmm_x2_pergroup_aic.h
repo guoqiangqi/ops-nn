@@ -129,11 +129,22 @@ public:
                                 AscendC::TPipe* pipe)
     {
         tilingData_ = tilingData;
+        pipe_ = pipe;
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
-            inputEvent_[i] = pipe->FetchEventID<AscendC::HardEvent::MTE1_MTE2>();
-            l0Event_[i] = pipe->FetchEventID<AscendC::HardEvent::M_MTE1>();
-            l0cEvent_[i] = pipe->FetchEventID<AscendC::HardEvent::FIX_M>();
-            scaleEvent_[i] = pipe->FetchEventID<AscendC::HardEvent::FIX_MTE2>();
+            // Each ping/pong slot owns its event for the whole kernel. FetchEventID
+            // does not reserve IDs and would return the same ID for both slots.
+            inputEvent_[i] = pipe->AllocEventID<AscendC::HardEvent::MTE1_MTE2>();
+            l0Event_[i] = pipe->AllocEventID<AscendC::HardEvent::M_MTE1>();
+            l0cEvent_[i] = pipe->AllocEventID<AscendC::HardEvent::FIX_M>();
+            scaleEvent_[i] = pipe->AllocEventID<AscendC::HardEvent::FIX_MTE2>();
+#if QBMM_X2PG_DEBUG
+            if (AscendC::GetBlockIdx() == 0) {
+                AscendC::PRINTF("[A8W4][events] slot=%u input=%d L0=%d L0C=%d scale=%d\n",
+                                static_cast<uint32_t>(i), static_cast<int32_t>(inputEvent_[i]),
+                                static_cast<int32_t>(l0Event_[i]), static_cast<int32_t>(l0cEvent_[i]),
+                                static_cast<int32_t>(scaleEvent_[i]));
+            }
+#endif
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
@@ -236,6 +247,12 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
+            // Release only after consuming the final token. TPipe must not retain
+            // ownership of these persistent IDs when it destroys its own events.
+            pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
         AscendC::SetMMLayoutTransform(false);
     }
@@ -482,6 +499,7 @@ private:
     static constexpr uint64_t DATA_BLOCK_BYTES = 32UL;
 
     const TilingData* tilingData_{nullptr};
+    AscendC::TPipe* pipe_{nullptr};
     QbmmX2PerGroupA8W4WeightNzCopy<transB> weightCopy_;
     AscendC::GlobalTensor<int8_t> x1_;
     AscendC::GlobalTensor<uint64_t> scale_;
