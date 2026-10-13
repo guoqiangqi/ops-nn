@@ -26,6 +26,7 @@ public:
                                 AscendC::TPipe* pipe)
     {
         tilingData_ = tilingData;
+        pipe_ = pipe;
         inputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
         inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
@@ -73,10 +74,10 @@ public:
         if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 2U) {
             // Scalar samples must wait for actual DMA/Vector completion. Only
             // the first row of the first two consumed groups is printed.
-            const auto dmaEvent = AscendC::GetTPipePtr()->FetchEventID<AscendC::HardEvent::MTE2_S>();
+            const auto dmaEvent = pipe_->FetchEventID<AscendC::HardEvent::MTE2_S>();
             AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
-            const auto vecEvent = AscendC::GetTPipePtr()->FetchEventID<AscendC::HardEvent::V_S>();
+            const auto vecEvent = pipe_->FetchEventID<AscendC::HardEvent::V_S>();
             AscendC::SetFlag<AscendC::HardEvent::V_S>(vecEvent);
             AscendC::WaitFlag<AscendC::HardEvent::V_S>(vecEvent);
             AscendC::PRINTF("[A8W4][Vector done] g=%u\n", static_cast<uint32_t>(group));
@@ -185,6 +186,7 @@ private:
 
 private:
     const TilingData* tilingData_{nullptr};
+    AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> ring_;
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::LocalTensor<half> groupResult_;
