@@ -253,7 +253,7 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA1(uint8_t bufferId)
     {
-        return l1_[bufferId * l1BufferBytes_];
+        return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
     }
 
     __aicore__ inline AscendC::LocalTensor<BType> GetB1(uint8_t bufferId)
@@ -466,7 +466,7 @@ private:
         params.mSize = tile.actualM;
         params.dstStride = tilingData_->matmulTiling.baseN;
         params.srcStride = Align(tile.actualM, BLOCK_CUBE);
-        params.quantPre = AscendC::QuantMode_t::VDEQF16;
+        params.quantPre = QuantMode_t::VDEQF16;
         params.unitFlag = Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         AscendC::Fixpipe(ringSlot, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
