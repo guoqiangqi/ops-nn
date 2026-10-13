@@ -28,6 +28,14 @@ table_logger.addHandler(table_handler)
 table_logger.setLevel(logging.INFO)
 table_logger.propagate = False
 
+summary_handler = logging.StreamHandler(sys.stdout)
+summary_handler.setFormatter(logging.Formatter("%(message)s"))
+summary_handler.terminator = "\0"
+summary_logger = logging.getLogger("summary_fields")
+summary_logger.addHandler(summary_handler)
+summary_logger.setLevel(logging.INFO)
+summary_logger.propagate = False
+
 SUMMARY_HEADER = "op_name,testcase_name,test_type,result_csv,status"
 SUMMARY_FILES = ["kernel_summary.csv", "aclnn_summary.csv", "e2e_summary.csv"]
 COL_WIDTHS = {"op": 20, "testcase": 70, "type": 8, "status": 8}
@@ -57,7 +65,7 @@ def check_precision(result_csv, op_name=None, testcase_name=None):
     """Check precision statuses of a result csv.
 
     Returns 0 if every case passes, 1 otherwise. op_name and testcase_name are
-    accepted for CLI compatibility with the callers and not used directly.
+    included in diagnostics for incomplete rows.
     """
     if not os.path.exists(result_csv):
         logger.warning(f"Result csv file not found: {result_csv}")
@@ -74,13 +82,30 @@ def check_precision(result_csv, op_name=None, testcase_name=None):
 
     total = 0
     passed = 0
-    for row in rows:
-        if len(row) <= idx:
+    for line_number, row in enumerate(rows, start=2):
+        if not any(cell.strip() for cell in row):
             continue
+        if len(row) <= idx:
+            logger.warning(
+                "Incomplete precision row in %s line %s op=%s testcase=%s: %r",
+                result_csv,
+                line_number,
+                op_name,
+                testcase_name,
+                row,
+            )
+            return 1
         total += 1
         if row[idx] == "PASS":
             passed += 1
-    return 0 if passed == total else 1
+    if total == 0:
+        logger.warning(
+            "No precision results in %s op=%s testcase=%s",
+            result_csv,
+            op_name,
+            testcase_name,
+        )
+    return 0 if total > 0 and passed == total else 1
 
 
 def summarize(result_csv, op_name, test_type, summary_file):
@@ -89,20 +114,38 @@ def summarize(result_csv, op_name, test_type, summary_file):
         return
 
     headers, rows = _read_csv(result_csv)
-    if headers is None:
-        return
-
-    idx = _precision_index(headers)
+    rows = [row for row in (rows or []) if any(cell.strip() for cell in row)]
+    idx = _precision_index(headers) if headers is not None else -1
     if not os.path.exists(summary_file):
-        with open(summary_file, "w") as f:
-            f.write(SUMMARY_HEADER + "\n")
+        with open(summary_file, "w", newline="") as f:
+            csv.writer(f, lineterminator="\n").writerow(SUMMARY_HEADER.split(","))
 
-    with open(summary_file, "a") as f:
+    with open(summary_file, "a", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n", quoting=csv.QUOTE_ALL)
+        if not rows:
+            testcase = op_name or os.path.basename(result_csv)
+            logger.error("No precision results in %s op=%s", result_csv, op_name)
+            writer.writerow(
+                [str(op_name), testcase, str(test_type), result_csv, "FAIL"]
+            )
         for row in rows:
             if len(row) == 0:
                 continue
-            status = "PASS" if idx == -1 else row[idx] if len(row) > idx else "FAIL"
-            f.write(f"{op_name},{row[0]},{test_type},{result_csv},{status}\n")
+            status = row[idx] if idx >= 0 and len(row) > idx else "FAIL"
+            writer.writerow([str(op_name), row[0], str(test_type), result_csv, status])
+
+
+def read_summary(summary_file):
+    """Decode summary CSV to five NUL-delimited fields for the Bash consumers."""
+    with open(summary_file, newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        if next(reader, None) != SUMMARY_HEADER.split(","):
+            raise ValueError("Summary header must match the five-field protocol")
+        for row in reader:
+            if len(row) != 5 or any("\0" in field for field in row):
+                raise ValueError("Summary rows must contain five NUL-free fields")
+            for field in row:
+                summary_logger.info("%s", field)
 
 
 def print_table(log_path):
@@ -200,7 +243,7 @@ def main():
     parser.add_argument(
         "--action",
         required=True,
-        choices=["check_precision", "summarize", "print_table"],
+        choices=["check_precision", "summarize", "read_summary", "print_table"],
         help="Action to perform",
     )
     parser.add_argument("--result_csv", help="Result CSV file path")
@@ -216,6 +259,8 @@ def main():
         sys.exit(check_precision(args.result_csv, args.op_name, args.testcase_name))
     elif args.action == "summarize":
         summarize(args.result_csv, args.op_name, args.test_type, args.summary_file)
+    elif args.action == "read_summary":
+        read_summary(args.summary_file)
     elif args.action == "print_table":
         print_table(args.log_path)
 
