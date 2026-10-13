@@ -43,7 +43,7 @@
 aclnnStatus aclnnForeachRoundOffNumberGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensor     *roundMode,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```

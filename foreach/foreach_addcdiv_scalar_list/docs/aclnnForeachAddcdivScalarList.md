@@ -46,7 +46,7 @@ aclnnStatus aclnnForeachAddcdivScalarListGetWorkspaceSize(
   const aclTensorList *x2,
   const aclTensorList *x3,
   const aclTensor     *scalars,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
