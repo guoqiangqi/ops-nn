@@ -63,6 +63,11 @@ protected:
     // ConstructBoundary -> Replacement -> SubgraphRewriter::Replace.
     bool DefaultConvFusionReplaceImpl(const ge::GNode& convNode, ge::CustomPassContext& passContext);
 
+    // Weak-symbol guarded subgraph replace: falls back to the 2-arg SubgraphRewriter::Replace when the
+    // runtime GE does not export the 3-arg overload (toolkit 9.0.1 and below).
+    bool ReplaceSubgraphWithFallback(const std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary,
+                                     const ge::fusion::GraphUniqPtr& replacement, ge::CustomPassContext& passContext);
+
     // Weak-symbol guarded graph fuse inspector entries: no-op (return true) when the GE runtime does
     // not export GraphFuseInspectorUtils; return false on CanFuse rejection or ReportFuse failure.
     bool CanFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse);
