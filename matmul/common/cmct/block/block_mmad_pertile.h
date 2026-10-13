@@ -115,14 +115,10 @@ private:
     __aicore__ inline void WaitForVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreWaitFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIC_SYNC_AIV_FLAG + crossPingPongID);
-        AscendC::CrossCoreWaitFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIC_SYNC_AIV_FLAG + crossPingPongID +
-                                                                     QBMM_FLAG_ID_MAX);
     }
     __aicore__ inline void NotifyVector(uint16_t crossPingPongID)
     {
         AscendC::CrossCoreSetFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIV_SYNC_AIC_FLAG + crossPingPongID);
-        AscendC::CrossCoreSetFlag<QBMM_AIC_SYNC_AIV_MODE, PIPE_FIX>(QBMM_AIV_SYNC_AIC_FLAG + crossPingPongID +
-                                                                    QBMM_FLAG_ID_MAX);
     }
 
 public:
@@ -234,7 +230,8 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePertileMmParam()
 {
-    mmParams_.fixpipeSplitN = Get<MNK_N>(actualSingleShape_) > PER_BLOCK_SIZE || Get<MNK_M>(actualSingleShape_) == 1;
+    mmParams_.fixpipeSplitN = GetAicAivTaskRation() != 1 &&
+                              (Get<MNK_N>(actualSingleShape_) > PER_BLOCK_SIZE || Get<MNK_M>(actualSingleShape_) == 1);
 
     if constexpr (transA) {
         mmParams_.srcStride = Align(Get<MNK_M>(actualSingleShape_), static_cast<uint64_t>(AscendC::ONE_BLK_SIZE));
@@ -254,8 +251,13 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         mmParams_.ndNum = Get<MNK_N>(actualSingleShape_) > UB_SUB_BANK_ELEMS_B32 ? 2 : 1;
         mmParams_.fixpipeN = Align(Get<MNK_N>(actualSingleShape_),
                                    static_cast<uint64_t>(AscendC::BLOCK_CUBE) * mmParams_.ndNum);
+        if (GetAicAivTaskRation() == 1 && mmParams_.ndNum != 1) {
+            mmParams_.fixpipeN = UB_SUB_BANK_ELEMS_B32;
+        }
     }
-    mmParams_.fixpipeN /= mmParams_.ndNum;
+    if (GetAicAivTaskRation() != 1) {
+        mmParams_.fixpipeN /= mmParams_.ndNum;
+    }
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
@@ -380,6 +382,10 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         fixpipeParams.params.ndNum = mmParams_.ndNum;
         fixpipeParams.params.srcNdStride = mmParams_.srcStride * (mmParams_.fixpipeN / AscendC::BLOCK_CUBE);
         fixpipeParams.params.dstNdStride = UB_TWO_BANK_ELEMS_B32 * PER_BLOCK_SIZE;
+        if (GetAicAivTaskRation() == 1) {
+            fixpipeParams.dstStride = CeilDiv(UB_FOUR_BANK_STRIDE, sizeof(CType));
+            fixpipeParams.params.dstNdStride = mmParams_.fixpipeM * fixpipeParams.dstStride;
+        }
         if (needAicWait_) {
             WaitForVector(crossPingPongID_);
         }
