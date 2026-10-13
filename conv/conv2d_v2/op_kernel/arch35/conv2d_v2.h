@@ -148,6 +148,7 @@ public:
     constexpr static ConvFormat A_FORMAT = FMAP_TYPE::format;
     constexpr static ConvFormat B_FORMAT = WEIGHT_TYPE::format;
     constexpr static ConvFormat C_FORMAT = OUTPUT_TYPE::format;
+    constexpr static bool supportStrideWrite = true;
     constexpr static bool isMMode = CONV_CFG::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE);
     constexpr static bool isASWTEligible = isMMode &&
                                            CONV_CFG::groupType == static_cast<int8_t>(ConvGroupType::NORMAL_CONV);

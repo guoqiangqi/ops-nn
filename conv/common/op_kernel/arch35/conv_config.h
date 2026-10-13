@@ -25,6 +25,17 @@
 namespace conv {
 using namespace AscendC;
 
+template <typename CONV, typename CONV_TILING>
+__aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tiling, const uint64_t fallbackCout)
+{
+    if constexpr (CONV::supportStrideWrite) {
+        if (tiling->strideWriteDstStride != 0) {
+            return tiling->valid_shape_cout;
+        }
+    }
+    return fallbackCout;
+}
+
 enum class ConvCfgTypeID : std::uint8_t { CONV_ID_Unknown = 0, CONV_ID_Normal, CONV_ID_Test, CONV_ID_END };
 
 enum class ConvFormat : std::uint8_t {
