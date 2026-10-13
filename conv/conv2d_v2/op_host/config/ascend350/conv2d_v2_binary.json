@@ -87,7 +87,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -176,7 +180,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -265,7 +273,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -354,7 +366,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -443,7 +459,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -532,7 +552,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     },
     {
@@ -621,7 +645,11 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": null
-        }
+        },
+        {"name": "total_shape", "dtype": "list_int", "value": null},
+        {"name": "valid_shape", "dtype": "list_int", "value": null},
+        {"name": "_output_offset_list_for_continuous", "dtype": "list_int", "value": null},
+        {"name": "fixed_shift_value", "dtype": "int", "value": null}
       ]
     }
   ]

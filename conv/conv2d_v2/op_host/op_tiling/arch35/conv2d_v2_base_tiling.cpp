@@ -22,6 +22,7 @@
 #include <securec.h>
 
 #include "conv/common/op_kernel/arch35/conv_tilingkey.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_base.h"
 
 namespace optiling {
 namespace conv_ops_tiling {
@@ -522,8 +523,87 @@ uint64_t Conv2dBaseTiling::GetTilingKey() const
     return tilingKey_;
 }
 
+ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
+{
+    tilingData_.set_valid_shape_cout(0);
+    tilingData_.set_strideWriteDstStride(0);
+    tilingData_.set_strideWriteOffset(0);
+
+    if (opInfo_->npuArch != NpuArch::DAV_5102 && opInfo_->npuArch != NpuArch::DAV_RESV) {
+        OP_LOGD(context_->GetNodeName(), "%s AscendC: strideWrite not enabled, npuArch: %u.",
+                paramInfo_.nodeType.c_str(), static_cast<uint32_t>(opInfo_->npuArch));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    constexpr uint64_t strideWriteAlignBytes = 32;
+    const auto totalShapeAttr = context_->GetAttrs()->GetListInt(ATTR_TOTAL_SHAPE_INDEX);
+    const auto validShapeAttr = context_->GetAttrs()->GetListInt(ATTR_VALID_SHAPE_INDEX);
+    const auto offsetListAttr = context_->GetAttrs()->GetListInt(ATTR_OUTPUT_OFFSET_LIST_INDEX);
+    OP_LOGD(context_->GetNodeName(), "%s AscendC: strideWrite probe attrs, attrNum: %zu.", paramInfo_.nodeType.c_str(),
+            context_->GetAttrs()->GetAttrNum());
+
+    const auto outShape = GetOutputShapeVec(context_, OUTPUT_INDEX);
+    if (totalShapeAttr == nullptr || validShapeAttr == nullptr || offsetListAttr == nullptr ||
+        outShape.size() != CONV2D_DIM_SIZE_LIMIT) {
+        return ge::GRAPH_SUCCESS;
+    }
+    if (totalShapeAttr->GetSize() != CONV2D_DIM_SIZE_LIMIT || validShapeAttr->GetSize() != CONV2D_DIM_SIZE_LIMIT ||
+        offsetListAttr->GetSize() == 0) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const uint32_t cIdx = (descInfo_.outFormat == ge::FORMAT_NHWC) ? 3 : 1;
+
+    std::vector<int64_t> validShape(validShapeAttr->GetData(), validShapeAttr->GetData() + validShapeAttr->GetSize());
+    std::vector<int64_t> totalShape(totalShapeAttr->GetData(), totalShapeAttr->GetData() + totalShapeAttr->GetSize());
+    const int64_t offsetBytes = offsetListAttr->GetData()[0];
+
+    if (validShape != outShape) {
+        OP_LOGW(context_->GetNodeName(), "%s AscendC: strideWrite valid_shape mismatch with output shape, skip.",
+                paramInfo_.nodeType.c_str());
+        return ge::GRAPH_SUCCESS;
+    }
+    bool onlyCDiff = totalShape[cIdx] > validShape[cIdx];
+    for (size_t d = 0; d < outShape.size(); d++) {
+        if (d != cIdx && totalShape[d] != validShape[d]) {
+            onlyCDiff = false;
+            break;
+        }
+    }
+    if (!onlyCDiff || offsetBytes < 0) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const uint32_t dtypeSize = ge::GetSizeByDataType(descInfo_.outDtype);
+    if (dtypeSize == 0 || static_cast<uint64_t>(offsetBytes) % strideWriteAlignBytes != 0) {
+        OP_LOGW(context_->GetNodeName(), "%s AscendC: strideWrite attrs invalid, offsetBytes: %ld, dtypeSize: %u.",
+                paramInfo_.nodeType.c_str(), offsetBytes, dtypeSize);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const uint64_t validShapeCout = static_cast<uint64_t>(totalShape[cIdx]);
+    const uint64_t totalH = static_cast<uint64_t>(totalShape[cIdx == 1 ? 2 : 1]);
+    const uint64_t totalW = static_cast<uint64_t>(totalShape[cIdx == 1 ? 3 : 2]);
+    const uint64_t dstStride = (descInfo_.outFormat == ge::FORMAT_NHWC) ? validShapeCout :
+                                                                          totalH * totalW * validShapeCout;
+
+    tilingData_.set_valid_shape_cout(validShapeCout);
+    tilingData_.set_strideWriteDstStride(dstStride);
+    tilingData_.set_strideWriteOffset(static_cast<uint64_t>(offsetBytes) / dtypeSize);
+
+    OP_LOGD(context_->GetNodeName(),
+            "%s AscendC: strideWrite enabled, valid_shape: [%ld, %ld, %ld, %ld], total_shape: [%ld, %ld, %ld, %ld], "
+            "offsetBytes: %ld, valid_shape_cout: %lu, strideWriteDstStride: %lu, strideWriteOffset: %lu.",
+            paramInfo_.nodeType.c_str(), validShape[0], validShape[1], validShape[2], validShape[3], totalShape[0],
+            totalShape[1], totalShape[2], totalShape[3], offsetBytes, validShapeCout, dstStride,
+            static_cast<uint64_t>(offsetBytes) / dtypeSize);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus Conv2dBaseTiling::PostTiling()
 {
+    if (SetStrideWriteParams() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     if (flagInfo_.isASWT) {

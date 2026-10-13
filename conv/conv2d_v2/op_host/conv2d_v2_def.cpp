@@ -88,6 +88,10 @@ public:
         this->Attr("offset_x").AttrType(OPTIONAL).Int(0);
         this->Attr("pad_mode").AttrType(OPTIONAL).String("SPECIFIC");
         this->Attr("enable_hf32").AttrType(OPTIONAL).Bool(false);
+        this->Attr("total_shape").AttrType(OPTIONAL).ListInt();
+        this->Attr("valid_shape").AttrType(OPTIONAL).ListInt();
+        this->Attr("_output_offset_list_for_continuous").AttrType(OPTIONAL).ListInt();
+        this->Attr("fixed_shift_value").AttrType(OPTIONAL).Int(0);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

@@ -47,7 +47,10 @@ constexpr uint32_t ATTR_GROUP_INDEX = 3;
 constexpr uint32_t ATTR_DATAFORMAT_INDEX = 4;
 constexpr uint32_t ATTR_PAD_MODE_INDEX = 6;
 constexpr uint32_t ATTR_ENABLE_HF32_INDEX = 7;
-constexpr uint32_t ATTR_FIXED_SHIFT_VALUE_INDEX = 9;
+constexpr uint32_t ATTR_TOTAL_SHAPE_INDEX = 8;
+constexpr uint32_t ATTR_VALID_SHAPE_INDEX = 9;
+constexpr uint32_t ATTR_OUTPUT_OFFSET_LIST_INDEX = 10;
+constexpr uint32_t ATTR_FIXED_SHIFT_VALUE_INDEX = 11;
 
 constexpr uint32_t ATTR_QUANT_DTYPE_INDEX = 0;
 constexpr uint32_t ATTR_QUANT_STRIDE_INDEX = 1;
