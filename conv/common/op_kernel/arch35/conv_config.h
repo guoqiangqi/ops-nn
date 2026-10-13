@@ -25,6 +25,30 @@
 namespace conv {
 using namespace AscendC;
 
+template <typename T>
+class ConvStrideWriteTraits {
+    template <typename U, uint64_t U::*>
+    struct ConvStrideWriteMatcher {};
+    template <typename U>
+    static char ConvStrideWriteTest(ConvStrideWriteMatcher<U, &U::strideWriteDstStride>*);
+    template <typename U>
+    static int ConvStrideWriteTest(...);
+
+public:
+    static constexpr bool hasStrideWrite = sizeof(ConvStrideWriteTest<T>(nullptr)) == sizeof(char);
+};
+
+template <typename CONV_TILING>
+__aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tiling, const uint64_t fallbackCout)
+{
+    if constexpr (ConvStrideWriteTraits<CONV_TILING>::hasStrideWrite) {
+        if (tiling->strideWriteDstStride != 0) {
+            return tiling->valid_shape_cout;
+        }
+    }
+    return fallbackCout;
+}
+
 enum class ConvCfgTypeID : std::uint8_t { CONV_ID_Unknown = 0, CONV_ID_Normal, CONV_ID_Test, CONV_ID_END };
 
 enum class ConvFormat : std::uint8_t {
