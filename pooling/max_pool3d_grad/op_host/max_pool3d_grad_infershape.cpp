@@ -139,6 +139,11 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
 
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
+    std::string dataFormatStr(data_format);
+    OP_CHECK_IF(dataFormatStr != "NDHWC" && dataFormatStr != "NCDHW",
+                OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(opName_, "data_format", data_format,
+                                                        "expect [NDHWC] or [NCDHW]"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -152,6 +157,29 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape running");
     auto inputXDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXDesc);
+    auto inputXFormat = inputXDesc->GetOriginFormat();
+    OP_CHECK_IF(inputXFormat != FORMAT_ND && inputXFormat != FORMAT_NCDHW && inputXFormat != FORMAT_NDHWC,
+                OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "orig_x",
+                                                        std::to_string(static_cast<int32_t>(inputXFormat)).c_str(),
+                                                        "format only supports ND, NCDHW, NDHWC"),
+                return ge::GRAPH_FAILED);
+
+    auto inputYDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputYDesc);
+    auto gradsDesc = context->GetInputDesc(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsDesc);
+    const ge::DataType xDtype = inputXDesc->GetDataType();
+    const ge::DataType yDtype = inputYDesc->GetDataType();
+    const ge::DataType gradsDtype = gradsDesc->GetDataType();
+    OP_CHECK_IF(xDtype != yDtype || xDtype != gradsDtype,
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    context->GetNodeName(), "orig_x, orig_y, grads",
+                    (ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                     ge::TypeUtils::DataTypeToSerialString(yDtype) + ", " +
+                     ge::TypeUtils::DataTypeToSerialString(gradsDtype))
+                        .c_str(),
+                    "the dtypes of orig_x, orig_y and grads must be the same"),
+                return ge::GRAPH_FAILED);
 
     auto ret = CheckAttrInfo(context);
     OP_CHECK_IF(ret != GRAPH_SUCCESS, OP_LOGD("InferShapeForMaxPool3DGrad", "CheckAttrInfo return unsuccessful"),
