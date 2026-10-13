@@ -22,6 +22,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -49,7 +50,7 @@ static bool CheckSocVersionIsSupportBf16(void)
     OP_LOGI("ReluAclnn", "curArch is %u", static_cast<uint32_t>(curArch));
     switch (curArch) {
         case NpuArch::DAV_2201:
-        case NpuArch::DAV_3510: {
+        case Ops::Base::DAV_3510: {
             return true;
         }
         default: {

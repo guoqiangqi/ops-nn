@@ -20,6 +20,7 @@
 #include "op_api/aclnn_util.h"
 #include "ascend_anti_quant_v2.h"
 #include "aclnn_ascend_anti_quant.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -287,7 +288,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
     // x的数据维度不能超过8
     OP_CHECK_MAX_DIM(x, MAX_DIM_LEN, return false);
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_3510) {
+    if (npuArch != Ops::Base::DAV_3510) {
         if (scale->GetViewShape().GetDimNum() != 1) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scale dim num must be 1. scale:%zu", scale->GetViewShape().GetDimNum());
             return false;

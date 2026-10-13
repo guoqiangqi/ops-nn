@@ -28,6 +28,7 @@
 #include "op_api/aclnn_util.h"
 #include "quantize.h"
 #include "aclnn_quantize.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -80,7 +81,7 @@ const inline std::map<int64_t, std::initializer_list<op::DataType>>& GetSocSuppo
           {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
           {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_BF16_LIST},
           {INDEX_FOR_OUT, DTYPE_SUPPORT_INT_LIST}}},
-        {NpuArch::DAV_3510,
+        {Ops::Base::DAV_3510,
          {{INDEX_FOR_X, DTYPE_SUPPORT_ALLF_LIST},
           {INDEX_FOR_SCALES, DTYPE_SUPPORT_ALLF_LIST},
           {INDEX_FOR_ZERO_POINTS, DTYPE_SUPPORT_INT_FLOAT_BF16_LIST},
