@@ -1,11 +1,12 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for full text
+ * of the License.
  */
 
 /*!
@@ -23,7 +24,7 @@
 #include <vector>
 
 #include "cube_utils/cube_common.h"
-#include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/fusion/pass/decompose_pass.h"
 
 namespace ops {
 /*!
@@ -35,10 +36,10 @@ namespace ops {
  * the quant scale/offset is folded into the cloned dequant, the dequant scale input is pre-multiplied
  * by a VectorMulScalar host op, so the fixpipe unit can fuse the whole chain on the soc.
  */
-class __attribute__((visibility("default"))) FIXPIPEAPREQUANTFUSIONPASS : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) FixPipePreQuantPass : public ge::fusion::DecomposePass {
 public:
-    FIXPIPEAPREQUANTFUSIONPASS() = default;
-    ~FIXPIPEAPREQUANTFUSIONPASS() override = default;
+    explicit FixPipePreQuantPass(const std::vector<ge::AscendString>& opTypes);
+    ~FixPipePreQuantPass() override = default;
 
     /*!
      * \brief read the fixpipe unit config of the current platform
@@ -53,11 +54,10 @@ public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
 
 protected:
-    // Run is fully rewritten as a graph surgery flow, the three framework hooks below are
-    // only placeholders to satisfy the PatternFusionPass interface and are never invoked
-    std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
-    bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
-    ge::fusion::GraphUniqPtr Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
+    // Run is fully rewritten as a graph surgery flow, the two framework hooks below are
+    // only placeholders to satisfy the DecomposePass interface and are never invoked
+    bool MeetRequirements(const ge::GNode& matchedNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode& matchedNode) override;
 
 private:
     // pattern0 parse: collect the direct quant successors and the relu->quant branches of dequant
@@ -125,12 +125,7 @@ private:
     // atomic counter for the generated node name suffix (equals PatternFusionBasePass::GetAtomicId)
     static uint32_t GetAtomicId();
 
-protected:
-    // the relu types of the pre_act unit, shared with the derived fixpipe relu quant pass
-    // (equals the protected config_relus_ of the legacy FixPipePreQuantPass)
     std::set<std::string> configRelus_;
-
-private:
     std::vector<std::string> mUnits_;
     std::map<std::string, std::map<std::string, std::vector<CONFIGDTYPE>>> mFixpipeMap_;
 };
