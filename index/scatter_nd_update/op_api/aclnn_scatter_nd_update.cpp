@@ -25,6 +25,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_executor.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -44,9 +45,9 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_L
     op::DataType::DT_HIFLOAT8, op::DataType::DT_UINT8};
 
 static const std::initializer_list<op::DataType> ASCEND960_DTYPE_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16,  op::DataType::DT_BOOL,        op::DataType::DT_BF16,
-    op::DataType::DT_INT64,    op::DataType::DT_INT8,     op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
-    op::DataType::DT_HIFLOAT8, op::DataType::DT_HIFLOAT4};
+    op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,        op::DataType::DT_BF16,
+    op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
+    op::DataType::DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
@@ -95,10 +96,20 @@ static bool CheckDtypeValid(aclTensor* varRef, const aclTensor* indices, const a
 
 static bool IsNonContiguous(const aclTensor* varRef)
 {
-    constexpr int64_t DIM_TWO = 2;
+    if (varRef == nullptr) {
+        return false;
+    }
     op::Shape shapeI = varRef->GetViewShape();
     auto dimNum = static_cast<int64_t>(shapeI.GetDimNum());
+    // 0 维张量视为平凡连续，交由后续维度校验返回错误码，避免 strides 下标越界
+    if (dimNum <= 0) {
+        return false;
+    }
     auto shapeIStride = varRef->GetViewStrides();
+    if (static_cast<int64_t>(shapeIStride.size()) != dimNum) {
+        return false;
+    }
+    constexpr int64_t DIM_TWO = 2;
     // 尾轴stride不为1，非连续
     if (shapeIStride[dimNum - 1] != 1) {
         return true;
@@ -117,7 +128,7 @@ static bool CheckContiguousSupport(aclTensor* varRef, const aclTensor* updates)
 {
     auto varIsNonCon = IsNonContiguous(varRef);
     auto updatesIsNonCon = IsNonContiguous(updates);
-    if (varRef->GetDataType() == op::DataType::DT_HIFLOAT4 && (varIsNonCon || updatesIsNonCon)) {
+    if (varRef->GetDataType() == Ops::NN::DT_HIFLOAT4 && (varIsNonCon || updatesIsNonCon)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "varRef and updates dtype is hifloat4, non-continuous is not supported.");
         return false;
     }

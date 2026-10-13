@@ -22,6 +22,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
 #include "error_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 using namespace AscendC;
 namespace optiling {
@@ -267,8 +268,8 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    OP_CHECK_IF(CheckShapeForHif4(varDtype_) != ge::GRAPH_SUCCESS,
-                OP_LOGE(opName, "var type hifloat4 check fail."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShapeForHif4(varDtype_) != ge::GRAPH_SUCCESS, OP_LOGE(opName, "var type hifloat4 check fail."),
+                return ge::GRAPH_FAILED);
 
     if (context_->GetDeterministic() == 1 && indicesAxis_ > 1) {
         isDeterminstic_ = 1;
@@ -306,14 +307,12 @@ ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
 
 ge::graphStatus ScatterNdUpdateTiling::CheckShapeForHif4(ge::DataType varDtype)
 {
-    if (varDtype != ge::DT_HIFLOAT4) {
+    if (varDtype != Ops::NN::DT_HIFLOAT4) {
         return ge::GRAPH_SUCCESS;
     }
-    OP_CHECK_IF(CheckNpuArch() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "npu 960DT check fail."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckNpuArch() != ge::GRAPH_SUCCESS, OP_LOGE(opName, "npu 960DT check fail."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(isAscend960DT_ && afterAxis_ % TWO != 0,
-                OP_LOGE(opName, "The number of vars in each line must be an even number."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(opName, "The number of vars in each line must be an even number."), return ge::GRAPH_FAILED);
     afterAxis_ /= TWO;
     sliceSize = static_cast<uint64_t>(afterAxis_);
     varTypeSize_ = ge::GetSizeByDataType(ge::DT_INT8);
