@@ -219,7 +219,9 @@ const std::map<std::string, std::string> kPostCubeInstruction2OpTypeMap{{"requan
 const std::array<PostCubeAbilityAttr, static_cast<size_t>(PostCubeAbilityType::PostCubeAbilityTypeBottom)>
     kPostCubeAbilityAttrs{kSupportPostEltwiseBroadcast, kSupportMultipleOutput, kUseGmAtomicAdd, kNodeCantAccess};
 
-const std::vector<std::string> kSupportPostCubeUtilFuncCubeTypeVec = {CONV2D};
+// keep consistent with kSupportFixpipeUtilFuncCubeTypeVec of the legacy fixpipe_common: the
+// Conv2DTranspose head is required by the ExtendConv2DTranspose Dequant+Relu+Quant scenes
+const std::vector<std::string> kSupportPostCubeUtilFuncCubeTypeVec = {CONV2D, kConv2DTranspose};
 
 PostCubeUnit::~PostCubeUnit()
 {
