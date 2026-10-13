@@ -184,8 +184,9 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrComm
     hwIn = convTilingData->hin * convTilingData->win;
     hwOut = convTilingData->hout * convTilingData->wout;
 
+    uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
     convOps->fmapOneBatchSize = convTilingData->cin * din * hwIn;
-    convOps->outputOneBatchSize = convTilingData->cout * dout * hwOut;
+    convOps->outputOneBatchSize = effectiveCout * dout * hwOut;
 
     if (convTilingData->hasBias) {
         biasStartAddr = convOps->nIdxStart;
@@ -207,31 +208,36 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcOutputStartAd
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->mIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->mIdxStart * convTilingData->cout + convOps->nIdxStart;
+                              convOps->mIdxStart * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC) {
-            outputStartAddr += doIdxStart * hwOut * convTilingData->cout;
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
+            outputStartAddr += doIdxStart * hwOut * effectiveCout;
         }
     } else {
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW || CONV::C_FORMAT == ConvFormat::NCHW) {
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->nIdxStart * dout * hwOut +
                               convOps->hoIdxStart * convTilingData->wout;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC || CONV::C_FORMAT == ConvFormat::NHWC) {
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
             outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                              convOps->hoIdxStart * convTilingData->wout * convTilingData->cout + convOps->nIdxStart;
+                              convOps->hoIdxStart * convTilingData->wout * effectiveCout + convOps->nIdxStart;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCHW) {
             outputStartAddr += convOps->woIdxStart;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NHWC) {
-            outputStartAddr += convOps->woIdxStart * convTilingData->cout;
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
+            outputStartAddr += convOps->woIdxStart * effectiveCout;
         }
         if constexpr (CONV::C_FORMAT == ConvFormat::NCDHW) {
             outputStartAddr += doIdxStart * hwOut;
         } else if constexpr (CONV::C_FORMAT == ConvFormat::NDHWC) {
-            outputStartAddr += doIdxStart * hwOut * convTilingData->cout;
+            uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
+            outputStartAddr += doIdxStart * hwOut * effectiveCout;
         }
     }
 }
@@ -372,12 +378,13 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrDeQu
 {
     CalcStartAddrCommon(din, dout);
 
+    uint64_t effectiveCout = ConvGetEffectiveCout<CONV::A_FORMAT>(convTilingData, convTilingData->cout);
+
     if constexpr (CONV::isMMode) {
         fmStartAddr = convOps->batchIdxStart * convOps->fmapOneBatchSize + diIdxStart * hwIn;
 
-        outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                          convOps->mIdxStart * convTilingData->cout + convOps->nIdxStart +
-                          doIdxStart * hwOut * convTilingData->cout;
+        outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize + convOps->mIdxStart * effectiveCout +
+                          convOps->nIdxStart + doIdxStart * hwOut * effectiveCout;
     } else {
         int64_t hiStartPosTmp = static_cast<int64_t>(convOps->hoIdxStart * convTilingData->strideH) -
                                 static_cast<int64_t>(convTilingData->padTop);
@@ -387,8 +394,8 @@ __aicore__ __forceinline__ void ConvCommon<CONV, CONV_TILING>::CalcStartAddrDeQu
         convOps->singleCoreHiStartPos = hiStartPosTmp;
 
         outputStartAddr = convOps->batchIdxStart * convOps->outputOneBatchSize +
-                          convOps->hoIdxStart * convTilingData->wout * convTilingData->cout + convOps->nIdxStart +
-                          doIdxStart * hwOut * convTilingData->cout;
+                          convOps->hoIdxStart * convTilingData->wout * effectiveCout + convOps->nIdxStart +
+                          doIdxStart * hwOut * effectiveCout;
     }
     if constexpr (CONV::B_FORMAT == ConvFormat::FRACTAL_Z_3D) {
         weightStartAddr = convOps->nIdxStart * (C0_SIZE / sizeof(typename CONV::WEIGHT_T));
