@@ -561,12 +561,20 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
     // ★ cacheBuf 硬约束：R 全驻即 cacheCount==1，aUnitMax 不能超过 cacheBuf 容量
     aUnitMax = std::min(aUnitMax, CACHE_BUF_UB_SIZE / static_cast<int64_t>(sizeof(float)));
     const int64_t bsElem = static_cast<int64_t>(tc.blockSize) / tc.dtypeSize;
-    aUnitMax = FloorAlign(aUnitMax, bsElem); // tail-A：burst 尾轴方向需 block 对齐
-    if (aUnitMax <= 0) {
+    // tail-A：burst 尾轴方向优先 block 对齐。若 A 不足一个 block，FloorAlign 会砍到 0，
+    // 此时退化为单 chunk：aUbFactor=A（burst 尾非对齐由 DataCopyPad 兜底，kernel 已支持
+    // 非对齐 aLen 尾块），aUbFactorAlign 仍按 block 对齐以保证 UB 行宽/dstStride 合法。
+    const int64_t aUbFloor = FloorAlign(aUnitMax, bsElem);
+    if (aUbFloor > 0) {
+        tc.aUbFactor = aUbFloor;
+        tc.aUbFactorAlign = aUbFloor;
+    } else {
+        tc.aUbFactor = aUnitMax;
+        tc.aUbFactorAlign = CeilAlign(aUnitMax, bsElem);
+    }
+    if (tc.aUbFactor <= 0) {
         return ge::GRAPH_FAILED;
     }
-    tc.aUbFactor = aUnitMax;
-    tc.aUbFactorAlign = aUnitMax;
     tc.rUbFactor = 1;
     tc.rUbFactorAlign = 1;
     ComputeUbSizes(tc);
