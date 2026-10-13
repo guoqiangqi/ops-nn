@@ -227,7 +227,7 @@ public:
                 RefreshCache<M>(cacheCount_, paramAddr_, meanTensor_, lastoutTensor_,
                     outQueueMean_, outQueueLastout_, meanGm_, lastoutGm_);
                 ResetCache();
-            } 
+            }
         }
 
         if (cacheCount_ > 0) {

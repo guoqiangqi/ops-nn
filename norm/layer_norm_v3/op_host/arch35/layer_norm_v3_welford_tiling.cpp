@@ -35,7 +35,7 @@ bool LayerNormV3WelfordTiling::IsCapable()
     if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 || static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
         return false;
     }
-    
+
     return true;
 }
 

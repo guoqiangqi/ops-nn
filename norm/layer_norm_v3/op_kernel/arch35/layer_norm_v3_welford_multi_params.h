@@ -142,7 +142,7 @@ public:
                 RefreshCache<M>(cacheCount, paramAddr, meanTensor, lastoutTensor,
                     outQueueMean, outQueueLastout, meanGm, lastoutGm);
                 ResetCache();
-            } 
+            }
         }
 
         // refresh cache

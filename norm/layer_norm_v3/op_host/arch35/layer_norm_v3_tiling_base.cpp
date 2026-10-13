@@ -91,7 +91,7 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     }
 
     if (!isIndexValid(xShape, beginNormAxis)) {
-        
+
         std::string reasonMsg = 
             "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",

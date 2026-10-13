@@ -195,7 +195,7 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
             (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);
         td_.set_tileLength(tileLength);
         OP_CHECK_IF(
-            (r0Align == 0), OP_LOGE(context_->GetNodeName(), "r0Align must greater than 0"), return ge::GRAPH_FAILED);    
+            (r0Align == 0), OP_LOGE(context_->GetNodeName(), "r0Align must greater than 0"), return ge::GRAPH_FAILED);
         int64_t r1Factor = tileLength / r0Align;
         if (r1Factor < 1) {
             r1Factor = 1;
@@ -231,7 +231,7 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
 
     int64_t tileLength = td_.get_tileLength();
     OP_CHECK_IF(
-        (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);  
+        (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);
     int64_t welfordUpdateTimes = n / tileLength;
     int64_t welfordUpdateTail = n - welfordUpdateTimes * tileLength;
     td_.set_welfordUpdateTimes(welfordUpdateTimes);

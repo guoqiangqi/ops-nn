@@ -1114,7 +1114,7 @@ private:
                         }
                         StoreRegForDtype(yOutUb + (firstEnd + b * loop + secondRemainderA) * aStride, yRemainder, pregLoop, (r * VL_B32));
                     }
-                }   
+                }
             }
         }
 
@@ -1218,7 +1218,7 @@ private:
         uint16_t remainderLoop = currentANum - remainderA;
         __local_mem__ float* rstdOutUbPair = rstdOutUb + 1;
         __local_mem__ float* rstdOutUbRemainder = rstdOutUb + remainderA;
-        
+
 
         __VEC_SCOPE__
         {
