@@ -31,7 +31,7 @@ public:
                                 GM_ADDR scale, GM_ADDR rstd, GM_ADDR workspace,
                                 const AddRmsNormHiF4QuantTilingData* tiling)
     {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __CCE_AICORE__ == 920)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -636,8 +636,9 @@ private:
                 MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
                     (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maxPer4BufRead2Addr, 128);
 
-                ReciprocalCast<castTraitFp82B16>((MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16,
-                                              (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64, maskAll);
+                ReciprocalCast<bfloat16_t, fp8_e6m2_t, castTraitFp82B16>(
+                    (MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64,
+                    maskAll);
                 MicroAPI::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
                 MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, thdEb_, maskAll);
                 MicroAPI::Select(vreg0Maxper8, vregNumhalf, vregNum1, vb1E8Comp);
