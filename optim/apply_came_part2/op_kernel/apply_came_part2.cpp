@@ -265,6 +265,8 @@ __aicore__ inline void ApplyCamePart2<T>::CopyInScalar()
         LocalTensor<int64_t> int64Local = scalarBuf_.Get<int64_t>();
         int64Local.SetValue(0, tilingData_.n);
         int64Local.SetValue(1, tilingData_.m);
+        int64Local.SetValue(2, 0);
+        int64Local.SetValue(3, 0);
         PipeBarrier<PIPE_ALL>();
         LocalTensor<float> floatLocal = scalarBuf_.Get<float>();
         Cast(floatLocal, int64Local, RoundMode::CAST_ROUND, INT64_PER_BLOCK);
@@ -642,8 +644,10 @@ __aicore__ inline void ApplyCamePart2<T>::ProcessU()
     }
 
     // calc denominator, not in cycle
+    // denominator<=0（grad/r/c 全零或 sum_grad_rc 负值）时置 rcCoefficient_=0，
+    // u=sqrt(r*c*0)=0、sum_square_u=0，满足 README『全零梯度时输出为 0，sum_square_u 始终非负』
     T denominator = beta2_ * sumR_ / n_ + (1 - beta2_) * sumGradRc_ / (m_ * n_);
-    rcCoefficient_ = 1 / denominator;
+    rcCoefficient_ = (denominator > (T)0) ? (1 / denominator) : (T)0;
 
     rRcBlockOffset_ = blockIdx_ * tilingData_.rRcNumPerCore;
 
