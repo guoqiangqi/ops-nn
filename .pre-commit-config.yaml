@@ -104,3 +104,12 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: precision-completeness-tests
+        name: Precision result completeness host tests
+        entry: python3 -m unittest discover -s tests/host -p test_precision_report_completeness.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/ci/(ops_test_util\.py|ops_st_test\.sh)|tests/host/test_precision_report_completeness\.py)$
