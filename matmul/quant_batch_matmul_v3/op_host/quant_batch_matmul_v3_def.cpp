@@ -1072,7 +1072,7 @@ public:
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend350", config950);
 
-#if 0 // defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000 (PR#11290 960 config暂时禁用, 防止编包影响)
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
         OpAICoreConfig config960;
         config960.Input("x1")
             .ParamType(REQUIRED)
@@ -1796,8 +1796,8 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend960dt", config960);
-        this->AICore().AddConfig("ascend960pr", config960);
+        // this->AICore().AddConfig("ascend960dt", config960);
+        // this->AICore().AddConfig("ascend960pr", config960);
 #endif
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
