@@ -13,6 +13,7 @@
  * \brief RotateQuant算子定义文件，定义算子的输入输出、数据类型、格式等
  */
 #include "register/op_def_registry.h"
+#include "version/metadef_version.h"
 
 namespace ops {
 class RotateQuant : public OpDef {
@@ -106,6 +107,9 @@ public:
         this->AICore().AddConfig("ascend950", aicore950Config);
         this->AICore().AddConfig("ascend350", aicore950Config);
 
+// v121(ascend960dt/ascend960pr) HIF4能力按metadef版本隔离编译(参考PR#11688):
+// DT_HIFLOAT4/DT_HIFLOAT4_SCALE枚举依赖metadef 9.2.0及以上(开发版), 低版本编包环境自动排除
+#if METADEF_VERSION_NUM >= 90200000
         OpAICoreConfig aicore960DTConfig;
         aicore960DTConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -156,6 +160,7 @@ public:
         aicore960DTConfig.ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend960dt", aicore960DTConfig);
         this->AICore().AddConfig("ascend960pr", aicore960DTConfig);
+#endif
     }
 };
 
