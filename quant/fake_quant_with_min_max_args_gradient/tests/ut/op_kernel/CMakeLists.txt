@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(fake_quant_with_min_max_args_gradient "ascend950pr_9599" "-DDTYPE_GRAD=float_t -DDTYPE_X=float_t -DDTYPE_Y=float_t")
+    AddOpTestCase(fake_quant_with_min_max_args_gradient "ascend950pr_9599;ascend350_355e" "-DDTYPE_GRAD=float_t -DDTYPE_X=float_t -DDTYPE_Y=float_t")
 endif()
