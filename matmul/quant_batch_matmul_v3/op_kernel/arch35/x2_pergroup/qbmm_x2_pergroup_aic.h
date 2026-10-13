@@ -189,10 +189,22 @@ public:
                                         const AscendC::GlobalTensor<half>& ringSlot)
     {
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
+#if QBMM_X2PG_DEBUG
+        debugGroup_ = AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
+                      tile.mOffset == 0UL && tile.nOffset == 0UL && groupIndex < 2UL;
+        debugGroupIndex_ = groupIndex;
+        if (debugGroup_) {
+            AscendC::PRINTF("[A8W4][group begin] g=%u baseK=%u kL1=%u dbL0C=%u\n",
+                            static_cast<uint32_t>(groupIndex),
+                            static_cast<uint32_t>(tilingData_->matmulTiling.baseK),
+                            static_cast<uint32_t>(kL1_), static_cast<uint32_t>(l0cBufferCount_));
+        }
+#endif
         const bool useBias = tilingData_->matmulTiling.isBias != 0U && groupIndex == 0UL;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         CopyScale(tile, groupIndex, groupBufferId);
+        DebugFence<AscendC::HardEvent::FIX_S>(1U);
         if (useBias) {
             CopyBias(tile, groupBufferId);
         }
@@ -200,6 +212,7 @@ public:
         // L0C is retained across every baseK iteration in this group. Wait for
         // the previous group's FixPipe before the first write to the same C1.
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
+        DebugFence<AscendC::HardEvent::M_S>(2U);
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
@@ -226,7 +239,8 @@ public:
                     static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
                     static_cast<uint64_t>(currentL1K) - processedL1K));
                 const uint8_t l0BufferId = static_cast<uint8_t>(chunkIndex & 1UL);
-                LoadL0AndMmad(tile, currentK, firstK, useBias && firstK, l1BufferId, l0BufferId,
+                const bool lastK = l1KOffset + processedL1K + currentK == groupK;
+                LoadL0AndMmad(tile, currentK, firstK, lastK, useBias && firstK, l1BufferId, l0BufferId,
                               processedL1K, currentL1K, groupBufferId, cBufferId);
                 firstK = false;
                 processedL1K += currentK;
@@ -237,6 +251,7 @@ public:
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
         }
+        DebugFence<AscendC::HardEvent::M_S>(3U);
         CopyGroupToRing(tile, groupIndex, groupBufferId, cBufferId, ringSlot);
     }
 
@@ -258,6 +273,25 @@ public:
     }
 
 private:
+    // PRINTF alone only proves scalar submission. These bounded diagnostics
+    // wait for the producing pipeline on the first two groups of tile 0.
+    // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
+    template <AscendC::HardEvent Event>
+    __aicore__ inline void DebugFence(uint32_t stage)
+    {
+#if QBMM_X2PG_DEBUG
+        if (debugGroup_) {
+            AscendC::PRINTF("[A8W4][stage wait] g=%u stage=%u\n",
+                            static_cast<uint32_t>(debugGroupIndex_), stage);
+            const AscendC::TEventID eventId = pipe_->FetchEventID<Event>();
+            AscendC::SetFlag<Event>(eventId);
+            AscendC::WaitFlag<Event>(eventId);
+            AscendC::PRINTF("[A8W4][stage done] g=%u stage=%u\n",
+                            static_cast<uint32_t>(debugGroupIndex_), stage);
+        }
+#endif
+    }
+
     __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     {
         return (value + divisor - 1UL) / divisor;
@@ -356,7 +390,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
     }
 
-    __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK,
+    __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
                                          bool useBias, uint8_t l1BufferId, uint8_t l0BufferId, uint64_t l1KOffset,
                                          uint32_t currentL1K, uint8_t groupBufferId, uint8_t cBufferId)
     {
@@ -374,7 +408,12 @@ private:
         params.n = tile.actualN;
         params.k = currentK;
         params.disableGemv = true;
-        params.unitFlag = Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION;
+        // Double-buffered L0C is protected by FIX_M/M_FIX events, not UnitFlag.
+        // For a single buffer, ONLY the final MMAD of the entire group changes
+        // its blocks to readable; an intermediate value of 2 leaves them writable.
+        params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U :
+            (lastK ? Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION :
+                     Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION);
         params.cmatrixInitVal = firstK && !useBias;
         params.cmatrixSource = useBias;
         if (useBias) {
@@ -484,9 +523,11 @@ private:
         params.dstStride = tilingData_->matmulTiling.baseN;
         params.srcStride = Align(tile.actualM, BLOCK_CUBE);
         params.quantPre = QuantMode_t::VDEQF16;
-        params.unitFlag = Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
+        params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U :
+            Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         AscendC::Fixpipe(ringSlot, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+        DebugFence<AscendC::HardEvent::FIX_S>(4U);
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
@@ -500,6 +541,10 @@ private:
 
     const TilingData* tilingData_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
+#if QBMM_X2PG_DEBUG
+    bool debugGroup_{false};
+    uint64_t debugGroupIndex_{0};
+#endif
     QbmmX2PerGroupA8W4WeightNzCopy<transB> weightCopy_;
     AscendC::GlobalTensor<int8_t> x1_;
     AscendC::GlobalTensor<uint64_t> scale_;
