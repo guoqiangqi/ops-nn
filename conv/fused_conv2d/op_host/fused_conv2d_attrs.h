@@ -21,10 +21,9 @@ namespace FusedConv2dAttrs {
 // relative to PUBLIC_ATTR_COUNT when the public contract changes.
 enum AttributeIndex : size_t {
     ATTR_DTYPE,
+    ATTR_BIAS_MASK,
     ATTR_STRIDES,
     ATTR_PADS,
-    ATTR_BIAS_MASK,
-    ATTR_RELU,
     ATTR_DILATIONS,
     ATTR_GROUPS,
     ATTR_DATA_FORMAT,
@@ -32,6 +31,7 @@ enum AttributeIndex : size_t {
     ATTR_ROUND_MODE,
     ATTR_PAD_MODE,
     ATTR_ENABLE_HF32,
+    ATTR_RELU,
     PUBLIC_ATTR_COUNT,
     ATTR_FIXED_SHIFT = PUBLIC_ATTR_COUNT,
     ATTR_A16W8_SHIFT,

@@ -364,23 +364,16 @@ TilingResult RunTiling(const Invocation& iv)
     if (iv.withAttrs) {
         // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
         // 这一版按 ExtendConv2d 的原型重排过：dtype 提到第 0 位（两个 quant_conv
-        // 兄弟也是这么排的），bias_mask 排第 3 位且类型改成 ListBool。
+        // 兄弟也是这么排的），bias_mask 排第 1 位且类型改成 ListBool。
         //
         // **必须全给或全不给。** 属性是按位置取的，不能只漏掉中间某一个 ——
         // 放在这个块外面会让 withAttrs=false 的用例把后面的属性挤到 0/1 号位上，
         // 于是 tiling 读 dtype 读到的是别人的值。踩过一次：症状是
         // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
         attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
-
+        attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(biasMask));
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
-        // bias_mask 是 ListBool。AnyValue 有 vector<bool> 的 CreateFrom，faker 侧
-        // 的先例是 norm/batch_norm_grad/tests/ut/op_host/test_batch_norm_grad_tiling.cpp:145
-        // 的 output_mask；tiling 侧用 GetAttrPointer<gert::ContinuousVector> 读。
-        attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(biasMask));
-        // relu 的值是 ReluMode（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
-        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
-        // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个 ----
         attrs.emplace_back("dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dilations));
         attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.groups));
         attrs.emplace_back("data_format",
@@ -391,6 +384,7 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("pad_mode",
                            Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.padMode)));
         attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(iv.enableHf32));
+        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
         EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT));
         // Runtime order is public IR attributes, then PrivateAttr registration order.
         if (iv.withPrivateAttrs) {
@@ -1692,4 +1686,39 @@ TEST_F(FusedConv2dTiling, primary_fractal_z_format_accepts_subformat_and_rejects
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_SUCCESS);
     iv.filterStorageFormat = ge::FORMAT_FRACTAL_Z_C04;
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+
+TEST_F(FusedConv2dTiling, required_optional_and_private_attribute_positions_are_independent)
+{
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_DTYPE, 0U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_BIAS_MASK, 1U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_STRIDES, 2U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_PADS, 3U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_DILATIONS, 4U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_ENABLE_HF32, 10U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_RELU, 11U);
+    EXPECT_EQ(FusedConv2dAttrs::PUBLIC_ATTR_COUNT, 12U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_FIXED_SHIFT, 12U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_A16W8_SHIFT, 13U);
+    G::Case c{"ordered_attrs", 1, 32, 8, 9, 64, 96, 3, 3,
+              2, 2, 1, 1, 1, 1, true, false};
+    Invocation iv = FromCase(c, 2);
+    iv.useBiasMaskOverride = true;
+    iv.biasMaskOverride = {false, true};
+    iv.reluModes = {1, 0};
+    iv.shift1 = 34;
+    iv.shift2 = 37;
+    const auto result = RunTiling(iv);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.stride1, 2U);
+    EXPECT_EQ(result.data.stride2, 2U);
+    EXPECT_EQ(result.data.padH1, 1U);
+    EXPECT_EQ(result.data.padH2, 1U);
+    EXPECT_EQ(result.data.hasBias1, 0U);
+    EXPECT_EQ(result.data.hasBias2, 1U);
+    EXPECT_EQ(result.data.relu1, 1U);
+    EXPECT_EQ(result.data.relu2, 0U);
+    EXPECT_EQ(result.data.fixedShift1, 34U);
+    EXPECT_EQ(result.data.fixedShift2, 37U);
 }

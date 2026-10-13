@@ -228,8 +228,14 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 
 ## 算子原型
 
-**原型按 `ExtendConv2d` 重排和扩充**（`conv/extend_conv2d`）。两件事得先说清，
-否则很容易照 ExtendConv2d 的直觉读错：
+**原型按 `ExtendConv2d` 重排和扩充**（`conv/extend_conv2d`）。
+
+声明顺序为必要输入 `x/filters`、其他输入 `bias/scale/relu_weight`、输出 `y`、
+必要参数 `dtype/bias_mask`、其他参数。其他参数沿用 ExtendConv2d 的卷积属性顺序，
+`relu` 对应其 `enable_relu0/1`，放在 `enable_hf32` 之后。filters 仍声明为 DYNAMIC，
+两张 filter 必须同时提供；其余三个 list 是否使用由 dtype 和属性决定，实例数仍为 2。
+
+与 ExtendConv2d 相比，有两点需要区分：
 
 * ExtendConv2d 是**一个卷积 + 两条 fixpipe 分支**，它的 `scale0`/`scale1`、
   `dtype0`/`dtype1`、`y0`/`y1` 编的是**输出分支**。
@@ -320,17 +326,17 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 | # | 属性 | 类型 | 必填 | 缺省 | 说明 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 0 | `dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
-| 1 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
-| 2 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
-| 3 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
-| 4 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
-| 5 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
-| 6 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
-| 7 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
-| 8 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
-| 9 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
-| 10 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
-| 11 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
+| 1 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
+| 2 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
+| 3 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
+| 4 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
+| 5 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
+| 6 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
+| 7 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
+| 8 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
+| 9 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
+| 10 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
+| 11 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
 
 #### 私有定标属性
 

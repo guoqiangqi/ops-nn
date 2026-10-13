@@ -84,6 +84,11 @@
           "value": null
         },
         {
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
@@ -99,19 +104,6 @@
             0,
             0,
             0
-          ]
-        },
-        {
-          "name": "bias_mask",
-          "dtype": "listBool",
-          "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
           ]
         },
         {
@@ -153,6 +145,14 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     },
@@ -237,6 +237,11 @@
           "value": null
         },
         {
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
@@ -252,19 +257,6 @@
             0,
             0,
             0
-          ]
-        },
-        {
-          "name": "bias_mask",
-          "dtype": "listBool",
-          "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
           ]
         },
         {
@@ -306,6 +298,14 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     },
@@ -390,6 +390,11 @@
           "value": null
         },
         {
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
@@ -405,19 +410,6 @@
             0,
             0,
             0
-          ]
-        },
-        {
-          "name": "bias_mask",
-          "dtype": "listBool",
-          "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
           ]
         },
         {
@@ -459,6 +451,14 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     },
@@ -543,6 +543,11 @@
           "value": null
         },
         {
+          "name": "bias_mask",
+          "dtype": "listBool",
+          "value": null
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
@@ -558,19 +563,6 @@
             0,
             0,
             0
-          ]
-        },
-        {
-          "name": "bias_mask",
-          "dtype": "listBool",
-          "value": null
-        },
-        {
-          "name": "relu",
-          "dtype": "list_int",
-          "value": [
-            1,
-            1
           ]
         },
         {
@@ -612,6 +604,14 @@
           "name": "enable_hf32",
           "dtype": "bool",
           "value": false
+        },
+        {
+          "name": "relu",
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         }
       ]
     }

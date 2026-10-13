@@ -40,7 +40,8 @@ ge::graphStatus Infer(const std::vector<int64_t>& logical1, const std::vector<in
         .InputShapes(inputs)
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW);
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
-        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}};
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+        {"bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({true, true})}};
     if (!omitGeometryAttrs) {
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads));

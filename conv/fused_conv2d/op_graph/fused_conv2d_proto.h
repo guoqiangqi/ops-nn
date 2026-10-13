@@ -59,15 +59,12 @@ REG_OP(FusedConv2d)
     .OUTPUT(y, ge::TensorType::ALL())
     // dtype / bias_mask 必填。几何属性省略时表示两层步长 1、无补边。
     .REQUIRED_ATTR(dtype, Int)
-    .ATTR(strides, ListInt, {1, 1})
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
     // 每层一个布尔。房间惯例是 ListBool（norm 里四个算子的 output_mask），
     // 上一版用 Int 位掩码是因为误判了「tiling 读不到 ListBool」—— 读得到，
     // 走 GetAttrPointer<gert::ContinuousVector>，见 def 文件里的说明。
     .REQUIRED_ATTR(bias_mask, ListBool)
-    // 值就是硬件的 ReluMode 枚举：0=NO_RELU 1=NORMAL_RELU 2=SCALAR_RELU
-    // 3=VECTOR_RELU。今天 tiling 只放过 0/1。
-    .ATTR(relu, ListInt, {1, 1})
+    .ATTR(strides, ListInt, {1, 1})
+    .ATTR(pads, ListInt, {0, 0, 0, 0})
     // ---- 以下七个从 ExtendConv2d 继承，声明了但先不支持 ----
     .ATTR(dilations, ListInt, {1, 1, 1, 1})
     .ATTR(groups, Int, 1)
@@ -76,6 +73,9 @@ REG_OP(FusedConv2d)
     .ATTR(round_mode, String, "rint")
     .ATTR(pad_mode, String, "SPECIFIC")
     .ATTR(enable_hf32, Bool, false)
+    // 值就是硬件的 ReluMode 枚举：0=NO_RELU 1=NORMAL_RELU 2=SCALAR_RELU
+    // 3=VECTOR_RELU。今天 tiling 只放过 0/1。
+    .ATTR(relu, ListInt, {1, 1})
     .OP_END_FACTORY_REG(FusedConv2d);
 
 }  // namespace ge

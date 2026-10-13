@@ -75,6 +75,7 @@ public:
     explicit FusedConv2d(const char* name) : OpDef(name)
     {
         // [1, 32, 288, 112] fp16，NCHW 字节序
+        // Required convolution data: x and both filter instances.
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16})
@@ -99,6 +100,7 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z});
+        // Auxiliary lists are conditionally read; all retain two DYNAMIC instances.
         // 两层的 bias 合成**一个 DYNAMIC list**，和 filters 同构。
         // 经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，落在反缩放和
         // relu 之前，顺序正好是 conv + bias -> relu。某一层不带 bias 时 kernel
@@ -190,8 +192,16 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
 
+        this->Output("y")
+            .ParamType(REQUIRED)
+            // 组合 2 的 y 是 fp16 —— 这是 int8 进 / fp16 出那条，和 x 的 dtype 不同。
+            .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16})
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW});
+
         // =====================================================================
-        // 属性表。**顺序就是属性下标**，中间不能留空（属性按位置取）。
+        // 属性表：必要参数 dtype / bias_mask 在前，其他参数按 ExtendConv2d 顺序排列。
+        // **顺序就是属性下标**，中间不能留空（属性按位置取）。
         //
         // 这一版按 ExtendConv2d 的原型重排和扩充（conv/extend_conv2d）。两点得先
         // 说清，否则很容易照 ExtendConv2d 的直觉读错：
@@ -206,7 +216,7 @@ public:
         // dtype 和 bias_mask 必填，缺省值都是任意的，漏传不报错、而是静默编出一个几何或通路
         // 全错的 om，只在板上表现为数值不对。
         //
-        // 下标 5..11 是从 ExtendConv2d 继承的标准卷积属性面，**声明了但先不支持**：
+        // 下标 4..10 是从 ExtendConv2d 继承的标准卷积属性面，**声明了但先不支持**：
         // tiling 侧逐个拒非缺省值。这么做是为了让原型把「不支持空洞卷积 / 不支持
         // 分组卷积」这些事**说出来**，而不是让调用方传了没反应。先例就是
         // ExtendConv2d 自己：它有四个属性文档上写着「Must be false」，拦在一个
@@ -227,11 +237,6 @@ public:
         // s8f16 通路 —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，
         // conv2 的出口从 VREQ8 变成了 VDEQF16，而 om 本身编得过去。
         this->Attr("dtype").AttrType(REQUIRED).Int();
-        // ---- 卷积超参 ---------------------------------------------------------
-        // Kernel dimensions come from the logical filter shape, independently per layer.
-        // strides = [stride1, stride2]; pads = [p1,p2] or [padH1,padW1,padH2,padW2].
-        this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 1});
-        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         // 哪些层带 bias。**每层一个布尔**，entry i = conv_{i+1} 带 bias。
         //
         // bias list 恒长（每层一个实例），所以「这一层没有 bias」只能由属性说，
@@ -251,34 +256,11 @@ public:
         // 张量，那两个占位张量的长度恰好就是 cout1/cout2（形状校验因此也过得去）
         // —— 于是不想要 bias 的调用方会**静默多加一次 bias**。
         this->Attr("bias_mask").AttrType(REQUIRED).ListBool();
-        // 每层的 ReLU 模式。**值就是硬件的 ReluMode 枚举**
-        //   cann-9.2.0/.../utils/kernel_utils_mode.h:54
-        //   enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2,
-        //                         VECTOR_RELU = 3 };
-        //
-        // 为什么是「模式」而不是「开关」：斜率张量（relu_weight）一旦进了原型，
-        // 「这层有没有斜率、是标量还是逐通道」就得有地方说。ExtendConv2d 用
-        // 「enable_relu 布尔 + 斜率张量在不在 + 斜率长度」三者合起来编码
-        // （conv2d_v2_base_tiling_check_attrs.cpp:382-404：absent -> NORMAL、
-        // len 1 -> SCALAR、len > 1 -> VECTOR）。但我们的 relu_weight 是 DYNAMIC
-        // list、恒长，**表达不了「不在」**，所以那套编码在这里不成立。
-        //
-        // 直接让这个属性带模式，就一个属性说完，而且和硬件枚举逐值对应 ——
-        // 比「再加一个 relu_weight_mask」少一个属性，也不会出现两个属性互相矛盾
-        // 的状态（relu=false 而 mask=true 该怎么办？）。
-        //
-        // **今天 tiling 只放过 0 和 1，2/3 一律拒**（斜率还没在 kernel 里落地）。
-        // 这和下面保留属性是同一种「声明了先不支持」的姿态。
-        //
-        // 缺省 {1, 1} = 两层都做普通 relu，和上一版的行为完全一致。
-        // 注意 relu 开着时 fixpipe 出的是 **-0**（0x8000）而不是 +0，golden 必须
-        // 照做，否则逐位比对会在所有负数位置上报错，而数值上 -0 == +0，极难察觉。
-        //
-        // 长度必须正好等于层数，短列表不做隐式补齐。
-        this->Attr("relu").AttrType(OPTIONAL).ListInt({1, 1});
-        // fixed_shift / a16w8_shift are internal quantization settings, registered
-        // as PrivateAttr by the infer implementation. They are not public OpDef
-        // attributes and do not enter the generated ACLNN/proto/binary attr list.
+        // ---- 卷积超参 ---------------------------------------------------------
+        // Kernel dimensions come from the logical filter shape, independently per layer.
+        // strides = [stride1, stride2]; pads = [p1,p2] or [padH1,padW1,padH2,padW2].
+        this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 1});
+        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         // ---- 以下七个从 ExtendConv2d 继承，声明了但先不支持 -------------------
         // tiling 侧逐个拒非缺省值并给明确报错，**不是静默忽略**：忽略会让调用方
         // 以为自己开了空洞卷积/分组卷积，而算子按 1 算。
@@ -301,13 +283,34 @@ public:
         this->Attr("pad_mode").AttrType(OPTIONAL).String("SPECIFIC");
         this->Attr("enable_hf32").AttrType(OPTIONAL).Bool(false);
 
-        this->Output("y")
-            .ParamType(REQUIRED)
-            // 组合 2 的 y 是 fp16 —— 这是 int8 进 / fp16 出那条，和 x 的 dtype 不同。
-            .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
-            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW});
-
+        // 每层的 ReLU 模式。**值就是硬件的 ReluMode 枚举**
+        //   cann-9.2.0/.../utils/kernel_utils_mode.h:54
+        //   enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2,
+        //                         VECTOR_RELU = 3 };
+        //
+        // 为什么是「模式」而不是「开关」：斜率张量（relu_weight）一旦进了原型，
+        // 「这层有没有斜率、是标量还是逐通道」就得有地方说。ExtendConv2d 用
+        // 「enable_relu 布尔 + 斜率张量在不在 + 斜率长度」三者合起来编码
+        // （conv2d_v2_base_tiling_check_attrs.cpp:382-404：absent -> NORMAL、
+        // len 1 -> SCALAR、len > 1 -> VECTOR）。但我们的 relu_weight 是 DYNAMIC
+        // list、恒长，**表达不了「不在」**，所以那套编码在这里不成立。
+        //
+        // 直接让这个属性带模式，就一个属性说完，而且和硬件枚举逐值对应 ——
+        // 比「再加一个 relu_weight_mask」少一个属性，也不会出现两个属性互相矛盾
+        // 的状态（relu=false 而 mask=true 该怎么办？）。
+        //
+        // **今天 tiling 只放过 0 和 1，2/3 一律拒**（斜率还没在 kernel 里落地）。
+        // 这和前面的保留属性是同一种「声明了先不支持」的姿态。
+        //
+        // 缺省 {1, 1} = 两层都做普通 relu，和上一版的行为完全一致。
+        // 注意 relu 开着时 fixpipe 出的是 **-0**（0x8000）而不是 +0，golden 必须
+        // 照做，否则逐位比对会在所有负数位置上报错，而数值上 -0 == +0，极难察觉。
+        //
+        // 长度必须正好等于层数，短列表不做隐式补齐。
+        this->Attr("relu").AttrType(OPTIONAL).ListInt({1, 1});
+        // fixed_shift / a16w8_shift are internal quantization settings, registered
+        // as PrivateAttr by the infer implementation. They are not public OpDef
+        // attributes and do not enter the generated ACLNN/proto/binary attr list.
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
