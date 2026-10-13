@@ -42,6 +42,13 @@ constexpr static uint32_t BATCH_NORM_V3_INDEX_SIXTEEN = 16;
 constexpr static int64_t MERGED_QUE_NODE_NUM = 2;
 constexpr static float BATCH_NORM_V3_POS_INF = 3.40282366920938E+38;
 
+// 归并最终修正使用正确舍入(0ulp)除法: 除数 R/cof 为二进制精确值,
+// 常量输入下商恰可表示(=1.0), 结果精确, 避免 fl(cof/R) 乘法引入 1ulp 均值误差
+// 泄漏进 var(eps 极小时放大 save_rstd 误差)。
+constexpr static AscendC::Reg::DivSpecificMode BNV3_DIV_PRECISE = {
+    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+
+
 constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::UNKNOWN,
@@ -815,7 +822,8 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
                                       LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor,
                                       uint32_t currentAAlign, uint32_t vectorLen, uint16_t currentA,
                                       uint16_t usedCoreNum, uint16_t lastBinaryAddQuotient, uint16_t lastBinaryAddK,
-                                      uint16_t lastBinaryAddLast, float lastNFactor, float lastNCorrectionFactor)
+                                      uint16_t lastBinaryAddLast, float lastNFactor, float lastNCorrectionFactor,
+                                      float lastDivisor)
 {
     __ubuf__ float* tmpMeanLocal = (__ubuf__ float*)meanTensor.GetPhyAddr();
     __ubuf__ float* tmpCountLocal = (__ubuf__ float*)countTensor.GetPhyAddr();
@@ -846,6 +854,7 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
         RegTensor<float> resMean;
         RegTensor<float> oriRemMean;
         RegTensor<float> resVar;
+        RegTensor<float> bnv3DivReg;
 
         uint32_t sreg0 = currentA;
         MaskReg pregLoop;
@@ -884,7 +893,8 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
             BinaryAddVF<USE_ADDR_REG>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                                       pregLoop, aLoopOffset, quot, rem, quotCount, remCount, aIndex, vectorLen);
             LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-            Muls(resMean, resMean, scaleCorrection, pregLoop);
+            Duplicate(bnv3DivReg, lastDivisor, pregLoop);
+            Div<float, &BNV3_DIV_PRECISE>(resMean, resMean, bnv3DivReg, pregLoop);
             StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
             for (uint16_t i = 0; i < remainderLoopCount; i++) {
                 uint32_t quotOffset = i * baseLineOffset + aLoopOffset;

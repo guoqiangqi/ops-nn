@@ -130,6 +130,9 @@ public:
         this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTwo);
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTwo) /
                                       static_cast<float>(tilingData->patternR1 * tilingData->patternR0);
+        this->nDivisor = static_cast<float>(nowCoreRConut) / static_cast<float>(nowCoreRConutPowOfTwo);
+        this->lastDivisor = static_cast<float>(tilingData->patternR1 * tilingData->patternR0) /
+                            static_cast<float>(rPowOfTwo);
 
         xGm.SetGlobalBuffer((__gm__ T*)x + xyGmOffset);
         betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
@@ -337,7 +340,7 @@ public:
                        static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
                        static_cast<uint16_t>(tilingData->lastBinaryAddK),
                        static_cast<uint16_t>(tilingData->lastBinaryAddLast), this->lastNFactor,
-                       this->lastNCorrectionFactor);
+                       this->lastNCorrectionFactor, this->lastDivisor);
 
         LocalTensor<T_GAMMA> gammaTensor = gammaQueue.AllocTensor<T_GAMMA>();
         LocalTensor<T_GAMMA> betaTensor = betaQueue.AllocTensor<T_GAMMA>();
@@ -594,7 +597,7 @@ private:
                                                                 FP32_BLOCK_ALIGN_SIZE * FP32_BLOCK_ALIGN_SIZE);
 
         // n的作用  sum / allcount
-        float scaleCorrection = this->nCorrectionFactor;
+        float bnv3Divisor = this->nDivisor;
         float numScale = this->nFactor;
 
         __VEC_SCOPE__
@@ -608,6 +611,7 @@ private:
             RegTensor<float> xReg3; // 头尾加完后剩余块
             RegTensor<float> count3;
             RegTensor<float> sumReg3;
+            RegTensor<float> bnv3DivReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -659,7 +663,6 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
-                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
@@ -668,14 +671,26 @@ private:
                 RegTensor<float> shiftLeft;
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
-                    LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
-                    ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
-                               pregLast);
-                    Add(addReg, xReg1, shiftLeft, pregFull);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
-                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
-                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
-                }
+                     LoadAlign(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + VL_F32));
+                     ShiftLefts((RegTensor<uint32_t>&)shiftLeft, (RegTensor<uint32_t>&)xReg2, static_cast<int16_t>(0),
+                                pregLast);
+                     Add(addReg, xReg1, shiftLeft, pregFull);
+                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
+                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+                 }
+            }
+            // 最终修正向量化: 上面两分支先落未修正和, 这里每 VL 通道一次精确除法,
+            // 避免逐通道 Duplicate+Div 的软件除法开销(小 A 时占整核耗时 ~8%)
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            uint32_t sregACorrect = curAloops;
+            for (uint16_t offsetA = 0; offsetA < curAloops; offsetA += VL_F32) {
+                uint32_t remainA = sregACorrect - offsetA;
+                uint32_t maskLenA = remainA > VL_F32 ? VL_F32 : remainA;
+                MaskReg pregCorrect = UpdateMask<float>(maskLenA);
+                LoadAlign(xReg1, batchMeanInUbAddr + offsetA);
+                Duplicate(bnv3DivReg, bnv3Divisor, pregCorrect);
+                Div<float, &BNV3_DIV_PRECISE>(xReg1, xReg1, bnv3DivReg, pregCorrect);
+                StoreAlign(batchMeanInUbAddr + offsetA, xReg1, pregCorrect);
             }
         }
     }
@@ -1051,6 +1066,8 @@ private:
 
     float lastNCorrectionFactor = 0;
     float lastNFactor = 0;
+    float nDivisor = 0;
+    float lastDivisor = 0;
     float nCorrectionFactor = 0;
     float nFactor = 0;
 
