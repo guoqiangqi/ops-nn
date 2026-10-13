@@ -9,6 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 import sys
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -17,28 +18,30 @@ import logging as log
 
 def shell_exec(cmd, shell=False):
     try:
-        ps = subprocess.Popen(cmd, shell)
+        ps = subprocess.Popen(cmd, shell=shell)
         ps.communicate(timeout=180)
-    except BaseException as e:
+        if ps.returncode != 0:
+            log.error(f"shell_exec failed with exit code {ps.returncode}: {cmd}")
+            sys.exit(ps.returncode)
+    except Exception as e:
         log.error(f"shell_exec error: {e}")
         sys.exit(1)
 
 
+RESOURCE_INCLUDE = re.compile(r'^\s*#\s*include\s*"([A-Za-z_]\w*)_op_resource\.h"')
+RESOURCE_INSERTION = re.compile(r"^\s*(?:EXTERN_OP_RESOURCE\s*\(|namespace\s+op\s*\{)")
+
+
 def search_file(aclnn_cpp):
-    op_type = None
-    index = 0
-    with open(aclnn_cpp, "r") as f:
-        for line in f.readlines():
-            index = index + 1
-            if "_op_resource.h" in line:
-                op_type = (
-                    line.replace('_op_resource.h"', "")
-                    .replace('#include "', "")
-                    .strip()
-                )
-            if "EXTERN_OP_RESOURCE" in line or "namespace op {" in line:
+    operator, line_number = None, 0
+    with Path(aclnn_cpp).open(encoding="utf-8") as source:
+        for line_number, line in enumerate(source, 1):
+            header = RESOURCE_INCLUDE.match(line)
+            if header:
+                operator = header[1]
+            if RESOURCE_INSERTION.match(line):
                 break
-    return (op_type, index)
+    return operator, line_number
 
 
 def modify_gen_aclnn(build_path):
