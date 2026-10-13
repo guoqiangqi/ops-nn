@@ -69,6 +69,25 @@ public:
         WaitRingReady(slot);
         CopyRingToUb(slot, actualM, actualN);
         AccumulateGroup(accumulation, actualM, actualN, group == 0UL);
+#if QBMM_X2PG_DEBUG
+        if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 2U) {
+            // Scalar samples must wait for actual DMA/Vector completion. Only
+            // the first row of the first two consumed groups is printed.
+            const auto dmaEvent = AscendC::GetTPipePtr()->FetchEventID<AscendC::HardEvent::MTE2_S>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
+            const auto vecEvent = AscendC::GetTPipePtr()->FetchEventID<AscendC::HardEvent::V_S>();
+            AscendC::SetFlag<AscendC::HardEvent::V_S>(vecEvent);
+            AscendC::WaitFlag<AscendC::HardEvent::V_S>(vecEvent);
+            AscendC::PRINTF("[A8W4][Vector done] g=%u\n", static_cast<uint32_t>(group));
+            for (uint32_t i = 0; i < QbmmX2PerGroupMin(actualN, 8UL); ++i) {
+                AscendC::PRINTF("[A8W4][sample] g=%u i=%u partial=%f acc=%f\n",
+                                static_cast<uint32_t>(group), i,
+                                static_cast<float>(groupResult_.GetValue(i)), accumulation.GetValue(i));
+            }
+            ++debugSamples_;
+        }
+#endif
         // Finish reading the GM slot and consuming the shared UB group buffer
         // before either is reused by the next group or the next tile.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
@@ -178,6 +197,9 @@ private:
     AscendC::TEventID inputReleasedEvent_{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
+#if QBMM_X2PG_DEBUG
+    uint8_t debugSamples_{0};
+#endif
 };
 
 } // namespace QuantBatchMatmulV3
