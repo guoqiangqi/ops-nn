@@ -13,7 +13,7 @@
  * \brief Cube + AscendDequant + (relu) + AscendQuant fusion pass
  */
 
-#include "fixpipe_pre_quant_pass.h"
+#include "cube_utils/fixpipe_pre_quant_pass.h"
 
 #include <algorithm>
 #include <atomic>
@@ -922,8 +922,6 @@ ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassCo
     // collect the matched cube nodes (equals the kPatternConv of the legacy DefinePatterns)
     const std::set<std::string> matchTypes(kSupportPostCubeCubeTypeVec.begin(), kSupportPostCubeCubeTypeVec.end());
     std::vector<ge::GNodePtr> headNodes;
-    uint32_t typeMatchedCnt = 0;
-    uint32_t flagRejectedCnt = 0;
     for (const auto& node : graph->GetDirectNode()) {
         ge::AscendString nodeType;
         if (node.GetType(nodeType) != ge::GRAPH_SUCCESS || nodeType.GetString() == nullptr) {
@@ -932,7 +930,6 @@ ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassCo
         if (matchTypes.count(std::string(nodeType.GetString())) == 0U) {
             continue;
         }
-        typeMatchedCnt++;
         ge::AscendString nodeName;
         if (node.GetName(nodeName) != ge::GRAPH_SUCCESS || nodeName.GetString() == nullptr) {
             continue;
@@ -943,18 +940,12 @@ ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassCo
         }
         // equals the GetFixpipeUtilFuncSupportFlag check of the legacy Fusion()
         if (PostCubeComm::GetPostCubeUtilFuncSupportFlag(nodePtr) != ge::GRAPH_SUCCESS) {
-            OPS_LOG_D(kFixpipePreQuantModule,
-                      "Cube node [%s] type [%s] is rejected by the util func support flag, skip it.",
-                      nodeName.GetString(), nodeType.GetString());
-            flagRejectedCnt++;
             continue;
         }
         headNodes.push_back(nodePtr);
     }
     if (headNodes.empty()) {
-        OPS_LOG_D(kFixpipePreQuantModule,
-                  "No matched cube node, exit. total nodes = %zu, type matched = %u, flag rejected = %u.",
-                  graph->GetDirectNode().size(), typeMatchedCnt, flagRejectedCnt);
+        OPS_LOG_D(kFixpipePreQuantModule, "No matched cube node, exit.");
         return ge::GRAPH_NOT_CHANGED;
     }
     int32_t effectTimes = 0;
