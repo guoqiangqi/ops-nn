@@ -29,7 +29,7 @@ public:
                                 GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
                                 const AddRmsNormDynamicMxQuantTilingData* tiling)
     {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202 || __CCE_AICORE__ == 920)
         AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -261,6 +261,19 @@ private:
                     AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
                     AscendC::MicroAPI::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
                     LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (hasBeta) {
+                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                        AscendC::Reg::Move(mul2UnrollReg, betaReg);
+                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
+                                                                                             regCurLoop);
+                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                            mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
+                    } else {
+                        AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+                        AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
+                    }
+#else
                     AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
                     AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
                     if constexpr (hasBeta) {
@@ -268,8 +281,17 @@ private:
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                         AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
                     }
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
-                    StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (hasBeta) {
+                        StoreTensorForDtypeTOut<T_X>(yInUb, betaReg, regCurLoop, offset1);
+                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+                    } else
+#endif
+                    {
+                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset1);
+                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+                    }
                 }
             }
             for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
@@ -282,12 +304,24 @@ private:
                     LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
                     AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
                     LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (hasBeta) {
+                        LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                        AscendC::Reg::MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(betaReg, mul1Reg, gammaReg,
+                                                                                             regCurLoop);
+                        StoreTensorForDtypeTOut<T_X>(yInUb, betaReg, regCurLoop, offset);
+                    } else {
+                        AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+                        StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
+                    }
+#else
                     AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
                     if constexpr (hasBeta) {
                         LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
                         AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                     }
                     StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
+#endif
                 }
             }
         }
