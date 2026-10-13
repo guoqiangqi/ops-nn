@@ -11,313 +11,268 @@
 # ----------------------------------------------------------------------------
 
 import argparse
-import sys
-import os
-import json
 import hashlib
+import json
+import os
 import re
+import shlex
+import sys
 from collections import defaultdict
-from typing import Dict, List, Set, Tuple
+from pathlib import Path
+from typing import Dict, Set
 
 import const_var
 import opdesc_parser
 
-PYF_PATH = os.path.dirname(os.path.realpath(__file__))
+
+def write_generated_file(path, content):
+    with os.fdopen(os.open(path, const_var.WFLAGS, const_var.WMODES), "w") as output:
+        output.write(content)
 
 
 class BinParamBuilder(opdesc_parser.OpDesc):
-    def __init__(self: any, op_type: str):
+    def __init__(self, op_type: str):
         super().__init__(op_type)
-        self.soc = ''
-        self.out_path = ''
-        self.tiling_keys = set()
-        self.op_debug_config = ''
+        self.soc, self.out_path = "", ""
+        self.tiling_keys, self.op_debug_config = set(), set()
 
-    def set_soc_version(self: any, soc: str):
+    def set_soc_version(self, soc: str):
         self.soc = soc
 
-    def set_out_path(self: any, out_path: str):
+    def set_out_path(self, out_path: str):
         self.out_path = out_path
 
-    def set_tiling_key(self: any, tiling_key_info: Set):
-        if tiling_key_info:
-            self.tiling_keys.update(tiling_key_info)
+    def set_tiling_key(self, tiling_key_info: Set):
+        self.tiling_keys.update(tiling_key_info or ())
 
-    def set_op_debug_config(self: any, op_debug_config: str):
+    def set_op_debug_config(self, op_debug_config):
         if op_debug_config:
             self.op_debug_config = op_debug_config
 
-    def gen_input_json(self: any):
-        key_map = {}
-        count = 1
-        if self.input_dtype:
-            count = len(self.input_dtype[0].split(','))
-        required_parameters = set()
-        index_value = -1
+    def _io_parameters(self, direction, variant):
+        parameters, required = [], []
+        names = getattr(self, direction + "_name")
+        dtypes = getattr(self, direction + "_dtype")
+        formats = getattr(self, direction + "_fmt")
+        kinds = getattr(self, direction + "_type")
+        for index, name in enumerate(names):
+            dtype, layout = (
+                dtypes[index].split(",")[variant],
+                formats[index].split(",")[variant],
+            )
+            kind = kinds[index]
+            parameter = {
+                "name": name[:-5],
+                "index": index,
+                "dtype": dtype,
+                "format": layout,
+                "paramType": kind,
+                "shape": [-2],
+                "format_match_mode": "FormatAgnostic",
+            }
+            parameters.append([parameter] if kind == "dynamic" else parameter)
+            if kind in {"required", "dynamic"}:
+                required.append((dtype, layout))
+        return parameters, required
 
-        for i in range(0, count):
-            inputs = []
-            outputs = []
-            attrs = []
-            required_parameter = []
-            op_node = {}
+    def _variant_record(self, variant):
+        inputs, input_keys = self._io_parameters("input", variant)
+        outputs, output_keys = self._io_parameters("output", variant)
+        node = {"bin_filename": "", "inputs": inputs, "outputs": outputs}
+        if self.attr_list:
+            node["attrs"] = [
+                {
+                    "name": name,
+                    "dtype": self.attr_val[name]["type"].lower(),
+                    "value": const_var.ATTR_DEF_VAL.get(
+                        self.attr_val[name]["type"].lower()
+                    ),
+                }
+                for name in self.attr_list
+            ]
+        return {"op_type": self.op_type, "op_list": [node]}, tuple(
+            input_keys + output_keys
+        )
 
-            for idx in range(0, len(self.input_name)):
-                idtypes = self.input_dtype[idx].split(',')
-                ifmts = self.input_fmt[idx].split(',')
-                itype = self.input_type[idx]
-                para = {}
-                para['name'] = self.input_name[idx][:-5]
-                para['index'] = idx
-                para['dtype'] = idtypes[i]
-                para['format'] = ifmts[i]
-                para['paramType'] = itype
-                para['shape'] = [-2]
-                para['format_match_mode'] = 'FormatAgnostic'
-
-                input_parameter_key = (idtypes[i], ifmts[i])
-                if itype == 'dynamic':
-                    inputs.append([para])
-                    required_parameter.append(input_parameter_key)
-                elif itype == 'required':
-                    inputs.append(para)
-                    required_parameter.append(input_parameter_key)
-                else:
-                    inputs.append(para)
-
-            for idx in range(0, len(self.output_name)):
-                odtypes = self.output_dtype[idx].split(',')
-                ofmts = self.output_fmt[idx].split(',')
-                otype = self.output_type[idx]
-                para = {}
-                para['name'] = self.output_name[idx][:-5]
-                para['index'] = idx
-                para['dtype'] = odtypes[i]
-                para['format'] = ofmts[i]
-                para['paramType'] = otype
-                para['shape'] = [-2]
-                para['format_match_mode'] = 'FormatAgnostic'
-                output_parameter_key = (odtypes[i], ofmts[i])
-                if otype == 'dynamic':
-                    outputs.append([para])
-                    required_parameter.append(output_parameter_key)
-                elif otype == 'required':
-                    outputs.append(para)
-                    required_parameter.append(output_parameter_key)
-                else:
-                    outputs.append(para)
-
-            for attr in self.attr_list:
-                att = {}
-                att['name'] = attr
-                atype = self.attr_val.get(attr).get('type').lower()
-                att['dtype'] = atype
-                att['value'] = const_var.ATTR_DEF_VAL.get(atype)
-                attrs.append(att)
-
-            required_parameter_tuple = tuple(required_parameter)
-            if required_parameter_tuple in required_parameters:
+    def gen_input_json(self):
+        count = len(self.input_dtype[0].split(",")) if self.input_dtype else 1
+        required_seen, fingerprints = set(), set()
+        for variant in range(count):
+            record, required = self._variant_record(variant)
+            if required in required_seen:
                 continue
-            else:
-                required_parameters.add(required_parameter_tuple)
-                index_value +=1
+            required_seen.add(required)
+            encoded = json.dumps(record, indent="  ")
+            # Preserve the existing filename fingerprint, not an integrity hash.
+            digest = hashlib.md5(encoded.encode("utf-8")).hexdigest()
+            while digest in fingerprints:
+                encoded += "1"
+                digest = hashlib.md5(encoded.encode("utf-8")).hexdigest()
+            fingerprints.add(digest)
+            binary = self.op_type + "_" + digest
+            record["op_list"][0]["bin_filename"] = binary
+            path = (Path(self.out_path) / (binary + "_param.json")).resolve()
+            write_generated_file(path, json.dumps(record, indent="  "))
+            self._write_build_cmd(str(path), binary, len(required_seen) - 1)
 
-            op_node['bin_filename'] = ''
-            op_node['inputs'] = inputs
-            op_node['outputs'] = outputs
-            if len(attrs) > 0:
-                op_node['attrs'] = attrs
-
-            param = {}
-            param['op_type'] = self.op_type
-            param['op_list'] = [op_node]
-            objstr = json.dumps(param, indent='  ')
-            md5sum = hashlib.md5(objstr.encode('utf-8')).hexdigest()
-            while key_map.get(md5sum) is not None:
-                objstr += '1'
-                md5sum = hashlib.md5(objstr.encode('utf-8')).hexdigest()
-            key_map[md5sum] = md5sum
-            bin_file = self.op_type + '_' + md5sum
-            op_node['bin_filename'] = bin_file
-            param_file = os.path.join(self.out_path, bin_file + '_param.json')
-            param_file = os.path.realpath(param_file)
-            with os.fdopen(os.open(param_file, const_var.WFLAGS, const_var.WMODES), 'w') as fd:
-                json.dump(param, fd, indent='  ')
-            self._write_build_cmd(param_file, bin_file, index_value)
-
-
-    def _write_build_cmd(self: any, param_file: str, bin_file: str, index: int):
-        hard_soc = const_var.conv_soc_ver(self.soc)
-        if not hard_soc:
-            hard_soc = self.soc.capitalize()
-        name_com = [self.op_type, self.op_file, str(index)]
-        compile_file = os.path.join(self.out_path, '-'.join(name_com) + '.sh')
-        compile_file = os.path.realpath(compile_file)
-
-        bin_cmd_str = 'res=$(asc_opc $1 --main_func={fun} --input_param={param} --soc_version={soc} \
-                --output=$2 --impl_mode={impl} --simplified_key_mode=0 --op_mode=dynamic '
-
-        build_cmd_var = "#!/bin/bash\n"
-        build_cmd_var += f'echo "[{hard_soc}] Generating {bin_file} ..."\n'
-        plog_level = os.environ.get("ASCEND_GLOBAL_LOG_LEVEL")
-        plog_stdout = os.environ.get("ASCEND_SLOG_PRINT_TO_STDOUT")
-        if plog_level is None:
-            build_cmd_var += const_var.SET_PLOG_LEVEL_ERROR
-        if plog_stdout is None:
-            build_cmd_var += const_var.SET_PLOG_STDOUT
-        build_cmd_var += const_var.SRC_ENV
-        build_cmd_var += bin_cmd_str.format(fun=self.op_intf, soc=hard_soc, param=param_file,
-                                           impl='high_performance,optional')
-        enable_tiling_keys = False
+    def _compiler_command(self, param_file, hard_soc):
+        options = [
+            "--main_func=" + self.op_intf,
+            "--input_param=" + param_file,
+            "--soc_version=" + hard_soc,
+            "--impl_mode=high_performance,optional",
+            "--simplified_key_mode=0",
+            "--op_mode=dynamic",
+        ]
         if self.tiling_keys:
-            tiling_keys_list = sorted(list(self.tiling_keys))
-            tiling_key_str = ','.join([str(_key) for _key in tiling_keys_list])
-            build_cmd_var += f' --tiling_key="{tiling_key_str}"'
-            enable_tiling_keys = True
-
+            options.append(
+                "--tiling_key=" + ",".join(map(str, sorted(self.tiling_keys)))
+            )
         if self.op_debug_config:
-            op_debug_str = ','.join([str(_key) for _key in list(self.op_debug_config)])
-            build_cmd_var += f' --op_debug_config={op_debug_str}'
+            options.append(
+                "--op_debug_config=" + ",".join(sorted(self.op_debug_config))
+            )
+        return 'asc_opc "$1" "--output=$2" ' + " ".join(
+            shlex.quote(option) for option in options
+        )
 
-        build_cmd_var += ")\n"
-        build_cmd_var += "\n"
-        if enable_tiling_keys is False:
-            build_cmd_var += "echo \"${res}\"\n"
-            build_cmd_var += const_var.CHK_CMD.format(res_file=bin_file + '.json')
-            build_cmd_var += const_var.CHK_CMD.format(res_file=bin_file + '.o')
-        else:
-            build_cmd_var += "if [ $? -eq 1 ]; then\n"
-            build_cmd_var += "    if echo \"${res}\" | \
-grep -q \"None of the given tiling keys are in the supported list\"; then\n"
-            build_cmd_var += "        echo \"${res}\"\n"
-            build_cmd_var += "    else\n"
-            build_cmd_var += "        echo \"${res}\"\n"
-            build_cmd_var += "        exit 1\n"
-            build_cmd_var += "    fi\n"
-            build_cmd_var += "else\n"
-            build_cmd_var += "echo \"${res}\"\n"
-            build_cmd_var += const_var.CHK_CMD.format(res_file=bin_file + '.json')
-            build_cmd_var += const_var.CHK_CMD.format(res_file=bin_file + '.o')
-            build_cmd_var += "fi\n"
-        build_cmd_var += f'echo "[{hard_soc}] Generating {bin_file} Done"\n'
+    def _result_checks(self, binary):
+        enabled = "1" if self.tiling_keys else "0"
+        lines = [
+            "compile_status=$?",
+            'if [ "$compile_status" -ne 0 ]; then',
+            '    printf "%s\n" "$res" >&2',
+            "else",
+            '    printf "%s\n" "$res"',
+            "fi",
+            "expected_tiling_miss=0",
+            'if [ "$compile_status" -eq 1 ] && [ "' + enabled + '" -eq 1 ] &&',
+            '   [[ "$res" == *"None of the given tiling keys are in the supported list"* ]]; then',
+            "    expected_tiling_miss=1",
+            "fi",
+            'if [ "$compile_status" -ne 0 ] && [ "$expected_tiling_miss" -eq 0 ]; then',
+            '    exit "$compile_status"',
+            "fi",
+            'if [ "$expected_tiling_miss" -eq 0 ]; then',
+        ]
+        for extension in [".json", ".o"]:
+            artifact = '"$2"/' + shlex.quote(binary + extension)
+            lines.append(
+                f'    if [ ! -f {artifact} ]; then echo "missing output artifact"; exit 1; fi'
+            )
+        return lines + ["fi"]
 
-        with os.fdopen(os.open(compile_file, const_var.WFLAGS, const_var.WMODES), 'w') as fd:
-            fd.write(build_cmd_var)
+    def _write_build_cmd(self, param_file: str, bin_file: str, index: int):
+        hard_soc = const_var.conv_soc_ver(self.soc) or self.soc.capitalize()
+        lines = ["#!/bin/bash", f'echo "[{hard_soc}] Generating {bin_file} ..."']
+        if os.environ.get("ASCEND_GLOBAL_LOG_LEVEL") is None:
+            lines.append(const_var.SET_PLOG_LEVEL_ERROR)
+        if os.environ.get("ASCEND_SLOG_PRINT_TO_STDOUT") is None:
+            lines.append(const_var.SET_PLOG_STDOUT)
+        lines.extend(
+            [
+                const_var.SRC_ENV,
+                "res=$(" + self._compiler_command(param_file, hard_soc) + " 2>&1)",
+            ]
+        )
+        lines.extend(self._result_checks(bin_file))
+        lines.append(f'echo "[{hard_soc}] Generating {bin_file} Done"')
+        name = "-".join((self.op_type, self.op_file, str(index))) + ".sh"
+        write_generated_file(
+            (Path(self.out_path) / name).resolve(), "\n".join(lines) + "\n"
+        )
 
 
 def get_tiling_keys(tiling_keys: str) -> Set:
-    all_tiling_keys = set()
-    if not tiling_keys:
-        return all_tiling_keys
-
-    tiling_key_list = tiling_keys.split(';')
-    for tiling_key_value in tiling_key_list:
-        pattern = r"(?<![^\s])(\d+)-(\d+)(?![^\s])"
-        results = re.findall(pattern, tiling_key_value)
-        if results:
-            start, end = results[0]
-            if int(start) > int(end):
-                continue
-            for i in range(int(start), int(end) + 1):
-                all_tiling_keys.add(i)
-        elif tiling_key_value.isdigit():
-            all_tiling_keys.add(int(tiling_key_value))
-    return all_tiling_keys
+    keys = set()
+    for raw in (tiling_keys or "").split(";"):
+        token = raw.strip()
+        if token.isdigit():
+            keys.add(int(token))
+            continue
+        interval = re.search(r"(?<![^\s])(\d+)-(\d+)(?![^\s])", token)
+        if interval:
+            low, high = map(int, interval.groups())
+            keys.update(range(low, high + 1))
+    return keys
 
 
 def trans_soc_verion(soc_ver: str):
-    low_soc_ver = soc_ver.lower()
-    if low_soc_ver not in opdesc_parser.SOC_TO_SHORT_SOC_MAP:
-        return low_soc_ver
-    return opdesc_parser.SOC_TO_SHORT_SOC_MAP[low_soc_ver]
+    normalized = soc_ver.lower()
+    return opdesc_parser.SOC_TO_SHORT_SOC_MAP.get(normalized, normalized)
 
 
 def parse_op_debug_confg(opc_config_file: str, soc: str) -> Dict:
-    tiling_key_info = defaultdict(set)
-    op_debug_config = defaultdict(set)
-    if not opc_config_file:
-        return tiling_key_info, op_debug_config
-
-    if not os.path.exists(opc_config_file):
-        return tiling_key_info, op_debug_config
-
-    with open(opc_config_file, 'r') as file:
-        contents = file.readlines()
-
-    for _content in contents:
-        content = _content.strip()
-        opc_configs = content.split('@')
-        if len(opc_configs) < 3:
+    tiling, debug = defaultdict(set), defaultdict(set)
+    if not opc_config_file or not Path(opc_config_file).exists():
+        return tiling, debug
+    for line in Path(opc_config_file).read_text().splitlines():
+        fields = line.strip().split("@")
+        if len(fields) < 3 or not fields[0]:
             continue
-
-        op_type = opc_configs[0]
-        if not op_type:
+        operator, devices = fields[:2]
+        if devices and soc not in {
+            trans_soc_verion(device) for device in devices.split(";")
+        }:
             continue
-
-        compute_unit = opc_configs[1]
-        if compute_unit:
-            compute_unit_list = compute_unit.split(';')
-            soc_lists = []
-            for soc_ver in compute_unit_list:
-                short_soc_ver = trans_soc_verion(soc_ver)
-                soc_lists.append(short_soc_ver)
-            if soc not in soc_lists:
-                continue
-
-        for options in opc_configs[2:]:
-            if "--tiling_key" in options:
-                format_tiling_keys = get_tiling_keys(options.split('=')[1])
-                if format_tiling_keys:
-                    tiling_key_info[op_type].update(format_tiling_keys)
-            if "--op_debug_config" in options:
-                format_debug_config = set(options.split("=")[1].split(';'))
-                if format_debug_config:
-                    op_debug_config[op_type].update(format_debug_config)
-
-    return tiling_key_info, op_debug_config
+        for option in fields[2:]:
+            name, separator, value = option.partition("=")
+            if separator and name == "--tiling_key":
+                tiling[operator].update(get_tiling_keys(value))
+            elif separator and name == "--op_debug_config":
+                debug[operator].update(value.split(";") if value else ())
+    return tiling, debug
 
 
-def gen_bin_param_file(cfgfile: str, out_dir: str, soc: str,
-                        opc_config_file: str = '', ops: list = None):
-    if not os.path.exists(cfgfile):
-        print(f'INFO: {cfgfile} does not exists in this project, skip generating compile commands.')
+def gen_bin_param_file(
+    cfgfile: str, out_dir: str, soc: str, opc_config_file: str = "", ops: list = None
+):
+    if not Path(cfgfile).exists():
+        print(
+            f"INFO: {cfgfile} does not exists in this project, skip generating compile commands."
+        )
         return
-
-    op_descs = opdesc_parser.get_op_desc(cfgfile, [], [], BinParamBuilder, ops)
-    tiling_key_info, op_debug_config = parse_op_debug_confg(opc_config_file, soc)
-
-    all_soc_key = "ALL"
-    for op_desc in op_descs:
-        op_desc.set_soc_version(soc)
-        op_desc.set_out_path(out_dir)
-        if op_desc.op_type in op_debug_config:
-            op_desc.set_op_debug_config(op_debug_config[op_desc.op_type])
-        if all_soc_key in op_debug_config:
-            op_desc.set_op_debug_config(op_debug_config[all_soc_key])
-        if op_desc.op_type in tiling_key_info:
-            op_desc.set_tiling_key(tiling_key_info[op_desc.op_type])
-        if all_soc_key in tiling_key_info:
-            op_desc.set_tiling_key(tiling_key_info[all_soc_key])
-        op_desc.gen_input_json()
+    tiling, debug = parse_op_debug_confg(opc_config_file, soc)
+    for operator in opdesc_parser.get_op_desc(cfgfile, [], [], BinParamBuilder, ops):
+        operator.set_soc_version(soc)
+        operator.set_out_path(out_dir)
+        for name in (operator.op_type, "ALL"):
+            operator.set_op_debug_config(debug.get(name))
+            operator.set_tiling_key(tiling.get(name))
+        operator.gen_input_json()
 
 
 def parse_args(argv):
-    """Command line parameter parsing"""
-    parser = argparse.ArgumentParser()
-    parser.add_argument('argv', nargs='+')
-    parser.add_argument('--opc-config-file', nargs='?', const='', default='')
-    parser.add_argument('--ops', nargs='?', const='', default='')
-    return parser.parse_args(argv)
+    """Parse named CLI positions, retaining the existing namespace.argv field."""
+    parser = argparse.ArgumentParser(
+        prog=Path(argv[0]).name,
+        description="Generate offline operator compilation inputs",
+    )
+    positions = (
+        ("config_file", "Operator definition file"),
+        ("output_dir", "Directory for generated files"),
+        ("soc", "Target SoC name"),
+    )
+    for name, description in positions:
+        parser.add_argument(name, help=description)
+    for option in ("--opc-config-file", "--ops"):
+        parser.add_argument(option, nargs="?", const="", default="")
+    arguments = parser.parse_args(argv[1:])
+    arguments.argv = [
+        argv[0],
+        arguments.config_file,
+        arguments.output_dir,
+        arguments.soc,
+    ]
+    return arguments
 
 
-if __name__ == '__main__':
-    args = parse_args(sys.argv)
-    if len(args.argv) <= 3:
-        raise RuntimeError('arguments must greater than 3')
-    op_types = []
-    op_types.append(args.ops)
-    gen_bin_param_file(args.argv[1],
-                    args.argv[2],
-                    args.argv[3],
-                    opc_config_file=args.opc_config_file,
-                    ops=op_types)
+if __name__ == "__main__":
+    arguments = parse_args(sys.argv)
+    gen_bin_param_file(
+        arguments.config_file,
+        arguments.output_dir,
+        arguments.soc,
+        opc_config_file=arguments.opc_config_file,
+        ops=[arguments.ops],
+    )
