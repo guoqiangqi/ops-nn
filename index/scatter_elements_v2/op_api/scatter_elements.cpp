@@ -292,7 +292,13 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
     }
 
     // 如果dtype不支持
-    if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
+    // BOOL 在 910B/910_93 的 op def(scatter_elements_v2_def.cpp) 与 BaseCheck 中都是放行的，
+    // 这里漏掉会让 bool 落到 legacy ScatterElements(AICPU)，性能劣化数十倍。
+    // 设备侧目前只声明了 bool 的 none 模式（arch22 tiling 的 CheckCacheOpDtype：bool/int8/uint8
+    // 仅支持 none；binary 配置里也只有 none 档），因此这里只放行 reduction=none，
+    // 其余 reduction 保持改动前的回落行为，不改变既有模式的路由。
+    bool boolNoneOnly = (data->GetDataType() == op::DataType::DT_BOOL) && (reduction == "none");
+    if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST) && !boolNoneOnly) {
         return false;
     }
 
