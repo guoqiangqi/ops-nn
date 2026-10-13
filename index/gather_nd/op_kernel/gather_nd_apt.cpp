@@ -85,8 +85,7 @@
 #include "./arch35/gather_nd_full_load_vgather.h"
 #include "./arch35/gather_nd_all_load.h"
 #include "./arch35/gather_nd_mix.h"
-// GatherDMA 路径依赖 DAV_9201/DAV_9202 (ascend960dt/ascend960pr) 工具链提供的 GatherDataCopy 接口，
-// 其余平台（如 ascend950/ascend350）的工具链无此接口，编译期按平台裁剪。
+
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
 #include "./arch35/gather_nd_simd_dma.h"
 #endif
