@@ -40,8 +40,8 @@
 #define FORMAT_FRACTAL_NZ
 #endif
 
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
-    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4)
+#if (__NPU_ARCH__ != 9201 && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
+    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4))
 #include "qbmm_mx_basic_api_cmct.h"
 #else
 #include "qbmm_cube_basic_api_cmct.h"
