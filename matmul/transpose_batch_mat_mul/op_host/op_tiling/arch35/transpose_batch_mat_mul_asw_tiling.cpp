@@ -147,8 +147,8 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TBMMTilingKey()
-                             .SetApiLevel(apiLevel_)
                              .SetModel(model_)
+                             .SetApiLevel(apiLevel_)
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
