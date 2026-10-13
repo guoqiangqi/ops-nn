@@ -235,6 +235,26 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
     if (!inputParams_.isX2PerGroup) {
         return true;
     }
+    // Validate the logical scale/x2 batch prefix before group, dtype and tile checks.
+    const auto scaleRank = scaleShape.GetDimNum();
+    const auto x2Rank = x2Shape.GetDimNum();
+    OP_TILING_CHECK(scaleRank < X2_PERGROUP_SCALE_MIN_RANK || scaleRank != x2Rank,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "scale", FormatString("%zuD", scaleRank).c_str(),
+                        FormatString("for X2 Per-Group, the shape dim of scale must be at least 2 and the same "
+                                     "as that of x2 (%zuD)", x2Rank).c_str()),
+                    return false);
+    for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {
+        const int64_t scaleBatch = scaleShape.GetDim(i);
+        const int64_t x2Batch = x2Shape.GetDim(i);
+        OP_TILING_CHECK(scaleBatch <= 0L || x2Batch <= 0L || scaleBatch != x2Batch,
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "scale batch, x2 batch",
+                            FormatString("%ld, %ld", scaleBatch, x2Batch).c_str(),
+                            FormatString("for X2 Per-Group, batch dim %zu of scale must equal the positive "
+                                         "batch dim of x2; scale batch broadcasting is not supported", i).c_str()),
+                        return false);
+    }
     // 1) groupSize must be [1, 1, G], where G is a multiple of C0 within [64, 65472]
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL,
@@ -324,15 +344,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
                         "for X2 Per-Group A8W8, n must be a multiple of 32"),
                     return false);
-    // 7) scale shape: same rank as x2, last two dims are [ceilDiv(K, G), N], batch prefix equal to x2
-    const auto scaleRank = scaleShape.GetDimNum();
-    const auto x2Rank = x2Shape.GetDimNum();
-    OP_TILING_CHECK(scaleRank < X2_PERGROUP_SCALE_MIN_RANK || scaleRank != x2Rank,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        inputParams_.opName, "scale", FormatString("%zuD", scaleRank).c_str(),
-                        FormatString("for X2 Per-Group, the shape dim of scale must be at least 2 and the same "
-                                     "as that of x2 (%zuD)", x2Rank).c_str()),
-                    return false);
+    // 7) scale matrix dims must be [ceilDiv(K, G), N].
     const uint64_t groupCnt = (inputParams_.kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_FIRST_DIM_INDEX));
@@ -345,14 +357,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                                      groupCnt, inputParams_.nSize, inputParams_.kSize,
                                      inputParams_.groupSizeK).c_str()),
                     return false);
-    for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {
-        OP_TILING_CHECK(scaleShape.GetDim(i) != x2Shape.GetDim(i),
-                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                            inputParams_.opName, "scale batch, x2 batch",
-                            FormatString("%ld, %ld", scaleShape.GetDim(i), x2Shape.GetDim(i)).c_str(),
-                            "for X2 Per-Group, the batch dims of scale must be the same as those of x2"),
-                        return false);
-    }
     return true;
 }
 
