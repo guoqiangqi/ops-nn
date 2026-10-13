@@ -226,6 +226,8 @@
 
 ## 调用说明
 
+下列ACLNN独立示例可另存为`example.cpp`，按对应接口文档“调用示例”中的步骤编译运行；示例会校验全部有效输出，失败时返回非零。
+
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_mx_quant](examples/test_aclnn_add_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnAddRmsNormDynamicMxQuant](docs/aclnnAddRmsNormDynamicMxQuant.md)接口方式调用AddRmsNormDynamicMxQuant算子。 |

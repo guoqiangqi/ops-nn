@@ -450,9 +450,25 @@ aclnnStatus aclnnAddRmsNormDynamicMxQuant(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+通用编译流程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。以下步骤适用于已安装本仓源码构建的`custom_nn`算子包：将下方代码保存为`example.cpp`，在其所在目录执行。`CANN_INSTALL_DIR`替换为实际CANN安装目录，`CUSTOM_OP_DIR`指向该版本的自定义算子包目录；头文件和库须来自同一套安装。需要g++及Ascend 950设备，示例使用设备0。
+
+```bash
+CANN_INSTALL_DIR=/path/to/Ascend/cann
+CUSTOM_OP_DIR="${CANN_INSTALL_DIR}/vendors/custom_nn"
+source "${CANN_INSTALL_DIR}/set_env.sh"
+source "${CUSTOM_OP_DIR}/bin/set_env.bash"
+g++ -std=c++11 -O2 example.cpp -o example \
+    -I"${CANN_INSTALL_DIR}/include" -I"${CUSTOM_OP_DIR}/op_api/include" \
+    -L"${CUSTOM_OP_DIR}/op_api/lib" -L"${CANN_INSTALL_DIR}/lib64" \
+    -Wl,-rpath,"${CUSTOM_OP_DIR}/op_api/lib" -Wl,-rpath,"${CANN_INSTALL_DIR}/lib64" \
+    -lcust_opapi -lnnopbase -lascendcl
+./example
+```
+
+示例逐元素检查全部有效输出；所有检查通过时打印`All valid outputs: PASS`并返回0，否则返回非零。下方示例关闭rstd输出，不读取其内容。README链接的独立示例启用rstd，还会检查其数值。
 
 ```cpp
+#include <algorithm>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -616,6 +632,32 @@ int main()
         LOG_PRINT("result[%ld] is: %d\n", i, yRet[i]);
     }
 
+    // 对本示例固定输入校验全部有效输出。outputRstd=false，不读取无效rstd。
+    // x=1.0，gamma=1.5，归一化结果转FP16后为1.5；OCP scale=2^-8。
+    // y=384的E4M3FN编码为0x7c，scale的E8M0编码为-8+127=0x77。
+    const bool yMatches = std::all_of(yRet.begin(), yRet.end(), [](int8_t value) { return value == 0x7c; });
+    std::vector<short> xRet(xShapeSize, 0);
+    ret = aclrtMemcpy(xRet.data(), xRet.size() * sizeof(xRet[0]), xDeviceAddr,
+                      xRet.size() * sizeof(xRet[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    const bool xMatches = ret == ACL_SUCCESS &&
+        std::all_of(xRet.begin(), xRet.end(), [](short value) { return value == 0x3c00; });
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("copy x from device to host failed. ERROR: %d\n", ret);
+    }
+    std::vector<int8_t> mxscaleRet(mxscaleShapeSize, 0);
+    ret = aclrtMemcpy(mxscaleRet.data(), mxscaleRet.size() * sizeof(mxscaleRet[0]), mxscaleDeviceAddr,
+                      mxscaleRet.size() * sizeof(mxscaleRet[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    const bool scaleMatches = ret == ACL_SUCCESS &&
+        std::all_of(mxscaleRet.begin(), mxscaleRet.end(), [](int8_t value) { return value == 0x77; });
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("copy mxscale from device to host failed. ERROR: %d\n", ret);
+    }
+    const bool resultsMatch = yMatches && xMatches && scaleMatches;
+    LOG_PRINT("Check yOut: %s, elements=%zu\n", yMatches ? "PASS" : "FAIL", yRet.size());
+    LOG_PRINT("Check xOut: %s, elements=%zu\n", xMatches ? "PASS" : "FAIL", xRet.size());
+    LOG_PRINT("Check mxscaleOut: %s, elements=%zu\n", scaleMatches ? "PASS" : "FAIL", mxscaleRet.size());
+    LOG_PRINT("All valid outputs: %s\n", resultsMatch ? "PASS" : "FAIL");
+
     // 6. 释放aclTensor
     aclDestroyTensor(x1);
     aclDestroyTensor(x2);
@@ -638,6 +680,6 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return resultsMatch ? 0 : 1;
 }
 ```
