@@ -349,6 +349,7 @@ STANDARD_CASES = [
     ("example_small", 2, 8, 256, 64, [4, 4], BETA, LINEAR_BETA, True, "cpp_example"),
     ("single_expert", 1, 16, 256, 64, [16], BETA, LINEAR_BETA, True, "random"),
     ("single_row", 1, 1, 256, 64, [1], BETA, LINEAR_BETA, True, "random"),
+    ("empty_experts", 4, 16, 256, 64, [0, 8, 0, 8], BETA, LINEAR_BETA, True, "random"),
     ("uneven_groups", 3, 37, 512, 128, [3, 30, 4], BETA, LINEAR_BETA, True, "random"),
     ("m_tail_baseM", 2, 300, 512, 256, [256, 44], BETA, LINEAR_BETA, True, "random"),
     ("linear_beta_off", 2, 32, 256, 64, [16, 16], BETA, 0.0, True, "random"),
@@ -489,8 +490,8 @@ def _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, gro
 def run_case(case):
     """Run one (name, E, M, K, N, groups, beta, linear_beta, activate_left, style) case."""
     name, e, m, k, n, groups, beta, linear_beta, activate_left, style = case
-    assert sum(groups) == m and len(groups) == e and all(g > 0 for g in groups), \
-        f"{name}: invalid group list {groups} (empty experts are not supported by the fused kernel)"
+    assert sum(groups) == m and len(groups) == e and all(g >= 0 for g in groups), \
+        f"{name}: invalid group list {groups}"
     assert n % 2 == 0, f"{name}: N must be even"
 
     x, w8, scale, pts = _make_case_data(name, e, m, k, n, style)

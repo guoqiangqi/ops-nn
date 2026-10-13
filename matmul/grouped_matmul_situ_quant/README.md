@@ -32,6 +32,7 @@ y = rint(yF32 / yScale)                            (三跳 cast，与 vllm-ascen
 
 ```
 stage-0  AIV   Int4WeightToInt8Preprocess：INT4 NZ(C0=64) → INT8 NZ workspace
+                legacy NZ 路径每次批量处理 32 个连续 K-block，并跳过 group_list 中的空专家
          --- SyncAll<false>() + pipe.Reset() ---
 stage-1  AIC+AIV  Blaze GemmUniversal(fixpipe-quant)：
                 MatmulWithScaleFixpipeQuant + BlockMmad<int8, tuple<int8,uint64>, NZ>
@@ -54,7 +55,7 @@ op_host/grouped_matmul_situ_quant_def.cpp
 op_host/grouped_matmul_situ_quant_infershape.cpp
 op_host/op_tiling/grouped_matmul_situ_quant_tiling.{h,cpp}
 op_kernel/arch35/grouped_matmul_situ_quant_tiling_data.h
-op_kernel/arch35/gmsq_int4_weight_to_int8_preprocess.h   # 移植自 ops 仓
+op_kernel/arch35/gmsq_int4_weight_to_int8_preprocess.h   # 基于 ops 仓，增加 K-block 批处理/空专家裁剪
 op_kernel/arch35/gmsq_gmm_blaze.h                        # 段1 Blaze 组装
 op_kernel/arch35/gmsq_dsq_kernel.h                       # 段2 K3 移植
 op_kernel/arch35/grouped_matmul_situ_quant.cpp           # 混合核入口
@@ -105,11 +106,11 @@ pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_qu
 GMSQ_RUN_LARGE=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
 ```
 
-覆盖：example 小 shape 复算、单专家、单行、非均匀 groupList、baseM 尾块、
+覆盖：example 小 shape 复算、单专家、单行、空专家、非均匀 groupList、baseM 尾块、
 linear_beta=0 / activate_left=False 分支、宽 N=3072、业务 shape（1024×3584×6144×14，
 默认跑；21504/25600 走 `GMSQ_RUN_LARGE`；516096/512000 走 `GMSQ_RUN_FULL`，
-需 ~6GB 主机内存与 ~6.4GB NPU workspace）。空专家（groupList 含 0）为已知 Phase-2 项，
-测试暂不覆盖。失败时脚本按专家段/行带输出 `[FAIL-DETAIL]` 诊断，用于区分
+需 ~6GB 主机内存与 ~6.4GB NPU workspace）。失败时脚本按专家段/行带输出
+`[FAIL-DETAIL]` 诊断，用于区分
 块覆盖（整段错）、数值（散点差）与 scale 路径问题。
 
 ### 已知问题修复记录（板 1 轮，2026-10）

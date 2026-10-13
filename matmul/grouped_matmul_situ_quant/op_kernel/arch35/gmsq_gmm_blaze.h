@@ -74,9 +74,11 @@ __aicore__ inline void InvokeGmmSituQuantStage1(GM_ADDR x, GM_ADDR weight, GM_AD
         typename WeightPreprocess::Params weightParams{};
         weightParams.weightGmAddr = reinterpret_cast<GM_ADDR>(weight);
         weightParams.workspaceGmAddr = expandedWeight;
+        weightParams.groupListGmAddr = reinterpret_cast<GM_ADDR>(groupList);
         weightParams.groupNum = mm.groupNum;
         weightParams.n = static_cast<uint64_t>(mm.n);
         weightParams.k = static_cast<uint64_t>(mm.k);
+        weightParams.groupListType = mm.groupListType;
         // Business weight is the legacy C0=64 KN-NZ int4 layout: neither the
         // special ENK-NZ transposed form nor the A5 int4pack C0=32 carrier.
         weightParams.inputTransposedNz = false;

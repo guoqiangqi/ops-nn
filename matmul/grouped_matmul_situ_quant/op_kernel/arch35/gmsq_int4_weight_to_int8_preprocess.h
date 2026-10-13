@@ -16,8 +16,10 @@
  * \file gmsq_int4_weight_to_int8_preprocess.h
  * \brief Expand packed signed int4 grouped weights to an int8 NZ workspace.
  *
- * Ported verbatim from ops/gmm/grouped_matmul (arch35 int4_weight_to_int8_preprocess.h,
- * namespace renamed to GMSQ to keep the fusion operator self-contained). Business weights
+ * Based on ops/gmm/grouped_matmul (arch35 int4_weight_to_int8_preprocess.h,
+ * namespace renamed to GMSQ to keep the fusion operator self-contained). The legacy C0=64
+ * path batches adjacent K blocks and skips empty experts to avoid a small-M fixed-cost floor.
+ * Business weights
  * arrive as the legacy C0=64 KN-NZ int4 layout (torch int32 5D
  * (E, ceil(N/64), ceil(K/16), 16, 8) carrier reinterpreted as INT4), which is served by
  * ConvertNzTile (inputTransposedNz=false, inputNzC032=false).
@@ -50,9 +52,11 @@ public:
     struct Params {
         GM_ADDR weightGmAddr{nullptr};
         GM_ADDR workspaceGmAddr{nullptr};
+        GM_ADDR groupListGmAddr{nullptr};
         uint64_t groupNum{0};
         uint64_t n{0};
         uint64_t k{0};
+        uint8_t groupListType{0};
         // The V5 special format stores logical [E, N, K] as INT4 NZ. The
         // expanded workspace is always the standard INT8 [E, K, N] NZ layout.
         bool inputTransposedNz{false};
@@ -71,6 +75,7 @@ public:
         groupNum_ = params.groupNum;
         n_ = params.n;
         k_ = params.k;
+        groupListType_ = params.groupListType;
         inputTransposedNz_ = params.inputTransposedNz;
         inputNzC032_ = params.inputNzC032;
         if constexpr (WEIGHT_NZ) {
@@ -88,7 +93,13 @@ public:
             } else {
                 nzInputWideBlockCount_ = CeilDiv(n_, static_cast<uint64_t>(NZ_INT4_INNER_AXIS));
                 nzInputNarrowBlockCount_ = CeilDiv(k_, static_cast<uint64_t>(NZ_NARROW_AXIS));
-                workItemCount_ = groupNum_ * nzInputWideBlockCount_ * nzInputNarrowBlockCount_;
+                // Legacy C0=64 NZ is contiguous along the K-block axis. Process a batch
+                // of K blocks per queue/cast/DMA transaction instead of paying that
+                // setup cost for every 16x64 tile. For the production 3584x6144x14
+                // weight this reduces work items from 301056 to 9408.
+                nzInputNarrowBatchCount_ =
+                    CeilDiv(nzInputNarrowBlockCount_, static_cast<uint64_t>(NZ_K_BLOCKS_PER_BATCH));
+                workItemCount_ = groupNum_ * nzInputWideBlockCount_ * nzInputNarrowBatchCount_;
             }
         } else {
             elementCount_ = groupNum_ * n_ * k_;
@@ -96,6 +107,7 @@ public:
         }
         weightGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int4b_t *>(params.weightGmAddr));
         workspaceGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(params.workspaceGmAddr));
+        groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t *>(params.groupListGmAddr), groupNum_);
         if ASCEND_IS_AIV {
             pipe->InitBuffer(weightQueue_, 1, LOCAL_TILE_ELEMENTS / INT4_ELEMENTS_PER_BYTE);
             pipe->InitBuffer(outputQueue_, 1, LOCAL_TILE_ELEMENTS * sizeof(int8_t));
@@ -130,7 +142,13 @@ public:
                         Min(elementCount_ - elementOffset, static_cast<uint64_t>(NZ_LINEAR_TILE_ELEMENTS)));
                     ConvertLinearTile(elementOffset, actualElements);
                 } else {
-                    ConvertNzTile(workItemIdx);
+                    const uint64_t blocksPerGroup = nzInputWideBlockCount_ * nzInputNarrowBatchCount_;
+                    const uint64_t groupIdx = workItemIdx / blocksPerGroup;
+                    // The GMM never reads an empty expert's weight. Avoid expanding it,
+                    // which is especially important for decode/small-M routing.
+                    if (IsGroupActive(groupIdx)) {
+                        ConvertNzTileBatch(workItemIdx);
+                    }
                 }
             } else {
                 const uint64_t elementOffset = workItemIdx * LINEAR_TILE_ELEMENTS;
@@ -158,9 +176,13 @@ private:
     static constexpr uint32_t NZ_INPUT_TILE_ELEMENTS = NZ_NARROW_AXIS * NZ_INT4_INNER_AXIS;
     static constexpr uint32_t NZ_OUTPUT_TILE_ELEMENTS = NZ_NARROW_AXIS * NZ_INT8_INNER_AXIS;
     static constexpr uint32_t NZ_LINEAR_TILE_ELEMENTS = 2 * NZ_INPUT_TILE_ELEMENTS;
+    static constexpr uint32_t NZ_K_BLOCKS_PER_BATCH = 32;
+    static constexpr uint32_t NZ_BATCH_ELEMENTS = NZ_K_BLOCKS_PER_BATCH * NZ_INPUT_TILE_ELEMENTS;
     static constexpr bool WEIGHT_NZ = IsWeightNz<LayoutB>::value;
     static constexpr bool TRANS_B = IsTrans<LayoutB>::value;
-    static constexpr uint32_t LOCAL_TILE_ELEMENTS = WEIGHT_NZ ? NZ_LINEAR_TILE_ELEMENTS : LINEAR_TILE_ELEMENTS;
+    static constexpr uint32_t LOCAL_TILE_ELEMENTS =
+        WEIGHT_NZ ? (NZ_BATCH_ELEMENTS > NZ_LINEAR_TILE_ELEMENTS ? NZ_BATCH_ELEMENTS : NZ_LINEAR_TILE_ELEMENTS) :
+                    LINEAR_TILE_ELEMENTS;
 
     template <class T>
     __aicore__ inline static T Min(T lhs, T rhs)
@@ -201,19 +223,34 @@ private:
         outputQueue_.FreeTensor(outputLocal);
     }
 
-    __aicore__ inline void ConvertNzTile(uint64_t workItemIdx)
+    __aicore__ inline bool IsGroupActive(uint64_t groupIdx)
     {
-        const uint64_t blocksPerGroup = nzInputWideBlockCount_ * nzInputNarrowBlockCount_;
+        const int64_t groupEndOrLength = groupListGm_.GetValue(groupIdx);
+        if (groupListType_ == 1U) {
+            return groupEndOrLength > 0;
+        }
+        const int64_t groupBegin = groupIdx == 0 ? 0 : groupListGm_.GetValue(groupIdx - 1);
+        return groupEndOrLength > groupBegin;
+    }
+
+    __aicore__ inline void ConvertNzTileBatch(uint64_t workItemIdx)
+    {
+        const uint64_t blocksPerGroup = nzInputWideBlockCount_ * nzInputNarrowBatchCount_;
         const uint64_t groupIdx = workItemIdx / blocksPerGroup;
         const uint64_t blockInGroup = workItemIdx % blocksPerGroup;
-        const uint64_t wideBlockIdx = blockInGroup / nzInputNarrowBlockCount_;
-        const uint64_t narrowBlockIdx = blockInGroup % nzInputNarrowBlockCount_;
+        const uint64_t wideBlockIdx = blockInGroup / nzInputNarrowBatchCount_;
+        const uint64_t narrowBatchIdx = blockInGroup % nzInputNarrowBatchCount_;
+        const uint64_t firstNarrowBlockIdx = narrowBatchIdx * NZ_K_BLOCKS_PER_BATCH;
+        const uint32_t actualKBlocks = static_cast<uint32_t>(Min(
+            nzInputNarrowBlockCount_ - firstNarrowBlockIdx, static_cast<uint64_t>(NZ_K_BLOCKS_PER_BATCH)));
+        const uint32_t actualElements = actualKBlocks * NZ_INPUT_TILE_ELEMENTS;
         const uint64_t inputElementOffset =
-            ((groupIdx * nzInputWideBlockCount_ + wideBlockIdx) * nzInputNarrowBlockCount_ + narrowBlockIdx) *
+            ((groupIdx * nzInputWideBlockCount_ + wideBlockIdx) * nzInputNarrowBlockCount_ + firstNarrowBlockIdx) *
             NZ_INPUT_TILE_ELEMENTS;
 
         auto weightLocal = weightQueue_.AllocTensor<int4b_t>();
-        const AscendC::DataCopyExtParams copyInParams{1, NZ_INPUT_TILE_ELEMENTS / INT4_ELEMENTS_PER_BYTE, 0, 0, 0};
+        const AscendC::DataCopyExtParams copyInParams{
+            1, static_cast<uint32_t>(actualElements / INT4_ELEMENTS_PER_BYTE), 0, 0, 0};
         const AscendC::DataCopyPadExtParams<int4b_t> padParams{false, 0, 0, 0};
         AscendC::DataCopyPad(weightLocal, weightGm_[inputElementOffset], copyInParams, padParams);
         weightQueue_.EnQue(weightLocal);
@@ -221,17 +258,18 @@ private:
         weightLocal = weightQueue_.DeQue<int4b_t>();
         auto outputLocal = outputQueue_.AllocTensor<int8_t>();
         auto castLocal = castBuffer_.Get<half>();
-        AscendC::Cast(castLocal, weightLocal, AscendC::RoundMode::CAST_NONE, NZ_INPUT_TILE_ELEMENTS);
+        AscendC::Cast(castLocal, weightLocal, AscendC::RoundMode::CAST_NONE, actualElements);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast(outputLocal, castLocal, AscendC::RoundMode::CAST_NONE, NZ_INPUT_TILE_ELEMENTS);
+        AscendC::Cast(outputLocal, castLocal, AscendC::RoundMode::CAST_NONE, actualElements);
         outputQueue_.EnQue(outputLocal);
         weightQueue_.FreeTensor(weightLocal);
 
         outputLocal = outputQueue_.DeQue<int8_t>();
         const uint64_t firstOutputWideBlock = wideBlockIdx * 2;
-        CopyNzHalfToGm(outputLocal, groupIdx, narrowBlockIdx, firstOutputWideBlock, 0);
+        CopyNzHalfBatchToGm(outputLocal, groupIdx, firstNarrowBlockIdx, firstOutputWideBlock, 0, actualKBlocks);
         if (firstOutputWideBlock + 1 < nzOutputWideBlockCount_) {
-            CopyNzHalfToGm(outputLocal, groupIdx, narrowBlockIdx, firstOutputWideBlock + 1, NZ_INT8_INNER_AXIS);
+            CopyNzHalfBatchToGm(outputLocal, groupIdx, firstNarrowBlockIdx, firstOutputWideBlock + 1,
+                                NZ_INT8_INNER_AXIS, actualKBlocks);
         }
         outputQueue_.FreeTensor(outputLocal);
     }
@@ -311,21 +349,25 @@ private:
         outputQueue_.FreeTensor(sourceLocal);
     }
 
-    __aicore__ inline void CopyNzHalfToGm(AscendC::LocalTensor<int8_t> outputLocal, uint64_t groupIdx,
-                                          uint64_t narrowBlockIdx, uint64_t outputWideBlockIdx,
-                                          uint32_t localElementOffset)
+    __aicore__ inline void CopyNzHalfBatchToGm(AscendC::LocalTensor<int8_t> outputLocal, uint64_t groupIdx,
+                                               uint64_t firstNarrowBlockIdx, uint64_t outputWideBlockIdx,
+                                               uint32_t localElementOffset, uint32_t kBlockCount)
     {
         const uint64_t outputElementOffset =
-            ((groupIdx * nzOutputWideBlockCount_ + outputWideBlockIdx) * nzOutputNarrowBlockCount_ + narrowBlockIdx) *
-            NZ_OUTPUT_TILE_ELEMENTS;
-        // Each source row contains 64 int8 values. Copy one 32-value half
-        // from all 16 rows into one contiguous int8 NZ block.
-        const AscendC::DataCopyExtParams copyOutParams{NZ_NARROW_AXIS, NZ_INT8_INNER_AXIS * sizeof(int8_t), 1, 0, 0};
+            ((groupIdx * nzOutputWideBlockCount_ + outputWideBlockIdx) * nzOutputNarrowBlockCount_ +
+             firstNarrowBlockIdx) * NZ_OUTPUT_TILE_ELEMENTS;
+        // Each source row contains 64 int8 values. Across adjacent K blocks the
+        // selected 32-value halves form one regular 2D DMA: blockLen=32 B,
+        // srcStride=32 B, dstStride=0. Thus the whole batch needs one MTE3 op.
+        const AscendC::DataCopyExtParams copyOutParams{
+            static_cast<uint16_t>(kBlockCount * NZ_NARROW_AXIS),
+            NZ_INT8_INNER_AXIS * sizeof(int8_t), 1, 0, 0};
         AscendC::DataCopyPad(workspaceGm_[outputElementOffset], outputLocal[localElementOffset], copyOutParams);
     }
 
     AscendC::GlobalTensor<int4b_t> weightGm_;
     AscendC::GlobalTensor<int8_t> workspaceGm_;
+    AscendC::GlobalTensor<int64_t> groupListGm_;
     AscendC::TQue<AscendC::QuePosition::VECIN, 1> weightQueue_;
     AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outputQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> castBuffer_;
@@ -337,9 +379,11 @@ private:
     uint64_t workItemCount_{0};
     uint64_t nzInputWideBlockCount_{0};
     uint64_t nzInputNarrowBlockCount_{0};
+    uint64_t nzInputNarrowBatchCount_{0};
     uint64_t nzOutputWideBlockCount_{0};
     uint64_t nzOutputNarrowBlockCount_{0};
     uint32_t nzInputInnerAxis_{NZ_INT4_INNER_AXIS};
+    uint8_t groupListType_{0};
     bool inputTransposedNz_{false};
     bool inputNzC032_{false};
 };
