@@ -7,20 +7,34 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """TTK LSTM forward/backward with explicit dy, dh_n and dc_n inputs.
 
-Tensor arguments: input, hx, params, dy, dh_n, dc_n; then the six VF attributes.
+``lstm_training_e2e_golden.lstm_train`` is a Python entry point for a complete
+LSTM forward/backward run, rather than a built-in PyTorch operator or a
+standalone backward call. Its semantics are ``torch._VF.lstm(..., train=True)``
+followed by ``torch.autograd.grad`` with the supplied upstream gradients.
+The NPU call uses the installed torch_npu/op-plugin dispatch and autograd;
+it requires versions that support the tested LSTM configuration. This module
+does not override that dispatch or load a private operator extension.
+
+Tensor arguments are input, hx=[h0, c0], params, dy, dh_n and dc_n, followed by
+has_biases, num_layers, dropout, train, bidirectional and batch_first.
+dy, dh_n and dc_n are independent test inputs corresponding to y, h_n and c_n;
+the adapter does not generate them. Forward execution produces the saved states
+consumed by backward. This test requires train=True and dropout=0.
+The returned tuple is (y, h_n, c_n, dx, dh0, dc0, *dparams), with parameter
+gradients in the same order as params.
+
+The __spec__ key matches the adapter API name in the test-case CSV.
 The harness supplies identical declared-dtype inputs to all three backends.
 Only the CPU golden widens those supplied values to FP64.
 """
 
 import contextlib
 import warnings
+from typing import List
 
 import torch
 
-__spec__ = {
-    "aclnnLstmBackward": "AclnnLstmBackwardTestSpec",
-    "npu_vf_testkits.lstm_train": "VfLstmTrainTestSpec"
-}
+__spec__ = {"lstm_training_e2e_golden.lstm_train": "VfLstmTrainTestSpec"}
 
 
 def _wide(value):
@@ -112,6 +126,25 @@ def backward_golden(*args, **kwargs):
     return _train(_fp64(args))
 
 
+def lstm_train(
+    input: torch.Tensor,
+    hx: List[torch.Tensor],
+    params: List[torch.Tensor],
+    dy: torch.Tensor,
+    dh_n: torch.Tensor,
+    dc_n: torch.Tensor,
+    has_biases: bool,
+    num_layers: int,
+    dropout: float,
+    train: bool,
+    bidirectional: bool,
+    batch_first: bool,
+):
+    """Run native VF forward and autograd with the supplied upstream gradients."""
+    return _train((input, hx, params, dy, dh_n, dc_n, has_biases, num_layers,
+                   dropout, train, bidirectional, batch_first))
+
+
 class _BackwardCuda:
     def __call__(
         self,
@@ -155,47 +188,3 @@ class VfLstmTrainTestSpec:
         name: {"standard": "cross_check", "level": "L2"}
         for name in ("float32", "float16", "bfloat16")
     }
-
-
-def aclnn_lstm_backward_golden(
-    input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-    batchSizesOptional=None, hasBias=True, numLayers=1, dropout=0.0,
-    train=True, bidirectional=False, batchFirst=False, outputMask=None,
-    dxOut=None, dhPrevOut=None, dcPrevOut=None, dparamsOut=None, **kwargs,
-):
-    """Ideal CPU FP64 gradients in the four public ACLNN output groups.
-
-    Saved lists must come from the same forward inputs/configuration. This
-    end-to-end oracle recomputes ideal forward values, as the existing VF
-    golden does; it is not an oracle for arbitrary independently filled caches.
-    No NPU cache is used as a numerical reference. The 950 narrow kernels also
-    replay forward states internally, while public caches remain same-dtype.
-    """
-    if batchSizesOptional is not None or bidirectional or float(dropout) != 0.0 or not train:
-        raise ValueError("ACLNN backward golden requires dense unidirectional train=True, dropout=0")
-    if outputMask is not None and tuple(outputMask) != (True, True, True, True):
-        raise ValueError("This test contract requests all four gradient groups")
-    if len(hx) != 2 or int(numLayers) < 1:
-        raise ValueError("Expected h0/c0 and positive numLayers")
-    time = input.shape[1 if batchFirst else 0]
-    batch = input.shape[0 if batchFirst else 1]
-    hidden = hx[0].shape[-1]
-    cache_shape = (time, batch, hidden)
-    for name, values in zip(("i", "g", "f", "o", "h", "c", "tanhc"), (i, g, f, o, h, c, tanhc)):
-        if values is None or len(values) != numLayers:
-            raise ValueError(f"{name} must contain one saved tensor per layer")
-        if any(tuple(t.shape) != cache_shape or t.dtype != input.dtype for t in values):
-            raise ValueError(f"{name} must contain same-dtype time-first [T, B, H] tensors")
-    output_shape = (batch, time, hidden) if batchFirst else (time, batch, hidden)
-    dy = input.new_zeros(output_shape) if dy is None else dy
-    dh = torch.zeros_like(hx[0]) if dh is None else dh
-    dc = torch.zeros_like(hx[1]) if dc is None else dc
-    args = (input, hx, params, dy, dh, dc, hasBias, numLayers,
-            dropout, train, bidirectional, batchFirst)
-    results = backward_golden(*args)
-    # VF training returns y/h_n/c_n followed by dx/dh0/dc0/parameter gradients.
-    return (results[3], results[4], results[5], list(results[6:]))
-
-
-class AclnnLstmBackwardTestSpec:
-    golden = staticmethod(aclnn_lstm_backward_golden)
