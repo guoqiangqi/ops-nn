@@ -459,7 +459,7 @@ private:
         const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
         // Compute first, then wait for ownership immediately before FixPipe
         // touches the GM slot. This preserves Cube/Fix overlap with AIV.
-        AscendC::CrossCoreWaitFlag<QBMM_X2_PERGROUP_SYNC_MODE, PIPE_FIX>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = tile.actualN;
@@ -470,7 +470,7 @@ private:
         params.unitFlag = Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         AscendC::Fixpipe(ringSlot, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
-        AscendC::CrossCoreSetFlag<QBMM_X2_PERGROUP_SYNC_MODE, PIPE_FIX>(
+        QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
@@ -533,9 +533,9 @@ public:
                                 AscendC::TPipe* pipe)
     {
         tilingData_ = tilingData;
-        const uint64_t subBlockNum = AscendC::GetSubBlockNum();
-        blockIdx_ = AscendC::GetBlockIdx() / subBlockNum;
-        blockNum_ = AscendC::GetBlockNum() / subBlockNum;
+        // A coupled MC62 block is one scalar task, not a separated AIV sub-block.
+        blockIdx_ = AscendC::GetBlockIdx();
+        blockNum_ = AscendC::GetBlockNum();
         const auto& mm = tilingData_->matmulTiling;
         tileM_ = mm.baseM;
         m0_ = mm.baseM / QBMM_X2_PERGROUP_M_SPLIT;
@@ -548,18 +548,53 @@ public:
         groupMmad_.Init(args, tilingData, pipe);
     }
 
-    __aicore__ inline void Process()
+    template <class AivKernel>
+    __aicore__ inline void Process(AivKernel& aiv)
     {
+        // Idle cores also seed and drain both credits, without waiting for data.
+        aiv.BeginProcess();
         const uint64_t tileCountPerBatch = mTileCount_ * nTileCount_;
         const uint64_t totalTileCount = tileCountPerBatch * tilingData_->params.batchC;
+        const uint64_t groupSizeK = tilingData_->params.groupSizeK;
         for (uint64_t flatTile = blockIdx_; flatTile < totalTileCount; flatTile += blockNum_) {
             const uint64_t batchC = flatTile / tileCountPerBatch;
             const uint64_t tileInBatch = flatTile % tileCountPerBatch;
-            QbmmX2PerGroupTile tile = MakeTile(batchC, tileInBatch / nTileCount_, tileInBatch % nTileCount_);
-            ProcessTile(tile);
+            const QbmmX2PerGroupTile tile =
+                MakeTile(batchC, tileInBatch / nTileCount_, tileInBatch % nTileCount_);
+            for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
+                const uint64_t m0Offset = m0Index * m0_;
+                if (m0Offset >= tile.actualM) {
+                    continue;
+                }
+                QbmmX2PerGroupTile halfTile = tile;
+                halfTile.mOffset += m0Offset;
+                halfTile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                    m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
+                for (uint64_t group = 0; group < groupCount_; ++group) {
+                    const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+                    const uint64_t kOffset = group * groupSizeK;
+                    const uint32_t groupK = static_cast<uint32_t>(
+                        QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
+                    groupMmad_.ComputeGroup(halfTile, group, groupK, ring_[slot * ringSlotElements_]);
+                    aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
+#if QBMM_X2PG_DEBUG
+                    if (blockIdx_ == 0UL && flatTile == 0UL && m0Index == 0UL && group < 2UL) {
+                        AscendC::PRINTF("[A8W4][MIX group] g=%u slot=%u K=%u M=%u N=%u\n",
+                                        static_cast<uint32_t>(group), static_cast<uint32_t>(slot), groupK,
+                                        halfTile.actualM, halfTile.actualN);
+                    }
+#endif
+                }
+            }
+            aiv.StoreTile(tile);
         }
         DrainRingCredits();
         groupMmad_.End();
+#if QBMM_X2PG_DEBUG
+        if (blockIdx_ == 0UL) {
+            AscendC::PRINTF("[A8W4][MIX done]\n");
+        }
+#endif
     }
 
 private:
@@ -599,32 +634,9 @@ private:
                 static_cast<uint32_t>(QbmmX2PerGroupMin(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
     }
 
-    __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile)
-    {
-        const auto& mm = tilingData_->matmulTiling;
-        const uint64_t groupSizeK = tilingData_->params.groupSizeK;
-        for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
-            const uint64_t m0Offset = m0Index * m0_;
-            if (m0Offset >= tile.actualM) {
-                continue;
-            }
-            QbmmX2PerGroupTile halfTile = tile;
-            halfTile.mOffset += m0Offset;
-            halfTile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
-            for (uint64_t group = 0; group < groupCount_; ++group) {
-                const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-                const uint64_t kOffset = group * groupSizeK;
-                const uint32_t groupK = static_cast<uint32_t>(
-                    QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(mm.k) - kOffset));
-                groupMmad_.ComputeGroup(halfTile, group, groupK, ring_[slot * ringSlotElements_]);
-            }
-        }
-    }
-
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
     {
-        AscendC::CrossCoreWaitFlag<QBMM_X2_PERGROUP_SYNC_MODE, PIPE_FIX>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
     }
 

@@ -30,20 +30,14 @@ public:
         inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
-        const uint64_t subBlockNum = AscendC::GetSubBlockNum();
-        blockIdx_ = AscendC::GetBlockIdx() / subBlockNum;
-        blockNum_ = AscendC::GetBlockNum() / subBlockNum;
+        const uint64_t blockIdx = AscendC::GetBlockIdx();
 
         const auto& mm = tilingData_->matmulTiling;
-        tileM_ = mm.baseM;
         m0_ = mm.baseM / QBMM_X2_PERGROUP_M_SPLIT;
-        mTileCount_ = CeilDiv(mm.m, tileM_);
-        nTileCount_ = CeilDiv(mm.n, mm.baseN);
-        groupCount_ = CeilDiv(mm.k, tilingData_->params.groupSizeK);
         ringSlotElements_ = m0_ * mm.baseN;
 
         ring_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.workspace) +
-                              blockIdx_ * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
+                              blockIdx * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
         yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         ring_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
@@ -59,64 +53,35 @@ public:
                                                       halfBytes + fp32Bytes * 2UL, ringSlotElements_);
     }
 
-    __aicore__ inline void Process()
+    __aicore__ inline void BeginProcess()
     {
-        // Both slots start owned by AIC. Every consumed message returns one
-        // credit; AIC drains the two final credits before leaving the kernel.
+        // Both slots start owned by Cube. Every consumed message returns one
+        // credit; the coupled scheduler drains both final credits on exit.
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             NotifyRingCredit(slot);
         }
-
-        const uint64_t tileCountPerBatch = mTileCount_ * nTileCount_;
-        const uint64_t totalTileCount = tileCountPerBatch * tilingData_->params.batchC;
-        for (uint64_t flatTile = blockIdx_; flatTile < totalTileCount; flatTile += blockNum_) {
-            const uint64_t batchC = flatTile / tileCountPerBatch;
-            const uint64_t tileInBatch = flatTile % tileCountPerBatch;
-            ProcessTile(MakeTile(batchC, tileInBatch / nTileCount_, tileInBatch % nTileCount_));
-        }
     }
 
-private:
-    __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
+    __aicore__ inline void ConsumeGroup(uint64_t m0Index, uint64_t group, uint32_t actualM, uint32_t actualN)
     {
-        return (value + divisor - 1UL) / divisor;
+        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+        AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
+        WaitRingReady(slot);
+        CopyRingToUb(slot, actualM, actualN);
+        AccumulateGroup(accumulation, actualM, actualN, group == 0UL);
+        // Finish reading the GM slot and consuming the shared UB group buffer
+        // before either is reused by the next group or the next tile.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        NotifyRingCredit(slot);
     }
 
-    __aicore__ inline QbmmX2PerGroupTile MakeTile(uint64_t batchC, uint64_t mTile, uint64_t nTile) const
+    __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
-        const auto& mm = tilingData_->matmulTiling;
-        const uint64_t mOffset = mTile * tileM_;
-        const uint64_t nOffset = nTile * mm.baseN;
-        return {0UL, 0UL, batchC, mOffset, nOffset,
-                static_cast<uint32_t>(QbmmX2PerGroupMin(tileM_, static_cast<uint64_t>(mm.m) - mOffset)),
-                static_cast<uint32_t>(QbmmX2PerGroupMin(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
-    }
-
-    __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile)
-    {
-        for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
-            const uint64_t m0Offset = m0Index * m0_;
-            if (m0Offset >= tile.actualM) {
-                continue;
-            }
-            const uint32_t m0Actual = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
-            AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
-            for (uint64_t group = 0; group < groupCount_; ++group) {
-                const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-                WaitRingReady(slot);
-                CopyRingToUb(slot, m0Actual, tile.actualN);
-                AccumulateGroup(accumulation, m0Actual, tile.actualN, group == 0UL);
-                // Do not let the next MTE2 overwrite groupResult_ until the
-                // current vector cast/add has consumed it completely.
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-                NotifyRingCredit(slot);
-            }
-        }
         CopyOut(tile);
     }
 
+private:
     __aicore__ inline void CopyRingToUb(uint8_t slot, uint32_t actualM, uint32_t actualN)
     {
         const uint64_t rowStride = tilingData_->matmulTiling.baseN;
@@ -189,13 +154,13 @@ private:
 
     __aicore__ inline void WaitRingReady(uint8_t slot)
     {
-        AscendC::CrossCoreWaitFlag<QBMM_X2_PERGROUP_SYNC_MODE, PIPE_MTE2>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
 
     __aicore__ inline void NotifyRingCredit(uint8_t slot)
     {
-        AscendC::CrossCoreSetFlag<QBMM_X2_PERGROUP_SYNC_MODE, PIPE_MTE2>(
+        QbmmX2PerGroupSetCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
     }
 
@@ -207,12 +172,6 @@ private:
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> accumulation0_;
     AscendC::LocalTensor<float> accumulation1_;
-    uint64_t blockIdx_{0};
-    uint64_t blockNum_{0};
-    uint64_t mTileCount_{0};
-    uint64_t nTileCount_{0};
-    uint64_t groupCount_{0};
-    uint64_t tileM_{0};
     uint64_t m0_{0};
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_{};

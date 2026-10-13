@@ -30,14 +30,29 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// 1952 AIC:AIV mode-4 ring protocol. Slots 8/9 carry AIV->AIC
-// credits, while slots 10/11 carry AIC->AIV data-ready messages.
-// Keep these IDs disjoint from the framework-reserved 0..5 range.
-constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 8U;
-constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 10U;
+// MC62-only coupled ring: one MIX scalar issues both Cube and Vector work.
+// In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
+constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;
+constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 4U;
+static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
+                  QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
+              "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-constexpr uint8_t QBMM_X2_PERGROUP_SYNC_MODE = 4U;
 constexpr uint64_t QBMM_X2_PERGROUP_M_SPLIT = 2UL;
+
+template <pipe_t SrcPipe, pipe_t DstPipe>
+__aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)
+{
+    AscendC::TQueSync<SrcPipe, DstPipe> sync;
+    sync.SetFlag(flagId);
+}
+
+template <pipe_t SrcPipe, pipe_t DstPipe>
+__aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
+{
+    AscendC::TQueSync<SrcPipe, DstPipe> sync;
+    sync.WaitFlag(flagId);
+}
 
 /**
  * GM arguments shared by the AIC and AIV halves of the 1:1 mixed kernel.
@@ -61,11 +76,11 @@ struct QbmmX2PerGroupA8W4Args {
 };
 
 /**
- * Compose the independently implemented AIC and AIV halves.
+ * Couple the Cube producer and Vector consumer into one MC62 scalar program.
  *
- * AicKernel and AivKernel use the same Init contract. Keeping orchestration in
- * this header makes the device entry independent from their internal buffer
- * layouts and keeps the A8W4 dispatch isolated from the A8W8 implementation.
+ * The two stage classes retain their dtype-specific operations and buffers,
+ * but cannot be dispatched as independent cores. The group scheduler drives
+ * both stages; there is no ASCEND_IS_AIC/AIV or separated execution fallback.
  */
 template <class AicKernel, class AivKernel>
 class QbmmX2PerGroupA8W4 {
@@ -78,24 +93,28 @@ public:
     __aicore__ inline void Init(const QbmmX2PerGroupA8W4Args& args, const TilingData* tilingData,
                                 AscendC::TPipe* pipe)
     {
-        AscendC::PRINTF("[TTTTTTTTTTTTTT]%d\n", g_coreType);
-        if ASCEND_IS_AIC {
-            AscendC::PRINTF("AIC");
-            aicKernel_.Init(args, tilingData, pipe);
+        // g_coreType is MIX on coupled MC62: ASCEND_IS_AIC/AIV do not select
+        // the two instruction pipelines. Initialize both from the same scalar.
+        aicKernel_.Init(args, tilingData, pipe);
+        aivKernel_.Init(args, tilingData, pipe);
+#if QBMM_X2PG_DEBUG
+        if (AscendC::GetBlockIdx() == 0) {
+            AscendC::PRINTF("[A8W4][MIX init] M=%u N=%u K=%u G=%u baseM=%u baseN=%u\n",
+                            static_cast<uint32_t>(tilingData->matmulTiling.m),
+                            static_cast<uint32_t>(tilingData->matmulTiling.n),
+                            static_cast<uint32_t>(tilingData->matmulTiling.k),
+                            static_cast<uint32_t>(tilingData->params.groupSizeK),
+                            static_cast<uint32_t>(tilingData->matmulTiling.baseM),
+                            static_cast<uint32_t>(tilingData->matmulTiling.baseN));
         }
-        if ASCEND_IS_AIV {
-            aivKernel_.Init(args, tilingData, pipe);
-        }
+#endif
     }
 
     __aicore__ inline void Process()
     {
-        if ASCEND_IS_AIC {
-            aicKernel_.Process();
-        }
-        if ASCEND_IS_AIV {
-            aivKernel_.Process();
-        }
+        // Interleave group production and consumption. Running all AIC work
+        // first would exhaust the two credits before Vector could return them.
+        aicKernel_.Process(aivKernel_);
     }
 
 private:
