@@ -42,6 +42,22 @@ enum class ConvFormat : std::uint8_t {
     DHWCN
 };
 
+enum class ConvCoutFallback : uint8_t { COUT, ORG_CO };
+
+template <ConvFormat FMT, ConvCoutFallback FB = ConvCoutFallback::COUT, typename CONV_TILING>
+__aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tiling)
+{
+    if constexpr (FMT == ConvFormat::NCHW || FMT == ConvFormat::NHWC) {
+        if (tiling->strideWriteDstStride != 0) {
+            return tiling->total_shape_cout;
+        }
+    }
+    if constexpr (FB == ConvCoutFallback::ORG_CO) {
+        return tiling->orgCo;
+    }
+    return tiling->cout;
+}
+
 template <typename ScaleT, typename ReluWeightT, typename ClipValue0T, typename ClipValue1T>
 struct Extendconv2dFixpipeParams {
     __aicore__ inline Extendconv2dFixpipeParams(){};
