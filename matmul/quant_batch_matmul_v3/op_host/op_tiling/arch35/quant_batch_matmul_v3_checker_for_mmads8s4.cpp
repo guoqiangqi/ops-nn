@@ -27,6 +27,7 @@ constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 // Lower bound on the rank of an X2 Per-Group scale, whose shape is [..., ceilDiv(K, G), N].
 constexpr size_t X2_PERGROUP_SCALE_MIN_RANK = 2;
+constexpr size_t X2_PERGROUP_MAX_RANK = 6;
 } // namespace
 
 namespace optiling {
@@ -255,6 +256,42 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                                          "batch dim of x2; scale batch broadcasting is not supported", i).c_str()),
                         return false);
     }
+    // AnalyzeBatchInfo reads C1..C4 from the supplied output shape, while InferOutBatchDim
+    // only checks that A/B can broadcast and computes their flattened batch count. Check
+    // each output dimension before those C coordinates are used by the kernel.
+    const auto& x1Shape = context_->GetInputShape(GetX1Idx())->GetOriginShape();
+    const auto& yShape = context_->GetOutputShape(0)->GetStorageShape();
+    const size_t x1Rank = x1Shape.GetDimNum();
+    const size_t yRank = yShape.GetDimNum();
+    const size_t expectedRank = x1Rank > x2Rank ? x1Rank : x2Rank;
+    OP_TILING_CHECK(x1Rank < X2_PERGROUP_SCALE_MIN_RANK || expectedRank > X2_PERGROUP_MAX_RANK ||
+                        yRank != expectedRank,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "output", FormatString("%zuD", yRank).c_str(),
+                        FormatString("for X2 Per-Group, x1/x2 ranks must be 2..6 and output rank must be %zuD",
+                                     expectedRank).c_str()),
+                    return false);
+    for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < expectedRank; ++i) {
+        const int64_t aDim = i < expectedRank - x1Rank ? 1 : x1Shape.GetDim(i - (expectedRank - x1Rank));
+        const int64_t bDim = i < expectedRank - x2Rank ? 1 : x2Shape.GetDim(i - (expectedRank - x2Rank));
+        const int64_t yDim = yShape.GetDim(i);
+        const int64_t expectedDim = aDim > bDim ? aDim : bDim;
+        OP_TILING_CHECK(aDim <= 0 || bDim <= 0 || yDim != expectedDim,
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "output batch, expected broadcast batch",
+                            FormatString("%ld, %ld", yDim, expectedDim).c_str(),
+                            FormatString("for X2 Per-Group, output batch dim %zu must equal max(x1, x2)", i).c_str()),
+                        return false);
+    }
+    OP_TILING_CHECK(yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX) != static_cast<int64_t>(inputParams_.mSize) ||
+                        yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX) != static_cast<int64_t>(inputParams_.nSize),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "output M, N",
+                        FormatString("%ld, %ld", yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX),
+                                     yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX)).c_str(),
+                        FormatString("for X2 Per-Group, output last two dims must be [%lu, %lu]",
+                                     inputParams_.mSize, inputParams_.nSize).c_str()),
+                    return false);
     // 1) groupSize must be [1, 1, G], where G is a multiple of C0 within [64, 65472]
     OP_TILING_CHECK(
         inputParams_.groupSizeM != 1UL || inputParams_.groupSizeN != 1UL,

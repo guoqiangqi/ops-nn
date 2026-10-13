@@ -391,18 +391,17 @@ private:
         r /= c3;
         const uint32_t b2 = r % c2;
         const uint32_t b1 = r / c2;
-        const uint64_t a3a4 = static_cast<uint64_t>(p.batchA3) * p.batchA4;
-        const uint64_t a2a3a4 = static_cast<uint64_t>(p.batchA2) * a3a4;
-        const uint64_t b3b4 = static_cast<uint64_t>(p.batchB3) * p.batchB4;
-        const uint64_t b2b3b4 = static_cast<uint64_t>(p.batchB2) * b3b4;
-        batchAOffset = static_cast<uint64_t>(b1) * (a2a3a4 * (p.batchA1 / c1)) +
-                       static_cast<uint64_t>(b2) * (a3a4 * (p.batchA2 / c2)) +
-                       static_cast<uint64_t>(b3) * (p.batchA4 * (p.batchA3 / c3)) +
-                       static_cast<uint64_t>(b4) * (p.batchA4 / c4);
-        batchBOffset = static_cast<uint64_t>(b1) * (b2b3b4 * (p.batchB1 / c1)) +
-                       static_cast<uint64_t>(b2) * (b3b4 * (p.batchB2 / c2)) +
-                       static_cast<uint64_t>(b3) * (p.batchB4 * (p.batchB3 / c3)) +
-                       static_cast<uint64_t>(b4) * (p.batchB4 / c4);
+        const uint32_t aDims[4] = {p.batchA1, p.batchA2, p.batchA3, p.batchA4};
+        const uint32_t bDims[4] = {p.batchB1, p.batchB2, p.batchB3, p.batchB4};
+        const uint32_t coords[4] = {b1, b2, b3, b4};
+        batchAOffset = 0;
+        batchBOffset = 0;
+        for (uint32_t i = 0; i < 4; ++i) {
+            const uint32_t aDim = aDims[i] > 0 ? aDims[i] : 1;
+            const uint32_t bDim = bDims[i] > 0 ? bDims[i] : 1;
+            batchAOffset = batchAOffset * aDim + (aDim == 1 ? 0 : coords[i]);
+            batchBOffset = batchBOffset * bDim + (bDim == 1 ? 0 : coords[i]);
+        }
     }
 
     // A (ND, transA == false always): GM -> L1 NZ tile, cmct DataCopyA verbatim plus batch/m-window
