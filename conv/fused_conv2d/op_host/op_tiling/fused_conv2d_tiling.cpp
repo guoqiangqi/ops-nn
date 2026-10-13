@@ -32,6 +32,7 @@
 
 #include <cstring>
 #include <vector>
+#include <limits>
 #include "../fused_conv2d_attrs.h"
 #include "../fused_conv2d_tiling.h"
 
@@ -117,10 +118,7 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
     return (p == nullptr) ? dflt : *p;
 }
 
-// dtype / kernel_size / strides / pads / bias_mask 在 IR 里是 REQUIRED
-// （fused_conv2d_def.cpp）。GE 本该在 Verify 阶段就挡住漏传，这里是**后备**：
-// 没有它的话，下面的 ReadPads / ListInt2 / ReadIntAttr 会照样回落到缺省，
-// 于是漏传又变成「静默编出一个几何全错的 om」—— 正是改 REQUIRED 要消灭的那件事。
+// dtype / kernel_size / bias_mask remain required; strides / pads have explicit defaults.
 //
 // 判据用 GetAttrNum() 的边界 + 取值指针是否为空：REQUIRED 被真正执行时这条恒真，
 // 所以它平时是死代码；而它一旦触发，说明有一条路径绕过了 Verify，那更该知道。
@@ -135,8 +133,6 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
     static const Req kReq[] = {
         {ATTR_DTYPE, "dtype", ReqKind::kInt},
         {ATTR_KERNEL_SIZE, "kernel_size", ReqKind::kListInt},
-        {ATTR_STRIDES, "strides", ReqKind::kListInt},
-        {ATTR_PADS, "pads", ReqKind::kListInt},
         // bias_mask 是 ListBool，取法和 ListInt 不同 —— GetListInt 对它返回
         // nullptr，拿 GetListInt 判存在会把「给了」误判成「没给」。
         {ATTR_BIAS_MASK, "bias_mask", ReqKind::kListBool},
@@ -353,28 +349,41 @@ size_t NDims(const gert::StorageShape* s) { return s->GetStorageShape().GetDimNu
 //   4 -> [padH1, padW1, padH2, padW2]    H 和 W 分开给
 // 非方核（1x3、3x1、1x7……）必须用长度 4 的那种：1x3 要 padH = 0、padW = 1，
 // 一个标量表达不了。长度 2 保留是为了让老调用方不用改。
-void ReadPads(const gert::RuntimeAttrs* attrs, int& ph1, int& pw1, int& ph2, int& pw2)
+bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
+              int& ph1, int& pw1, int& ph2, int& pw2)
 {
-    ph1 = 1; pw1 = 1; ph2 = 1; pw2 = 1;
+    ph1 = 0; pw1 = 0; ph2 = 0; pw2 = 0;
     if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_PADS) {
-        return;
+        return true;
     }
     // GetListInt 返回的是 TypedContinuousVector<int64_t>*，不是 ContinuousVector* ——
     // 后者是它的**私有基类**，写成基类指针编不过（inaccessible base）。
     const auto* v = attrs->GetListInt(ATTR_PADS);
     if (v == nullptr) {
-        return;
+        return true;
+    }
+    if (v->GetSize() != 2 && v->GetSize() != 4) {
+        OP_LOGE(nodeName, "fused_conv2d: pads 必须为长度 2 或 4 的列表，实际 %zu 项",
+                static_cast<size_t>(v->GetSize()));
+        return false;
     }
     const int64_t* q = v->GetData();
-    if (v->GetSize() >= 4) {
+    for (size_t i = 0; i < v->GetSize(); ++i) {
+        if (q[i] < 0 || q[i] > std::numeric_limits<int>::max()) {
+            OP_LOGE(nodeName, "fused_conv2d: pads[%zu]=%ld 必须为可表示的非负整数", i, q[i]);
+            return false;
+        }
+    }
+    if (v->GetSize() == 4) {
         ph1 = static_cast<int>(q[0]);
         pw1 = static_cast<int>(q[1]);
         ph2 = static_cast<int>(q[2]);
         pw2 = static_cast<int>(q[3]);
-    } else if (v->GetSize() >= 2) {
+    } else {
         ph1 = pw1 = static_cast<int>(q[0]);
         ph2 = pw2 = static_cast<int>(q[1]);
     }
+    return true;
 }
 
 // kernel_size 接受两种长度，和 pads 是同一条约定：
@@ -404,21 +413,33 @@ void ReadKernelSize(const gert::RuntimeAttrs* attrs, int& kh1, int& kw1, int& kh
     }
 }
 
-// 取一个长度为 2 的 ListInt 属性；没给或长度不对就用缺省。
-void ListInt2(const gert::RuntimeAttrs* attrs, size_t idx, int d0, int d1, int& o0, int& o1)
+// strides 省略时两层均为 1；显式列表必须正好两项，且步长为可表示的正整数。
+bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0, int& o1)
 {
-    o0 = d0;
-    o1 = d1;
-    if (attrs == nullptr || attrs->GetAttrNum() <= idx) {
-        return;
+    o0 = 1;
+    o1 = 1;
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_STRIDES) {
+        return true;
     }
-    const auto* v = attrs->GetListInt(idx);
-    if (v == nullptr || v->GetSize() < 2) {
-        return;
+    const auto* v = attrs->GetListInt(ATTR_STRIDES);
+    if (v == nullptr) {
+        return true;
+    }
+    if (v->GetSize() != NUM_CONVS) {
+        OP_LOGE(nodeName, "fused_conv2d: strides 必须正好 %zu 项（每层一个），实际 %zu 项",
+                NUM_CONVS, static_cast<size_t>(v->GetSize()));
+        return false;
     }
     const int64_t* p = v->GetData();
+    for (size_t i = 0; i < NUM_CONVS; ++i) {
+        if (p[i] <= 0 || p[i] > std::numeric_limits<int>::max()) {
+            OP_LOGE(nodeName, "fused_conv2d: strides[%zu]=%ld 必须为可表示的正整数", i, p[i]);
+            return false;
+        }
+    }
     o0 = static_cast<int>(p[0]);
     o1 = static_cast<int>(p[1]);
+    return true;
 }
 } // namespace
 
@@ -671,13 +692,14 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // dav_m510:620-623 断言 !(params.reluEn == true)，而它的报错文案写反了。
     const bool relu1 = reluModes[0] != RELU_NO;
     const bool relu2 = reluModes[1] != RELU_NO;
-    // 卷积超参。缺省值就是这个算子上一版写死的那一套（3x3，stride 1/2，pad 1/1），
-    // 所以不传属性的老调用方行为完全不变。
+    // kernel_size 必填；strides / pads 省略表示两层步长 1、无补边。
     int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
     ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
-    ListInt2(attrs, ATTR_STRIDES, 1, 2, stride1, stride2);
-    ReadPads(attrs, padH1, padW1, padH2, padW2);
+    if (!ReadStrides(attrs, context->GetNodeName(), stride1, stride2) ||
+        !ReadPads(attrs, context->GetNodeName(), padH1, padW1, padH2, padW2)) {
+        return ge::GRAPH_FAILED;
+    }
 
     // ---- 从 x 和两个 filter 的 shape 把 Params 拼出来 -----------------------
     if (NDims(xShape) != 4 || NDims(f1Shape) != 4 || NDims(f2Shape) != 4 || NDims(yShape) != 4) {
@@ -874,8 +896,10 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
     ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
-    ListInt2(attrs, ATTR_STRIDES, 1, 2, stride1, stride2);
-    ReadPads(attrs, padH1, padW1, padH2, padW2);
+    if (!ReadStrides(attrs, context->GetNodeName(), stride1, stride2) ||
+        !ReadPads(attrs, context->GetNodeName(), padH1, padW1, padH2, padW2)) {
+        return ge::GRAPH_FAILED;
+    }
     if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 ||
         padW1 < 0 || padH2 < 0 || padW2 < 0) {
         // 属性读出来是 0 通常意味着**属性根本没读到**（名字对不上、或者

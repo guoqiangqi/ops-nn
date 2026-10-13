@@ -249,12 +249,11 @@ public:
         //                 长度 2 时 H 和 W 同值；非方核（1x3、3x1……）必须用长度 4
         //                 的那种 —— 1x3 要 padH = 0 而 padW = 1，一个标量表达不了。
         //
-        // **三个都是 REQUIRED。** 它们的「缺省值」只是这个算子上一版写死的那一套
-        // （3x3、stride 1/2、pad 1/1），对任何别的形状都是错的。
-        // 先例：conv2d / conv2d_v2 / quant_conv2d 的 strides 和 pads 都是 REQUIRED。
+        // kernel_size 必填；strides 省略表示两层步长均为 1，pads 省略表示两层
+        // 均不补边。非缺省几何必须显式指定；给了列表就校验，不能静默补默认。
         this->Attr("kernel_size").AttrType(REQUIRED).ListInt();
-        this->Attr("strides").AttrType(REQUIRED).ListInt();
-        this->Attr("pads").AttrType(REQUIRED).ListInt();
+        this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 1});
+        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         // 哪些层带 bias。**每层一个布尔**，entry i = conv_{i+1} 带 bias。
         //
         // bias list 恒长（每层一个实例），所以「这一层没有 bias」只能由属性说，

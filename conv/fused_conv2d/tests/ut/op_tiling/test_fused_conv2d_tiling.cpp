@@ -36,6 +36,7 @@
 #include <gtest/gtest.h>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include <utility>
@@ -1213,20 +1214,59 @@ TEST_F(FusedConv2dTiling, bias_is_optional)
     EXPECT_EQ(r.data.hasBias2, 0U);
 }
 
-// 这里原来有一条 attributes_are_all_optional_and_default_to_the_old_fixed_shape，
-// 查的是「一个属性都不传时回落到上一版写死的那套几何（3x3 / stride 1,2 / pad 1,1）」。
-// **它的前提被刻意去掉了**：dtype / kernel_size / strides / pads / bias_mask
-// 现在是 REQUIRED。那些「缺省值」只是历史残留，对任何别的形状都是错的 ——
-// 漏传不报错、而是静默编出一个几何或通路全错的 om，只在板上表现为数值不对。
-// 原来留 OPTIONAL 的理由是「老调用方不用改」，而四个 DYNAMIC list + 属性表重排
-// 已经把兼容性彻底打断，不存在老调用方了。
-//
-// 换成下面这条：漏传必须**被拒**。
+// dtype / kernel_size / bias_mask 仍必填；省略整个属性表必须被拒。
 TEST_F(FusedConv2dTiling, rejects_node_without_required_attrs)
 {
     Invocation iv = BaseFp16();
     iv.withAttrs = false;
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+// GE 会把 IR 缺省值填进 RuntimeAttrs。验证该缺省几何在 host 下发的两层参数
+// 和输出尺寸中均得到正确应用；ONNX parser UT 另外覆盖整项属性省略。
+TEST_F(FusedConv2dTiling, geometry_defaults_apply_unit_stride_and_zero_padding_to_both_convs)
+{
+    G::Case c{"geometry_defaults", 1, 32, 8, 9, 64, 96, 3, 3,
+              /*s1*/1, /*s2*/1, /*pH1*/0, /*pW1*/0, /*pH2*/0, /*pW2*/0, true, true};
+    Invocation iv = FromCase(c, 2);
+    iv.strides = {1, 1};
+    iv.pads = {0, 0, 0, 0};
+    const TilingResult r = RunTiling(iv);
+    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.data.stride1, 1U);
+    EXPECT_EQ(r.data.stride2, 1U);
+    EXPECT_EQ(r.data.padH1, 0U);
+    EXPECT_EQ(r.data.padW1, 0U);
+    EXPECT_EQ(r.data.padH2, 0U);
+    EXPECT_EQ(r.data.padW2, 0U);
+    EXPECT_EQ(r.data.ho1, 6U);
+    EXPECT_EQ(r.data.wo1, 7U);
+    EXPECT_EQ(r.data.ho2, 4U);
+    EXPECT_EQ(r.data.wo2, 5U);
+}
+
+TEST_F(FusedConv2dTiling, rejects_malformed_explicit_strides_instead_of_defaulting)
+{
+    const std::vector<std::vector<int64_t>> invalid = {
+        {}, {1}, {1, 2, 3}, {0, 1}, {1, -1},
+        {1, static_cast<int64_t>(std::numeric_limits<int>::max()) + 1}};
+    for (const auto& value : invalid) {
+        Invocation iv = BaseFp16();
+        iv.strides = value;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED) << "strides length=" << value.size();
+    }
+}
+
+TEST_F(FusedConv2dTiling, rejects_malformed_explicit_pads_instead_of_defaulting)
+{
+    const std::vector<std::vector<int64_t>> invalid = {
+        {}, {0}, {0, 0, 0}, {0, 0, 0, 0, 0}, {-1, 0},
+        {0, 0, 0, static_cast<int64_t>(std::numeric_limits<int>::max()) + 1}};
+    for (const auto& value : invalid) {
+        Invocation iv = BaseFp16();
+        iv.pads = value;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED) << "pads length=" << value.size();
+    }
 }
 
 // Missing private metadata uses the same defaults as PrivateAttr registration;

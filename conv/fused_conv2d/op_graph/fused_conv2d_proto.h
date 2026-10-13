@@ -57,12 +57,11 @@ REG_OP(FusedConv2d)
     .DYNAMIC_INPUT(scale, ge::TensorType::ALL())
     .DYNAMIC_INPUT(relu_weight, ge::TensorType::ALL())
     .OUTPUT(y, ge::TensorType::ALL())
-    // 五个 REQUIRED：缺省值都是任意的，漏传会静默编出几何或通路全错的 om。
-    // 先例 conv/quant_conv3d/op_graph/quant_conv3d_proto.h:144。
+    // dtype / kernel_size / bias_mask 必填。几何属性省略时表示两层步长 1、无补边。
     .REQUIRED_ATTR(dtype, Int)
     .REQUIRED_ATTR(kernel_size, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(strides, ListInt, {1, 1})
+    .ATTR(pads, ListInt, {0, 0, 0, 0})
     // 每层一个布尔。房间惯例是 ListBool（norm 里四个算子的 output_mask），
     // 上一版用 Int 位掩码是因为误判了「tiling 读不到 ListBool」—— 读得到，
     // 走 GetAttrPointer<gert::ContinuousVector>，见 def 文件里的说明。

@@ -91,12 +91,20 @@
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            0,
+            0,
+            0,
+            0
+          ]
         },
         {
           "name": "bias_mask",
@@ -241,12 +249,20 @@
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            0,
+            0,
+            0,
+            0
+          ]
         },
         {
           "name": "bias_mask",
@@ -391,12 +407,20 @@
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            0,
+            0,
+            0,
+            0
+          ]
         },
         {
           "name": "bias_mask",
@@ -541,12 +565,20 @@
         {
           "name": "strides",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "pads",
           "dtype": "list_int",
-          "value": null
+          "value": [
+            0,
+            0,
+            0,
+            0
+          ]
         },
         {
           "name": "bias_mask",

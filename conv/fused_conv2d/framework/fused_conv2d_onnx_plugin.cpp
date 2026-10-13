@@ -31,6 +31,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -161,6 +162,25 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
             for (int i = 0; i < attr.ints_size(); ++i) {
                 v.push_back(attr.ints(i));
             }
+            // 显式给出的几何必须完整有效，缺省只适用于整个属性省略。
+            const bool isStrides = (name == "strides");
+            const bool isPads = (name == "pads");
+            if ((isStrides && v.size() != kNumConvs) ||
+                (isPads && v.size() != 2 && v.size() != 4)) {
+                OP_LOGE(GetOpName(op_dst).c_str(),
+                        "属性 %s 长度非法：strides 必须 2 项，pads 必须 2 或 4 项，实际 %zu",
+                        name.c_str(), v.size());
+                return FAILED;
+            }
+            if (isStrides || isPads) {
+                for (size_t i = 0; i < v.size(); ++i) {
+                    if (v[i] < (isStrides ? 1 : 0) || v[i] > std::numeric_limits<int>::max()) {
+                        OP_LOGE(GetOpName(op_dst).c_str(), "属性 %s[%zu]=%ld 超出支持范围",
+                                name.c_str(), i, v[i]);
+                        return FAILED;
+                    }
+                }
+            }
             op_dst.SetAttr(name.c_str(), v);
         } else if (NameIn(kListBoolAttrs, name)) {
             // ONNX 没有 BOOLS，所以从 INTS 读，非 0 即 true。
@@ -221,20 +241,25 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
         }
     }
 
-    // IR 里是 REQUIRED 的那五个。在这里查一遍是为了把错误提前到**解析期**，
+    // IR 里的必填属性。在这里查一遍是为了把错误提前到解析期，
     // 报「onnx 节点上少了属性 X」，而不是 GE 那句笼统的 verify 失败 ——
     // 手写 onnx 的时候这个差别很大。
-    static const char* const kRequiredAttrs[] = {"dtype", "kernel_size", "strides", "pads",
-                                                 "bias_mask"};
+    static const char* const kRequiredAttrs[] = {"dtype", "kernel_size", "bias_mask"};
     for (const char* req : kRequiredAttrs) {
         if (std::find(seen.begin(), seen.end(), std::string(req)) == seen.end()) {
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上少了必填属性 %s。这五个都是必填的：dtype / kernel_size / "
-                    "strides / pads / bias_mask —— 它们没有可用的缺省值，漏传会静默编出"
-                    "一个几何或通路全错的 om",
+                    "onnx 节点上少了必填属性 %s：dtype / kernel_size / bias_mask 必须显式指定",
                     req);
             return FAILED;
         }
+    }
+
+    // 与 OpDef / GE IR 一致。显式值保留原样，省略表示两层步长 1、无补边。
+    if (std::find(seen.begin(), seen.end(), "strides") == seen.end()) {
+        op_dst.SetAttr("strides", std::vector<int64_t>{1, 1});
+    }
+    if (std::find(seen.begin(), seen.end(), "pads") == seen.end()) {
+        op_dst.SetAttr("pads", std::vector<int64_t>{0, 0, 0, 0});
     }
 
     // -----------------------------------------------------------------------

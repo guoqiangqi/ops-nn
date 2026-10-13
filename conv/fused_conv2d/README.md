@@ -317,8 +317,8 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 0 | `dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
 | 1 | `kernel_size` | list_int | **必填** | — | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]` |
-| 2 | `strides` | list_int | **必填** | — | `[stride1, stride2]` |
-| 3 | `pads` | list_int | **必填** | — | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`。非方核必须用长度 4 的 |
+| 2 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
+| 3 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
 | 4 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
 | 5 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
 | 6 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
@@ -369,13 +369,15 @@ list，表达不了「不在」，所以那套编码在这里不成立。
 
 **缺省值对一个不知道这个属性存在的调用方是不是对的。**
 
-那五个必填的，缺省值都是任意的，漏传不会报错、而是静默编出一个几何或通路全错的
-om，只在板上表现为数值不对：
+`strides` 和 `pads` 有明确的缺省语义：省略表示两层卷积的步长均为 1，且两层均
+不补边。需要其他几何时显式指定；该约定在 OpDef、GE IR、ONNX parser、InferShape
+和 tiling 中保持一致。给了列表就必须合法：`strides` 正好两项且均为正整数，`pads`
+正好两项或四项且均为非负整数；空列表、其他长度或超出 int 范围的值均拒绝，不能
+当成省略来补默认值。
 
-* `kernel_size` / `strides` / `pads` 的「缺省」只是这个算子上一版写死的那一套
-  （3×3、stride 1/2、pad 1/1），对任何别的形状都是错的。
-  先例：CANN 自己的 `conv2d` / `conv2d_v2` / `quant_conv2d` 的 `strides` 和 `pads`
-  都是 REQUIRED。
+其余三个必填的，缺省值不能替代调用方的选择：
+
+* `kernel_size` 不能从当前 FRACTAL_Z 物理形状唯一恢复，必须显式指定。
 * `dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
   —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，conv2 的出口从 VREQ8
   变成了 VDEQF16，而 om 本身编得过去。
