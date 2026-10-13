@@ -38,12 +38,6 @@
 #define IS_BLAZE 0
 #endif
 
-// // 临时屏蔽掉blaze的编译问题
-// #if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-// #undef IS_BLAZE
-// #define IS_BLAZE 0
-// #endif
-
 #if (!defined(__CUBE_S8S4_S4S4__) || !__CUBE_S8S4_S4S4__) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
     defined(DT_INT4) && ORIG_DTYPE_X1 == DT_INT4 && ORIG_DTYPE_X2 == DT_INT4
 #define IS_A4W4I
