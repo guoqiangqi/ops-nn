@@ -234,7 +234,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y2Out`。</td>
-      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，shape和数据类型需要与`y1Out`保持一致；如果`y2Out`为无效输出时，shape为[1]。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>如果`y2Out`为有效输出时，量化数据类型满足下述产品约束；INT32打包视图的shape与`x1`一致但尾轴为其1/8，其他量化类型的shape与`x1`一致；如果`y2Out`为无效输出时，shape为[1]。</li><li>仅当`y1Out`和`y2Out`均为有效输出时，两者的数据类型需要一致。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>INT4、INT32、INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
       <td>2-8</td>
