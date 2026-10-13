@@ -69,7 +69,7 @@ constexpr int kNumFixedInputs = 1;
 constexpr int kNumLists = 4;
 
 // 属性名分四类处理。**不认识的名字直接报错**，不要忽略：IR 上的属性名是手写的，
-// 拼错一个字（比如 kernel_shape vs kernel_size）在「忽略」的策略下会变成一个能
+// 拼错一个字（比如 stride vs strides）在「忽略」的策略下会变成一个能
 // 编过、但几何全错的 om。
 //
 // ONNX 的 AttributeProto 只有 INT / INTS / STRING 这几个我们用得到的类型，
@@ -78,7 +78,7 @@ constexpr int kNumLists = 4;
 //   * enable_hf32（IR 里是 Bool）从 INT 读，非 0 即 true
 // GE 侧 Operator::SetAttr 有 std::vector<bool> 和 bool 的重载
 // （graph/operator.h:345,347），所以转换是无损的。
-const char* const kListIntAttrs[] = {"kernel_size", "strides", "pads", "relu", "dilations"};
+const char* const kListIntAttrs[] = {"strides", "pads", "relu", "dilations"};
 const char* const kIntAttrs[] = {"dtype", "groups", "offset_x"};
 const char* const kStringAttrs[] = {"data_format", "round_mode", "pad_mode"};
 const char* const kListBoolAttrs[] = {"bias_mask"};
@@ -231,7 +231,7 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
         } else {
             OP_LOGE(GetOpName(op_dst).c_str(),
                     "onnx 节点上有 FusedConv2d 不认识的属性 %s。公开属性和解析配置认的是："
-                    "dtype / kernel_size / strides / pads / bias_mask / fixed_shift / relu / "
+                    "dtype / strides / pads / bias_mask / fixed_shift / relu / "
                     "a16w8_shift / dilations / groups / data_format / offset_x / round_mode / "
                     "pad_mode / enable_hf32（fixed_shift / a16w8_shift 是私有定标配置）。"
                     "（out_dtype 改名 dtype、a16w8_shift1 改名 a16w8_shift、"
@@ -244,11 +244,11 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     // IR 里的必填属性。在这里查一遍是为了把错误提前到解析期，
     // 报「onnx 节点上少了属性 X」，而不是 GE 那句笼统的 verify 失败 ——
     // 手写 onnx 的时候这个差别很大。
-    static const char* const kRequiredAttrs[] = {"dtype", "kernel_size", "bias_mask"};
+    static const char* const kRequiredAttrs[] = {"dtype", "bias_mask"};
     for (const char* req : kRequiredAttrs) {
         if (std::find(seen.begin(), seen.end(), std::string(req)) == seen.end()) {
             OP_LOGE(GetOpName(op_dst).c_str(),
-                    "onnx 节点上少了必填属性 %s：dtype / kernel_size / bias_mask 必须显式指定",
+                    "onnx 节点上少了必填属性 %s：dtype / bias_mask 必须显式指定",
                     req);
             return FAILED;
         }

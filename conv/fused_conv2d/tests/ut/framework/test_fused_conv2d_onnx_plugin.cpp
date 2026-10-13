@@ -38,7 +38,6 @@ ge::onnx::NodeProto MakeNode()
     dtype->set_name("dtype");
     dtype->set_type(ge::onnx::AttributeProto::INT);
     dtype->set_i(ge::DT_FLOAT16);
-    AddInts(node, "kernel_size", {3, 3});
     AddInts(node, "bias_mask", {1, 1});
     return node;
 }

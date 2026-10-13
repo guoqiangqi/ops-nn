@@ -90,7 +90,7 @@ constexpr int L1_BUDGET_BOARD = 1048576;
 
 // gert::StorageShape only has an initializer_list constructor, so runtime-sized
 // shapes are appended dim by dim. Both the origin and the storage shape are
-// filled: TilingForFusedConv2d reads GetStorageShape().
+// filled independently: filters retain logical origin shape and FRACTAL_Z storage.
 gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 {
     gert::StorageShape shape;
@@ -140,6 +140,9 @@ struct Invocation {
     std::vector<int64_t> f1;
     std::vector<int64_t> f2;
     std::vector<int64_t> y;
+    std::vector<int64_t> f1Origin, f2Origin;
+    ge::Format filterOriginFormat = ge::FORMAT_NCHW;
+    ge::Format filterStorageFormat = ge::FORMAT_FRACTAL_Z;
     int64_t bias1Len = 64;
     int64_t bias2Len = 96;
     bool hasBias = true;
@@ -182,7 +185,6 @@ struct Invocation {
     // 单独拿出来是为了能构造「长度不对」和「模式还不支持」这两种非法输入 ——
     // 短列表**不会**被补成缺省，算子会直接拒。
     std::vector<int64_t> reluModes{1, 1};
-    std::vector<int64_t> kernelSize{3, 3};
     std::vector<int64_t> strides{1, 2};
     std::vector<int64_t> pads{1, 1};
     // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个。缺省值就是 IR 缺省，
@@ -220,13 +222,8 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     iv.biasDtype = (elemBytes == 2) ? ge::DT_FLOAT16 : ge::DT_INT32;
     iv.hasQ1 = elemBytes == 1;
     iv.hasQ2 = elemBytes == 1;
-    // 两层同核时发**长度 2**（老调用方的写法），不同核时发长度 4。这样两条
-    // 解析分支都有形状覆盖到 —— 只发长度 4 的话，长度 2 那条兼容路径就没人走了。
-    if (c.kh1 == c.Kh2() && c.kw1 == c.Kw2()) {
-        iv.kernelSize = {c.kh1, c.kw1};
-    } else {
-        iv.kernelSize = {c.kh1, c.kw1, c.Kh2(), c.Kw2()};
-    }
+    iv.f1Origin = {c.cout1, c.ci, c.kh1, c.kw1};
+    iv.f2Origin = {c.cout2, c.cout1, c.Kh2(), c.Kw2()};
     iv.strides = {c.stride1, c.stride2};
     iv.pads = {c.padH1, c.padW1, c.padH2, c.padW2};
     return iv;
@@ -238,8 +235,16 @@ TilingResult RunTiling(const Invocation& iv)
 
     gert::StorageShape x = MakeShape(iv.x);
     gert::StorageShape f1 = MakeShape(iv.f1);
+    // Manually assembled legacy tests below all use 3x3 filters; FromCase always
+    // supplies exact origin metadata, including asymmetric and mixed kernels.
+    const auto f1Origin = iv.f1Origin.empty() ? std::vector<int64_t>{iv.bias1Len, iv.x[1], 3, 3} : iv.f1Origin;
+    const auto f2Origin = iv.f2Origin.empty() ? std::vector<int64_t>{iv.bias2Len, iv.bias1Len, 3, 3} : iv.f2Origin;
+    f1.MutableOriginShape().SetDimNum(0);
+    for (int64_t d : f1Origin) { f1.MutableOriginShape().AppendDim(d); }
     gert::StorageShape b1 = MakeShape({iv.bias1Len});
     gert::StorageShape f2 = MakeShape(iv.f2);
+    f2.MutableOriginShape().SetDimNum(0);
+    for (int64_t d : f2Origin) { f2.MutableOriginShape().AppendDim(d); }
     gert::StorageShape b2 = MakeShape({iv.bias2Len});
     gert::StorageShape dq = MakeShape({iv.deqLen});
     gert::StorageShape q1 = MakeShape({iv.q1Len});
@@ -359,14 +364,14 @@ TilingResult RunTiling(const Invocation& iv)
     if (iv.withAttrs) {
         // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
         // 这一版按 ExtendConv2d 的原型重排过：dtype 提到第 0 位（两个 quant_conv
-        // 兄弟也是这么排的），bias_mask 排第 4 位且类型改成 ListBool。
+        // 兄弟也是这么排的），bias_mask 排第 3 位且类型改成 ListBool。
         //
         // **必须全给或全不给。** 属性是按位置取的，不能只漏掉中间某一个 ——
         // 放在这个块外面会让 withAttrs=false 的用例把后面的属性挤到 0/1 号位上，
         // 于是 tiling 读 dtype 读到的是别人的值。踩过一次：症状是
         // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
         attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
-        attrs.emplace_back("kernel_size", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.kernelSize));
+
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
         // bias_mask 是 ListBool。AnyValue 有 vector<bool> 的 CreateFrom，faker 侧
@@ -422,7 +427,7 @@ TilingResult RunTiling(const Invocation& iv)
         .CompileInfo(&compileInfo)
         .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
         .NodeAttrs(attrs)
-        .NodeOutputTd(0, yDt, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, yDt, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
         .TilingData(tilingDataPtr.get())
         .Workspace(wsSize);
     // **NodeInputTd 的下标是 IR 序号，InputShapes 是摊平的 —— 两者下标空间不同。**
@@ -432,7 +437,9 @@ TilingResult RunTiling(const Invocation& iv)
     // 只有 dtype 错，表现成「bias dtype must be 3 for this path」这种看着
     // 像用例写错了的拒绝。所以 inputDtypes 和 irNum 一一对应，不和 inputShapes。
     for (size_t i = 0; i < irNum.size(); ++i) {
-        faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+        const ge::Format origin = i == 0 ? ge::FORMAT_NCHW : (i == 1 ? iv.filterOriginFormat : ge::FORMAT_ND);
+        const ge::Format storage = i == 0 ? ge::FORMAT_NCHW : (i == 1 ? iv.filterStorageFormat : ge::FORMAT_ND);
+        faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], origin, storage);
     }
     auto holder = faker.Build();
 
@@ -497,7 +504,7 @@ Invocation MixedTarget()
     iv.filterDtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
     iv.yDtype = ge::DT_FLOAT16;
-    iv.kernelSize = {3, 3};
+
     iv.strides = {2, 2};
     iv.pads = {1, 1};
     return iv;
@@ -651,7 +658,7 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
         iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.kernelSize = {3, 3}; iv.strides = {1, 2}; iv.pads = {1, 1};
+        iv.strides = {1, 2}; iv.pads = {1, 1};
         const TilingResult r = RunTiling(iv);
         EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例一";
         if (r.status == ge::GRAPH_SUCCESS) {
@@ -673,7 +680,7 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
         iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.kernelSize = {3, 3}; iv.strides = {2, 1}; iv.pads = {1, 1};
+        iv.strides = {2, 1}; iv.pads = {1, 1};
         const TilingResult r = RunTiling(iv);
         EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例二";
         if (r.status == ge::GRAPH_SUCCESS) {
@@ -731,7 +738,7 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
         iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.kernelSize = {3, 3}; iv.strides = {1, 1}; iv.pads = {1, 1};
+        iv.strides = {1, 1}; iv.pads = {1, 1};
         const TilingResult r = RunTiling(iv);
         ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.name;
         EXPECT_EQ(r.data.ho2, 44U) << c.name;
@@ -821,7 +828,7 @@ TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
     iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
     iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-    iv.kernelSize = {3, 3}; iv.strides = {1, 1}; iv.pads = {1, 1};
+    iv.strides = {1, 1}; iv.pads = {1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.ho2, 22U);
@@ -1214,7 +1221,7 @@ TEST_F(FusedConv2dTiling, bias_is_optional)
     EXPECT_EQ(r.data.hasBias2, 0U);
 }
 
-// dtype / kernel_size / bias_mask 仍必填；省略整个属性表必须被拒。
+// dtype / bias_mask 仍必填；省略整个属性表必须被拒。
 TEST_F(FusedConv2dTiling, rejects_node_without_required_attrs)
 {
     Invocation iv = BaseFp16();
@@ -1299,18 +1306,14 @@ TEST_F(FusedConv2dTiling, pads_accepts_length_two)
     EXPECT_EQ(r.data.padW2, 1U);
 }
 
-// kernel_size 允许长度 4 = [kh1, kw1, kh2, kw2]，两层各一个核。
-//
-// 长度 2 那条兼容路径仍然要走通，而且**长度 4 的两半相等时必须和长度 2 逐字段
-// 相同** —— 否则「老调用方不用改」这句话就是空的。
-TEST_F(FusedConv2dTiling, kernel_size_accepts_length_four_for_two_different_kernels)
+// Each logical filter carries its own kernel dimensions; no kernel attribute is needed.
+TEST_F(FusedConv2dTiling, origin_shapes_define_two_different_kernels)
 {
     // conv1 1x1 无 pad，conv2 3x3 pad 1 —— 两层的核、pad 全不一样。
     G::Case c{"1x1>3x3", 1, 32, 64, 64, 64, 96, /*kh1*/1, /*kw1*/1,
               /*s1*/1, /*s2*/1, /*pH1*/0, /*pW1*/0, /*pH2*/1, /*pW2*/1,
               /*bias*/true, /*relu*/true, /*kh2*/3, /*kw2*/3};
     const Invocation iv = FromCase(c, 1);
-    ASSERT_EQ(iv.kernelSize.size(), 4U) << "FromCase 该发长度 4 了";
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.Text();
     EXPECT_EQ(r.data.kh1, 1U);
@@ -1326,18 +1329,7 @@ TEST_F(FusedConv2dTiling, kernel_size_accepts_length_four_for_two_different_kern
     EXPECT_EQ(r.data.k1, 32U * 1U * 1U);
     EXPECT_EQ(r.data.k2, 64U * 3U * 3U);
 
-    // 长度 4 但两半相等 == 长度 2。逐字段比，不只比成功。
-    Invocation two = BaseFp16();
-    two.kernelSize = {3, 3};
-    Invocation four = BaseFp16();
-    four.kernelSize = {3, 3, 3, 3};
-    const TilingResult r2 = RunTiling(two);
-    const TilingResult r4 = RunTiling(four);
-    ASSERT_EQ(r2.status, ge::GRAPH_SUCCESS);
-    ASSERT_EQ(r4.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r2.rawSize, r4.rawSize);
-    EXPECT_EQ(0, std::memcmp(&r2.data, &r4.data, sizeof(TilingBlob)))
-        << "kernel_size 写成 [3,3] 和 [3,3,3,3] 推出来的几何不一样";
+
 }
 
 // **哪一个窗口用哪一层的核。** 这是两层核分开之后唯一真正会写错的地方，而写错的
@@ -1598,7 +1590,7 @@ TEST_F(FusedConv2dTiling, accepts_very_wide_fmap_with_narrow_cout2)
     iv.q2Len = 2;
     iv.dtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
-    iv.kernelSize = {3, 3};
+
     iv.strides = {1, 7};
     iv.pads = {0, 0, 0, 0};
     const TilingResult r = RunTiling(iv);
@@ -1629,7 +1621,7 @@ TEST_F(FusedConv2dTiling, very_wide_fmap_with_dequant_to_fp16)
     iv.deqLen = 2;
     iv.dtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
-    iv.kernelSize = {3, 3};
+
     iv.strides = {1, 7};
     iv.pads = {0, 0, 0, 0};
     const TilingResult r = RunTiling(iv);
@@ -1642,5 +1634,43 @@ TEST_F(FusedConv2dTiling, rejects_unsupported_dtype)
 {
     Invocation iv = BaseFp16();
     iv.dtype = ge::DT_FLOAT;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedConv2dTiling, logical_shape_disambiguates_identical_fractal_z_storage)
+{
+    G::Case narrow{"1x9", 1, 32, 20, 30, 64, 2, 1, 9,
+                   1, 1, 0, 4, 0, 4, true, true};
+    G::Case square{"3x3", 1, 32, 20, 30, 64, 2, 3, 3,
+                   1, 1, 1, 1, 1, 1, true, true};
+    const auto n = FromCase(narrow, 1);
+    const auto s = FromCase(square, 1);
+    ASSERT_EQ(n.f1, s.f1);
+    ASSERT_EQ(n.f2, s.f2);
+    const auto nr = RunTiling(n);
+    const auto sr = RunTiling(s);
+    ASSERT_EQ(nr.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(sr.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(nr.data.kh1, 1U); EXPECT_EQ(nr.data.kw1, 9U);
+    EXPECT_EQ(sr.data.kh1, 3U); EXPECT_EQ(sr.data.kw1, 3U);
+    EXPECT_EQ(nr.data.cout2, 2U); EXPECT_EQ(sr.data.cout2, 2U);
+}
+
+TEST_F(FusedConv2dTiling, rejects_inconsistent_filter_origin_and_storage)
+{
+    auto iv = BaseFp16();
+    iv.filterOriginFormat = ge::FORMAT_ND;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16();
+    iv.filterStorageFormat = ge::FORMAT_ND;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16();
+    iv.f1Origin[1] -= 1;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16();
+    iv.f2Origin[1] -= 1;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16();
+    iv.f1Origin[2] = 1; // Origin says 1x3, physical K still contains 3x3 weights.
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }

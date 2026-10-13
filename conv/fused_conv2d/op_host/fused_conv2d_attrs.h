@@ -21,7 +21,6 @@ namespace FusedConv2dAttrs {
 // relative to PUBLIC_ATTR_COUNT when the public contract changes.
 enum AttributeIndex : size_t {
     ATTR_DTYPE,
-    ATTR_KERNEL_SIZE,
     ATTR_STRIDES,
     ATTR_PADS,
     ATTR_BIAS_MASK,

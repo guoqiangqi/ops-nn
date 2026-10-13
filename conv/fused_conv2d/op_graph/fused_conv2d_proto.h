@@ -57,9 +57,8 @@ REG_OP(FusedConv2d)
     .DYNAMIC_INPUT(scale, ge::TensorType::ALL())
     .DYNAMIC_INPUT(relu_weight, ge::TensorType::ALL())
     .OUTPUT(y, ge::TensorType::ALL())
-    // dtype / kernel_size / bias_mask 必填。几何属性省略时表示两层步长 1、无补边。
+    // dtype / bias_mask 必填。几何属性省略时表示两层步长 1、无补边。
     .REQUIRED_ATTR(dtype, Int)
-    .REQUIRED_ATTR(kernel_size, ListInt)
     .ATTR(strides, ListInt, {1, 1})
     .ATTR(pads, ListInt, {0, 0, 0, 0})
     // 每层一个布尔。房间惯例是 ListBool（norm 里四个算子的 output_mask），

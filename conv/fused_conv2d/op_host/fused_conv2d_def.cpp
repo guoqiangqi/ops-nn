@@ -12,11 +12,10 @@
  * \file fused_conv2d_def.cpp
  * \brief operator registration for the fused conv1+conv2 operator -- MC62 (5102)
  *
- * Every tensor is declared ND and the kernel reads the raw buffer. That is
- * deliberate: x/y are raw NCHW bytes and the weights are raw FRACTAL_Z bytes.
- * The kernel converts x to NC1HWC0 during GM-to-L1 Dn2Nz.  A semantic format
- * here could invite an extra transform; ND says "these are the bytes, do not
- * touch them", and the expected layouts are documented per input below.
+ * x/y use NCHW storage. Each filter uses FRACTAL_Z storage and retains its
+ * original logical shape and format, as ExtendConv2d does. Graph callers feed
+ * logical NCHW filters; GE converts them to FRACTAL_Z before this kernel. The
+ * kernel converts x to NC1HWC0 during GM-to-L1 Dn2Nz.
  *
  * THE ABI IS PINNED -- op_kernel/fused_conv2d.cpp and the kernel UT must agree
  * with this list, in this order:
@@ -53,12 +52,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-// 所有张量都声明成 FORMAT_ND，kernel 直接读裸缓冲。这不是偷懒，是刻意的:
-//   x / y 的字节序就是 NCHW（4 维 ND 行主序 == NCHW），
-//   filter1 / filter2 的字节序就是昇腾的 FRACTAL_Z（把它的 4 个维度摊开成 ND）。
-// 声明成 FORMAT_NCHW / FORMAT_FRACTAL_Z 会让框架有机会插入布局变换，而 kernel
-// 依赖的正是这个确切排布 —— 变换一插进来就全错。维度写全（不再拍平成二维）
-// 是为了让 shape 校验能逐维对，也是调用方要的形状。
+// x/y are NCHW; filters retain logical shape/format with FRACTAL_Z storage.
 // 四条通路按 dtype 组合选（DataType 列表按**位置**配对），构建为每个组合各出
 // 一个二进制：
 //
@@ -84,8 +78,8 @@ public:
         this->Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW});
         // 两层卷积的核合成**一个 DYNAMIC list**：instance 0 是 conv1 的，
         // instance 1 是 conv2 的。例如 int8 下 [9, 4, 16, 32] 对应 conv1 的
         // [64, 32, 3, 3] FRACTAL_Z，[18, 6, 16, 32] 对应 conv2 的 [96, 64, 3, 3]。
@@ -103,8 +97,8 @@ public:
         this->Input("filters")
             .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .Format({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z})
+            .UnknownShapeFormat({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z});
         // 两层的 bias 合成**一个 DYNAMIC list**，和 filters 同构。
         // 经 BT（C2）表进 L0C 当累加初值 —— 加在累加器的量纲上，落在反缩放和
         // relu 之前，顺序正好是 conv + bias -> relu。某一层不带 bias 时 kernel
@@ -205,16 +199,14 @@ public:
         //   * ExtendConv2d 的 scale0/scale1、dtype0/dtype1 编的是**两个输出分支**
         //     （一个卷积、两条 fixpipe）；我们四个 DYNAMIC list 的 instance i 编的
         //     是**第 i+1 层卷积**（两个串联的卷积、一个输出）。索引轴含义不同。
-        //   * ExtendConv2d 不需要 kernel_size，因为它的 filter 声明了语义 format，
-        //     kh/kw 是从 format 名字里找 'H'/'W' 反推的（conv_base.cpp:220-226）。
-        //     我们的 filter 是 FORMAT_ND，那套机器返回 IDX_LIST_END_IDX ——
-        //     所以 kernel_size 必须显式给。这条比上一版写的理由更硬。
+        // Kernel H/W and true Cout are read from each filter origin shape/format.
+        // FRACTAL_Z storage alone loses that information through channel padding.
         //
         // **必填 / 可选的判据：缺省值对一个不知道这个属性存在的调用方是不是对的。**
-        // 必填的那五个，缺省值都是任意的，漏传不报错、而是静默编出一个几何或通路
+        // 必填的那四个，缺省值都是任意的，漏传不报错、而是静默编出一个几何或通路
         // 全错的 om，只在板上表现为数值不对。
         //
-        // 下标 8..14 是从 ExtendConv2d 继承的标准卷积属性面，**声明了但先不支持**：
+        // 下标 7..13 是从 ExtendConv2d 继承的标准卷积属性面，**声明了但先不支持**：
         // tiling 侧逐个拒非缺省值。这么做是为了让原型把「不支持空洞卷积 / 不支持
         // 分组卷积」这些事**说出来**，而不是让调用方传了没反应。先例就是
         // ExtendConv2d 自己：它有四个属性文档上写着「Must be false」，拦在一个
@@ -236,22 +228,8 @@ public:
         // conv2 的出口从 VREQ8 变成了 VDEQF16，而 om 本身编得过去。
         this->Attr("dtype").AttrType(REQUIRED).Int();
         // ---- 卷积超参 ---------------------------------------------------------
-        // 形状本身从张量维度读得出来，这三样读不出来：filter 是 FRACTAL_Z，摊平
-        // 之后只能反推 kh*kw 的乘积，分不出 kh 和 kw；stride 和 pad 更是完全不在
-        // shape 里。所以它们是属性，和 CANN 自己的 conv2d / conv2d_v2 一致。
-        //
-        //   kernel_size = [kh, kw] 或 [kh1, kw1, kh2, kw2]
-        //                 长度 2 时两层同一个 kernel 大小；长度 4 时分开给 ——
-        //                 1x1 降维接 3x3 是最常见的一种，而且它对这个算子特别
-        //                 划算：conv1 的窗口只有一行一列时 band 之间没有 halo。
-        //   strides     = [stride1, stride2]        两层各一个
-        //   pads        = [p1, p2] 或 [padH1, padW1, padH2, padW2]
-        //                 长度 2 时 H 和 W 同值；非方核（1x3、3x1……）必须用长度 4
-        //                 的那种 —— 1x3 要 padH = 0 而 padW = 1，一个标量表达不了。
-        //
-        // kernel_size 必填；strides 省略表示两层步长均为 1，pads 省略表示两层
-        // 均不补边。非缺省几何必须显式指定；给了列表就校验，不能静默补默认。
-        this->Attr("kernel_size").AttrType(REQUIRED).ListInt();
+        // Kernel dimensions come from the logical filter shape, independently per layer.
+        // strides = [stride1, stride2]; pads = [p1,p2] or [padH1,padW1,padH2,padW2].
         this->Attr("strides").AttrType(OPTIONAL).ListInt({1, 1});
         this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
         // 哪些层带 bias。**每层一个布尔**，entry i = conv_{i+1} 带 bias。
@@ -327,8 +305,8 @@ public:
             .ParamType(REQUIRED)
             // 组合 2 的 y 是 fp16 —— 这是 int8 进 / fp16 出那条，和 x 的 dtype 不同。
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .Format({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW});
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

@@ -101,9 +101,9 @@ fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是�
 
 ### 两层的 kernel 可以不一样大
 
-`kernel_size` 写成长度 4 的 `[kh1, kw1, kh2, kw2]` 就是两层各一个核；长度 2 仍然
-是两层同核（老调用方不用改，`[3,3]` 和 `[3,3,3,3]` 推出来的几何**逐字段相同**，
-UT 里按字节比过）。
+两张 filter 分别保留自己的逻辑 shape 和 origin format。Kh/Kw 从各自的逻辑
+H/W 轴读取，Cout2 从第二张 filter 的逻辑 N 轴读取；无需 kernel_size 属性。
+即使 1×9 和 3×3 的 FRACTAL_Z 物理 shape 相同，也能准确区分两者。
 
 在此之前两层共用一对 `kh/kw`，`1x1` 接 `3x3` 这种组合**根本表达不出来** —— 而它
 恰好是这个算子最划算的一种，因为 halo 全在 conv2 那一侧：
@@ -235,10 +235,9 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
   `dtype0`/`dtype1`、`y0`/`y1` 编的是**输出分支**。
   本算子是**两个串联卷积 + 一个输出**，四个 DYNAMIC list 的 instance i 编的是
   **第 i+1 层卷积**。索引轴的含义不同。
-* ExtendConv2d 不需要 `kernel_size`，因为它的 filter 声明了语义 format，kh/kw 是
-  从 format 名字里找 `'H'`/`'W'` 反推的（`conv_base.cpp:220-226`）。本算子的
-  filter 是 `FORMAT_ND`，那套机器返回 `IDX_LIST_END_IDX` —— 所以 `kernel_size`
-  必须显式给。
+* 两者都保留 filter 的真实逻辑 shape 和 origin format，权重 storage format 是
+  FRACTAL_Z。本算子分别读取两层核的逻辑 H/W 和 Cout，不从物理 FZ 维度反推。
+  支持的 filter origin format 为 NCHW、NHWC、HWCN；x/y 为 NCHW。
 
 顺带一个值得知道的事实：**ExtendConv2d 已经声明支持 mc62**
 （`op_kernel/CMakeLists.txt:13` 的 `COMPUTE_UNITS ascend950 ascend350 mc62`、
@@ -247,8 +246,8 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 所以这不是把一个 950 独占的算子往我们平台上搬。
 
 ```
-x            [N, Ci, Hi, Wi]                        float16 / int8   ND（字节序就是 NCHW）
-filters      DYNAMIC，每层一张核                      float16 / int8   ND（字节序就是 FRACTAL_Z）
+x            [N, Ci, Hi, Wi]                        float16 / int8   NCHW
+filters      DYNAMIC，每层一张核                      float16 / int8   FRACTAL_Z storage，保留逻辑 shape/format
     [0]      [Ci/WC0*kh1*kw1,   Cout1/16, 16, WC0]
     [1]      [Cout1/WC0*kh2*kw2, Cout2/16, 16, WC0]
 bias         DYNAMIC，每层一个                        float16 / int32
@@ -261,7 +260,7 @@ relu_weight  DYNAMIC，每层一张 ReLU 斜率表              float32
     [0]      [Cout1]      **恒不被读**，见下面「声明了但还不支持」
     [1]      [Cout2]
    ->
-y            [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节序就是 NCHW）
+y            [N, Cout2, Ho2, Wo2]                   float16 / int8   NCHW
              dtype 由 dtype 属性决定
 ```
 
@@ -299,9 +298,14 @@ y            [N, Cout2, Ho2, Wo2]                   float16 / int8   ND（字节
 其中 `WC0 = 32 / sizeof(filter element)`。A16W8 通路的两张 filter 都是 int8，
 所以 `WC0=32`；x 自身的 Dn2Nz 搬运仍按 fp16 的 C0=16。
 
-所有张量声明成 `FORMAT_ND` 是**刻意的**：kernel 依赖的正是这个确切的字节排布，
-声明成 `FORMAT_NCHW` / `FORMAT_FRACTAL_Z` 会给框架插入布局变换的机会，一插就全错。
-代价就是上面说的 `kernel_size` 必须显式给。
+图输入 filter 使用逻辑 NCHW shape [Cout,Cin,Kh,Kw] 和 NCHW 数据，GE 在算子
+输入处转换到 FRACTAL_Z。已经打包的低层调用必须同时提供准确的 origin shape/format
+和 FZ storage shape，不能把物理 shape 当作逻辑 shape。kernel 继续读取 FZ 权重字节。
+这个图入口会引入权重 TransData，性能需要对新 OM 单独测量。
+
+harness 的 case ABI 升为 7：filter1/filter2 记录保存逻辑 NCHW 数据和 shape；版本 6
+的预打包数据必须重新生成，旧 OM 也必须重新编译。输出逻辑通道数始终为真实 Cout2，
+例如 Cout2=2 的结果不会因 FZ 补齐变为 16 个通道。
 
 **kernel 入口是 8 个实参**（一个 DYNAMIC list 一个形参）：
 
@@ -316,18 +320,17 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 | # | 属性 | 类型 | 必填 | 缺省 | 说明 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | 0 | `dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
-| 1 | `kernel_size` | list_int | **必填** | — | `[kh, kw]`（两层同核）或 `[kh1, kw1, kh2, kw2]` |
-| 2 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
-| 3 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
-| 4 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
-| 5 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
-| 6 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
-| 7 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
-| 8 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
-| 9 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
-| 10 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
-| 11 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
-| 12 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
+| 1 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
+| 2 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
+| 3 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
+| 4 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
+| 5 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
+| 6 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
+| 7 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
+| 8 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
+| 9 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
+| 10 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
+| 11 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
 
 #### 私有定标属性
 
@@ -375,9 +378,8 @@ list，表达不了「不在」，所以那套编码在这里不成立。
 正好两项或四项且均为非负整数；空列表、其他长度或超出 int 范围的值均拒绝，不能
 当成省略来补默认值。
 
-其余三个必填的，缺省值不能替代调用方的选择：
+dtype 与 bias_mask 仍必填：
 
-* `kernel_size` 不能从当前 FRACTAL_Z 物理形状唯一恢复，必须显式指定。
 * `dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
   —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，conv2 的出口从 VREQ8
   变成了 VDEQF16，而 om 本身编得过去。

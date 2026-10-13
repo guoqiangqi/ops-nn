@@ -4,13 +4,13 @@
   "optional_output_mode": "gen_placeholder",
   "op_list": [
     {
-      "bin_filename": "FusedConv2d_ND_FLOAT16_ND_FLOAT16_FLOAT16_ND_FLOAT16_FLOAT16_ND_FLOAT16",
+      "bin_filename": "FusedConv2d_NCHW_FLOAT16_FRACTAL_Z_FLOAT16_FLOAT16_ND_FLOAT16_FLOAT16_NCHW_FLOAT16",
       "inputs": [
         {
           "name": "x",
           "index": 0,
           "dtype": "float16",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -21,7 +21,7 @@
             "name": "filters",
             "index": 1,
             "dtype": "float16",
-            "format": "ND",
+            "format": "FRACTAL_Z",
             "paramType": "dynamic",
             "shape": [
               -2
@@ -70,7 +70,7 @@
           "name": "y",
           "index": 0,
           "dtype": "float16",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -81,11 +81,6 @@
         {
           "name": "dtype",
           "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "kernel_size",
-          "dtype": "list_int",
           "value": null
         },
         {
@@ -162,13 +157,13 @@
       ]
     },
     {
-      "bin_filename": "FusedConv2d_ND_INT8_ND_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_ND_INT8",
+      "bin_filename": "FusedConv2d_NCHW_INT8_FRACTAL_Z_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_NCHW_INT8",
       "inputs": [
         {
           "name": "x",
           "index": 0,
           "dtype": "int8",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -179,7 +174,7 @@
             "name": "filters",
             "index": 1,
             "dtype": "int8",
-            "format": "ND",
+            "format": "FRACTAL_Z",
             "paramType": "dynamic",
             "shape": [
               -2
@@ -228,7 +223,7 @@
           "name": "y",
           "index": 0,
           "dtype": "int8",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -239,11 +234,6 @@
         {
           "name": "dtype",
           "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "kernel_size",
-          "dtype": "list_int",
           "value": null
         },
         {
@@ -320,13 +310,13 @@
       ]
     },
     {
-      "bin_filename": "FusedConv2d_ND_INT8_ND_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_ND_FLOAT16",
+      "bin_filename": "FusedConv2d_NCHW_INT8_FRACTAL_Z_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_NCHW_FLOAT16",
       "inputs": [
         {
           "name": "x",
           "index": 0,
           "dtype": "int8",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -337,7 +327,7 @@
             "name": "filters",
             "index": 1,
             "dtype": "int8",
-            "format": "ND",
+            "format": "FRACTAL_Z",
             "paramType": "dynamic",
             "shape": [
               -2
@@ -386,7 +376,7 @@
           "name": "y",
           "index": 0,
           "dtype": "float16",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -397,11 +387,6 @@
         {
           "name": "dtype",
           "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "kernel_size",
-          "dtype": "list_int",
           "value": null
         },
         {
@@ -478,13 +463,13 @@
       ]
     },
     {
-      "bin_filename": "FusedConv2d_ND_FLOAT16_ND_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_ND_FLOAT16",
+      "bin_filename": "FusedConv2d_NCHW_FLOAT16_FRACTAL_Z_INT8_INT32_ND_INT8_INT32_ND_UINT64_ND_UINT64_NCHW_FLOAT16",
       "inputs": [
         {
           "name": "x",
           "index": 0,
           "dtype": "float16",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -495,7 +480,7 @@
             "name": "filters",
             "index": 1,
             "dtype": "int8",
-            "format": "ND",
+            "format": "FRACTAL_Z",
             "paramType": "dynamic",
             "shape": [
               -2
@@ -544,7 +529,7 @@
           "name": "y",
           "index": 0,
           "dtype": "float16",
-          "format": "ND",
+          "format": "NCHW",
           "paramType": "required",
           "shape": [
             -2
@@ -555,11 +540,6 @@
         {
           "name": "dtype",
           "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "kernel_size",
-          "dtype": "list_int",
           "value": null
         },
         {

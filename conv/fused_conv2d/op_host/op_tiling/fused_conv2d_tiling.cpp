@@ -118,7 +118,7 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
     return (p == nullptr) ? dflt : *p;
 }
 
-// dtype / kernel_size / bias_mask remain required; strides / pads have explicit defaults.
+// dtype / bias_mask remain required; strides / pads have explicit defaults.
 //
 // 判据用 GetAttrNum() 的边界 + 取值指针是否为空：REQUIRED 被真正执行时这条恒真，
 // 所以它平时是死代码；而它一旦触发，说明有一条路径绕过了 Verify，那更该知道。
@@ -132,7 +132,6 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
     };
     static const Req kReq[] = {
         {ATTR_DTYPE, "dtype", ReqKind::kInt},
-        {ATTR_KERNEL_SIZE, "kernel_size", ReqKind::kListInt},
         // bias_mask 是 ListBool，取法和 ListInt 不同 —— GetListInt 对它返回
         // nullptr，拿 GetListInt 判存在会把「给了」误判成「没给」。
         {ATTR_BIAS_MASK, "bias_mask", ReqKind::kListBool},
@@ -386,31 +385,40 @@ bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
     return true;
 }
 
-// kernel_size 接受两种长度，和 pads 是同一条约定：
-//   2 -> [kh, kw]                  两个卷积同一个 kernel 大小（老调用方）
-//   4 -> [kh1, kw1, kh2, kw2]      两层分开给
-// 长度 4 是为了 1x1 接 3x3 这一类组合。它对这个算子特别划算：conv1 的窗口只有
-// 一行一列时 band 之间没有 halo，重复计算全部来自 conv2。
-void ReadKernelSize(const gert::RuntimeAttrs* attrs, int& kh1, int& kw1, int& kh2, int& kw2)
+// Origin shape carries the logical [Cout, Cin, Kh, Kw] information even when
+// storage is FRACTAL_Z. The storage shape cannot recover Kh/Kw or unpadded Cout.
+struct LogicalFilter {
+    int64_t cout = 0;
+    int64_t ci = 0;
+    int64_t kh = 0;
+    int64_t kw = 0;
+};
+
+bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDesc* desc,
+                       const char* nodeName, size_t layer, LogicalFilter& out)
 {
-    kh1 = 3; kw1 = 3; kh2 = 3; kw2 = 3;
-    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_KERNEL_SIZE) {
-        return;
+    if (shape == nullptr || desc == nullptr || shape->GetDimNum() != 4) {
+        OP_LOGE(nodeName, "fused_conv2d: filter%zu requires a four-dimensional logical origin shape", layer);
+        return false;
     }
-    const auto* v = attrs->GetListInt(ATTR_KERNEL_SIZE);
-    if (v == nullptr) {
-        return;
+    size_t n = 0, c = 1, h = 2, w = 3;
+    switch (desc->GetOriginFormat()) {
+        case ge::FORMAT_NCHW: break;
+        case ge::FORMAT_NHWC: c = 3; h = 1; w = 2; break;
+        case ge::FORMAT_HWCN: n = 3; c = 2; h = 0; w = 1; break;
+        default:
+            OP_LOGE(nodeName, "fused_conv2d: filter%zu origin format must be NCHW, NHWC or HWCN, got %d",
+                    layer, static_cast<int>(desc->GetOriginFormat()));
+            return false;
     }
-    const int64_t* q = v->GetData();
-    if (v->GetSize() >= 4) {
-        kh1 = static_cast<int>(q[0]);
-        kw1 = static_cast<int>(q[1]);
-        kh2 = static_cast<int>(q[2]);
-        kw2 = static_cast<int>(q[3]);
-    } else if (v->GetSize() >= 2) {
-        kh1 = kh2 = static_cast<int>(q[0]);
-        kw1 = kw2 = static_cast<int>(q[1]);
+    out = {shape->GetDim(n), shape->GetDim(c), shape->GetDim(h), shape->GetDim(w)};
+    for (int64_t d : {out.cout, out.ci, out.kh, out.kw}) {
+        if (d <= 0 || d > std::numeric_limits<int>::max()) {
+            OP_LOGE(nodeName, "fused_conv2d: filter%zu requires positive static logical dimensions in int range", layer);
+            return false;
+        }
     }
+    return true;
 }
 
 // strides 省略时两层均为 1；显式列表必须正好两项，且步长为可表示的正整数。
@@ -692,10 +700,22 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // dav_m510:620-623 断言 !(params.reluEn == true)，而它的报错文案写反了。
     const bool relu1 = reluModes[0] != RELU_NO;
     const bool relu2 = reluModes[1] != RELU_NO;
-    // kernel_size 必填；strides / pads 省略表示两层步长 1、无补边。
-    int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
+    // Kernel dimensions and unpadded channels come from logical filter metadata.
+    LogicalFilter filter1, filter2;
+    if (!ReadLogicalFilter(&f1Shape->GetOriginShape(), f1Desc, context->GetNodeName(), 1, filter1) ||
+        !ReadLogicalFilter(&f2Shape->GetOriginShape(), f2Desc, context->GetNodeName(), 2, filter2)) {
+        return ge::GRAPH_FAILED;
+    }
+    if (xDesc->GetStorageFormat() != ge::FORMAT_NCHW || yDesc->GetStorageFormat() != ge::FORMAT_NCHW ||
+        f1Desc->GetStorageFormat() != ge::FORMAT_FRACTAL_Z ||
+        f2Desc->GetStorageFormat() != ge::FORMAT_FRACTAL_Z) {
+        OP_LOGE(context->GetNodeName(), "fused_conv2d: storage formats must be NCHW/FRACTAL_Z/FRACTAL_Z/NCHW");
+        return ge::GRAPH_FAILED;
+    }
+    int kh1 = static_cast<int>(filter1.kh), kw1 = static_cast<int>(filter1.kw);
+    int kh2 = static_cast<int>(filter2.kh), kw2 = static_cast<int>(filter2.kw);
+    int stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
-    ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
     if (!ReadStrides(attrs, context->GetNodeName(), stride1, stride2) ||
         !ReadPads(attrs, context->GetNodeName(), padH1, padW1, padH2, padW2)) {
         return ge::GRAPH_FAILED;
@@ -706,16 +726,21 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         OP_LOGE(context->GetNodeName(), "fused_conv2d: x / filter1 / filter2 / y 都必须是 4 维");
         return ge::GRAPH_FAILED;
     }
+    for (size_t i = 0; i < 4; ++i) {
+        const int64_t d = DimOr(xShape, i);
+        if (d <= 0 || d > std::numeric_limits<int>::max()) {
+            OP_LOGE(context->GetNodeName(), "fused_conv2d: x requires positive static dimensions in int range");
+            return ge::GRAPH_FAILED;
+        }
+    }
     const int weightElemBytes = (f1Dtype == ge::DT_FLOAT16) ? 2 : 1;
     const int64_t c0 = 32 / weightElemBytes;
-    // filter 是 FRACTAL_Z：[Cin1*kh*kw, ceil(Cout/16), 16, C0] —— **N 方向向上补齐
-    // 到 16**。所以第 1 维只能推出 ceil(Cout/16)，推不出 Cout 本身：cout2 = 2 和
-    // cout2 = 16 打出来的 filter shape 一模一样。
-    //
-    // cout1 从 filter 推是安全的：它必须是 C0（16 或 32）的整数倍，补齐不会发生。
-    // **cout2 必须从 y 取。** 上一版按 fz2N*16 推，cout2 不是 16 的整数倍时必错。
-    const int64_t cout1 = DimOr(f1Shape, 1) * 16;
-    const int64_t cout2 = DimOr(yShape, 1);
+    const int64_t cout1 = filter1.cout;
+    const int64_t cout2 = filter2.cout;
+    if (filter1.ci != DimOr(xShape, 1) || filter2.ci != cout1) {
+        OP_LOGE(context->GetNodeName(), "fused_conv2d: filter logical Cin must match x channels and preceding Cout");
+        return ge::GRAPH_FAILED;
+    }
 
     S::Params p;
     p.hasDeqScale2 = hasDeqScale2 ? 1 : 0;
@@ -886,16 +911,31 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
                 xShape != nullptr, f1Shape != nullptr, f2Shape != nullptr, yShape != nullptr);
         return ge::GRAPH_FAILED;
     }
-    if (xShape->GetDimNum() != 4 || f2Shape->GetDimNum() != 4) {
-        OP_LOGE(context->GetNodeName(),
-                "infershape: x 和 conv2 的核都必须是 4 维，实际 x=%zu filters1=%zu",
-                xShape->GetDimNum(), f2Shape->GetDimNum());
+    const auto* xDesc = context->GetRequiredInputDesc(IR_X);
+    const auto* f1Desc = context->GetDynamicInputDesc(IR_FILTERS, 0);
+    const auto* f2Desc = context->GetDynamicInputDesc(IR_FILTERS, 1);
+    LogicalFilter filter1, filter2;
+    if (xDesc == nullptr || xDesc->GetOriginFormat() != ge::FORMAT_NCHW || xShape->GetDimNum() != 4 ||
+        !ReadLogicalFilter(f1Shape, f1Desc, context->GetNodeName(), 1, filter1) ||
+        !ReadLogicalFilter(f2Shape, f2Desc, context->GetNodeName(), 2, filter2)) {
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < 4; ++i) {
+        const int64_t d = xShape->GetDim(i);
+        if (d <= 0 || d > std::numeric_limits<int>::max()) {
+            OP_LOGE(context->GetNodeName(), "infershape: x requires positive static dimensions in int range");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (filter1.ci != xShape->GetDim(1) || filter2.ci != filter1.cout) {
+        OP_LOGE(context->GetNodeName(), "infershape: logical filter Cin does not match preceding tensor channels");
         return ge::GRAPH_FAILED;
     }
     auto attrs = context->GetAttrs();
-    int kh1 = 0, kw1 = 0, kh2 = 0, kw2 = 0, stride1 = 0, stride2 = 0;
+    int kh1 = static_cast<int>(filter1.kh), kw1 = static_cast<int>(filter1.kw);
+    int kh2 = static_cast<int>(filter2.kh), kw2 = static_cast<int>(filter2.kw);
+    int stride1 = 0, stride2 = 0;
     int padH1 = 0, padW1 = 0, padH2 = 0, padW2 = 0;
-    ReadKernelSize(attrs, kh1, kw1, kh2, kw2);
     if (!ReadStrides(attrs, context->GetNodeName(), stride1, stride2) ||
         !ReadPads(attrs, context->GetNodeName(), padH1, padW1, padH2, padW2)) {
         return ge::GRAPH_FAILED;
@@ -915,16 +955,24 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     const int64_t n = xShape->GetDim(0);
     const int64_t hi = xShape->GetDim(2);
     const int64_t wi = xShape->GetDim(3);
-    const int64_t cout2 = f2Shape->GetDim(1) * 16;
-    const int64_t ho1 = (hi + 2 * padH1 - kh1) / stride1 + 1;
-    const int64_t wo1 = (wi + 2 * padW1 - kw1) / stride1 + 1;
+    const int64_t cout2 = filter2.cout;
+    if (n <= 0 || hi <= 0 || wi <= 0 || hi + 2LL * padH1 < kh1 || wi + 2LL * padW1 < kw1) {
+        OP_LOGE(context->GetNodeName(), "infershape: conv1 kernel exceeds padded input or input is not static positive");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t ho1 = (hi + 2LL * padH1 - kh1) / stride1 + 1;
+    const int64_t wo1 = (wi + 2LL * padW1 - kw1) / stride1 + 1;
     if (ho1 <= 0 || wo1 <= 0) {
         OP_LOGE(context->GetNodeName(), "infershape: conv1 的输出非法 %ldx%ld（hi=%ld wi=%ld）",
                 ho1, wo1, hi, wi);
         return ge::GRAPH_FAILED;
     }
-    const int64_t ho2 = (ho1 + 2 * padH2 - kh2) / stride2 + 1;
-    const int64_t wo2 = (wo1 + 2 * padW2 - kw2) / stride2 + 1;
+    if (ho1 + 2LL * padH2 < kh2 || wo1 + 2LL * padW2 < kw2) {
+        OP_LOGE(context->GetNodeName(), "infershape: conv2 kernel exceeds padded intermediate tensor");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t ho2 = (ho1 + 2LL * padH2 - kh2) / stride2 + 1;
+    const int64_t wo2 = (wo1 + 2LL * padW2 - kw2) / stride2 + 1;
     if (ho2 <= 0 || wo2 <= 0) {
         OP_LOGE(context->GetNodeName(), "infershape: conv2 的输出非法 %ldx%ld（ho1=%ld wo1=%ld）",
                 ho2, wo2, ho1, wo1);
