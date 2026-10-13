@@ -25,6 +25,10 @@ const std::array<aclTensor*, RMS_NORM_QUANT_V3_OUT_NUM> RmsNormQuantV3(
     const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
     double epsilon, bool divMode, int32_t dstType, bool outputRstd, aclTensor* rstdOut, aclOpExecutor* executor);
 
+aclnnStatus RmsNormQuantV3Empty(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale,
+                                const aclTensor* offset, const aclTensor* beta, double epsilon, bool divMode,
+                                int32_t dstType, aclTensor* rstd, aclOpExecutor* executor);
+
 } // namespace l0op
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_RMS_NORM_QUANT_V3_H_

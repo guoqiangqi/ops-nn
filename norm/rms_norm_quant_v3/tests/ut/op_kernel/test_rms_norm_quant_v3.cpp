@@ -13,6 +13,8 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cmath>
+#include <algorithm>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
@@ -29,6 +31,97 @@ protected:
     static void SetUpTestCase() { cout << "rms_norm_quant_v3_test SetUp\n" << endl; }
     static void TearDownTestCase() { cout << "rms_norm_quant_v3_test TearDown\n" << endl; }
 };
+
+namespace {
+void RunEmptyKernel(uint32_t cores, GM_ADDR rstd, GM_ADDR tiling)
+{
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(GET_TPL_TILING_KEY(COMPUTE_MODE_REDUCE_EMPTY));
+    auto kernel = [](GM_ADDR rstdAddr, GM_ADDR tilingAddr) {
+        ::rms_norm_quant_v3<COMPUTE_MODE_REDUCE_EMPTY>(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                       nullptr, nullptr, rstdAddr, nullptr, tilingAddr);
+    };
+    ICPU_RUN_KF(kernel, cores, rstd, tiling);
+}
+} // namespace
+
+TEST_F(rms_norm_quant_v3_test, empty_reduction_fills_nan_and_preserves_output_guards)
+{
+    constexpr uint64_t guard = 8;
+    constexpr float sentinel = 123.0F;
+    for (uint64_t elements : {1, 7, 8, 9, 31, 32, 33, 1023, 1024, 1025, 8193, 65537}) {
+        auto* buffer = static_cast<float*>(AscendC::GmAlloc((elements + 2 * guard) * sizeof(float)));
+        auto* tiling = static_cast<RmsNormQuantV2RegbaseEmptyTilingData*>(
+            AscendC::GmAlloc(sizeof(RmsNormQuantV2RegbaseEmptyTilingData)));
+        ASSERT_NE(buffer, nullptr);
+        ASSERT_NE(tiling, nullptr);
+        std::fill_n(buffer, elements + 2 * guard, sentinel);
+        *tiling = {};
+        tiling->rstdElements = elements;
+        tiling->perCoreElements = (((elements + 7) / 8 + 63) / 64) * 8;
+        const uint32_t cores = (elements + tiling->perCoreElements - 1) / tiling->perCoreElements;
+        RunEmptyKernel(cores, reinterpret_cast<GM_ADDR>(buffer + guard), reinterpret_cast<GM_ADDR>(tiling));
+        for (uint64_t index = 0; index < elements; ++index) {
+            ASSERT_TRUE(std::isnan(buffer[guard + index])) << "elements=" << elements << ", index=" << index;
+        }
+        for (uint64_t index = 0; index < guard; ++index) {
+            EXPECT_EQ(buffer[index], sentinel);
+            EXPECT_EQ(buffer[guard + elements + index], sentinel);
+        }
+        AscendC::GmFree(buffer);
+        AscendC::GmFree(tiling);
+    }
+}
+
+TEST_F(rms_norm_quant_v3_test, empty_reduction_supports_strided_rstd_and_does_not_write_holes)
+{
+    constexpr uint64_t size = 80;
+    constexpr uint64_t offset = 8;
+    constexpr float sentinel = 321.0F;
+    auto* buffer = static_cast<float*>(AscendC::GmAlloc(size * sizeof(float)));
+    auto* tiling = static_cast<RmsNormQuantV2RegbaseEmptyTilingData*>(
+        AscendC::GmAlloc(sizeof(RmsNormQuantV2RegbaseEmptyTilingData)));
+    ASSERT_NE(buffer, nullptr);
+    ASSERT_NE(tiling, nullptr);
+    std::fill_n(buffer, size, sentinel);
+    *tiling = {};
+    tiling->rstdElements = 15;
+    tiling->perCoreElements = 15;
+    tiling->rstdRank = 3;
+    tiling->nonContiguous = 1;
+    tiling->rstdShape[0] = 3;
+    tiling->rstdShape[1] = 5;
+    tiling->rstdShape[2] = 1;
+    tiling->rstdStrides[0] = 19;
+    tiling->rstdStrides[1] = 3;
+    tiling->rstdStrides[2] = 1;
+    RunEmptyKernel(1, reinterpret_cast<GM_ADDR>(buffer + offset), reinterpret_cast<GM_ADDR>(tiling));
+    for (uint64_t index = 0; index < size; ++index) {
+        bool written = false;
+        for (uint64_t row = 0; row < 3; ++row) {
+            for (uint64_t column = 0; column < 5; ++column) {
+                written = written || index == offset + row * 19 + column * 3;
+            }
+        }
+        if (written) {
+            EXPECT_TRUE(std::isnan(buffer[index]));
+        } else {
+            EXPECT_EQ(buffer[index], sentinel);
+        }
+    }
+    AscendC::GmFree(buffer);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(rms_norm_quant_v3_test, all_empty_outputs_do_not_dereference_any_tensor)
+{
+    auto* tiling = static_cast<RmsNormQuantV2RegbaseEmptyTilingData*>(
+        AscendC::GmAlloc(sizeof(RmsNormQuantV2RegbaseEmptyTilingData)));
+    ASSERT_NE(tiling, nullptr);
+    *tiling = {};
+    RunEmptyKernel(1, nullptr, reinterpret_cast<GM_ADDR>(tiling));
+    AscendC::GmFree(tiling);
+}
 
 TEST_F(rms_norm_quant_v3_test, test_case_full_load)
 {

@@ -18,6 +18,7 @@
 #include "arch35/rms_norm_quant_v2_regbase_recompute.h"
 #include "arch35/rms_norm_quant_v2_regbase_full_load.h"
 #include "arch35/rms_norm_quant_v2_tiling_key.h"
+#include "arch35/rms_norm_quant_v2_reduce_empty.h"
 using namespace AscendC;
 using namespace RmsNormQuantV2;
 
@@ -47,6 +48,11 @@ __aicore__ inline void rms_norm_quant_v2_impl(GM_ADDR x, GM_ADDR gamma, GM_ADDR 
         GET_TILING_DATA_WITH_STRUCT(RmsNormQuantV2RegbaseRecomputeTilingData, tilingData, tiling);
         RmsNormQuantV2RegbaseRecompute<DTYPE_X, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
         op.Init(x, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, rstd, &tilingData);
+        op.Process();
+    } else if constexpr (COMPUTE_MODE == COMPUTE_MODE_REDUCE_EMPTY) {
+        GET_TILING_DATA_WITH_STRUCT(RmsNormQuantV2RegbaseEmptyTilingData, tilingData, tiling);
+        RmsNormQuantV2ReduceEmpty op(&pipe);
+        op.Init(rstd, &tilingData);
         op.Process();
     }
 }

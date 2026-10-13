@@ -146,14 +146,14 @@
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y2`。未传入`scales2`时，该输出为shape为[1]的无效占位Tensor，不参与计算。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2`。未传入`scales2`时，该输出为无效占位Tensor，不参与计算；`x`为空Tensor时占位shape为[0]，否则为[1]。</td>
       <td>INT8、 INT4、 HIFLOAT8、 FLOAT8_E5M2、 FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>shape为与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>shape由x的shape中参与归一化的尾部维度置为1得到，参与归一化的维度数等于gamma的维度数。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -165,6 +165,7 @@
   - 当`x`的数据类型为FLOAT32时，`scales1`、`scales2`和`zero_points1`、`zero_points2`的数据类型只能为FLOAT32；当`x`的数据类型为FLOAT16或者BFLOAT16，并且`scales1`、`scales2`的数据类型为FLOAT32时，`zero_points1`、`zero_points2`的数据类型只能是FLOAT32或者INT32，否则`scales1`、`scales2`的数据类型需要与`x`的数据类型保持一致同为FLOAT16或者BFLOAT16，`zero_points1`、`zero_points2`的数据类型也需要与`x`的数据类型保持一致或者为INT8。
   - 当`y`的数据类型为INT4时，`x`、`gamma`以及`beta`的最后一维必须为偶数。
   - `zero_points2`必须在`scales2`存在的情况下，才能作为可选输入。
+  - 支持满足shape及数据类型约束的空Tensor。`x`为空Tensor时，`y1`、`y2`均为空Tensor；未启用的输出使用空占位。若启用的`rstd`非空，其元素均为NaN；所有输出均为空时不执行计算。
 
 ## 调用说明
 

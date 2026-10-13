@@ -63,25 +63,6 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* gamma, const aclTe
     return true;
 }
 
-static bool CheckTensorNotEmpty(const aclTensor* tensor, const char* tensorName)
-{
-    if (tensor != nullptr && tensor->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The %s tensor must not be empty on Ascend 950.", tensorName);
-        return false;
-    }
-    return true;
-}
-
-static bool CheckNotEmpty(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* offset,
-                          const aclTensor* beta, const aclTensor* y, bool outputRstd, const aclTensor* rstd)
-{
-    if (!CheckTensorNotEmpty(x, "x") || !CheckTensorNotEmpty(gamma, "gamma") || !CheckTensorNotEmpty(scale, "scale") ||
-        !CheckTensorNotEmpty(offset, "offset") || !CheckTensorNotEmpty(beta, "beta") || !CheckTensorNotEmpty(y, "y")) {
-        return false;
-    }
-    return !outputRstd || CheckTensorNotEmpty(rstd, "rstd");
-}
-
 static bool CheckShapeValid(const aclTensor* x, const aclTensor* gamma, const aclTensor* scale, const aclTensor* y)
 {
     OP_CHECK_MIN_DIM(x, DIMS_ONE_NUMS, return false);
@@ -228,7 +209,6 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* gamma, const
 {
     CHECK_RET(CheckNotNull(x, gamma, scale, y, outputRstd, rstd), ACLNN_ERR_PARAM_NULLPTR);
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        CHECK_RET(CheckNotEmpty(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckRegbaseDtype(x, gamma, scale, offset, beta, y, outputRstd, rstd), ACLNN_ERR_PARAM_INVALID);
     }
     CHECK_RET(CheckShapeValid(x, gamma, scale, y), ACLNN_ERR_PARAM_INVALID);
@@ -313,6 +293,7 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
                                                 bool divMode, bool outputRstd, aclTensor* y, aclTensor* rstd,
                                                 uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnRmsNormQuantV3GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnRmsNormQuantV3, DFX_IN(x, gamma, scale, offset, beta, epsilon, divMode, outputRstd),
                    DFX_OUT(y, rstd));
@@ -330,6 +311,18 @@ aclnnStatus aclnnRmsNormQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
     if (yType == op::DataType::DT_INT32) {
         yType = op::DataType::DT_INT4;
         OP_LOGD("aclnnRmsNormQuantV3 real output is int4.");
+    }
+
+    if (Ops::NN::AclnnUtil::IsRegbase() && x->IsEmpty()) {
+        if (outputRstd && !rstd->IsEmpty()) {
+            // Empty reduction: launch only this operator, writing NaN directly to the requested rstd view.
+            const auto emptyRet = l0op::RmsNormQuantV3Empty(x, gamma, scale, offset, beta, epsilon, divMode, yType,
+                                                            rstd, uniqueExecutor.get());
+            CHECK_RET(emptyRet == ACLNN_SUCCESS, emptyRet);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
     }
 
     // 预处理gamma和beta的shape（2D→1D）

@@ -101,7 +101,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>x（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>具体约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor，具体约束详见约束说明。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor，须满足shape约束。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-2</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>scale（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到y进行的scale张量，对应公式中的`scale`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>维度为1。shape大小为1或者为x的最后一维的维度。</li><li>数据类型约束详见约束说明。</li><li>该参数的值不能为0。</li></ul></td>
+      <td><ul><li>支持空Tensor，须满足shape约束。</li><li>维度为1。shape大小为1或者为x的最后一维的维度。</li><li>数据类型约束详见约束说明。</li><li>该参数的值不能为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>offset（const aclTensor*）</td>
       <td>可选输入</td>
       <td>表示量化过程中得到y进行的offset张量，对应公式中的`offset`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape需要与`scale`保持一致。</li><li>数据类型约束详见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor，须满足shape约束。</li><li>可选参数，支持传入空指针。</li><li>shape需要与`scale`保持一致。</li><li>数据类型约束详见约束说明。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT8、INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>beta（const aclTensor*）</td>
       <td>可选输入</td>
       <td>表示标准化过程中的偏移张量。对应公式中的`beta`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor，须满足shape约束。</li><li>可选参数，支持传入空指针。</li><li>数据类型需要与`x`保持一致。</li><li>如果shape为1维，shape需要与`x`最后一维的维度保持一致。</li><li>如果shape为2维，则第一维必须为1，第二维需要与`x`最后一维的维度保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-2</td>
@@ -181,7 +181,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>表示最终量化输出Tensor，对应公式中的`y`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型不为INT32时，shape需要与输入`x`一致；数据类型为INT32时，除尾轴外的维度与`x`一致，尾轴大小为`x`尾轴大小的1/8。</li></ul></td>
+      <td><ul><li>支持空Tensor，须满足shape约束。</li><li>数据类型不为INT32时，shape需要与输入`x`一致；数据类型为INT32时，除尾轴外的维度与`x`一致，尾轴大小为`x`尾轴大小的1/8。</li></ul></td>
       <td>INT8、INT32、INT4、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>1-8</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>当outputRstd为True时，rstd不支持空Tensor，最后一维大小为1，其余维度的大小与x一致。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
+      <td><ul><li>当outputRstd为True时，最后一维大小为1，其余维度的大小与x一致，支持空Tensor，但须满足该shape约束。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -248,8 +248,8 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>当outputRstd为True时，传入rstd是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x或y的维度数不在1-8范围内；gamma、beta（若存在）的维度数不为1-2；scale的维度数不为1。</td>
     </tr>
     <tr>
@@ -272,9 +272,6 @@ aclnnStatus aclnnRmsNormQuantV3(
     </tr>
     <tr>
       <td>outputRstd为True时，rstd的shape不是将x的尾轴大小置为1得到的shape，且不满足x为一维Tensor、rstd为标量的条件。</td>
-    </tr>
-    <tr>
-      <td>x、gamma、scale、y、offset（若存在）、beta（若存在）为空Tensor，或outputRstd为True时rstd为空Tensor。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_NULLPTR</td>
@@ -330,6 +327,10 @@ aclnnStatus aclnnRmsNormQuantV3(
   aclnnStatus：返回状态码。（具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)）
 
 ## 约束说明
+
+- 支持满足输入、输出shape及数据类型约束的空Tensor，即shape中存在大小为0的维度；标量不属于空Tensor。
+- `x`为空Tensor时，`y`为空Tensor。若`outputRstd`为False，或请求的`rstd`也为空Tensor，则接口直接返回，不执行计算；若请求的`rstd`非空，则将其所有元素置为NaN。例如，`x`的shape为`[0,H]`时，`rstd`的shape为`[0,1]`；`x`的shape为`[M,0]`且`M>0`时，`rstd`的shape为`[M,1]`，其元素均为NaN。
+- `gamma`、`scale`、`offset`和`beta`仍须满足各自与`x`的shape关系，不能单独置为空Tensor。
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：当`y`的数据类型为INT4时，`x`、`gamma`以及`beta`的最后一维必须为偶数。

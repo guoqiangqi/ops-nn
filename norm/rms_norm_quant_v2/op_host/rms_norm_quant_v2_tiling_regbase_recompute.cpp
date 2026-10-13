@@ -33,6 +33,9 @@ constexpr uint32_t IN_BUF_CNT = 3;
 
 bool RmsNormQuantV2RegbaseTilingRecompute::IsCapable()
 {
+    if (tilingParams.a == 0 || tilingParams.r == 0) {
+        return false;
+    }
     // baseN 是 ub 内二分累加的起点，取一个 VL(fp32)，DoOpTiling 中再按 2 倍递增
     baseN = tilingParams.vecLength;
     // ub 间二分累加算法，需要 r 至少可以折叠一次

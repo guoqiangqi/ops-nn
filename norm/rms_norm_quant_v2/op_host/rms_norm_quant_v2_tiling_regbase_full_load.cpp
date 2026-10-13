@@ -32,6 +32,9 @@ constexpr uint32_t FLOAT_SIZE = 4;
 
 bool RmsNormQuantV2RegbaseTilingFullLoad::IsCapable()
 {
+    if (tilingParams.a == 0 || tilingParams.r == 0) {
+        return false;
+    }
     tilingParams.rXDtypeAlign = Ops::Base::CeilAlign(
         tilingParams.r, tilingParams.xDtypeAlignNum); // r向上对齐到 一个Block能容纳x个数 的整数倍
     tilingParams.rAlign = Ops::Base::CeilAlign(tilingParams.r,

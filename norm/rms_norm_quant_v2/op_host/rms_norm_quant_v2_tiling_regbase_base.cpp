@@ -14,7 +14,9 @@
  */
 
 #include "rms_norm_quant_v2_tiling.h"
+#include "rms_norm_quant_v2_empty_shape.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#include <limits>
 
 namespace optiling {
 using namespace NormCheck;
@@ -46,6 +48,25 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
         return g_vec_1_shape;
     }
     return in_shape;
+}
+
+static bool GetEmptyShapeSize(const gert::Shape& shape, size_t begin, size_t end, int64_t& size)
+{
+    size = 1;
+    for (size_t axis = begin; axis < end; ++axis) {
+        if (shape.GetDim(axis) == 0) {
+            size = 0;
+            return true;
+        }
+    }
+    for (size_t axis = begin; axis < end; ++axis) {
+        const int64_t dim = shape.GetDim(axis);
+        if (dim < 0 || (dim != 0 && size > std::numeric_limits<int64_t>::max() / dim)) {
+            return false;
+        }
+        size *= dim;
+    }
+    return true;
 }
 
 ge::graphStatus RmsNormQuantV2RegbaseTilingBase::CheckDtypeVaild(ge::DataType& srcDtype,
@@ -116,6 +137,10 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOptionalInput()
 bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
 {
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckInputOutputShapeSize.");
+    if (ops::rms_norm_quant::HasEmptyDim(context_->GetInputShape(X_INDEX)->GetStorageShape())) {
+        // Empty x is legal only when the usual shape/dtype relationships below also hold.
+        return true;
+    }
     const std::vector<std::pair<const gert::StorageShape*, const char*>> tensorShapes = {
         {context_->GetInputShape(X_INDEX), "x"},
         {context_->GetInputShape(GAMMA_INDEX), "gamma"},
@@ -130,8 +155,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
     for (const auto& [tensorShape, tensorName] : tensorShapes) {
         if (tensorShape != nullptr && tensorShape->GetStorageShape().GetShapeSize() == 0) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), tensorName, "0",
-                                                      "RmsNormQuantV2 and RmsNormQuantV3 do not support empty "
-                                                      "tensors on Ascend 950");
+                                                      "The tensor must not be empty when x is non-empty");
             return false;
         }
     }
@@ -146,7 +170,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
         const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
         if (rstdShape != nullptr && rstdShape->GetStorageShape().GetShapeSize() == 0) {
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "rstd", "0",
-                                                      "RmsNormQuantV3 does not support an empty rstd tensor when "
+                                                      "rstd must not be empty when x is non-empty and "
                                                       "output_rstd is true");
             return false;
         }
@@ -361,7 +385,10 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputShape()
 
         auto xShapeVal = EnsureNotScalar(xShape->GetStorageShape());
         auto gammaShapeVal = EnsureNotScalar(gammaShape->GetStorageShape());
-        auto rstdShapeVal = EnsureNotScalar(rstdShape->GetStorageShape());
+        // Only the empty kernel writes directly to an ACLNN output view. Its logical shape can differ
+        // from the backing storage shape; normal kernels retain their existing contiguous contract.
+        const bool isEmptyInput = ops::rms_norm_quant::HasEmptyDim(xShape->GetStorageShape());
+        auto rstdShapeVal = EnsureNotScalar(isEmptyInput ? rstdShape->GetOriginShape() : rstdShape->GetStorageShape());
 
         size_t xDimNum = xShapeVal.GetDimNum();
         size_t gammaDimNum = gammaShapeVal.GetDimNum();
@@ -641,14 +668,24 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     tilingParams.r = 1;
     tilingParams.q = 1;
 
-    for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
-        tilingParams.a *= xShape.GetDim(i);
-    }
-    for (size_t i = 0; i < gammaDimNum; i++) {
-        tilingParams.r *= gammaShape.GetDim(i);
-    }
-    for (size_t i = 0; i < scales1DimNum; i++) {
-        tilingParams.q *= scales1Shape.GetDim(i);
+    if (ops::rms_norm_quant::HasEmptyDim(xShape)) {
+        // A zero dimension need not be the first axis. Avoid overflow before reaching that zero,
+        // and reject an unrepresentable nonempty rstd element count before selecting the empty kernel.
+        OP_CHECK_IF(!GetEmptyShapeSize(xShape, 0, xDimNum - gammaDimNum, tilingParams.a) ||
+                        !GetEmptyShapeSize(gammaShape, 0, gammaDimNum, tilingParams.r) ||
+                        !GetEmptyShapeSize(scales1Shape, 0, scales1DimNum, tilingParams.q),
+                    OP_LOGE(context_->GetNodeName(), "An empty-input dimension product is invalid or overflows."),
+                    return ge::GRAPH_FAILED);
+    } else {
+        for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
+            tilingParams.a *= xShape.GetDim(i);
+        }
+        for (size_t i = 0; i < gammaDimNum; i++) {
+            tilingParams.r *= gammaShape.GetDim(i);
+        }
+        for (size_t i = 0; i < scales1DimNum; i++) {
+            tilingParams.q *= scales1Shape.GetDim(i);
+        }
     }
     // Set input dtype
     auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
@@ -681,7 +718,7 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(EPS_ATTR_INDEX);
     tilingParams.epsilon = epsilon == nullptr ? DEFAULT_DPSILON : *epsilon;
-    tilingParams.avgFactor = 1.0f / static_cast<float>(tilingParams.r);
+    tilingParams.avgFactor = tilingParams.r == 0 ? 0.0f : 1.0f / static_cast<float>(tilingParams.r);
     tilingParams.optionMask = ((static_cast<uint64_t>(tilingParams.hasScales2 ? 1 : 0) << 0) |
                                (static_cast<uint64_t>(tilingParams.hasZeroPoints1 ? 1 : 0) << 1) |
                                (static_cast<uint64_t>(tilingParams.hasZeroPoints2 ? 1 : 0) << 2) |

@@ -35,6 +35,7 @@ namespace rms_norm_quant_v2 {
 enum class ComputeMode : uint64_t {
     FULL_LOAD = 0,
     RECOMPUTE = 1,
+    REDUCE_EMPTY = 2,
 };
 
 class RmsNormQuantV2TilingKey {
@@ -179,6 +180,24 @@ protected:
 
 private:
     RmsNormQuantV2RegbaseFullLoadTilingData tilingData;
+};
+
+class RmsNormQuantV2RegbaseTilingEmpty : public RmsNormQuantV2RegbaseTilingBase {
+public:
+    explicit RmsNormQuantV2RegbaseTilingEmpty(gert::TilingContext* tilingContext)
+        : RmsNormQuantV2RegbaseTilingBase(tilingContext)
+    {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    ge::graphStatus SetRstdStrides();
+    RmsNormQuantV2RegbaseEmptyTilingData tilingData{};
 };
 
 class RmsNormQuantV2RegbaseTilingRecompute : public RmsNormQuantV2RegbaseTilingBase {

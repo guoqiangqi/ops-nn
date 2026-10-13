@@ -10,6 +10,7 @@
 
 #include <string>
 #include <vector>
+#include <limits>
 
 #include <gtest/gtest.h>
 
@@ -33,7 +34,8 @@ public:
 };
 
 bool ValidateShapeAttrs(const std::vector<gert::StorageShape*>& inputShapes,
-                        const std::vector<gert::StorageShape*>& outputShapes, bool isV3, bool outputRstd)
+                        const std::vector<gert::StorageShape*>& outputShapes, bool isV3, bool outputRstd,
+                        bool runEmptyTiling = false, RmsNormQuantV2RegbaseEmptyTilingData* result = nullptr)
 {
     const std::string opType = isV3 ? "RmsNormQuantV3" : "RmsNormQuantV2";
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
@@ -46,6 +48,8 @@ bool ValidateShapeAttrs(const std::vector<gert::StorageShape*>& inputShapes,
     auto tilingData = gert::TilingData::CreateCap(TILING_DATA_CAPACITY);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(WORKSPACE_ELEMENT_CAPACITY);
     optiling::RmsNormQuantV2CompileInfo compileInfo;
+    compileInfo.totalCoreNum = 64;
+    compileInfo.maxUbSize = 245760;
     char platformInfo = 0;
     if (tilingData == nullptr || workspaceHolder == nullptr) {
         return false;
@@ -75,6 +79,22 @@ bool ValidateShapeAttrs(const std::vector<gert::StorageShape*>& inputShapes,
     auto* context = holder.GetContext<gert::TilingContext>();
     if (context == nullptr) {
         return false;
+    }
+    if (runEmptyTiling) {
+        optiling::RmsNormQuantV2RegbaseTilingEmpty tiling(context);
+        const auto status = tiling.DoTiling();
+        if (status == ge::GRAPH_SUCCESS) {
+            EXPECT_EQ(context->GetTilingKey(),
+                      optiling::rms_norm_quant_v2::RmsNormQuantV2TilingKey()
+                          .SetComputeMode(optiling::rms_norm_quant_v2::ComputeMode::REDUCE_EMPTY)
+                          .GetTilingKey());
+            EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0U);
+            if (result != nullptr) {
+                *result = *static_cast<const RmsNormQuantV2RegbaseEmptyTilingData*>(
+                    context->GetRawTilingData()->GetData());
+            }
+        }
+        return status == ge::GRAPH_SUCCESS;
     }
     RmsNormQuantV2RegbaseTilingForTest tiling(context);
     return tiling.GetShapeAttrsInfoForTest() == ge::GRAPH_SUCCESS;
@@ -124,4 +144,89 @@ TEST(RmsNormQuantV2EmptyTensorTiling, validates_rstd_only_when_requested)
 
     EXPECT_FALSE(ValidateShapeAttrs(inputShapes, outputShapes, true, true));
     EXPECT_TRUE(ValidateShapeAttrs(inputShapes, outputShapes, true, false));
+}
+
+TEST(RmsNormQuantV2EmptyTensorTiling, empty_batch_and_empty_reduction_use_empty_template)
+{
+    for (bool isV3 : {false, true}) {
+        for (bool dual : {false, true}) {
+            for (int64_t rows : {0, 1, 7, 8, 9, 33, 8193, 65537}) {
+                gert::StorageShape x = {{rows, 0}, {rows, 0}};
+                gert::StorageShape gamma = {{0}, {0}};
+                gert::StorageShape scale = {{1}, {1}};
+                gert::StorageShape y = x;
+                gert::StorageShape dummy = {{0}, {0}};
+                gert::StorageShape rstd = {{rows, 1}, {rows, 1}};
+                std::vector<gert::StorageShape*> inputs = {&x,      &gamma,  &scale, dual ? &scale : nullptr,
+                                                           nullptr, nullptr, &gamma};
+                std::vector<gert::StorageShape*> outputs = {&y, dual ? &y : &dummy};
+                if (isV3) {
+                    outputs.push_back(&rstd);
+                }
+                RmsNormQuantV2RegbaseEmptyTilingData result{};
+                ASSERT_TRUE(ValidateShapeAttrs(inputs, outputs, isV3, isV3, true, &result));
+                EXPECT_EQ(result.rstdElements, isV3 ? rows : 0);
+                if (isV3 && rows != 0) {
+                    EXPECT_EQ(result.perCoreElements % 8, 0U);
+                }
+            }
+        }
+    }
+}
+
+TEST(RmsNormQuantV2EmptyTensorTiling, empty_multi_axis_reduction_keeps_batch_dimensions)
+{
+    gert::StorageShape x = {{3, 0, 64}, {3, 0, 64}};
+    gert::StorageShape gamma = {{0, 64}, {0, 64}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape dummy = {{0}, {0}};
+    gert::StorageShape rstd = {{3, 1, 1}, {3, 1, 1}};
+    std::vector<gert::StorageShape*> inputs = {&x, &gamma, &scale, nullptr, nullptr, nullptr, nullptr};
+    std::vector<gert::StorageShape*> outputs = {&x, &dummy, &rstd};
+    RmsNormQuantV2RegbaseEmptyTilingData result{};
+    ASSERT_TRUE(ValidateShapeAttrs(inputs, outputs, true, true, true, &result));
+    EXPECT_EQ(result.rstdElements, 3U);
+    EXPECT_EQ(result.rstdRank, 3U);
+    EXPECT_EQ(result.rstdShape[0], 3U);
+    rstd = {{3, 0, 1}, {3, 0, 1}};
+    EXPECT_FALSE(ValidateShapeAttrs(inputs, outputs, true, true, true));
+}
+
+TEST(RmsNormQuantV2EmptyTensorTiling, empty_reduction_uses_logical_rstd_shape)
+{
+    gert::StorageShape x = {{3, 0}, {3, 0}};
+    gert::StorageShape gamma = {{0}, {0}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape dummy = {{0}, {0}};
+    // An ACLNN output view can have a different backing allocation shape.
+    gert::StorageShape rstd = {{3, 1}, {11}};
+    std::vector<gert::StorageShape*> inputs = {&x, &gamma, &scale, nullptr, nullptr, nullptr, nullptr};
+    std::vector<gert::StorageShape*> outputs = {&x, &dummy, &rstd};
+    RmsNormQuantV2RegbaseEmptyTilingData result{};
+    ASSERT_TRUE(ValidateShapeAttrs(inputs, outputs, true, true, true, &result));
+    EXPECT_EQ(result.rstdElements, 3U);
+    EXPECT_EQ(result.rstdRank, 2U);
+    EXPECT_EQ(result.rstdShape[0], 3U);
+    EXPECT_EQ(result.rstdShape[1], 1U);
+}
+
+TEST(RmsNormQuantV2EmptyTensorTiling, empty_input_does_not_overflow_dimension_products)
+{
+    const auto huge = std::numeric_limits<int64_t>::max();
+    gert::StorageShape x = {{huge, 2, 0}, {huge, 2, 0}};
+    gert::StorageShape gamma = {{0}, {0}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape dummy = {{0}, {0}};
+    gert::StorageShape rstd = {{huge, 2, 1}, {huge, 2, 1}};
+    std::vector<gert::StorageShape*> inputs = {&x, &gamma, &scale, nullptr, nullptr, nullptr, nullptr};
+    std::vector<gert::StorageShape*> outputs = {&x, &dummy, &rstd};
+    EXPECT_FALSE(ValidateShapeAttrs(inputs, outputs, true, true, true));
+
+    // The mathematical product is zero even though the zero is after two huge axes.
+    x = {{huge, 2, 0}, {huge, 2, 0}};
+    gamma = {{huge, 2, 0}, {huge, 2, 0}};
+    rstd = {{1, 1, 1}, {1, 1, 1}};
+    RmsNormQuantV2RegbaseEmptyTilingData result{};
+    ASSERT_TRUE(ValidateShapeAttrs(inputs, outputs, true, true, true, &result));
+    EXPECT_EQ(result.rstdElements, 1U);
 }
