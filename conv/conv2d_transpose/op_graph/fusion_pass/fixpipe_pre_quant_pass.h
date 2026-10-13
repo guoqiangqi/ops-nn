@@ -13,8 +13,8 @@
  * \brief Cube + AscendDequant + (relu) + AscendQuant fusion pass
  */
 
-#ifndef COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PRE_QUANT_PASS_H_
-#define COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PRE_QUANT_PASS_H_
+#ifndef CONV2D_TRANSPOSE_FIXPIPE_PRE_QUANT_PASS_H_
+#define CONV2D_TRANSPOSE_FIXPIPE_PRE_QUANT_PASS_H_
 
 #include <map>
 #include <memory>
@@ -131,4 +131,4 @@ private:
 };
 } // namespace ops
 
-#endif // COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PRE_QUANT_PASS_H_
+#endif // CONV2D_TRANSPOSE_FIXPIPE_PRE_QUANT_PASS_H_
