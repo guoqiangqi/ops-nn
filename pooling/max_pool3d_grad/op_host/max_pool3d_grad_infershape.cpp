@@ -12,6 +12,7 @@
  * \file max_pool3d_grad_infershape_arch35.cpp
  * \brief
  */
+#include <algorithm>
 #include <string>
 #include "error_util.h"
 #include "exe_graph/runtime/infer_shape_context.h"
@@ -148,6 +149,84 @@ ge::graphStatus CheckAttrInfo(const gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus CalculatePadsForMaxPool3DGrad(const gert::InferShapeContext* context, const gert::Shape* xShape)
+{
+    const char* opName_ = "MaxPool3DGrad";
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+
+    const int64_t xDimNum = static_cast<int64_t>(xShape->GetDimNum());
+    OP_CHECK_IF(xDimNum < static_cast<int64_t>(CDHW_DIM_NUM),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "length of orig_x shape",
+                                                      std::to_string(xDimNum).c_str(),
+                                                      "rank of orig_x should be 4(CDHW or DHWC) or 5(NCDHW or NDHWC)"),
+                return ge::GRAPH_FAILED);
+
+    const char* padding = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, padding);
+    std::string paddingStr(padding);
+    if (paddingStr == "CALCULATED") {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    int64_t pads[6] = {0, 0, 0, 0, 0, 0};
+    if (paddingStr == "SAME") {
+        const char* dataFormat = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, dataFormat);
+        std::string dataFormatStr(dataFormat);
+
+        size_t dDimIdx = static_cast<size_t>(xDimNum) - (CDHW_DIM_NUM - 1);
+        size_t hDimIdx = static_cast<size_t>(xDimNum) - (CDHW_DIM_NUM - 2);
+        size_t wDimIdx = static_cast<size_t>(xDimNum) - 1;
+        size_t dAttrIdx = SHAPE_D_DIM;
+        size_t hAttrIdx = SHAPE_H_DIM;
+        size_t wAttrIdx = SHAPE_W_DIM;
+        if (dataFormatStr == "NDHWC") {
+            dDimIdx -= 1;
+            hDimIdx -= 1;
+            wDimIdx -= 1;
+            dAttrIdx -= 1;
+            hAttrIdx -= 1;
+            wAttrIdx -= 1;
+        }
+
+        auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(KSIZE_ATTR_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
+        auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(STRIDES_ATTR_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, strides);
+        const auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
+        const auto stridesData = static_cast<const int64_t*>(strides->GetData());
+        const int64_t kernelD = ksizeData[dAttrIdx];
+        const int64_t kernelH = ksizeData[hAttrIdx];
+        const int64_t kernelW = ksizeData[wAttrIdx];
+        const int64_t strideD = stridesData[dAttrIdx];
+        const int64_t strideH = stridesData[hAttrIdx];
+        const int64_t strideW = stridesData[wAttrIdx];
+        const int64_t inputD = xShape->GetDim(dDimIdx);
+        const int64_t inputH = xShape->GetDim(hDimIdx);
+        const int64_t inputW = xShape->GetDim(wDimIdx);
+
+        const int64_t tailsD = inputD % strideD;
+        const int64_t tailsH = inputH % strideH;
+        const int64_t tailsW = inputW % strideW;
+        const int64_t padD = std::max((tailsD > 0 ? kernelD - tailsD : kernelD - strideD), 0LL);
+        const int64_t padH = std::max((tailsH > 0 ? kernelH - tailsH : kernelH - strideH), 0LL);
+        const int64_t padW = std::max((tailsW > 0 ? kernelW - tailsW : kernelW - strideW), 0LL);
+        pads[0] = padD / 2;
+        pads[1] = padD / 2 + padD % 2;
+        pads[2] = padH / 2;
+        pads[3] = padH / 2 + padH % 2;
+        pads[4] = padW / 2;
+        pads[5] = padW / 2 + padW % 2;
+    }
+
+    OP_LOGD(context->GetNodeName(), "MaxPool3DGrad padding is %s, calculated pads is [%s]", paddingStr.c_str(),
+            (std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " + std::to_string(pads[2]) + ", " +
+             std::to_string(pads[3]) + ", " + std::to_string(pads[4]) + ", " + std::to_string(pads[5]))
+                .c_str());
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -207,6 +286,12 @@ ge::graphStatus InferShapeForMaxPool3DGrad(gert::InferShapeContext* context)
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DGrad infershape handle unknown rank.");
         return ge::GRAPH_SUCCESS;
     }
+
+    auto padsRet = CalculatePadsForMaxPool3DGrad(context, xShape);
+    OP_CHECK_IF(padsRet != GRAPH_SUCCESS,
+                OP_LOGD("InferShapeForMaxPool3DGrad", "CalculatePadsForMaxPool3DGrad return unsuccessful"),
+                return ge::GRAPH_FAILED);
+
     yShape->SetDimNum(xDimNum);
     *yShape = *xShape;
 
