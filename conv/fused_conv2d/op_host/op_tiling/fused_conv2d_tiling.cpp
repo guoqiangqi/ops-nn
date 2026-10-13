@@ -107,7 +107,7 @@ inline bool ExpectedInstanceNum(const char* name, size_t got, const char* nodeNa
     return false;
 }
 
-// 读一个 OPTIONAL 的 Int 属性。属性全是 OPTIONAL，一个都不传是合法的，所以
+// Read an optional Int attribute or its registered default; required attrs are checked separately.
 // GetAttrNum() 的边界和 nullptr 都要兜住。
 inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t dflt)
 {
@@ -402,7 +402,7 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
         return false;
     }
     size_t n = 0, c = 1, h = 2, w = 3;
-    switch (desc->GetOriginFormat()) {
+    switch (static_cast<ge::Format>(ge::GetPrimaryFormat(desc->GetOriginFormat()))) {
         case ge::FORMAT_NCHW: break;
         case ge::FORMAT_NHWC: c = 3; h = 1; w = 2; break;
         case ge::FORMAT_HWCN: n = 3; c = 2; h = 0; w = 1; break;
@@ -449,6 +449,21 @@ bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0,
     o1 = static_cast<int>(p[1]);
     return true;
 }
+// Geometry uses int arithmetic. Reject an unrepresentable padded extent before
+// its multiplication/addition reaches the shared host/kernel geometry code.
+bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad,
+                       const char* nodeName, int64_t& output)
+{
+    const int64_t padded = input + 2LL * pad;
+    if (input <= 0 || kernel <= 0 || stride <= 0 || pad < 0 ||
+        padded < kernel || padded > std::numeric_limits<int>::max()) {
+        OP_LOGE(nodeName, "fused_conv2d: padded convolution extent must contain its kernel and fit int");
+        return false;
+    }
+    output = (padded - kernel) / stride + 1;
+    return output > 0 && output <= std::numeric_limits<int>::max();
+}
+
 } // namespace
 
 namespace optiling {
@@ -706,9 +721,9 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
         !ReadLogicalFilter(&f2Shape->GetOriginShape(), f2Desc, context->GetNodeName(), 2, filter2)) {
         return ge::GRAPH_FAILED;
     }
-    if (xDesc->GetStorageFormat() != ge::FORMAT_NCHW || yDesc->GetStorageFormat() != ge::FORMAT_NCHW ||
-        f1Desc->GetStorageFormat() != ge::FORMAT_FRACTAL_Z ||
-        f2Desc->GetStorageFormat() != ge::FORMAT_FRACTAL_Z) {
+    if (ge::GetPrimaryFormat(xDesc->GetStorageFormat()) != ge::FORMAT_NCHW || ge::GetPrimaryFormat(yDesc->GetStorageFormat()) != ge::FORMAT_NCHW ||
+        ge::GetPrimaryFormat(f1Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z ||
+        ge::GetPrimaryFormat(f2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z) {
         OP_LOGE(context->GetNodeName(), "fused_conv2d: storage formats must be NCHW/FRACTAL_Z/FRACTAL_Z/NCHW");
         return ge::GRAPH_FAILED;
     }
@@ -774,6 +789,14 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     uint64_t l1Size = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
     const int l1Budget = (l1Size == 0) ? (1024 * 1024) : static_cast<int>(l1Size);
+
+    int64_t ho1 = 0, wo1 = 0, ho2 = 0, wo2 = 0;
+    if (!CheckedConvExtent(p.hi, p.kh1, p.stride1, p.padH1, context->GetNodeName(), ho1) ||
+        !CheckedConvExtent(p.wi, p.kw1, p.stride1, p.padW1, context->GetNodeName(), wo1) ||
+        !CheckedConvExtent(ho1, p.kh2, p.stride2, p.padH2, context->GetNodeName(), ho2) ||
+        !CheckedConvExtent(wo1, p.kw2, p.stride2, p.padW2, context->GetNodeName(), wo2)) {
+        return ge::GRAPH_FAILED;
+    }
 
     S::Geometry g;
     const int rc = S::PickHb(p, static_cast<int>(aicNum), l1Budget, g);
@@ -915,7 +938,7 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     const auto* f1Desc = context->GetDynamicInputDesc(IR_FILTERS, 0);
     const auto* f2Desc = context->GetDynamicInputDesc(IR_FILTERS, 1);
     LogicalFilter filter1, filter2;
-    if (xDesc == nullptr || xDesc->GetOriginFormat() != ge::FORMAT_NCHW || xShape->GetDimNum() != 4 ||
+    if (xDesc == nullptr || ge::GetPrimaryFormat(xDesc->GetOriginFormat()) != ge::FORMAT_NCHW || xShape->GetDimNum() != 4 ||
         !ReadLogicalFilter(f1Shape, f1Desc, context->GetNodeName(), 1, filter1) ||
         !ReadLogicalFilter(f2Shape, f2Desc, context->GetNodeName(), 2, filter2)) {
         return ge::GRAPH_FAILED;
@@ -956,26 +979,11 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
     const int64_t hi = xShape->GetDim(2);
     const int64_t wi = xShape->GetDim(3);
     const int64_t cout2 = filter2.cout;
-    if (n <= 0 || hi <= 0 || wi <= 0 || hi + 2LL * padH1 < kh1 || wi + 2LL * padW1 < kw1) {
-        OP_LOGE(context->GetNodeName(), "infershape: conv1 kernel exceeds padded input or input is not static positive");
-        return ge::GRAPH_FAILED;
-    }
-    const int64_t ho1 = (hi + 2LL * padH1 - kh1) / stride1 + 1;
-    const int64_t wo1 = (wi + 2LL * padW1 - kw1) / stride1 + 1;
-    if (ho1 <= 0 || wo1 <= 0) {
-        OP_LOGE(context->GetNodeName(), "infershape: conv1 的输出非法 %ldx%ld（hi=%ld wi=%ld）",
-                ho1, wo1, hi, wi);
-        return ge::GRAPH_FAILED;
-    }
-    if (ho1 + 2LL * padH2 < kh2 || wo1 + 2LL * padW2 < kw2) {
-        OP_LOGE(context->GetNodeName(), "infershape: conv2 kernel exceeds padded intermediate tensor");
-        return ge::GRAPH_FAILED;
-    }
-    const int64_t ho2 = (ho1 + 2LL * padH2 - kh2) / stride2 + 1;
-    const int64_t wo2 = (wo1 + 2LL * padW2 - kw2) / stride2 + 1;
-    if (ho2 <= 0 || wo2 <= 0) {
-        OP_LOGE(context->GetNodeName(), "infershape: conv2 的输出非法 %ldx%ld（ho1=%ld wo1=%ld）",
-                ho2, wo2, ho1, wo1);
+    int64_t ho1 = 0, wo1 = 0, ho2 = 0, wo2 = 0;
+    if (!CheckedConvExtent(hi, kh1, stride1, padH1, context->GetNodeName(), ho1) ||
+        !CheckedConvExtent(wi, kw1, stride1, padW1, context->GetNodeName(), wo1) ||
+        !CheckedConvExtent(ho1, kh2, stride2, padH2, context->GetNodeName(), ho2) ||
+        !CheckedConvExtent(wo1, kw2, stride2, padW2, context->GetNodeName(), wo2)) {
         return ge::GRAPH_FAILED;
     }
 

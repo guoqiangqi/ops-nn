@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <vector>
+#include <limits>
 #include "infer_shape_context_faker.h"
 #include "op_impl_registry.h"
 
@@ -22,7 +23,9 @@ gert::Shape Shape(const std::vector<int64_t>& dims)
 }
 
 ge::graphStatus Infer(const std::vector<int64_t>& logical1, const std::vector<int64_t>& logical2,
-                      ge::Format origin, gert::Shape& output)
+                      ge::Format origin, gert::Shape& output, bool omitGeometryAttrs = false,
+                      const std::vector<int64_t>& strides = {1, 2},
+                      const std::vector<int64_t>& pads = {0, 1, 1, 0})
 {
     auto x = Shape({1, 32, 20, 30});
     auto f1 = Shape(logical1);
@@ -35,10 +38,14 @@ ge::graphStatus Infer(const std::vector<int64_t>& logical1, const std::vector<in
         .NodeIoNum(9, 1)
         .IrInstanceNum({1, 2, 2, 2, 2}, {1})
         .InputShapes(inputs)
-        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-                    {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2})},
-                    {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 1, 1, 0})}})
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW);
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}};
+    if (!omitGeometryAttrs) {
+        attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides));
+        attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads));
+    }
+    faker.NodeAttrs(attrs);
     for (int i = 0; i < 9; ++i) {
         const ge::Format fmt = i == 0 ? ge::FORMAT_NCHW : (i <= 2 ? origin : ge::FORMAT_ND);
         faker.NodeInputTd(i, ge::DT_FLOAT16, fmt, i == 1 || i == 2 ? ge::FORMAT_FRACTAL_Z : fmt);
@@ -89,4 +96,28 @@ TEST(FusedConv2dInferShape, rejects_missing_or_inconsistent_logical_metadata)
     EXPECT_EQ(Infer({64, 32, 0, 3}, {2, 64, 3, 1}, ge::FORMAT_NCHW, output), ge::GRAPH_FAILED);
     EXPECT_EQ(Infer({64, 16, 1, 3}, {2, 64, 3, 1}, ge::FORMAT_NCHW, output), ge::GRAPH_FAILED);
     EXPECT_EQ(Infer({64, 32, 1, 3}, {2, 32, 3, 1}, ge::FORMAT_NCHW, output), ge::GRAPH_FAILED);
+}
+
+TEST(FusedConv2dInferShape, omitted_geometry_uses_unit_stride_and_zero_padding)
+{
+    gert::Shape output;
+    ASSERT_EQ(Infer({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, true), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(output.GetDim(0), 1);
+    EXPECT_EQ(output.GetDim(1), 96);
+    EXPECT_EQ(output.GetDim(2), 16);
+    EXPECT_EQ(output.GetDim(3), 26);
+}
+
+TEST(FusedConv2dInferShape, malformed_geometry_and_unrepresentable_padding_are_rejected)
+{
+    gert::Shape output;
+    for (const auto& strides : std::vector<std::vector<int64_t>>{{}, {1}, {0, 1}, {1, -1}}) {
+        EXPECT_EQ(Infer({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, false,
+                        strides, {0, 0}), ge::GRAPH_FAILED);
+    }
+    for (const auto& pads : std::vector<std::vector<int64_t>>{{}, {0}, {-1, 0},
+             {std::numeric_limits<int>::max(), 0}, {0, std::numeric_limits<int>::max()}}) {
+        EXPECT_EQ(Infer({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, false,
+                        {1, 1}, pads), ge::GRAPH_FAILED);
+    }
 }

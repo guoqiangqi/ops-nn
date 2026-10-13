@@ -108,3 +108,40 @@ TEST(FusedConv2dOnnxPlugin, RejectsMalformedExplicitGeometry)
             << attr.first << " length=" << attr.second.size();
     }
 }
+
+TEST(FusedConv2dOnnxPlugin, RequiresDtypeAndBiasMaskAndRejectsRemovedKernelSize)
+{
+    for (const std::string missing : {"dtype", "bias_mask"}) {
+        auto node = MakeNode();
+        for (int i = node.attribute_size() - 1; i >= 0; --i) {
+            if (node.attribute(i).name() == missing) { node.mutable_attribute()->DeleteSubrange(i, 1); }
+        }
+        ge::op::FusedConv2d dst("fc2d_missing_required");
+        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED);
+    }
+    auto node = MakeNode();
+    AddInts(node, "kernel_size", {3, 3});
+    ge::op::FusedConv2d dst("fc2d_removed_attr");
+    EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED);
+}
+
+TEST(FusedConv2dOnnxPlugin, PrivateCalibrationDefaultsAndOverridesArePreserved)
+{
+    auto node = MakeNode();
+    ge::op::FusedConv2d defaults("fc2d_private_defaults");
+    ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, defaults), domi::SUCCESS);
+    EXPECT_EQ(GetInts(defaults, "fixed_shift"), (std::vector<int64_t>{42, 42}));
+    int64_t shift = -1;
+    ASSERT_EQ(defaults.GetAttr("a16w8_shift", shift), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(shift, 29);
+    AddInts(node, "fixed_shift", {34, 37});
+    auto* attr = node.add_attribute();
+    attr->set_name("a16w8_shift");
+    attr->set_type(ge::onnx::AttributeProto::INT);
+    attr->set_i(27);
+    ge::op::FusedConv2d overrides("fc2d_private_overrides");
+    ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, overrides), domi::SUCCESS);
+    EXPECT_EQ(GetInts(overrides, "fixed_shift"), (std::vector<int64_t>{34, 37}));
+    ASSERT_EQ(overrides.GetAttr("a16w8_shift", shift), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(shift, 27);
+}

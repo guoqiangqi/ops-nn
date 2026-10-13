@@ -1674,3 +1674,22 @@ TEST_F(FusedConv2dTiling, rejects_inconsistent_filter_origin_and_storage)
     iv.f1Origin[2] = 1; // Origin says 1x3, physical K still contains 3x3 weights.
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
+
+TEST_F(FusedConv2dTiling, rejects_unrepresentable_padded_extents_before_shared_geometry)
+{
+    for (const auto& pads : std::vector<std::vector<int64_t>>{
+            {std::numeric_limits<int>::max(), 0}, {0, std::numeric_limits<int>::max()}}) {
+        Invocation iv = BaseFp16();
+        iv.pads = pads;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(FusedConv2dTiling, primary_fractal_z_format_accepts_subformat_and_rejects_c04)
+{
+    Invocation iv = BaseFp16();
+    iv.filterStorageFormat = static_cast<ge::Format>(ge::GetFormatFromSub(ge::FORMAT_FRACTAL_Z, 1));
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_SUCCESS);
+    iv.filterStorageFormat = ge::FORMAT_FRACTAL_Z_C04;
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}

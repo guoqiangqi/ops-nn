@@ -10,4 +10,10 @@
 
 if(UT_TEST_ALL OR OP_HOST_UT)
     add_modules_ut_sources(HOSTNAME ${OP_FRAMEWORK_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    # NodeProto includes the generated ONNX protobuf header. Inherit its matching
+    # repository headers rather than relying on a system protobuf installation.
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE ascend_protobuf_static)
+    target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE ascend_protobuf_static)
+    # Match the ONNX plugin and the cached protobuf/Abseil string_view ABI.
+    set_source_files_properties(test_fused_conv2d_onnx_plugin.cpp PROPERTIES COMPILE_OPTIONS "-std=c++14")
 endif()
