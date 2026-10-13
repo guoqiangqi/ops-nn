@@ -111,6 +111,7 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     // C GM layout
     using layoutC = asc::te::nd_ext_layout_ptn;
 
+    
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4)) {
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     } else if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && isHifp8) {
