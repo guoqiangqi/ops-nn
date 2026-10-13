@@ -94,6 +94,10 @@ KernelStatus SparseFillEmptyRowsCpuKernel::ComputeSparseFillEmptyRows(const CpuK
     const int64_t n = indices->GetTensorShape()->GetDimSize(0);
     const int64_t denseRows = PtrToPtr<void, int64_t>(denseShape->GetData())[0];
     const int64_t rank = indices->GetTensorShape()->GetDimSize(1);
+    if (values->NumElements() != n) {
+        KERNEL_LOG_ERROR("values element count %ld does not match indices.shape[0] %ld.", values->NumElements(), n);
+        return KERNEL_STATUS_PARAM_INVALID;
+    }
     if (denseRows < 0) {
         KERNEL_LOG_ERROR("dense_shape[0] must be non-negative, but got %ld.", denseRows);
         return KERNEL_STATUS_PARAM_INVALID;
@@ -103,6 +107,24 @@ KernelStatus SparseFillEmptyRowsCpuKernel::ComputeSparseFillEmptyRows(const CpuK
             KERNEL_LOG_ERROR("dense_shape[0] = 0 but indices.shape[0] = %ld", n);
             return KERNEL_STATUS_PARAM_INVALID;
         }
+        outputIndices->GetTensorShape()->SetDimSizes({0, rank});
+        outputValues->GetTensorShape()->SetDimSizes({0});
+        return KERNEL_STATUS_OK;
+    }
+
+    const int64_t denseRank = denseShape->GetTensorShape()->GetDimSize(0);
+    const auto* denseShapeData = PtrToPtr<void, int64_t>(denseShape->GetData());
+    bool hasZeroDimension = false;
+    for (int64_t dim = 0; dim < denseRank; ++dim) {
+        hasZeroDimension = hasZeroDimension || (denseShapeData[dim] == 0);
+    }
+    if (hasZeroDimension) {
+        if (n != 0) {
+            KERNEL_LOG_ERROR("dense_shape contains a zero dimension but indices.shape[0] = %ld.", n);
+            return KERNEL_STATUS_PARAM_INVALID;
+        }
+        auto* emptyRowIndicatorData = PtrToPtr<void, bool>(emptyRowIndicator->GetData());
+        std::fill_n(emptyRowIndicatorData, denseRows, true);
         outputIndices->GetTensorShape()->SetDimSizes({0, rank});
         outputValues->GetTensorShape()->SetDimSizes({0});
         return KERNEL_STATUS_OK;
