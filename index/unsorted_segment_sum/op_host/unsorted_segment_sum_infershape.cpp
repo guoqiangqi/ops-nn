@@ -97,17 +97,83 @@ static graphStatus InferShape4UnsortedSegment(gert::InferShapeContext* context)
     }
 
     // dynamic shape is -1 and not dynamic shape
+    // pre-check const-ness to avoid misleading ERROR logs from GetConstInt on non-const inputs
     int64_t num_segments = 0;
-    if (!Ops::Base::GetConstInt(context, INPUT_NUM_SEGMENTS_IDX, num_segments)) {
+    const gert::Tensor* numSegmentsTensor = context->GetInputTensor(INPUT_NUM_SEGMENTS_IDX);
+    const bool numSegmentsIsConst = numSegmentsTensor != nullptr && numSegmentsTensor->GetAddr() != nullptr;
+    if (!numSegmentsIsConst) {
+        OP_LOGD(context->GetNodeName(), "num_segments is not a const tensor, set num_segments to -1");
+        num_segments = UNKNOWN_DIM_VALUE_;
+    } else if (!Ops::Base::GetConstInt(context, INPUT_NUM_SEGMENTS_IDX, num_segments)) {
         OP_LOGD(context->GetNodeName(), "get num_segments_tensor unsuccessful, set num_segments to -1");
         num_segments = UNKNOWN_DIM_VALUE_;
     }
-
     return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape,
                                          context->GetNodeName());
 }
 
+static graphStatus InferShapeRange4UnsortedSegment(gert::InferShapeRangeContext* context)
+{
+    const gert::Range<gert::Shape>* xShapeRange = context->GetInputShapeRange(INPUT_X_IDX);
+    const gert::Range<gert::Shape>* segmentIdsShapeRange = context->GetInputShapeRange(INPUT_SEGMENTS_ID_IDX);
+    gert::Range<gert::Shape>* outputShapeRange = context->GetOutputShapeRange(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRange);
+    OP_CHECK_NULL_WITH_CONTEXT(context, segmentIdsShapeRange);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShapeRange);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRange->GetMin());
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapeRange->GetMax());
+    OP_CHECK_NULL_WITH_CONTEXT(context, segmentIdsShapeRange->GetMin());
+    OP_CHECK_NULL_WITH_CONTEXT(context, segmentIdsShapeRange->GetMax());
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShapeRange->GetMin());
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShapeRange->GetMax());
+
+    const gert::Shape* xMinShape = xShapeRange->GetMin();
+    const gert::Shape* xMaxShape = xShapeRange->GetMax();
+    const gert::Shape* segmentIdsMaxShape = segmentIdsShapeRange->GetMax();
+
+    const size_t xRank = xMaxShape->GetDimNum();
+    const size_t segmentIdsRank = segmentIdsMaxShape->GetDimNum();
+    OP_CHECK_IF(xRank < segmentIdsRank,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x, segment_ids",
+                    (Shape2String(*xMaxShape) + ", " + Shape2String(*segmentIdsMaxShape)).c_str(),
+                    "the rank of segment_ids must not be greater than the rank of x"),
+                return ge::GRAPH_FAILED);
+
+    // read the const num_segments value; when not readable, dim 0 falls back to [0, -1]:
+    // num_segments is semantically non-negative, same convention as unique_dim / where
+    int64_t numSegments = UNKNOWN_DIM_VALUE_;
+    const gert::TensorRange* numSegmentsTensorRange = context->GetInputTensorRange(INPUT_NUM_SEGMENTS_IDX);
+    if (numSegmentsTensorRange != nullptr && numSegmentsTensorRange->GetMax() != nullptr) {
+        const gert::Tensor* numSegmentsTensor = numSegmentsTensorRange->GetMax();
+        const ge::DataType numSegmentsDtype = numSegmentsTensor->GetDataType();
+        if (numSegmentsDtype == ge::DT_INT64 && numSegmentsTensor->GetData<int64_t>() != nullptr) {
+            numSegments = numSegmentsTensor->GetData<int64_t>()[0];
+        } else if (numSegmentsDtype == ge::DT_INT32 && numSegmentsTensor->GetData<int32_t>() != nullptr) {
+            numSegments = static_cast<int64_t>(numSegmentsTensor->GetData<int32_t>()[0]);
+        }
+    }
+    const int64_t outputDim0Min = (numSegments >= 0) ? numSegments : 0;
+    const int64_t outputDim0Max = (numSegments >= 0) ? numSegments : UNKNOWN_DIM_VALUE_;
+
+    const size_t outputRank = xRank - segmentIdsRank + 1;
+    gert::Shape* outputMinShape = outputShapeRange->GetMin();
+    gert::Shape* outputMaxShape = outputShapeRange->GetMax();
+    outputMinShape->SetDimNum(outputRank);
+    outputMaxShape->SetDimNum(outputRank);
+    // dim 0 comes from num_segments, the rest inherit the range of x
+    outputMinShape->SetDim(0, outputDim0Min);
+    outputMaxShape->SetDim(0, outputDim0Max);
+    for (size_t i = 1; i < outputRank; i++) {
+        const size_t xDimIdx = i + segmentIdsRank - 1;
+        outputMinShape->SetDim(i, xMinShape->GetDim(xDimIdx));
+        outputMaxShape->SetDim(i, xMaxShape->GetDim(xDimIdx));
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(UnsortedSegmentSum)
     .InferShape(InferShape4UnsortedSegment)
+    .InferShapeRange(InferShapeRange4UnsortedSegment)
     .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX});
 } // namespace ops
