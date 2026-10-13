@@ -31,28 +31,28 @@
 
 - 计算公式：
 
+  记query序号 $i \in [0, numQueries)$，$pos_i$ 为更新前的seqLens[i]，blockTablesFlat为blockTables按行展开的一维视角，blockTablesStride为blockTables的列数：
+
   $$
-  blockIdx是当前代码被执行的核的index。
+  inputTokens[i] = sampledTokenIds[i][0]
   $$
 
   $$
-  blockTablesStride = blockTables.stride(0)
+  inputPositions[i] = pos_i
   $$
 
   $$
-  inputTokens[blockIdx] = sampledTokenIds[blockIdx]
+  seqLens[i] = pos_i + 1
   $$
 
   $$
-  inputPositions[blockIdx] = seqLens[blockIdx]
+  slotMapping[i] = (blockTablesFlat[floor(pos_i / blockSize)] + blockTablesStride \times i) \times blockSize + (pos_i \bmod blockSize)
   $$
 
-  $$
-  seqLens[blockIdx] = seqLens[blockIdx] + 1
-  $$
+  padding行（numQueries ≤ j < numSeqs，按核数步长稀疏写入，仅核0执行）：
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  inputTokens[j] = 0,\quad inputPositions[j] = 0,\quad slotMapping[j] = -1
   $$
 
 ## 函数原型
@@ -112,7 +112,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>inputTokens（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStep计算的入参/出参，公式中的输出inputTokens，用于更新vLLM模型中的token值。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>sampledTokenIds（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStep计算的入参，用于储存tokenID，公式中的输入sampledTokenIds。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numQueries一致，第二维长度为1。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numQueries一致，第二维长度为1。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>inputPositions（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStep计算的入参/出参，公式中的输出inputPositions，用于记录token的index。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -141,8 +141,8 @@ aclnnStatus aclnnAdvanceStep(
       <tr>
       <td>seqLens（aclTensor*）</td>
       <td>输入/输出</td>
-      <td>待进行AdvanceStep计算的入参/出参，用于记录不同blockIdx下seq的长度，公式中的输入/输出seqLens。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>待进行AdvanceStep计算的入参/出参，用于记录每个序列的长度，公式中的输入/输出seqLens。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>slotMapping（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStep计算的入参/出参，公式中的输出slotMapping，用于将token值在序列中的位置映射到物理位置。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -161,8 +161,8 @@ aclnnStatus aclnnAdvanceStep(
       <tr>
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
-      <td>待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td>待进行AdvanceStep计算的入参，用于记录每个序列各block的物理块编号，公式中的输入blockTables。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize且不为0。</li><li>取值范围是非负整数。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>numSeqs（int64_t）</td>
       <td>输入</td>
       <td>记录输入的seq数量，大小与seqLens的长度一致。</td>
-      <td><ul><li>取值范围是小于200000000的正整数。</li><li>numSeqs的值大于输入numQueries的值。</li></ul></td>
+      <td><ul><li>取值范围是大于0的整数。</li><li>numSeqs的值大于输入numQueries的值。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -250,8 +250,8 @@ aclnnStatus aclnnAdvanceStep(
     <td>inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据类型不在支持的范围之内。</td>
   </tr>
   <tr>
-    <td rowspan="3">aclnnAdvanceStepGetWorkspaceSize failed</td>
-    <td rowspan="3">561002</td>
+    <td rowspan="6">aclnnAdvanceStepGetWorkspaceSize failed</td>
+    <td rowspan="6">561002</td>
     <td>输入inputTokens、inputPositions、seqLens、slotMapping、blockTables的shape的第一维长度与numSeqs不一致。</td>
   </tr>
   <tr>
@@ -259,6 +259,15 @@ aclnnStatus aclnnAdvanceStep(
   </tr>
   <tr>
     <td>输入numSeqs的值小于等于输入numQueries的值。</td>
+  </tr>
+  <tr>
+    <td>输入inputTokens、inputPositions、seqLens、slotMapping的shape维度不为1，或者sampledTokenIds、blockTables的shape维度不为2。</td>
+  </tr>
+  <tr>
+    <td>输入blockTables的shape的第二维长度不为正数。</td>
+  </tr>
+  <tr>
+    <td>输入的数据格式不是ND。</td>
   </tr>
 </tbody>
 </table>

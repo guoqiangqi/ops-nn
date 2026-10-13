@@ -262,8 +262,8 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     for (int i = 0; i < seqsNum; ++i) {
         for (int j = 0; j < tokenEachReqs_; ++j) {
             int64_t index = i * elementNum / seqsNum + j;
-            int offset = bufferLocal.GetValue(index);
-            int v = blockTablesGm_[blockTablesOffset].GetValue(offset);
+            int64_t offset = bufferLocal.GetValue(index);
+            int64_t v = blockTablesGm_[blockTablesOffset].GetValue(offset);
             slotMappingLocal.SetValue(index, v);
         }
     }

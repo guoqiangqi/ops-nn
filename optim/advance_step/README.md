@@ -19,28 +19,46 @@
 
 - 计算公式：
 
+  V1路径（spec_token与accepted_num均未传入），记query序号 $i \in [0, numQueries)$，$pos_i$ 为更新前的seqLens[i]，blockTablesFlat为blockTables按行展开的一维视角，blockTablesStride为blockTables的列数：
+
   $$
-  blockIdx是当前代码被执行的核的index。
+  inputTokens[i] = sampledTokenIds[i][0]
   $$
 
   $$
-  blockTablesStride = blockTables.stride(0)
+  inputPositions[i] = pos_i
   $$
 
   $$
-  inputTokens[blockIdx] = sampledTokenIds[blockIdx]
+  seqLens[i] = pos_i + 1
   $$
 
   $$
-  inputPositions[blockIdx] = seqLens[blockIdx]
+  slotMapping[i] = (blockTablesFlat[floor(pos_i / blockSize)] + blockTablesStride \times i) \times blockSize + (pos_i \bmod blockSize)
+  $$
+
+  padding行（numQueries ≤ j < numSeqs，按核数步长稀疏写入，仅核0执行）：inputTokens[j] = 0、inputPositions[j] = 0、slotMapping[j] = -1。
+
+  V2路径（spec_token与accepted_num同时传入，投机采样），记request序号 $s \in [0, numSeqs)$，specNum为spec_token第二维长度，tokenEachReqs = specNum + 1，行内列 $j \in [0, tokenEachReqs)$，$acc_s$为accepted_num[s]，$pos_{s,j}$为更新前的inputPositions[s][j]：
+
+  $$
+  inputPositions[s][j] = pos_{s,j} + acc_s + 1
   $$
 
   $$
-  seqLens[blockIdx] = seqLens[blockIdx] + 1
+  seqLens[s][j] = inputPositions[s][j] + 1
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  slotMapping[s][j] = blockTables[s][floor(inputPositions[s][j] / blockSize)] \times blockSize + (inputPositions[s][j] \bmod blockSize)
+  $$
+
+  $$
+  minIndex_s = sampledTokenIds第s行（末尾补-1后）首个-1的位置；\ lastToken_s = -1（若minIndex_s = 0，行首为-1哨兵），否则 lastToken_s = sampledTokenIds[s][minIndex_s - 1]
+  $$
+
+  $$
+  inputTokens[s][0] = lastToken_s;\quad inputTokens[s][1 : specNum+1] = specToken[s][0 : specNum]
   $$
 
 ## 参数说明
@@ -132,12 +150,14 @@
 
 - 数据类型：所有输入、输出仅支持INT64。
 - 数据格式：所有输入仅支持ND格式。
-- 属性约束：numSeqs、numQueries、blockSize必须为大于0的整数，且numSeqs必须小于200000000。
+- 属性约束：numSeqs、numQueries、blockSize必须为大于0的整数。
 - 形状约束（spec_token与accepted_num均未传入，V1路径）：
-  - inputTokens、inputPositions、seqLens、slotMapping、blockTables的第一维长度必须等于numSeqs。
+  - inputTokens、inputPositions、seqLens、slotMapping的第一维长度必须等于numSeqs，且必须为1维。
   - sampledTokenIds的shape必须为[numQueries, 1]。
+  - blockTables必须为2维，第一维长度必须等于numSeqs，第二维长度必须大于0（不支持空Tensor）。
   - numSeqs必须大于numQueries。
 - 形状约束（spec_token与accepted_num同时传入，V2路径）：
+  - numSeqs必须等于numQueries。
   - inputTokens、inputPositions、seqLens、slotMapping的shape必须为[numSeqs * (1 + specNum)]，specNum为spec_token第二维长度。
   - sampledTokenIds的shape必须为[numSeqs, (1 + specNum)]，spec_token的shape必须为[numSeqs, specNum]，accepted_num的shape必须为[numSeqs]。
   - blockTables的shape必须为[numSeqs, blockTablesStride]，第二维长度blockTablesStride必须大于0。
@@ -147,8 +167,10 @@
 ### 用户保证约束（涉及数据内容或内存布局，host侧无法校验，由调用方保证，违反时可能导致计算错误或越界访问）
 
 - 所有输入Tensor必须连续，不支持非连续Tensor。
-- inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据值须为符合业务语义的有效值（正整数，如token ID、序列长度、block编号、物理槽位等）。
+- inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据值须为符合业务语义的有效值（非负整数，如token ID、序列长度、block编号、物理槽位等；V2路径的sampledTokenIds额外允许-1哨兵值，表示该位置起无接受的token）。
 - blockTables的第二维长度必须大于seqLens中最大值除以blockSize，保证block表能覆盖所有序列的最大block索引。
+- V1路径numQueries不得超过AIV核数（Ascend950PR为46）：kernel的query循环上界为AIV核数，超出部分静默不更新（不报错）。
+- V2路径下inputPositions、seqLens、acceptedNum、blockTables的值及计算出的slot编号须在int32表示范围内（kernel内部使用int32中间表示计算）。
 
 ## 调用说明
 

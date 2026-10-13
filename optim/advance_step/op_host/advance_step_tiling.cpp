@@ -39,7 +39,6 @@ static constexpr int64_t IDX_OPTIONAL_INPUT__ACCEPTED_NUM = 7;
 static constexpr int64_t IDX_ATTR__NUM_SEQS = 0;
 static constexpr int64_t IDX_ATTR__NUM_QUERIES = 1;
 static constexpr int64_t IDX_ATTR__BLOCK_SIZE = 2;
-static constexpr int64_t MAX_NUMSEQS = 200000000;
 
 inline static int64_t AlignBytes(int64_t elementNum, int64_t bytes = sizeof(int64_t))
 {
@@ -90,8 +89,6 @@ bool AdvanceStepTilingHelper::CheckAttrs()
     OP_CHECK_IF(this->numQueries_ < 1, OP_LOGE(context_, "Non-positive attr num_queries, tiling failed."),
                 return false);
     OP_CHECK_IF(this->blockSize_ < 1, OP_LOGE(context_, "Non-positive attr block_size, tiling failed."), return false);
-    OP_CHECK_IF(this->numSeqs_ >= MAX_NUMSEQS,
-                OP_LOGE(context_, "numSeqs %ld should be smaller than 200000000.", this->numSeqs_), return false);
     OP_LOGD(context_, "End CheckAttr");
     return true;
 }
@@ -323,6 +320,12 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
                 OP_LOGE("CheckAdvTiling", "numSeqs %ld should not be smaller or equal to numQueries %ld ",
                         this->numSeqs_, this->numQueries_),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(input0_storage_shape.GetDimNum() != 1 || input2_storage_shape.GetDimNum() != 1 ||
+                    input3_storage_shape.GetDimNum() != 1 || input4_storage_shape.GetDimNum() != 1 ||
+                    input1_storage_shape.GetDimNum() != 2 || input5_storage_shape.GetDimNum() != 2,
+                OP_LOGE("CheckAdvTiling", "input rank is invalid, inputTokens/inputPositions/seqLens/slotMapping "
+                                          "should be 1-D, sampledTokenIds/blockTables should be 2-D."),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(input0_storage_shape.GetDim(0) != this->numSeqs_,
                 OP_LOGE("CheckAdvTiling", "numSeqs %ld should equal to inputTokens's dim %ld ", this->numSeqs_,
                         input0_storage_shape.GetDim(0)),
@@ -342,6 +345,9 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
     OP_CHECK_IF(input5_storage_shape.GetDim(0) != this->numSeqs_,
                 OP_LOGE("CheckAdvTiling", "numSeqs %ld should equal to blockTables's first dim %ld ", this->numSeqs_,
                         input5_storage_shape.GetDim(0)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(input5_storage_shape.GetDim(1) < 1,
+                OP_LOGE("CheckAdvTiling", "blockTables shape 2nd dim must be positive, empty tensor is not supported."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(input1_storage_shape.GetDim(0) != this->numQueries_,
                 OP_LOGE("CheckAdvTiling", "numQueries %ld should equal to sampledTokenIds's first dim %ld ",
