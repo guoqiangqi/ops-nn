@@ -277,5 +277,7 @@ TEST_F(l2_gemm_syrk_test, gemm_syrk_reject_null_a)
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    // 空指针入参按 CANN aclnn 规范返回 ACLNN_ERR_PARAM_NULLPTR（修复前被
+    // 掩码为 ACLNN_ERR_PARAM_INVALID，GemmSyrkGetWorkspaceSizeCommon 现透传真实错误码）。
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
