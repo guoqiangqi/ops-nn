@@ -40,7 +40,7 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 {
-    if (!IsArchAfter35() && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -74,7 +74,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
-    if (!IsArchAfter35() && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return false;
     }
 

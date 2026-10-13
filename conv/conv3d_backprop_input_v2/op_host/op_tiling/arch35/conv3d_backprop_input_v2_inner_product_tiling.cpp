@@ -616,7 +616,7 @@ bool Conv3DDXV2InnerProductTiling::AnalyzeDtype() const
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
 {
-    if (!IsArchAfter35() && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -653,7 +653,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfoBase()
 {
     opName_ = context_->GetNodeName();
-    if (!IsArchAfter35() && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return ge::GRAPH_SUCCESS;
     }
     if (SetCoreMemSizeInfo() != ge::GRAPH_SUCCESS) {
@@ -703,7 +703,7 @@ bool Conv3DDXV2InnerProductTiling::NeedVectorCore()
 
 bool Conv3DDXV2InnerProductTiling::CheckVectorCoreNum()
 {
-    if (!IsArchAfter35()) {
+    if (!IsArchAfter35(context_)) {
         return true;
     }
 
@@ -807,7 +807,7 @@ bool Conv3DDXV2InnerProductTiling::IsOneDimSplitInputAdmitted() const
     if (runInfo_.batch_n != 1) {
         return false;
     }
-    if (!IsArchAfter35()) {
+    if (!IsArchAfter35(context_)) {
         return false;
     }
     const auto* outputBackpropDesc = context_->GetInputDesc(OUTPUT_BP_INDEX);
@@ -1043,7 +1043,7 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::IsCapable()
 {
-    if (!IsArchAfter35() && !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return false;
     }
 
@@ -2039,7 +2039,7 @@ bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params
     if (biasSize > BT_BUFFER_SIZE) {
         l1Params.isBiasFullLoad = 0U;
         OP_LOGD(opName_, "biasSize: %lu, BT_BUFFER_SIZE: %lu, isBiasFullLoad: false", biasSize, BT_BUFFER_SIZE);
-        if (hasBiasFlag_ && IsArchAfter35()) {
+        if (hasBiasFlag_ && IsArchAfter35(context_)) {
             OP_LOGE(opName_, "bias size exceeds BT buffer limit, not support");
             return false;
         }
@@ -2493,13 +2493,6 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_woExpand((runInfo_.dedy_w - 1) * runInfo_.stride_w + 1);
     dxt.set_dkHkWk(static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w);
     dxt.set_hkWk(static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w);
-}
-
-bool Conv3DDXV2InnerProductTiling::IsArchAfter35() const
-{
-    return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
-           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
 }
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const

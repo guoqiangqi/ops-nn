@@ -174,7 +174,6 @@ struct OtherParams {
 };
 
 bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up);
-bool IsArchAfter35(const gert::TilingContext* context);
 bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype);
 bool ValidateConvBackpropContext(const gert::TilingContext* context);
 bool CheckAttrRangeDilations(const gert::TilingContext* context, const int64_t* dilations);
