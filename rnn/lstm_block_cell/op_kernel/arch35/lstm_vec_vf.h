@@ -466,15 +466,18 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
 /* Store one fp32 plane's n real columns per row to a [B, H] GM output,
  * casting fp32 -> T first when T is a 2-byte type.
  *
- * fp32 路径同步为「单点事件对」（PIPE_ALL 全停的精确替代，CastSpan /
- * MergePairKS 同款纪律）：
- *   pre  V_MTE3    —— RAW：srcPlane 由 V 管产出，MTE3 store 必须等 V 完成；
+ * fp32 路径为「单点事件对」同步（PIPE_ALL 全停的精确替代，C1 已验证）：
+ *   pre  V_MTE3    —— RAW：srcPlane 由 V 管产出（链尾 V op），MTE3 store
+ *                     必须等 V 完成；
  *   post MTE3_V    —— WAR：后续 V 重写该平面（如 TanhVec 复用 gci）前，
  *                     store 必须读毕；
  *   post MTE3_MTE2 —— WAR：下一个 unit 的 merge load（MTE2 写 gate 平面）
  *                     前，store 必须读毕。MTE2/MTE3 是独立队列，无此事件
  *                     对则跨 unit 的平面复用存在竞态。
- * half 路径维持 PIPE_ALL（Cast 输出属混合 dtype 纪律，见 RoundHalfPlane）。 */
+ * ⚠ half 路径维持两个 PIPE_ALL：fp32<->half Cast 不走 V 队列事件排序
+ * （仓内实测登记，见交接文档 §9.2），Cast 产出/重写边界的事件对均无效，
+ * 必须 PA 全停（split 例 ANC_096/EDGE_461/RND_405 实测事件对方案
+ * mare 1.5~6.2 回归）。 */
 template <typename T>
 __aicore__ inline void StorePlane(AscendC::GlobalTensor<T>& dstGM, const AscendC::LocalTensor<T>& halfBuf,
                                   const AscendC::LocalTensor<float>& srcPlane, uint32_t gmRowOff, uint32_t colOff,
@@ -522,15 +525,26 @@ __aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM, AscendC::Global
             const uint32_t n = (L.planeElems < L.hid - off) ? L.planeElems : (L.hid - off);
             const uint32_t pad = ch::CeilAlign(n * sizeof(T), 32) / sizeof(T) - n;
             PadLoadRow<T>(halfBuf, bGM[g * L.hid + off], n, n + pad);
-            AscendC::PipeBarrier<PIPE_ALL>();
             if constexpr (isHalf) {
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
                 AscendC::Cast(fBuf, halfBuf, AscendC::RoundMode::CAST_NONE, n + pad);
                 AscendC::PipeBarrier<PIPE_ALL>();
                 PadStoreRows<float>(wsGM[g * Hpad + off], fBuf, 1, n, n + pad, 0);
+                /* store 读毕 fBuf 后下一轮 Cast(V) 才可重写：Cast 不走 V
+                 * 队列事件排序，此处必须 PIPE_ALL。 */
+                AscendC::PipeBarrier<PIPE_ALL>();
             } else {
+                /* fp32: load(MTE2) -> store(MTE3) 无 V/Cast 中介，用
+                 * MTE2_MTE3 事件对直接序两条搬运队列。 */
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE3>(static_cast<event_t>(1));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE3>(static_cast<event_t>(1));
                 PadStoreRows<float>(wsGM[g * Hpad + off], halfBuf, 1, n, n + pad, 0);
+                /* store 读毕 halfBuf 后下一轮 load(MTE2) 才可重写（fp32
+                 * 无 Cast，单点对有效）。 */
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
             }
-            AscendC::PipeBarrier<PIPE_ALL>();
         }
     }
 }
@@ -612,7 +626,10 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
         sp.rsv = 0;
         AscendC::DataCopyPad<half>(hiGM[off], hiH, sp);
         AscendC::DataCopyPad<half>(loGM[off], loH, sp);
-        AscendC::PipeBarrier<PIPE_ALL>(); /* store 读毕 hiH/loH 后下一块 load 才可重写 */
+        /* ⚠ store 读毕 hiH/loH 后下一块的 Cast(V) 才可重写：Cast 不走 V
+         * 队列事件排序（§9.2 实测登记），MTE3_V 单点对对 Cast 无效，
+         * 必须 PIPE_ALL 全停。 */
+        AscendC::PipeBarrier<PIPE_ALL>();
         off += n;
         left -= n;
     }
@@ -888,11 +905,13 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     /* ---- epilogue for nTile j: the production block, verbatim ---- */
 
     /* cs_prev rows: GM [rowOff, rowOff+count) x cols [colOff, colOff+n).
-     * fp32: MTE2 load 后接单点 MTE2_V 事件对（epilogue 的 V 管消费）。
-     * half: load->Cast 边界与 Cast 输出纪律均维持 PIPE_ALL（混合 dtype）。 */
+     * 两条路径的 load->consumer 边界均为单点 MTE2_V 事件对（CastSpan /
+     * MergePairKS 同款；MTE2 队列完成对 V 管消费生效，与 dtype 无关）。
+     * half 的 Cast 输出 -> 后续 V 读保留 PIPE_ALL（混合 dtype 纪律）。 */
     if constexpr (isHalf) {
         PadLoadRows<T>(halfBuf, csPrevGM[rowOff + colOff], count, n, nPad, (L.hid - n) * sizeof(T));
-        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
         AscendC::Cast(cc, halfBuf, AscendC::RoundMode::CAST_NONE, work);
         AscendC::PipeBarrier<PIPE_ALL>();
     } else {
@@ -903,19 +922,24 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
 
     /* peephole weight slices [colOff, colOff+n).
      * fp32: 三个 MTE2 load 之后一个 MTE2_V 事件对（MTE2 队列保序，一次
-     * wait 覆盖全部三个 load）；half: load->Cast->load 交替维持全停。 */
+     * wait 覆盖全部三个 load）；half: 每个 load->Cast 边界用 MTE2_V 事件对，
+     * Cast 输出 -> 下一个 load（WAR，V 读毕 halfBuf 才可重写）由其后的
+     * PIPE_ALL 覆盖（全量 barrier 序 V 完成）。 */
     if (usePeephole) {
         if constexpr (isHalf) {
             PadLoadRow<T>(halfBuf, wciGM[colOff], n, nPad);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
             AscendC::Cast(wci, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
             AscendC::PipeBarrier<PIPE_ALL>();
             PadLoadRow<T>(halfBuf, wcfGM[colOff], n, nPad);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
             AscendC::Cast(wcf, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
             AscendC::PipeBarrier<PIPE_ALL>();
             PadLoadRow<T>(halfBuf, wcoGM[colOff], n, nPad);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
             AscendC::Cast(wco, halfBuf, AscendC::RoundMode::CAST_NONE, nPad);
             AscendC::PipeBarrier<PIPE_ALL>();
         } else {
@@ -928,14 +952,11 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     }
 
     /* ICFO activation up to the clipped cs (the o logit stays RAW).
-     * 尾同步：fp32 下 LstmCellGates 全为 V 管链（互锁 + VF 域 barrier 内
-     * 置），紧随的 StorePlane 自带 V_MTE3 pre 事件对，无需全停；half 下
-     * Select 链 -> StorePlane Cast 的边界维持 PIPE_ALL（混合 dtype 纪律）。 */
+     * 尾同步无需全停：各平面的最后写手均已被 LstmCellGates 内部同步序完
+     * （half: RoundHalfPlane/TanhVec 内置 PIPE_ALL、cellClip Select 链尾
+     * PIPE_V；fp32: VF 域 barrier / StorePlane 的 V_MTE3 pre 对）。 */
     LstmCellGates<T>(gi, gci, gf, go, cc, t1, t2, t3, msk, wci, wcf, wco, halfBuf, count, nPad, forgetBias, cellClip,
                      usePeephole);
-    if constexpr (isHalf) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
 
     /* Stores in TF output order; co reuses gci, h reuses gf. */
     StorePlane<T>(outI, halfBuf, gi, rowOff, colOff, count, n, nPad, L.hid, work);
