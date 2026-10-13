@@ -864,11 +864,6 @@ bool Conv3DDXV2InnerProductTiling::ChooseLocalWTile(const L0TilingParams& l0Para
 bool Conv3DDXV2InnerProductTiling::RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params,
                                                       CoreTilingParams& coreParams)
 {
-    (void)CalcKSegment();
-    if (tilingRunInfo_.enableSplitK) {
-        // 优先split K
-        return false;
-    }
     InitBaseMNK(l0Params);
     if (!ChooseLocalWTile(l0Params)) {
         return false;
@@ -936,7 +931,22 @@ void Conv3DDXV2InnerProductTiling::RestoreLocalWAttempt(const LocalWAttemptState
     localWSplitTileW_ = state.localWSplitTileW;
 }
 
-bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
+uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin,
+                                                               uint64_t singleCoreM) const
+{
+    if (baseM == 0 || singleCoreCin == 0 || singleCoreM == 0) {
+        return UINT64_MAX;
+    }
+    const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
+    const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                                  nCnt;
+    // 与 SelectMSplit 相同的关键路径代价模型，保证切w与当前策略评分可比
+    const MSplitChoice current = EvaluateMSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, parallelWork,
+                                                static_cast<uint64_t>(coreNum_), singleCoreM);
+    return current.criticalWork;
+}
+
+bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCriticalWork)
 {
     if (!IsJointLocalWSplitCapable()) {
         return false;
@@ -960,15 +970,26 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit()
         restore();
         return false;
     }
+    // 与当前已决定的tiling策略对比评分，仅当切w严格更优时才启用
+    const uint64_t localWCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                coreParams.singleCoreM);
+    if (localWCriticalWork >= baselineCriticalWork) {
+        OP_LOGD(context_->GetNodeName(),
+                "Skip joint local-W tiling: criticalWork=%ld not better than current tiling criticalWork=%ld",
+                static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
+        restore();
+        return false;
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
     OP_LOGW(
         context_->GetNodeName(),
         "Enable joint local-W tiling: W=%ld, mCnt=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
-        "localL1W=%ld, coreNum=%ld",
+        "localL1W=%ld, coreNum=%ld, criticalWork=%ld, baselineCriticalWork=%ld",
         static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(mCnt), static_cast<int64_t>(localWSplitTileW_),
         l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
-        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()));
+        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()),
+        static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
     return true;
 }
 
@@ -1514,11 +1535,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    if (TryJointLocalWSplit()) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
-
     // 计算K轴分段大小实现Cout轴切分，判断是否需要切分
     if (CalcKSegment() == ge::GRAPH_SUCCESS && tilingRunInfo_.enableSplitK) {
         OP_LOGD(opName_, "Enable Split K.");
@@ -1556,8 +1572,19 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "check vector coreNum failed.");
         return ge::GRAPH_FAILED;
     }
+
+    // 先完成当前策略的全部计算并落盘tiling数据，作为切w的对比基线
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+
+    // 切w判断后移至全部计算结束后：仅当评分优于当前已决定的策略才启用切w
+    const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                  coreParams.singleCoreM);
+    if (TryJointLocalWSplit(baselineCriticalWork)) {
+        PrintTilingSummary();
+        return ge::GRAPH_SUCCESS;
+    }
+
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
