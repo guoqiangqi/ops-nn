@@ -12,7 +12,7 @@
 #define OPS_INDEX_SCATTER_ND_UPDATE_GRAPH_PLUGIN_SCATTER_ND_UPDATE_PROTO_H_
 
 #include "graph/operator_reg.h"
-#include "version/metadef_version.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace ge {
 
@@ -39,22 +39,12 @@ namespace ge {
 * Compatible with the TensorFlow operator ScatterNdUpdate.
 */
 REG_OP(ScatterNdUpdate)
-    .INPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
-#endif
-    }))
+    .INPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4}))
     .INPUT(indices, TensorType::IndexNumberType())
-    .INPUT(updates, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8,
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
-#endif
-    }))
-    .OUTPUT(var, TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
-    DT_HIFLOAT4
-#endif
-    }))
+    .INPUT(updates,
+           TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4}))
+    .OUTPUT(var,
+            TensorType({BasicType(), DT_BOOL, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4}))
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ScatterNdUpdate)
 
