@@ -123,6 +123,18 @@ __aicore__ inline void SigmoidVecVF(const AscendC::LocalTensor<T>& dst, const As
     asc_vf_call<SigmoidVF<T>>(dstAddr, srcAddr, n, oneRep, repTimes);
 }
 
+/* Reg::Cast traits（PR#10942 LSTMBlockCellGrad 同款，master 验证过）：
+ * fp32->b16: CAST_RINT（RNE）+ NO_SAT（IEEE 754 上溢到 +-Inf，同 HL
+ * CAST_RINT 语义）；b16->fp32: CAST_NONE（无损升宽）。Reg::Cast 是 VF 域
+ * 寄存器指令，挂 V 管队列硬件串行——互锁与类型化事件对对其有效（HL 混合
+ * dtype Cast 不走 V 队列事件排序，只能 PIPE_ALL，这是两者的本质区别）。 */
+constexpr AscendC::Reg::CastTrait kCastTraitF32ToB16{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait kCastTraitB16ToF32{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                     AscendC::Reg::MaskMergeMode::ZEROING,
+                                                     AscendC::RoundMode::CAST_NONE};
+
 /* ---------------------------------------------------------------------------------------------
  * Ragged 1-D slice helpers (DataCopyPad; GM side byte-granular on 3510).
  * ------------------------------------------------------------------------------------------- */
@@ -569,7 +581,38 @@ __aicore__ inline void BiasPrepass(AscendC::GlobalTensor<T> bGM, AscendC::Global
  * 缓冲复用 VECCALC 门平面（预处理阶段空闲）：fBuf/fTmp/loF 各跨 2 个相邻
  * 平面（Bump 连续分配），hiH/loH 用 t2+t3 跨度与 halfBuf。
  * ------------------------------------------------------------------------------------------- */
-template <typename T = float>
+/* SplitCastVf -- hi/lo 拆分的寄存器链（单次 asc_vf_call，PR#10942 融合式）：
+ * LoadAlign(v) -> Cast down(hi16) -> Cast up(hiF) -> Sub(v-hiF) -> Cast down(lo16)
+ * -> StoreAlign(hi16/lo16)。与 C5b 失败的「独立搬运式」（CastDownReg +
+ * CastUpReg + HL Sub 多次调用 + fTmp/loF UB 中转）不同：一次调用、寄存器内
+ * 完成、无中间平面，load/store 次数减半，开销与 HL 块处理同级。
+ * Reg::Cast 挂 V 管队列 -> 互锁/事件对有效，无 PA。 */
+__simd_vf__ inline void SplitCastVfImpl(__ubuf__ half* hiAddr, __ubuf__ half* loAddr, __ubuf__ float* srcAddr,
+                                        uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<float> v;
+    AscendC::Reg::RegTensor<float> hiF;
+    AscendC::Reg::RegTensor<half> hi16;
+    AscendC::Reg::RegTensor<half> lo16;
+    AscendC::Reg::MaskReg mask;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t off = i * oneRepeatSize;
+        uint32_t rem = count - off;
+        mask = AscendC::Reg::UpdateMask<float>(rem);
+        AscendC::Reg::LoadAlign(v, srcAddr + off);
+        AscendC::Reg::Cast<half, float, kCastTraitF32ToB16>(hi16, v, mask);   /* hi = RNE(v) */
+        AscendC::Reg::Cast<float, half, kCastTraitB16ToF32>(hiF, hi16, mask); /* fp32(hi) 无损升回 */
+        AscendC::Reg::Sub(v, v, hiF, mask);                                   /* v - hi（Sterbenz 域内精确） */
+        AscendC::Reg::Cast<half, float, kCastTraitF32ToB16>(lo16, v, mask);   /* lo = RNE(v-hi) */
+        /* ⚠ cast-down 产出的 b16 在寄存器内是 PACKED 形态（64 fp32 lane ->
+         * 128 half），store 必须用 DIST_PACK_B32 打包分布——裸 DIST_NORM 会
+         * 错位写出（实测 NaN/垃圾，PR#10942 PeepOutCastVfImpl 同款纪律）。 */
+        AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(hiAddr + off, hi16, mask);
+        AscendC::Reg::StoreAlign<half, AscendC::Reg::StoreDist::DIST_PACK_B32>(loAddr + off, lo16, mask);
+    }
+}
+
+template <typename T>
 __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::GlobalTensor<half>& loGM,
                                 const AscendC::GlobalTensor<T>& srcGM, uint64_t elemStart, uint64_t elemCount,
                                 const fwd::Layout<T>& L)
@@ -578,11 +621,10 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
         return;
     }
     AscendC::LocalTensor<float> fBuf(AscendC::TPosition::VECCALC, L.gi, 2u * L.planeElems);
-    AscendC::LocalTensor<float> fTmp(AscendC::TPosition::VECCALC, L.gf, 2u * L.planeElems);
-    AscendC::LocalTensor<float> loF(AscendC::TPosition::VECCALC, L.cc, 2u * L.planeElems);
     AscendC::LocalTensor<half> hiH(AscendC::TPosition::VECCALC, L.t2, 2u * L.planeElems);
     AscendC::LocalTensor<half> loH(AscendC::TPosition::VECCALC, L.halfBuf, 2u * L.planeElems);
     const uint32_t chunk = 2u * L.planeElems;
+    constexpr uint32_t kOneRep = AscendC::GetVecLen() / sizeof(float);
 
     uint64_t off = elemStart;
     uint64_t left = elemCount;
@@ -609,13 +651,11 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
         AscendC::DataCopyPad<float>(fBuf, srcGM[off], cp, lp);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
-        AscendC::Cast(hiH, fBuf, AscendC::RoundMode::CAST_RINT, n); /* hi = RNE(v) */
-        AscendC::PipeBarrier<PIPE_ALL>();                           /* 混合 dtype Cast 纪律 */
-        AscendC::Cast(fTmp, hiH, AscendC::RoundMode::CAST_NONE, n); /* 无损升回 fp32 */
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::Sub(loF, fBuf, fTmp, n); /* v - hi（Sterbenz 域内精确） */
-        AscendC::Cast(loH, loF, AscendC::RoundMode::CAST_RINT, n); /* lo = RNE(v-hi) */
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* hi/lo 拆分寄存器链：单次调用完成全部 Cast/Sub，无 HL Cast 边界
+         * （Reg 指令挂 V 队列，事件对有效）。 */
+        asc_vf_call<SplitCastVfImpl>((__ubuf__ half*)hiH.GetPhyAddr(), (__ubuf__ half*)loH.GetPhyAddr(),
+                                        (__ubuf__ float*)fBuf.GetPhyAddr(), n, kOneRep,
+                                        AscendC::CeilDivision(static_cast<uint64_t>(n), kOneRep));
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
         AscendC::DataCopyExtParams sp;
@@ -626,10 +666,13 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
         sp.rsv = 0;
         AscendC::DataCopyPad<half>(hiGM[off], hiH, sp);
         AscendC::DataCopyPad<half>(loGM[off], loH, sp);
-        /* ⚠ store 读毕 hiH/loH 后下一块的 Cast(V) 才可重写：Cast 不走 V
-         * 队列事件排序（§9.2 实测登记），MTE3_V 单点对对 Cast 无效，
-         * 必须 PIPE_ALL 全停。 */
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* store(MTE3) 读毕 hiH/loH 后下一块的 SplitCastVf(V 写) 才可重写；
+         * 下一块 load(MTE2) 重写 fBuf 前本轮 V 队列（SplitCast 读毕）须
+         * 完成——两个方向各一个单点对（Reg 指令挂 V 队列，事件对有效）。 */
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(static_cast<event_t>(3));
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(static_cast<event_t>(3));
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
         off += n;
         left -= n;
     }
@@ -990,9 +1033,11 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
         SigmoidEigenHalf<T>(go, t2, t3, msk, halfBuf, work);
     } else {
         SigmoidVecVF<float>(go, go, work);
-        /* VF 域 store -> V 读（Mul）/ MTE3 读（outO store）的可见性
-         * barrier（A 类 VF 域纪律，不可动）。 */
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* VF 域 store -> V 读（Mul）的可见性（VF 域边界纪律，PIPE_V 与
+         * LstmCellGates 的 SigmoidVecVF 后同步同款；后续 MTE3 store 由
+         * StorePlane 的 V_MTE3 pre 事件对序——VF 指令占 V 队列槽位，
+         * PR#10942 (7) 同构）。 */
+        AscendC::PipeBarrier<PIPE_V>();
     }
     AscendC::Mul(gf, go, gci, work);
     if constexpr (isHalf) {

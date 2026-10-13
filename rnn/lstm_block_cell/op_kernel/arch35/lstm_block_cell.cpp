@@ -43,20 +43,6 @@
 #include "proj_impl.h"              // K-split cube projection (CubeProjectKS / CubeProjectKSSplit)
 #include "lstm_vec_vf.h"            // AIV compute (VectorCellUnit, BiasPrepass, SplitPrepass)
 
-/* Units of phase-B work owned by strip m: rounds_m * (nTiles * 2), with
- * rounds_m over the strip's row count (tail strips run fewer rounds). A free
- * function (NOT a lambda): a lambda's operator() does not inherit __aicore__. */
-__aicore__ inline uint32_t UnitsOfStrip(uint32_t m, uint32_t clusterSpan, uint32_t burst, uint32_t B,
-                                        uint32_t unitsPerRound)
-{
-    const uint32_t sb = m * clusterSpan;
-    const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
-    if (sb >= se) {
-        return 0; // empty strip (host guard keeps every strip non-empty)
-    }
-    return ch::CeilDiv(se - sb, burst) * unitsPerRound;
-}
-
 template <uint32_t DTYPE>
 __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h_prev, GM_ADDR w, GM_ADDR wci,
                                            GM_ADDR wcf, GM_ADDR wco, GM_ADDR b, GM_ADDR out_i, GM_ADDR out_cs,
@@ -197,78 +183,96 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
         }
         /* Make the AIC's MTE2 reads see this AIV's writes. split 模式下两个
          * AIV 都写了平面，各自清自己的 cache（ENTIRE_DATA_CACHE 全量语义，
-         * 与既有 bias 清理同款）。 */
+         * 与既有 bias 清理同款）。dcci 为 S 域指令，clean 完成 -> flag set
+         * （MTE3）用 S_MTE3 单点事件对序（CANN kernel_operator_sync_impl
+         * 同款形态），不再全量 barrier。 */
         if (split || sub == 0) {
             AscendC::DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(wsGM);
-            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(static_cast<event_t>(0));
+            AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(static_cast<event_t>(0));
         }
         sh::VecSignalPrepass();
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* flag set 为 MTE3 队列的非阻塞指令，set 后本核无未序依赖——
+         * 不再需要全量 barrier。 */
     }
 
-    /* ── K-split: two-phase stream-K structure. Phase A: every AIC computes
-     * its K-segments' partials straight to GM; phase B, behind the own-AIC
-     * done flag + the AIV grid barrier (SyncAll), the AIVs merge the S
-     * partials per (round, pair) and run the production epilogue. The AIC
-     * may exit after its done-flag (the flag rides PIPE_FIX behind every GM
-     * drain); every AIV MUST reach SyncAll -- no early return, even with
-     * zero merge work. */
+    /* ── K-split ROUND-MAJOR 流水（flash_attn per-slot flag 思想）：
+     * AIC 每个 round 的 partial drain 完成即 set mode-4 flag（计数器语义，
+     * PIPE_FIX 队列保序在 drain 之后）；AIV round-major 消费——每 round
+     * 先等本 block AIC 的 round flag，再进 grid SyncAll（所有 AIV 都过
+     * ⇒ 所有 AIC 的该 round 完成），然后处理该 round 的全网格 units。
+     * AIC 的 round r+1 drain 与 AIV 的 round r epilogue 重叠。
+     * ⚠ 计数平衡：AIC 空转 round（tail strip 轮数少）也必须 set 到
+     * roundsMax 次，AIV 同样 wait roundsMax 次，否则尾轮死等。 */
     if ASCEND_IS_AIC {
         sh::CubeWaitPrepass();
-        for (uint32_t r = 0; r < rounds; ++r) {
-            const uint32_t base = spanBase + r * burst;
-            const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
-            if constexpr (sizeof(T) == 4) {
-                if (split) {
-                    proj::CubeProjectKSSplit<T>(x16hiGM, x16loGM, h16hiGM, h16loGM, w16hiGM, w16loGM, wsGM, partGM,
-                                                mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth, roundsMax);
-                    continue;
+        for (uint32_t r = 0; r < roundsMax; ++r) {
+            if (r < rounds) {
+                const uint32_t base = spanBase + r * burst;
+                const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
+                if constexpr (sizeof(T) == 4) {
+                    if (split) {
+                        proj::CubeProjectKSSplit<T>(x16hiGM, x16loGM, h16hiGM, h16loGM, w16hiGM, w16loGM, wsGM, partGM,
+                                                    mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth, roundsMax);
+                        sh::CubeSignalRoundDone();
+                        continue;
+                    }
                 }
+                proj::CubeProjectKS<T>(xGM, h0GM, wGM, wsGM, partGM, mIdx, kIdx, r, base, mThis, L, sk, S,
+                                       tdp->ksSegWidth, roundsMax);
             }
-            proj::CubeProjectKS<T>(xGM, h0GM, wGM, wsGM, partGM, mIdx, kIdx, r, base, mThis, L, sk, S, tdp->ksSegWidth,
-                                   roundsMax);
+            sh::CubeSignalRoundDone();
         }
-        sh::CubeSignalKsDone();
-        AscendC::PipeBarrier<PIPE_ALL>();
+        /* 出口只需 FIX 队列排空（保证 round flag 已触发、L0C->GM drain 已
+         * 落地）；MTE2/MTE1/M 的装载尾巴无对外影响。 */
+        AscendC::PipeBarrier<PIPE_FIX>();
         return;
     }
-    /* AIV side. */
-    sh::VecWaitKsDone();
-    AscendC::SyncAll();
-    AscendC::PipeBarrier<PIPE_ALL>();
-    /* ── Phase-B work distribution: GRID-WIDE RECTANGLES. The epilogue is
-     * elementwise in (row, column), so ANY AIV may process ANY (strip,
-     * round, nTile, rowHalf) rectangle -- the rectangle's merge, epilogue
-     * and 7 stores are self-contained over GM tensors. Units are dealt
-     * round-robin over all blockDim*2 AIVs: the legacy "cluster q owns
-     * nTiles j≡q" mapping idled every AIV whose residue had no nTile
-     * (small H: one tile, one cluster's two AIVs merging for the whole
-     * grid) and serialised the merge behind those two cores. Every AIV
-     * still reaches the SyncAll above -- units are handed out AFTER it. */
+    /* AIV side: round-major phase-B. */
     {
         const uint32_t totalAIVs = tdp->blockDim * 2;   // MIX_AIC_1_2: 2 AIVs per block
         const uint32_t aivId = AscendC::GetBlockIdx();  // unique per AIV in [0, 2*blockDim)
         const uint32_t nTiles = L.nTiles;
         const uint32_t unitsPerRound = nTiles * 2; // (nTile, rowHalf) units per (strip, round)
-        uint32_t totalUnits = 0;
-        for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
-            totalUnits += UnitsOfStrip(m, clusterSpan, burst, B, unitsPerRound);
-        }
-        for (uint32_t u = aivId; u < totalUnits; u += totalAIVs) {
-            uint32_t rem = u;
-            uint32_t um = 0;
-            while (um + 1 < tdp->ksStrips && rem >= UnitsOfStrip(um, clusterSpan, burst, B, unitsPerRound)) {
-                rem -= UnitsOfStrip(um, clusterSpan, burst, B, unitsPerRound);
-                ++um;
+        for (uint32_t r = 0; r < roundsMax; ++r) {
+            sh::VecWaitRoundDone();
+            AscendC::SyncAll();
+            /* SyncAll 的 ffts arrive 走 MTE3 队列；本 round 的 merge load 是
+             * MTE2——两队列无隐式序，用 MTE3_MTE2 单点对（每 round 一次）。 */
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
+            /* ── round r 的 units：全网格矩形 round-robin（原 phase-B 语义，
+             * 只是分发粒度从「全部 unit 混合」改为「按 round 分批」）。rounds
+             * 不足的 tail strip 本轮不贡献 unit。 */
+            uint32_t unitsThisRound = 0;
+            for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
+                const uint32_t sb = m * clusterSpan;
+                const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+                if (sb < se && r < ch::CeilDiv(se - sb, burst)) {
+                    unitsThisRound += unitsPerRound;
+                }
             }
-            const uint32_t r = rem / unitsPerRound;
-            const uint32_t rem2 = rem % unitsPerRound;
-            const uint32_t j = rem2 / 2;
-            const uint32_t sub = rem2 % 2;
-            lstm_vf::VectorCellUnit<T>(um, r, j, sub, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO, oCi,
-                                       oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip, usePeephole,
-                                       tdp->mergeMode);
+            for (uint32_t u = aivId; u < unitsThisRound; u += totalAIVs) {
+                uint32_t rem = u;
+                uint32_t um = 0;
+                while (um + 1 < tdp->ksStrips) {
+                    const uint32_t sb = um * clusterSpan;
+                    const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+                    const bool has = (sb < se && r < ch::CeilDiv(se - sb, burst));
+                    if (!has || rem < unitsPerRound) {
+                        break;
+                    }
+                    rem -= unitsPerRound;
+                    ++um;
+                }
+                const uint32_t j = rem / 2;
+                const uint32_t sub2 = rem % 2;
+                lstm_vf::VectorCellUnit<T>(um, r, j, sub2, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
+                                           oCi, oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip,
+                                           usePeephole, tdp->mergeMode);
+            }
         }
     }
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* 出口只需 MTE3 队列排空（7 路 GM store 可见）；V/MTE2 尾巴无消费者。 */
+    AscendC::PipeBarrier<PIPE_MTE3>();
 }
