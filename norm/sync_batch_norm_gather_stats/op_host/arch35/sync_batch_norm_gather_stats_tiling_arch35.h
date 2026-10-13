@@ -183,5 +183,5 @@ private:
     int64_t cTailTail_ = 0;
     bool isEmptyN_ = false;
 };
-};     // namespace optiling
+}; // namespace optiling
 #endif // SYNC_BATCH_NORM_GATHER_STATS_TILING_H
