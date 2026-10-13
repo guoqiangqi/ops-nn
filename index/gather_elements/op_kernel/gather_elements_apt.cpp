@@ -12,10 +12,11 @@
  * \file gather_elements.cpp
  * \brief
  */
-// A6(Ascend960, DAV_9201) 使用 arch92 模板；其余架构（含 A5/Ascend950 的 arch35）
-// 保持原模板。模板类名一致（GatherElementsKernel / GatherElementsFullLoadKernel /
-// GatherElementsKernelNoContiguous），仅头文件实现按架构切换。
-#if defined(__CCE_AICORE__) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+// A6(Ascend960dt=DAV_9201 / Ascend960pr=DAV_9202) 使用 arch92 模板；其余架构
+// （含 A5/Ascend950 的 arch35）保持原模板。模板类名一致（GatherElementsKernel /
+// GatherElementsFullLoadKernel / GatherElementsKernelNoContiguous），
+// 仅头文件实现按架构切换。
+#if defined(__CCE_AICORE__) && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #include "arch92/gather_elements.h"
 #include "arch92/gather_elements_no_contiguos.h"
 #include "arch92/gather_elements_full_load.h"

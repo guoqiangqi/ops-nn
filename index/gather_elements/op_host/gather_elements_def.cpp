@@ -90,6 +90,7 @@ public:
         // A6(arch92)：与 ascend950 共用 apt 入口，kernel 模板在 gather_elements_apt.cpp 内
         // 按 __NPU_ARCH__(9201) 切换到 op_kernel/arch92/ 实现。
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreConfig);
 
         OpAICoreConfig aicoreConfig910b;
         aicoreConfig910b.DynamicCompileStaticFlag(true)
