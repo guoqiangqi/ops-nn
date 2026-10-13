@@ -431,11 +431,14 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
             PeepholeAddRows(gf, wcf, cc, t1, rows, width);
         }
 
-        /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO). */
+        /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO).
+         * ⚠ SigmoidVecVF 前后的 PIPE_V 是 VF 域边界纪律（asc_vf_call 的
+         * Reg::Load/Store 与 V 管互锁关系未实测），不可去除；TanhVec 内部
+         * 自带 PIPE_ALL（vendor Tanh VF 域 store 可见性），其后的 PIPE_V
+         * 与同管 V 链（互锁，见 vec_helper.h 测量记录）已全部裁撤。 */
         SigmoidVecVF<float>(gi, gi, work);
         AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
-        AscendC::PipeBarrier<PIPE_V>();
         SigmoidVecVF<float>(gf, gf, work);
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -444,12 +447,11 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
          * Mul (ci*i) + one fused mul-add, vs the plain chain's two Mul roundings.
          * At near-zero-cs cancellation points this halves the noise (1e-9→3.5e-10). */
         AscendC::Mul(t1, gci, gi, work);
-        AscendC::PipeBarrier<PIPE_V>();
         AscendC::FusedMulAdd(cc, gf, t1, work);
-        AscendC::PipeBarrier<PIPE_V>();
 
         /* cell_clip: cs = clip(cs, -cc, cc); cellClip <= 0 means no clip.
-         * ⚠ Select 钳位（NaN 传播，见上方 half 路径注释）。 */
+         * ⚠ Select 钳位（NaN 传播，见上方 half 路径注释）。尾同步由调用侧
+         * StorePlane 的 V_MTE3 pre 事件对承担（MTE3 store 等 V 完成）。 */
         if (cellClip > 0.0f) {
             AscendC::Duplicate(t1, cellClip, work);
             AscendC::Compares(msk, cc, cellClip, AscendC::CMPMODE::GT, work);
@@ -457,7 +459,6 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
             AscendC::Duplicate(t1, -cellClip, work);
             AscendC::Compares(msk, t2, -cellClip, AscendC::CMPMODE::LT, work);
             AscendC::Select(cc, msk, t1, t2, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
-            AscendC::PipeBarrier<PIPE_V>();
         }
     }
 }
@@ -771,7 +772,14 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
                 s += bn;
             }
-            AscendC::PipeBarrier<PIPE_V>();
+            /* ⚠ T=half 必须保留此 PIPE_V：树尾 Add(V 写 acc) 之后是
+             * RoundHalfPlane 的混合 dtype Cast(V 读 acc)，该 RAW 不在同管
+             * V 链互锁的实测覆盖内（实测仅覆盖等长 fp32 链）——大 B 用例
+             * （ANC_094, B=75983）实测删除后 stat mare 千倍级回归。
+             * fp32 侧消费者是普通 V op，互锁已覆盖，无需 barrier。 */
+            if constexpr (sizeof(T) == 2) {
+                AscendC::PipeBarrier<PIPE_V>();
+            }
         } else {
             /* ---- Kahan-compensated merge (precision reference path) ---- */
             AscendC::Duplicate(cc, 0.0f, work); /* c = 0 */
@@ -935,12 +943,12 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     StorePlane<T>(outF, halfBuf, gf, rowOff, colOff, count, n, nPad, L.hid, work);
     StorePlane<T>(outCi, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
 
-    /* co = tanh(cs_new) -> gci; o = sigmoid(o_logit + wco*cs_new); h = o * co -> gf. */
+    /* co = tanh(cs_new) -> gci; o = sigmoid(o_logit + wco*cs_new); h = o * co -> gf.
+     * TanhVec/RoundHalfPlane 内部自带 PIPE_ALL（VF 域 / 混合 dtype 纪律），
+     * 其后无需再补；Mul(gf) 的 V 产出由紧随 StorePlane 的 V_MTE3 pre 对同步。 */
     vh::TanhVec(gci, cc, t1, msk, work);
-    AscendC::PipeBarrier<PIPE_V>();
     if constexpr (isHalf) {
         RoundHalfPlane<T>(gci, halfBuf, work);
-        AscendC::PipeBarrier<PIPE_V>();
     }
     if (usePeephole) {
         if constexpr (isHalf) {
@@ -956,7 +964,12 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     }
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::Mul(gf, go, gci, work);
-    AscendC::PipeBarrier<PIPE_V>();
+    if constexpr (isHalf) {
+        /* ⚠ Mul(V 写 gf) -> StorePlane 的混合 dtype Cast(V 读 gf)：同管
+         * 互锁未实测覆盖混合 dtype 输入侧，保留 PIPE_V（fp32 侧由
+         * StorePlane 的 V_MTE3 pre 事件对同步，无需 barrier）。 */
+        AscendC::PipeBarrier<PIPE_V>();
+    }
 
     StorePlane<T>(outO, halfBuf, go, rowOff, colOff, count, n, nPad, L.hid, work);
     StorePlane<T>(outCo, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
