@@ -1025,6 +1025,16 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCritical
         restore();
         return false;
     }
+    // 与当前已决定的tiling策略对比评分，仅当切w严格更优时才启用
+    const uint64_t localWCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
+                                                                coreParams.singleCoreM);
+    if (localWCriticalWork >= baselineCriticalWork) {
+        OP_LOGD(context_->GetNodeName(),
+                "Skip joint local-W tiling: criticalWork=%ld not better than current tiling criticalWork=%ld",
+                static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
+        restore();
+        return false;
+    }
     SetTilingData(coreParams, l1Params, l0Params);
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
     OP_LOGW(
