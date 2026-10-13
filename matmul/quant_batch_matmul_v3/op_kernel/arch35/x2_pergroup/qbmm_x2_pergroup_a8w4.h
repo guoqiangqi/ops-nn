@@ -78,7 +78,7 @@ public:
     __aicore__ inline void Init(const QbmmX2PerGroupA8W4Args& args, const TilingData* tilingData,
                                 AscendC::TPipe* pipe)
     {
-        AscendC::PRINTF("%d", ASCEND_IS_AIC);
+        AscendC::PRINTF("[TTTTTTTTTTTTTT]%d\n", g_coreType);
         if ASCEND_IS_AIC {
             AscendC::PRINTF("AIC");
             aicKernel_.Init(args, tilingData, pipe);
