@@ -280,12 +280,12 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
-    // Phase-2 scope: only the A8W8 kernel exists, the A8W4 (INT4 weight) kernel is deferred. Reject
-    // it loudly with the TODO tag so the deferred work stays findable (SRS 4.2, coding plan S2.1).
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
+    // A8W4 has its own per-group kernel; both weight types share this checker and host tiling.
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 ||
+                        (inputParams_.bDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                        "for X2 Per-Group, the dtype of x2 must be INT8 (A8W4 kernel pending, TODO(A8W4))"),
+                        "for X2 Per-Group, x1 must be INT8 and x2 must be INT8/INT4"),
                     return false);
     // 3) layout and transpose. SRS 4.1.5 item 3 asks for an explicit error AND for IsCapable() to
     //    guard the same predicates, so that a malformed case can never fall through to another quant
@@ -327,12 +327,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
     // 6) flat-vector invariants of the A8W8 kernel (SRS 4.1.5 item 5, N4): the m/n tails feed flat
     // Cast/Add repeat counts and the zone copies use whole 16/32-element units, so m must be a
     // multiple of 16 (MMAD row) and n a multiple of 32 (N0 column).
-    OP_TILING_CHECK(inputParams_.mSize % qmmv3_tiling_const::CUBE_BLOCK != 0UL,
+    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT8 &&
+                        inputParams_.mSize % qmmv3_tiling_const::CUBE_BLOCK != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "m", std::to_string(inputParams_.mSize).c_str(),
                         "for X2 Per-Group A8W8, m must be a multiple of 16"),
                     return false);
-    OP_TILING_CHECK(inputParams_.nSize % qmmv3_tiling_const::CUBE_REDUCE_BLOCK != 0UL,
+    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT8 &&
+                        inputParams_.nSize % qmmv3_tiling_const::CUBE_REDUCE_BLOCK != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
                         "for X2 Per-Group A8W8, n must be a multiple of 32"),
