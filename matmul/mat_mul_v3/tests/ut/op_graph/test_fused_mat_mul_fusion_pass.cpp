@@ -332,14 +332,6 @@ protected:
     void SetUp() override { SetDav3510Platform(); }
 };
 
-// Verify that all patterns can be created correctly.
-TEST_F(FusedMatMulFusionPassTest, patternTest)
-{
-    ops::FusedMatMulFusionPass pass;
-    std::vector<PatternUniqPtr> patterns = pass.Patterns();
-    EXPECT_EQ(patterns.size(), 4);
-}
-
 // DAV_3510 fp16 matmul + relu fuses to FusedMatMul directly.
 TEST_F(FusedMatMulFusionPassTest, matmulFp16ReluToFmmFusionSuccess)
 {
@@ -691,4 +683,478 @@ TEST_F(FusedMatMulFusionPassTest, batchMatmulTransposedX13d2dReluNotFused)
     Status status = RunFusedMatMulFusionPass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
+
+// ============================================================================
+// s8s4 mmad PostCube path tests (single pass, platform dispatch inside)
+// ============================================================================
+namespace pc_test {
+
+constexpr char kOpTypeLeakyRelu[] = "LeakyRelu";
+constexpr char kOpTypeFixPipe[] = "FixPipe";
+constexpr char kOpTypeSetQuantOffsetScale[] = "SetQuantOffsetScale";
+constexpr char kFusedOpTypeQuant[] = "quant";
+constexpr char kFusedOpTypeReluQuant[] = "relu_quant";
+
+// The post op chain appended after the matmul node.
+enum class PostOp { NONE, RELU, QUANT, RELU_QUANT, LEAKY_RELU };
+
+struct MatmulPostCubeParam {
+    DataType dtype = DT_FLOAT16;
+    DataType quantOutDtype = DT_INT8; // the output dtype of AscendQuant
+    std::vector<int64_t> x1Dims = {256, 128};
+    std::vector<int64_t> x2Dims = {128, 256};
+    std::vector<int64_t> yDims = {256, 256};
+    bool isBatch = false;
+    bool hasBias = false;
+    std::vector<int64_t> biasDims = {256};
+    bool transposeX1 = false;
+    PostOp postOp = PostOp::RELU;
+    bool withUncache = false;
+    // Aligned with the production semantics: x1/x2 must be in the pass format list and not ND
+    // (the ability gate forbids ND input), the output must not be ND-class (NCHW/NHWC/HWCN/
+    // NCDHW/ND are forbidden by the ability gate), e.g. the fractal NZ.
+    Format x1x2Format = FORMAT_NCHW;
+    Format yFormat = FORMAT_FRACTAL_NZ;
+};
+
+void SetNodeOutputDescWithFormat(GNode& node, const std::vector<int64_t>& dims, DataType dtype, Format format)
+{
+    TensorDesc desc(Shape(dims), format, dtype);
+    desc.SetOriginShape(Shape(dims));
+    desc.SetOriginFormat(format);
+    node.UpdateOutputDesc(0, desc);
+}
+
+void SetNodeInputDescWithFormat(GNode& node, int64_t inputIdx, const std::vector<int64_t>& dims, DataType dtype,
+                                Format format)
+{
+    TensorDesc desc;
+    node.GetInputDesc(inputIdx, desc);
+    desc.SetShape(Shape(dims));
+    desc.SetOriginShape(Shape(dims));
+    desc.SetDataType(dtype);
+    desc.SetFormat(format);
+    desc.SetOriginFormat(format);
+    node.UpdateInputDesc(inputIdx, desc);
+}
+
+es::EsTensorHolder MakeLeakyReluNode(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x)
+{
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto leakyReluNode = es::CompliantNodeBuilder(graph)
+                             .OpType(kOpTypeLeakyRelu)
+                             .Name(kOpTypeLeakyRelu)
+                             .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .IrDefAttrs({{"negative_slope", es::CompliantNodeBuilder::kEsAttrRequired, "Float",
+                                           CreateFrom(0.1F)}})
+                             .Build();
+    if (AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), leakyReluNode, 0) !=
+        GRAPH_SUCCESS) {
+        return nullptr;
+    }
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(leakyReluNode, 0);
+    return es::EsTensorHolder(yHolder);
+}
+
+// AscendQuant: x(fp16) -> y(int8), scale/offset are attrs.
+es::EsTensorHolder MakeAscendQuantNode(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x)
+{
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+    auto quantNode = es::CompliantNodeBuilder(graph)
+                         .OpType(kOpTypeAscendQuant)
+                         .Name(kOpTypeAscendQuant)
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .IrDefAttrs({
+                             {"scale", es::CompliantNodeBuilder::kEsAttrRequired, "Float", CreateFrom(1.0F)},
+                             {"offset", es::CompliantNodeBuilder::kEsAttrRequired, "Float", CreateFrom(0.0F)},
+                             {"sqrt_mode", es::CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)},
+                             {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+                              CreateFrom(AscendString("Round"))},
+                             {"dst_type", es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+                              CreateFrom(static_cast<int64_t>(DT_INT8))},
+                         })
+                         .Build();
+    if (AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), quantNode, 0) != GRAPH_SUCCESS) {
+        return nullptr;
+    }
+    auto* yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantNode, 0);
+    return es::EsTensorHolder(yHolder);
+}
+
+std::shared_ptr<Graph> BuildMatmulPostOpGraph(const MatmulPostCubeParam& param)
+{
+    auto graphBuilder = es::EsGraphBuilder("fused_mat_mul_postcube_test_graph");
+    auto x1 = graphBuilder.CreateInput(0, "x1", param.dtype, param.x1x2Format, param.x1Dims);
+    auto x2 = graphBuilder.CreateInput(1, "x2", param.dtype, param.x1x2Format, param.x2Dims);
+    es::EsTensorHolder bias = nullptr;
+    if (param.hasBias) {
+        bias = graphBuilder.CreateInput(2, "bias", param.dtype, FORMAT_ND, param.biasDims);
+    }
+
+    auto matmulOut = param.isBatch ? es::BatchMatMulV3(x1, x2, bias, nullptr, param.transposeX1, false, 0, 1) :
+                                     es::MatMulV3(x1, x2, bias, nullptr, param.transposeX1, false, 0, 1);
+
+    SetNodeOutputDescWithFormat(*x1.GetProducer(), param.x1Dims, param.dtype, param.x1x2Format);
+    SetNodeOutputDescWithFormat(*x2.GetProducer(), param.x2Dims, param.dtype, param.x1x2Format);
+    if (param.hasBias) {
+        SetNodeOutputDesc(*bias.GetProducer(), param.biasDims, param.dtype);
+    }
+
+    GNode matmulNode = *matmulOut.GetProducer();
+    SetNodeInputDescWithFormat(matmulNode, 0, param.x1Dims, param.dtype, param.x1x2Format);
+    SetNodeInputDescWithFormat(matmulNode, 1, param.x2Dims, param.dtype, param.x1x2Format);
+    if (param.hasBias) {
+        SetNodeInputDesc(matmulNode, 2, param.biasDims, param.dtype);
+    }
+    SetNodeOutputDescWithFormat(matmulNode, param.yDims, param.dtype, param.yFormat);
+    if (param.withUncache) {
+        int64_t enableUncache = 1;
+        matmulNode.SetAttr("enable_uncache", enableUncache);
+    }
+
+    // Build the post op chain.
+    es::EsTensorHolder tail = matmulOut;
+    DataType tailDtype = param.dtype;
+    std::vector<int64_t> tailDims = param.yDims;
+    if (param.postOp == PostOp::RELU || param.postOp == PostOp::RELU_QUANT) {
+        tail = MakeReluNode(graphBuilder, tail);
+        SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
+        SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
+    }
+    if (param.postOp == PostOp::QUANT || param.postOp == PostOp::RELU_QUANT) {
+        tail = MakeAscendQuantNode(graphBuilder, tail);
+        SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
+        tailDtype = param.quantOutDtype;
+        SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
+    }
+    if (param.postOp == PostOp::LEAKY_RELU) {
+        tail = MakeLeakyReluNode(graphBuilder, tail);
+        SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
+        SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
+    }
+
+    if (param.postOp == PostOp::NONE) {
+        return graphBuilder.BuildAndReset({matmulOut});
+    }
+    return graphBuilder.BuildAndReset({tail});
+}
+
+Status RunPostCubePass(std::shared_ptr<Graph>& graph)
+{
+    CustomPassContext passContext;
+    ops::FusedMatMulFusionPass pass;
+    return pass.Run(graph, passContext);
+}
+
+// Prepare the s8s4 mmad platform for the postcube pass: use the real Ascend910B1 platform
+// (the target s8s4 platform). Its config (installed under data/platform_config) natively
+// contains the Intrinsic_mmad s8s4 support and the fixpipe unit/func list, and its arch type
+// (2201) is not DAV_3510, so no manual injection is needed at all.
+void SetS8s4Platform()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    platformInfo.str_info.short_soc_version = "Ascend910B";
+    optiCompilationInfo.soc_version = "Ascend910B1";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    // Load the real platform config: fixpipe unit/func list, AIC version.
+    fe::PlatformInfoManager::Instance().InitializePlatformInfo();
+    fe::PlatformInfoManager::Instance().opti_compilation_infos_.SetSocVersion("Ascend910B1");
+
+    fe::PlatformInfo& info = fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"];
+    info.str_info.short_soc_version = "Ascend910B";
+    // The s8s4 mmad capability is injected manually (aligned with the canndev UT SetSocMC62):
+    // the real ini describes it as "s32s8s8" while the pass checks the "s8s4" literal.
+    info.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"s8s4"};
+}
+
+void SetNonS8s4Platform()
+{
+    SetS8s4Platform();
+    fe::PlatformInfo& info = fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"];
+    info.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"f16f16"};
+}
+
+// DAV_3510 platform: the direct fusion pass owns the matmul fusion, the postcube pass must yield.
+void SetDav3510ArchPlatform()
+{
+    SetS8s4Platform();
+    fe::PlatformInfo& info = fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"];
+    info.soc_info.arch_type = static_cast<int32_t>(3510);
+}
+
+void SetPcS8s4Platform() { SetS8s4Platform(); }
+
+} // namespace pc_test
+
+using namespace pc_test;
+
+class FusedMatMulPostCubePathTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { SetS8s4Platform(); }
+
+    void SetUp() override { SetS8s4Platform(); }
+};
+
+// matmul + relu fuses to FusedMatMul via the PostCube chain on the s8s4 platform.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluToFmmFusionSuccess)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFixPipe), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
+}
+
+// matmul + ascendquant fuses to FusedMatMul, the quant scale/offset is folded to the x3 input.
+TEST_F(FusedMatMulPostCubePathTest, postcubeQuantToFmmFusionSuccess)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::QUANT;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeAscendQuant), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFixPipe), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeQuant);
+    // The x3 input must be connected (the SetQuantOffsetScale scalar generated by the postcube utils).
+    auto x3Node = fusedMatMul->GetInDataNodesAndPortIndexs(3).first;
+    EXPECT_NE(x3Node, nullptr);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeSetQuantOffsetScale), 1);
+}
+
+// matmul + relu + ascendquant fuses to FusedMatMul with fused_op_type = relu_quant: the pass
+// swaps the Relu->AscendQuant chain into quant-first before the postcube matching (aligned
+// with the canndev FixPipeReluQuantPass behavior), so the full chain is folded.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantToFmmFusionSuccess)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU_QUANT;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeAscendQuant), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFixPipe), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeReluQuant);
+    auto x3Node = fusedMatMul->GetInDataNodesAndPortIndexs(3).first;
+    EXPECT_NE(x3Node, nullptr);
+}
+
+// batchmatmul + relu fuses to FusedMatMul.
+TEST_F(FusedMatMulPostCubePathTest, postcubeBmmv3ReluFusionSuccess)
+{
+    MatmulPostCubeParam param;
+    param.isBatch = true;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeBatchMatMulV3), 0);
+}
+
+// matmul + bias + relu fuses to FusedMatMul.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluWithBiasFusionSuccess)
+{
+    MatmulPostCubeParam param;
+    param.hasBias = true;
+    param.biasDims = {256};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    TensorDesc biasDesc;
+    EXPECT_EQ(fusedMatMul->GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetShape().GetDims(), param.biasDims);
+}
+
+// transpose attrs are transferred from the matmul node to FusedMatMul.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluTransposeAttrTransfer)
+{
+    MatmulPostCubeParam param;
+    param.transposeX1 = true;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    bool transX1 = false;
+    if (fusedMatMul->GetAttr("transpose_x1", transX1) != GRAPH_SUCCESS) {
+        transX1 = false; // attr absent means the IR default value false
+    }
+    EXPECT_TRUE(transX1);
+}
+
+// the quant output dtype (int8) is kept by FusedMatMul.
+TEST_F(FusedMatMulPostCubePathTest, postcubeQuantOutputDtypeInt8)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::QUANT;
+    param.quantOutDtype = DT_INT8;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    TensorDesc outputDesc;
+    EXPECT_EQ(fusedMatMul->GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outputDesc.GetDataType(), DT_INT8);
+}
+
+// the enable_uncache attr is transferred by CopyOtherAttrs.
+TEST_F(FusedMatMulPostCubePathTest, postcubeUncacheAttrTransfer)
+{
+    MatmulPostCubeParam param;
+    param.withUncache = true;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    int64_t enableUncache = 0;
+    EXPECT_EQ(fusedMatMul->GetAttr("enable_uncache", enableUncache), GRAPH_SUCCESS);
+    EXPECT_EQ(enableUncache, 1);
+}
+
+// platform without s8s4 mmad does not fuse.
+TEST_F(FusedMatMulPostCubePathTest, postcubeNoS8s4MmadNotFused)
+{
+    SetNonS8s4Platform();
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
+
+// bf16 is not supported on the s8s4 path (fp16 only).
+TEST_F(FusedMatMulPostCubePathTest, postcubeDtypeBf16NotFused)
+{
+    MatmulPostCubeParam param;
+    param.dtype = DT_BF16;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+}
+
+// bias [1, N] is not supported on the s8s4 path (DAV_5102: [N] or empty only).
+TEST_F(FusedMatMulPostCubePathTest, postcubeBiasOneNNotFused)
+{
+    MatmulPostCubeParam param;
+    param.hasBias = true;
+    param.biasDims = {1, 256};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+}
+
+// a post cube chain out of the FusedMatMul white list (LeakyRelu) does not fuse.
+TEST_F(FusedMatMulPostCubePathTest, postcubeChainNotMatchedNotFused)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::LEAKY_RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeLeakyRelu), 1);
+}
+
+// DAV_3510 platform: the single pass dispatches to the direct fusion path, the matmul + relu is
+// fused into FusedMatMul directly (no FixPipe/PostCube involved).
+TEST_F(FusedMatMulPostCubePathTest, postcubeDav3510DispatchesToDirectPath)
+{
+    SetDav3510ArchPlatform();
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFixPipe), 0);
+
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
+}
+
+// ND input is forbidden by the postcube ability check.
+TEST_F(FusedMatMulPostCubePathTest, postcubeNdInputNotFused)
+{
+    MatmulPostCubeParam param;
+    param.x1x2Format = FORMAT_ND;
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1);
+}
+
+// Dynamic shape is forbidden by the postcube ability check.
+TEST_F(FusedMatMulPostCubePathTest, postcubeDynamicShapeNotFused)
+{
+    MatmulPostCubeParam param;
+    param.x1Dims = {-1, 128};
+    param.yDims = {-1, 256};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1);
 }

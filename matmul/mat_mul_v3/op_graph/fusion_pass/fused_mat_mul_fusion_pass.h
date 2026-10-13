@@ -10,25 +10,25 @@
 
 /*!
  * \file fused_mat_mul_fusion_pass.h
- * \brief fused matmul fusion pass: MatMulV3/BatchMatMulV3 (+ Relu) -> FusedMatMul on DAV_3510
+ * \brief fused mat mul fusion pass (single pass, platform dispatch inside, aligned with canndev):
+ *        - DAV_3510 (Ascend950): MatMulV3/BatchMatMulV3 (+bias) + Relu -> FusedMatMul directly.
+ *        - s8s4 mmad platform: the post op chain (Relu / AscendQuant / Relu+AscendQuant) is folded
+ *          into a PostCube (open-sourced FixPipe) node first, then {matmul + PostCube} is replaced
+ *          by a single FusedMatMul node.
  */
 
 #ifndef NN_FUSED_MAT_MUL_FUSION_PASS_H
 #define NN_FUSED_MAT_MUL_FUSION_PASS_H
 
-#include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
 using namespace ge;
 using namespace fusion;
 
-class __attribute__((visibility("default"))) FusedMatMulFusionPass : public PatternFusionPass {
+class __attribute__((visibility("default"))) FusedMatMulFusionPass : public FusionBasePass {
 protected:
-    std::vector<PatternUniqPtr> Patterns() override;
-
-    bool MeetRequirements(const std::unique_ptr<MatchResult>& matchResult) override;
-
-    GraphUniqPtr Replacement(const std::unique_ptr<MatchResult>& matchResult) override;
+    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
 };
 
 } // namespace ops
