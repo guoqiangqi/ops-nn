@@ -121,7 +121,9 @@
 
 ## 约束说明
 
-无
+- Ascend 950/350 的 arch35 Host tiling 要求输入 `x` 至少为 2 维，且各维度均大于 0；`x` 的 `dim[1]` 为通道维 `C`。
+- Ascend 950/350 的 arch35 Host tiling 要求 `num_groups` 大于 0，且 `C` 能被 `num_groups` 整除。
+- Ascend 950/350 的 arch35 Host tiling 要求 `gamma` 和 `beta` 均为长度等于 `C` 的一维输入。
 
 ## 调用说明
 
