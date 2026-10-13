@@ -22,9 +22,6 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
-// A6(Ascend960, DAV_9201, 目录 arch92) 目标编译判定。op_host 按芯片目标独立编译，
-// ASCEND_COMPUTE_UNIT 由构建系统按目标注入（"ascend960dt"/"ascend960pr" 等）。
-// 注意：SocVersion 枚举中 960 系列追加在末尾，禁止用 socVersion 区间比较区分架构。
 inline constexpr bool GATHER_ELEMENTS_ARCH92_TARGET =
 #if defined(ASCEND_COMPUTE_UNIT)
     std::string_view(ASCEND_COMPUTE_UNIT).substr(0, 10) == "ascend960";
@@ -32,7 +29,6 @@ inline constexpr bool GATHER_ELEMENTS_ARCH92_TARGET =
     false;
 #endif
 
-// A6(arch92) 目标下 workspace 使用固定值，不依赖 LibApi workspace 查询。
 inline constexpr uint64_t GATHER_ELEMENTS_DEFAULT_WORKSPACE_SIZE = 16ULL * 1024 * 1024;
 
 struct GatherElementsCompileInfo {
