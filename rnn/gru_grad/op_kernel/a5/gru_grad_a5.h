@@ -102,6 +102,7 @@ public:
                           batch_sizes, dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, workspace);
         BuildPlans();
         InitVectorBuf();
+        this->PlanDgateResident();
     }
 
     __aicore__ inline void Process()
@@ -283,6 +284,19 @@ private:
         if (nStep > nRepCap * ggcube::CUBE_BLOCK) {
             nStep = nRepCap * ggcube::CUBE_BLOCK;
         }
+        // R31: nStep 下限 64（受 N/L0C/nRepCap 封顶）——窄 nStep 使 b 侧 ND2NZ 行宽降至 64B
+        // （GM 突发效率差），且 nTile 数与 b 侧搬运 op 数等比膨胀（dx: nStep=16 → 8 nTile × 8 chunk
+        // = 64 次 26KB；提升后 2 nTile × 8 chunk = 16 次 64KB）。
+        if (nStep < ggcube::CUBE_BLOCK * 4) {
+            int64_t nFloor = (p.N < ggcube::CUBE_BLOCK * 4)
+                ? ((p.N + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK)
+                : ggcube::CUBE_BLOCK * 4;
+            nFloor = nFloor < ggcube::L0C_ELEMS / mStep ? nFloor : ggcube::L0C_ELEMS / mStep;
+            nFloor = nFloor < nRepCap * ggcube::CUBE_BLOCK ? nFloor : nRepCap * ggcube::CUBE_BLOCK;
+            if (nFloor > nStep) {
+                nStep = nFloor;
+            }
+        }
         p.nStep = nStep;
         const int64_t mAl = (mStep + 15) / 16 * 16;
         const int64_t nAl = (nStep + 15) / 16 * 16;
@@ -349,6 +363,163 @@ private:
         this->l0CElems_ = l0C;
         this->l0AElems_ = l1A;
         this->l0BElems_ = l1B;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // R27: dgate B 侧 L1 跨步驻留可行性规划。
+    // 仿真打点(T=16)显示 MTE2 80% 忙源自 w_hh [3H,H] 每步全量重装（B=64/H=256 fp32 时 768KB/步）。
+    // w_hh 在 T 循环中不变，但其 NZ 像超过 L1 预算（fp32 H=256 时 768KB > 448KB），无法全驻——
+    // 按 (nt, kChunk) 平铺序驻留前缀槽位，其余 chunk 每步经单 scratch 槽重装；a 侧（dGh 步切片，
+    // 体量小）整步突发预装。驻留率不足 25% 或 packed 模式（mExt 逐步可变，回退路径会覆写驻留区）
+    // 不启用，回退 R26/vanilla 路径。
+    // ---------------------------------------------------------------------------------------------
+    __aicore__ inline void PlanDgateResident()
+    {
+        const GGemmPlan& p = this->dgatePlan;
+        const int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
+        this->dgSlotBBytes_ = (p.l1BElems * dSize + 511) / 512 * 512;
+        this->dgSlotABytes_ = (p.l1AElems * dSize + 511) / 512 * 512;
+        this->dgChunkCnt_ = (p.K > 0 && p.kChunk > 0) ? (p.K + p.kChunk - 1) / p.kChunk : 0;
+        this->dgTileCnt_ = (p.N > 0 && p.nStep > 0) ? (p.N + p.nStep - 1) / p.nStep : 0;
+        this->dgResident_ = 0;
+        if (this->tiling->isSeqLength != 0 || this->dgChunkCnt_ <= 1 || this->dgTileCnt_ < 1) {
+            return;
+        }
+        const int64_t aBurstBytes = this->dgChunkCnt_ * this->dgSlotABytes_;
+        if (aBurstBytes + this->dgSlotBBytes_ >= static_cast<int64_t>(ggcube::L1_BUDGET)) {
+            return;
+        }
+        const int64_t avail = static_cast<int64_t>(ggcube::L1_BUDGET) - aBurstBytes - this->dgSlotBBytes_;
+        int64_t r = avail / this->dgSlotBBytes_;
+        const int64_t total = this->dgChunkCnt_ * this->dgTileCnt_;
+        if (r > total) {
+            r = total;
+        }
+        if (r < 2 || r * 4 < total) {   // 驻留率 >= 25% 才值得切换
+            return;
+        }
+        this->dgResident_ = r;
+    }
+
+    // R27: T 循环前一次性预装 w_hh 驻留槽（(nt, chunk) 平铺序前 dgResident_ 个）
+    __aicore__ inline void PreloadDgateB()
+    {
+        const GGemmPlan& p = this->dgatePlan;
+        int64_t loaded = 0;
+        for (int64_t nt = 0; nt < this->dgTileCnt_ && loaded < this->dgResident_; ++nt) {
+            const int64_t n0 = nt * p.nStep;
+            const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
+            const int64_t nLd0 =
+                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            for (int64_t cIdx = 0; cIdx < this->dgChunkCnt_ && loaded < this->dgResident_; ++cIdx) {
+                const int64_t k0 = cIdx * p.kChunk;
+                const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                    ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                AscendC::LocalTensor<DTYPE> b1(TPosition::B1, loaded * this->dgSlotBBytes_, p.l1BElems);
+                ggcube::CopyInNd2Nz<DTYPE>(b1, this->inputGm.wHiddenGm[k0 * this->H + n0], kLoad, nLd0, this->H,
+                                           kLoad);
+                ++loaded;
+            }
+        }
+    }
+
+    // R27: dgate 驻留路径——a 侧整步突发 + B 侧驻留槽直读 / scratch 槽 R26 式预发射补装。
+    // 同步骨架与 R26 等价：scratch 的 CopyIn(c+1) 于 Mmad(c) 后预发射（MTE2/M 两管重叠），
+    // 下一轮先 WaitMte2ToMte1（等装载齐）再 PIPE_ALL（等 Mmad 退休、L0 可重写）——顺序不得
+    // 颠倒，PIPE_ALL 会排空在飞 MTE2 杀死重叠。Mmad 的 K 累加序与 vanilla 逐 chunk 一致，
+    // 数值不变。窄事件在 MIX AIC 语境实证必坏，不引入。
+    __aicore__ inline void RunDgateResident(GlobalTensor<DTYPE>& aGm, GlobalTensor<float>& cGm, int64_t mExt)
+    {
+        const GGemmPlan& p = this->dgatePlan;
+        const int64_t mSub = ggcube::CUBE_BLOCK;   // mExt <= 16，分形整装
+        const int64_t aRowPitch = this->H * GRU_GATE_SIZE;
+        const int64_t aScrBase = this->dgResident_ * this->dgSlotBBytes_;
+        const int64_t bScrOff = aScrBase + this->dgChunkCnt_ * this->dgSlotABytes_;
+        const int64_t total = this->dgTileCnt_ * this->dgChunkCnt_;
+        AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
+        AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
+        AscendC::LocalTensor<float> c(TPosition::CO1, 0, this->l0CElems_);
+        // R31: a 侧全 K 单次 ND2NZ——[mSub, K] 一次入 L1（单 op 替代 dgChunkCnt_ 次 4KB 窄行突发，
+        // 16 行×256B×6 次 → 16 行×3KB×1 次）。chunk 视图按未填充分形步长 l1AElems 取
+        // （全 K 连续布局无槽位间 512B 填充，与原分槽装载的 NZ 布局逐分形一致）。
+        {
+            const int64_t aFullElems = this->dgChunkCnt_ * p.l1AElems;
+            AscendC::LocalTensor<DTYPE> a1Full(TPosition::A1, aScrBase, aFullElems);
+            ggcube::CopyInNd2Nz<DTYPE>(a1Full, aGm[0], mSub, p.K, aRowPitch, mSub);
+        }
+        // 首个 scratch chunk（flat == dgResident_，存在时）随突发一并预发射
+        bool scratchInFlight = false;
+        if (this->dgResident_ < total) {
+            const int64_t nt = this->dgResident_ / this->dgChunkCnt_;
+            const int64_t cIdx = this->dgResident_ % this->dgChunkCnt_;
+            const int64_t k0 = cIdx * p.kChunk;
+            const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+            const int64_t n0 = nt * p.nStep;
+            const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
+            const int64_t nLd0 =
+                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            AscendC::LocalTensor<DTYPE> b1(TPosition::B1, bScrOff, p.l1BElems);
+            ggcube::CopyInNd2Nz<DTYPE>(b1, this->inputGm.wHiddenGm[k0 * this->H + n0], kLoad, nLd0, this->H, kLoad);
+            scratchInFlight = true;
+        }
+        ggsync::WaitMte2ToMte1();   // 覆盖 a 突发 +（首步）B 预装 + 首个 scratch 预发射
+        for (int64_t nt = 0; nt < this->dgTileCnt_; ++nt) {
+            const int64_t n0 = nt * p.nStep;
+            const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
+            const int64_t nLd0 =
+                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            bool firstK = true;
+            for (int64_t cIdx = 0; cIdx < this->dgChunkCnt_; ++cIdx) {
+                const int64_t flat = nt * this->dgChunkCnt_ + cIdx;
+                const int64_t k0 = cIdx * p.kChunk;
+                const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
+                    ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                if (scratchInFlight) {
+                    ggsync::WaitMte2ToMte1();   // scratch(c) 装载完成（须在 PIPE_ALL 前）
+                    scratchInFlight = false;
+                }
+                if (flat > 0) {
+                    PipeBarrier<PIPE_ALL>();    // Mmad(c-1) 退休，L0A/L0B/scratch 可重写
+                }
+                AscendC::LocalTensor<DTYPE> a1(TPosition::A1,
+                    aScrBase + cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)), p.l1AElems);
+                AscendC::LocalTensor<DTYPE> b1(TPosition::B1,
+                    (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
+                ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
+                ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
+                ggsync::WaitMte1ToM();
+                if (firstK) {
+                    ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                    firstK = false;
+                } else {
+                    ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                }
+                // 预发射下一 chunk（若为 scratch）：与 Mmad 同管外重叠
+                if (flat + 1 < total && flat + 1 >= this->dgResident_) {
+                    const int64_t nnt = (flat + 1) / this->dgChunkCnt_;
+                    const int64_t nc = (flat + 1) % this->dgChunkCnt_;
+                    const int64_t nk0 = nc * p.kChunk;
+                    const int64_t nkSub = (p.K - nk0 < p.kChunk) ? (p.K - nk0) : p.kChunk;
+                    const int64_t nkLoad = (nkSub > ggcube::CUBE_BLOCK)
+                        ? (nkSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : nkSub;
+                    const int64_t nn0 = nnt * p.nStep;
+                    const int64_t nnSub = (p.N - nn0 < p.nStep) ? (p.N - nn0) : p.nStep;
+                    const int64_t nnLd0 =
+                        (nnSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+                    AscendC::LocalTensor<DTYPE> nb1(TPosition::B1, bScrOff, p.l1BElems);
+                    ggcube::CopyInNd2Nz<DTYPE>(nb1, this->inputGm.wHiddenGm[nk0 * this->H + nn0], nkLoad, nnLd0,
+                                               this->H, nkLoad);
+                    scratchInFlight = true;
+                }
+            }
+            ggsync::WaitMToFix();
+            ggcube::FixpipeL0CToGm(cGm[n0], c, mExt, nSub, this->H);
+            ggsync::WaitFixToM();
+        }
     }
 
     // -------------------------------------------------------------------------------------------
@@ -615,6 +786,11 @@ private:
         GlobalTensor<float> cGm = this->dhPrevF32Gm[r0 * this->H];
         // R22/R23 已回退: dgate 批装载(SUPER>=2)在三组实验中确定性坏(输入源/工作区中转源均然,
         // dW 同码独过, 根因未定位——kChunk>=64 或 T 循环语境相关); T 循环 GEMM 维持逐 chunk。
+        // R27: w_hh B 侧驻留路径优先(单 m-tile 小 M 场景), 大 mExt 回退 R26 深度-1 流水。
+        if (this->dgResident_ > 0 && mExt <= ggcube::CUBE_BLOCK) {
+            this->RunDgateResident(aGm, cGm, mExt);
+            return;
+        }
         RunGemmTiles(this->dgatePlan, aGm, this->H * GRU_GATE_SIZE, this->inputGm.wHiddenGm, this->H, cGm, this->H,
                      0, 0, mExt, this->H, false, true);   // R26: 深度-1 流水
     }
@@ -633,45 +809,61 @@ private:
         }
     }
 
+    // D2: dW 2D M×N 分核——终轮已有网格 SyncAll 兜底，无簇内闭包约束，是唯一可自由重分核的 GEMM。
+    // 一维 M 带的 3-6 个 nTile 同簇串行（a 侧每 k chunk 随 nT 重复装载 3-6x）+ M-pad
+    // （dwHh 1.75x/dwIh 2x）→ 2D tile 网格：nBand=plan.nStep（已满载 L0B），mBand 16 对齐且使
+    // tile 总数逼近簇数，tile 索引轮转分簇。每簇单 tile 单 k 链：a 侧随 k 单次装载（消 nT 冗余），
+    // chunk-tiles/簇 dwIh 300→100、dwHh 300→50。M<8 时 mBands=1 自然兜底（原 activeClusters=0
+    // 整体跳过缺陷同步消除）。
+    __aicore__ inline void RunDwGemm2D(const GGemmPlan& p, GlobalTensor<DTYPE>& aGm, int64_t aRowPitch,
+                                       GlobalTensor<DTYPE>& bGm, int64_t bRowPitch, GlobalTensor<float>& cGm,
+                                       int64_t cRowPitch)
+    {
+        if (p.M <= 0 || p.N <= 0) {
+            return;
+        }
+        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+        const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
+        const int64_t nBand = p.nStep;
+        const int64_t nBands = (p.N + nBand - 1) / nBand;
+        int64_t mBand = (p.M * nBands + numClusters - 1) / numClusters;
+        mBand = (mBand + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+        if (mBand < ggcube::CUBE_BLOCK) {
+            mBand = ggcube::CUBE_BLOCK;
+        }
+        const int64_t mBands = (p.M + mBand - 1) / mBand;
+        const int64_t totalTiles = mBands * nBands;
+        for (int64_t tile = blockIdx; tile < totalTiles; tile += numClusters) {
+            const int64_t mb = tile / nBands;
+            const int64_t nb = tile % nBands;
+            const int64_t m0 = mb * mBand;
+            const int64_t mExt = (p.M - m0 < mBand) ? (p.M - m0) : mBand;
+            const int64_t n0 = nb * nBand;
+            const int64_t nExt = (p.N - n0 < nBand) ? (p.N - n0) : nBand;
+            RunGemmTiles(p, aGm, aRowPitch, bGm, bRowPitch, cGm, cRowPitch, m0, n0, mExt, nExt, true);
+        }
+    }
+
     __aicore__ inline void RunDwGmms()
     {
         // dW^T 重排(不变量 #11 B 侧): dwIh^T[I,3H] = xT[I,TS] @ dGi[TS,3H]
         //                            dwHh^T[H,3H] = hPrevT[H,TS] @ dGh[TS,3H]
         // B 侧 dGi/dGh ND 直载白拿转置; A 侧为小转置 xT/hPrevT(6x/3x 体积↓)。
-        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
-        const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
         const int64_t TS = this->totalSteps_;
-        {
-            const int64_t M = this->I;
-            // ⚠ M<8 同转置缺陷: activeClusters=0 → dW GEMM 整体跳过(I=7 实证)。
-            int64_t activeClusters = (numClusters < M / 8) ? numClusters : (M / 8);
-            activeClusters = (activeClusters < 1) ? 1 : activeClusters;
-            const int64_t band = (activeClusters > 0) ? (M + activeClusters - 1) / activeClusters : M;
-            const int64_t m0 = (blockIdx < activeClusters) ? blockIdx * band : M;
-            if (m0 < M) {
-                const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
-                RunGemmTiles(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE,
-                             this->dwIF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwIhPlan.N, true);
-            }
-        }
-        {
-            const int64_t M = this->H;
-            int64_t activeClusters = (numClusters < M / 8) ? numClusters : (M / 8);
-            activeClusters = (activeClusters < 1) ? 1 : activeClusters;   // M<8 同上
-            const int64_t band = (activeClusters > 0) ? (M + activeClusters - 1) / activeClusters : M;
-            const int64_t m0 = (blockIdx < activeClusters) ? blockIdx * band : M;
-            if (m0 < M) {
-                const int64_t mExt = (M - m0 < band) ? (M - m0) : band;
-                RunGemmTiles(this->dwHhPlan, this->hPrevTGm, TS, this->workGm.dGhGm, this->H * GRU_GATE_SIZE,
-                             this->dwHF32Gm, this->H * GRU_GATE_SIZE, m0, 0, mExt, this->dwHhPlan.N, true);
-            }
-        }
+        this->RunDwGemm2D(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE,
+                          this->dwIF32Gm, this->H * GRU_GATE_SIZE);
+        this->RunDwGemm2D(this->dwHhPlan, this->hPrevTGm, TS, this->workGm.dGhGm, this->H * GRU_GATE_SIZE,
+                          this->dwHF32Gm, this->H * GRU_GATE_SIZE);
     }
 
     __aicore__ inline void CubeProcess()
     {
         const bool hasRows = VecRowCount(static_cast<int64_t>(GetBlockIdx()) * AIV_PER_AIC) > 0 ||
                              VecRowCount(static_cast<int64_t>(GetBlockIdx()) * AIV_PER_AIC + 1) > 0;
+        // R27: w_hh 驻留槽一次性预装（T 循环内不再重复装载）
+        if (hasRows && this->dgResident_ > 0) {
+            this->PreloadDgateB();
+        }
         // 时间逆向循环：每步一轮 V->C（消费一次）+ 一轮 C->V（set 一次）——轮次静态配对
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
@@ -707,6 +899,8 @@ private:
             return;
         }
         const int64_t cols3H = this->H * GRU_GATE_SIZE;
+        // R30: dGi 的跨核读者只有终轮 dx GEMM——逐步 DCCI 延迟到 T 循环后一次性全量刷新
+        // （VecProcess 的 V2C#1 前），此处仅刷 dGh（dgate 每步经 V2C 消费）。
         if (this->tiling->isSeqLength) {
             int64_t compactRow = this->GetCompactRowOffset(gateIdx);
             int64_t curBatch = this->inputGm.batchSizesGm.GetValue(gateIdx);
@@ -716,18 +910,11 @@ private:
             if (mStart + mCnt > curBatch) {
                 mCnt = curBatch - mStart;
             }
-            GlobalTensor<DTYPE> gi;
-            gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr((compactRow + mStart) * cols3H), mCnt * cols3H);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gi);
             GlobalTensor<DTYPE> gh;
             gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((compactRow + mStart) * cols3H), mCnt * cols3H);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
             // R21: hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
         } else {
-            GlobalTensor<DTYPE> gi;
-            gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H),
-                               mCnt * cols3H);
-            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gi);
             GlobalTensor<DTYPE> gh;
             gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H),
                                mCnt * cols3H);
@@ -743,6 +930,8 @@ private:
 
     __aicore__ inline void VecProcess()
     {
+        // R30: ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
+        Duplicate(this->ubGate, 1.0f, this->allocLength);
         if (this->tiling->isSeqLength) {
             this->InitDhPrev();
         }
@@ -757,18 +946,34 @@ private:
             ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
                                           // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
-            SyncAll();                    // WAR 栅栏恢复（R6b 在 HEAD 上 B=8 实证失败——疑似 v8 真根因）
+            // D5: 原 per-step SyncAll（R6b 恢复项）移除。其保护的 WAR——AIC 第 k-1 轮写 dhPrevF32
+            // vs AIV 第 k 轮 Accumulate 读 dhPrevF32——在当前结构中由传递序覆盖：
+            // 读(k) 经 Accumulate 内 SyncM2toV 完成于 Add 前 → Tail 的 StoreHPrevHTile 含
+            // SyncVtoM2/SyncM2toM3 链，MTE3 管排队于读(k)完成之后 → V2C(k-1) 在 PIPE_MTE3 发射，
+            // 必然晚于读(k) 完成 → AIC 写(k-1)（V2C(k-1)-wait 之后）不与读(k) 竞争。
+            // 0 行 AIV：Accumulate/Tail 早退，V2C 直接于 MTE3 发射（无在读数据，无 WAR）。
+            // R6b 失败于其时代基线（先于 R21 Tail 同步链引入），B=3/8/57/64 golden ×20 复验。
         }
         // ⚠ T 循环后必须一道全栅栏：TransposeGiGhT 按列带转置、读全部 TS 行——跨簇消费
         // 所有 AIV 的逐步 dGi/dGh 写出（B=8 小形状删除后 dW 两路错、B=64 竞态侥幸通过，
         // grad_check 实证）。逐步 DCCI 已保证可见性，此处只补完成序。
         SyncAll();
+        // R30: dGi 一次性全量 DCCI——其唯一跨核读者是终轮 dx GEMM（V2C#1 后），逐步刷新无必要
+        {
+            GlobalTensor<DTYPE> gi;
+            gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
+            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gi);
+        }
         ggsync::VecSignalCube();          // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
         this->TransposeGiGhT();
         // ⚠ 转置尾部 DCCI(缓存清刷)不在 V2C#2 的 PIPE_MTE3 定序内——flag 抢跑 cache clean,
         // AIC 读到未刷写的 xT/hPrevT(B=8 小数据滞留 write buffer, rel~0.11 确定性错)。
         PipeBarrier<PIPE_ALL>();
-        ggsync::VecSignalCube2();         // V2C#2(FLAG 10, 独立 ID): 本簇转置完成, AIC 跑本簇 dW GEMMs
+        // D2: 2D 分核使 dW 的 A 侧(xT/hPrevT)跨簇消费——V2C#2 仅保证本簇转置完成，
+        // 置位前须网格栅栏为全部簇的转置产物背书（沿用终轮 C2V 后 SyncAll 的 AIV 间背书模式；
+        // dGi/dGh 侧已由 T 循环后 SyncAll + 全量 DCCI 覆盖）。
+        SyncAll();
+        ggsync::VecSignalCube2();         // V2C#2(FLAG 10, 独立 ID): 转置全局完成, AIC 跑 dW GEMMs
         // 与 dW GEMMs 重叠: StoreDhPrev(读 dhPrevWs) + BiasReduce(读 dGi/dGh) 只依赖
         // T 循环产出, 不依赖 GEMM 输出 —— 原在 C2V 后串行, 白等 AIC GEMM 时间
         this->StoreDhPrev();
@@ -874,6 +1079,7 @@ private:
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
+    bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
 
     const GruGradTilingData* tiling{nullptr};
     int64_t T{0};
@@ -891,6 +1097,12 @@ private:
     GGemmPlan dwIhPlan;
     GGemmPlan dwHhPlan;
     GGemmPlan dxPlan;
+    // R27: dgate B 侧 L1 驻留规划（0 = 回退 R26/vanilla）
+    int64_t dgResident_{0};
+    int64_t dgSlotBBytes_{0};
+    int64_t dgSlotABytes_{0};
+    int64_t dgChunkCnt_{0};
+    int64_t dgTileCnt_{0};
     int64_t l1AElems_{0};
     int64_t l1BElems_{0};
     int64_t l0AElems_{0};

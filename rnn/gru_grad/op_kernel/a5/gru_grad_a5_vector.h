@@ -124,7 +124,7 @@ __aicore__ inline void CopyInRow(GlobalTensor<T>& gm, const LocalTensor<float>& 
 // fp16 时先在 ubTmp2 的 half 视图做位置保持 Cast，再按 half 行距搬运。
 template <typename T>
 __aicore__ inline void CopyOutRow(GlobalTensor<T>& gm, const LocalTensor<float>& ub, int64_t gmOffset, int64_t rows,
-                                  int64_t length, int64_t gmStride, int64_t rowAlign)
+                                  int64_t length, int64_t gmStride, int64_t rowAlign, bool vSyncPreDone = false)
 {
     constexpr int64_t dSize = static_cast<int64_t>(sizeof(T));
     const int64_t blockLen = length * dSize;
@@ -147,7 +147,10 @@ __aicore__ inline void CopyOutRow(GlobalTensor<T>& gm, const LocalTensor<float>&
             }
         }
     } else {
-        SyncVtoM3();
+        // R30: 调用方已建立 V->MTE2->MTE3 传递序时（合并装配路径），内部 V->MTE3 同步为空转，可跳过
+        if (!vSyncPreDone) {
+            SyncVtoM3();
+        }
         if (blockLen % BLOCK_BYTES == 0) {
             DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(blockLen),
                                  (pitchBytes - blockLen) / BLOCK_BYTES,
@@ -356,7 +359,10 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
     // 实证（20260914 H4097/4104）：上一 tile 的 V 写晚到覆盖本 tile 的 dh 装载（ubTmp 写写冲突）
     // → tile-1 全域输出错；上一 tile 的 V 读被本 tile 装载提前覆盖 → tile-0 区 h=0..7 散点错。
     // 单 tile（H<=4096）不跨 tile 故从未触发；步进循环有 SyncAll 全栅栏护住。
-    SyncVtoM2();
+    // R30: 单 tile 且首 b 块时该同步被上一步 SyncAll 覆盖，跳过（跨 tile 边界保留）。
+    if (hTiles > 1 || bOff > 0) {
+        SyncVtoM2();
+    }
 
     int64_t ghOff, gmOffGi;
     if (this->tiling->isSeqLength) {
@@ -370,10 +376,17 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
 
     this->LoadGradH(tIdx, ghOff, batchHOff, bRows, hLen, hAligned);
     this->LoadGatesAndHPrev(tIdx, ghOff, mStart, bOff, bRows, hOff, hLen, hAligned);
-    this->ComputeDINew(gmOffGi, bRows, hLen, gmGateStride, hAligned);
-    this->ComputeDReset(gmOffGi, bRows, hLen, gmGateStride, hAligned);
-    this->ComputeDUpdate(gmOffGi, bRows, hLen, gmGateStride, hAligned);
-    this->ComputeDGhNewAndDhFromH(gmOffGi, batchHOff, bRows, hLen, gmGateStride, hAligned);
+    const bool mergedGrads = this->GateGradsMergedOk(bRows, hLen, hAligned);
+    this->dhFromHInHp_ = mergedGrads;   // R28: dhFromH 常驻缓冲按路径记录（供 Accumulate 快路径）
+    if (mergedGrads) {
+        // R28: 合并路径——单 tile hOff==0，gmOffGi 即整行 [0,3H) 起点
+        this->ComputeGateGradsMerged(gmOffGi, batchHOff, bRows, hLen, hAligned);
+    } else {
+        this->ComputeDINew(gmOffGi, bRows, hLen, gmGateStride, hAligned);
+        this->ComputeDReset(gmOffGi, bRows, hLen, gmGateStride, hAligned);
+        this->ComputeDUpdate(gmOffGi, bRows, hLen, gmGateStride, hAligned);
+        this->ComputeDGhNewAndDhFromH(gmOffGi, batchHOff, bRows, hLen, gmGateStride, hAligned);
+    }
 }
 
 __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mStart, int64_t bOff, int64_t bRows,
@@ -555,6 +568,72 @@ __aicore__ inline void InitDhPrev()
     }
 }
 
+// ------------------------------------------------------------------------------------------------
+// R28: 门梯度合并计算（fp32 单 tile 快路径）。
+// 原实现 4 个 Compute* 逐门 SyncVtoM3/CopyOut/SyncM3toV（7 次 MTE3 + ~10 次同步/步），
+// 且 r/z 门 dGi/dGh 两平面同值逐门双写。本函数一条 V 链算出五个平面
+// （dhn/drp/dzp/dGh_n/dhFromH），UB 内 2D scatter 装配 [r|z|n] 行布局后
+// dGi/dGh 各一次 [rows,3H] 连续写出 + dhFromH 一次（3 次 MTE3 + 4 次同步）。
+// 数值与逐门路径逐位一致（同一 V 指令序列、同一 GM 目标，仅写出编排变化）。
+// ------------------------------------------------------------------------------------------------
+__aicore__ inline bool GateGradsMergedOk(int64_t bRows, int64_t hLen, int64_t hAligned)
+{
+    if constexpr (sizeof(DTYPE) != 4) {
+        return false;
+    } else {
+        // 仅单 hTile（hLen==H）：多 tile 时 r/z/n 门列区带间隔不连续，装配布局不成立。
+        // 且要求 3H 行距 32B 对齐（H%8==0）：整行 [rows,3H] 写出走多行快路径；
+        // 非对齐 H 的 per-row DataCopyPad 尾块会越界写破坏下一行首元素（H=85 实证，
+        // GM 行距 3H 无对齐余量），回退原逐门路径（其尾块溢出落在本行 padding 内无害）。
+        return hLen == this->H && (this->H % this->alignPara) == 0 &&
+               bRows * 3 * hAligned <= this->allocLength;
+    }
+}
+
+__aicore__ inline void ComputeGateGradsMerged(int64_t gmOffGi, int64_t batchHOff, int64_t bRows, int64_t hLen,
+                                              int64_t hAligned)
+{
+    const int64_t cnt = bRows * hAligned;
+    SyncM2toV();   // 门/梯度 MTE2 装载完成
+    // R30: 公共子表达式融合——A = gradH·(1−z) 复用到 dhn 与 dzp（原链 (1−z) 双算、dzp 重乘 gradH），
+    // 17 条 V 指令收敛到 14 条；ubGate 常驻 1.0（VecProcess 入口一次 Duplicate），免逐步重填。
+    Sub(this->ubTmp, this->ubGate, this->ubUpdate, cnt);               // 1−z
+    Mul(this->ubTmp2, this->ubGradH, this->ubTmp, cnt);                // A = gradH·(1−z) -> ubTmp2
+    Mul(this->ubTmp, this->ubNew, this->ubNew, cnt);                   // n²
+    Sub(this->ubTmp, this->ubGate, this->ubTmp, cnt);                  // 1−n²
+    Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, cnt);          // dhn = A·(1−n²) -> ubDHPrevFromH
+    Sub(this->ubTmp, this->ubHPrev, this->ubNew, cnt);                 // hp−n
+    Mul(this->ubTmp, this->ubTmp, this->ubUpdate, cnt);                // (hp−n)·z
+    Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, cnt);                 // dzp = A·(hp−n)·z -> ubTmp3（A 末次消费）
+    Mul(this->ubTmp, this->ubDHPrevFromH, this->ubHN, cnt);            // dhn·hn
+    Mul(this->ubTmp, this->ubTmp, this->ubReset, cnt);                 // ·r
+    Sub(this->ubTmp2, this->ubGate, this->ubReset, cnt);               // 1−r（ubTmp2 已空闲）
+    Mul(this->ubTmp2, this->ubTmp, this->ubTmp2, cnt);                 // drp = dhn·hn·r·(1−r) -> ubTmp2
+    Mul(this->ubHN, this->ubReset, this->ubDHPrevFromH, cnt);          // dGh_n = r·dhn -> ubHN（hn 已消费）
+    Mul(this->ubHPrev, this->ubGradH, this->ubUpdate, cnt);            // dhFromH = gradH·z -> ubHPrev（hp 已消费）
+    SyncVtoM2();
+    // UB 装配: staging_dGi(ubTmp) = [drp|dzp|dhn], staging_dGh(ubReset) = [drp|dzp|dGh_n]
+    // （staging_dGh 由 ubGate 迁至 ubReset：ubGate 现专持 1.0 常量不被覆写）
+    const uint16_t blkLen = static_cast<uint16_t>(hAligned * FLOAT_BYTES / BLOCK_BYTES);
+    const uint16_t dstGap = static_cast<uint16_t>((3 * hAligned - hAligned) * FLOAT_BYTES / BLOCK_BYTES);
+    const DataCopyParams dp(static_cast<uint16_t>(bRows), blkLen, 0, dstGap);
+    DataCopy(this->ubTmp[0], this->ubTmp2, dp);
+    DataCopy(this->ubTmp[hAligned], this->ubTmp3, dp);
+    DataCopy(this->ubTmp[2 * hAligned], this->ubDHPrevFromH, dp);
+    DataCopy(this->ubReset[0], this->ubTmp2, dp);
+    DataCopy(this->ubReset[hAligned], this->ubTmp3, dp);
+    DataCopy(this->ubReset[2 * hAligned], this->ubHN, dp);
+    SyncM2toM3();
+    // 整行连续写出: [rows, 3H] 平面一次 MTE3（列偏移 3×hOff 已含在 gmOffGi）。
+    // R30: V->MTE2->MTE3 传递序已建立，CopyOutRow 内部同步经 vSyncPreDone 跳过。
+    CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+               3 * hAligned, true);
+    CopyOutRow(this->workGm.dGhGm, this->ubReset, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+               3 * hAligned, true);
+    CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned, true);
+    SyncM3toV();
+}
+
 // grad_h_prev = dgateMM_result(fp32) + dh_prev_from_h -> round 回输入 dtype 写 dhPrevWs
 __aicore__ inline void AccumulateDhPrev(int64_t tIdx)
 {
@@ -578,7 +657,8 @@ __aicore__ inline void AccumulateDhPrev(int64_t tIdx)
         const int64_t hAligned = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
         CopyInRow(this->dhPrevF32Gm, this->ubTmp, mStart * this->H, mCnt, this->H, hAligned, 0);
         SyncM2toV();
-        Add(this->ubGradH, this->ubDHPrevFromH, this->ubTmp, mCnt * hAligned);
+        // R28: dhFromH 常驻缓冲按计算路径选择（合并路径在 ubHPrev，旧路径在 ubDHPrevFromH）
+        Add(this->ubGradH, this->dhFromHInHp_ ? this->ubHPrev : this->ubDHPrevFromH, this->ubTmp, mCnt * hAligned);
         return;
     }
     int64_t bTiles = (mCnt + bTile - 1) / bTile;
