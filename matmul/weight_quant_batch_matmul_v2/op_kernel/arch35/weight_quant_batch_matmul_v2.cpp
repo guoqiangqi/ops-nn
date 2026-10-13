@@ -44,6 +44,10 @@
 
 #include "n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
 
+#if defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
+#include "mc62/weight_quant_batch_matmul_v2_mc62_block.h"
+#endif
+
 #if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || \
                      defined(MICROSCALING))
 #include "cmct_convertor.h"
@@ -115,6 +119,19 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tilingDataIn, &tPipe);                                                                  \
         op.Process();                                                                                    \
     } while (0)
+
+// 1952(mc62) A16W4 pergroup NZ 专用: 8 AIC + 8 AIV 1:1 配比, KERNEL_TYPE_MIX_AIC_1_1 覆盖主分支默认的 1:2
+#define INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(DtypeBias, templateClass, ...)                              \
+    do {                                                                                                 \
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);                                               \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams,          \
+                                    tilingDataIn, tiling);                                               \
+        AscendC::TPipe tPipe;                                                                            \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DtypeBias, DTYPE_Y, __VA_ARGS__> op; \
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, \
+                &tilingDataIn, &tPipe);                                                                  \
+        op.Process();                                                                                    \
+    } while (0)
 #endif
 
 #if __CUBE_S8S4_S4S4__
@@ -172,6 +189,13 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
 #if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(WeightQuantBatchMatmulV2CustomWeightNzKernel, TRANS_A, TRANS_B, antiquantType,
                                         HAS_ANTIQUANT_OFFSET, quantType);
+#endif
+    } else if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_MC62_A16W4_NZ) {
+#if defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
+        static constexpr WqmmConfig wqmmCfg = {false, false, QuantType::PER_GROUP, HAS_ANTIQUANT_OFFSET,
+                                               QuantType::PER_TENSOR, CubeFormat::NZ};
+        INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2Mc62Kernel, wqmmCfg,
+                                             VEC_ANTIQUANT_CONFIG_1);
 #endif
     }
 #elif defined(__DAV_310R6__)
