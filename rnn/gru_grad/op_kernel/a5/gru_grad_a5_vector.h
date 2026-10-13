@@ -482,28 +482,32 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
             mCnt = curBatch - mStart;
         }
     }
-    int64_t bTiles = (mCnt + bTile - 1) / bTile;
-    int64_t hTiles = (H + hTile - 1) / hTile;
-    for (int64_t bt = 0; bt < bTiles; bt++) {
-        int64_t bRows = bTile;
-        int64_t bOff = bt * bTile;
-        if (bt == bTiles - 1) {
-            bRows = mCnt - bOff;
-        }
-        for (int64_t ht = 0; ht < hTiles; ht++) {
-            this->StoreHPrevHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, hTiles);
-        }
-    }
-    // hp DCCI(自 DcciStepSlices 移入窗口: hPrevWs 的跨簇读者仅终轮转置, SyncAll+V2C#2 兜底,
-    // 逐步刷新仅为写缓冲落地; 置于本写之后语义不变)
     {
-        GlobalTensor<DTYPE> hp;
-        if (this->tiling->isSeqLength) {
-            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((compactGateRow + mStart) * this->H), mCnt * this->H);
-        } else {
-            hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((gateIdx * this->B + mStart) * this->H), mCnt * this->H);
+        int64_t bTiles = (mCnt + bTile - 1) / bTile;
+        int64_t hTiles = (H + hTile - 1) / hTile;
+        for (int64_t bt = 0; bt < bTiles; bt++) {
+            int64_t bRows = bTile;
+            int64_t bOff = bt * bTile;
+            if (bt == bTiles - 1) {
+                bRows = mCnt - bOff;
+            }
+            for (int64_t ht = 0; ht < hTiles; ht++) {
+                this->StoreHPrevHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, hTiles);
+            }
         }
-        DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+        // hp DCCI(自 DcciStepSlices 移入窗口: hPrevWs 的跨簇读者仅终轮转置, SyncAll+V2C#2 兜底,
+        // 逐步刷新仅为写缓冲落地; 置于本写之后语义不变)
+        {
+            GlobalTensor<DTYPE> hp;
+            if (this->tiling->isSeqLength) {
+                hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((compactGateRow + mStart) * this->H),
+                                   mCnt * this->H);
+            } else {
+                hp.SetGlobalBuffer(this->workGm.hPrevWsGm.GetPhyAddr((gateIdx * this->B + mStart) * this->H),
+                                   mCnt * this->H);
+            }
+            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(hp);
+        }
     }
     // 门平面预取: 下一拍(tIdx-1)的 r/z/n/hn/dy 的 MTE2 装载(乒乓目标 = 非别名缓冲)
     if (tIdx > 0) {
@@ -745,9 +749,12 @@ __aicore__ inline void InitTransGatherOffsets()
 
 __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTensor<DTYPE>& dstGm, int64_t rows,
                                          int64_t cols, int64_t colStart, int64_t colEnd, int64_t localIdx,
-                                         int64_t pairStride)
+                                         int64_t pairStride, int64_t dstRowPitch = 0)
 {
     // 列带归属：本簇仅处理源列 [colStart, colEnd)（= dst 行带），生产/消费同簇闭环。
+    // dstRowPitch: dst 平面行距——默认等于 rows(整面转置); D6 分段直读时传全量 TS
+    // (dst 为 [cols, TS] 大平面的列偏移视图, 行距与段内行数不同)。
+    const int64_t dstPitch = (dstRowPitch > 0) ? dstRowPitch : rows;
     const int64_t groups = (rows + TRANS_GROUP - 1) / TRANS_GROUP;
     const int64_t bandCols = colEnd - colStart;
     // ---- fp32 标量混合转置：[16 行 x 8 列] tile -------------------------------------------
@@ -768,11 +775,11 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                 const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
                 CopyInRow(srcGm, this->ubTmp, r0 * cols + m, rCnt, 1, this->alignPara, cols - 1);
                 SyncM2toV();
-                CopyOutRow(dstGm, this->ubTmp, m * rows + r0, rCnt, 1, 0, this->alignPara);
+                CopyOutRow(dstGm, this->ubTmp, m * dstPitch + r0, rCnt, 1, 0, this->alignPara);
                 SyncM3toM2();
             }
             GlobalTensor<DTYPE> dstView;
-            dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * rows), (colEnd - colStart) * rows);
+            dstView.SetGlobalBuffer(dstGm.GetPhyAddr(colStart * dstPitch), (colEnd - colStart) * dstPitch);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
             return;
         }
@@ -828,8 +835,8 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                     // 互相踩踏 → NaN(v4 路径根因)。
                     DataCopyExtParams cp(static_cast<uint16_t>(TILE_C),
                                          static_cast<uint32_t>(TRANS_GROUP * FLOAT_BYTES), 0,
-                                         rows * FLOAT_BYTES - TRANS_GROUP * FLOAT_BYTES, 0);
-                    DataCopyPad(dstGm[c0 * rows + r0], this->ubTmp[STAGE_OFF + k * TRANS_GROUP * TILE_C], cp);
+                                         dstPitch * FLOAT_BYTES - TRANS_GROUP * FLOAT_BYTES, 0);
+                    DataCopyPad(dstGm[c0 * dstPitch + r0], this->ubTmp[STAGE_OFF + k * TRANS_GROUP * TILE_C], cp);
                 }
                 SyncM3toM2();   // [BISECT2] 全排空版
             } else {
@@ -847,7 +854,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                         CopyInRow(srcGm, this->ubTmp3, r0 * cols + c0 + c, rCnt, 1, this->alignPara, cols - 1);
                         SyncM2toV();
                         for (int64_t r = 0; r < rCnt; ++r) {
-                            dstGm.SetValue((c0 + c) * rows + r0 + r,
+                            dstGm.SetValue((c0 + c) * dstPitch + r0 + r,
                                            this->ubTmp3.GetValue(r * this->alignPara));
                         }
                         PipeBarrier<PIPE_ALL>();   // 标量读 → 下一列 MTE2 WAR
@@ -883,7 +890,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                     const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
                     for (int64_t r = 0; r < pendCnt[i]; ++r) {
                         DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
-                        DataCopyPad(dstGm[pendM[i] * rows + pendR0[i] + r], slot[r * this->alignPara], cp);
+                        DataCopyPad(dstGm[pendM[i] * dstPitch + pendR0[i] + r], slot[r * this->alignPara], cp);
                     }
                 }
                 SyncM3toM2();
@@ -908,7 +915,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
                 const LocalTensor<float> slot = this->ubTmp3[i * slotElems];
                 for (int64_t r = 0; r < pendCnt[i]; ++r) {
                     DataCopyExtParams cp(1, static_cast<uint32_t>(FLOAT_BYTES), 0, 0, 0);
-                    DataCopyPad(dstGm[pendM[i] * rows + pendR0[i] + r], slot[r * this->alignPara], cp);
+                    DataCopyPad(dstGm[pendM[i] * dstPitch + pendR0[i] + r], slot[r * this->alignPara], cp);
                 }
             }
             SyncM3toM2();
@@ -930,7 +937,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
         const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
         CopyInRow(srcGm, this->ubTmp, r0 * cols + m, rCnt, 1, this->alignPara, cols - 1);
         SyncM2toV();
-        CopyOutRow(dstGm, this->ubTmp, m * rows + r0, rCnt, 1, 0, this->alignPara);
+        CopyOutRow(dstGm, this->ubTmp, m * dstPitch + r0, rCnt, 1, 0, this->alignPara);
         SyncM3toM2();
         GlobalTensor<DTYPE> dstView;
         dstView.SetGlobalBuffer(dstGm.GetPhyAddr(m * rows + r0), rCnt);
@@ -1080,12 +1087,15 @@ __aicore__ inline void ConvertOutputs()
                                          AIV_PER_AIC);
         }
     }
-    const int64_t TS = this->totalSteps_;
-    const int64_t bandTS = (TS + numClusters - 1) / numClusters;
-    const int64_t d0 = cluster * bandTS;
-    if (d0 < TS) {
-        const int64_t d1 = (TS - d0 < bandTS) ? TS : (d0 + bandTS);
-        this->ConvertOnePlane(this->dxF32Gm, this->outputGm.dxGm, TS, this->I, d0, d1, localIdx, AIV_PER_AIC);
+    // D7: fp32 时 dx 由 GEMM 直写输出(RunDxGemm), 跳过回投
+    if constexpr (sizeof(DTYPE) != 4) {
+        const int64_t TS = this->totalSteps_;
+        const int64_t bandTS = (TS + numClusters - 1) / numClusters;
+        const int64_t d0 = cluster * bandTS;
+        if (d0 < TS) {
+            const int64_t d1 = (TS - d0 < bandTS) ? TS : (d0 + bandTS);
+            this->ConvertOnePlane(this->dxF32Gm, this->outputGm.dxGm, TS, this->I, d0, d1, localIdx, AIV_PER_AIC);
+        }
     }
 }
 

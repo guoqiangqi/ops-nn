@@ -804,8 +804,18 @@ private:
         const int64_t dx0 = blockIdx * bandTS;
         if (dx0 < TS) {
             const int64_t dxExt = (TS - dx0 < bandTS) ? TS - dx0 : bandTS;
-            RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
-                         this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
+            if constexpr (sizeof(DTYPE) == 4) {
+                // D7: fp32 时 GEMM 直写输出张量, 免 dxF32 中转 + ConvertOnePlane 回投拷贝
+                // （m0=dx0 同时索引 a 侧 dGiGm 与 c 侧, dxOut 传全量视图）
+                GlobalTensor<float> dxOut;
+                dxOut.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(this->outputGm.dxGm.GetPhyAddr(0)),
+                                      this->totalSteps_ * this->I);
+                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm,
+                             this->I, dxOut, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
+            } else {
+                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm,
+                             this->I, this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
+            }
         }
     }
 
@@ -953,6 +963,10 @@ private:
             // 必然晚于读(k) 完成 → AIC 写(k-1)（V2C(k-1)-wait 之后）不与读(k) 竞争。
             // 0 行 AIV：Accumulate/Tail 早退，V2C 直接于 MTE3 发射（无在读数据，无 WAR）。
             // R6b 失败于其时代基线（先于 R21 Tail 同步链引入），B=3/8/57/64 golden ×20 复验。
+            // ⚠ D6(hPrevWs 直读消中转) 曾尝试移除 StoreHPrev 并以 M2→M3/M3→M2 双向窄同步补边——
+            // 大形状间歇损坏(1/5~5/5), 存在超出两条已识别 WAR 的隐性耦合(疑乒乓预取与 staging
+            // 的跨轮交互), 已整体回退。教训: StoreHPrev 的同步链是 T 循环管序的隐性承重墙。
+
         }
         // ⚠ T 循环后必须一道全栅栏：TransposeGiGhT 按列带转置、读全部 TS 行——跨簇消费
         // 所有 AIV 的逐步 dGi/dGh 写出（B=8 小形状删除后 dW 两路错、B=64 竞态侥幸通过，
