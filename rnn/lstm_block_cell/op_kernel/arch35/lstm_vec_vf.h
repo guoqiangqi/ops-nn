@@ -283,20 +283,20 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
 {
     if constexpr (sizeof(T) == 2) {
         AscendC::Exp(dst, dst, work); /* fp32 exp */
-        AscendC::PipeBarrier<PIPE_V>();
+        /* Exp -> Select 链为纯同管 V RAW（互锁实测，见 vec_helper.h）；
+         * DataCopy/Adds/Div -> RoundHalfPlane 的 HL Cast 输入侧：C4 起
+         * 裁撤（82 例 sweep 实证含 fp16 全系；V 写 -> HL Cast 读的保守
+         * PIPE_V 见 SigmoidEigenHalf 之前的形态，如需回退恢复于此）。 */
         /* inf -> 65504, NaN 原样保留（三缓冲 Select：dst 与两个源均不别名，
          * 本仓登记过 Select dst==src0 别名损坏，见 MergePairKS 注释） */
         AscendC::Duplicate(clipBuf, 65504.0f, work);
         AscendC::Compares(msk, dst, 65504.0f, AscendC::CMPMODE::GE, work);
         AscendC::Select(scratch, msk, clipBuf, dst, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
         AscendC::DataCopy(dst, scratch, work);
-        AscendC::PipeBarrier<PIPE_V>();
-        RoundHalfPlane(dst, halfBuf, work);      /* e = RNE(exp) */
+        RoundHalfPlane(dst, halfBuf, work); /* e = RNE(exp) */
         AscendC::Adds(scratch, dst, 1.0f, work); /* 1+e, exact fp32 */
-        AscendC::PipeBarrier<PIPE_V>();
         RoundHalfPlane(scratch, halfBuf, work); /* d = RNE(1+e) */
-        AscendC::Div(dst, dst, scratch, work);  /* fp32 e/d */
-        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Div(dst, dst, scratch, work); /* fp32 e/d */
         RoundHalfPlane(dst, halfBuf, work); /* s = RNE(e/d) */
     }
 }
@@ -321,12 +321,14 @@ __aicore__ inline void PeepholeAddRowsHalf(const AscendC::LocalTensor<float>& ga
     for (uint32_t r = 0; r < rows; ++r) {
         AscendC::Mul(scratch[r * width], w, src[r * width], width);
     }
-    AscendC::PipeBarrier<PIPE_ALL>();
+    /* 依赖仅 V 管内（Mul 写 -> HL Cast 读，SigmoidEigenHalf 同结构边界
+     * 同款 PIPE_V），不再让 MTE2/MTE3 白等全停。 */
+    AscendC::PipeBarrier<PIPE_V>();
     RoundHalfPlane(scratch, halfBuf, work); /* RNE(w * src) for every row */
     for (uint32_t r = 0; r < rows; ++r) {
         AscendC::Add(gate[r * width], gate[r * width], scratch[r * width], width);
     }
-    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::PipeBarrier<PIPE_V>();
     RoundHalfPlane(gate, halfBuf, work); /* RNE(gate + peep) for every row */
 }
 
@@ -378,15 +380,13 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
             PeepholeAddRowsHalf<T>(gf, wcf, cc, t1, halfBuf, rows, width);
         }
 
-        /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO). */
+        /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO).
+         * 各激活函数内部均以 PIPE_ALL 收尾（VF 域 / 混合 dtype Cast 纪律），
+         * 其后的 PIPE_V 冗余，全部裁撤。 */
         SigmoidEigenHalf<T>(gi, t2, t3, msk, halfBuf, work);
-        AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
-        AscendC::PipeBarrier<PIPE_V>();
         RoundHalfPlane(gci, halfBuf, work); /* ci = RNE(tanh) */
-        AscendC::PipeBarrier<PIPE_V>();
         SigmoidEigenHalf<T>(gf, t2, t3, msk, halfBuf, work);
-        AscendC::PipeBarrier<PIPE_V>();
 
         /* cs = ci * i + cs_prev * f  (cc updated IN PLACE); TF materializes
          * both products and the sum in half. The fp32 mul/add of half-valued
@@ -798,13 +798,16 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
                 AscendC::PipeBarrier<PIPE_V>();
             }
         } else {
-            /* ---- Kahan-compensated merge (precision reference path) ---- */
+            /* ---- Kahan-compensated merge (precision reference path) ----
+             * 同步与树路径同构（MTE2_V / V_MTE2 单点对，树路径全量验证过），
+             * 不再让 FIX/M/MTE1 白等。 */
             AscendC::Duplicate(cc, 0.0f, work); /* c = 0 */
             for (uint32_t s = 1; s < S; ++s) {
                 AscendC::DataCopyPad<float>(
                     t1, partPairGM[static_cast<uint64_t>(s) * planePitch + static_cast<uint64_t>(stripeBase) * nPad], cp,
                     pp);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
                 AscendC::Sub(t2, t1, cc, work); /* y = p_s - c */
                 AscendC::Add(t3, acc, t2, work); /* t = acc + y */
                 AscendC::Sub(cc, t3, acc, work); /* c' = t - acc */
@@ -819,10 +822,15 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
                 AscendC::Duplicate(t2, 0.0f, work); /* y = 0 */
                 AscendC::Select(t3, msk, cc, t2, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
                 AscendC::Add(cc, t3, t2, work); /* c = guarded t3 (+0) */
-                AscendC::PipeBarrier<PIPE_ALL>();
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(static_cast<event_t>(6));
             }
             AscendC::Sub(acc, acc, cc, work); /* result = acc - c */
-            AscendC::PipeBarrier<PIPE_V>();
+            /* fp32 消费者是普通 V op（互锁实测）；half 消费者是
+             * RoundHalfPlane 的 HL Cast（V->Cast 输入侧，保守保留）。 */
+            if constexpr (isHalf) {
+                AscendC::PipeBarrier<PIPE_V>();
+            }
         }
     }
     if constexpr (isHalf) {
@@ -982,8 +990,10 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
         SigmoidEigenHalf<T>(go, t2, t3, msk, halfBuf, work);
     } else {
         SigmoidVecVF<float>(go, go, work);
+        /* VF 域 store -> V 读（Mul）/ MTE3 读（outO store）的可见性
+         * barrier（A 类 VF 域纪律，不可动）。 */
+        AscendC::PipeBarrier<PIPE_ALL>();
     }
-    AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::Mul(gf, go, gci, work);
     if constexpr (isHalf) {
         /* ⚠ Mul(V 写 gf) -> StorePlane 的混合 dtype Cast(V 读 gf)：同管
