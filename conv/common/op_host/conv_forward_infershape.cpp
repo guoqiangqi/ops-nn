@@ -1716,7 +1716,10 @@ IMPL_OP_INFERSHAPE(Conv2DV2)
     .InferShape(Ops::NN::Conv::InferShapeForConv2DV2)
     .InferShapeRange(Ops::NN::Conv::InferShapeRangeForConv2DV2)
     .InferDataType(Ops::NN::Conv::InferDataTypeConv2DV2)
-    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0))
+    .PrivateAttr("total_shape", std::vector<int64_t>{})
+    .PrivateAttr("valid_shape", std::vector<int64_t>{})
+    .PrivateAttr("_output_offset_list_for_continuous", std::vector<int64_t>{});
 
 IMPL_OP_INFERSHAPE(Conv3DV2)
     .InferShape(Ops::NN::Conv::InferShapeForConv3DV2)
