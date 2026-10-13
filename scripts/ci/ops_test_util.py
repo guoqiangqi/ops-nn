@@ -97,12 +97,13 @@ def summarize(result_csv, op_name, test_type, summary_file):
         with open(summary_file, "w") as f:
             f.write(SUMMARY_HEADER + "\n")
 
-    with open(summary_file, "a") as f:
+    with open(summary_file, "a", newline="") as f:
+        writer = csv.writer(f)
         for row in rows:
             if len(row) == 0:
                 continue
             status = "PASS" if idx == -1 else row[idx] if len(row) > idx else "FAIL"
-            f.write(f"{op_name},{row[0]},{test_type},{result_csv},{status}\n")
+            writer.writerow([op_name, row[0], test_type, result_csv, status])
 
 
 def print_table(log_path):
