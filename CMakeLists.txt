@@ -120,6 +120,7 @@ include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
 include(cmake/dependencies.cmake)
 init_cann_project()
 include(cmake/third_party/ops-tensor.cmake)
+include(cmake/third_party/catlass.cmake)
 add_cann_third_party(json)
 add_cann_third_party(abseil-cpp)
 add_cann_third_party(protobuf)
