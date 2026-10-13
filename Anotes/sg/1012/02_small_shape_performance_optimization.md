@@ -16,7 +16,14 @@
 调度开销。如果每次 inference 仍然必须输入 packed INT4，950 路径很难稳定达到 A3
 基线的 279 us。为此第二轮修改保留 INT4 兼容路径，同时增加「模型加载时一次性
 预展开为 INT8 C0=32 NZ」快路径。快路径每次调用直接进入 Blaze GMM，删除 Stage-0、
-Stage-0 后的全核 barrier 和 expanded-weight workspace，这才是逼近 279 us 的主要方向。
+Stage-0 后的全核 barrier 和 expanded-weight workspace。最终同进程 A/B 实测为：
+
+- packed INT4：426.587 us；
+- pre-expanded INT8：242.979 us。
+
+快路径比 packed 路径降低 183.608 us（43.04%，1.756x），并比 A3 基线
+279 us 快 36.021 us（12.91%）。因此 1024 shape 的目标已达成；业务收口是
+在模型加载期一次性预展开并缓存 INT8 NZ，forward 不再传 packed INT4。
 
 ## 2. 实测数据与反推
 
@@ -63,6 +70,9 @@ Stage-0 后的全核 barrier 和 expanded-weight workspace，这才是逼近 279
    这个反证同时验证了根因和数值布局修改的正确性。
 6. 最后把 330 us 平台分成「不可避免的当次 GMM/Situ」与「仍可移出热路径的
    不变权重转换」，由此得到预展开快路径，而不是继续只改小循环。
+7. 最后用同一进程/NPU Event 显式对比两种 carrier：426.587 us 对
+   242.979 us。延迟差 183.608 us 与「删除 Stage-0 + barrier + Reset」相符，
+   也证明先前的 426 us 不是 INT8 快路径的上限。
 
 ## 3. 原始 Stage-0 为什么会有约 2 ms 下限
 
@@ -282,12 +292,19 @@ INT8 快路径删除：
 GMM 和 Situ 数值顺序完全不变，只是把不随 inference 输入变化的 weight-only 转换从热路径
 移到模型初始化。
 
-### 9.4 性能预期与代价
+### 9.4 性能实测与代价
 
-根据第一轮实测，packed INT4 小 M 下限约 330 us，M=1024 总时间约 440+ us。
-预展开快路径直接删除这一固定阶段，因此具备进入 279 us 附近的条件。实际值仍需
-950 上板数据确认，不能用 `440-330` 直接作为预言，因为 kernel 启动、barrier 和 L2 行为
-不一定线性叠加。
+上板用 NPU Event 测得 M=1024：
+
+| 路径 | carrier | 常驻大小 | latency |
+| --- | --- | ---: | ---: |
+| packed INT4 | `int32 (14,96,224,16,8)` | 147 MiB | 426.587 us |
+| pre-expanded INT8 | `int8 (14,192,224,16,32)` | 294 MiB | 242.979 us |
+| A3 融合前基线 | W4A8/MSD | - | 279 us |
+
+预展开路径比 packed 兼容路径快 183.608 us，降幅 43.04%；比 A3 基线快
+36.021 us，即 12.91%。这是同一进程、同一数据、同一计时方法下的 A/B，权重转换
+和 H2D 都在计时区间外。
 
 代价：
 
@@ -322,8 +339,8 @@ expanded workspace。实际峰值取决于上层是否同时保留两份权重�
    调用方仍传 INT4 carrier，会继续走兼容路径。
 2. **显存换延迟**：INT8 常驻权重是 INT4 的两倍。
 3. **GMM 仍读 294 MiB INT8 B**：快路径删掉了 Stage-0 的 147 MiB 读和 294 MiB 写，
-   但 Blaze 矩阵乘本身仍从 GM 读展开后权重。A3 W4A8/MSD 可以消费更紧凑的 W4
-   表示，所以 279 us 是有机会接近的业务目标，不是靠接口切换就可以保证的理论值。
+   但 Blaze 矩阵乘本身仍从 GM 读展开后权重。实测 242.979 us 已优于 279 us
+   目标，因此这项只是内存效率上的剩余局限，不再是当前性能阻塞项。
 4. **仍有 BF16 GM 中转**：GMM 写 `gmmOut`，然后 `SyncAll()`，Situ 再读整行。还没有做
    tile-level GMM epilogue + Situ 流水融合。
 5. **host tiling 仍是自有简化策略**：业务 shape 的主要参数与生产 S8S4 一致，但没有
@@ -331,7 +348,8 @@ expanded workspace。实际峰值取决于上层是否同时保留两份权重�
    选到 `baseM=64`；生产路径的总 M 公式可能选 256。现有精度数据只证明 64/256
    都属于已验证 grid，没有证明哪个在预展开后更快，不应在无板上 A/B 时猜测更改。
    同理，baseM=64 时 L0C 容量可容纳双缓冲，但当前 `dbL0C=1` 是精度保守值；
-   快路径上板后应把 `baseM={64,256}` 与 `dbL0C={1,2}` 作为组合 A/B。
+   快路径已达到 242.979 us，不再为了 279 us 目标冒险改这些参数；只有新 shape
+   或更高目标带来新的 profile 证据时才重新 A/B。
 6. **Stage-2 整行常驻 UB**：N 过大时不支持分块列归约。
 7. **当前环境无 950/CANN toolchain**：只能做静态布局和接口检查，最终精度与性能必须
    上板确认。
@@ -366,6 +384,7 @@ T_situ_quant
 下一阶段应根据这三项的真实占比决定是调 GMM tiling，还是把 Situ 下沉到 GMM epilogue。
 如果 `T_blaze_gmm` 占主导，先扫 `baseM={64,256}` 和合法的 `dbL0C={1,2}`；如果
 GM 中转与 barrier 占主导，才值得做更大的 epilogue 融合改造。
+实际 C 为 242.979 us，低于 279 us，所以这个附加 profile/改核分支没有触发。
 
 性能数据必须在同一频率/同一 stream 下预热，每轮正确同步，且只统计 fused-op
 forward。模型加载期的 prepack、tensor 搬运、`GetWorkspaceSize` 和首次 JIT/注册不应进入
@@ -459,3 +478,157 @@ parameter JSON，输入 dtype 分别为：
 
 当前本地环境仍没有 CANN/950 toolchain，因此这里验证的是原报错所在的 binary-param
 生成阶段；完整 kernel 编译和上板运行仍需在 Ascend 环境重跑。
+
+## 15. 第二轮上板：M=1024 为 426 us 的归因
+
+### 15.1 新数据与结论边界
+
+修复 OpDef 编译问题后，实测 M=1024 从 440+ us 降到 426 us。这个约十几 us 的收益
+与 packed INT4 Stage-0 的 K-block batch 从 32 增大到 56 的预期完全一致：它减少了
+work-item/queue/DMA 提交次数，但仍然执行整个权重展开阶段。
+
+因此，**426 us 只能直接证明 packed INT4 兼容路径的二次批处理优化生效**。在没有
+同时记录 weight carrier dtype/shape 时，它不能证明 pre-expanded INT8 快路径只有 426 us，
+也不能用来否定「删除 Stage-0 可接近 279 us」的方向。
+
+### 15.2 为什么旧的独立测试容易测错路径
+
+ST 脚本之前虽然有 `test_grouped_matmul_situ_quant_preexpanded_weight` pytest 用例，但独立
+`main()` 始终调用 `run_case(case)` 的默认参数，即：
+
+```text
+torch.int32 (E, ceil(N/64), ceil(K/16), 16, 8)
+    -> packed INT4 compatibility path
+    -> Stage-0 + SyncAll<false> + pipe.Reset + Blaze GMM
+```
+
+快路径要求的实际输入是：
+
+```text
+torch.int8 (E, ceil(N/32), ceil(K/16), 16, 32)
+    -> pre-expanded INT8 low-latency path
+    -> Blaze GMM directly
+```
+
+仅编译出 INT8 dtype 组合不会自动把调用方的 INT32 carrier 换成 INT8 carrier。这是有意的：
+算子内部没有可靠的跨调用 workspace 生命周期，若隐式缓存权重会带来 pointer 复用、
+weight in-place 修改、多 stream 同步和显存泄漏风险。
+
+### 15.3 新增的路径显式 A/B 工具
+
+`tests/st/test_grouped_matmul_situ_quant_precision.py` 现在增加：
+
+- `--weight-path packed-int4|preexpanded-int8|both`；
+- `--benchmark`、`--warmup`、`--repeats`；
+- 每条路径显式打印 weight `dtype` / `shape` / resident MiB；
+- 用 NPU Event 测量稳态 forward，权重打包和 H2D 复制不在计时区间内。
+
+上板必须用同一进程、同一数据直接对比：
+
+```bash
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --benchmark --only business_decode_1024 --weight-path both --warmup 10 --repeats 50
+```
+
+预期输出中必须看到两个不同 carrier：
+
+```text
+packed-int4:       dtype=torch.int32, shape=(14, 96, 224, 16, 8),  resident=147.0 MiB
+preexpanded-int8:  dtype=torch.int8,  shape=(14, 192, 224, 16, 32), resident=294.0 MiB
+```
+
+对于 K=3584/N=6144/E=14，如果第二行仍不存在，就还没有测到本轮的低延迟路径。
+
+### 15.4 参考过的 arch35 在线 S8S4 方案，为何没有直接复制
+
+本轮进一步检查了 `ops-transformer/gmm/grouped_matmul` 的 arch35 生产实现：
+
+- `weight_quant_basic_block/basic_block_vf_nz.h::AntiQuantS8S4NzKnGroupVf`；
+- `weight_quant_vcv_basic_block.h::WeightQuantVcvMatmulBasicBlock`；
+- `grouped_matmul_apt.cpp` 中 `S8S4_NZKN_G + VEC_ANTIQUANT_CONFIG_{4,5}` 实例。
+
+该方案的长处是不把全量 INT8 权重写回 GM：AIV 将 W4 分块解包/缩放后写入
+L1，AIC 消费当前块，解包与 Cube 以 CV 流水重叠。这是未来在保留 W4 常驻量的同时
+去掉全量 Stage-0 GM 中转的正确方向。
+
+但它与当前算子不是可互换组件：
+
+1. 在线 S8S4 需要 half anti-quant scale，先对 W4 做 group scale 再 cast 为 S8；当前
+   weight 是原始对称 int4 值，scale 是 UINT64 FixPipe 编码的 per-channel 输出 scale。
+2. VCV 路径的 `AntiQuantYWithKc` 在 vector 上做 float per-channel/per-token 乘法；当前精度
+   契约是 `int32 accum -> FixPipe M1 FP16 -> * perTokenScale -> BF16`，舍入点不同。
+3. 现有 VCV `CopyYUbToGm` 按 half 输出，而 Situ 阶段要求 BF16 中间语义。
+4. 当前 deq scale 每元素 8 byte，低 32 bit 是 fp32、bit46 是 FixPipe mode；不能把该指针
+   直接当连续 float 数组传给 VCV。
+
+因此，直接移植现有 S8S4 controller 会改变 API 和数值顺序，需要独立的精度/性能分支，
+不适合在还未获得 INT8 fast-path 真实延迟前盲目替换。
+
+### 15.5 已排除的 Situ 参考路径
+
+调查中曾注意到仓内 `quant/dequant_situ_quant` 有一版使用 AscendC `Sigmoid`
+高阶 API 的 K3 代码。但该算子当前并不支持 arch35：其目录没有像本融合算子一样通过
+`add_kernel_sources(... COMPUTE_UNITS ascend950)` 注册 arch35 kernel，也没有 950 的完整构建与
+上板证据。`sigmoid.h` 内部出现 `__NPU_ARCH__ == 3510` 分支，只能证明基础 API 声明
+覆盖该 arch，不等于使用它的整个算子已支持 arch35。
+
+因此已撤回该尝试，没有将其 Sigmoid 路径合入当前代码。本融合算子的 Situ 仍只基于
+`vllm-ascend/csrc/moe/dequant_situ_quant` 的 K3 BF16 dynamic 语义，并保留已经在
+ascend950 融合核上验证过的修正（dav_3510 Tanh 非 in-place、删除重复 reduce）。
+
+### 15.6 A/B 前预设的决策门槛（已完成）
+
+为避免在没有分路径数据时盲目改核，当时预先设定了以下门槛；最终实测进入第 2 个分支：
+
+1. 先获取上述 A/B 的两个数字。
+2. 若 `preexpanded-int8` 已经接近 279 us，将业务调用方改为模型加载期一次
+   `prepack_int8_nz_weight` 并缓存，性能问题即完成；不再改变 kernel 数值路径。
+3. 若 INT8 路径仍高于约 330 us，再用 profiler 分开 GMM 与 Situ，并在同一 fast path 上 A/B
+   `baseM={64,256}` / `dbL0C={1,2}`。
+4. 若 GMM 权重 GM 读占主导，再开发「S8S4 在线解包 + 保持 FixPipe 舍入契约」的
+   专用 kernel；若 BF16 GM 中转占主导，则做 GMM epilogue + Situ 的 tile 级流水。
+
+这个顺序可以避免在未证明必要时引入大量平台特化代码和精度回归风险。
+
+### 15.7 最终 A/B 结果与收口决策
+
+使用 15.3 的显式路径测试得到：
+
+```text
+packed-int4       426.587 us  torch.int32 (14, 96, 224, 16, 8)    147 MiB
+preexpanded-int8  242.979 us  torch.int8  (14, 192, 224, 16, 32)  294 MiB
+```
+
+这两行同时证明：
+
+1. dtype/shape 与两个 OpDef/kernel 分支完全匹配，不是测试标签错置。
+2. packed 路径中仍有 183.608 us 可以从 forward 移出的 weight-only 工作；这包括
+   Stage-0 的 INT4 读/INT8 写、vector cast、全核 barrier 和 TPipe Reset 的综合成本。
+   不能把 183.608 us 简单当作某一次 DMA 的单项时间。
+3. pre-expanded 路径将 M=1024 从 426.587 us 降到 242.979 us，不仅接近
+   279 us，而且快 36.021 us（12.91%）；原定性能目标已完成。
+4. 不需要为此目标继续改 Situ、GMM tiling 或移植在线 S8S4 controller。这些改动
+   都会扩大精度/编译/平台风险，而已没有目标收益缺口。
+
+生产接入必须遵守以下生命周期：
+
+```python
+# model load / initialization, exactly once
+weight_nz_int8 = prepack_int8_nz_weight(
+    packed_int4_carrier, weight_dims=(14, 3584, 6144)
+)
+weight_nz_int8 = weight_nz_int8.npu()
+
+# packed_int4_carrier can be released if no other consumer needs it
+# every forward reuses the same persistent INT8 NZ tensor
+y, y_scale = grouped_matmul_situ_quant(
+    x, weight_nz_int8, deq_scale, per_token_scale, group_list,
+    weight_dims=(14, 3584, 6144),
+)
+```
+
+禁止在 forward 中调用 `prepack_int8_nz_weight`；否则只是把 Stage-0 从 fused kernel
+搬到了多个 Torch op，既不会得到 242.979 us，还会增加 launch 和临时张量开销。
+如果上层必须同时保留 packed INT4 供其他算子使用，则接受额外 294 MiB 常驻；
+否则应在转换后释放 147 MiB packed carrier，快路径也不再需要约 294 MiB 的
+expanded-weight workspace。

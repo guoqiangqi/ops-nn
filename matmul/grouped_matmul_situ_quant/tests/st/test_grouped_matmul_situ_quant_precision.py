@@ -68,6 +68,9 @@ Usage:
         GMSQ_RUN_FULL=1 pytest -sv <this file>
         # standalone:
         python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py [--large|--full] [--only CASE]
+        # compare the compatibility and low-latency paths (packing is outside timing):
+        python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+            --benchmark --only business_decode_1024 --weight-path both
 """
 
 import argparse
@@ -571,6 +574,70 @@ def run_case(case, preexpanded_weight=False):
           f"scale max rel err={scale_rel_max:.3e}")
 
 
+def benchmark_case(case, weight_paths, warmup=10, repeats=50):
+    """Time steady-state launches with NPU events.
+
+    Weight conversion and H2D copies intentionally happen before the event pair.
+    This measures the inference call, and makes it explicit whether the measured
+    carrier enters the packed-INT4 compatibility path or the pre-expanded-INT8
+    low-latency path.
+    """
+    name, e, m, k, n, groups, beta, linear_beta, activate_left, style = case
+    assert sum(groups) == m and len(groups) == e and all(g >= 0 for g in groups), \
+        f"{name}: invalid group list {groups}"
+    if warmup < 0 or repeats <= 0:
+        raise ValueError(f"warmup must be >= 0 and repeats must be > 0, got {warmup}/{repeats}")
+
+    x, w8, scale, pts = _make_case_data(name, e, m, k, n, style)
+    x_npu = torch.from_numpy(x).npu()
+    deq_scale_npu = encode_fixpipe_scale(scale).npu()
+    pts_npu = torch.from_numpy(pts).npu()
+    group_list_npu = torch.tensor(groups, dtype=torch.int64).npu()
+    op_call = load_op()
+
+    print(f"[BENCH] {name}: E={e} M={m} K={k} N={n}, warmup={warmup}, repeats={repeats}")
+    for weight_path in weight_paths:
+        preexpanded_weight = weight_path == "preexpanded-int8"
+        weight_cpu = pack_int8_nz_carrier(w8) if preexpanded_weight else pack_int4_nz_carrier(w8)
+        weight_npu = weight_cpu.npu()
+        weight_mib = weight_cpu.numel() * weight_cpu.element_size() / (1024.0 * 1024.0)
+        del weight_cpu
+
+        def invoke():
+            return op_call(
+                x_npu,
+                weight_npu,
+                deq_scale_npu,
+                pts_npu,
+                group_list_npu,
+                beta,
+                linear_beta,
+                activate_left,
+                1,  # group_list_type: length
+                (e, k, n),
+            )
+
+        result = None
+        for _ in range(warmup):
+            result = invoke()
+        torch.npu.synchronize()
+        start = torch.npu.Event(enable_timing=True)
+        end = torch.npu.Event(enable_timing=True)
+        start.record()
+        for _ in range(repeats):
+            result = invoke()
+        end.record()
+        torch.npu.synchronize()
+        latency_us = start.elapsed_time(end) * 1e3 / repeats
+        # Keep the last outputs live until after synchronization.
+        if result is None:
+            raise AssertionError("benchmark produced no output")
+        print(
+            f"    {weight_path:>17}: {latency_us:9.3f} us | "
+            f"dtype={weight_npu.dtype} shape={tuple(weight_npu.shape)} resident={weight_mib:.1f} MiB"
+        )
+
+
 # ---------------------------------------------------------------------------
 # pytest entry points.
 # ---------------------------------------------------------------------------
@@ -621,6 +688,20 @@ def main():
                         help="run every business shape incl. 516096 / 512000 rows "
                              "(golden needs ~6 GB host RAM, NPU needs a ~6.4 GB workspace)")
     parser.add_argument("--only", default=None, help="run only the case with this name")
+    parser.add_argument(
+        "--weight-path",
+        choices=("packed-int4", "preexpanded-int8", "both"),
+        default="packed-int4",
+        help="weight carrier path to verify/benchmark; use 'both' for a direct latency comparison",
+    )
+    parser.add_argument(
+        "--benchmark",
+        action="store_true",
+        help="measure steady-state NPU-event latency instead of constructing the CPU golden; "
+             "defaults to business_decode_1024 when --only is omitted",
+    )
+    parser.add_argument("--warmup", type=int, default=10, help="benchmark warm-up launches (default: 10)")
+    parser.add_argument("--repeats", type=int, default=50, help="benchmark timed launches (default: 50)")
     args = parser.parse_args()
 
     if not _require_npu():
@@ -638,13 +719,26 @@ def main():
         if not cases:
             raise SystemExit(f"ERROR: case '{args.only}' not found")
 
+    if args.weight_path == "both":
+        weight_paths = ("packed-int4", "preexpanded-int8")
+    else:
+        weight_paths = (args.weight_path,)
+
+    if args.benchmark:
+        if not args.only:
+            cases = [next(c for c in STANDARD_CASES if c[0] == "business_decode_1024")]
+        for case in cases:
+            benchmark_case(case, weight_paths, warmup=args.warmup, repeats=args.repeats)
+        return 0
+
     failed = []
     for case in cases:
-        try:
-            run_case(case)
-        except Exception as exc:  # noqa: BLE001 - report and continue
-            failed.append(case[0])
-            print(f"[FAIL] {case[0]}: {exc}")
+        for weight_path in weight_paths:
+            try:
+                run_case(case, preexpanded_weight=weight_path == "preexpanded-int8")
+            except Exception as exc:  # noqa: BLE001 - report and continue
+                failed.append(f"{case[0]}:{weight_path}")
+                print(f"[FAIL] {case[0]} ({weight_path}): {exc}")
     if failed:
         print(f"\n{len(failed)} case(s) FAILED: {failed}")
         return 1

@@ -67,6 +67,18 @@ y, y_scale = grouped_matmul_situ_quant(
 )
 ```
 
+M=1024/E=14/K=3584/N=6144 在 Ascend950 的同进程 NPU Event A/B 结果：
+
+| weight 路径 | carrier | 常驻 | latency |
+| --- | --- | ---: | ---: |
+| packed INT4 兼容路径 | `int32 (14,96,224,16,8)` | 147 MiB | 426.587 us |
+| pre-expanded INT8 快路径 | `int8 (14,192,224,16,32)` | 294 MiB | 242.979 us |
+| A3 融合前基线 | W4A8/MSD | - | 279 us |
+
+快路径相比 packed 路径降低 183.608 us（43.04%），并比 A3 基线快
+36.021 us（12.91%）。`prepack_int8_nz_weight` 必须只在模型加载/初始化期调用，
+forward 必须复用同一个常驻 INT8 NZ tensor。
+
 组装来源：ops 仓 `gmm/grouped_matmul` arch35 `gmm_s8s4_perchannel_tensor_api.h`（段1）+
 vllm-ascend `csrc/moe/dequant_situ_quant` K3（段2）。分析过程见
 `ops-nn/Anotes/gmm_situ_new/migration/`。
@@ -129,6 +141,10 @@ pip install --force-reinstall dist/cann_ops_nn_*.whl
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
 # 只验证预展开 INT8 NZ 快路径（M=1024 业务 shape）：
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py::test_grouped_matmul_situ_quant_preexpanded_weight
+# 同一业务 shape 直接对比 packed INT4 兼容路径与 pre-expanded INT8 低延迟路径
+# prepack/H2D 在 NPU Event 计时区间之外，输出会显式打印 weight dtype/shape/常驻大小：
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --benchmark --only business_decode_1024 --weight-path both --warmup 10 --repeats 50
 # 含大 shape（21504 / 25600 行）：
 GMSQ_RUN_LARGE=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
 ```
@@ -156,7 +172,8 @@ baseM=64，更大 M 选 256；N=6144 选 baseN=256。
 
 原 legacy INT4 预处理在业务 shape 上产生 301056 个细粒度 work item，导致约 1977 us
 的小 M 固定下限。首轮将 32 个 K-block 合并处理后，实测下限降到约 330 us；
-当前进一步使用 56 block/批，并提供模型加载时预展开 INT8 快路径。完整定位、
+当前进一步使用 56 block/批，并提供模型加载时预展开 INT8 快路径；
+M=1024 实测 242.979 us，已优于 A3 基线 279 us。完整定位、
 原理、实测表、与 A3 基线的差异和剩余局限见
 `Anotes/sg/1012/02_small_shape_performance_optimization.md`。
 
