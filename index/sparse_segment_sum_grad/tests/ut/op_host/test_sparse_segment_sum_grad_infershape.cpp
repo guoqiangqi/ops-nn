@@ -167,6 +167,32 @@ TEST_F(SparseSegmentSumGradInfershapeTest, InferShapeGradUnknownDim)
     ExpectShapeEq({kUnknownDim, 3, 4}, *output);
 }
 
+TEST_F(SparseSegmentSumGradInfershapeTest, InferShapeGradScalarFailed)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSegmentSumGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape gradShape = {{}, {}};
+    gert::StorageShape indicesShape = {{3}, {3}};
+    gert::StorageShape segmentIdsShape = {{3}, {3}};
+    gert::Shape yShape;
+    gert::Tensor* outputDim0Tensor = nullptr;
+    auto holderData = BuildOutputDim0Tensor({}, 3, outputDim0Tensor);
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapes({&gradShape, &indicesShape, &segmentIdsShape, outputDim0Tensor})
+                      .OutputShapes({&yShape})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
 TEST_F(SparseSegmentSumGradInfershapeTest, InferShapeIndicesUnknownRank)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSegmentSumGrad")->infer_shape;
