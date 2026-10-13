@@ -714,8 +714,10 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     defined(DT_FLOAT16) && defined(FORMAT_X1) && defined(FORMAT_X2) && defined(FORMAT_ND) &&                \
     defined(FORMAT_FRACTAL_NZ) && (ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_SCALE == DT_UINT64) &&          \
     (ORIG_DTYPE_Y == DT_FLOAT16) && (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ) &&         \
-    ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4)))
-        // A8W8/A8W4 X2 Per-Group (1952 only, coding plan 6/S1.7): the AIC fills L0C group by group and
+    (ORIG_DTYPE_X2 == DT_INT8)
+        // A8W8-only: A8W4 uses the dedicated dispatch above. Its early return does not prevent
+        // template instantiation here, so INT4 must be excluded at preprocessing time.
+        // X2 Per-Group (1952 only, coding plan 6/S1.7): the AIC fills L0C group by group and
         // the fixpipe dequantizes each group into P_g; the AIV accumulates the FP32 sum across groups
         // in UB. The shared BasicAPI tilingData is reused (no dedicated per-group struct, plan P1/D1).
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP &&
