@@ -61,6 +61,8 @@ constexpr uint32_t GROUP_LIST_TYPE_ATTR_INDEX = 3;
 constexpr uint32_t GMSQ_QUANT_MODE_PERCHANNEL = 0x2U;
 
 // Fixed tile policy (S8S4 defaults, validated for the business shape).
+// dbL0C is pinned to 1 (see the tiling function comment); l0cSize is queried
+// and logged only, for the perf attribution work in Anotes/lanqu/performance/.
 constexpr uint32_t GMSQ_BASE_M = 256U;
 constexpr uint32_t GMSQ_BASE_N = 256U;
 constexpr uint32_t GMSQ_BASE_K = 128U;
@@ -95,12 +97,19 @@ uint64_t CeilAlign(uint64_t value, uint64_t align)
 
 // Validated baseM/baseN grid of the Blaze fixpipe-quant stage (see the tile-shape
 // guard comment at the call site). Values outside this grid are untested upstream.
-uint32_t SnapBaseMToValidatedGrid(uint64_t m)
+// A grouped matmul's useful M is the per-expert token count, not totalM. Using
+// totalM here makes decode batches select a 256-row tile even when each expert
+// has only a few dozen rows.
+uint32_t SnapBaseMToValidatedGrid(uint64_t m, uint64_t expertCount)
 {
     if (m <= 16UL) {
         return 16U;
     }
     if (m <= 64UL) {
+        return 64U;
+    }
+    const uint64_t avgExpertM = (m + expertCount - 1UL) / expertCount;
+    if (avgExpertM <= 128UL) {
         return 64U;
     }
     return 256U; // covers 65..256 and everything above (min(m, 256) semantics)
@@ -222,6 +231,11 @@ ge::graphStatus TilingPrepareForGroupedMatmulSituQuant(gert::TilingParseContext*
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfoPtr->ubSize = ubSize;
+    // L0C size drives the production dbL0C double-buffer decision (see the
+    // tile policy below); same query as the ops-transformer S8S4 tiling.
+    uint64_t l0cSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
+    compileInfoPtr->l0cSize = l0cSize;
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     return ge::GRAPH_SUCCESS;
 }
@@ -284,19 +298,25 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     const uint64_t uK = static_cast<uint64_t>(k);
     // Tile-shape guard (first board run, 2026-10): every precision failure clustered on
     // baseM in {32, 48} (i.e. totalM in (16, 48]) and baseN = 128 - tile geometries the
-    // upstream S8S4 fixpipe-quant stack never exercises in production (business always
-    // runs M >= 1024 -> baseM 256, N >= 6144 -> baseN 256). All cases on the validated
-    // grid {16, 64, 256} x {64, 256} passed. Snap both axes onto that grid. This keeps
-    // the tiling of every previously-passing shape byte-identical (the SWAT scheduler
-    // recomputes curBaseM per group in PrepareScheduler, baseM/baseN only size the L1/L0
-    // slots, the AIV epilogue UB and the per-core workspace stride).
-    const uint32_t baseM = SnapBaseMToValidatedGrid(uM);
+    // upstream S8S4 fixpipe-quant stack never exercises. All cases on the validated
+    // grid {16, 64, 256} x {64, 256} passed. For grouped decode, use the average
+    // per-expert token count to choose baseM; prefill-sized groups retain 256.
+    const uint64_t expertCount = static_cast<uint64_t>(expertNum);
+    const uint32_t baseM = SnapBaseMToValidatedGrid(uM, expertCount);
     const uint32_t baseN = SnapBaseNToValidatedGrid(uN);
     const uint32_t baseK = GMSQ_BASE_K;
     // kL1 follows the production S8S4 formula: min(K_L1, CeilAlign(K, baseK)); identical
     // to the previous min(K, 256) rounding for every K >= 256, and correct for small K.
     const uint32_t kL1 = static_cast<uint32_t>(GMSQ_K_L1 < CeilAlign(uK, GMSQ_BASE_K) ? GMSQ_K_L1 :
                                                                         CeilAlign(uK, GMSQ_BASE_K));
+    // dbL0C stays 1: the only board-validated value for this operator. The
+    // production formula (l0cTileBytes * 2 <= l0cSize ? 2 : 1) is a NO-OP for
+    // the business tile on the 256KB-L0C 950 (256x256x4B = 256KB, double
+    // buffering needs 512KB) and would only flip small tiles (baseM <= 64) onto
+    // the never-validated L0C ping-pong path - exactly the shapes the example
+    // and the small ST cases run. Re-enable per-shape only after a board A/B.
+    // l0cSize is still queried and logged for the perf attribution work.
+    const uint8_t dbL0C = GMSQ_DB_L0C;
 
     // ---- user workspace: expandedWeight | tileWorkspace | gmmOut ----
     const uint64_t expandedK = CeilAlign(uK, GMSQ_NZ_K_ALIGN);
@@ -321,7 +341,7 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     tilingData.gmm.kAL1 = kL1;
     tilingData.gmm.kBL1 = kL1;
     tilingData.gmm.nBufferNum = GMSQ_N_BUFFER_NUM;
-    tilingData.gmm.dbL0C = GMSQ_DB_L0C;
+    tilingData.gmm.dbL0C = dbL0C;
     tilingData.gmm.groupListType = static_cast<uint8_t>(*groupListType);
 
     tilingData.pre.coreNum = aicNum;
@@ -360,11 +380,13 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
 
     OP_LOGD(opName,
-            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u ws=%llu B (exp %llu + tile %llu + out %llu)",
+            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u dbL0C=%u(l0c=%lluB) ws=%llu B (exp %llu + tile "
+            "%llu + out %llu)",
             static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
-            static_cast<long long>(expertNum), baseM, baseN, baseK, kL1,
-            static_cast<unsigned long long>(workspaces[0]), static_cast<unsigned long long>(expandedSize),
-            static_cast<unsigned long long>(tileSize), static_cast<unsigned long long>(gmmOutSize));
+            static_cast<long long>(expertNum), baseM, baseN, baseK, kL1, dbL0C,
+            static_cast<unsigned long long>(compileInfoPtr->l0cSize), static_cast<unsigned long long>(workspaces[0]),
+            static_cast<unsigned long long>(expandedSize), static_cast<unsigned long long>(tileSize),
+            static_cast<unsigned long long>(gmmOutSize));
     return ge::GRAPH_SUCCESS;
 }
 

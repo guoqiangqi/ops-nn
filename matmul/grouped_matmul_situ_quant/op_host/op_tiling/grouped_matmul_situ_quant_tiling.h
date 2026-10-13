@@ -30,6 +30,7 @@ struct GmsqCompileInfo {
     uint32_t aicNum = 0;
     uint32_t aivNum = 0;
     uint64_t ubSize = 0;
+    uint64_t l0cSize = 0;
     NpuArch npuArch = NpuArch::DAV_RESV;
     char socVersion[64] = {0};
 };
