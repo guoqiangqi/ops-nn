@@ -81,6 +81,11 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
                          WEIGHTNZ == QUANT_BATCH_MATMUL_V4_NOT_WEIGHT_NZ &&
                          KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUL_V4_MSD_BASIS) {
         QBMM_MSD_IMPL_CLASS(QuantType::K_G);
+    } else if constexpr (TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS && QUANT_TYPE == QUANT_BATCH_MATMUL_V4_K_G &&
+                         OPTION_ATTRS == QUANT_BATCH_MATMUL_V4_OPTION_ATTR_NONE &&
+                         WEIGHTNZ == QUANT_BATCH_MATMUL_V4_NOT_WEIGHT_NZ &&
+                         KERNEL_TEMPLATE_TYPE == QUANT_BATCH_MATMUL_V4_MSD_BASIS) {
+        QBMM_MSD_IMPL_CLASS(QuantType::K_G);
     }
 #else
     if constexpr (TRANS == QUANT_BATCH_MATMUL_V4_NOT_TRANS && QUANT_TYPE == QUANT_BATCH_MATMUL_V4_K_C &&

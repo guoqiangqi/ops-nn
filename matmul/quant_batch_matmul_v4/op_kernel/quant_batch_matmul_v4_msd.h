@@ -419,15 +419,22 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
             mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], 0, true);
         } else {
             mmObj_.SetSingleShape(curSingleM, curSingleN, groupSize_);
-            GlobalTensor<wType> weightSlice;
+            // x2Scale 恒为 [kSize / groupSize_, nSize_] 行主，其 N 方向偏移与 x2 的行主方向无关
+            const uint64_t x2ScaleNOffset = static_cast<uint64_t>(nIdx) * baseN_;
             for (uint32_t loopK = 0; loopK < groupNum_; loopK++) {
-                mmObj_.SetTensorA(x1Global_[x1Offset + static_cast<uint64_t>(loopK) * groupSize_]);
-                auto weightSlice = x2Global_[x2Offset + static_cast<uint64_t>(loopK) * groupSize_ * nSize_];
+                const uint64_t kGroupOffset = static_cast<uint64_t>(loopK) * groupSize_;
+                // 权重的 K 组偏移取决于 x2 的行主方向：
+                //   bTrans=false（[K, N] 行主，行 stride = nSize_）→ 需乘行 stride
+                //   bTrans=true （[N, K] 行主，K 为快轴）        → 偏移即 K 偏移
+                const uint64_t x2KGroupOffset =
+                    bTrans ? kGroupOffset : kGroupOffset * static_cast<uint64_t>(nSize_);
+                mmObj_.SetTensorA(x1Global_[x1Offset + kGroupOffset]);
+                auto weightSlice = x2Global_[x2Offset + x2KGroupOffset];
                 if (blockDimM_ == 1) {
                     weightSlice.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
                 }
                 mmObj_.SetTensorB(weightSlice);
-                mmObj_.SetQuantVector(x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + x2Offset]);
+                mmObj_.SetQuantVector(x2ScaleGlobal_[static_cast<uint64_t>(loopK) * nSize_ + x2ScaleNOffset]);
                 mmObj_.Iterate();
                 mmObj_.GetTensorC(mmOutGlobal_[workSpaceOffset], loopK == 0 ? 0 : 1, true);
             }
