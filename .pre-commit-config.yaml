@@ -94,3 +94,13 @@ repos:
         require_serial: true
         stages: [pre-push]
         verbose: true
+
+  - repo: local
+    hooks:
+      - id: opcinfo-regeneration-tests
+        name: Opcinfo regeneration host tests
+        entry: python -m pytest tests/host/test_opcinfo_csv_regeneration.py -q
+        language: python
+        additional_dependencies: [pytest==8.3.5]
+        pass_filenames: false
+        files: ^(scripts/kernel/binary_script/gen_opcinfo_from_opinfo\.py|tests/host/test_opcinfo_csv_regeneration\.py)$
