@@ -1,11 +1,12 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * See LICENSE in the root of the software repository for full text
+ * of the License.
  */
 
 /*!
@@ -24,7 +25,6 @@
 #include <vector>
 
 #include "graph/operator_factory.h"
-#include "version/ge-compiler_version.h"
 
 namespace ops {
 namespace {
@@ -107,9 +107,21 @@ bool IsNodeReachable(const ge::GNodePtr& from, const ge::GNodePtr& to)
 }
 
 // build the match op type list of the pass (equals kSupportFixpipeCubeTypeVec)
+std::vector<ge::AscendString> GetFixpipePreQuantOpTypes()
+{
+    std::vector<ge::AscendString> opTypes;
+    for (const auto& opType : kSupportPostCubeCubeTypeVec) {
+        opTypes.emplace_back(opType.c_str());
+    }
+    return opTypes;
+}
 } // namespace
 
-bool FIXPIPEAPREQUANTFUSIONPASS::ReadConfig(const ge::CustomPassContext& context)
+FixPipePreQuantPass::FixPipePreQuantPass(const std::vector<ge::AscendString>& opTypes)
+    : ge::fusion::DecomposePass(opTypes)
+{}
+
+bool FixPipePreQuantPass::ReadConfig(const ge::CustomPassContext& context)
 {
     fe::PlatFormInfos platformInfos;
     fe::OptionalInfos optionalInfos;
@@ -134,15 +146,13 @@ bool FIXPIPEAPREQUANTFUSIONPASS::ReadConfig(const ge::CustomPassContext& context
     return true;
 }
 
-const std::map<std::string, std::map<std::string, std::vector<CONFIGDTYPE>>>&
-FIXPIPEAPREQUANTFUSIONPASS::GetFixPipeMap() const
+const std::map<std::string, std::map<std::string, std::vector<CONFIGDTYPE>>>& FixPipePreQuantPass::GetFixPipeMap() const
 {
     return mFixpipeMap_;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::JudgeQuantReluValue(const ge::GNodePtr& dequantNode,
-                                                                const ge::GNodePtr& reluNode,
-                                                                const ge::GNodePtr& quantNode) const
+ge::graphStatus FixPipePreQuantPass::JudgeQuantReluValue(const ge::GNodePtr& dequantNode, const ge::GNodePtr& reluNode,
+                                                         const ge::GNodePtr& quantNode) const
 {
     if (!PostCubeComm::CheckConstValueData(dequantNode)) {
         return ge::GRAPH_FAILED;
@@ -181,8 +191,8 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::JudgeQuantReluValue(const ge::GNodeP
     return ge::GRAPH_SUCCESS;
 }
 
-void FIXPIPEAPREQUANTFUSIONPASS::Pattern0ParseForRelu(const ge::GNodePtr& dequantNode, const ge::GNodePtr& reluNode,
-                                                      std::vector<ge::GNodePtr>& reluquants) const
+void FixPipePreQuantPass::Pattern0ParseForRelu(const ge::GNodePtr& dequantNode, const ge::GNodePtr& reluNode,
+                                               std::vector<ge::GNodePtr>& reluquants) const
 {
     const auto reluOutNodes = GetAllOutDataNodes(reluNode);
     for (const auto& nodeNext : reluOutNodes) {
@@ -201,7 +211,7 @@ void FIXPIPEAPREQUANTFUSIONPASS::Pattern0ParseForRelu(const ge::GNodePtr& dequan
     }
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::NeedCheckCycle(const ge::GNodePtr& node) const
+bool FixPipePreQuantPass::NeedCheckCycle(const ge::GNodePtr& node) const
 {
     if (node == nullptr) {
         return false;
@@ -220,7 +230,7 @@ bool FIXPIPEAPREQUANTFUSIONPASS::NeedCheckCycle(const ge::GNodePtr& node) const
     return false;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::IsFixpipeSupportMultiOutput() const
+bool FixPipePreQuantPass::IsFixpipeSupportMultiOutput() const
 {
     fe::PlatFormInfos platformInfos;
     fe::OptionalInfos optionalInfos;
@@ -236,7 +246,7 @@ bool FIXPIPEAPREQUANTFUSIONPASS::IsFixpipeSupportMultiOutput() const
     return multiOutputStr == "true";
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::CheckEltwiseCycleExist(const ge::GNodePtr& node) const
+bool FixPipePreQuantPass::CheckEltwiseCycleExist(const ge::GNodePtr& node) const
 {
     if (node == nullptr) {
         return false;
@@ -265,9 +275,8 @@ bool FIXPIPEAPREQUANTFUSIONPASS::CheckEltwiseCycleExist(const ge::GNodePtr& node
     return false;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::Pattern0Parse(
-    const ge::GNodePtr& dequantNode, std::vector<ge::GNodePtr>& quants,
-    std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
+ge::graphStatus FixPipePreQuantPass::Pattern0Parse(const ge::GNodePtr& dequantNode, std::vector<ge::GNodePtr>& quants,
+                                                   std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
 {
     if (PostCubeComm::GetOutDataNodesSize(dequantNode) > kPostCubeNodeLimited) {
         return ge::GRAPH_FAILED;
@@ -303,8 +312,8 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::Pattern0Parse(
     return ge::GRAPH_SUCCESS;
 }
 
-ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::CloneNode(ge::Graph& graph, const ge::GNodePtr& srcNode,
-                                                   const std::string& nodeName) const
+ge::GNodePtr FixPipePreQuantPass::CloneNode(ge::Graph& graph, const ge::GNodePtr& srcNode,
+                                            const std::string& nodeName) const
 {
     if (srcNode == nullptr) {
         return nullptr;
@@ -351,10 +360,9 @@ ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::CloneNode(ge::Graph& graph, const ge::G
     return graph.FindNodeByName(nodeName.c_str());
 }
 
-ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::DealDequantInput(const ge::GNodePtr& enhancedDequantNode, ge::Graph& graph,
-                                                          const ge::GNodePtr& dequantNode,
-                                                          const ge::GNodePtr& quantNode,
-                                                          std::vector<ge::GNodePtr>& newNodes) const
+ge::GNodePtr FixPipePreQuantPass::DealDequantInput(const ge::GNodePtr& enhancedDequantNode, ge::Graph& graph,
+                                                   const ge::GNodePtr& dequantNode, const ge::GNodePtr& quantNode,
+                                                   std::vector<ge::GNodePtr>& newNodes) const
 {
     float scaleTmp = 0.0f;
     (void)GNodeGetAttr(quantNode, ATTR_SCALE, scaleTmp);
@@ -418,8 +426,8 @@ ge::GNodePtr FIXPIPEAPREQUANTFUSIONPASS::DealDequantInput(const ge::GNodePtr& en
     return enhancedDequantNode;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkQuantConsumers(ge::Graph& graph, const ge::GNodePtr& quantNode,
-                                                                 const ge::GNodePtr& newProducer) const
+ge::graphStatus FixPipePreQuantPass::RelinkQuantConsumers(ge::Graph& graph, const ge::GNodePtr& quantNode,
+                                                          const ge::GNodePtr& newProducer) const
 {
     const auto quantConsumers = quantNode->GetOutDataNodesAndPortIndexs(0);
     if (!quantConsumers.empty()) {
@@ -461,11 +469,10 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkQuantConsumers(ge::Graph& grap
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkReluWithQuant(ge::Graph& graph, const ge::GNodePtr& headNode,
-                                                                const ge::GNodePtr& enhancedDequantNode,
-                                                                const ge::GNodePtr& newReluNode,
-                                                                const ge::GNodePtr& reluNode,
-                                                                const ge::GNodePtr& quantNode) const
+ge::graphStatus FixPipePreQuantPass::RelinkReluWithQuant(ge::Graph& graph, const ge::GNodePtr& headNode,
+                                                         const ge::GNodePtr& enhancedDequantNode,
+                                                         const ge::GNodePtr& newReluNode, const ge::GNodePtr& reluNode,
+                                                         const ge::GNodePtr& quantNode) const
 {
     if (graph.AddDataEdge(*headNode, 0, *enhancedDequantNode, 0) != ge::GRAPH_SUCCESS ||
         graph.AddDataEdge(*enhancedDequantNode, 0, *newReluNode, 0) != ge::GRAPH_SUCCESS) {
@@ -502,10 +509,10 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkReluWithQuant(ge::Graph& graph
     return RelinkQuantConsumers(graph, quantNode, newReluNode);
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkDequantWithQuant(ge::Graph& graph, const ge::GNodePtr& headNode,
-                                                                   const ge::GNodePtr& enhancedDequantNode,
-                                                                   const ge::GNodePtr& dequantNode,
-                                                                   const ge::GNodePtr& quantNode) const
+ge::graphStatus FixPipePreQuantPass::RelinkDequantWithQuant(ge::Graph& graph, const ge::GNodePtr& headNode,
+                                                            const ge::GNodePtr& enhancedDequantNode,
+                                                            const ge::GNodePtr& dequantNode,
+                                                            const ge::GNodePtr& quantNode) const
 {
     if (graph.AddDataEdge(*headNode, 0, *enhancedDequantNode, 0) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -524,7 +531,7 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::RelinkDequantWithQuant(ge::Graph& gr
     return RelinkQuantConsumers(graph, quantNode, enhancedDequantNode);
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DeleteNode(ge::Graph& graph, const ge::GNodePtr& toDeleteNode) const
+ge::graphStatus FixPipePreQuantPass::DeleteNode(ge::Graph& graph, const ge::GNodePtr& toDeleteNode) const
 {
     if (toDeleteNode == nullptr) {
         return ge::GRAPH_FAILED;
@@ -535,7 +542,7 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DeleteNode(ge::Graph& graph, const g
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealQuant(ge::Graph& graph, std::vector<ge::GNodePtr>& quantNodes) const
+ge::graphStatus FixPipePreQuantPass::DealQuant(ge::Graph& graph, std::vector<ge::GNodePtr>& quantNodes) const
 {
     if (quantNodes.empty()) {
         OPS_LOG_D(kFixpipePreQuantModule, "quant_nodes is empty");
@@ -549,8 +556,8 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealQuant(ge::Graph& graph, std::vec
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealRelus(ge::Graph& graph, const ge::GNodePtr& dequantNode,
-                                                      std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
+ge::graphStatus FixPipePreQuantPass::DealRelus(ge::Graph& graph, const ge::GNodePtr& dequantNode,
+                                               std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
 {
     for (auto iter = relus.begin(); iter != relus.end(); ++iter) {
         const ge::GNodePtr& reluNode = iter->first;
@@ -573,7 +580,7 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealRelus(ge::Graph& graph, const ge
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DeleteDequant(ge::Graph& graph, const ge::GNodePtr& dequantNode) const
+ge::graphStatus FixPipePreQuantPass::DeleteDequant(ge::Graph& graph, const ge::GNodePtr& dequantNode) const
 {
     if (PostCubeComm::GetOutDataNodesSize(dequantNode) == 0U) {
         if (DeleteNode(graph, dequantNode) != ge::GRAPH_SUCCESS) {
@@ -583,12 +590,11 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DeleteDequant(ge::Graph& graph, cons
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealDequant(const ge::GNodePtr& headNode, ge::Graph& graph,
-                                                        const ge::GNodePtr& dequantNode,
-                                                        std::vector<ge::GNodePtr>& quants,
-                                                        std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus,
-                                                        std::vector<ge::GNodePtr>& dequants,
-                                                        std::vector<ge::GNodePtr>& newNodes)
+ge::graphStatus FixPipePreQuantPass::DealDequant(const ge::GNodePtr& headNode, ge::Graph& graph,
+                                                 const ge::GNodePtr& dequantNode, std::vector<ge::GNodePtr>& quants,
+                                                 std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus,
+                                                 std::vector<ge::GNodePtr>& dequants,
+                                                 std::vector<ge::GNodePtr>& newNodes)
 {
     const std::string dequantName = GNodeGetName(dequantNode).GetString();
     bool needJudge = true;
@@ -653,11 +659,11 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::DealDequant(const ge::GNodePtr& head
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::ReDequantProcess(const ge::GNodePtr& headNode, ge::Graph& graph,
-                                                             const ge::GNodePtr& dequantNode,
-                                                             std::vector<ge::GNodePtr>& quants,
-                                                             std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus,
-                                                             std::vector<ge::GNodePtr>& newNodes)
+ge::graphStatus FixPipePreQuantPass::ReDequantProcess(const ge::GNodePtr& headNode, ge::Graph& graph,
+                                                      const ge::GNodePtr& dequantNode,
+                                                      std::vector<ge::GNodePtr>& quants,
+                                                      std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus,
+                                                      std::vector<ge::GNodePtr>& newNodes)
 {
     OPS_LOG_D(kFixpipePreQuantModule, "Start to do general requant fusion pass.");
     std::vector<ge::GNodePtr> dequants;
@@ -677,9 +683,9 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::ReDequantProcess(const ge::GNodePtr&
     return ge::GRAPH_SUCCESS;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::CheckQuantsAndrelusSize(const ge::GNodePtr& dequantNode,
-                                                         const std::vector<ge::GNodePtr>& quants,
-                                                         const std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus)
+bool FixPipePreQuantPass::CheckQuantsAndrelusSize(const ge::GNodePtr& dequantNode,
+                                                  const std::vector<ge::GNodePtr>& quants,
+                                                  const std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus)
 {
     const auto quantsSize = quants.size();
     const auto relusSize = relus.size();
@@ -720,7 +726,7 @@ bool FIXPIPEAPREQUANTFUSIONPASS::CheckQuantsAndrelusSize(const ge::GNodePtr& deq
     return true;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::IsCubeVectorCombineFuse() const
+bool FixPipePreQuantPass::IsCubeVectorCombineFuse() const
 {
     fe::PlatFormInfos platformInfos;
     fe::OptionalInfos optionalInfos;
@@ -738,7 +744,7 @@ bool FIXPIPEAPREQUANTFUSIONPASS::IsCubeVectorCombineFuse() const
     return cubeVectorCombineStr == "fuse";
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::IsTinyPlatform() const
+bool FixPipePreQuantPass::IsTinyPlatform() const
 {
     // equals UtilPlatform::isTiny of the legacy framework: Intrinsic_set_l1 has f16 but no f32
     fe::PlatformInfo platformInfo;
@@ -753,9 +759,9 @@ bool FIXPIPEAPREQUANTFUSIONPASS::IsTinyPlatform() const
     return supportFp16Flag && !supportFp32Flag;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::JudgeMultiOutNode(const ge::GNodePtr& headNode, const ge::GNodePtr& dequantNode,
-                                                   const std::vector<ge::GNodePtr>& quants,
-                                                   const std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
+bool FixPipePreQuantPass::JudgeMultiOutNode(const ge::GNodePtr& headNode, const ge::GNodePtr& dequantNode,
+                                            const std::vector<ge::GNodePtr>& quants,
+                                            const std::map<ge::GNodePtr, std::vector<ge::GNodePtr>>& relus) const
 {
     if (headNode == nullptr) {
         OPS_LOG_D(kFixpipePreQuantModule, "Head node opdesc is nullptr");
@@ -789,9 +795,9 @@ bool FIXPIPEAPREQUANTFUSIONPASS::JudgeMultiOutNode(const ge::GNodePtr& headNode,
     return CheckQuantsAndrelusSize(dequantNode, quants, relus);
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::HandlePattern0(const ge::GNodePtr& headNode, ge::Graph& graph,
-                                                           const ge::GNodePtr& dequantNode,
-                                                           std::vector<ge::GNodePtr>& newNodes)
+ge::graphStatus FixPipePreQuantPass::HandlePattern0(const ge::GNodePtr& headNode, ge::Graph& graph,
+                                                    const ge::GNodePtr& dequantNode,
+                                                    std::vector<ge::GNodePtr>& newNodes)
 {
     std::vector<ge::GNodePtr> quants;
     std::map<ge::GNodePtr, std::vector<ge::GNodePtr>> relus;
@@ -833,7 +839,7 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::HandlePattern0(const ge::GNodePtr& h
     return ge::GRAPH_SUCCESS;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::IsDumpableOp(const ge::GNodePtr& node)
+bool FixPipePreQuantPass::IsDumpableOp(const ge::GNodePtr& node)
 {
     if (node == nullptr) {
         return false;
@@ -842,14 +848,14 @@ bool FIXPIPEAPREQUANTFUSIONPASS::IsDumpableOp(const ge::GNodePtr& node)
     return node->GetAttr(ge::AscendString(kAttrDumpAble.c_str()), isDumpAble) == ge::GRAPH_SUCCESS && isDumpAble;
 }
 
-uint32_t FIXPIPEAPREQUANTFUSIONPASS::GetAtomicId()
+uint32_t FixPipePreQuantPass::GetAtomicId()
 {
     static std::atomic<uint32_t> atomicId{0U};
     return atomicId.fetch_add(1U);
 }
 
-ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::FusionImpl(const ge::GNodePtr& headNode, ge::Graph& graph,
-                                                       std::vector<ge::GNodePtr>& newNodes)
+ge::graphStatus FixPipePreQuantPass::FusionImpl(const ge::GNodePtr& headNode, ge::Graph& graph,
+                                                std::vector<ge::GNodePtr>& newNodes)
 {
     ge::GNodePtr curHeadNode = headNode;
     const ge::GNodePtr mergeNode = PostCubeComm::GetMergeNodeByCube(curHeadNode);
@@ -887,29 +893,21 @@ ge::graphStatus FIXPIPEAPREQUANTFUSIONPASS::FusionImpl(const ge::GNodePtr& headN
     return ge::GRAPH_SUCCESS;
 }
 
-bool FIXPIPEAPREQUANTFUSIONPASS::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult)
+bool FixPipePreQuantPass::MeetRequirements(const ge::GNode& matchedNode)
 {
-    (void)matchResult;
+    (void)matchedNode;
     // Run is fully rewritten, the hook never takes effect
     return true;
 }
 
-ge::fusion::GraphUniqPtr FIXPIPEAPREQUANTFUSIONPASS::Replacement(
-    const std::unique_ptr<ge::fusion::MatchResult>& matchResult)
+ge::fusion::GraphUniqPtr FixPipePreQuantPass::Replacement(const ge::GNode& matchedNode)
 {
-    (void)matchResult;
+    (void)matchedNode;
     // Run is fully rewritten, the hook never takes effect
     return nullptr;
 }
 
-std::vector<ge::fusion::PatternUniqPtr> FIXPIPEAPREQUANTFUSIONPASS::Patterns()
-{
-    // Run is fully rewritten as a graph surgery flow which walks the graph by itself, no
-    // pattern graph is needed and the hook never takes effect
-    return {};
-}
-
-ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+ge::Status FixPipePreQuantPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
     OPS_LOG_D(kFixpipePreQuantModule, "Begin to do %s.", kFixpipePreQuantPassName);
     if (graph == nullptr) {
@@ -964,8 +962,5 @@ ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassCo
     return effectTimes != 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90300000U
-REG_FUSION_PASS(FIXPIPEAPREQUANTFUSIONPASS).Stage(ge::CustomPassStage::kCompatibleInherited);
-#endif
-
+REG_DECOMPOSE_PASS(FixPipePreQuantPass, GetFixpipePreQuantOpTypes()).Stage(ge::CustomPassStage::kCompatibleInherited);
 } // namespace ops
