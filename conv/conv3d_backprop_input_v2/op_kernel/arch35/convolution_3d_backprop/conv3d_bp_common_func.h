@@ -76,13 +76,14 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx)
+static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx,
+                                         bool al1PbufferGt1)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
     bool loadFlag = false;
-    if (self->ctx.tiling_->al1Pbuffer > 1) {
+    if (al1PbufferGt1) {
         loadFlag = (kIdx == 0);
         if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
             loadFlag = false;
@@ -97,10 +98,11 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
+static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx,
+                                         bool bl1PbufferGt1)
 {
     bool loadFlag = false;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+    if (bl1PbufferGt1) {
         loadFlag = (kIdx == 0);
         if (unlikely(loadFlag && self->ctx.b1HeadPreloaded_ != 0)) {
             loadFlag = false;
@@ -113,12 +115,13 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx)
+static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx,
+                                                bool al1PbufferGt1)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    if (self->ctx.tiling_->al1Pbuffer <= 1) {
+    if (!al1PbufferGt1) {
         return;
     }
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
@@ -133,9 +136,10 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
 }
 
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
+static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx,
+                                                bool bl1PbufferGt1)
 {
-    if (self->ctx.tiling_->bl1Pbuffer <= 1) {
+    if (!bl1PbufferGt1) {
         return;
     }
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
@@ -274,14 +278,22 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 {
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
+    // K循环不变量外提: kIter_/pingpong字段仅在块内setup写入循环内只读, 避免每迭代从ctx重复Load;
+    // al1/bl1Pbuffer同理, 一次读取传参, 消除L1判断链的双层间接
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint32_t l0aPPAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPPAddr = self->ctx.l0bPingPongAddr_;
+    const uint8_t enableL0PP = self->ctx.enableL0PingPong_;
+    const bool al1PP = self->ctx.tiling_->al1Pbuffer > 1;
+    const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
-        ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+        ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
+        ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
+        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
+        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
         if (hasBias) {
             ComputeBTBias<Intf>(self);
         }
@@ -291,8 +303,8 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPPAddr];
+                l0b = l0b[l0bPPAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
@@ -311,7 +323,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PP;
         }
 
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
