@@ -18,7 +18,6 @@
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
-#include "runtime/runtime/base.h"
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/fused_mat_mul_fusion_pass.h"
 
@@ -310,19 +309,6 @@ void SetNonDav3510Platform()
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 }
 
-// The pass checks the runtime soc spec (rtGetSocSpec) first, which succeeds on a machine
-// with a real driver installed. In that case the NpuArch reported by the runtime takes
-// precedence over the PlatformInfo set in UT and a non-DAV_3510 platform cannot be simulated.
-bool RuntimeReportsDav3510()
-{
-    constexpr uint32_t kNpuArchStrMaxLen = 32;
-    char npuArchStr[kNpuArchStrMaxLen] = {0};
-    if (rtGetSocSpec("version", "NpuArch", npuArchStr, kNpuArchStrMaxLen) != 0) {
-        return false;
-    }
-    return std::string(npuArchStr) == "3510";
-}
-
 } // namespace
 
 class FusedMatMulFusionPassTest : public testing::Test {
@@ -540,12 +526,10 @@ TEST_F(FusedMatMulFusionPassTest, matmulWithBiasDimMismatchNotFused)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
 }
 
-// unsupported platform (not DAV_3510) does not fuse.
+// unsupported platform (neither DAV_3510 nor s8s4 mmad) does not fuse. The pass dispatches by
+// the platform info arch type, so the non-3510 platform is fully simulatable in the UT.
 TEST_F(FusedMatMulFusionPassTest, unsupportedPlatformNotFused)
 {
-    if (RuntimeReportsDav3510()) {
-        GTEST_SKIP() << "Runtime reports real NpuArch 3510, non-DAV_3510 platform cannot be simulated.";
-    }
     SetNonDav3510Platform();
     MatmulReluGraphParam param;
     param.dtype = DT_FLOAT16;
