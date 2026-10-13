@@ -17,7 +17,7 @@
 
 - **计算公式**：
 
-  对二维输入张量 `u` 和 `m`，以及标量输入 `eps`、`beta1`、`clip_threshold`、`sum_square_u`，设全局行数为 `global_n`、全局列数为 `global_m`，先计算：
+  对二维输入张量 `u` 和 `m`，以及单元素输入 `eps`、`beta1`、`clip_threshold`、`sum_square_u`，设全局行数为 `global_n`、全局列数为 `global_m`，先计算：
 
   $$
   s = \max\left(1,\frac{sum\_square\_u}{global\_n \times global\_m \times clip\_threshold}\right)
@@ -29,7 +29,7 @@
   m\_update_{i,j} = (1 - beta1) \times \frac{u_{i,j}}{s} + beta1 \times m_{i,j}
   $$
 
-  `use_first_moment`为`true`时，输出`m`为`m_update`；为`false`时，输出`m`保留输入`m`。
+  输出`m`与输入`m`共享存储。`use_first_moment`为`true`时原位写入`m_update`；为`false`时不写该存储，输出保持输入`m`的原值。
 
   再令：
 
@@ -77,35 +77,35 @@
   <tr>
     <td>m</td>
     <td>输入</td>
-    <td>一阶矩输入张量，形状必须与<code>u</code>相同，公式中的<code>m</code>。</td>
+    <td>可写的一阶矩输入张量，形状必须与<code>u</code>相同，公式中的<code>m</code>；其存储与输出<code>m</code>共享。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>eps</td>
     <td>输入</td>
-    <td>数值稳定项，标量或单元素一维张量。</td>
+    <td>数值稳定项，具体shape要求见约束说明。</td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta1</td>
     <td>输入</td>
-    <td>一阶矩衰减系数，标量或单元素一维张量。</td>
+    <td>一阶矩衰减系数，具体shape要求见约束说明。</td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>clip_threshold</td>
     <td>输入</td>
-    <td>裁剪阈值，标量或单元素一维张量。</td>
+    <td>裁剪阈值，具体shape要求见约束说明。</td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>sum_square_u</td>
     <td>输入</td>
-    <td><code>u</code>平方和或对应的全局统计值，标量或单元素一维张量。</td>
+    <td><code>u</code>平方和或对应的全局统计值，具体shape要求见约束说明。</td>
     <td>FLOAT32</td>
     <td>ND</td>
   </tr>
@@ -126,7 +126,7 @@
   <tr>
     <td>m</td>
     <td>输出</td>
-    <td>一阶矩输出张量，形状和数据类型与输入<code>m</code>相同。</td>
+    <td>一阶矩原位输出，形状和数据类型与输入<code>m</code>相同，并与输入<code>m</code>共享存储。</td>
     <td>BFLOAT16、FLOAT16、FLOAT32</td>
     <td>ND</td>
   </tr>
@@ -157,8 +157,12 @@
 ## 约束说明
 
 - `u`和输入`m`必须为形状相同的二维ND张量，两个维度都必须大于0，且每个维度不超过`INT32_MAX`。
-- `eps`、`beta1`、`clip_threshold`和`sum_square_u`必须为FLOAT32类型的标量或单元素一维张量。
+- `eps`、`beta1`、`clip_threshold`和`sum_square_u`必须为FLOAT32类型。
+  - <term>Ascend 950PR&950DT系列产品</term>：支持标量或任意仅含一个元素的ND张量。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：支持标量或单元素一维张量。
 - `global_shape`为可选INT64类型输入，必须是一维长度为2的张量`[global_n, global_m]`；未提供时使用输入`u`的二维形状进行归约计算。
+- `global_shape`中的`global_n`和`global_m`以及`clip_threshold`应为正值；当运行时收到非正值时，缩放值按`1`处理，避免产生无效的除法结果。
+- 输入`m`必须可写，输出`m`与输入`m`共享存储；`use_first_moment=true`时原位更新，`false`时保持原值。
 
 ## 调用说明
 
