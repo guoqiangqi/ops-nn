@@ -94,3 +94,13 @@ repos:
         require_serial: true
         stages: [pre-push]
         verbose: true
+
+  - repo: local
+    hooks:
+      - id: kernel-src-fallback-tests
+        name: Kernel source fallback host tests
+        entry: python -m pytest tests/host/test_kernel_src_all_fallback.py -q
+        language: python
+        additional_dependencies: [pytest==8.3.5]
+        pass_filenames: false
+        files: ^(scripts/util/insert_kernel_src\.py|tests/host/test_kernel_src_all_fallback\.py)$
