@@ -244,7 +244,8 @@ private:
     {
         const int64_t time = reverse_ ? t_ - 1 - step : step;
         const uint32_t n = h_ - h0 < TILE ? h_ - h0 : TILE;
-        const int64_t slots[GATE_COUNT] = {0, order_ == 0 ? 1 : GATE_SLOT_F, order_ == 0 ? GATE_SLOT_F : 1, GATE_SLOT_O};
+        const int64_t slots[GATE_COUNT] = {0, order_ == 0 ? 1 : GATE_SLOT_F, order_ == 0 ? GATE_SLOT_F : 1,
+                                           GATE_SLOT_O};
         for (int32_t gate = 0; gate < GATE_COUNT; ++gate) {
             const uint32_t off = GATES + gate * TILE * sizeof(float);
             AscendC::Duplicate(Local(off), 0.0f, TILE);
@@ -260,16 +261,16 @@ private:
         Load(CELL, previousC, n);
         SingleLayerLstmVec::SingleLayerLstmGates(
             Local(GATES), Local(GATES + GATE_SLOT_F * TILE * sizeof(float)), Local(GATES + TILE * sizeof(float)),
-            Local(GATES + GATE_SLOT_O * TILE * sizeof(float)), Local(CELL), Local(HIDDEN), Local(TANHC),
-            Local(TMP1), Local(TMP2), Local(TMP3), Local<uint8_t>(MASK), TILE);
+            Local(GATES + GATE_SLOT_O * TILE * sizeof(float)), Local(CELL), Local(HIDDEN), Local(TANHC), Local(TMP1),
+            Local(TMP2), Local(TMP3), Local<uint8_t>(MASK), TILE);
         SyncPipe<AscendC::HardEvent::V_MTE3>();
         const uint32_t offsets[Workspace::PLANES] = {GATES,
-                                     GATES + TILE * sizeof(float),
-                                     GATES + GATE_SLOT_F * TILE * sizeof(float),
-                                     GATES + GATE_SLOT_O * TILE * sizeof(float),
-                                     TANHC,
-                                     CELL,
-                                     HIDDEN};
+                                                     GATES + TILE * sizeof(float),
+                                                     GATES + GATE_SLOT_F * TILE * sizeof(float),
+                                                     GATES + GATE_SLOT_O * TILE * sizeof(float),
+                                                     TANHC,
+                                                     CELL,
+                                                     HIDDEN};
         for (uint32_t plane = 0; plane < Workspace::PLANES; ++plane) {
             const AscendC::DataCopyExtParams copy{1, n * uint32_t{sizeof(float)}, 0, 0, 0};
             AscendC::DataCopyPad(gm_[CacheOffset(plane, time, batch, h0) / sizeof(float)], Local(offsets[plane]), copy);

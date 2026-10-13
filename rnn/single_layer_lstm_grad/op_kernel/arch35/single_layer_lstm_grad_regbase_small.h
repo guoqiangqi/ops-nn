@@ -519,8 +519,10 @@ private:
         } else {
             const int32_t outsideT = backward_ ? blkA0_ + blkSteps_ : blkA0_ - 1;
             const int64_t row = static_cast<int64_t>(outsideT) * bBlock_;
-            CopyInRows(layout_.initHOff, replayGm_, bCur_, hidden_, HIDDEN_CACHE_PLANE * replayPlaneSize_ / hidden_ + row);
-            CopyInRows(layout_.initCOff, replayGm_, bCur_, hidden_, CELL_CACHE_PLANE * replayPlaneSize_ / hidden_ + row);
+            CopyInRows(layout_.initHOff, replayGm_, bCur_, hidden_,
+                       HIDDEN_CACHE_PLANE * replayPlaneSize_ / hidden_ + row);
+            CopyInRows(layout_.initCOff, replayGm_, bCur_, hidden_,
+                       CELL_CACHE_PLANE * replayPlaneSize_ / hidden_ + row);
         }
         PipeSync<AscendC::HardEvent::MTE2_V>();
     }
@@ -857,11 +859,11 @@ private:
      * row of the block; the weight chunk is what is re-staged. */
     __aicore__ inline void ProcessOneChunk(int32_t col0, int32_t w)
     {
-        const int32_t wAlign = static_cast<int32_t>(
-            AlignUpI64(static_cast<int64_t>(w) * sizeof(T), UB_BLOCK_BYTES) / sizeof(T));
+        const int32_t wAlign = static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * sizeof(T), UB_BLOCK_BYTES) /
+                                                    sizeof(T));
         // x is fp32, so its chunk has its own 32-byte-rounded pitch
-        const int32_t xAlign = static_cast<int32_t>(
-            AlignUpI64(static_cast<int64_t>(w) * FP32_SIZE, UB_BLOCK_BYTES) / FP32_SIZE);
+        const int32_t xAlign = static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * FP32_SIZE, UB_BLOCK_BYTES) /
+                                                    FP32_SIZE);
         __local_mem__ T* wChunkU = UbPtr<T>(layout_.wChunkOff);
         __local_mem__ float* xChunkU = UbPtr<float>(layout_.xChunkOff);
         __local_mem__ float* dwAccU = UbPtr<float>(layout_.dwAccOff);
@@ -1386,8 +1388,8 @@ private:
             (void)w;
             return;
         } else {
-            const int32_t wAlign = static_cast<int32_t>(AlignUpI64(static_cast<int64_t>(w) * sizeof(T), UB_BLOCK_BYTES) /
-                                                        sizeof(T));
+            const int32_t wAlign = static_cast<int32_t>(
+                AlignUpI64(static_cast<int64_t>(w) * sizeof(T), UB_BLOCK_BYTES) / sizeof(T));
             const int64_t burst = AlignUpI64(static_cast<int64_t>(w) * FP32_SIZE, UB_BLOCK_BYTES);
             for (int32_t slot = 0; slot < static_cast<int32_t>(LSTM_GATE_NUM); ++slot) {
                 for (int32_t g0 = 0; g0 < hidden_; g0 += gBlock_) {

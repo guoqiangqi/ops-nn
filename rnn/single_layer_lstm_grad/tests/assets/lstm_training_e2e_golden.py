@@ -141,8 +141,22 @@ def lstm_train(
     batch_first: bool,
 ):
     """Run native VF forward and autograd with the supplied upstream gradients."""
-    return _train((input, hx, params, dy, dh_n, dc_n, has_biases, num_layers,
-                   dropout, train, bidirectional, batch_first))
+    return _train(
+        (
+            input,
+            hx,
+            params,
+            dy,
+            dh_n,
+            dc_n,
+            has_biases,
+            num_layers,
+            dropout,
+            train,
+            bidirectional,
+            batch_first,
+        )
+    )
 
 
 class _BackwardCuda:

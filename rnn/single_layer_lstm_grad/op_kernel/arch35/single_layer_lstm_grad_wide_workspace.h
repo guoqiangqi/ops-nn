@@ -67,11 +67,11 @@ struct Workspace {
         weightElements = uint64_t{GATE_COUNT} * h * (i + h);
         bytes = 0;
         if (!Region(inputElements, x) || !Region(weightElements, w) ||
-            !Region(uint64_t{GATE_COUNT} * h * biasParts, bias) ||
-            !Region(stateElements, initH) || !Region(stateElements, initC) || !Region(planeElements, dy) ||
-            !Region(stateElements, dh) || !Region(stateElements, dc) || !Region(PLANES * planeElements, cache) ||
-            !Region(inputElements, dx) || !Region(weightElements, dw) || !Region(uint64_t{GATE_COUNT} * h, db) ||
-            !Region(stateElements, dhPrev) || !Region(stateElements, dcPrev)) {
+            !Region(uint64_t{GATE_COUNT} * h * biasParts, bias) || !Region(stateElements, initH) ||
+            !Region(stateElements, initC) || !Region(planeElements, dy) || !Region(stateElements, dh) ||
+            !Region(stateElements, dc) || !Region(PLANES * planeElements, cache) || !Region(inputElements, dx) ||
+            !Region(weightElements, dw) || !Region(uint64_t{GATE_COUNT} * h, db) || !Region(stateElements, dhPrev) ||
+            !Region(stateElements, dcPrev)) {
             return false;
         }
         // Existing FP32 matmul kernel: dgate + dxh + xh, in that order.

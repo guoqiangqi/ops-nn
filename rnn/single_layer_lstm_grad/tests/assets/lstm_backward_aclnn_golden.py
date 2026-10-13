@@ -15,6 +15,7 @@ import torch
 
 __spec__ = {"aclnnLstmBackward": "AclnnLstmBackwardTestSpec"}
 
+
 def wide(value):
     return value.detach().to(device="cpu", dtype=torch.float64)
 
@@ -26,7 +27,11 @@ def check_options(batch_sizes, num_layers, dropout, bidirectional):
         raise NotImplementedError("This reference supports unidirectional LSTM only")
     if dropout != 0:
         raise NotImplementedError("This reference requires dropout=0")
-    if not isinstance(num_layers, int) or isinstance(num_layers, bool) or num_layers < 1:
+    if (
+        not isinstance(num_layers, int)
+        or isinstance(num_layers, bool)
+        or num_layers < 1
+    ):
         raise ValueError("numLayers must be a positive integer")
 
 
@@ -45,7 +50,9 @@ def require_cuda(input, *groups):
         elif not isinstance(value, torch.Tensor):
             raise TypeError("Expected a tensor or tensor list")
         elif value.dtype != input.dtype or value.device != input.device:
-            raise ValueError("CUDA reference inputs must share the input dtype and device")
+            raise ValueError(
+                "CUDA reference inputs must share the input dtype and device"
+            )
 
     for group in groups:
         check(group)
@@ -70,9 +77,13 @@ def prepare(input, hx, params, has_bias, num_layers, batch_first, *, promote=Tru
         expected = [(4 * hidden, width if layer == 0 else hidden), (4 * hidden, hidden)]
         if has_bias:
             expected += [(4 * hidden,), (4 * hidden,)]
-        for tensor, shape in zip(weights[layer * stride:(layer + 1) * stride], expected):
+        for tensor, shape in zip(
+            weights[layer * stride : (layer + 1) * stride], expected
+        ):
             if tuple(tensor.shape) != shape:
-                raise ValueError(f"Layer {layer}: parameter shape {tuple(tensor.shape)} != {shape}")
+                raise ValueError(
+                    f"Layer {layer}: parameter shape {tuple(tensor.shape)} != {shape}"
+                )
     if hx is None:
         states = [x.new_zeros((num_layers, b, hidden)) for _ in range(2)]
     else:
@@ -82,20 +93,26 @@ def prepare(input, hx, params, has_bias, num_layers, batch_first, *, promote=Tru
     return x, states, weights
 
 
-def forward_reference(input, params, hx, has_bias, num_layers, batch_first, *, promote=True):
-    x, (h0, c0), weights = prepare(input, hx, params, has_bias, num_layers, batch_first, promote=promote)
+def forward_reference(
+    input, params, hx, has_bias, num_layers, batch_first, *, promote=True
+):
+    x, (h0, c0), weights = prepare(
+        input, hx, params, has_bias, num_layers, batch_first, promote=promote
+    )
     stride = 4 if has_bias else 2
     # List order: i, candidate j, f, o, h, c, tanh(c); members are time-first.
     saved = [[] for _ in range(7)]
     hn, cn = [], []
     for layer in range(num_layers):
-        wih, whh = weights[layer * stride:layer * stride + 2]
+        wih, whh = weights[layer * stride : layer * stride + 2]
         ht, ct = h0[layer], c0[layer]
         steps = [[] for _ in range(7)]
         for xt in x:
             gates = xt @ wih.T + ht @ whh.T
             if has_bias:
-                gates = gates + weights[layer * stride + 2] + weights[layer * stride + 3]
+                gates = (
+                    gates + weights[layer * stride + 2] + weights[layer * stride + 3]
+                )
             ai, af, ag, ao = gates.chunk(4, dim=-1)
             it, ft, jt, ot = ai.sigmoid(), af.sigmoid(), ag.tanh(), ao.sigmoid()
             ct = ft * ct + it * jt
@@ -113,21 +130,50 @@ def forward_reference(input, params, hx, has_bias, num_layers, batch_first, *, p
 
 
 class AclnnLstmBackwardGolden:
-    def __call__(self, input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-                 batchSizesOptional, hasBias, numLayers, dropout, train,
-                 bidirectional, batchFirst, outputMask, *, promote=True):
+    def __call__(
+        self,
+        input,
+        hx,
+        params,
+        dy,
+        dh,
+        dc,
+        i,
+        g,
+        f,
+        o,
+        h,
+        c,
+        tanhc,
+        batchSizesOptional,
+        hasBias,
+        numLayers,
+        dropout,
+        train,
+        bidirectional,
+        batchFirst,
+        outputMask,
+        *,
+        promote=True,
+    ):
         check_options(batchSizesOptional, numLayers, dropout, bidirectional)
         if not train:
             raise ValueError("Backward reference requires train=True")
         if outputMask is not None and (len(outputMask) != 4 or not all(outputMask)):
             raise NotImplementedError("This reference requires all gradient outputs")
-        x, (h0, c0), weights = prepare(input, hx, params, hasBias, numLayers, batchFirst, promote=promote)
+        x, (h0, c0), weights = prepare(
+            input, hx, params, hasBias, numLayers, batchFirst, promote=promote
+        )
         t, b, _ = x.shape
         hidden = h0.shape[-1]
         saved = (i, g, f, o, h, c, tanhc)
         for name, values in zip(("i", "g", "f", "o", "h", "c", "tanhc"), saved):
-            if len(values) != numLayers or any(tuple(v.shape) != (t, b, hidden) for v in values):
-                raise ValueError(f"{name} must contain numLayers time-first (T, B, H) tensors")
+            if len(values) != numLayers or any(
+                tuple(v.shape) != (t, b, hidden) for v in values
+            ):
+                raise ValueError(
+                    f"{name} must contain numLayers time-first (T, B, H) tensors"
+                )
         convert = wide if promote else lambda value: value.detach()
         si, sg, sf, so, sh, sc, st = [[convert(v) for v in values] for values in saved]
 
@@ -151,7 +197,7 @@ class AclnnLstmBackwardGolden:
             layer_x = x if layer == 0 else sh[layer - 1]
             dx = torch.zeros_like(layer_x)
             index = layer * stride
-            wih, whh = weights[index:index + 2]
+            wih, whh = weights[index : index + 2]
             dht, dct = dhn[layer], dcn[layer]
             for step in reversed(range(t)):
                 hp = h0[layer] if step == 0 else sh[layer][step - 1]
@@ -179,23 +225,89 @@ class AclnnLstmBackwardGolden:
         return dx, dh0, dc0, dparams
 
 
-def aclnn_lstm_backward_golden(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-                               batchSizesOptional, hasBias, numLayers, dropout, train,
-                               bidirectional, batchFirst, outputMask,
-                               dxOut, dhPrevOut, dcPrevOut, dparamsOut, **kwargs):
+def aclnn_lstm_backward_golden(
+    input,
+    hx,
+    params,
+    dy,
+    dh,
+    dc,
+    i,
+    g,
+    f,
+    o,
+    h,
+    c,
+    tanhc,
+    batchSizesOptional,
+    hasBias,
+    numLayers,
+    dropout,
+    train,
+    bidirectional,
+    batchFirst,
+    outputMask,
+    dxOut,
+    dhPrevOut,
+    dcPrevOut,
+    dparamsOut,
+    **kwargs,
+):
     """TTK function-form ABI includes output buffers in C header order."""
     dx, dh0, dc0, dparams = AclnnLstmBackwardGolden()(
-        input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-        batchSizesOptional, hasBias, numLayers, dropout, train,
-        bidirectional, batchFirst, outputMask,
+        input,
+        hx,
+        params,
+        dy,
+        dh,
+        dc,
+        i,
+        g,
+        f,
+        o,
+        h,
+        c,
+        tanhc,
+        batchSizesOptional,
+        hasBias,
+        numLayers,
+        dropout,
+        train,
+        bidirectional,
+        batchFirst,
+        outputMask,
     )
     return dx, dh0, dc0, *dparams
 
 
-def prepare_saved_inputs(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-                         batchSizesOptional, hasBias, numLayers, dropout, train,
-                         bidirectional, batchFirst, outputMask,
-                         dxOut, dhPrevOut, dcPrevOut, dparamsOut, **kwargs):
+def prepare_saved_inputs(
+    input,
+    hx,
+    params,
+    dy,
+    dh,
+    dc,
+    i,
+    g,
+    f,
+    o,
+    h,
+    c,
+    tanhc,
+    batchSizesOptional,
+    hasBias,
+    numLayers,
+    dropout,
+    train,
+    bidirectional,
+    batchFirst,
+    outputMask,
+    dxOut,
+    dhPrevOut,
+    dcPrevOut,
+    dparamsOut,
+    **kwargs,
+):
     """Populate only saved-state inputs; keep randomized x/weights/upstreams intact."""
     check_options(batchSizesOptional, numLayers, dropout, bidirectional)
     if not train:
@@ -204,7 +316,8 @@ def prepare_saved_inputs(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
     with torch.no_grad():
         for name, targets, values in zip(
             ("i", "g", "f", "o", "h", "c", "tanhc"),
-            (i, g, f, o, h, c, tanhc), result[3:]
+            (i, g, f, o, h, c, tanhc),
+            result[3:],
         ):
             if len(targets) != len(values):
                 raise ValueError(f"{name}: cache list length mismatch")
@@ -215,14 +328,55 @@ def prepare_saved_inputs(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
 
 
 class _BackwardCuda:
-    def __call__(self, input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-                 batchSizesOptional, hasBias, numLayers, dropout, train,
-                 bidirectional, batchFirst, outputMask, **kwargs):
+    def __call__(
+        self,
+        input,
+        hx,
+        params,
+        dy,
+        dh,
+        dc,
+        i,
+        g,
+        f,
+        o,
+        h,
+        c,
+        tanhc,
+        batchSizesOptional,
+        hasBias,
+        numLayers,
+        dropout,
+        train,
+        bidirectional,
+        batchFirst,
+        outputMask,
+        **kwargs,
+    ):
         require_cuda(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc)
         dx, dh0, dc0, dparams = AclnnLstmBackwardGolden()(
-            input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc,
-            batchSizesOptional, hasBias, numLayers, dropout, train,
-            bidirectional, batchFirst, outputMask, promote=False,
+            input,
+            hx,
+            params,
+            dy,
+            dh,
+            dc,
+            i,
+            g,
+            f,
+            o,
+            h,
+            c,
+            tanhc,
+            batchSizesOptional,
+            hasBias,
+            numLayers,
+            dropout,
+            train,
+            bidirectional,
+            batchFirst,
+            outputMask,
+            promote=False,
         )
         return dx, dh0, dc0, *dparams
 

@@ -168,18 +168,19 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMDgateTiling()
                     return ge::GRAPH_FAILED);
 
     ret = rnnMatmul1.SetDim(rnnParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetDim fail."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetDim fail."),
+                    return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetOrgShape(rnnParams_.batch, rnnParams_.inputSize + rnnParams_.hiddenSize,
                                  rnnParams_.hiddenSize * GATES_NUM);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetShape(rnnParams_.batch, rnnParams_.inputSize + rnnParams_.hiddenSize,
                               rnnParams_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 Set single shape fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 Set single shape fail."), return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetBufferSpace fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetBufferSpace fail."), return ge::GRAPH_FAILED);
 
     ret = rnnMatmul1.GetTiling(tilingData_.dgateMMParam);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 GetTiling fail."),
@@ -204,18 +205,19 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMDwTiling()
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetCType fail."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetDim(rnnParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetDim fail."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetDim fail."),
+                    return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetOrgShape(rnnParams_.hiddenSize * GATES_NUM, rnnParams_.hiddenSize + rnnParams_.inputSize,
                                  rnnParams_.batch * rnnParams_.timeStep);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetShape(rnnParams_.hiddenSize * GATES_NUM, rnnParams_.hiddenSize + rnnParams_.inputSize,
                               rnnParams_.batch * rnnParams_.timeStep);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 Set single shape fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 Set single shape fail."), return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetBufferSpace fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetBufferSpace fail."), return ge::GRAPH_FAILED);
 
     ret = rnnMatmul2.GetTiling(tilingData_.dwMMParam);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 GetTiling fail."),
