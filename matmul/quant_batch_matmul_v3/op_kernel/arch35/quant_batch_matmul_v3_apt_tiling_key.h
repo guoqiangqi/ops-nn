@@ -330,9 +330,9 @@ ASCENDC_TPL_SEL(
 #endif
 // A8W8/A8W4 X2 Per-Group (1952 only): x1=INT8 ND, x2=INT8/INT4 FRACTAL_NZ, scale=UINT64, y=FP16.
 // Both formats are asserted here to match IsX2PerGroupCapable() on the host side (design doc 6.8).
-// Plan D10/P17: trans_a is fixed to 0 for this mode (the checker rejects trans_a=true), and plan P12
-// keeps batch mode at WITH_BATCH (a WITHOUT_BATCH variant is a recorded future optimization, see the
-// plan changelog). The arch guard keeps these instantiations off all non-1952 platforms (plan D6).
+// trans_a is fixed to 0: design doc 6.8 lists ATRANS=0 and the checker rejects trans_a=true, because
+// 6.5's NZ weight address formulas have not been re-derived for a transposed x1. BTRANS keeps {0, 1}.
+// bias is supported but is not part of the tiling key.
 // AIC:AIV is 1:1 on this platform, hence ASCENDC_TPL_MIX_AIC_1_1.
 #if ((!defined(__CCE_AICORE__)) ||                                                                        \
      (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
