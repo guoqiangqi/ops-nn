@@ -20,6 +20,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 class GeGluGradV2Tiling : public testing::Test {
 protected:
@@ -622,7 +623,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_005)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {64, 262144, NpuArch::DAV_3510, true};
+    compileInfo = {64, 262144, Ops::Base::DAV_3510, true};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
