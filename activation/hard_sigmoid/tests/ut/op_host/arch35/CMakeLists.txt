@@ -14,6 +14,6 @@
 # 该实现仅在 ASCEND_COMPUTE_UNIT=ascend950 时才会被 add_tiling_sources 纳入编译；
 # 未指定 soc 时 tiling 符号缺失，用例调用 tiling_parse 会踩空指针，故此处一并跳过。
 # 运行方式：bash build.sh -u --ops=hard_sigmoid --soc=ascend950
-if((UT_TEST_ALL OR OP_HOST_UT) AND ASCEND_COMPUTE_UNIT MATCHES "ascend950")
+if((UT_TEST_ALL OR OP_HOST_UT) AND ASCEND_COMPUTE_UNIT MATCHES "ascend950|ascend350")
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

@@ -11,14 +11,14 @@
 
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
-    COMPUTE_UNIT ascend950
-    TILING_DIR arch35
+    COMPUTE_UNIT ascend950 ascend350
+    TILING_DIR arch35 arch35
     DISABLE_IN_OPP TRUE
 )
 
 add_kernel_sources(
     KERNEL_SRC arch35/inplace_apply_ftrl.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend350
 )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
@@ -26,6 +26,6 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         ${CMAKE_CURRENT_SOURCE_DIR}/op_host/arch35/inplace_apply_ftrl_tiling_arch35.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/op_host/inplace_apply_ftrl_infershape.cpp
     )
-    AddOpTestCase(inplace_apply_ftrl "ascend950pr_9599" "-DDTYPE_VAR=float"
+    AddOpTestCase(inplace_apply_ftrl "ascend950pr_9599;ascend350_355e" "-DDTYPE_VAR=float"
         "${inplace_apply_ftrl_tiling_files}")
 endif()
