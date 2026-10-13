@@ -359,10 +359,7 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
     // 实证（20260914 H4097/4104）：上一 tile 的 V 写晚到覆盖本 tile 的 dh 装载（ubTmp 写写冲突）
     // → tile-1 全域输出错；上一 tile 的 V 读被本 tile 装载提前覆盖 → tile-0 区 h=0..7 散点错。
     // 单 tile（H<=4096）不跨 tile 故从未触发；步进循环有 SyncAll 全栅栏护住。
-    // R30: 单 tile 且首 b 块时该同步被上一步 SyncAll 覆盖，跳过（跨 tile 边界保留）。
-    if (hTiles > 1 || bOff > 0) {
-        SyncVtoM2();
-    }
+    SyncVtoM2();   // R30-fix: 恢复无条件(单 tile 跳过依赖的传递序推理已被 D5 事件证伪)
 
     int64_t ghOff, gmOffGi;
     if (this->tiling->isSeqLength) {
@@ -631,10 +628,10 @@ __aicore__ inline void ComputeGateGradsMerged(int64_t gmOffGi, int64_t batchHOff
     // 整行连续写出: [rows, 3H] 平面一次 MTE3（列偏移 3×hOff 已含在 gmOffGi）。
     // R30: V->MTE2->MTE3 传递序已建立，CopyOutRow 内部同步经 vSyncPreDone 跳过。
     CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned, true);
+               3 * hAligned);
     CopyOutRow(this->workGm.dGhGm, this->ubReset, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned, true);
-    CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned, true);
+               3 * hAligned);
+    CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned);
     SyncM3toV();
 }
 
