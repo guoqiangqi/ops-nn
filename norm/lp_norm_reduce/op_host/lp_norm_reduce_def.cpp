@@ -25,11 +25,11 @@
 //
 // CONTENTS:
 //   - class LpNormReduce : public OpDef — operator definition（与 proto.md §1 一致）
-//   - OP_ADD(LpNormReduce) — registration macro
+//   - LpNormReduce — registration macro
 //
 // =============================================================================
 
-#include "register/op_def_registry.h" // OpDef base class, OP_ADD macro
+#include "register/op_def_registry.h" // OpDef base class and registration macro
 
 namespace ops {
 

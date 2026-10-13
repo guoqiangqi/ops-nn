@@ -24,7 +24,7 @@
 //
 // CONTENTS:
 //   - class GNTrainingUpdate : public OpDef — operator definition
-//   - OP_ADD(GNTrainingUpdate) — registration macro
+//   - GNTrainingUpdate — registration macro
 //
 // OPERATOR NAME VARIANTS:
 //   PascalCase   : GnTrainingUpdate   — class name, OP_ADD argument
@@ -39,7 +39,7 @@
 //
 // =============================================================================
 
-#include "register/op_def_registry.h" // OpDef base class, OP_ADD macro
+#include "register/op_def_registry.h" // OpDef base class and registration macro
 
 namespace ops {
 
