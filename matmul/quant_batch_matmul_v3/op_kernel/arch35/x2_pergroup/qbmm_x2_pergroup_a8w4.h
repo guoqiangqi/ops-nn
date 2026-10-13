@@ -19,6 +19,17 @@
 
 namespace QuantBatchMatmulV3 {
 
+// Explicit integer comparisons avoid SDK-dependent AscendC::Std min/max APIs.
+__aicore__ inline uint64_t QbmmX2PerGroupMin(uint64_t lhs, uint64_t rhs)
+{
+    return lhs < rhs ? lhs : rhs;
+}
+
+__aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
+{
+    return lhs > rhs ? lhs : rhs;
+}
+
 // 1952 AIC:AIV mode-4 ring protocol. Slots 8/9 carry AIV->AIC
 // credits, while slots 10/11 carry AIC->AIV data-ready messages.
 // Keep these IDs disjoint from the framework-reserved 0..5 range.

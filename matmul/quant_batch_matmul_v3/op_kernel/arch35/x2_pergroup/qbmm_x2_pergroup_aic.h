@@ -159,8 +159,8 @@ public:
         // A and B may receive different stepK values from Host. A synchronized
         // MMAD span is bounded by the smaller value; each operand still owns
         // the complete Host-sized ping/pong allocation.
-        kL1_ = AscendC::Std::max(static_cast<uint64_t>(mm.baseK),
-                                 AscendC::Std::min(static_cast<uint64_t>(mm.kAL1),
+        kL1_ = QbmmX2PerGroupMax(static_cast<uint64_t>(mm.baseK),
+                                 QbmmX2PerGroupMin(static_cast<uint64_t>(mm.kAL1),
                                                   static_cast<uint64_t>(mm.kBL1)));
         aL1Elements_ = alignedL1M_ * Align(mm.kAL1, aC0);
         bL1Elements_ = alignedN_ * Align(mm.kBL1, bC0);
@@ -191,7 +191,7 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
-            static_cast<uint32_t>(AscendC::Std::min(kL1_, static_cast<uint64_t>(groupK)));
+            static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
         uint8_t l1BufferId = 0;
         BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
         bool firstK = true;
@@ -202,7 +202,7 @@ public:
             uint32_t nextL1K = 0;
             if (nextL1KOffset < groupK) {
                 nextL1K = static_cast<uint32_t>(
-                    AscendC::Std::min(kL1_, static_cast<uint64_t>(groupK) - nextL1KOffset));
+                    QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK) - nextL1KOffset));
                 // Issue the next GM->L1 move before consuming the current span
                 // so the two L1 buffers form an actual ping/pong pipeline.
                 BeginCopyInputs(tile, groupKOffset + nextL1KOffset, nextL1K, nextL1BufferId);
@@ -211,7 +211,7 @@ public:
             WaitInputsReady(l1BufferId);
             uint64_t processedL1K = 0;
             while (processedL1K < currentL1K) {
-                const uint32_t currentK = static_cast<uint32_t>(AscendC::Std::min(
+                const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                     static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
                     static_cast<uint64_t>(currentL1K) - processedL1K));
                 const uint8_t l0BufferId = static_cast<uint8_t>(chunkIndex & 1UL);
@@ -595,8 +595,8 @@ private:
         const uint64_t mOffset = mTile * tileM_;
         const uint64_t nOffset = nTile * mm.baseN;
         return {GetBroadcastBatchOffset(batchC, true), GetBroadcastBatchOffset(batchC, false), batchC, mOffset,
-                nOffset, static_cast<uint32_t>(AscendC::Std::min(tileM_, static_cast<uint64_t>(mm.m) - mOffset)),
-                static_cast<uint32_t>(AscendC::Std::min(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
+                nOffset, static_cast<uint32_t>(QbmmX2PerGroupMin(tileM_, static_cast<uint64_t>(mm.m) - mOffset)),
+                static_cast<uint32_t>(QbmmX2PerGroupMin(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
     }
 
     __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile)
@@ -610,13 +610,13 @@ private:
             }
             QbmmX2PerGroupTile halfTile = tile;
             halfTile.mOffset += m0Offset;
-            halfTile.actualM = static_cast<uint32_t>(AscendC::Std::min(
+            halfTile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
             for (uint64_t group = 0; group < groupCount_; ++group) {
                 const uint8_t slot = static_cast<uint8_t>(group & 1UL);
                 const uint64_t kOffset = group * groupSizeK;
                 const uint32_t groupK = static_cast<uint32_t>(
-                    AscendC::Std::min(groupSizeK, static_cast<uint64_t>(mm.k) - kOffset));
+                    QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(mm.k) - kOffset));
                 groupMmad_.ComputeGroup(halfTile, group, groupK, ring_[slot * ringSlotElements_]);
             }
         }

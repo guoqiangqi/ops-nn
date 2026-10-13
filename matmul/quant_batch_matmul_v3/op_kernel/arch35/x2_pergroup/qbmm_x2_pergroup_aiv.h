@@ -88,8 +88,8 @@ private:
         const uint64_t mOffset = mTile * tileM_;
         const uint64_t nOffset = nTile * mm.baseN;
         return {0UL, 0UL, batchC, mOffset, nOffset,
-                static_cast<uint32_t>(AscendC::Std::min(tileM_, static_cast<uint64_t>(mm.m) - mOffset)),
-                static_cast<uint32_t>(AscendC::Std::min(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
+                static_cast<uint32_t>(QbmmX2PerGroupMin(tileM_, static_cast<uint64_t>(mm.m) - mOffset)),
+                static_cast<uint32_t>(QbmmX2PerGroupMin(static_cast<uint64_t>(mm.baseN), mm.n - nOffset))};
     }
 
     __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile)
@@ -99,7 +99,7 @@ private:
             if (m0Offset >= tile.actualM) {
                 continue;
             }
-            const uint32_t m0Actual = static_cast<uint32_t>(AscendC::Std::min(
+            const uint32_t m0Actual = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
             AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
             for (uint64_t group = 0; group < groupCount_; ++group) {
@@ -165,7 +165,7 @@ private:
             if (m0Offset >= tile.actualM) {
                 continue;
             }
-            const uint32_t m0Actual = static_cast<uint32_t>(AscendC::Std::min(
+            const uint32_t m0Actual = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
             AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
             for (uint32_t row = 0; row < m0Actual; ++row) {
