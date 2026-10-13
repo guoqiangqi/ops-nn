@@ -44,14 +44,14 @@
   <tr>
     <td>src_format</td>
     <td>可选属性</td>
-    <td><ul><li>源数据格式字符串，长度为1~5个字符。常用取值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"，也支持其他自定义维度字符串（字符仅用于区分维度，不限于上述取值）。</li><li>默认值为"NHWC"。</li></ul></td>
+    <td><ul><li>源数据格式字符串。常用取值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"，也支持其他自定义维度字符串（字符仅用于区分维度，不限于上述取值）。</li><li>默认值为"NHWC"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
   <tr>
     <td>dst_format</td>
     <td>可选属性</td>
-    <td><ul><li>目标数据格式字符串，长度为1~5个字符。常用取值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"，也支持其他自定义维度字符串（字符仅用于区分维度，不限于上述取值）。</li><li>默认值为"NCHW"。</li></ul></td>
+    <td><ul><li>目标数据格式字符串。常用取值："NCHW"、"NHWC"、"NCDHW"、"NDHWC"，也支持其他自定义维度字符串（字符仅用于区分维度，不限于上述取值）。</li><li>默认值为"NCHW"。</li></ul></td>
     <td>STRING</td>
     <td>-</td>
   </tr>
