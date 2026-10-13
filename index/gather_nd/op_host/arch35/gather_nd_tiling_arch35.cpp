@@ -161,7 +161,7 @@ void GatherNdSimtTiling::CalcSimdTiling()
 
 void GatherNdSimtTiling::CalcSimdDmaTiling()
 {
-    if (gatherDimSize_ * gatherSize_ * xDtypeSize_ >= INT32_MAX && indicesDtypeSize_ == ge::DataType::DT_INT32) {
+    if (gatherDimSize_ * gatherSize_ * xDtypeSize_ >= INT32_MAX && indicesDtypeSize_ == INPUT_DTYPE_B32) {
         isCastIndices_ = 1;
     }
 
@@ -178,15 +178,16 @@ void GatherNdSimtTiling::CalcSimdDmaTiling()
     ubSize_ += DCACHE_SIZE;
     int64_t aSize = static_cast<int64_t>(gatherSize_) * static_cast<int64_t>(xDtypeSize_);
     uint64_t aSizeAligned = (aSize + ubBlockSize - 1) / ubBlockSize * ubBlockSize;
-    uint64_t ubFactor = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM / (indicesDtypeSize_ + aSizeAligned + sizeof(int64_t));
+    uint64_t ubFactor = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM /
+                        (indicesDtypeSize_ + aSizeAligned + sizeof(int64_t));
     int64_t restSize = static_cast<int64_t>(-1);
     ubFactor += 1;
     while (restSize <= 0) {
         --ubFactor;
-        restSize = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM - ubFactor * aSizeAligned -  // 尾轴内存
-                   Ops::Base::CeilAlign(ubFactor * indicesDtypeSize_ * rank_, ubBlockSize);  // indices内存
+        restSize = (ubSize_ - HELP_BUFFER_SIZE) / BUFFER_NUM - ubFactor * aSizeAligned -    // 尾轴内存
+                   Ops::Base::CeilAlign(ubFactor * indicesDtypeSize_ * rank_, ubBlockSize); // indices内存
         if (isCastIndices_) {
-            restSize -= Ops::Base::CeilAlign(ubFactor * INPUT_DTYPE_B64, ubBlockSize);  // 考虑offest内存
+            restSize -= Ops::Base::CeilAlign(ubFactor * INPUT_DTYPE_B64, ubBlockSize); // 考虑offest内存
         } else {
             restSize -= Ops::Base::CeilAlign(ubFactor * indicesDtypeSize_, ubBlockSize);
         }
@@ -521,13 +522,15 @@ void GatherNdSimtTiling::XDtypeImproveB128()
     if (isAscend960DT_ && rank_ > static_cast<uint64_t>(0) && !negativeIndexSupport_) {
         if ((xDtypeSize_ < INPUT_DTYPE_B128) && ((lastAxisByte % INPUT_DTYPE_B128) == 0)) {
             OP_LOGD("GatherNdSimt", "XDtypeImprove lastAxisByte %ld, improve to INPUT_DTYPE_B128", lastAxisByte);
-            OP_LOGD("GatherNdSimt", "XDtypeImprove before gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_, xDtypeSize_);
+            OP_LOGD("GatherNdSimt", "XDtypeImprove before gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_,
+                    xDtypeSize_);
             improveDtypeSize_ = INPUT_DTYPE_B128;
             gatherSize_ = gatherSize_ / (improveDtypeSize_ / xDtypeSize_);
             xShape_[rank_] = gatherSize_;
             outputSize_ = indicesNum_ * gatherSize_;
             xDtypeSize_ = improveDtypeSize_;
-            OP_LOGD("GatherNdSimt", "XDtypeImprove after gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_, xDtypeSize_);
+            OP_LOGD("GatherNdSimt", "XDtypeImprove after gatherSize_ %ld, xDtypeSize_ is %ld", gatherSize_,
+                    xDtypeSize_);
         }
 
         tilingData_.set_gatherSize(gatherSize_);
