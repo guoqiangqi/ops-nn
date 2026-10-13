@@ -333,13 +333,13 @@ ge::graphStatus GemmSyrkTiling::DoTiling()
     // 数据退化为 m == n == 0 的安全几何 —— batch == 0 时调度器会把 batch 钳位到
     // 1，不能依赖 batch 本身让槽位数归零。ASW 基础 tiling 的成本模型不定义
     // m/batch 为 0 的行为，一并跳过。
-    if (m_ == 0UL || n_ == 0UL || batch_ == 0UL) {
+    if (m_ == 0UL || batch_ == 0UL) {
         tilingData_ = {};
         tilingData_.k = static_cast<uint32_t>(k_);
         tilingData_.batch = static_cast<uint32_t>(batch_);
-        tilingData_.baseBlock = 16U;
-        tilingData_.baseK = 16U;
-        tilingData_.kL1 = 16U;
+        tilingData_.baseBlock = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
+        tilingData_.baseK = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
+        tilingData_.kL1 = static_cast<uint32_t>(BASIC_BLOCK_SIZE_16);
         tilingData_.usedCoreNum = 1U;
         tilingData_.alpha = alpha_;
         tilingData_.beta = beta_;
