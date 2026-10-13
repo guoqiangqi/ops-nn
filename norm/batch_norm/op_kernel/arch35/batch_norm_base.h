@@ -37,6 +37,13 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 constexpr static int64_t DOUBLE_BUFFER = 2;
+
+// 归并最终修正使用正确舍入(0ulp)除法: 除数 R/cof 为二进制精确值,
+// 常量输入下商恰可表示(=1.0), 结果精确, 避免 fl(cof/R) 乘法引入 1ulp 均值误差
+// 泄漏进 var(eps 极小时放大 save_rstd/reserve_space_2 误差)。
+constexpr static AscendC::Reg::DivSpecificMode BN_DIV_PRECISE = {
+    AscendC::Reg::MaskMergeMode::ZEROING, false, AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+
 constexpr static int32_t BUFFER_DEPTH = 1;
 static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
 static constexpr uint16_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
