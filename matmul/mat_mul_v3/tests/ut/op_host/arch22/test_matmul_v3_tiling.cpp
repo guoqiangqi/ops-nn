@@ -11,6 +11,9 @@
 #include <iostream>
 #include <vector>
 #include <thread>
+#include <cstdlib>
+#include <unistd.h>
+#include <limits.h>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 #include "exe_graph/runtime/storage_format.h"
@@ -268,8 +271,34 @@ static void TestSlice(const TilingTestParam& param)
     auto checkSlice = mmv3Tiling.ExtractSliceDims(mkDims);
 }
 
+// incre用例golden依赖libophost_comm_legacy.so(经ASCEND_OPP_PATH查找)生成V2 tiling，
+// 该库缺失时GenTiling失效导致tiling退化，此处跳过以保证用例仅在完整opp环境下校验golden
+static bool IsIncreTilingLibAvailable()
+{
+    const char* oppPath = std::getenv("ASCEND_OPP_PATH");
+    if (oppPath == nullptr) {
+        return false;
+    }
+    char oppRealPath[PATH_MAX] = {0};
+    if (realpath(oppPath, oppRealPath) == nullptr) {
+        return false;
+    }
+#if defined(__aarch64__) || defined(_M_ARM64)
+    const std::string cpuArch = "aarch64";
+#else
+    const std::string cpuArch = "x86_64";
+#endif
+    const std::string legacySoPath = std::string(oppRealPath) + "/built-in/op_impl/ai_core/tbe/op_host/lib/linux/" +
+                                     cpuArch + "/libophost_comm_legacy.so";
+    return (access(legacySoPath.c_str(), R_OK) == 0);
+}
+
 static void TestOneParamCase(const TilingTestParam& param)
 {
+    if (param.case_name == "MatMulV3_incre_test01" && !IsIncreTilingLibAvailable()) {
+        GTEST_SKIP() << "Case " << param.case_name
+                     << " depends on libophost_comm_legacy.so, skip when the legacy tiling lib is absent.";
+    }
     gert::StorageShape x1_shape = {param.x1_orishape, param.x1_shape};
     gert::StorageShape x2_shape = {param.x2_orishape, param.x2_shape};
     gert::StorageShape bias_shape = {param.bias_orishape, param.bias_shape};
