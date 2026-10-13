@@ -186,7 +186,10 @@ def _pin_eager_fp32_numerics():
     比 eager fp32 少一次中间乘积舍入 → 竞品被抬到 fp32 以上,三方 ratio 失去
     「同算法同精度档」(verification.md §7.2「融合 FMA vs 分步乘加」;
     golden_standard.md §一/§五)。本算子内核刻意用两步非融合 `Reg::Mul + Reg::Add`
-    (bn3_d_training_update_kernel.h:40-45),竞品侧必须同档。
+    (新实现 `op_kernel/arch35/bn3_d_training_update_common.h` 的
+    `VFChannelFirst` / `VFChannelLast` 热循环里是两条独立的 `AscendC::Reg::Mul` +
+    `AscendC::Reg::Add`,系数折叠同文件 `FoldRegs` 亦为分步 `Muls`/`Mul`/`Sub`),
+    竞品侧必须同档。
 
     机制(已在交付 GPU host 上静态核实):
       - Inductor 生成 `triton_meta["enable_fp_fusion"] = not config.emulate_precision_casts`
@@ -234,16 +237,21 @@ class _Bn3dThirdPartyCompose:
       - 框架固定 **torch**;
       - 入口**按 NPU 的加宽行为同步 cast**:arch35 内核
         `Cast(xf, xb, CAST_NONE)` 只对 f16/bf16 升 f32,fp32 不加宽
-        (bn3_d_training_update_kernel.h:589);本类同款;
+        (新实现 `op_kernel/arch35/bn3_d_training_update_common.h` 的
+        `LoadAlignedXToFp32` / `LoadUnalignedXToFp32`,随路 `LoadDist::DIST_UNPACK_B16` +
+        `AscendC::Reg::Cast`);本类同款;
       - 出口**对应地窄回** f32 → 下发输入 dtype:内核 `Cast(yT, yf, CAST_RINT)`
-        (同文件 :602,round-half-even),torch `.to()` 同口径;不回停加宽类型,
+        (同文件的 `kCastFp32ToB16` 定的是 `RoundMode::CAST_RINT`,经 `StoreAlignedYFromFp32` /
+        `StoreUnalignedYFromFp32` 写出,round-half-even),torch `.to()` 同口径;不回停加宽类型,
         否则与走 Promote 的 golden 逼近逐位相等,双标杆塌成单标杆;
       - 类型覆盖:本算子 def 的 x 仅 f16/f32/bf16(xDTypes,
         op_host/bn3_d_training_update_def.cpp:21-25),**无整型 dtype**,
         故无整型分支(整型另有「不提升、无三方」规则,此处不适用)。
       - **算法档位(同算法同精度档,§7.2)**:`sum_t * batch_mean` 必须是**分步乘 +
         分步减**(各一次 RN 舍入),与内核 `Reg::Mul` + `Reg::Add` 两步非融合一致
-        (bn3_d_training_update_kernel.h:40-45);**不得**被收缩成单次舍入的 FMA。
+        (新实现 `op_kernel/arch35/bn3_d_training_update_common.h` 的 `VFChannelFirst` /
+        `VFChannelLast`,折叠同 `FoldRegs`);
+        **不得**被收缩成单次舍入的 FMA。
         故 `__call__` 在 `torch.compile` 前调用 `_pin_eager_fp32_numerics()`。
 
     形态与两条腿的关系(同一 compose 同时驱动精度腿与性能腿,TTK 不透传腿别,
