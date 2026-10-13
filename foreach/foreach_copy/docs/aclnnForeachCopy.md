@@ -45,7 +45,7 @@
 ```Cpp
 aclnnStatus aclnnForeachCopyGetWorkspaceSize(
     const aclTensorList *x,
-    const aclTensorList *out,
+    aclTensorList *out,
     uint64_t            *workspaceSize,
     aclOpExecutor      **executor)
 ```
