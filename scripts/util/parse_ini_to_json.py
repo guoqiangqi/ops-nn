@@ -77,14 +77,13 @@ DTYPE_LIST = [
     "int4",
     "bfloat16",
     "uint1",
+    "hifloat4",
     "hifloat8",
     "float8_e4m3fn",
     "float8_e5m2",
     "float8_e8m0",
     "float4_e2m1",
     "float4_e1m2",
-    "hifloat4",
-    "hifloat4_scale",
 ]
 FORMAT_LIST = [
     "NCHW",
