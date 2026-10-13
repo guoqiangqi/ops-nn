@@ -59,7 +59,7 @@ while true; do
 done
 """
 CHK_CMD = """
-if ! test -f $2/{res_file} ; then
+if ! test -f "$2/{res_file}" ; then
   echo "$2/{res_file} not generated!"
   exit 1
 fi
