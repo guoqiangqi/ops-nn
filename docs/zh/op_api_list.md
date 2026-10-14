@@ -62,6 +62,7 @@
 | [aclnnAdvanceStep](../../optim/advance_step/docs/aclnnAdvanceStep.md) | 推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnAdvanceStepV2](../../optim/advance_step/docs/aclnnAdvanceStepV2.md) | 推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnAntiMxQuant](../../quant/anti_mx_quant/docs/aclnnAntiMxQuant.md) | 将调用aclnnDynamicMxQuant/aclnnDynamicMxQuantV2量化得到的FLOAT4/FLOAT8的Tensor反量化为FLOAT16/BFLOAT16/FLOAT32格式。 | - | 默认确定性实现 |
+| [aclnnAntiHiF4Quant](../../quant/anti_hi_f4_quant/docs/aclnnAntiHiF4Quant.md) | 将HiFloat4（S1P2编码，4-bit）量化数据通过三层缩放因子（Ea、Eb、Ec）反量化为FLOAT16或BFLOAT16，支持PER_CHANNEL和PER_HEAD两种量化模式。 | - | - |
 | [aclnnApplyAdam](../../optim/apply_adam/docs/aclnnApplyAdam.md) | 实现adam优化器功能。 | - | 默认确定性实现 |
 | [aclnnApplyAdamW](../../optim/apply_adam_w/docs/aclnnApplyAdamW.md) | 实现adamW优化器功能。 | - | 默认确定性实现 |
 | [aclnnApplyAdamWQuant](../../optim/apply_adam_w_quant/docs/aclnnApplyAdamWQuant.md) | 实现adamW优化器功能，对m和v做量化处理。 | 默认确定性实现 | 默认确定性实现 |
@@ -128,6 +129,7 @@
 | [aclnnGroupedDynamicMxQuant](../../quant/grouped_dynamic_mx_quant/docs/aclnnGroupedDynamicMxQuant.md) | 根据传入的分组索引的起始值，对传入的数据进行分组的float8的动态量化。 | - | 默认确定性实现 |
 | [aclnnGroupedDynamicMxQuantV2](../../quant/grouped_dynamic_mx_quant/docs/aclnnGroupedDynamicMxQuantV2.md) | 根据传入的分组索引的起始值，对各个group以基本块的粒度进行目标数据类型为float4/float8的动态MX量化。根据scaleAlg不同取值，选择不同的量化算法。 | - | 默认确定性实现 |
 | [aclnnGroupedDynamicMxQuantWithDualAxis](../../quant/grouped_dynamic_mx_quant_with_dual_axis/docs/aclnnGroupedDynamicMxQuantWithDualAxis.md) | 根据传入的分组索引，对输入数据同时沿最后一维和倒数第二维进行FLOAT8动态MX量化。 | - | 默认确定性实现 |
+| [aclnnGroupedDynamicHiF4Quant](../../quant/grouped_dynamic_hi_f4_quant/docs/aclnnGroupedDynamicHiF4Quant.md) | 根据传入的分组索引对输入张量进行分组的HiFloat4动态量化，每个group内按64个元素为一组计算三层缩放因子。 | - | - |
 | [aclnnDynamicDualLevelMxQuant](../../quant/dynamic_dual_level_mx_quant/docs/aclnnDynamicDualLevelMxQuant.md) | 通过给定的level0BlockSize和level1BlockSize将输入进行两次划分，以数据块为粒度，进行目的数据类型为FLOAT4类的MX二级量化。 | - | 默认确定性实现 |
 | [aclnnGroupedDynamicBlockQuant](../../quant/grouped_dynamic_block_quant/docs/aclnnGroupedDynamicBlockQuant.md) | 根据传入的分组索引的起始值对各个group以基本块的粒度进行量化，并输出量化参数scale。 | - | 默认确定性实现 |
 | [aclnnGroupedDynamicBlockQuantV2](../../quant/grouped_dynamic_block_quant/docs/aclnnGroupedDynamicBlockQuantV2.md) | 根据传入的分组索引的起始值对各个group以基本块的粒度进行量化，并输出量化参数scale。在目标数据类型为HIFLOAT8时，可以根据dstTypeMax设置目标数据类型的最大值。 | - | 默认确定性实现 |
@@ -135,10 +137,12 @@
 | [aclnnDynamicMxQuant](../../quant/dynamic_mx_quant/docs/aclnnDynamicMxQuant.md) | 目的数据类型为FLOAT4类、FLOAT8类的MX量化。在给定的轴axis上，根据每blocksize个数，计算出这组数对应的量化尺度mxscale作为输出mxscaleOut的对应部分，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dstType，得到量化结果y作为输出yOut的对应部分。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。 | - | 默认确定性实现 |
 | [aclnnDynamicMxQuantV2](../../quant/dynamic_mx_quant/docs/aclnnDynamicMxQuantV2.md) | 目的数据类型为FLOAT4类、FLOAT8类的MX量化。根据scaleAlg不同取值，选择目的数据类型FP4E2M1的不同量化算法。可以根据dstTypeMax设置目标数据类型的最大值。 | - | 默认确定性实现 |
 | [aclnnDynamicMxQuantV3](../../quant/dynamic_mx_quant/docs/aclnnDynamicMxQuantV3.md) | 目的数据类型为FLOAT4类、FLOAT8类的MX量化。根据scaleAlg不同取值，选择目的数据类型FP4E2M1的不同量化算法。可以通过maxLowBound设置每个block计算出的最大绝对值的下界钳位值。 | - | 默认确定性实现 |
+| [aclnnDynamicHiF4Quant](../../quant/dynamic_hi_f4_quant/docs/aclnnDynamicHiF4Quant.md) | 对输入张量沿指定axis方向按Block=64、Sub-block=8、Micro-block=4的三层缩放进行HiFloat4动态量化。 | - | - |
 | [aclnnMxToBlockMxQuant](../../quant/mx_to_block_mx_quant/docs/aclnnMxToBlockMxQuant.md) | 将调用 aclnnDynamicMxQuantV2 量化得到的 FLOAT4 的 Tensor 结合 FLOAT8_E8M0 缩放系数，转换为 FLOAT8 分块量化格式，同时输出 -1 轴和 -2 轴方向的量化尺度。 | - | 默认确定性实现 |
 | [aclnnDynamicMxQuantWithDualAxis](../../quant/dynamic_mx_quant_with_dual_axis/docs/aclnnDynamicMxQuantWithDualAxis.md) | 在-1轴和-2轴上同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。支持scaleAlg取值0（OCP算法）和1（CuBLAS算法）。算子实现时，-2轴（不包含）之前的轴会进行合轴处理。 | - | 默认确定性实现 |
 | [aclnnDynamicMxQuantWithDualAxisV2](../../quant/dynamic_mx_quant_with_dual_axis/docs/aclnnDynamicMxQuantWithDualAxisV2.md) | 在-1轴和-2轴上同时进行目的数据类型为FLOAT4类、FLOAT8类的MX量化。在V1基础上新增scaleAlg取值2（DynamicDtypeRange算法）及dstTypeMax参数，支持FP4_E2M1类型的自定义量化范围。算子实现时，-2轴（不包含）之前的轴会进行合轴处理。 | - | 默认确定性实现 |
 | [aclnnDynamicBlockMxQuant](../../quant/dynamic_block_mx_quant/docs/aclnnDynamicBlockMxQuant.md) | 对输入变量，以数据块（32\*32）为基本块进行MX量化转换为目的数据类型。在每个基本块中，根据scale_alg的取值采取不同的scale算法计算出当前块对应的量化参数scale（1\*1），将其广播为scale1（32\*1）和scale2（1\*32）输出。同时对基本块中的每一个数除以scale，根据round_mode转换到对应的dst_type，得到量化结果y | - | 默认确定性实现 |
+| [aclnnDynamicBlockHiF4Quant](../../quant/dynamic_block_hi_f4_quant/docs/aclnnDynamicBlockHiF4Quant.md) | 对输入张量沿-1、-2轴按64×64基本块进行三层缩放的HiFloat4动态量化，输出-1轴、-2轴的缩放因子scale1、scale2。 | - | - |
 | [aclnnDynamicBlockQuant](../../quant/dynamic_block_quant/docs/aclnnDynamicBlockQuant.md) | 对输入张量，通过给定的rowBlockSize和colBlockSize将输入划分成多个数据块，以数据块为基本粒度进行量化。在每个块中，先计算出当前块对应的量化参数scaleOut，并根据scaleOut对输入进行量化。输出最终的量化结果，以及每个块的量化参数scaleOut。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnDynamicBlockQuantV2](../../quant/dynamic_block_quant/docs/aclnnDynamicBlockQuantV2.md)|对输入张量，通过给定的rowBlockSize和colBlockSize将输入划分成多个数据块，以数据块为基本粒度进行量化。在每个块中，先计算出当前块对应的量化参数scaleOut，并根据scaleOut对输入进行量化。输出最终的量化结果，以及每个块的量化参数scaleOut。在目标数据类型为HIFLOAT8时，可以根据dstTypeMax设置目标数据类型的最大值。| 默认确定性实现 | 默认确定性实现 |
 | [aclnnDynamicQuant](../../quant/dynamic_quant/docs/aclnnDynamicQuant.md) | 对输入张量进行per-token对称动态量化。 | 默认确定性实现 | 默认确定性实现 |

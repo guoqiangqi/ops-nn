@@ -5080,6 +5080,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/anti_hi_f4_quant/README.md">anti_hi_f4_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将HiFloat4（S1P2编码，4-bit）量化数据通过三层缩放因子（Ea、Eb、Ec）反量化为FLOAT16或BFLOAT16，支持PER_CHANNEL和PER_HEAD两种量化模式。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/ascend_anti_quant/README.md">ascend_anti_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5230,6 +5240,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/grouped_dynamic_hi_f4_quant/README.md">grouped_dynamic_hi_f4_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据传入的分组索引对输入张量进行分组的HiFloat4动态量化，每个group内按64个元素为一组计算三层缩放因子。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/grouped_dynamic_mx_quant_with_dual_axis/README.md">grouped_dynamic_mx_quant_with_dual_axis</a></td>
     <td>√</td>
     <td>√</td>
@@ -5250,6 +5270,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/dynamic_block_hi_f4_quant/README.md">dynamic_block_hi_f4_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量沿-1、-2轴按64×64基本块进行三层缩放的HiFloat4动态量化，输出量化结果及-1轴、-2轴的缩放因子。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/mx_to_block_mx_quant/README.md">mx_to_block_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5267,6 +5297,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对传入的数据进行分组的float8的动态量化。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/dynamic_hi_f4_quant/README.md">dynamic_hi_f4_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量沿指定axis方向按Block=64、Sub-block=8、Micro-block=4的三层缩放进行HiFloat4动态量化。</td>
   </tr>
   <tr>
     <td>quant</td>
