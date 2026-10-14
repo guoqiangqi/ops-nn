@@ -85,7 +85,7 @@ aclnnStatus aclnnRmsNorm(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的输入，对应公式中的`x`。</td>
-      <td>支持空Tensor。</td>
+      <td><term>Ascend 950PR&950DT系列产品</term>支持空Tensor；其他产品不支持空Tensor。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnRmsNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td><ul><li><term>Ascend 950PR&950DT系列产品</term>支持空Tensor；其他产品不支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnRmsNorm(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示进行归一化后的最终输出，对应公式中的`RmsNorm(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与入参`x`的shape保持一致。</li></ul></td>
+      <td><ul><li><term>Ascend 950PR&950DT系列产品</term>支持空Tensor；其他产品不支持空Tensor。</li><li>shape与入参`x`的shape保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -125,7 +125,7 @@ aclnnStatus aclnnRmsNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的均方根（RMS）倒数，用于归一化操作，对应公式中的`Rms(x)`的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>维度数与`x`保持一致，其中不需要norm的维度与`x`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。rstdOut shape与x shape、gamma shape关系举例：若x shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li></ul></td>
+      <td><ul><li><term>Ascend 950PR&950DT系列产品</term>支持空Tensor；其他产品不支持空Tensor。</li><li>维度数与`x`保持一致，其中不需要norm的维度与`x`对应维度保持一致，需要norm的维度（与`gamma`维度数相同的后几维）均为1。rstdOut shape与x shape、gamma shape关系举例：若x shape:(2，3，4，8)，gamma shape:(8)，rstdOut shape(2，3，4，1)；若x shape:(2，3，4，8)，gamma shape:(4，8)，rstdOut shape(2，3，1，1)。</li><li><term>Ascend 950PR&950DT系列产品</term>：归一化后缀的元素数为0时，非空的rstdOut各元素为NaN；非归一化维的元素数为0时，rstdOut为空。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>

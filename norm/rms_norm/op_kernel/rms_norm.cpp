@@ -21,6 +21,9 @@
     !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
 #include "arch35/rms_norm_regbase.h"
 #include "arch35/rms_norm_regbase_split_d.h"
+#include "arch35/rms_norm_regbase_split_ar.h"
+#include "arch35/rms_norm_regbase_trans.h"
+#include "arch35/rms_norm_regbase_reduce_empty.h"
 #endif
 #include "rms_norm_whole_reduce_sum.h"
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ != 100
@@ -85,6 +88,22 @@ extern "C" __global__ __aicore__ void rms_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR
         GENERAL_OP_IMPL(RmsNorm::KernelRmsNormRegBase, DTYPE_X, DTYPE_GAMMA, false);
     } else if (TILING_KEY_IS(2001)) {
         GENERAL_OP_IMPL(RmsNorm::KernelRmsNormRegBaseSplitD, DTYPE_X, DTYPE_GAMMA, false);
+    } else if (TILING_KEY_IS(3000)) {
+        KERNEL_TASK_TYPE(3000, KERNEL_TYPE_MIX_AIV_1_0);
+        TPipe pipe;
+        RmsNorm::KernelRmsNormRegBaseSplitAR<DTYPE_X, DTYPE_GAMMA> op(&pipe);
+        op.Init(x, gamma, y, rstd, usrWorkspace, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(4000)) {
+        TPipe pipe;
+        RmsNorm::KernelRmsNormRegBaseTrans<DTYPE_X, DTYPE_GAMMA> op(&pipe);
+        op.Init(x, gamma, y, rstd, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(6000)) {
+        TPipe pipe;
+        RmsNorm::KernelRmsNormRegBaseReduceEmpty op(&pipe);
+        op.Init(rstd, &tilingData);
+        op.Process();
     }
 #endif
 }
