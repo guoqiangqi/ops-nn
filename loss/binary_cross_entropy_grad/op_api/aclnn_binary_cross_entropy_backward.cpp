@@ -47,19 +47,24 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
     return true;
 }
 
-template <typename T, typename... Ts>
-static bool CheckDimension(const T& t, const Ts&... args)
+static bool CheckSingleDimension(const aclTensor* tensor, const char* name)
 {
-    if constexpr (std::is_same_v<std::remove_const_t<T>, aclTensor*>) {
-        if (t) {
-            OP_CHECK_MAX_DIM(t, MAX_SUPPORT_DIMS_NUMS, return false);
-        }
-    }
-
-    if constexpr (sizeof...(args) > 0) {
-        return CheckDimension(args...);
+    if (tensor && tensor->GetViewShape().GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The %s tensor cannot be larger than %d dimensions, but got %zu dimensions with shape %s.", name,
+                MAX_SUPPORT_DIMS_NUMS, tensor->GetViewShape().GetDimNum(),
+                op::ToString(tensor->GetViewShape()).GetString());
+        return false;
     }
     return true;
+}
+
+static bool CheckDimension(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                           const aclTensor* weightOptional, const aclTensor* out)
+{
+    return CheckSingleDimension(gradOutput, "gradOutput") && CheckSingleDimension(self, "self") &&
+           CheckSingleDimension(target, "target") && CheckSingleDimension(weightOptional, "weight") &&
+           CheckSingleDimension(out, "out");
 }
 
 static bool CheckPromoteType(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
