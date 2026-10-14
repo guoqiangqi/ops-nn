@@ -43,6 +43,12 @@ constexpr size_t ATTR_AXES_INDEX = 1;
 constexpr int32_t MIN_INPUT_RANK = 1;
 constexpr double DEFAULT_EPS = 1.0e-9;
 constexpr int64_t VECTOR_SIZE = 256;
+constexpr int32_t TILE_A_KERNEL_MODE = 2;
+constexpr int64_t TILE_A_MAX_COLS = 64;
+constexpr int64_t TILE_A_MAX_ROWS = 4095;
+constexpr int64_t TILE_A_STAT_SLOTS = 268;
+constexpr int64_t TILE_A_STAT_SLACK = 64;
+constexpr int64_t TILE_A_UB_MARGIN = 4096;
 
 namespace mvn_v2_host {
 
@@ -542,6 +548,40 @@ int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     return 0;
 }
 
+bool TileAApplicable(const FuseResult& pat) { return pat.isTailR == 0 && pat.axisNum == 3; }
+
+void ComputeTileATiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV2TilingData& out, int64_t& workItems)
+{
+    const int64_t elemBytes = ElemBytes(in.dtype);
+    const int64_t alignElems = in.blockSize / elemBytes;
+    const int64_t lastA = pat.axisShape[2];
+    const int64_t reduceRows = pat.axisShape[1];
+    const int64_t outerA = pat.axisShape[0];
+    const int64_t cols = std::max<int64_t>(1, std::min(TILE_A_MAX_COLS, lastA));
+    const int64_t pitch = CeilAlign(cols, alignElems);
+    const int64_t colChunks = (lastA + cols - 1) / cols;
+    workItems = outerA * colChunks;
+
+    const int64_t floatBytes = static_cast<int64_t>(sizeof(float));
+    const int64_t statsBytes = std::max<int64_t>(
+        4096, CeilAlign((TILE_A_STAT_SLOTS * pitch + TILE_A_STAT_SLACK) * floatBytes, in.blockSize));
+    const int64_t tmpBytes = CeilAlign((pitch + TILE_A_STAT_SLACK) * floatBytes, in.blockSize);
+    const int64_t fixedBytes = statsBytes + 2 * tmpBytes + TILE_A_UB_MARGIN;
+    int64_t rows = (in.ubSize - fixedBytes) / (pitch * elemBytes);
+    rows = std::max<int64_t>(1, std::min(rows, std::min(TILE_A_MAX_ROWS, reduceRows)));
+
+    out.aUbFactor = pitch;
+    out.aUbFactorAlign = cols;
+    out.rUbFactor = rows;
+    out.preReduceUbSize = CeilAlign(rows * pitch * elemBytes, in.blockSize);
+    out.tmpBufUbSize = tmpBytes;
+    out.cacheBufUbSize = statsBytes;
+    out.postReduceUbSize = CeilAlign(pitch * elemBytes, in.blockSize);
+    out.kernelMode = TILE_A_KERNEL_MODE;
+    out.rGroupCnt = 0;
+    out.usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, in.coreNum));
+}
+
 } // namespace mvn_v2_host
 
 static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_INPUT_RANK], int32_t& rank)
@@ -696,6 +736,11 @@ ge::graphStatus MVNV2Tiling::Run()
     mvn_v2_host::MulticoreResult mc;
     mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
     bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
+    const bool tileA = mvn_v2_host::TileAApplicable(fuse);
+    int64_t tileWorkItems = 0;
+    if (tileA) {
+        useGroup = false;
+    }
 
     int32_t tilingRet;
     if (useGroup && fuse.isTailR) {
@@ -713,6 +758,11 @@ ge::graphStatus MVNV2Tiling::Run()
         return ge::GRAPH_FAILED;
     }
 
+    td->kernelMode = 0;
+    if (tileA) {
+        mvn_v2_host::ComputeTileATiling(in, fuse, *td, tileWorkItems);
+    }
+
     if (rank <= MVN_V2_RANK_4) {
         context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
     } else {
@@ -721,7 +771,16 @@ ge::graphStatus MVNV2Tiling::Run()
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    if (useGroup) {
+    if (tileA) {
+        context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
+        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
+        OP_LOGI(context->GetNodeName(),
+                "MVNV2 tiling(tile-A-compbins): rank=%d axes=%zu dtype=%d eps=%g coreNum=%d axisNum=%d "
+                "pitch=%ld cols=%ld rows=%ld workItems=%ld usedCoreNum=%d preUb=%ld tmpUb=%ld statUb=%ld",
+                rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum, td->aUbFactor,
+                td->aUbFactorAlign, td->rUbFactor, tileWorkItems, td->usedCoreNum, td->preReduceUbSize,
+                td->tmpBufUbSize, td->cacheBufUbSize);
+    } else if (useGroup) {
         context->SetScheduleMode(1);
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
         int64_t aTotal = 1;

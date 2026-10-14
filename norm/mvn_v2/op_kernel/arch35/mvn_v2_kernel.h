@@ -89,6 +89,30 @@ class Mvnv2Kernel {
     F eps_ = 0.0f;
     int64_t preBufBytes_ = 0;
     int64_t tmpBufBytes_ = 0;
+    int32_t kernelMode_ = 0;
+
+    static constexpr int32_t TILE_A_MODE = 2;
+    static constexpr int64_t TS_SCALE = 0;
+    static constexpr int64_t TS_INVSCALE = 1;
+    static constexpr int64_t TS_SUM = 2;
+    static constexpr int64_t TS_MEANFULL = 3;
+    static constexpr int64_t TS_MEAN = 4;
+    static constexpr int64_t TS_MEANLOW = 5;
+    static constexpr int64_t TS_VAR = 6;
+    static constexpr int64_t TS_DENOM = 8;
+    static constexpr int64_t TS_IND = 11;
+    static constexpr int64_t TS_BIN_BASE = 12;
+    static constexpr int64_t TS_BIN_COMP_BASE = 140;
+    static constexpr int64_t TILE_A_BIN_COUNT = 128;
+    static constexpr int64_t FP16_BIN_COUNT = 64;
+    int64_t tSi_ = 1;
+    int64_t tRi_ = 1;
+    int64_t tPitch_ = 1;
+    int64_t tCols_ = 1;
+    int64_t tRows_ = 1;
+    int64_t tColChunks_ = 1;
+    int64_t tWorkItems_ = 1;
+    int32_t tDmaMode_ = 0;
 
 public:
     __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, const MVNV2TilingData* td,
@@ -180,6 +204,7 @@ public:
         eps_ = td->eps;
         preBufBytes_ = td->preReduceUbSize;
         tmpBufBytes_ = td->tmpBufUbSize;
+        kernelMode_ = td->kernelMode;
         const int64_t minBuf = 32;
         if (preBufBytes_ < minBuf)
             preBufBytes_ = minBuf;
@@ -192,10 +217,26 @@ public:
         pipe_.InitBuffer(tmpBuf0_, tmpBufBytes_);
         pipe_.InitBuffer(tmpBuf1_, tmpBufBytes_);
         pipe_.InitBuffer(cacheBuf_, cacheBufBytes);
+        if (kernelMode_ == TILE_A_MODE && axisNum_ == 3) {
+            tSi_ = axisShape_[2];
+            tRi_ = axisShape_[1];
+            tPitch_ = (td->aUbFactor > 0) ? td->aUbFactor : 1;
+            tCols_ = (td->aUbFactorAlign > 0) ? td->aUbFactorAlign : 1;
+            tRows_ = (td->rUbFactor > 0) ? td->rUbFactor : 1;
+            tColChunks_ = (tSi_ + tCols_ - 1) / tCols_;
+            tWorkItems_ = axisShape_[0] * tColChunks_;
+            const bool dense = (tColChunks_ == 1);
+            const bool rowAligned = ((tSi_ * static_cast<int64_t>(sizeof(D_T))) % 32) == 0;
+            tDmaMode_ = dense ? (rowAligned ? 1 : 0) : 2;
+        }
     }
 
     __aicore__ inline void Process()
     {
+        if (kernelMode_ == TILE_A_MODE) {
+            ProcessTileA();
+            return;
+        }
         if (usedCoreNum_ <= 0)
             return;
         if (rGroupCnt_ > 0) {
@@ -211,6 +252,405 @@ public:
             ProcessGroup(g);
     }
 
+private:
+    __aicore__ inline void ProcessTileA()
+    {
+        int64_t blockIdx = AscendC::GetBlockIdx();
+        if (blockIdx >= usedCoreNum_) {
+            return;
+        }
+        for (int64_t w = blockIdx; w < tWorkItems_; w += usedCoreNum_) {
+            ProcessTileWorkItem(w / tColChunks_, w % tColChunks_);
+        }
+    }
+
+    __aicore__ inline void TileDmaIn(int64_t gmOff, int64_t rows, int64_t rowLen)
+    {
+        AscendC::LocalTensor<D_T> pre = preBuf_.Get<D_T>();
+        const int64_t elemBytes = static_cast<int64_t>(sizeof(D_T));
+        const int64_t blockBytes = rowLen * elemBytes;
+        const int64_t ubOccupiedBytes = ((blockBytes + 31) / 32) * 32;
+        AscendC::DataCopyPadExtParams<D_T> pad{false, 0, 0, 0};
+        if (tDmaMode_ == 1) {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = 1;
+            ext.blockLen = static_cast<uint32_t>(rows * blockBytes);
+            ext.srcStride = 0;
+            ext.dstStride = 0;
+            ext.rsv = 0;
+            AscendC::DataCopyPad(pre, gmX_[gmOff], ext, pad);
+        } else if (tDmaMode_ == 2) {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = 1;
+            ext.blockLen = static_cast<uint32_t>(blockBytes);
+            ext.srcStride = 0;
+            ext.dstStride = 0;
+            ext.rsv = 0;
+            for (int64_t r = 0; r < rows; ++r) {
+                AscendC::DataCopyPad(pre[r * tPitch_], gmX_[gmOff + r * tSi_], ext, pad);
+            }
+        } else {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = static_cast<uint16_t>(rows);
+            ext.blockLen = static_cast<uint32_t>(blockBytes);
+            ext.srcStride = 0;
+            ext.dstStride = (tPitch_ * elemBytes - ubOccupiedBytes) / 32;
+            ext.rsv = 0;
+            AscendC::DataCopyPad(pre, gmX_[gmOff], ext, pad);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+    }
+
+    __aicore__ inline void TileDmaOut(int64_t gmOff, int64_t rows, int64_t rowLen)
+    {
+        AscendC::LocalTensor<D_T> pre = preBuf_.Get<D_T>();
+        const int64_t elemBytes = static_cast<int64_t>(sizeof(D_T));
+        const int64_t blockBytes = rowLen * elemBytes;
+        const int64_t ubOccupiedBytes = ((blockBytes + 31) / 32) * 32;
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
+        if (tDmaMode_ == 1) {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = 1;
+            ext.blockLen = static_cast<uint32_t>(rows * blockBytes);
+            ext.srcStride = 0;
+            ext.dstStride = 0;
+            ext.rsv = 0;
+            AscendC::DataCopyPad(gmY_[gmOff], pre, ext);
+        } else if (tDmaMode_ == 2) {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = 1;
+            ext.blockLen = static_cast<uint32_t>(blockBytes);
+            ext.srcStride = 0;
+            ext.dstStride = 0;
+            ext.rsv = 0;
+            for (int64_t r = 0; r < rows; ++r) {
+                AscendC::DataCopyPad(gmY_[gmOff + r * tSi_], pre[r * tPitch_], ext);
+            }
+        } else {
+            AscendC::DataCopyExtParams ext;
+            ext.blockCount = static_cast<uint16_t>(rows);
+            ext.blockLen = static_cast<uint32_t>(blockBytes);
+            ext.srcStride = (tPitch_ * elemBytes - ubOccupiedBytes) / 32;
+            ext.dstStride = 0;
+            ext.rsv = 0;
+            AscendC::DataCopyPad(gmY_[gmOff], pre, ext);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
+    }
+
+    __aicore__ inline void InitBins(AscendC::LocalTensor<F> stats, int64_t count)
+    {
+        for (int64_t b = 0; b < TILE_A_BIN_COUNT; ++b) {
+            AscendC::Duplicate(stats[(TS_BIN_BASE + b) * tPitch_], 0.0f, static_cast<int32_t>(count));
+            AscendC::Duplicate(stats[(TS_BIN_COMP_BASE + b) * tPitch_], 0.0f, static_cast<int32_t>(count));
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void AccumulateBin(AscendC::LocalTensor<F> stats, AscendC::LocalTensor<F> value,
+                                         AscendC::LocalTensor<F> tmp, AscendC::LocalTensor<F> next, int64_t logicalRow,
+                                         int64_t count)
+    {
+        const int64_t bin = logicalRow & (TILE_A_BIN_COUNT - 1);
+        AscendC::LocalTensor<F> sumBin = stats[(TS_BIN_BASE + bin) * tPitch_];
+        AscendC::LocalTensor<F> compBin = stats[(TS_BIN_COMP_BASE + bin) * tPitch_];
+        AscendC::Sub(tmp, value, compBin, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(next, sumBin, tmp, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(compBin, next, sumBin, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sub(compBin, compBin, tmp, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Copy<F>(sumBin, next, static_cast<uint32_t>(count));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ReduceBins(AscendC::LocalTensor<F> stats, AscendC::LocalTensor<F> dst, int64_t count)
+    {
+        for (int64_t b = 0; b < TILE_A_BIN_COUNT; ++b) {
+            AscendC::LocalTensor<F> sumBin = stats[(TS_BIN_BASE + b) * tPitch_];
+            AscendC::LocalTensor<F> compBin = stats[(TS_BIN_COMP_BASE + b) * tPitch_];
+            AscendC::Sub(sumBin, sumBin, compBin, count);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        for (int64_t stride = 1; stride < TILE_A_BIN_COUNT; stride *= 2) {
+            for (int64_t b = 0; b < TILE_A_BIN_COUNT; b += 2 * stride) {
+                AscendC::LocalTensor<F> lhs = stats[(TS_BIN_BASE + b) * tPitch_];
+                AscendC::LocalTensor<F> rhs = stats[(TS_BIN_BASE + b + stride) * tPitch_];
+                AscendC::Add(lhs, lhs, rhs, count);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+        }
+        AscendC::Copy<F>(dst, stats[TS_BIN_BASE * tPitch_], static_cast<uint32_t>(count));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void InitBinsFp16(AscendC::LocalTensor<F> stats, int64_t count)
+    {
+        for (int64_t b = 0; b < FP16_BIN_COUNT; ++b) {
+            AscendC::Duplicate(stats[(TS_BIN_BASE + b) * tPitch_], 0.0f, static_cast<int32_t>(count));
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void AccumulateBinFp16(AscendC::LocalTensor<F> stats, AscendC::LocalTensor<F> value,
+                                             int64_t logicalRow, int64_t count)
+    {
+        const int64_t bin = logicalRow & 63;
+        AscendC::LocalTensor<F> sumBin = stats[(TS_BIN_BASE + bin) * tPitch_];
+        AscendC::Add(sumBin, sumBin, value, count);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ReduceBinsFp16(AscendC::LocalTensor<F> stats, AscendC::LocalTensor<F> dst, int64_t count)
+    {
+        for (int64_t stride = 1; stride < FP16_BIN_COUNT; stride *= 2) {
+            for (int64_t b = 0; b < FP16_BIN_COUNT; b += 2 * stride) {
+                AscendC::LocalTensor<F> lhs = stats[(TS_BIN_BASE + b) * tPitch_];
+                AscendC::LocalTensor<F> rhs = stats[(TS_BIN_BASE + b + stride) * tPitch_];
+                AscendC::Add(lhs, lhs, rhs, count);
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+        }
+        AscendC::Copy<F>(dst, stats[TS_BIN_BASE * tPitch_], static_cast<uint32_t>(count));
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ProcessTileWorkItem(int64_t outerAIdx, int64_t colChunkIdx)
+    {
+        constexpr F MIN_NORMAL_F32 = 1.1754943508222875e-38f;
+        const int64_t colStart = colChunkIdx * tCols_;
+        int64_t rowLen = tSi_ - colStart;
+        if (rowLen > tCols_) {
+            rowLen = tCols_;
+        }
+        const int64_t aOffset = outerAIdx * axisStride_[0];
+        const int64_t count = rowLen;
+        const int64_t totalRows = tRi_;
+        AscendC::LocalTensor<F> stats = cacheBuf_.Get<F>();
+        AscendC::LocalTensor<F> scale = stats[TS_SCALE * tPitch_];
+        AscendC::LocalTensor<F> invScale = stats[TS_INVSCALE * tPitch_];
+        AscendC::LocalTensor<F> sum = stats[TS_SUM * tPitch_];
+        AscendC::LocalTensor<F> origin = stats[TS_MEANFULL * tPitch_];
+        AscendC::LocalTensor<F> mean = stats[TS_MEAN * tPitch_];
+        AscendC::LocalTensor<F> meanLow = stats[TS_MEANLOW * tPitch_];
+        AscendC::LocalTensor<F> var = stats[TS_VAR * tPitch_];
+        AscendC::LocalTensor<F> denom = stats[TS_DENOM * tPitch_];
+        AscendC::LocalTensor<F> indicator = stats[TS_IND * tPitch_];
+        AscendC::LocalTensor<F> work = tmpBuf0_.Get<F>();
+        AscendC::LocalTensor<F> work2 = tmpBuf1_.Get<F>();
+        AscendC::LocalTensor<D_T> pre = preBuf_.Get<D_T>();
+
+        bool needScale = false;
+        if constexpr (std::is_same_v<D_T, F>) {
+            AscendC::Duplicate(scale, 0.0f, static_cast<int32_t>(tPitch_));
+            AscendC::PipeBarrier<PIPE_V>();
+            for (int64_t lin = 0; lin < totalRows;) {
+                int64_t rows = totalRows - lin;
+                if (rows > tRows_) {
+                    rows = tRows_;
+                }
+                TileDmaIn(aOffset + lin * tSi_ + colStart, rows, rowLen);
+                for (int64_t r = 0; r < rows; ++r) {
+                    AscendC::Abs(work, pre[r * tPitch_], static_cast<int32_t>(count));
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Max(scale, scale, work, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
+                lin += rows;
+            }
+            const int64_t countAlign = ((count + 7) / 8) * 8;
+            uint32_t shape[2] = {1, static_cast<uint32_t>(countAlign)};
+            AscendC::ReduceMax<F, AscendC::Pattern::Reduce::AR, true>(work2, scale, shape, true);
+            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+            needScale = work2.GetValue(0) > 1.0f;
+            AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+            AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+            AscendC::Maxs(work, scale, 1.0f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Reciprocal(invScale, work, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Maxs(invScale, invScale, MIN_NORMAL_F32, count);
+            AscendC::PipeBarrier<PIPE_V>();
+        } else {
+            AscendC::Duplicate(invScale, 1.0f, static_cast<int32_t>(count));
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+
+        if constexpr (std::is_same_v<D_T, F>) {
+            InitBins(stats, count);
+        } else {
+            InitBinsFp16(stats, count);
+        }
+        for (int64_t lin = 0; lin < totalRows;) {
+            int64_t rows = totalRows - lin;
+            if (rows > tRows_) {
+                rows = tRows_;
+            }
+            TileDmaIn(aOffset + lin * tSi_ + colStart, rows, rowLen);
+            for (int64_t r = 0; r < rows; ++r) {
+                if constexpr (std::is_same_v<D_T, F>) {
+                    AscendC::LocalTensor<F> row = pre[r * tPitch_];
+                    if (needScale) {
+                        AscendC::Mul(row, row, invScale, count);
+                        AscendC::PipeBarrier<PIPE_V>();
+                    }
+                    if (lin + r == 0) {
+                        AscendC::Copy<F>(origin, row, static_cast<uint32_t>(count));
+                        AscendC::PipeBarrier<PIPE_V>();
+                    }
+                    AscendC::Sub(row, row, origin, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AccumulateBin(stats, row, work, work2, lin + r, count);
+                } else {
+                    AscendC::Cast(work, pre[r * tPitch_], AscendC::RoundMode::CAST_NONE, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AccumulateBinFp16(stats, work, lin + r, count);
+                }
+            }
+            lin += rows;
+        }
+        if constexpr (std::is_same_v<D_T, F>) {
+            ReduceBins(stats, sum, count);
+        } else {
+            ReduceBinsFp16(stats, sum, count);
+        }
+        if constexpr (std::is_same_v<D_T, F>) {
+            AscendC::Muls(meanLow, sum, invRTotal_, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Copy<F>(mean, origin, static_cast<uint32_t>(count));
+            AscendC::PipeBarrier<PIPE_V>();
+        } else {
+            AscendC::Muls(mean, sum, invRTotal_, count);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+
+        if constexpr (std::is_same_v<D_T, F>) {
+            InitBins(stats, count);
+        } else {
+            InitBinsFp16(stats, count);
+        }
+        AscendC::Duplicate(work2, 0.0f, static_cast<int32_t>(count));
+        AscendC::PipeBarrier<PIPE_V>();
+        for (int64_t lin = 0; lin < totalRows;) {
+            int64_t rows = totalRows - lin;
+            if (rows > tRows_) {
+                rows = tRows_;
+            }
+            TileDmaIn(aOffset + lin * tSi_ + colStart, rows, rowLen);
+            for (int64_t r = 0; r < rows; ++r) {
+                const uint16_t repeat = static_cast<uint16_t>((count + VL_F32 - 1) / VL_F32);
+                if constexpr (std::is_same_v<D_T, F>) {
+                    AscendC::LocalTensor<F> row = pre[r * tPitch_];
+                    if (needScale) {
+                        AscendC::Mul(row, row, invScale, count);
+                        AscendC::PipeBarrier<PIPE_V>();
+                    }
+                    AscendC::Sub(work, row, origin, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    asc_vf_call<Mvnv2SubSquareVf<F>>((__ubuf__ F*)work.GetPhyAddr(), (__ubuf__ F*)work.GetPhyAddr(),
+                                                     (__ubuf__ F*)meanLow.GetPhyAddr(), static_cast<uint32_t>(count),
+                                                     VL_F32, repeat);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AccumulateBin(stats, work, work2, scale, lin + r, count);
+                } else {
+                    AscendC::Cast(work, pre[r * tPitch_], AscendC::RoundMode::CAST_NONE, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Sub(work, work, mean, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    asc_vf_call<Mvnv2SubSquareVf<F>>((__ubuf__ F*)work.GetPhyAddr(), (__ubuf__ F*)work.GetPhyAddr(),
+                                                     (__ubuf__ F*)work2.GetPhyAddr(), static_cast<uint32_t>(count),
+                                                     VL_F32, repeat);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AccumulateBinFp16(stats, work, lin + r, count);
+                }
+            }
+            lin += rows;
+        }
+        if constexpr (std::is_same_v<D_T, F>) {
+            ReduceBins(stats, var, count);
+        } else {
+            ReduceBinsFp16(stats, var, count);
+        }
+        AscendC::Muls(var, var, invRTotal_, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Maxs(var, var, 0.0f, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Sqrt(denom, var, count);
+        AscendC::PipeBarrier<PIPE_V>();
+        if (eps_ != 0.0f) {
+            AscendC::Muls(work, invScale, eps_, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(denom, denom, work, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Muls(work, var, 1.0e38f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mins(indicator, work, 1.0f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Muls(work, indicator, -1.0f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Adds(work, work, 1.0f, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(denom, denom, work, count);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        for (int64_t lin = 0; lin < totalRows;) {
+            int64_t rows = totalRows - lin;
+            if (rows > tRows_) {
+                rows = tRows_;
+            }
+            const int64_t gmOff = aOffset + lin * tSi_ + colStart;
+            TileDmaIn(gmOff, rows, rowLen);
+            for (int64_t r = 0; r < rows; ++r) {
+                AscendC::LocalTensor<D_T> row = pre[r * tPitch_];
+                if constexpr (std::is_same_v<D_T, F>) {
+                    if (needScale) {
+                        AscendC::Mul(work, row, invScale, count);
+                        AscendC::PipeBarrier<PIPE_V>();
+                        AscendC::Sub(work, work, mean, count);
+                    } else {
+                        AscendC::Sub(work, row, mean, count);
+                    }
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Sub(work, work, meanLow, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    if (eps_ != 0.0f) {
+                        AscendC::Mul(work, work, indicator, count);
+                        AscendC::PipeBarrier<PIPE_V>();
+                    }
+                    const uint16_t repeat = static_cast<uint16_t>((count + VL_F32 - 1) / VL_F32);
+                    asc_vf_call<Mvnv2DivVf<F>>((__ubuf__ F*)row.GetPhyAddr(), (__ubuf__ F*)work.GetPhyAddr(),
+                                               (__ubuf__ F*)denom.GetPhyAddr(), static_cast<uint32_t>(count), VL_F32,
+                                               repeat);
+                } else {
+                    AscendC::Cast(work, row, AscendC::RoundMode::CAST_NONE, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Sub(work, work, mean, count);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    if (eps_ != 0.0f) {
+                        AscendC::Mul(work, work, indicator, count);
+                        AscendC::PipeBarrier<PIPE_V>();
+                    }
+                    const uint16_t repeat = static_cast<uint16_t>((count + VL_F32 - 1) / VL_F32);
+                    asc_vf_call<Mvnv2DivVf<F>>((__ubuf__ F*)work.GetPhyAddr(), (__ubuf__ F*)work.GetPhyAddr(),
+                                               (__ubuf__ F*)denom.GetPhyAddr(), static_cast<uint32_t>(count), VL_F32,
+                                               repeat);
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Cast(row, work, AscendC::RoundMode::CAST_RINT, count);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+            }
+            TileDmaOut(gmOff, rows, rowLen);
+            lin += rows;
+        }
+    }
+
+public:
     __aicore__ inline void ProcessGroup2D()
     {
         int64_t blockIdx = AscendC::GetBlockIdx();

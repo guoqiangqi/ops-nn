@@ -9,118 +9,224 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""MVNV2 TestSpec（Kernel / GEIR 通路）。
 
-import numpy as np
-import tensorflow as tf
+对标识别
+    MVNV2 无原生竞品 API：PyTorch / TF 都没有 MeanVarianceNormalization 融合算子，
+    spec.yaml `reference_oracle.absent: true`，ONNX MeanVarianceNormalization 仅为
+    语义基准。故 golden 与 third_party 均用 **Torch 小算子拼接**，cross_check
+    level = L0（小算子拼接 → L0）。计算过程不以 numpy 代替 torch 小算子；numpy 只
+    用于 Kernel 通路的入出参转换。
 
-__spec__ = {"mvnv2": "MvnV2TestSpec"}
+公式（spec.yaml math_semantics / DESIGN §1）
+    mean     = reduce_mean(x, axes, keepdims=True)
+    residual = x - mean
+    variance = reduce_mean(residual * residual, axes, keepdims=True)
+    y        = residual / (sqrt(variance) + eps)   # eps 加在 sqrt 之后，不在方差内部
+    输出 shape 与 dtype 均与输入一致。
+
+通路
+    Kernel —— CSV `op_name` = mvnv2，入出参 numpy.ndarray。
+    GEIR   —— 复用 Kernel 注册名；op_type `MVNV2` 的 snake 形式 `mvn_v2` 一并注册。
+    ACLNN  —— 不在范围：`norm/mvn_v2` 无 op_api 目录，REQUIREMENTS §5.5 记
+              `aclnnMVNV2` 待新建，构建产物无 aclnn 符号，故不注册 `aclnnMVNV2`
+              （通路以构建产物为准，不按文档超前注册）。
+    golden 双形态自适应：收 numpy 返 numpy、收 torch.Tensor 返 torch.Tensor。
+
+精度口径（三分）
+    golden      —— fp64 累加，输出 cast 回**收到的** dtype。Promote（cross_check
+                   自动开启）下收到 fp32（原 fp16）/ fp64（原 fp32）即输出
+                   fp32 / fp64，既不砍回 FP32 也不 cast_back 回原 dtype；native
+                   （两方）下收到 fp16 即输出 fp16。
+                   取 fp64 而非 spec `accumulator_dtype: float32`：kernel 用 Kahan
+                   累加 + 两轮中心化修正（mvn_v2_kernel.h `KahanAccumulateScalar` /
+                   `correctionPass`），本身已接近 fp64；golden 若只做朴素 fp32 规约
+                   会比被测更粗，颠倒 oracle 关系。实测 401408 个 fp16 常量 65504
+                   全轴规约：朴素 fp32 标杆输出 1.0，真值应为 0。
+    third_party —— 竞品原生口径：按收到的原 dtype 直算，不升精度、不 cast。与
+                   golden 粒度不同，cross_check ratio 分母不会因同实现同粒度归零。
+
+axes 归一（逐值对齐 host tiling `mvn_v2_tiling_arch35.cpp`）
+    host 行为：属性缺省 → 默认 {0,2,3}，且 rank < 4 并等于默认值时按 rank 过滤
+    （:638-644）；`OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank)` → GRAPH_FAILED
+    （:646-651）；`FuseAxisFourSteps` 用 `isR[axis] = true` 布尔掩码标规约轴
+    （:66-68），因此重复轴天然幂等。golden 逐条对应：
+      - 缺省 / NaN 标量 → 默认 (0, 2, 3) 中 < rank 的轴。
+      - **重复轴去重** —— `torch.mean` / `tf.reduce_mean` 遇重复轴直接报错
+        （"dim N appears multiple times in the list of dims"），而 host 掩码幂等，
+        去重才是与设备一致的语义。这是本次修复的根因。
+      - 负轴 / 越界轴 → 抛 ValueError。host 直接 GRAPH_FAILED、spec
+        `global_constraints` 亦要求 `0 <= axis < rank(x)`；golden 不得为设备拒绝的
+        输入伪造真值，也不得静默改用例迁就实现。
+      - 显式 `[]` → 保留为空，等价每元素自成 size-1 规约组（spec.yaml notes /
+        DESIGN §2）。不可交给 `torch.mean(dim=[])`：空 dim 会被解释为全轴规约。
+
+边界
+    空 tensor            → 同 shape 空输出（host isEmpty 分支 SetBlockDim(1) 直接返回；
+                           0 元素规约会得 nan，必须短路）。
+    axes=[] 且 eps != 0  → 全 0：residual = 0、variance = 0 → 0 / (0 + eps) = 0。
+    axes=[] 且 eps == 0  → 0 / 0 = nan，按 IEEE，不夹 0（spec.yaml §2 / DESIGN §2）。
+    rank-0 标量          → 默认轴按 rank 过滤后为空，等价 size-1 规约。
+"""
+
+import math
+
+__spec__ = {"mvnv2": "MVNV2TestSpec", "mvn_v2": "MVNV2TestSpec"}
 
 _DEFAULT_AXES = (0, 2, 3)
+_RANK_4 = 4
 
 
-def _normalize_axes(axes, ndim):
-    """Resolve reduction axes to a sorted, de-duplicated, in-range list.
-
-    The long-tail GEIR cases feed axes that tf.reduce_mean rejects: repeated
-    dims ("dim N appears multiple times in the list of dims") and a scalar NaN
-    attribute on 0-D input ("Cannot convert nan"). None/NaN fall back to the
-    default axes, negatives are mapped, out-of-range entries are dropped, and
-    duplicates are collapsed -- matching the host tiling, which marks reduced
-    dims with a boolean mask and is therefore duplicate-insensitive.
-    """
+def _is_missing(axes):
+    """属性缺省判定：None，或框架把缺省 ListInt 落成的 NaN 标量（0-d 亦覆盖）。"""
     if axes is None:
-        axes = _DEFAULT_AXES
-    elif not isinstance(axes, (list, tuple)):
-        try:
-            axes = _DEFAULT_AXES if np.isnan(axes) else [int(axes)]
-        except (TypeError, ValueError):
-            axes = _DEFAULT_AXES
-    resolved = set()
-    for a in axes:
-        try:
-            ai = int(a)
-        except (TypeError, ValueError):
-            continue
-        if ai < 0:
-            ai += ndim
-        if 0 <= ai < ndim:
-            resolved.add(ai)
-    return sorted(resolved)
-
-
-def mvn_v2_golden(x, eps, axes):
-    """MVNV2 golden: y = (x - mean) / (sqrt(var) + eps)
-
-    Args:
-        x: input tensor (numpy array or TensorFlow tensor), 1-D to 8-D ND
-        eps: numerical stability constant (float >= 0), added to std (not var)
-        axes: reduction axes (list of int), default [0, 2, 3]
-
-    Returns:
-        y: output tensor, same shape and dtype as x
-    """
-    return_numpy = isinstance(x, np.ndarray)
-    x_tensor = tf.convert_to_tensor(x)
-    orig_dtype = x_tensor.dtype
-
-    axes = _normalize_axes(axes, len(x_tensor.shape))
-
-    # No reduction axes (0-D input, or every axis dropped as out-of-range):
-    # x is its own mean and variance is zero, so the output is all zeros.
-    if not axes:
-        y = tf.zeros_like(x_tensor)
-        return y.numpy() if return_numpy else y
-
-    # Always accumulate in float64: this is the ground-truth reference, and a
-    # float32 mean/var loses precision on the long-tail cases that reduce tens
-    # of millions of large-magnitude elements (e.g. constant fp16 65504 over a
-    # 37M reduction drifts the mean, turning a true 0 output into ~-1). The
-    # result is cast back to the input dtype, so normal cases are unaffected.
-    compute_dtype = tf.float64
-    x_compute = tf.cast(x_tensor, compute_dtype)
+        return True
+    if isinstance(axes, (list, tuple)) or getattr(axes, "ndim", 0) >= 1:
+        return False
     try:
-        mean = tf.reduce_mean(x_compute, axis=axes, keepdims=True)
-        var = tf.reduce_mean(tf.square(x_compute - mean), axis=axes, keepdims=True)
-        y_compute = (x_compute - mean) / (tf.sqrt(var) + tf.cast(eps, compute_dtype))
-        y = tf.cast(y_compute, orig_dtype)
-    except tf.errors.UnimplementedError:
-        # TF CPU has no Sub/broadcast kernel for rank-8 keepdims results whose
-        # size-1 dims are non-contiguous (e.g. reduce axes {0,2,3,6} on an 8-D
-        # tensor). numpy broadcasting is fully general and the math is identical,
-        # so fall back to it for these edge shapes.
-        y = tf.convert_to_tensor(
-            _mvn_v2_numpy(
-                x_tensor.numpy(),
-                eps,
-                tuple(axes),
-                orig_dtype.as_numpy_dtype,
-                compute_dtype.as_numpy_dtype,
+        return math.isnan(float(axes))
+    except (TypeError, ValueError):
+        return False
+
+
+def _axis_items(axes):
+    """把 axes 摊平成 python 标量列表：torch.Tensor / ndarray / 标量 / 序列通吃。
+
+    不做范围处理，也不吞非法类型——静默回退到默认轴会让 golden 算出与用例无关的
+    真值（旧实现 `np.isnan(ndarray)` 抛 ValueError 被 except 吞掉即此坑）。
+    """
+    if hasattr(axes, "detach"):
+        axes = axes.detach().cpu().reshape(-1).tolist()
+    elif hasattr(axes, "tolist") and not isinstance(axes, (list, tuple)):
+        axes = axes.tolist()
+    if isinstance(axes, (list, tuple)):
+        return [a.tolist() if hasattr(a, "tolist") else a for a in axes]
+    return [axes]
+
+
+def _axis_int(value):
+    if hasattr(value, "item"):
+        value = value.item()
+    if isinstance(value, float):
+        if math.isnan(value):
+            raise ValueError("MVNV2 axes contains NaN.")
+        if not value.is_integer():
+            raise ValueError(f"MVNV2 axes entry {value} is not an integer.")
+    return int(value)
+
+
+def _normalize_axes(axes, rank):
+    """解析规约轴为升序去重元组（可为空）。语义见模块 docstring「axes 归一」。"""
+    if _is_missing(axes):
+        return tuple(a for a in _DEFAULT_AXES if a < rank)
+    items = _axis_items(axes)
+    # host: rank < 4 且显式值恰为默认 {0,2,3} 时按 rank 过滤，而不是判越界。
+    if rank < _RANK_4 and tuple(items) == _DEFAULT_AXES:
+        items = [a for a in items if a < rank]
+    resolved = []
+    for item in items:
+        axis = _axis_int(item)
+        if axis < 0 or axis >= rank:
+            raise ValueError(
+                f"MVNV2 axes entry {axis} out of range [0, {rank}): host tiling "
+                "OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank) rejects it with "
+                "GRAPH_FAILED, so no golden is fabricated for it."
             )
-        )
-    return y.numpy() if return_numpy else y
+        if axis not in resolved:
+            resolved.append(axis)
+    return tuple(sorted(resolved))
 
 
-def _mvn_v2_numpy(x_np, eps, axes, orig_np_dtype, compute_np_dtype):
-    xc = x_np.astype(compute_np_dtype)
-    mean = xc.mean(axis=axes, keepdims=True)
-    var = ((xc - mean) ** 2).mean(axis=axes, keepdims=True)
-    yc = (xc - mean) / (np.sqrt(var) + compute_np_dtype(eps))
-    return yc.astype(orig_np_dtype)
+def _to_torch(x):
+    """入参 → torch.Tensor。返回 (tensor, 出参是否需要转回 numpy)。
+
+    numpy↔torch 优先走 ttk utilities，ImportError 时回退 as_tensor（兼容 np 标量 /
+    0-d / F-order / 只读数组）。MVNV2 只支持 float16 / float32（def.cpp DataType），
+    不涉及 bf16-as-void / complex32 / 4-bit 桥接。
+    """
+    import numpy
+    import torch
+
+    if isinstance(x, torch.Tensor):
+        return x, False
+    arr = x if isinstance(x, numpy.ndarray) else numpy.asarray(x)
+    try:
+        from ttk.utilities.dtypes import numpy_to_torch_tensor
+    except ImportError:
+        return torch.as_tensor(numpy.ascontiguousarray(arr)), True
+    return numpy_to_torch_tensor(arr), True
 
 
-def mvn_v2_tensorflow(x, eps=1.0e-9, axes=None, **kwargs):
-    del kwargs
-    return [mvn_v2_golden(x, eps, axes)]
+def _from_torch(tensor, as_numpy):
+    if not as_numpy:
+        return tensor
+    try:
+        from ttk.utilities.dtypes import torch_to_numpy_tensor
+    except ImportError:
+        return tensor.detach().cpu().numpy()
+    return torch_to_numpy_tensor(tensor)
 
 
-class MvnV2TestSpec:
+def _mvn_v2(x, eps, axes, compute_dtype):
+    """Torch 小算子拼接。axes 须已归一；compute_dtype=None 表示按 x.dtype 原生直算。
+
+    输出 dtype 恒等于 x.dtype —— Promote 下即「收到什么 dtype 就返回什么 dtype」。
+    """
+    import torch
+
+    if x.numel() == 0:
+        return torch.empty_like(x)
+
+    out_dtype = x.dtype
+    if compute_dtype is None or x.dtype == compute_dtype:
+        x_compute = x
+    else:
+        x_compute = x.to(compute_dtype)
+
+    if axes:
+        mean = torch.mean(x_compute, dim=axes, keepdim=True)
+        residual = x_compute - mean
+        variance = torch.mean(residual * residual, dim=axes, keepdim=True)
+    else:
+        # 显式 axes=[] / rank-0：每元素自成 size-1 规约组 → mean = x、residual = 0、
+        # variance = 0。eps == 0 时 0/0 按 IEEE 得 nan，不夹 0。
+        residual = x_compute - x_compute
+        variance = residual * residual
+
+    y = residual / (torch.sqrt(variance) + float(eps))
+    return y if y.dtype == out_dtype else y.to(out_dtype)
+
+
+class MVNV2TestSpec:
+    """MVNV2 kernel / GEIR 测试规范。"""
+
     @staticmethod
     def golden(x, eps=1.0e-9, axes=None, **kwargs):
+        # kwargs 收框架注入的 golden_mode / original_output_dtypes / testcase_name 等。
+        # 输出 dtype 恒等于收到 dtype，Promote 与 native 由 dtype 自然区分，无需分支。
         del kwargs
-        return [mvn_v2_golden(x, eps, axes)]
+        import torch
 
-    third_party = {"tf": mvn_v2_tensorflow}
+        tensor, as_numpy = _to_torch(x)
+        resolved = _normalize_axes(axes, tensor.dim())
+        return [_from_torch(_mvn_v2(tensor, eps, resolved, torch.float64), as_numpy)]
+
+    class ThirdPartyImpl:
+        """竞品原生口径：按收到的原 dtype 直算，不升精度、不 cast。"""
+
+        def __init__(self, *, eps=1.0e-9, axes=None, **kwargs):
+            del kwargs
+            self.eps = float(eps)
+            self.axes = axes
+
+        def __call__(self, x, **kwargs):
+            del kwargs
+            tensor, as_numpy = _to_torch(x)
+            resolved = _normalize_axes(self.axes, tensor.dim())
+            return [_from_torch(_mvn_v2(tensor, self.eps, resolved, None), as_numpy)]
+
+    third_party = {"torch": ThirdPartyImpl}
     tolerance = {
-        "float16": {"standard": "stat_rel_err", "threshold": 1.0e-3},
-        "float32": {"standard": "stat_rel_err", "threshold": 1.0e-4},
+        "float16": {"standard": "cross_check", "level": "L0"},
+        "float32": {"standard": "cross_check", "level": "L0"},
     }
