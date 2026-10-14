@@ -115,7 +115,8 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend960dt", config960DT);
+        // [960dt-yellow-zone] 临时注释：960 编译报错，恢复时取消注释
+        // this->AICore().AddConfig("ascend960dt", config960DT);
 #endif
     }
 };
