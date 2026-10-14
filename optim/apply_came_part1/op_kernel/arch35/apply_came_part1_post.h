@@ -43,6 +43,8 @@ private:
     __aicore__ inline void ReduceWorkspaceRCOdd(LocalTensor<float> inputLocal, uint64_t oddIndex, uint64_t destination);
     __aicore__ inline void ReduceWorkspaceRCFinal(LocalTensor<float> inputLocal);
     __aicore__ inline void ReduceWorkspaceRC();
+    __aicore__ inline void CopyWorkspaceCChunk(LocalTensor<float> inputLocal, uint64_t rowBase, uint64_t rowCount,
+                                               uint64_t gmOffsets, uint64_t calM);
     __aicore__ inline void ReduceAdd(LocalTensor<float> accuUb, int64_t n, int64_t m);
     __aicore__ inline void StoreFloatAligned(GlobalTensor<float>& output, int64_t index, float value,
                                              LocalTensor<float> scratch);
@@ -86,6 +88,7 @@ private:
     int64_t nCoreNum_{0};
     int64_t mCoreNum_{0};
     int64_t mLoopNumCore_{0};
+    int64_t totalColumnTileCount_{0};
 
     bool IsContainsTailN{false};
     bool IsContainsTailM{false};
@@ -115,6 +118,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::ParseTilingData(const ApplyCamePar
     nLoopNormCore_ = tilingData->nLoopNormCore;
     nLoopTailCore_ = tilingData->nLoopTailCore;
     mLoopNumCore_ = tilingData->mLoopNumCore;
+    totalColumnTileCount_ = CeilDivApplyCamePart1(M, ONCE_HANDLE_NUM64);
 
     // 使用核数 && 总核数 [totalCoreNum_, usedCoreNum_]
     totalCoreNum_ = tilingData->totalCoreNum;
@@ -143,7 +147,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Init(GM_ADDR grad, GM_ADDR eps, GM
     workspaceSumGradRC_.SetGlobalBuffer((__gm__ float*)workspace + workspaceOffsets);
     int64_t nLoopCount = (nCoreNum_ - 1) * nLoopNormCore_ + nLoopTailCore_;
     constexpr int64_t kScalarSlotSize = 8;
-    int64_t rcPartialCount = nLoopCount * mCoreNum_ * mLoopNumCore_;
+    int64_t rcPartialCount = nLoopCount * totalColumnTileCount_;
     int64_t rPartialCount = nLoopCount * mCoreNum_;
     int64_t rcOffsets = (rcPartialCount * kScalarSlotSize + 128 - 1) / 128 * 128;
     workspaceOffsets = workspaceOffsets + rcOffsets;
@@ -187,9 +191,10 @@ __aicore__ inline void ApplyCamePart1Post<T>::ProcessBatch(int64_t batchIdx)
     // 产者/归约阶段的同步由内核入口统一负责, 此处不再做全局屏障.
     batchIdx_ = batchIdx;
     ReduceWorkspaceR();
-    uint64_t core_loop = (mLoopNumCore_ + ONCE_HANDLE_NUM512 - 1) / ONCE_HANDLE_NUM512;
-    uint64_t pre_core_m = (mLoopNumCore_ + core_loop - 1) / core_loop * ONCE_HANDLE_NUM64;
-    uint64_t last_core_m = (mLoopNumCore_ - pre_core_m * (core_loop - 1) / ONCE_HANDLE_NUM64) * ONCE_HANDLE_NUM64;
+    uint64_t core_loop = (totalColumnTileCount_ + ONCE_HANDLE_NUM512 - 1) / ONCE_HANDLE_NUM512;
+    uint64_t pre_core_m = (totalColumnTileCount_ + core_loop - 1) / core_loop * ONCE_HANDLE_NUM64;
+    uint64_t last_core_m = (totalColumnTileCount_ - pre_core_m * (core_loop - 1) / ONCE_HANDLE_NUM64) *
+                           ONCE_HANDLE_NUM64;
     uint64_t gmOffsets = 0;
     uint64_t base_m = 0;
 
@@ -373,7 +378,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::ReduceWorkspaceRC()
     LocalTensor<float> sumTmp = inputLocal[4 * kMaxPairElements];
     LocalTensor<float> recoveredTmp = inputLocal[5 * kMaxPairElements];
     const uint64_t nLoopCount = (nCoreNum_ - 1) * nLoopNormCore_ + nLoopTailCore_;
-    uint64_t activeCount = nLoopCount * mCoreNum_ * mLoopNumCore_;
+    uint64_t activeCount = nLoopCount * totalColumnTileCount_;
 
     while (activeCount > 1) {
         const uint64_t rightCount = (activeCount + 1) / 2;
@@ -412,6 +417,16 @@ __aicore__ inline void CopyOutApplyCamePart1C(GlobalTensor<float>& output, Local
 }
 
 template <typename T>
+__aicore__ inline void ApplyCamePart1Post<T>::CopyWorkspaceCChunk(LocalTensor<float> inputLocal, uint64_t rowBase,
+                                                                  uint64_t rowCount, uint64_t gmOffsets, uint64_t calM)
+{
+    const uint64_t workspaceRowStride = totalColumnTileCount_ * ONCE_HANDLE_NUM64;
+    for (uint64_t row = 0; row < rowCount; ++row) {
+        DataCopy(inputLocal[row * calM], workspaceSumGradC_[(rowBase + row) * workspaceRowStride + gmOffsets], calM);
+    }
+}
+
+template <typename T>
 __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffsets, uint64_t cal_m, uint64_t base_m)
 {
     uint64_t total_n = (nCoreNum_ - 1) * nLoopNormCore_ + nLoopTailCore_;
@@ -434,8 +449,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffset
     WaitFlag<HardEvent::S_MTE2>(eventIdSToMte2);
 
     for (int64_t i = 0; i < loop_time - 1; i++) {
-        DataCopy(inputLocal, workspaceSumGradC_[gmOffsets + i * pre_loop_n * mLoopNumCore_ * ONCE_HANDLE_NUM64],
-                 pre_loop_n * cal_m);
+        CopyWorkspaceCChunk(inputLocal, i * pre_loop_n, pre_loop_n, gmOffsets, cal_m);
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -450,9 +464,7 @@ __aicore__ inline void ApplyCamePart1Post<T>::Pre_Core_Compute(uint64_t gmOffset
     event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
     SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-    DataCopy(inputLocal,
-             workspaceSumGradC_[gmOffsets + (loop_time - 1) * pre_loop_n * mLoopNumCore_ * ONCE_HANDLE_NUM64],
-             last_loop_n * cal_m);
+    CopyWorkspaceCChunk(inputLocal, (loop_time - 1) * pre_loop_n, last_loop_n, gmOffsets, cal_m);
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);

@@ -9,6 +9,7 @@
  */
 
 #include <cstring>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include "tiling_case_executor.h"
@@ -182,6 +183,24 @@ TEST(ApplyCamePart3Tiling, WorkspaceCUsesFullLogicalRowStride)
     const size_t twoRowBlocks = static_cast<size_t>(DivCeil(twoRows.data.curN, twoRows.data.baseN));
     EXPECT_GE(twoRowBlocks, oneRowBlocks);
     EXPECT_GE(twoRows.info.workspaceSizes[0], oneRow.info.workspaceSizes[0]);
+}
+
+TEST(ApplyCamePart3Tiling, SupportsDimensionsBeyondInt32WhenTensorBytesAreAddressable)
+{
+    constexpr int64_t kBeyondInt32 = static_cast<int64_t>(std::numeric_limits<int32_t>::max()) + 1;
+    const auto wide = RunTiling(1, kBeyondInt32, ge::DT_FLOAT, false);
+    EXPECT_EQ(wide.data.curM, kBeyondInt32);
+    EXPECT_GT(wide.data.cCoreNum, 1);
+
+    const auto tall = RunTiling(kBeyondInt32, 1, ge::DT_FLOAT16, false);
+    EXPECT_EQ(tall.data.curN, kBeyondInt32);
+    EXPECT_GT(tall.data.rCoreNum, 1);
+}
+
+TEST(ApplyCamePart3Tiling, RejectsOnlyWhenFp32TensorByteRangeOverflows)
+{
+    constexpr int64_t kBeyondInt32 = static_cast<int64_t>(std::numeric_limits<int32_t>::max()) + 1;
+    EXPECT_FALSE(RunInvalidTiling({kBeyondInt32, kBeyondInt32}, {1}, {2}));
 }
 
 TEST(ApplyCamePart3Tiling, InvalidShapesReturnGraphFailed)

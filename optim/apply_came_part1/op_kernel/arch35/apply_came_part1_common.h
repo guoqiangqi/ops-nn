@@ -200,18 +200,11 @@ __aicore__ inline void ZeroOutputRegionApplyCamePart1(GlobalTensor<float>& outpu
 
 __aicore__ inline void ComputeRApplyCamePart1(TQue<QuePosition::VECOUT, 1>& sumGradRQueue, int64_t curRepeatTimes,
                                               int64_t mLoopIdx, int64_t coreLoopCount, LocalTensor<float> gradSqrtTmpUb,
-                                              LocalTensor<float> rowTree, LocalTensor<float> workLocal,
+                                              LocalTensor<float> rowAccumulator, LocalTensor<float> workLocal,
                                               LocalTensor<float> reduceDst, int64_t onceHandleNum)
 {
-    // Reduce over the number of tiles owned by this core.
-    int64_t treeLevelCount = 1;
-    uint64_t levelProbe = static_cast<uint64_t>(coreLoopCount);
-    while ((levelProbe >>= 1U) != 0U) {
-        ++treeLevelCount;
-    }
-    const int64_t lowBase = treeLevelCount * onceHandleNum;
-    LocalTensor<float> sumGradRLocal = sumGradRQueue.AllocTensor<float>();
-    // Store each reduction result in an aligned slot before scalar accumulation.
+    LocalTensor<float> high = rowAccumulator;
+    LocalTensor<float> low = rowAccumulator[onceHandleNum];
     for (int64_t row = 0; row < curRepeatTimes; ++row) {
         ReduceSum(reduceDst[row * 8], gradSqrtTmpUb[row * onceHandleNum], workLocal, onceHandleNum);
         PipeBarrier<PIPE_V>();
@@ -220,48 +213,28 @@ __aicore__ inline void ComputeRApplyCamePart1(TQue<QuePosition::VECOUT, 1>& sumG
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     for (int64_t row = 0; row < curRepeatTimes; ++row) {
-        float valueHigh = reduceDst.GetValue(row * 8);
-        float valueLow = 0.0f;
-        uint64_t carry = static_cast<uint64_t>(mLoopIdx);
-        int64_t level = 0;
-        while ((carry & 1U) != 0U) {
-            const float leftHigh = rowTree.GetValue(level * onceHandleNum + row);
-            const float leftLow = rowTree.GetValue(lowBase + level * onceHandleNum + row);
-            CompensatedAddApplyCamePart1(leftHigh, leftLow, valueHigh, valueLow, valueHigh, valueLow);
-            carry >>= 1U;
-            ++level;
-        }
-        rowTree.SetValue(level * onceHandleNum + row, valueHigh);
-        rowTree.SetValue(lowBase + level * onceHandleNum + row, valueLow);
+        float resultHigh = 0.0f;
+        float resultLow = 0.0f;
+        CompensatedAddApplyCamePart1(high.GetValue(row), low.GetValue(row), reduceDst.GetValue(row * 8), 0.0f,
+                                     resultHigh, resultLow);
+        high.SetValue(row, resultHigh);
+        low.SetValue(row, resultLow);
     }
-    if (mLoopIdx == coreLoopCount - 1) {
-        int64_t highestLevel = 0;
-        uint64_t probe = static_cast<uint64_t>(coreLoopCount);
-        while ((probe >>= 1U) != 0U) {
-            ++highestLevel;
-        }
-        for (int64_t row = 0; row < curRepeatTimes; ++row) {
-            float totalHigh = rowTree.GetValue(highestLevel * onceHandleNum + row);
-            float totalLow = rowTree.GetValue(lowBase + highestLevel * onceHandleNum + row);
-            for (int64_t level = highestLevel - 1; level >= 0; --level) {
-                if ((static_cast<uint64_t>(coreLoopCount) & (1ULL << level)) != 0U) {
-                    const float rightHigh = rowTree.GetValue(level * onceHandleNum + row);
-                    const float rightLow = rowTree.GetValue(lowBase + level * onceHandleNum + row);
-                    CompensatedAddApplyCamePart1(totalHigh, totalLow, rightHigh, rightLow, totalHigh, totalLow);
-                }
-            }
-            sumGradRLocal.SetValue(row, totalHigh + totalLow);
-        }
-        if (curRepeatTimes < onceHandleNum) {
-            ZeroFillTailApplyCamePart1(sumGradRLocal, curRepeatTimes, onceHandleNum);
-            event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-            SetFlag<HardEvent::V_S>(eventIdVToS);
-            WaitFlag<HardEvent::V_S>(eventIdVToS);
-        }
-        sumGradRQueue.EnQue<float>(sumGradRLocal);
-    } else {
-        sumGradRQueue.FreeTensor(sumGradRLocal);
+    if (mLoopIdx != coreLoopCount - 1) {
+        return;
     }
+
+    LocalTensor<float> sumGradRLocal = sumGradRQueue.AllocTensor<float>();
+    for (int64_t row = 0; row < curRepeatTimes; ++row) {
+        sumGradRLocal.SetValue(row, high.GetValue(row) + low.GetValue(row));
+    }
+    if (curRepeatTimes < onceHandleNum) {
+        ZeroFillTailApplyCamePart1(sumGradRLocal, curRepeatTimes, onceHandleNum);
+    }
+    event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+    WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+    sumGradRQueue.EnQue<float>(sumGradRLocal);
 }
 
 __aicore__ inline void CopyOutSumGradRWorkspaceApplyCamePart1(TQue<QuePosition::VECOUT, 1>& sumGradRQueue,
@@ -438,8 +411,8 @@ __aicore__ inline int64_t InitApplyCamePart1OutputBuffers(
     GlobalTensor<float>& sumGradR, GlobalTensor<float>& sumGradC, GlobalTensor<float>& sumGradRC,
     GlobalTensor<float>& workspaceSumGradR, GlobalTensor<float>& workspaceSumGradRC,
     GlobalTensor<float>& workspaceSumGradRCLow, GlobalTensor<float>& workspaceSumGradC, GM_ADDR sumGradRAddr,
-    GM_ADDR sumGradCAddr, GM_ADDR sumGradRCAddr, GM_ADDR workspaceAddr, int64_t mCoreNum, int64_t nCoreNum,
-    int64_t nLoopNormCore, int64_t nLoopTailCore, int64_t mLoopNumCore, int64_t rowTileSize, int64_t groupIdx)
+    GM_ADDR sumGradCAddr, GM_ADDR sumGradRCAddr, GM_ADDR workspaceAddr, int64_t columnCount, int64_t mCoreNum,
+    int64_t nCoreNum, int64_t nLoopNormCore, int64_t nLoopTailCore, int64_t rowTileSize, int64_t groupIdx)
 {
     sumGradR.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(sumGradRAddr));
     sumGradC.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(sumGradCAddr));
@@ -450,7 +423,8 @@ __aicore__ inline int64_t InitApplyCamePart1OutputBuffers(
     // Each batch group owns an independent reduction workspace region.
     const int64_t nLoopCount = (nCoreNum - 1) * nLoopNormCore + nLoopTailCore;
     constexpr int64_t kScalarSlotSize = 8;
-    const int64_t rcPartialCount = nLoopCount * mCoreNum * mLoopNumCore;
+    const int64_t totalColumnTileCount = CeilDivApplyCamePart1(columnCount, rowTileSize);
+    const int64_t rcPartialCount = nLoopCount * totalColumnTileCount;
     const int64_t rPartialCount = nLoopCount * mCoreNum;
     const int64_t rcAlignedCount = (rcPartialCount * kScalarSlotSize + 128 - 1) / 128 * 128;
     const int64_t rAlignedCount = (rPartialCount * rowTileSize + 128 - 1) / 128 * 128;

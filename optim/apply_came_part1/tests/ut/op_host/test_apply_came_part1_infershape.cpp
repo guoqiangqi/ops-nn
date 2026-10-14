@@ -238,6 +238,18 @@ TEST(ApplyCamePart1InferShape, RejectsZeroBatchDimension)
     EXPECT_EQ(InferApplyCamePart1Shape(grad), ge::GRAPH_FAILED);
 }
 
+TEST(ApplyCamePart1InferShape, RejectsZeroNonLeadingBatchDimension)
+{
+    gert::StorageShape grad = {{2, 0, 4, 8}, {2, 0, 4, 8}};
+    EXPECT_EQ(InferApplyCamePart1Shape(grad), ge::GRAPH_FAILED);
+}
+
+TEST(ApplyCamePart1InferShape, RejectsMultipleZeroDimensions)
+{
+    gert::StorageShape grad = {{2, 0, 0, 8}, {2, 0, 0, 8}};
+    EXPECT_EQ(InferApplyCamePart1Shape(grad), ge::GRAPH_FAILED);
+}
+
 TEST(ApplyCamePart1InferShape, UnknownRankPropagatesToAllOutputs)
 {
     gert::StorageShape grad = {{-2}, {-2}};

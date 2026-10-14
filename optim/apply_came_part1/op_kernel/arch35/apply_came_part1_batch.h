@@ -176,11 +176,12 @@ private:
         event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         SetFlag<HardEvent::S_MTE3>(eventSToMte3);
         WaitFlag<HardEvent::S_MTE3>(eventSToMte3);
-        DataCopyPad(sumGradRGm_[batchOffset * n_], outR,
-                    {1, static_cast<uint16_t>(tileBatches * n_ * sizeof(float)), 0, 0});
-        DataCopyPad(sumGradCGm_[batchOffset * m_], outC,
-                    {1, static_cast<uint16_t>(tileBatches * m_ * sizeof(float)), 0, 0});
-        DataCopyPad(sumGradRCGm_[batchOffset], outRC, {1, static_cast<uint16_t>(tileBatches * sizeof(float)), 0, 0});
+        DataCopyExtParams rCopyParams{1, static_cast<uint32_t>(tileBatches * n_ * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams cCopyParams{1, static_cast<uint32_t>(tileBatches * m_ * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams rcCopyParams{1, static_cast<uint32_t>(tileBatches * sizeof(float)), 0, 0, 0};
+        DataCopyPad<float, PaddingMode::Compact>(sumGradRGm_[batchOffset * n_], outR, rCopyParams);
+        DataCopyPad<float, PaddingMode::Compact>(sumGradCGm_[batchOffset * m_], outC, cCopyParams);
+        DataCopyPad<float, PaddingMode::Compact>(sumGradRCGm_[batchOffset], outRC, rcCopyParams);
         WaitOutputBeforeNextInput();
     }
 
@@ -227,6 +228,8 @@ private:
         PipeBarrier<PIPE_V>();
         AddEpsApplyCamePart1(valueLocal, epsValue, m_, n_);
         PipeBarrier<PIPE_V>();
+        Duplicate(castLocal, static_cast<float>(0), 2 * kVectorTileWidth);
+        PipeBarrier<PIPE_V>();
 
         ComputeRApplyCamePart1(sumGradRQueue_, n_, 0, 1, valueLocal, castLocal, reductionScratch,
                                reductionScratch[4 * kVectorTileWidth], kVectorTileWidth);
@@ -244,12 +247,15 @@ private:
         event_t eventSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         SetFlag<HardEvent::S_MTE3>(eventSToMte3);
         WaitFlag<HardEvent::S_MTE3>(eventSToMte3);
-        DataCopyPad(sumGradRGm_[batchIdx * n_], sumGradRLocal, {1, static_cast<uint16_t>(n_ * sizeof(float)), 0, 0});
-        DataCopyPad(sumGradCGm_[batchIdx * m_], sumGradCLocal, {1, static_cast<uint16_t>(m_ * sizeof(float)), 0, 0});
+        DataCopyExtParams rCopyParams{1, static_cast<uint32_t>(n_ * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams cCopyParams{1, static_cast<uint32_t>(m_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad<float, PaddingMode::Compact>(sumGradRGm_[batchIdx * n_], sumGradRLocal, rCopyParams);
+        DataCopyPad<float, PaddingMode::Compact>(sumGradCGm_[batchIdx * m_], sumGradCLocal, cCopyParams);
         event_t eventVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVToMte3);
         WaitFlag<HardEvent::V_MTE3>(eventVToMte3);
-        DataCopyPad(sumGradRCGm_[batchIdx], sumGradRCLocal, {1, sizeof(float), 0, 0});
+        DataCopyExtParams rcCopyParams{1, sizeof(float), 0, 0, 0};
+        DataCopyPad<float, PaddingMode::Compact>(sumGradRCGm_[batchIdx], sumGradRCLocal, rcCopyParams);
         WaitOutputBeforeNextInput();
 
         sumGradRQueue_.FreeTensor(sumGradRLocal);

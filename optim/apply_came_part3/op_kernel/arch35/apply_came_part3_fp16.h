@@ -110,8 +110,8 @@ protected:
     float beta2;
     float clipThreshold;
     float sumSquareU;
-    float globalM;
-    float globalN;
+    int64_t globalM;
+    int64_t globalN;
     float maxValue = 1;
 
     int64_t mLoop;

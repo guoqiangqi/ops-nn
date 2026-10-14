@@ -37,9 +37,8 @@ constexpr int64_t BLOCK_SIZE = 8;
 constexpr int32_t BATCH_MODE = 1;
 constexpr int64_t DIRECT_BATCH_ALIGNMENT = 8;
 constexpr int64_t MAX_DIRECT_MATRIX_ELEMENTS = 8192;
-// The row compensated-reduction tree reserves 32 high/low level pairs in UB.
-constexpr int64_t MAX_COMPENSATED_ROW_TILES = static_cast<int64_t>(std::numeric_limits<uint32_t>::max());
 constexpr size_t MIN_USER_WORKSPACE_BYTES = 32;
+constexpr size_t WORKSPACE_ALIGNMENT_BYTES = 512;
 constexpr uint64_t FLOAT16_TILING_KEY = 1;
 constexpr uint64_t BF16_TILING_KEY = 27;
 
@@ -171,20 +170,24 @@ static inline ge::graphStatus CalcBatchSplit(const gert::TilingContext* context,
 static inline ge::graphStatus CalcMdimTiling(const gert::TilingContext* context, ApplyCamePart1TilingData& tilingData)
 {
     OP_LOGD(context->GetNodeName(), "TilingApplyCamePart1 Enter CalcMdimTiling.");
-    // Keep one complete M slice per batch group.
-    const int64_t mNormalCoreNum = tilingData.get_M();
-    const int64_t mLoopNumCore = CeilDiv(mNormalCoreNum, M_NUM_PER_CORE);
+    const int64_t nCoreNum = tilingData.get_nCoreNum();
     OP_TILING_CHECK(
-        mLoopNumCore > MAX_COMPENSATED_ROW_TILES,
-        VECTOR_INNER_ERR_REPORT_TILIING(
-            context->GetNodeName(),
-            "ApplyCamePart1 column count requires %ld row-reduction tiles, exceeding the supported maximum %ld.",
-            mLoopNumCore, MAX_COMPENSATED_ROW_TILES),
+        nCoreNum <= 0,
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingApplyCamePart1 nCoreNum is invalid."),
         return ge::GRAPH_FAILED);
-    tilingData.set_mLoopNumCore(mLoopNumCore);
+
+    const int64_t columnTileCount = CeilDiv(tilingData.get_M(), M_NUM_PER_CORE);
+    const int64_t availableMCoreNum = std::max<int64_t>(1, tilingData.get_totalCoreNum() / nCoreNum);
+    int64_t mCoreNum = std::min(columnTileCount, availableMCoreNum);
+    const int64_t columnsPerCore = CeilDiv(tilingData.get_M(), mCoreNum);
+    const int64_t mNormalCoreNum = CeilAlign(columnsPerCore, M_NUM_PER_CORE);
+    mCoreNum = CeilDiv(tilingData.get_M(), mNormalCoreNum);
+    const int64_t mTailCoreNum = tilingData.get_M() - mNormalCoreNum * (mCoreNum - 1);
+
+    tilingData.set_mLoopNumCore(CeilDiv(mNormalCoreNum, M_NUM_PER_CORE));
     tilingData.set_mNormalCoreNum(mNormalCoreNum);
-    tilingData.set_mTailCoreNum(0);
-    tilingData.set_mCoreNum(1);
+    tilingData.set_mTailCoreNum(mTailCoreNum);
+    tilingData.set_mCoreNum(mCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -260,6 +263,10 @@ static ge::graphStatus CalculateDirectBatchWorkspace(gert::TilingContext* contex
         !CheckedAdd(sysWorkspaceSize, MIN_USER_WORKSPACE_BYTES, workspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 direct workspace size overflows."),
         return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !CheckedCeilAlign(workspaceSize, WORKSPACE_ALIGNMENT_BYTES, workspaceSize),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 direct workspace alignment overflows."),
+        return ge::GRAPH_FAILED);
     size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
     userWorkspaceSize[0] = workspaceSize;
@@ -283,10 +290,12 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     size_t nLoopCount = 0;
     size_t rElements = 0;
     size_t rcElements = 0;
+    const size_t totalColumnTileCount = static_cast<size_t>(CeilDiv(tilingData.get_M(), M_NUM_PER_CORE));
     OP_TILING_CHECK(
         !CheckedMultiply(nCoreNum - 1, nLoopNormCore, normalLoopCount) ||
             !CheckedAdd(normalLoopCount, nLoopTailCore, nLoopCount) ||
-            !CheckedMultiply(nLoopCount, mCoreNum, rElements) || !CheckedMultiply(rElements, mLoopNumCore, rcElements),
+            !CheckedMultiply(nLoopCount, mCoreNum, rElements) ||
+            !CheckedMultiply(nLoopCount, totalColumnTileCount, rcElements),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace element count overflows."),
         return ge::GRAPH_FAILED);
 
@@ -353,6 +362,10 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     OP_TILING_CHECK(
         !CheckedAdd(userSize, sysWorkspaceSize, totalWorkspaceSize),
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 system workspace size overflows."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !CheckedCeilAlign(totalWorkspaceSize, WORKSPACE_ALIGNMENT_BYTES, totalWorkspaceSize),
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "ApplyCamePart1 workspace alignment overflows."),
         return ge::GRAPH_FAILED);
     size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);

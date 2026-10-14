@@ -627,19 +627,15 @@ __aicore__ inline void ApplyCamePart3FP16<T>::SetNM()
                     {true, 0, static_cast<uint8_t>(INT64_ONE_BLOCK_COUNT - GLOBAL_SHAPE_ELEMENT_COUNT), 0});
         inQueue.EnQue(ubLocalIn);
         ubLocalIn = inQueue.DeQue<int64_t>();
-        event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        Cast(ubLocal2, ubLocalIn, RoundMode::CAST_ROUND, INT64_ONE_BLOCK_COUNT);
-        event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(eventIdVToS);
-        WaitFlag<HardEvent::V_S>(eventIdVToS);
-        globalN = ubLocal2.GetValue(0);
-        globalM = ubLocal2.GetValue(1);
+        event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+        WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+        globalN = ubLocalIn.GetValue(0);
+        globalM = ubLocalIn.GetValue(1);
         inQueue.FreeTensor(ubLocalIn);
     } else {
-        globalN = static_cast<float>(curN);
-        globalM = static_cast<float>(curM);
+        globalN = curN;
+        globalM = curM;
     }
 }
 
@@ -653,12 +649,13 @@ __aicore__ inline void ApplyCamePart3FP16<T>::CalcScalar()
     SetNM();
     // Invalid runtime scale inputs must keep the neutral scale instead of
     // producing Inf/NaN through a zero or negative denominator.
-    if (!(globalM > 0.0f) || !(globalN > 0.0f) || !(clipThreshold > 0.0f)) {
+    if (globalM <= 0 || globalN <= 0 || !(clipThreshold > 0.0f)) {
         maxValue = 1.0f;
         beta2 = 1 - beta1;
         return;
     }
-    float scaleRes = sumSquareU / (globalM * globalN) / clipThreshold;
+    const float normalizationSize = static_cast<float>(globalM) * static_cast<float>(globalN);
+    float scaleRes = sumSquareU / normalizationSize / clipThreshold;
     if (scaleRes > 1) {
         maxValue = scaleRes;
     }
@@ -730,7 +727,11 @@ __aicore__ inline void ApplyCamePart3FP16<T>::CopyUB2Workspace(GlobalTensor<floa
     MoveOut(ubLocal, size);
 
     auto tmp = outQueue.DeQue<float>();
-    DataCopyPad(outGlobal[offset], tmp, {1, static_cast<uint16_t>(size * sizeof(float)), 0, 0});
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(size * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float, PaddingMode::Compact>(outGlobal[offset], tmp, copyParams);
+    event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+    SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+    WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
     outQueue.FreeTensor(tmp);
 }
 

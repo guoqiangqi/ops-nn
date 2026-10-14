@@ -22,6 +22,7 @@ constexpr uint64_t kUbSize = 248UL * 1024UL;
 constexpr uint64_t kCoreNum = 48UL;
 constexpr uint64_t kTilingDataSize = 4096UL;
 constexpr size_t kSystemWorkspaceSize = 16UL * 1024UL * 1024UL;
+constexpr size_t kWorkspaceAlignment = 512UL;
 
 struct TilingResult {
     TilingInfo info;
@@ -97,7 +98,8 @@ TEST(ApplyCamePart1Tiling, Fp16UsesGeneralBatchDirectPath)
     EXPECT_EQ(result.data.usedCoreNum, static_cast<int64_t>(kCoreNum));
     EXPECT_EQ(result.info.blockNum, kCoreNum);
     ASSERT_EQ(result.info.workspaceSizes.size(), 1U);
-    EXPECT_EQ(result.info.workspaceSizes[0], kSystemWorkspaceSize + 32U);
+    EXPECT_EQ(result.info.workspaceSizes[0], kSystemWorkspaceSize + kWorkspaceAlignment);
+    EXPECT_EQ(result.info.workspaceSizes[0] % kWorkspaceAlignment, 0U);
 }
 
 TEST(ApplyCamePart1Tiling, Bf16UsesGeneralBatchDirectPath)
@@ -107,6 +109,8 @@ TEST(ApplyCamePart1Tiling, Bf16UsesGeneralBatchDirectPath)
     EXPECT_EQ(result.data.directBatchMode, 1);
     EXPECT_EQ(result.data.usedCoreNum, static_cast<int64_t>(kCoreNum));
     EXPECT_EQ(result.info.blockNum, kCoreNum);
+    ASSERT_EQ(result.info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(result.info.workspaceSizes[0], kSystemWorkspaceSize + kWorkspaceAlignment);
 }
 
 TEST(ApplyCamePart1Tiling, DirectSelectionUsesCapacityAndParallelism)
@@ -121,9 +125,13 @@ TEST(ApplyCamePart1Tiling, DirectSelectionUsesCapacityAndParallelism)
 
     const auto insufficientBatch = RunTiling({376, 65, 65}, ge::DT_FLOAT);
     EXPECT_EQ(insufficientBatch.data.directBatchMode, 0);
+    ASSERT_EQ(insufficientBatch.info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(insufficientBatch.info.workspaceSizes[0] % kWorkspaceAlignment, 0U);
 
     const auto overCapacity = RunTiling({48, 65, 127}, ge::DT_FLOAT);
     EXPECT_EQ(overCapacity.data.directBatchMode, 0);
+    ASSERT_EQ(overCapacity.info.workspaceSizes.size(), 1U);
+    EXPECT_EQ(overCapacity.info.workspaceSizes[0] % kWorkspaceAlignment, 0U);
 }
 
 TEST(ApplyCamePart1Tiling, DirectBlocksStartOnEightBatchBoundaries)
@@ -137,11 +145,14 @@ TEST(ApplyCamePart1Tiling, DirectBlocksStartOnEightBatchBoundaries)
     EXPECT_LT(alignedBatchesPerBlock * (result.data.usedCoreNum - 1), result.data.batchCount);
 }
 
-TEST(ApplyCamePart1Tiling, RejectsShapesExceedingCompensatedRowTreeCapacity)
+TEST(ApplyCamePart1Tiling, SplitsWideColumnsAcrossCoresWithoutFixedDimensionLimit)
 {
-    constexpr int64_t kLargestSupportedColumnCount = static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) * 64;
-    EXPECT_TRUE(TryTiling({1, kLargestSupportedColumnCount}, ge::DT_FLOAT16));
-    EXPECT_FALSE(TryTiling({1, kLargestSupportedColumnCount + 1}, ge::DT_FLOAT16));
+    constexpr int64_t kFormerColumnLimit = static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) * 64;
+    const auto result = RunTiling({1, kFormerColumnLimit + 1}, ge::DT_FLOAT16);
+    EXPECT_GT(result.data.mCoreNum, 1);
+    EXPECT_EQ(result.data.mNormalCoreNum % 64, 0);
+    EXPECT_GT(result.data.mLoopNumCore, 0);
+    EXPECT_EQ(result.data.mTailCoreNum, result.data.M - result.data.mNormalCoreNum * (result.data.mCoreNum - 1));
 }
 
 } // namespace ApplyCamePart1TilingUT

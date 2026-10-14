@@ -28,7 +28,6 @@ constexpr int64_t kMaxRepeatStrideBlocks = 255;
 constexpr int64_t kMaxRepeatStrideElements = kMaxRepeatStrideBlocks * kFp32PerDataBlock;
 constexpr int64_t kDetWorkspaceBytes = 1568;
 constexpr int64_t kGlobalShapeIndex = 6;
-constexpr int64_t kMaxSupportedDimension = std::numeric_limits<int32_t>::max();
 
 int64_t CeilDiv(int64_t value, int64_t factor)
 {
@@ -72,7 +71,7 @@ ge::graphStatus CheckInputParams(const gert::TilingContext* context, const gert:
 {
     OP_TILING_CHECK(
         uShape.GetDimNum() != 2 || mShape.GetDimNum() != 2 || uShape.GetDim(0) <= 0 || uShape.GetDim(1) <= 0 ||
-            uShape.GetDim(0) > kMaxSupportedDimension || uShape.GetDim(1) > kMaxSupportedDimension || mShape != uShape,
+            mShape != uShape,
         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "u and m must be equal non-empty rank-2 shapes"),
         return ge::GRAPH_FAILED);
     const int64_t n = uShape.GetDim(0);

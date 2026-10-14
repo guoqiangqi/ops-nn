@@ -170,8 +170,8 @@ __aicore__ inline void ApplyCamePart1FP32<T>::InitOnce(GM_ADDR grad, GM_ADDR eps
     sumGradRCAddrBatch_ = sum_grad_rc;
     regionFloats_ = InitApplyCamePart1OutputBuffers(
         gmSumGradR_, gmSumGradC_, gmSumGradRC_, workspaceSumGradR_, workspaceSumGradRC_, workspaceSumGradRCLow_,
-        workspaceSumGradC_, sum_grad_r, sum_grad_c, sum_grad_rc, workspaceAddr_, mCoreNum_, nCoreNum_, nLoopNormCore_,
-        nLoopTailCore_, mLoopNumCore_, ONCE_HANDLE_NUM64, groupIdx_);
+        workspaceSumGradC_, sum_grad_r, sum_grad_c, sum_grad_rc, workspaceAddr_, M, mCoreNum_, nCoreNum_,
+        nLoopNormCore_, nLoopTailCore_, ONCE_HANDLE_NUM64, groupIdx_);
     gmEps_.SetGlobalBuffer((__gm__ float*)eps, 1);
 
     // buffer申请初始化
@@ -194,6 +194,11 @@ __aicore__ inline void ApplyCamePart1FP32<T>::InitOnce(GM_ADDR grad, GM_ADDR eps
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP32<T>::InitBatch(int64_t batchIdx)
 {
+    // The post stage reuses UB on the group leader, so each batch starts with a fresh row accumulator.
+    LocalTensor<float> rowAccumulator = accuComTmpBuf_.Get<float>();
+    Duplicate(rowAccumulator, static_cast<float>(0), 2 * ONCE_HANDLE_NUM64);
+    PipeBarrier<PIPE_V>();
+
     const int64_t batchElements = batchIdx * N * M;
     const int64_t batchBytes = batchElements * sizeof(float);
     const int64_t alignedBatchBytes = batchBytes / 32 * 32;
@@ -396,8 +401,9 @@ __aicore__ inline void ApplyCamePart1FP32<T>::CopyOut(int64_t nLoopIdx, int64_t 
 
     const int64_t nCoreIdx = blockIdxLocal_ / mCoreNum_;
     const int64_t mCoreIdx = blockIdxLocal_ % mCoreNum_;
-    int64_t offset = ((nCoreIdx * nLoopNormCore_ + nLoopIdx) * mCoreNum_ * mLoopNumCore_ + mCoreIdx * mLoopNumCore_ +
-                      mLoopIdx);
+    const int64_t totalColumnTileCount = CeilDivApplyCamePart1(M, ONCE_HANDLE_NUM64);
+    const int64_t globalColumnTileIdx = mCoreIdx * mLoopNumCore_ + mLoopIdx;
+    int64_t offset = (nCoreIdx * nLoopNormCore_ + nLoopIdx) * totalColumnTileCount + globalColumnTileIdx;
 
     CopyOutReductionWorkspaceApplyCamePart1(sumGradRCQueue_, sumGradCQueue_, workspaceSumGradRC_,
                                             workspaceSumGradRCLow_, workspaceSumGradC_, offset, ONCE_ONE_SIZE8,
