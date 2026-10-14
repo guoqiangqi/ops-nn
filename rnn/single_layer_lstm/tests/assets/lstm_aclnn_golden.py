@@ -5,11 +5,11 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""CPU FP64 golden and same-dtype CUDA composition for aclnnLSTM.
+"""CPU FP64 golden and same-dtype PyTorch composition for aclnnLSTM.
 
 The returned TensorLists follow the ACLNN header, not torch._VF.lstm's
-three-output schema. The CUDA reference uses explicit PyTorch operations,
-including the seven caches; it does not call the native cuDNN LSTM API.
+three-output schema. The third-party reference uses explicit PyTorch operations,
+including the seven caches. TTK places its inputs on the reference device.
 """
 
 import torch
@@ -36,11 +36,9 @@ def check_options(batch_sizes, num_layers, dropout, bidirectional):
         raise ValueError("numLayers must be a positive integer")
 
 
-def require_cuda(input, *groups):
-    if input.device.type != "cuda":
-        raise ValueError("The third-party reference must run on CUDA")
+def check_reference_inputs(input, *groups):
     if input.dtype not in (torch.float32, torch.float16, torch.bfloat16):
-        raise ValueError("The CUDA reference requires FP32, FP16 or BF16 inputs")
+        raise ValueError("The PyTorch reference requires FP32, FP16 or BF16 inputs")
 
     def check(value):
         if value is None:
@@ -51,9 +49,7 @@ def require_cuda(input, *groups):
         elif not isinstance(value, torch.Tensor):
             raise TypeError("Expected a tensor or tensor list")
         elif value.dtype != input.dtype or value.device != input.device:
-            raise ValueError(
-                "CUDA reference inputs must share the input dtype and device"
-            )
+            raise ValueError("Reference inputs must share the input dtype and device")
 
     for group in groups:
         check(group)
@@ -189,7 +185,7 @@ def aclnn_lstm_golden(
     return (*result[:3], *(tensor for group in result[3:] for tensor in group))
 
 
-class _ForwardCuda:
+class TorchRefImpl:
     def __call__(
         self,
         input,
@@ -204,7 +200,7 @@ class _ForwardCuda:
         batchFirst,
         **kwargs,
     ):
-        require_cuda(input, params, hx)
+        check_reference_inputs(input, params, hx)
         check_options(batchSizes, numLayers, dropout, bidirectional)
         result = forward_reference(
             input, params, hx, hasBias, numLayers, batchFirst, promote=False
@@ -216,7 +212,7 @@ class _ForwardCuda:
 
 class AclnnLstmTestSpec:
     golden = staticmethod(aclnn_lstm_golden)
-    third_party = {"torch": _ForwardCuda}
+    third_party = {"torch": TorchRefImpl}
     tolerance = {
         name: {"standard": "cross_check", "level": "L2"}
         for name in ("float32", "float16", "bfloat16")

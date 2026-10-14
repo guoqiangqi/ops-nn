@@ -7,7 +7,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """CPU FP64 BPTT reference consuming aclnnLstmBackward's supplied caches.
 
-The third-party reference composes PyTorch CUDA operations on the same caches.
+The third-party reference composes PyTorch operations on the same caches.
+TTK places its inputs on the configured reference device.
 It preserves their dtype and device; it does not call native cuDNN backward.
 """
 
@@ -35,11 +36,9 @@ def check_options(batch_sizes, num_layers, dropout, bidirectional):
         raise ValueError("numLayers must be a positive integer")
 
 
-def require_cuda(input, *groups):
-    if input.device.type != "cuda":
-        raise ValueError("The third-party reference must run on CUDA")
+def check_reference_inputs(input, *groups):
     if input.dtype not in (torch.float32, torch.float16, torch.bfloat16):
-        raise ValueError("The CUDA reference requires FP32, FP16 or BF16 inputs")
+        raise ValueError("The PyTorch reference requires FP32, FP16 or BF16 inputs")
 
     def check(value):
         if value is None:
@@ -50,9 +49,7 @@ def require_cuda(input, *groups):
         elif not isinstance(value, torch.Tensor):
             raise TypeError("Expected a tensor or tensor list")
         elif value.dtype != input.dtype or value.device != input.device:
-            raise ValueError(
-                "CUDA reference inputs must share the input dtype and device"
-            )
+            raise ValueError("Reference inputs must share the input dtype and device")
 
     for group in groups:
         check(group)
@@ -327,7 +324,7 @@ def prepare_saved_inputs(
                 target.copy_(value.to(device=target.device, dtype=target.dtype))
 
 
-class _BackwardCuda:
+class TorchRefImpl:
     def __call__(
         self,
         input,
@@ -353,7 +350,7 @@ class _BackwardCuda:
         outputMask,
         **kwargs,
     ):
-        require_cuda(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc)
+        check_reference_inputs(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc)
         dx, dh0, dc0, dparams = AclnnLstmBackwardGolden()(
             input,
             hx,
@@ -383,7 +380,7 @@ class _BackwardCuda:
 
 class AclnnLstmBackwardTestSpec:
     golden = staticmethod(aclnn_lstm_backward_golden)
-    third_party = {"torch": _BackwardCuda}
+    third_party = {"torch": TorchRefImpl}
     customize_inputs = staticmethod(prepare_saved_inputs)
     tolerance = {
         name: {"standard": "cross_check", "level": "L2"}

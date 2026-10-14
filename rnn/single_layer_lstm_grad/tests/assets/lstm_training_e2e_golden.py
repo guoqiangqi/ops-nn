@@ -26,6 +26,7 @@ gradients in the same order as params.
 The __spec__ key matches the adapter API name in the test-case CSV.
 The harness supplies identical declared-dtype inputs to all three backends.
 Only the CPU golden widens those supplied values to FP64.
+TTK places the third-party inputs on the configured reference device.
 """
 
 import contextlib
@@ -159,7 +160,7 @@ def lstm_train(
     )
 
 
-class _BackwardCuda:
+class TorchRefImpl:
     def __call__(
         self,
         input,
@@ -176,8 +177,6 @@ class _BackwardCuda:
         batch_first,
         **kwargs,
     ):
-        if input.device.type != "cuda":
-            raise ValueError("The third-party reference must run on CUDA")
         args = (
             input,
             hx,
@@ -197,7 +196,7 @@ class _BackwardCuda:
 
 class VfLstmTrainTestSpec:
     golden = staticmethod(backward_golden)
-    third_party = {"torch": _BackwardCuda}
+    third_party = {"torch": TorchRefImpl}
     tolerance = {
         name: {"standard": "cross_check", "level": "L2"}
         for name in ("float32", "float16", "bfloat16")
