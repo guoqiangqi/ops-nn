@@ -446,6 +446,11 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32DequantOutputFusionSuccess)
     ASSERT_EQ(extendNode.GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
     EXPECT_EQ(outputDesc.GetDataType(), DT_FLOAT16);
     EXPECT_EQ(outputDesc.GetOriginDataType(), DT_FLOAT16);
+    GNode rebuiltSetM1;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
+    int64_t dequantOutDtype = -1;
+    ASSERT_EQ(rebuiltSetM1.GetAttr(AscendString("dequantouttype"), dequantOutDtype), GRAPH_SUCCESS);
+    EXPECT_EQ(dequantOutDtype, static_cast<int64_t>(DT_FLOAT16));
 }
 
 // Test 19: setM1RequantOffsetFromSetM1Success - requant scenario (postcube with int8 output),
@@ -513,16 +518,18 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1RequantOffsetMissingDefaultSym
     EXPECT_FLOAT_EQ(offset, 384.0f);
 }
 
-// Test 21: setM1FloatOutputWithoutOffsetSuccess - float output scenario, the offset attr must
-// not be set on the rebuilt SetM1Dequant even when the original node carries none
+// Test 21: the old DT_FLOAT M1 attr is normalized to DT_FLOAT16 for the fused FP16 output.
+// The offset attr must not be set on the rebuilt SetM1Dequant.
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSuccess)
 {
     TestGraph builder("setM1FloatOutputWithoutOffsetSuccess");
     PostCubeConfig fixPipeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16).WithScale0();
     fixPipeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant"});
+    auto setM1Config = SetM1DequantConfig::Basic("SetM1Dequant");
+    setM1Config.SetAttr("dequantouttype", int64_t(DT_FLOAT));
     auto graph = builder.SetSocAscend950()
                      .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
-                     .AddNode(SetM1DequantConfig::Basic("SetM1Dequant"), {0})
+                     .AddNode(setM1Config, {0})
                      .AddPostCube(fixPipeConfig, false)
                      .Connect("Conv2DTranspose", 0, "FixPipe", 0)
                      .Connect("SetM1Dequant", 0, "FixPipe",
@@ -531,7 +538,7 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, setM1FloatOutputWithoutOffsetSucces
                      .Build();
     RunPassAndCheck(graph, SUCCESS, true);
 
-    // the rebuilt SetM1Dequant carries the original float dequantouttype and no offset attr
+    // the rebuilt SetM1Dequant carries FP16 dequantouttype and no offset attr
     GNode rebuiltSetM1;
     EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
     int64_t outDtype = 0;

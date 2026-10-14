@@ -875,6 +875,10 @@ bool Conv2DTransposeFixpipeFusionPass::BuildSetM1DequantNode(EsGraphBuilder& bui
     }
     if (pathOutputDesc.GetDataType() == ge::DT_INT8) {
         m1OutDtype = static_cast<int64_t>(ge::DT_INT8);
+    } else if (pathOutputDesc.GetDataType() == ge::DT_FLOAT16) {
+        // Older PostCube graphs may carry DT_FLOAT on the source SetM1Dequant.
+        // The fused ExtendConvTranspose output and its M1 scale both use FP16.
+        m1OutDtype = static_cast<int64_t>(ge::DT_FLOAT16);
     }
     setM1NewNode.SetAttr(kAttrOutDtype, m1OutDtype);
     // the host op selects the M1 packing path by the presence of the "offset" attr and
