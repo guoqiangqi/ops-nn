@@ -1079,78 +1079,206 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             return;
         }
         if ASCEND_IS_AIC_SCALAR {
-            // save 当前块的寻址与迭代字段(GM基址无需换入: Calc只计算偏移, 触发点用shadow基址)
-            auto savedMStart = self->ctx.curMStartIdx_;
-            auto savedHoStart = self->ctx.curHoStartIdx_;
-            auto savedMIdx = self->ctx.curMIdx_;
-            auto savedNIdx = self->ctx.curNIdx_;
-            auto savedDin = self->ctx.curDinIdx_;
-            auto savedMIter = self->ctx.mIter_;
-            auto savedTailM = self->ctx.tailM_;
-            auto savedSingleCin = self->ctx.singleShapeCin_;
-            // Calc会以"下一块"参数覆写load3d_/realWoSize_: 先保存当前块值,
-            // Calc后把下一块值存入快照(供skip分支直接拷贝), 再恢复当前块值
-            auto savedLoad3d = self->ctx.load3d_;
-            auto savedRealWoSize = self->ctx.realWoSize_;
-            // 切换到下一块(其首个iterate的状态)
-            self->ctx.curMStartIdx_ = nextMStart;
-            self->ctx.curHoStartIdx_ = nextHoStart;
-            self->ctx.curMIdx_ = 0;
-            self->ctx.curNIdx_ = 0;
-            self->ctx.curDinIdx_ = nextDin;
-            self->ctx.mIter_ = nextMIter;
-            self->ctx.tailM_ = nextTailM;
-            self->ctx.singleShapeCin_ = nextSingleCin;
-            UpdateL1ComputeInfo<Intf>(self);
-            if (likely(self->ctx.needComputeFlag_)) {
-                int64_t nextDoutIdx = 0;
-                if (likely(CalcCurDoutIdx<Intf>(self, 0, nextDoutIdx))) {
-                    uint64_t srcOff = 0;
-                    uint64_t dstOff = 0;
-                    bool zeroInit = false;
-                    Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(
-                        self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkDn2NzA_, srcOff, dstOff, zeroInit);
-                    if (self->ctx.xblkDn2NzA_.dnNum > 0) {
-                        self->ctx.xblkASrcOff_ = srcOff;
-                        self->ctx.xblkADstOff_ = dstOff;
-                        self->ctx.xblkAZeroInit_ = zeroInit ? 1 : 0;
-                        self->ctx.xblkB1Ok_ = 0;
-                        // 下一块load3d_/realWoSize_快照: skip分支拷贝替代完整Calc重算
-                        self->ctx.xblkLoad3d_ = self->ctx.load3d_;
-                        self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
-                        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_) {
-                                // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
-                                // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,
-                                // 消除每块2次NCDHW跨步B搬运(碎片化访问, 带宽主要构成)。
-                                // 门控kIter_<=2*stepKb: 每块B1组数<=2时头/二组各占一个
-                                // ping-pong槽且组内不被后续组覆写; 组数>2时槽被循环覆写,
-                                // 无法驻留, 回退为跨块B头预取
-                                self->ctx.b1KeepNext_ = 1;
-                            } else {
-                                // B头部(kIdx=0,kd=0,hk=0,wk=0)的GM源偏移恒为0, 仅预计算尺寸
-                                self->ctx.xblkCinSize_ = CalcCurCinSizeB1(self, 0);
-                                uint32_t nextCoutIdx = 0;
-                                Convolution3DBackpropFunc::CalcCoutIndexAndSizeB1<Intf, false>(self, 0, nextCoutIdx,
-                                                                                               self->ctx.xblkCoutSize_);
-                                self->ctx.xblkB1Ok_ = 1;
-                            }
-                        }
-                        self->ctx.xblkPreloadValid_ = 1;
-                    }
+            // 纯函数版武装(参考conv3d正向Tools对象化): 输入显式传参, 不换入ctx/无save-restore,
+            // 输出直写xblk shadow。eligible裁剪(mIter=1/nIter=1/dk=1/kIdx=0/非splitK/非C04)下
+            // 与原换入版语义一致: curStepK*/kIter*/hoExpand_/curWo*等沿用当前块值(原实现即如此)。
+            const auto* tiling = self->ctx.tiling_;
+            const uint32_t curWi = tiling->wi;
+            // --- UpdateL1ComputeInfo 纯版(mIter=1: baseUseM=tailM; nIter=1: baseUseN不变不输出) ---
+            uint32_t baseUseM = nextTailM;
+            {
+                // NO_SPLIT 的 M clamp(与原分支一致)
+                uint32_t Hd = (tiling->hk - 1) * tiling->dilationH + 1;
+                uint32_t Wd = (tiling->wk - 1) * tiling->dilationW + 1;
+                uint32_t backpropPadDown = tiling->backpropPadDown > 255 ? tiling->backpropPadDown : 255;
+                uint32_t Hp = self->ctx.hoExpand_ + tiling->backpropPadUp + backpropPadDown;
+                uint32_t Wp = (tiling->wo - 1) * tiling->strideW + 1 + tiling->backpropPadLeft +
+                              tiling->backpropPadRight;
+                uint64_t mClamp = (static_cast<uint64_t>(Hp) - Hd + 1) * (Wp - Wd + 1);
+                if (unlikely(mClamp < baseUseM)) {
+                    baseUseM = static_cast<uint32_t>(mClamp);
                 }
             }
-            // restore 当前块(派生字段无需重算: 当前块kIdx=0的加载会重新初始化load3d_等)
-            self->ctx.curMStartIdx_ = savedMStart;
-            self->ctx.curHoStartIdx_ = savedHoStart;
-            self->ctx.curMIdx_ = savedMIdx;
-            self->ctx.curNIdx_ = savedNIdx;
-            self->ctx.curDinIdx_ = savedDin;
-            self->ctx.mIter_ = savedMIter;
-            self->ctx.tailM_ = savedTailM;
-            self->ctx.singleShapeCin_ = savedSingleCin;
-            self->ctx.load3d_ = savedLoad3d;
-            self->ctx.realWoSize_ = savedRealWoSize;
+            // --- UpdateCurHoSize 纯版(curMIdx = nextMStart + 0*baseM) ---
+            uint32_t curHiIdx;
+            uint32_t curWiIdx;
+            if (nextMStart == 0) {
+                curHiIdx = 0;
+                curWiIdx = 0;
+            } else {
+                curHiIdx = static_cast<uint32_t>(nextMStart / curWi);
+                curWiIdx = static_cast<uint32_t>(nextMStart) - curHiIdx * curWi;
+            }
+            uint32_t hiCal = DivCeil(baseUseM + curWiIdx, curWi);
+            int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - tiling->backpropPadUp;
+            uint32_t endHoIdx = curHoIdx + (hiCal + (tiling->hk - 1) * tiling->dilationH);
+            bool needCompute = true;
+            uint32_t curHoSize;
+            if (curHoIdx < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
+                uint32_t realStartHo = curHoIdx < 0 ? 0 : static_cast<uint32_t>(curHoIdx);
+                uint32_t realEndHoIdx = endHoIdx > self->ctx.hoExpand_ ? self->ctx.hoExpand_ : endHoIdx;
+                curHoSize = realEndHoIdx - realStartHo;
+            } else {
+                needCompute = false;
+                curHoSize = 0;
+            }
+            // --- UpdateKComputeStatus 纯版(dk=1: 单kd=0) ---
+            int64_t dTmp = static_cast<int64_t>(nextDin) + tiling->padFront;
+            if (dTmp < 0 || (tiling->strideD > 1 && (dTmp % tiling->strideD > 0)) ||
+                dTmp >= static_cast<int64_t>(tiling->dout) * tiling->strideD) {
+                needCompute = false;
+            }
+            if (likely(needCompute)) {
+                // --- CalcCurDoutIdx 纯版 ---
+                int64_t nextDoutIdx = (tiling->strideD > 1) ? (dTmp / tiling->strideD) : dTmp;
+                // --- CalcA1Dn2NzLoadParams 纯版(kIdx=0, eligible: curCoutIdx=0) ---
+                uint32_t strideH = tiling->strideH;
+                bool needZeroInit = tiling->strideW * strideH > 1;
+                // CalcCurCoutSizeA1(kIdx=0): kaL1Size按窗口位置(当前块值, 原语义)
+                uint32_t kaL1Size;
+                if (unlikely(0 >= self->ctx.kIterStepKaTail)) {
+                    kaL1Size = (self->ctx.stepKaTail - 1) * tiling->baseK + self->ctx.tailK_;
+                } else {
+                    kaL1Size = static_cast<uint32_t>(self->ctx.curStepKa_) * tiling->baseK;
+                }
+                uint32_t curCoutSize = DivHkWk<Intf>(self, kaL1Size);
+                uint32_t curCoutRemain = self->ctx.singleShapeCout_;
+                curCoutSize = curCoutSize < curCoutRemain ? curCoutSize : curCoutRemain;
+                // woExpand 系列(tiling 常量, 与CalcLoadToA1Dn2NzParams一致)
+                uint32_t woExpand = ((tiling->wo - 1) * tiling->strideW) + 1;
+                bool resetWoExpand = tiling->backpropPadLeft < 0 || tiling->backpropPadRight < 0;
+                uint32_t woStart = tiling->backpropPadLeft < 0 ?
+                                       DivCeil(abs(tiling->backpropPadLeft), tiling->strideW) :
+                                       0;
+                uint32_t woEnd = tiling->backpropPadRight < 0 ?
+                                     DivCeil((woExpand + tiling->backpropPadRight), tiling->strideW) :
+                                     DivCeil(woExpand, tiling->strideW);
+                if (resetWoExpand) {
+                    woExpand = woEnd == woStart ? 1 : (woEnd - woStart - 1) * tiling->strideW + 1;
+                }
+                // realWoSize 局部副本(resetWoExpand时改写, 原版写ctx后restore)
+                uint32_t realWoSize = self->ctx.realWoSize_;
+                if (resetWoExpand) {
+                    realWoSize = woEnd - woStart;
+                }
+                // CalcOutToA1DstAddr 纯版(读局部curHoIdx; NO_HK_WK分支读curWo*(当前块, 原语义))
+                uint32_t hDstDataSkipLine = 0;
+                uint32_t actualDstDataStartIdx = (curHoIdx < 0) ? 0 : static_cast<uint32_t>(curHoIdx);
+                if (strideH > 1 && actualDstDataStartIdx % strideH) {
+                    hDstDataSkipLine = AlignUp(actualDstDataStartIdx, strideH) - actualDstDataStartIdx;
+                }
+                uint32_t loadToA1HLoop = DivCeil(curHoSize - hDstDataSkipLine, strideH);
+                uint64_t dstOff = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << tiling->c0BitsA;
+                if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                    loadToA1HLoop = 1;
+                    uint32_t allWoExpand = woExpand;
+                    woExpand = ((realWoSize - 1) * tiling->strideW) + 1;
+                    uint32_t actualDstWoEndIdx = self->ctx.curWoRightIdx_ < 0 ?
+                                                     allWoExpand - 1 + self->ctx.curWoRightIdx_ :
+                                                     0;
+                    if (tiling->strideW > 1 && actualDstWoEndIdx % tiling->strideW) {
+                        woExpand += (actualDstWoEndIdx - AlignDown(actualDstWoEndIdx, tiling->strideW));
+                    }
+                    uint32_t actualDstWoStartIdx = self->ctx.curWoLeftIdx_ < 0 ? 0 : self->ctx.curWoLeftIdx_;
+                    if (tiling->strideW > 1 && actualDstWoStartIdx % tiling->strideW) {
+                        woExpand += (tiling->strideW - actualDstWoStartIdx % tiling->strideW);
+                    }
+                }
+                // dn2NzParams 填充(分支与原版一致)
+                AscendC::Dn2NzParams dn2Nz;
+                if (unlikely(tiling->strideW * strideH > 1 || realWoSize != tiling->wo || resetWoExpand)) {
+                    dn2Nz.dnNum = loadToA1HLoop;
+                    dn2Nz.nValue = realWoSize;
+                    dn2Nz.dValue = curCoutSize;
+                    dn2Nz.srcDnMatrixStride = tiling->wo;
+                    dn2Nz.srcDValue = static_cast<uint32_t>(self->ctx.doHoWo_);
+                    dn2Nz.dstNzC0Stride = curHoSize * woExpand;
+                    dn2Nz.dstNzNStride = tiling->strideW;
+                    dn2Nz.dstNzMatrixStride = strideH * woExpand << tiling->c0BitsA;
+                } else {
+                    dn2Nz.dnNum = 1;
+                    dn2Nz.nValue = loadToA1HLoop * tiling->wo;
+                    dn2Nz.dValue = curCoutSize;
+                    dn2Nz.srcDnMatrixStride = 0;
+                    dn2Nz.srcDValue = static_cast<uint32_t>(self->ctx.doHoWo_);
+                    dn2Nz.dstNzC0Stride = curHoSize * woExpand;
+                    dn2Nz.dstNzNStride = 1;
+                    dn2Nz.dstNzMatrixStride = 0;
+                }
+                // CalcSetFmatrixParams 纯版 → 局部load3d副本(ctx.load3d_拷贝+覆写, kStartPt等
+                // 下一块kIdx=0时UpdateLoadToA2ParamsK会重写, 残留无害)
+                auto l3d = self->ctx.load3d_;
+                l3d.mStartPt = curWiIdx;
+                l3d.l1W = woExpand;
+                l3d.l1H = curHoSize;
+                if (tiling->backpropPadLeft < 0) {
+                    l3d.padList[0] = DivCeil(abs(tiling->backpropPadLeft), tiling->strideW) * tiling->strideW +
+                                     tiling->backpropPadLeft;
+                } else {
+                    l3d.padList[0] = tiling->backpropPadLeft;
+                }
+                if (tiling->backpropPadRight < 0) {
+                    uint32_t woExp2 = ((tiling->wo - 1) * tiling->strideW) + 1;
+                    uint32_t woEnd2 = DivCeil((woExp2 + tiling->backpropPadRight), tiling->strideW);
+                    l3d.padList[1] = woExp2 + tiling->backpropPadRight - ((woEnd2 - 1) * tiling->strideW + 1);
+                } else {
+                    l3d.padList[1] = tiling->backpropPadRight;
+                }
+                l3d.padList[2] = curHoIdx < 0 ? abs(curHoIdx) : 0;
+                if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                    l3d.padList[0] = self->ctx.curWoLeftIdx_ < 0 ? abs(self->ctx.curWoLeftIdx_) : 0;
+                    l3d.padList[1] = self->ctx.curWoRightIdx_ > 0 ? abs(self->ctx.curWoRightIdx_) : 0;
+                }
+                l3d.padList[3] = 255;
+                // srcOff: coOffset(0) + doOffset + hoOffset + woOffset(与原版一致)
+                int64_t curHoStartOffset = nextHoStart < 0 ? 0 : nextHoStart;
+                int64_t curOriHoIdx = curHoIdx; // strideH==1时无放大还原
+                if (strideH > 1) {
+                    int64_t curHoIdxAbs = curHoIdx < 0 ? 0 : curHoIdx;
+                    curOriHoIdx = DivCeil(curHoIdxAbs, strideH) - DivCeil(curHoStartOffset, strideH);
+                }
+                uint64_t hoOffset = static_cast<uint64_t>(curOriHoIdx) * tiling->wo;
+                uint64_t woOffset = 0;
+                if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
+                    woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, tiling->strideW));
+                } else if (tiling->backpropPadLeft < 0) {
+                    woOffset += DivCeil(abs(tiling->backpropPadLeft), tiling->strideW);
+                }
+                uint64_t doOffset = static_cast<uint64_t>(nextDoutIdx) * self->ctx.hoWo_;
+                uint64_t srcOff = static_cast<uint64_t>(doOffset) + hoOffset + woOffset;
+                if (dn2Nz.dnNum > 0) {
+                    self->ctx.xblkDn2NzA_ = dn2Nz;
+                    self->ctx.xblkASrcOff_ = srcOff;
+                    self->ctx.xblkADstOff_ = dstOff;
+                    self->ctx.xblkAZeroInit_ = needZeroInit ? 1 : 0;
+                    self->ctx.xblkB1Ok_ = 0;
+                    self->ctx.xblkLoad3d_ = l3d;
+                    self->ctx.xblkRealWoSize_ = realWoSize;
+                    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                        if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_) {
+                            self->ctx.b1KeepNext_ = 1;
+                        } else {
+                            // CalcCurCinSizeB1 纯版(curCinIdx=0)
+                            uint32_t cinRemain = nextSingleCin;
+                            self->ctx.xblkCinSize_ = tiling->baseN < cinRemain ? tiling->baseN : cinRemain;
+                            // CalcCoutIndexAndSizeB1 纯版(kIdx=0, eligible: curCoutIdx=0)
+                            uint32_t kbL1Size;
+                            if (unlikely(0 >= self->ctx.kIterStepKbTail)) {
+                                kbL1Size = (self->ctx.stepKbTail - 1) * tiling->baseK + self->ctx.tailK_;
+                            } else {
+                                kbL1Size = static_cast<uint32_t>(self->ctx.curStepKb_) * tiling->baseK;
+                            }
+                            uint32_t coutSizeB1 = DivHkWk<Intf>(self, kbL1Size);
+                            uint32_t coutRemainB1 = self->ctx.singleShapeCout_;
+                            self->ctx.xblkCoutSize_ = coutSizeB1 < coutRemainB1 ? coutSizeB1 : coutRemainB1;
+                            self->ctx.xblkB1Ok_ = 1;
+                        }
+                    }
+                    self->ctx.xblkPreloadValid_ = 1;
+                    return;
+                }
+            }
+            return;
         }
     }
 }
