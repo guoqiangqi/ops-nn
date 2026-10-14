@@ -14,7 +14,7 @@
  */
 #include "log/log.h"
 #include "infershape_broadcast_util.h"
-#include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "register/op_impl_registry.h"
 
 using namespace ge;
@@ -34,13 +34,7 @@ static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* con
 static ge::graphStatus InferShapeForGeluGradV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do GeluGradV2InferShape");
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo optional_info;
-    OP_CHECK_IF((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
-                 ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "soc version is %s", platform_info.str_info.short_soc_version.c_str());
-    if (platform_info.str_info.short_soc_version == "Ascend950") {
+    if (ops::IsDav3510Arch()) {
         const size_t inputCount = 2;
         std::vector<const gert::Shape*> to_broadcast_shapes(inputCount);
         for (size_t i = 0; i < inputCount; i++) {

@@ -39,6 +39,7 @@
 #include "ascend_quant_v2_scatter_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "ge/ge_utils.h"
 #include "compliant_node_builder.h"
 
@@ -240,7 +241,7 @@ static bool IsTargetPlatform()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, PASS_NAME.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform950 = (soc == "Ascend950");
+    bool is_platform950 = ops::IsDav3510Arch();
     OPS_LOG_D(PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
     if (!is_platform950) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform is not supported, this pass only works on Ascend950.");
