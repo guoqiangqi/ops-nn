@@ -37,7 +37,7 @@ static constexpr int64_t DIM_NUM_4D = 4;
 static constexpr int64_t DIM_NUM_5D = 5;
 static constexpr int64_t MAX_SHAPE_DIM = 5;
 
-// 支持的输入 dtype 字节宽度（maxDtypeSize 基准为 fp32 的 4 字节）
+// fp32 元素字节数：maxDtypeSize / blockF32 / cacheLevelStride 的换算基准
 static constexpr int64_t FP32_SIZE = 4;
 
 // UB config per reduction paradigm:
@@ -509,8 +509,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* ctx, const TilingCtx& 
 static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr)
-        return;
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
     td->axisNum = GLLP_AXIS_NUM_AR;
     td->axisShape[0] = tc.A;
     td->axisShape[1] = tc.R;
@@ -534,8 +533,7 @@ static void FillEmptyATilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr)
-        return;
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
     td->usedCoreNum = 0;
     td->aLoopCntTotal = 0;
     td->aSplitChunkCnt = 0;
@@ -559,8 +557,7 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    if (td == nullptr)
-        return;
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
     int64_t totalA = tc.A;
     // Same cachelineTmp rule as the normal path (platform cacheLineSize, never hard-coded)
     const int64_t bsElem = static_cast<int64_t>(tc.blockSize) / tc.dtypeSize;
