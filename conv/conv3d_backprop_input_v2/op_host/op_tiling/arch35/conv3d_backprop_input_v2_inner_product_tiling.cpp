@@ -57,6 +57,8 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
+constexpr uint64_t VEC_TRANS_CIN_FULL_CORE_NUM = 10;
+constexpr uint64_t VEC_TRANS_METRIC_THRESHOLD_X100 = 131072;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -1187,6 +1189,10 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
     if (vecUseSize > platformInfo_.ub_size) {
         return false;
     }
+    // 改为（fp32/hf32 走新策略，其他dtype保持原经验判断）
+    if (static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT)) {
+        return CheckVecTransBoundary(coreParams, l1Params, l0Params);
+    }
 
     // 核内切K，一轮任务内多次LoadToB1
     bool isMultiLoadToB1 = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l1Params.stepKb) *
@@ -1208,6 +1214,67 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
     }
 
     return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::CheckVecTransBoundary(const CoreTilingParams& coreParams,
+                                                         const L1TilingParams& l1Params,
+                                                         const L0TilingParams& l0Params) const
+{
+    if (tilingRunInfo_.enableSplitK) {
+        return true;
+    }
+    if (coreParams.singleCoreCin == 0 || l0Params.baseN == 0 || runInfo_.dedx_d == 0 || runInfo_.dedx_cin_g == 0 ||
+        runInfo_.dedy_cout_g == 0) {
+        return false;
+    }
+    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t MDB = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
+                   Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
+                   Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
+    uint64_t cubeCnt = MDB * Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    uint64_t coreNumNoTrans = std::min(cubeCnt, static_cast<uint64_t>(coreNum_));
+    uint64_t cinCoreCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    if (MDB >= coreNumNoTrans) {
+        return true; // 此时N无分核效果，开启前置转置更佳
+    } else {
+        if (coreNumNoTrans / MDB >= 10) {
+            return false;
+        } else {
+            // 这时候N分核效果不太够，又没有 MDB 的重复加载 B 矩阵次数，就需要综合考虑cout、Cin、MDB等因子
+            // 核内切K，一轮任务内多次LoadToB1
+            // baseK == 8 && baseN不大 -> load2d/3d/MMAD 粒度太薄 -> MTE1/CUBE Bound 能够掩盖MTE2 -> 前置转置无收益
+            if (l0Params.baseK == 8 && l0Params.baseN < 320) { // 320是经验值
+                return false;
+            }
+            // dk==1 && kh*kw<=4 -> 前置转置在dkhkwk维padding占比过高，有效带宽太低（带宽利用率低）
+            if (runInfo_.kernel_d == 1 && runInfo_.kernel_h * runInfo_.kernel_w <= 4) {
+                return false;
+            }
+            bool isMultiLoadToB1 = Ops::Base::CeilDiv(tilingRunInfo_.kValue,
+                                                      static_cast<uint64_t>(l1Params.stepKb) *
+                                                          static_cast<uint64_t>(l0Params.baseK)) > 1 ||
+                                   (runInfo_.kernel_d > 1 && runInfo_.dedx_d > 1);
+            // 正常数据类型，baseM>=512时MMAD基本能掩盖MTE2
+            bool isMmadCoverMte2 = l0Params.baseM >= BASIC_BLOCK_SIZE_512;
+            if (static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_BF16) &&
+                runInfo_.kernel_h <= NUM_THREE &&
+                runInfo_.kernel_w <= NUM_THREE) { // NUM_THREE = 3: loadToB1的效率与kernel大小有关
+                // 16bit的loadToB1不需要transpose，MTE2带宽压力相对较小，实测baseM>=384时MMAD基本能掩盖MTE2
+                isMmadCoverMte2 = l0Params.baseM >= (BASIC_BLOCK_SIZE_256 + BASIC_BLOCK_SIZE_128);
+            }
+            if (static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT) && !runInfo_.hf32_flag) {
+                // fp32 Cube计算慢8倍，baseM阈值取256。
+                isMmadCoverMte2 = l0Params.baseM >= BASIC_BLOCK_SIZE_256;
+            }
+            if (isMultiLoadToB1 && isMmadCoverMte2) {
+                return false;
+            }
+            uint64_t metricX100 = static_cast<uint64_t>(runInfo_.dedy_cout_g) * MDB * l0Params.baseN * coreNumNoTrans *
+                                  runInfo_.kernel_d * runInfo_.dedx_d * runInfo_.kernel_h * runInfo_.kernel_w /
+                                  (cinCoreCnt * cinCoreCnt);
+            return metricX100 > VEC_TRANS_METRIC_THRESHOLD_X100;
+        }
+    }
 }
 
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
