@@ -23,8 +23,4 @@ public:
 } // namespace fusion
 } // namespace ge
 
-namespace ops {
-using AddLayerNormFusionPass = ge::fusion::AddLayerNormFusionPass;
-} // namespace ops
-
 #endif // NN_ADD_LAYER_NORM_FUSION_PASS_H
