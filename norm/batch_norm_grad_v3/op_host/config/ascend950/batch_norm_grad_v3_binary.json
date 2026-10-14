@@ -132,7 +132,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -266,7 +271,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -400,7 +410,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -534,7 +549,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -668,7 +688,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -802,7 +827,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -936,7 +966,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1070,7 +1105,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1204,7 +1244,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1338,7 +1383,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1472,7 +1522,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1606,7 +1661,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1740,7 +1800,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -1874,7 +1939,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2008,7 +2078,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2142,7 +2217,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2276,7 +2356,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2410,7 +2495,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2544,7 +2634,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2678,7 +2773,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2812,7 +2912,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -2946,7 +3051,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3080,7 +3190,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3214,7 +3329,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3348,7 +3468,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3482,7 +3607,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3616,7 +3746,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     },
     {
@@ -3750,7 +3885,12 @@
             "name": "version",
             "dtype": "int",
             "value": null
-        }
+        },
+          {
+            "name": "output_mask",
+            "dtype": "list_bool",
+            "value": null
+          }
       ]
     }
   ]

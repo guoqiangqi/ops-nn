@@ -383,6 +383,9 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapeAttrsInfo()
 {
     OP_LOGD(context_->GetNodeName(), "TilingContext: %s", optiling::BNGDebugTilingContext(context_).c_str());
 
+    OP_TILING_CHECK(ParseBatchNormGradV3OutputMask(context_, outputMask_) != ge::GRAPH_SUCCESS, ,
+                    return ge::GRAPH_FAILED);
+
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
@@ -565,6 +568,7 @@ ge::graphStatus BatchNormGradV3RARFullLoadTilingBase::PostTiling()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
+    tilingData.set_outputMask(outputMask_);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -726,6 +730,7 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
     size_t* curWorkspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, curWorkspaces);
     curWorkspaces[0] = workspaceSize_;
+    tilingData.set_outputMask(outputMask_);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -853,6 +858,7 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::PostTiling()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
+    tilingData.set_outputMask(outputMask_);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -937,6 +943,7 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
     size_t* raWorkspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, raWorkspaces);
     raWorkspaces[0] = workspaceSize_;
+    tilingData.set_outputMask(outputMask_);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;

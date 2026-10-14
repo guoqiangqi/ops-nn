@@ -39,6 +39,9 @@ class BatchNormGradV3InferChannelLast {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline BatchNormGradV3InferChannelLast(){};
 
     __aicore__ inline BatchNormGradV3InferChannelLast(const BatchNormGradV3InferChannelLastTilingData* tilingDataIn)
@@ -193,7 +196,9 @@ private:
         extParams.dstStride = (tilingData_->totalALen - curTileALen) * sizeof(T1);
         extParams.blockCount = curTileBLen;
 
-        DataCopyPad(dxGm_[dxGmOffset], dx, extParams);
+        if ((outputMask_ & 1) != 0) {
+            DataCopyPad(dxGm_[dxGmOffset], dx, extParams);
+        }
 
         dxQueue_.FreeTensor(dx);
     }

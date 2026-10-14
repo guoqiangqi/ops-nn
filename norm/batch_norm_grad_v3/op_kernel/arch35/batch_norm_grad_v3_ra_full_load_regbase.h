@@ -29,6 +29,9 @@ using AscendC::Reg::MemType;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RAFullLoad {
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline void ComputeStoreDx(__ubuf__ DY_TYPE* xAddr, __ubuf__ DY_TYPE* dyAddr, __ubuf__ float* dxAddr,
                                           RegTensor<float>& meanReg, RegTensor<float>& rstdReg,
                                           RegTensor<float>& gammaReg, RegTensor<float>& dgammaReg,
@@ -576,19 +579,25 @@ public:
         // store dbeta
         dbetaOutQue_.EnQue(dbeta);
         dbeta = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-        CopyOut(dbetaGm_[gmOffset], dbeta, factor);
+        if ((outputMask_ & 4) != 0) {
+            CopyOut(dbetaGm_[gmOffset], dbeta, factor);
+        }
         dbetaOutQue_.FreeTensor(dbeta);
 
         // store dgamma
         dgammaOutQue_.EnQue(dgamma);
         dgamma = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-        CopyOut(dgammaGm_[gmOffset], dgamma, factor);
+        if ((outputMask_ & 2) != 0) {
+            CopyOut(dgammaGm_[gmOffset], dgamma, factor);
+        }
         dgammaOutQue_.FreeTensor(dgamma);
 
         // store dx
         dxOutQue_.EnQue(dx);
         dx = dxOutQue_.template DeQue<DY_TYPE>();
-        CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+        if ((outputMask_ & 1) != 0) {
+            CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+        }
         dxOutQue_.FreeTensor(dx);
     }
 

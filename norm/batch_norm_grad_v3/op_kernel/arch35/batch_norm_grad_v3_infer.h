@@ -39,6 +39,9 @@ class BatchNormGradV3Infer {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline BatchNormGradV3Infer(){};
 
     __aicore__ inline BatchNormGradV3Infer(const BatchNormGradV3InferTilingData* tilingDataIn)
@@ -218,7 +221,9 @@ private:
         copyInParams.blockLen = curTileB1Len * sizeof(T1);
         copyInParams.srcStride = (tilingData_->tileBlockB1Len - curTileB1Len) * sizeof(T1) / BLOCK_SIZE;
         copyInParams.dstStride = (tilingData_->totalB1Len - curTileB1Len) * sizeof(T1);
-        DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        if ((outputMask_ & 1) != 0) {
+            DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        }
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
         dxQueue_.FreeTensor(dx);
     }

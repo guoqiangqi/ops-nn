@@ -35,6 +35,9 @@ static constexpr int32_t BLOCK_FP32_NUMS = BLOCK_SIZE / sizeof(float);
 template <typename DY_DTYPE, typename WEIGHT_DTYPE>
 class BatchNormGradV3RARSplitCoreR1 {
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline BatchNormGradV3RARSplitCoreR1(TPipe* pipeIn,
                                                     const BatchNormGradV3RARSplitCoreR1TilingData* tilingDataIn)
     {
@@ -531,11 +534,15 @@ public:
         copyOutParams.dstStride = 0;
 
         LocalTensor<WEIGHT_DTYPE> dbeta = dbetaOutQue_.DeQue<WEIGHT_DTYPE>();
-        DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dbetaGm_[offset], dbeta, copyOutParams);
+        if ((outputMask_ & 4) != 0) {
+            DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dbetaGm_[offset], dbeta, copyOutParams);
+        }
         dbetaOutQue_.FreeTensor(dbeta);
 
         LocalTensor<WEIGHT_DTYPE> dgamma = dgammaOutQue_.DeQue<WEIGHT_DTYPE>();
-        DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dgammaGm_[offset], dgamma, copyOutParams);
+        if ((outputMask_ & 2) != 0) {
+            DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dgammaGm_[offset], dgamma, copyOutParams);
+        }
         dgammaOutQue_.FreeTensor(dgamma);
 
         // 拷贝到workspace 临时空间
@@ -721,7 +728,9 @@ public:
         SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
 
         LocalTensor<DY_DTYPE> dxTensor = dxOutQue_.DeQue<DY_DTYPE>();
-        DataCopyPad<DY_DTYPE, PaddingMode::Normal>(dxGm_[offset], dxTensor, copyOutParams);
+        if ((outputMask_ & 1) != 0) {
+            DataCopyPad<DY_DTYPE, PaddingMode::Normal>(dxGm_[offset], dxTensor, copyOutParams);
+        }
         dxOutQue_.FreeTensor(dxTensor);
 
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);

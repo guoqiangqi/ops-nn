@@ -32,6 +32,9 @@ constexpr uint32_t RA_SPLIT_R_MODE_FUSED_PAIR = 2;
 template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC>
 class BatchNormGradV3RASplitR {
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     static constexpr uint32_t MODE_GENERIC = RA_SPLIT_R_MODE_GENERIC;
     static constexpr uint32_t MODE_FUSED_SINGLE = RA_SPLIT_R_MODE_FUSED_SINGLE;
     static constexpr uint32_t MODE_FUSED_PAIR = RA_SPLIT_R_MODE_FUSED_PAIR;
@@ -673,8 +676,13 @@ private:
         copyOutParams.dstStride = 0;
 
         LocalTensor<WEIGHT_TYPE> dbetaOutTensor = dbetaOutQue_.DeQue<WEIGHT_TYPE>();
-        DataCopyPad<WEIGHT_TYPE, PaddingMode::Normal>(dbetaGm_[offset], dbetaOutTensor, copyOutParams);
-        DataCopyPad<WEIGHT_TYPE, PaddingMode::Normal>(dgammaGm_[offset], dbetaOutTensor[aFactorAlign_], copyOutParams);
+        if ((outputMask_ & 4) != 0) {
+            DataCopyPad<WEIGHT_TYPE, PaddingMode::Normal>(dbetaGm_[offset], dbetaOutTensor, copyOutParams);
+        }
+        if ((outputMask_ & 2) != 0) {
+            DataCopyPad<WEIGHT_TYPE, PaddingMode::Normal>(dgammaGm_[offset], dbetaOutTensor[aFactorAlign_],
+                                                          copyOutParams);
+        }
         dbetaOutQue_.FreeTensor(dbetaOutTensor);
     }
 
@@ -795,7 +803,9 @@ private:
         copyParams.dstStride = (dstStride - colSize) * sizeof(DY_TYPE);
 
         LocalTensor<DY_TYPE> dxTensor = dxOutQue_.template DeQue<DY_TYPE>();
-        DataCopyPad<DY_TYPE, PaddingMode::Normal>(dxGm_[offset], dxTensor, copyParams);
+        if ((outputMask_ & 1) != 0) {
+            DataCopyPad<DY_TYPE, PaddingMode::Normal>(dxGm_[offset], dxTensor, copyParams);
+        }
         dxOutQue_.FreeTensor(dxTensor);
     }
 

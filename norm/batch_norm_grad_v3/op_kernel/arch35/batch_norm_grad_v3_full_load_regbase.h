@@ -26,6 +26,9 @@ using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARFullLoad {
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd,
@@ -144,11 +147,15 @@ public:
             gammaInQue_.FreeTensor(gamma);
 
             LocalTensor<WEIGHT_TYPE> dbetaOut = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-            CopyOutNormParam(dbetaOut, dbetaGm_, meanOffset, a);
+            if ((outputMask_ & 4) != 0) {
+                CopyOutNormParam(dbetaOut, dbetaGm_, meanOffset, a);
+            }
             dbetaOutQue_.FreeTensor(dbetaOut);
 
             LocalTensor<WEIGHT_TYPE> dgammaOut = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-            CopyOutNormParam(dgammaOut, dgammaGm_, meanOffset, a);
+            if ((outputMask_ & 2) != 0) {
+                CopyOutNormParam(dgammaOut, dgammaGm_, meanOffset, a);
+            }
             dgammaOutQue_.FreeTensor(dgammaOut);
 
             CopyOutDx(x, offset, a);
@@ -509,7 +516,9 @@ public:
 
     __aicore__ inline void CopyOutDx(LocalTensor<DY_TYPE>& dx, uint64_t offset, uint32_t a)
     {
-        CopyOutRAR(dx, dxGm_, offset, a);
+        if ((outputMask_ & 1) != 0) {
+            CopyOutRAR(dx, dxGm_, offset, a);
+        }
     }
 
     __aicore__ inline void CopyInRAR(LocalTensor<DY_TYPE>& localTensor, GlobalTensor<DY_TYPE>& globalTensor,

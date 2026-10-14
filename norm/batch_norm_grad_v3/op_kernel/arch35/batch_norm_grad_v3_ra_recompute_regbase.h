@@ -28,6 +28,9 @@ using AscendC::Reg::MemType;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARecompute {
 public:
+    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
+
     __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe) { pipe_ = pipe; }
 
     __aicore__ inline void Init(__gm__ uint8_t* dy, __gm__ uint8_t* x, __gm__ uint8_t* mean, __gm__ uint8_t* rstd,
@@ -348,7 +351,9 @@ public:
         // Copy Out dxTensor
         dxOutQue_.EnQue(dxTensor);
         dxTensor = dxOutQue_.template DeQue<DY_TYPE>();
-        CopyOut(dxGm_[offset], dxTensor, rLength, aLength, aDim_, aLoopFactorAligned);
+        if ((outputMask_ & 1) != 0) {
+            CopyOut(dxGm_[offset], dxTensor, rLength, aLength, aDim_, aLoopFactorAligned);
+        }
         dxOutQue_.FreeTensor(dxTensor);
     }
 
@@ -419,11 +424,15 @@ public:
         dbetaOutQue_.EnQue(dbetaTensor);
         dbetaTensor = dbetaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dbetaType = dbetaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        CopyOut(dbetaGm_[gmOffset], dbetaType, aLength);
+        if ((outputMask_ & 4) != 0) {
+            CopyOut(dbetaGm_[gmOffset], dbetaType, aLength);
+        }
         dgammaOutQue_.EnQue(dgammaTensor);
         dgammaTensor = dgammaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dgammaType = dgammaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        CopyOut(dgammaGm_[gmOffset], dgammaType, aLength);
+        if ((outputMask_ & 2) != 0) {
+            CopyOut(dgammaGm_[gmOffset], dgammaType, aLength);
+        }
 
         gammaInQue_.FreeTensor(gammaTensor);
         meanInQue_.FreeTensor(meanTensor);

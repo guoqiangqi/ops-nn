@@ -17,6 +17,7 @@
 #define BATCH_NORM_GRAD_V3_TILING_INFER_BASE_H_
 
 #include "op_host/tiling_base.h"
+#include "batch_norm_grad_v3_output_mask.h"
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_api/op_util.h"
@@ -83,6 +84,7 @@ public:
     }
 
 protected:
+    uint64_t outputMask_{7};
     bool IsCapable() override { return true; }
 
     // 1、获取INPUT/OUTPUT/ATTR信息
