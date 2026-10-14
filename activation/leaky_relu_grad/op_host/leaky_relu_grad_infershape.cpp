@@ -18,6 +18,6 @@
 using namespace ge;
 namespace ops {
 
-IMPL_OP_INFERSHAPE(LeakyReluGrad).InferShape(Ops::Base::InferShape4Broadcast);
+IMPL_OP_INFERSHAPE(LeakyReluGrad).InferShape(Ops::Base::InferShape4Broadcast).InferOutDataTypeSameWithFirstInput();
 
 }

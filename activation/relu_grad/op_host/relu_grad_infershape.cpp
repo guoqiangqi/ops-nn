@@ -17,5 +17,5 @@
 
 using namespace ge;
 namespace ops {
-IMPL_OP_INFERSHAPE(ReluGrad).InferShape(Ops::Base::InferShape4Broadcast);
+IMPL_OP_INFERSHAPE(ReluGrad).InferShape(Ops::Base::InferShape4Broadcast).InferOutDataTypeSameWithFirstInput();
 } // namespace ops

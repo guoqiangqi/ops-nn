@@ -13,6 +13,7 @@
 #include "register/op_impl_registry.h"
 #include <list>
 #include <algorithm>
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ge;
 namespace ops {
@@ -144,8 +145,7 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     OP_CHECK_IF(fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
                     ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED;);
-    if (platformInfo.str_info.short_soc_version == "Ascend950" ||
-        platformInfo.str_info.short_soc_version == "Ascend350") {
+    if (platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510)) {
         // 950/350不支持NC1HWC0
         *mask_shape = *x_shape;
         return GRAPH_SUCCESS;
