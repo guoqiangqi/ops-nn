@@ -294,7 +294,9 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             ReduceSum(vSum, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
         }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        if (mergeRepeats > 0) {
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        }
         pregLoop = UpdateMask<float>(meanSreg);
         DataCopy(mainA, workAddr);
         ReduceSum(vSum, mainA, pregLoop);
