@@ -32,10 +32,10 @@ struct QbmmX2PerGroupTile {
 /**
  * Packed INT4 FRACTAL_NZ reader used by the concrete group MMAD.
  *
- * DataCopyPadExtParams lengths/strides are bytes after ReinterpretCast<uint8_t>,
- * therefore all logical INT4 element counts are divided by two here. Keeping
- * this conversion in one place avoids mixing logical offsets and byte offsets
- * in the MMAD loop.
+ * For GM-to-L1 DataCopyPad, DataCopyExtParams blockLen and srcStride use bytes,
+ * while dstStride uses 32-byte data blocks, even after ReinterpretCast<uint8_t>.
+ * Convert logical INT4 element counts to bytes first, then convert the L1 gap
+ * to data blocks. Tensor offsets after ReinterpretCast<uint8_t> use bytes.
  */
 template <bool transB>
 class QbmmX2PerGroupA8W4WeightNzCopy {
@@ -83,7 +83,8 @@ public:
             params.blockCount = static_cast<uint32_t>(Align(tile.actualN, c0) / c0);
             params.blockLen = static_cast<uint32_t>(Int4Bytes(copyK * c0));
             params.srcStride = static_cast<uint32_t>(Int4Bytes((kAlign16 - copyK) * c0));
-            params.dstStride = static_cast<uint32_t>(Int4Bytes((l1KPad - copyK) * c0));
+            // L1 destination gaps are measured in 32-byte data blocks, not bytes.
+            params.dstStride = static_cast<uint32_t>(Int4Bytes((l1KPad - copyK) * c0) / QBMM_DATA_BLOCK);
             elementOffset = (tile.nOffset / c0) * kAlign16 * c0 + kOffset * c0;
         }
 
