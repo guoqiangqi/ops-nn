@@ -26,7 +26,7 @@ namespace ops {
 static constexpr int64_t IDX_PREDICT = 0;
 static constexpr int64_t IDX_Y = 0;
 
-static ge::graphStatus InferDataTypeLpLoss(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeLpLoss(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeLpLoss");
     context->SetOutputDataType(IDX_Y, context->GetInputDataType(IDX_PREDICT));

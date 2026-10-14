@@ -26,7 +26,7 @@ namespace ops {
 static constexpr int64_t IDX_X = 0;
 static constexpr int64_t IDX_OUTPUT = 0;
 
-static ge::graphStatus InferDataTypeBinaryCrossEntropyGrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeBinaryCrossEntropyGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBinaryCrossEntropyGrad");
     context->SetOutputDataType(IDX_OUTPUT, context->GetInputDataType(IDX_X));

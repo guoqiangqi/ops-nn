@@ -45,14 +45,14 @@ TEST_F(DeformableOffsetsGradTiling, deformable_offsets_grad_test_0)
         },
         {
             gert::TilingContextPara::OpAttr("strides",
-                                            Ops::Cv::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 1})),
-            gert::TilingContextPara::OpAttr("pads", Ops::Cv::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})),
-            gert::TilingContextPara::OpAttr("ksize", Ops::Cv::AnyValue::CreateFrom<std::vector<int64_t>>({2, 5})),
+                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 1})),
+            gert::TilingContextPara::OpAttr("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})),
+            gert::TilingContextPara::OpAttr("ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 5})),
             gert::TilingContextPara::OpAttr("dilations",
-                                            Ops::Cv::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 1, 1})),
-            gert::TilingContextPara::OpAttr("data_format", Ops::Cv::AnyValue::CreateFrom<string>("NHWC")),
-            gert::TilingContextPara::OpAttr("deformable_groups", Ops::Cv::AnyValue::CreateFrom<int64_t>(8)),
-            gert::TilingContextPara::OpAttr("modulated", Ops::Cv::AnyValue::CreateFrom<bool>(true)),
+                                            Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 2, 1, 1})),
+            gert::TilingContextPara::OpAttr("data_format", Ops::NN::AnyValue::CreateFrom<string>("NHWC")),
+            gert::TilingContextPara::OpAttr("deformable_groups", Ops::NN::AnyValue::CreateFrom<int64_t>(8)),
+            gert::TilingContextPara::OpAttr("modulated", Ops::NN::AnyValue::CreateFrom<bool>(true)),
         },
         &compileInfo);
     uint64_t expectTilingKey = 1001;

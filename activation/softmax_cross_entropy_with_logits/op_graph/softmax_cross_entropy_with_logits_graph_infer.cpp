@@ -27,7 +27,7 @@ static constexpr int64_t IDX_FEATURES = 0;
 static constexpr int64_t IDX_LOSS = 0;
 static constexpr int64_t IDX_BACKPROP = 1;
 
-static ge::graphStatus InferDataTypeSoftmaxCrossEntropyWithLogits(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeSoftmaxCrossEntropyWithLogits(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeSoftmaxCrossEntropyWithLogits");
     context->SetOutputDataType(IDX_LOSS, context->GetInputDataType(IDX_FEATURES));

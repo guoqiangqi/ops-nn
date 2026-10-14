@@ -30,7 +30,7 @@ static constexpr int64_t IDX_OUTPUT0 = 0;
 static constexpr int64_t IDX_OUTPUT1 = 1;
 static constexpr int64_t IDX_OUTPUT2 = 2;
 
-static ge::graphStatus InferDataTypeAdamApplyOneWithDecayAssign(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeAdamApplyOneWithDecayAssign(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAdamApplyOneWithDecayAssign");
     context->SetOutputDataType(IDX_OUTPUT0, context->GetInputDataType(IDX_INPUT1));

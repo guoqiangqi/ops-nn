@@ -48,3 +48,33 @@ TEST_F(DeformableOffsetsGradInfershapeTest, deformable_offsets_grad_infershape_t
     EXPECT_EQ(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)->GetDim(2), 16);
     EXPECT_EQ(holder.GetContext<gert::InferShapeContext>()->GetOutputShape(1)->GetDim(3), 16);
 }
+
+// 动态 shape 推导：grad_x 跟随 x（含 -1），grad_offsets 跟随 offsets（含 -1）
+TEST_F(DeformableOffsetsGradInfershapeTest, deformable_offsets_grad_infershape_test_dynamic)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("DeformableOffsetsGrad"), nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DeformableOffsetsGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+    gert::Shape gradShape = {-1, -1, -1, -1};
+    gert::Shape xShape = {-1, 4, -1, -1};
+    gert::Shape offsetsShape = {-1, 27, -1, -1};
+    gert::Shape gradXOutShape = {};
+    gert::Shape gradOffsetsOutShape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 2)
+                      .InputShapes({&gradShape, &xShape, &offsetsShape})
+                      .OutputShapes({&gradXOutShape, &gradOffsetsOutShape})
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 4);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(2), -1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(3), -1);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(1), 27);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(2), -1);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(3), -1);
+}
