@@ -882,20 +882,6 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_adjust_layout
              EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
              EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
          }},
-        {"native_cross_format",
-         []() {
-             TestGraph builder("adjust_layout_native_cross");
-             auto graph = builder.SetSocFuse()
-                              .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC))
-                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
-                              .Connect("Conv2D", 0, "AscendDequant", 0)
-                              .SetOutput("AscendDequant")
-                              .Build();
-             builder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_FRACTAL_Z);
-             builder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NCHW);
-             return graph;
-         },
-         [](GraphPtr& graph) { EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D")); }},
         {"dual_output_skip_transpose",
          []() {
              TestGraph builder("adjust_layout_dual");
