@@ -16,16 +16,9 @@
  * \file grouped_matmul_situ_quant_tiling.cpp
  * \brief GroupedMatmulSituQuant tiling entry (function-style, no strategy registry).
  *
- * Tiling policy follows ops/gmm grouped_matmul S8S4 (GroupedS8S4BasicApiTiling::DoLibApiTiling)
- * for the Blaze fixpipe-quant stage and the K3 dequant_situ_quant tiling for stage-2:
- *   baseM/baseN = min(shape, 256) aligned to 16, baseK = 128, kAL1 = kBL1 = min(256, CeilAlign(K,256)),
- *   quantGroupSize = K (per-channel, KGroupCount = 1), quantMode = PERCHANNEL_MODE (0x2),
- *   dbL0C = 1 (conservative), nBufferNum = 2.
- *
- * User workspace layout (all offsets 512B-aligned, in element order):
- *   packed INT4: [expandedWeight | tileWorkspace (per-AIC half slots) | gmmOut (BF16, totalM x N)]
- *   INT8 fast path: [tileWorkspace | gmmOut]
- *   MXFP8 x MXFP4: [gmmOut] (the component performs tile-local weight prologue in L1)
+ * The only supported matrix pair is MXFP8(E4M3) x MXFP4(E2M1). The ops-tensor
+ * component performs tile-local weight prologue in L1, so user workspace is
+ * only the BF16 (totalM,N) hand-off to SituQuant.
  * The reported workspace adds the 16MB system area on top (GetUserWorkspace skips it).
  */
 #include "grouped_matmul_situ_quant_tiling.h"
@@ -59,23 +52,7 @@ constexpr uint32_t LINEAR_BETA_ATTR_INDEX = 1;
 constexpr uint32_t ACTIVATE_LEFT_ATTR_INDEX = 2;
 constexpr uint32_t GROUP_LIST_TYPE_ATTR_INDEX = 3;
 
-// Blaze::Gemm::QuantMode::PERCHANNEL_MODE (blaze/gemm/utils/common_utils.h).
-constexpr uint32_t GMSQ_QUANT_MODE_PERCHANNEL = 0x2U;
-
-// Fixed tile policy (S8S4 defaults, validated for the business shape).
-// dbL0C is pinned to 1 (see the tiling function comment); l0cSize is queried
-// and logged only, for the perf attribution work in Anotes/lanqu/performance/.
-constexpr uint32_t GMSQ_BASE_M = 256U;
-constexpr uint32_t GMSQ_BASE_N = 256U;
-constexpr uint32_t GMSQ_BASE_K = 128U;
-constexpr uint32_t GMSQ_K_L1 = 256U;
-constexpr uint32_t GMSQ_CUBE_BLOCK = 16U;
-constexpr uint32_t GMSQ_N_BUFFER_NUM = 2U;
-constexpr uint8_t GMSQ_DB_L0C = 1U;
-
 constexpr uint64_t GMSQ_ALIGN_BYTES = 512UL;
-constexpr uint64_t GMSQ_NZ_K_ALIGN = 16UL;
-constexpr uint64_t GMSQ_NZ_N_ALIGN = 32UL;
 constexpr uint64_t GMSQ_SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // runtime-reserved 16MB
 constexpr uint64_t GMSQ_UB_RESERVED = 1024UL;
 constexpr uint64_t GMSQ_UB_OUT_GUARD = 32UL;
@@ -102,40 +79,24 @@ uint64_t CeilAlign(uint64_t value, uint64_t align)
     return (value + align - 1UL) / align * align;
 }
 
-// Validated baseM/baseN grid of the Blaze fixpipe-quant stage (see the tile-shape
-// guard comment at the call site). Values outside this grid are untested upstream.
-// A grouped matmul's useful M is the per-expert token count, not totalM. Using
-// totalM here makes decode batches select a 256-row tile even when each expert
-// has only a few dozen rows.
-uint32_t SnapBaseMToValidatedGrid(uint64_t m, uint64_t expertCount)
+// Small/medium groups use the same M64 tile that produced correct M=1024 board
+// results. This avoids the unvalidated M256xN256 tile behind mx_m_tail_baseM.
+// Prefill groups keep M256 so the 21k/512k throughput path is unchanged.
+uint32_t SelectMxBaseM(uint64_t totalM, uint64_t expertCount)
 {
-    if (m <= 16UL) {
+    if (totalM <= 16UL) {
         return 16U;
     }
-    if (m <= 64UL) {
+    const uint64_t avgExpertM = (totalM + expertCount - 1UL) / expertCount;
+    if (avgExpertM <= 256UL) {
         return 64U;
     }
-    const uint64_t avgExpertM = (m + expertCount - 1UL) / expertCount;
-    if (avgExpertM <= 128UL) {
-        return 64U;
-    }
-    return 256U; // covers 65..256 and everything above (min(m, 256) semantics)
-}
-
-uint32_t SnapBaseNToValidatedGrid(uint64_t n)
-{
-    return n <= 64UL ? 64U : 256U;
+    return 256U;
 }
 
 ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
-                                 int64_t& expertNum, int64_t& n, bool isMx)
+                                 int64_t& expertNum, int64_t& n)
 {
-    // const gert::StorageShape* xShape = context->GetInputShape(X_INDEX);
-    // const gert::StorageShape* wShape = context->GetInputShape(WEIGHT_INDEX);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
-    // const gert::Shape& xShapeOrig = xShape->GetOriginShape();
-    // const gert::Shape& wShapeOrig = wShape->GetOriginShape();
     const gert::Tensor* xTensor = context->GetInputTensor(X_INDEX);
     const gert::Tensor* wTensor = context->GetInputTensor(WEIGHT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xTensor);
@@ -143,41 +104,18 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
     const gert::Shape& xShapeOrig = xTensor->GetOriginShape();
     const gert::Shape& wShapeOrig = wTensor->GetOriginShape();
     int64_t wK = 0;
-    // OP_CHECK_IF(xShapeOrig.GetDimNum() != 2UL, OP_LOGE(opName, "x must be 2D (totalM, K)."),
-    //             return ge::GRAPH_FAILED);
-    // OP_CHECK_IF(wShapeOrig.GetDimNum() != 3UL, OP_LOGE(opName, "weight must be 3D (E, K, N)."),
-    //             return ge::GRAPH_FAILED);
-    // totalM = xShapeOrig.GetDim(0);
-    // k = xShapeOrig.GetDim(1);
-    // expertNum = wShapeOrig.GetDim(0);
-    // const int64_t wK = wShapeOrig.GetDim(1);
-    // n = wShapeOrig.GetDim(2);
-    // OP_CHECK_IF(k != wK,
-    //             OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
-    //                     static_cast<long long>(wK)),
-    //             return ge::GRAPH_FAILED);
-
     if (wShapeOrig.GetDimNum() == 3UL) {
         expertNum = wShapeOrig.GetDim(0);
         wK = wShapeOrig.GetDim(1);
         n = wShapeOrig.GetDim(2);
     } else if (wShapeOrig.GetDimNum() == 5UL) {
-        const auto* weightDesc = context->GetInputDesc(WEIGHT_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
         expertNum = wShapeOrig.GetDim(0);
-        if (isMx) {
-            // MX component storage is (E, K/32, N/16, 16, 32).
-            wK = wShapeOrig.GetDim(1) * 32L;
-            n = wShapeOrig.GetDim(2) * 16L;
-        } else {
-            const int64_t nzInnerN = weightDesc->GetDataType() == ge::DT_INT8 ? 32L : 64L;
-            n = wShapeOrig.GetDim(1) * nzInnerN;
-            wK = wShapeOrig.GetDim(2) * 16L;
-        }
+        // MX component storage is (E, K/32, N/16, 16, 32).
+        wK = wShapeOrig.GetDim(1) * 32L;
+        n = wShapeOrig.GetDim(2) * 16L;
     } else {
-            OP_LOGE(opName, "weight rank must be 3 (E, K, N) or 5(NZ), got %zu.",
-                    wShapeOrig.GetDimNum());
-            return ge::GRAPH_FAILED;
+        OP_LOGE(opName, "weight rank must be 3 (E, K, N) or 5(NZ), got %zu.", wShapeOrig.GetDimNum());
+        return ge::GRAPH_FAILED;
     }
 
     if (xShapeOrig.GetDimNum() == 2UL) {
@@ -195,25 +133,16 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
             OP_LOGE(opName, "x K (%lld) != weight K (%lld).", static_cast<long long>(k),
                     static_cast<long long>(wK)),
             return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isMx && (static_cast<uint64_t>(k) % GMSQ_MX_K_ALIGN != 0UL ||
-                         static_cast<uint64_t>(n) % GMSQ_MX_N_ALIGN != 0UL),
+    OP_CHECK_IF(static_cast<uint64_t>(k) % GMSQ_MX_K_ALIGN != 0UL ||
+                    static_cast<uint64_t>(n) % GMSQ_MX_N_ALIGN != 0UL,
                 OP_LOGE(opName, "MXFP8xMXFP4 minimal path requires K and N multiples of 64, got K=%lld N=%lld.",
                         static_cast<long long>(k), static_cast<long long>(n)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(n % 2 != 0, OP_LOGE(opName, "weight N (%lld) must be even.", static_cast<long long>(n)),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(totalM < 0 || k <= 0 || n <= 0 || expertNum <= 0, OP_LOGE(opName, "invalid shape values."),
+    OP_CHECK_IF(totalM <= 0 || k <= 0 || n <= 0 || expertNum <= 0, OP_LOGE(opName, "invalid shape values."),
                 return ge::GRAPH_FAILED);
 
-    // const gert::StorageShape* scaleShape = context->GetInputShape(DEQ_SCALE_INDEX);
-    // const gert::StorageShape* perTokenShape = context->GetInputShape(PER_TOKEN_SCALE_INDEX);
-    // const gert::StorageShape* groupListShape = context->GetInputShape(GROUP_LIST_INDEX);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, scaleShape);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, perTokenShape);
-    // OP_CHECK_NULL_WITH_CONTEXT(context, groupListShape);
-    // const gert::Shape& scaleOrig = scaleShape->GetOriginShape();
-    // const gert::Shape& perTokenOrig = perTokenShape->GetOriginShape();
-    // const gert::Shape& groupListOrig = groupListShape->GetOriginShape();
     const gert::Tensor* scaleTensor = context->GetInputTensor(DEQ_SCALE_INDEX);
     const gert::Tensor* perTokenTensor = context->GetInputTensor(PER_TOKEN_SCALE_INDEX);
     const gert::Tensor* groupListTensor = context->GetInputTensor(GROUP_LIST_INDEX);
@@ -224,27 +153,16 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
     const gert::Shape& perTokenOrig = perTokenTensor->GetOriginShape();
     const gert::Shape& groupListOrig = groupListTensor->GetOriginShape();
     const int64_t scaleNumel = scaleOrig.GetShapeSize();
-    if (isMx) {
-        const int64_t scaleK = k / 32L;
-        OP_CHECK_IF(scaleNumel != expertNum * n * scaleK,
-                    OP_LOGE(opName, "MX scaleB numel (%lld) must equal E*N*(K/32) (%lld).",
-                            static_cast<long long>(scaleNumel), static_cast<long long>(expertNum * n * scaleK)),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM * scaleK,
-                    OP_LOGE(opName, "MX scaleA numel (%lld) must equal M*(K/32) (%lld).",
-                            static_cast<long long>(perTokenOrig.GetShapeSize()),
-                            static_cast<long long>(totalM * scaleK)),
-                    return ge::GRAPH_FAILED);
-    } else {
-        OP_CHECK_IF(scaleNumel != expertNum * n,
-                    OP_LOGE(opName, "deq_scale numel (%lld) must equal E*N (%lld).",
-                            static_cast<long long>(scaleNumel), static_cast<long long>(expertNum * n)),
-                    return ge::GRAPH_FAILED);
-        OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM,
-                    OP_LOGE(opName, "per_token_scale numel must equal totalM (%lld).",
-                            static_cast<long long>(totalM)),
-                    return ge::GRAPH_FAILED);
-    }
+    const int64_t scaleK = k / 32L;
+    OP_CHECK_IF(scaleNumel != expertNum * n * scaleK,
+                OP_LOGE(opName, "MX scaleB numel (%lld) must equal E*N*(K/32) (%lld).",
+                        static_cast<long long>(scaleNumel), static_cast<long long>(expertNum * n * scaleK)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM * scaleK,
+                OP_LOGE(opName, "MX scaleA numel (%lld) must equal M*(K/32) (%lld).",
+                        static_cast<long long>(perTokenOrig.GetShapeSize()),
+                        static_cast<long long>(totalM * scaleK)),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(groupListOrig.GetShapeSize() != expertNum,
                 OP_LOGE(opName, "group_list numel must equal E (%lld).", static_cast<long long>(expertNum)),
                 return ge::GRAPH_FAILED);
@@ -265,12 +183,6 @@ ge::graphStatus TilingPrepareForGroupedMatmulSituQuant(gert::TilingParseContext*
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfoPtr->ubSize = ubSize;
-    // L0C size drives the production dbL0C double-buffer decision (see the
-    // tile policy below); same query as the ops-transformer S8S4 tiling.
-    uint64_t l0cSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, l0cSize);
-    compileInfoPtr->l0cSize = l0cSize;
-    compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -294,19 +206,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, scaleADesc);
     const ge::DataType xDtype = xDesc->GetDataType();
     const ge::DataType weightDtype = weightDesc->GetDataType();
-    const bool isMx = xDtype == ge::DT_FLOAT8_E4M3FN && weightDtype == ge::DT_FLOAT4_E2M1;
-    const bool weightPreExpanded = weightDtype == ge::DT_INT8;
-    const bool isInteger = xDtype == ge::DT_INT8 && (weightDtype == ge::DT_INT4 || weightPreExpanded);
-    OP_CHECK_IF(!isMx && !isInteger,
-                OP_LOGE(opName, "supported pairs are INT8x(INT4/INT8) and MXFP8(E4M3)xMXFP4(E2M1)."),
+    OP_CHECK_IF(xDtype != ge::DT_FLOAT8_E4M3FN || weightDtype != ge::DT_FLOAT4_E2M1,
+                OP_LOGE(opName, "only MXFP8(E4M3)xMXFP4(E2M1) is supported."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isMx && (scaleBDesc->GetDataType() != ge::DT_FLOAT8_E8M0 ||
-                         scaleADesc->GetDataType() != ge::DT_FLOAT8_E8M0),
+    OP_CHECK_IF(scaleBDesc->GetDataType() != ge::DT_FLOAT8_E8M0 ||
+                    scaleADesc->GetDataType() != ge::DT_FLOAT8_E8M0,
                 OP_LOGE(opName, "MX scaleA and scaleB must both be FLOAT8_E8M0."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(isInteger && (scaleBDesc->GetDataType() != ge::DT_UINT64 ||
-                              scaleADesc->GetDataType() != ge::DT_FLOAT),
-                OP_LOGE(opName, "integer path requires UINT64 deq_scale and FLOAT per_token_scale."),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
                 OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
@@ -321,7 +226,7 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     int64_t k = 0;
     int64_t expertNum = 0;
     int64_t n = 0;
-    OP_CHECK_IF(ParseInputShapes(context, opName, totalM, k, expertNum, n, isMx) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(ParseInputShapes(context, opName, totalM, k, expertNum, n) != ge::GRAPH_SUCCESS,
                 OP_LOGE(opName, "ParseInputShapes failed."), return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
@@ -349,61 +254,19 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                         static_cast<unsigned long long>(dsqUbNeed), static_cast<unsigned long long>(ubSize)),
                 return ge::GRAPH_FAILED);
 
-    // ---- tile policy (S8S4 defaults, snapped to the production-validated grid) ----
+    // ---- MX tile policy ----
     const uint64_t uM = static_cast<uint64_t>(totalM);
     const uint64_t uN = static_cast<uint64_t>(n);
     const uint64_t uK = static_cast<uint64_t>(k);
-    // Tile-shape guard (first board run, 2026-10): every precision failure clustered on
-    // baseM in {32, 48} (i.e. totalM in (16, 48]) and baseN = 128 - tile geometries the
-    // upstream S8S4 fixpipe-quant stack never exercises. All cases on the validated
-    // grid {16, 64, 256} x {64, 256} passed. For grouped decode, use the average
-    // per-expert token count to choose baseM; prefill-sized groups retain 256.
     const uint64_t expertCount = static_cast<uint64_t>(expertNum);
-    const uint32_t baseM = SnapBaseMToValidatedGrid(uM, expertCount);
-    const uint32_t baseN = SnapBaseNToValidatedGrid(uN);
-    const uint32_t baseK = GMSQ_BASE_K;
-    // kL1 follows the production S8S4 formula: min(K_L1, CeilAlign(K, baseK)); identical
-    // to the previous min(K, 256) rounding for every K >= 256, and correct for small K.
-    const uint32_t kL1 = static_cast<uint32_t>(GMSQ_K_L1 < CeilAlign(uK, GMSQ_BASE_K) ? GMSQ_K_L1 :
-                                                                        CeilAlign(uK, GMSQ_BASE_K));
-    // dbL0C stays 1: the only board-validated value for this operator. The
-    // production formula (l0cTileBytes * 2 <= l0cSize ? 2 : 1) is a NO-OP for
-    // the business tile on the 256KB-L0C 950 (256x256x4B = 256KB, double
-    // buffering needs 512KB) and would only flip small tiles (baseM <= 64) onto
-    // the never-validated L0C ping-pong path - exactly the shapes the example
-    // and the small ST cases run. Re-enable per-shape only after a board A/B.
-    // l0cSize is still queried and logged for the perf attribution work.
-    const uint8_t dbL0C = GMSQ_DB_L0C;
+    const uint32_t baseM = SelectMxBaseM(uM, expertCount);
 
-    // ---- user workspace: expandedWeight | tileWorkspace | gmmOut ----
-    const uint64_t expandedK = CeilAlign(uK, GMSQ_NZ_K_ALIGN);
-    const uint64_t expandedN = CeilAlign(uN, GMSQ_NZ_N_ALIGN);
-    const uint64_t expertStride = expandedK * expandedN; // int8 elements per expert
-    const uint64_t expandedSize = (weightPreExpanded || isMx) ?
-                                      0UL :
-                                      CeilAlign(static_cast<uint64_t>(expertNum) * expertStride, GMSQ_ALIGN_BYTES);
-    const uint64_t tileStride = CeilAlign(static_cast<uint64_t>(baseM) * baseN * 2UL, GMSQ_ALIGN_BYTES); // half
-    const uint64_t tileSize = isMx ? 0UL : tileStride * aicNum;
+    // ---- user workspace: BF16 GMM output only ----
     const uint64_t gmmOutSize = CeilAlign(uM * uN * 2UL, GMSQ_ALIGN_BYTES); // BF16
-    const uint64_t userWorkspaceSize = expandedSize + tileSize + gmmOutSize;
+    const uint64_t userWorkspaceSize = gmmOutSize;
 
     GroupedMatmulSituQuantTilingData tilingData{};
-    tilingData.gmm.groupNum = static_cast<uint32_t>(expertNum);
-    tilingData.gmm.m = totalM;
-    tilingData.gmm.n = n;
-    tilingData.gmm.k = k;
-    tilingData.gmm.baseM = baseM;
-    tilingData.gmm.baseN = baseN;
-    tilingData.gmm.baseK = baseK;
-    tilingData.gmm.quantGroupSize = static_cast<uint32_t>(uK); // KGroupCount = 1
-    tilingData.gmm.quantMode = GMSQ_QUANT_MODE_PERCHANNEL;
-    tilingData.gmm.kAL1 = kL1;
-    tilingData.gmm.kBL1 = kL1;
-    tilingData.gmm.nBufferNum = GMSQ_N_BUFFER_NUM;
-    tilingData.gmm.dbL0C = dbL0C;
-    tilingData.gmm.groupListType = static_cast<uint8_t>(*groupListType);
-
-    if (isMx) {
+    {
         const uint64_t mainCount = uN / GMSQ_MX_MAIN_N;
         const uint64_t remainAfterMain = uN % GMSQ_MX_MAIN_N;
         const uint16_t firstTailCount = remainAfterMain >= GMSQ_MX_TAIL_N_1 ? 1U : 0U;
@@ -431,25 +294,21 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
         tilingData.mxGmm.hasBias = 0U;
     }
 
-    tilingData.pre.coreNum = aicNum;
-    tilingData.pre.aivNum = aivNum;
-    tilingData.pre.usedCoreNum = static_cast<uint32_t>(uM < aivNum ? uM : aivNum);
-    tilingData.pre.weightPreExpanded = weightPreExpanded ? 1U : 0U;
-    tilingData.pre.gmmMode = isMx ? 1U : 0U;
-    tilingData.pre.expandedWeightOffsetBytes = 0UL;
-    tilingData.pre.tileWorkspaceOffsetBytes = expandedSize;
-    tilingData.pre.gmmOutOffsetBytes = expandedSize + tileSize;
-    tilingData.pre.userWorkspaceSizeBytes = userWorkspaceSize;
+    tilingData.workspace.coreNum = aicNum;
+    tilingData.workspace.aivNum = aivNum;
+    tilingData.workspace.usedCoreNum = static_cast<uint32_t>(uM < aivNum ? uM : aivNum);
+    tilingData.workspace.gmmOutOffsetBytes = 0UL;
+    tilingData.workspace.userWorkspaceSizeBytes = userWorkspaceSize;
 
     tilingData.dsq.rowLen = static_cast<uint32_t>(uM);
     tilingData.dsq.inputWidth = static_cast<uint32_t>(uN);   // 2H
     tilingData.dsq.outputWidth = static_cast<uint32_t>(half); // H
     tilingData.dsq.activateLeft = *activateLeft ? 1U : 0U;
-    tilingData.dsq.usedCoreNum = tilingData.pre.usedCoreNum;
+    tilingData.dsq.usedCoreNum = tilingData.workspace.usedCoreNum;
     tilingData.dsq.beta = *beta;
     tilingData.dsq.linearBeta = *linearBeta;
 
-    // Mixed-core resident scheduling (weight preprocessing + stage-2 both SyncAll).
+    // Mixed-core resident scheduling: Stage-1 AIC/AIV pipeline, barrier, Stage-2 AIV.
     context->SetBlockDim(aicNum);
     context->SetScheduleMode(1);
 
@@ -469,14 +328,10 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
 
     OP_LOGD(opName,
-            "GMSQ tiling: m=%lld n=%lld k=%lld e=%lld base=%u/%u/%u kL1=%u dbL0C=%u(l0c=%lluB) "
-            "mode=%s preExpanded=%u ws=%llu B (exp %llu + tile %llu + out %llu)",
+            "GMSQ MX tiling: m=%lld n=%lld k=%lld e=%lld baseM=%u ws=%llu B (BF16 out %llu)",
             static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
-            static_cast<long long>(expertNum), baseM, baseN, baseK, kL1, dbL0C,
-            static_cast<unsigned long long>(compileInfoPtr->l0cSize), isMx ? "mx" : "integer",
-            weightPreExpanded ? 1U : 0U,
+            static_cast<long long>(expertNum), baseM,
             static_cast<unsigned long long>(workspaces[0]),
-            static_cast<unsigned long long>(expandedSize), static_cast<unsigned long long>(tileSize),
             static_cast<unsigned long long>(gmmOutSize));
     return ge::GRAPH_SUCCESS;
 }

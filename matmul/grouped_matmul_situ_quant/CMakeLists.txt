@@ -11,8 +11,8 @@
 # See the License for the specific language governing permissions and limitations under the License.
 # ============================================================================
 
-# matmul/grouped_matmul_situ_quant: fused MoE W4A8 grouped matmul + Situ activation +
-# per-row dynamic INT8 quantization (ascend950/arch35).
+# matmul/grouped_matmul_situ_quant: fused MoE MXFP8 x MXFP4 grouped matmul +
+# Situ + per-row dynamic INT8 quantization (ascend950/arch35).
 #
 # Wiring copied from quant_matmul_activation_quant: add_all_modules_sources collects
 # op_api/op_host/op_graph/tests automatically; add_kernel_sources registers the arch35

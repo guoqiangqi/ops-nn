@@ -12,6 +12,6 @@
 # See the License for the specific language governing permissions and limitations under the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["grouped_matmul_situ_quant", "prepack_int8_nz_weight"]
+__all__ = ["grouped_matmul_situ_quant"]
 
-from .grouped_matmul_situ_quant import grouped_matmul_situ_quant, prepack_int8_nz_weight
+from .grouped_matmul_situ_quant import grouped_matmul_situ_quant

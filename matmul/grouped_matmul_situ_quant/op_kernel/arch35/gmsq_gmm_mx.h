@@ -58,7 +58,7 @@ __aicore__ inline void InvokeGmmSituQuantStage1Mx(GM_ADDR x, GM_ADDR weight, GM_
                                                                    BlockPrologue, false>;
 
     const auto& mx = tilingData->mxGmm;
-    GM_ADDR output = userWorkspace + tilingData->pre.gmmOutOffsetBytes;
+    GM_ADDR output = userWorkspace + tilingData->workspace.gmmOutOffsetBytes;
     typename BlockMmad::Params mmParams{x, scaleA, scaleB, nullptr, output};
     typename BlockScheduler::Params schedulerParams{
         mx.mainBlockCount, mx.mainBlockSize, mx.firstTailBlockCount, mx.firstTailBlockSize,

@@ -29,13 +29,11 @@ extern "C" {
 /**
  * @brief aclnnGroupedMatmulSituQuant的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
- * 算子功能：MoE W4A8 grouped matmul + Situ激活 + 逐行动态INT8量化（ascend950）。
- * @param [in] x: 激活输入，(totalM, K) INT8 或 FLOAT8_E4M3FN ND，按专家顺序拼接。
- * @param [in] weight: 权重，(E, K, N) INT4/INT8/FLOAT4_E2M1 FRACTAL_NZ。INT4 为legacy C0=64 KN-NZ兼容布局，
- *                     与torch int32 5D (E, ceil(N/64), ceil(K/16), 16, 8) 载体逐字节一致；
- *                     INT8 为模型加载时预展开的 C0=32 NZ，可跳过每次权重预处理。
- * @param [in] deqScale: integer路径为(E,1,N) UINT64；MX路径为E8M0 scaleB。
- * @param [in] perTokenScale: integer路径为(totalM,) FLOAT；MX路径为E8M0 scaleA。
+ * 算子功能：MoE MXFP8×MXFP4 grouped matmul + Situ + 逐行动态INT8量化（ascend950）。
+ * @param [in] x: (totalM, K) FLOAT8_E4M3FN ND。
+ * @param [in] weight: (E, K, N) FLOAT4_E2M1 FRACTAL_NZ。
+ * @param [in] deqScale: (E, N, K/32) FLOAT8_E8M0 scaleB。
+ * @param [in] perTokenScale: (totalM, K/32) FLOAT8_E8M0 scaleA。
  * @param [in] groupList: 专家分组列表，(E,) INT64。
  * @param [in] beta: Situ门控系数，默认4.0。
  * @param [in] linearBeta: Situ线性支路系数，默认25.0。

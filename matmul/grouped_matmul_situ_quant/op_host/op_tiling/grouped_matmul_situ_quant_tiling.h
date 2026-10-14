@@ -19,9 +19,9 @@
 #ifndef GROUPED_MATMUL_SITU_QUANT_TILING_H
 #define GROUPED_MATMUL_SITU_QUANT_TILING_H
 
+#include <cstdint>
+
 #include "graph/ge_error_codes.h"
-#include "platform/platform_infos_def.h"
-#include "platform/soc_spec.h"
 
 namespace optiling {
 namespace GMSQ_HOST {
@@ -30,9 +30,6 @@ struct GmsqCompileInfo {
     uint32_t aicNum = 0;
     uint32_t aivNum = 0;
     uint64_t ubSize = 0;
-    uint64_t l0cSize = 0;
-    NpuArch npuArch = NpuArch::DAV_RESV;
-    char socVersion[64] = {0};
 };
 } // namespace GMSQ_HOST
 } // namespace optiling

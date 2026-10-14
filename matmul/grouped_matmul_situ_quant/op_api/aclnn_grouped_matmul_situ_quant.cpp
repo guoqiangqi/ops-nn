@@ -61,18 +61,12 @@ aclnnStatus CheckNotNull(const GroupedMatmulSituQuantParams& params)
 
 aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
 {
-    const bool isMx = params.x->GetDataType() == ACL_FLOAT8_E4M3FN &&
-                      params.weight->GetDataType() == ACL_FLOAT4_E2M1;
-    const bool isInteger = params.x->GetDataType() == ACL_INT8 &&
-                           (params.weight->GetDataType() == ACL_INT4 || params.weight->GetDataType() == ACL_INT8);
-    CHECK_COND(isMx || isInteger, ACLNN_ERR_PARAM_INVALID,
-               "supported dtype pairs are INT8x(INT4/INT8) and FLOAT8_E4M3FNxFLOAT4_E2M1.");
-    CHECK_COND((isMx && params.deqScale->GetDataType() == ACL_FLOAT8_E8M0 &&
-                params.perTokenScale->GetDataType() == ACL_FLOAT8_E8M0) ||
-                   (isInteger && params.deqScale->GetDataType() == ACL_UINT64 &&
-                    params.perTokenScale->GetDataType() == ACL_FLOAT),
-               ACLNN_ERR_PARAM_INVALID,
-               "MX requires E8M0 scaleB/scaleA; integer path requires UINT64/FLOAT scales.");
+    CHECK_COND(params.x->GetDataType() == ACL_FLOAT8_E4M3FN &&
+                   params.weight->GetDataType() == ACL_FLOAT4_E2M1,
+               ACLNN_ERR_PARAM_INVALID, "x/weight must be FLOAT8_E4M3FN/FLOAT4_E2M1.");
+    CHECK_COND(params.deqScale->GetDataType() == ACL_FLOAT8_E8M0 &&
+                   params.perTokenScale->GetDataType() == ACL_FLOAT8_E8M0,
+               ACLNN_ERR_PARAM_INVALID, "scaleB and scaleA must both be FLOAT8_E8M0.");
     CHECK_COND(params.groupList->GetDataType() == ACL_INT64, ACLNN_ERR_PARAM_INVALID,
                "groupList dtype must be INT64.");
     CHECK_COND(params.y->GetDataType() == ACL_INT8, ACLNN_ERR_PARAM_INVALID, "y dtype must be INT8.");
@@ -84,8 +78,8 @@ aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
     const int64_t n = wShape.GetDim(2);
     CHECK_COND(n % 2 == 0, ACLNN_ERR_PARAM_INVALID, "weight N (%lld) must be even.",
                static_cast<long long>(n));
-    CHECK_COND(!isMx || (wShape.GetDim(1) % 64 == 0 && n % 64 == 0), ACLNN_ERR_PARAM_INVALID,
-               "MX minimal path requires K and N multiples of 64.");
+    CHECK_COND(wShape.GetDim(1) % 64 == 0 && n % 64 == 0, ACLNN_ERR_PARAM_INVALID,
+               "MX path requires K and N multiples of 64.");
     return ACLNN_SUCCESS;
 }
 

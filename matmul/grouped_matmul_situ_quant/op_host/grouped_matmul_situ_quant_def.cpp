@@ -16,25 +16,16 @@
  * \file grouped_matmul_situ_quant_def.cpp
  * \brief OpDef registration of GroupedMatmulSituQuant (ascend950/arch35).
  *
- * Fused MoE W4A8 grouped matmul + Situ activation + per-row dynamic INT8 quantization.
+ * Fused MoE MXFP8 x MXFP4 grouped matmul + Situ + per-row INT8 quantization.
  * Interface contract (business shape):
- *   x              (totalM, K)      INT8    ND          MoE-concatenated activations
- *   weight         (E, K, N)        INT4/INT8 FRACTAL_NZ INT4 is the compatibility input;
- *                                                 INT8 is model-load-time pre-expanded C0=32 NZ
- *                                                 and skips stage-0. INT4 data is the legacy
- *                                                 C0=64 KN-NZ int4 layout, i.e. the torch
- *                                                 int32 5D (E, ceil(N/64), ceil(K/16), 16, 8)
- *                                                 carrier reinterpreted as INT4.
- *   deq_scale      (E, 1, N)        UINT64  ND          fp32 scale in the low 32 bits,
- *                                                 KGroupCount = 1 (per-channel)
- *   per_token_scale(totalM,)        FLOAT   ND
+ *   x              (totalM, K)      FLOAT8_E4M3FN ND
+ *   weight         (E, K, N)        FLOAT4_E2M1 FRACTAL_NZ
+ *   deq_scale      (E, N, K/32)     FLOAT8_E8M0 ND       MX scaleB
+ *   per_token_scale(totalM, K/32)   FLOAT8_E8M0 ND       MX scaleA
  *   group_list     (E,)             INT64   ND          length type (group_list_type=1)
  *   y              (totalM, N/2)    INT8    ND
  *   y_scale        (totalM,)        FLOAT   ND          absmax / 127 per row
- * Bias is intentionally absent: on the INT4->INT8 unpack route it is folded into the
- * upstream MSD weightAssistMatrix (see docs in the migration notes).
- * MX mode reuses deq_scale/per_token_scale as E8M0 scaleB/scaleA and selects the
- * FLOAT8_E4M3FN x FLOAT4_E2M1 compile configuration.
+ * Bias is intentionally absent. Historical INT8/INT4 inputs are no longer registered.
  */
 #include "register/op_def_registry.h"
 
@@ -49,45 +40,41 @@ class GroupedMatmulSituQuant : public OpDef {
 public:
     explicit GroupedMatmulSituQuant(const char* name) : OpDef(name)
     {
-        // OpDef dtype/format lists are zipped into binary compile configurations.
-        // Keep every input/output list at length three: config 0 is packed INT4,
-        // config 1 is pre-expanded INT8, config 2 is MXFP8 x MXFP4. The bin-param generator does not
-        // broadcast one-item lists across configurations.
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT8_E4M3FN})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT8_E4M3FN})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("weight")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT4, ge::DT_INT8, ge::DT_FLOAT4_E2M1})
-            .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
-            .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ});
+            .DataType({ge::DT_FLOAT4_E2M1})
+            .Format({ge::FORMAT_FRACTAL_NZ})
+            .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ});
         this->Input("deq_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_UINT64, ge::DT_UINT64, ge::DT_FLOAT8_E8M0})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT8_E8M0})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("per_token_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT8_E8M0})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT8_E8M0})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("group_list")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_INT64})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_INT8})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+            .DataType({ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(true);

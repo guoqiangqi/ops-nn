@@ -79,42 +79,19 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
         return ge::GRAPH_SUCCESS;
     }
 
-    // OP_CHECK_IF(xShape.GetDimNum() != GMSQ_MIN_X_RANK,
-    //             OP_LOGE(opName, "x rank must be 2 (totalM, K), got %zu.", xShape.GetDimNum()),
-    //             return ge::GRAPH_FAILED);
-    // OP_CHECK_IF(wShape->GetDimNum() != GMSQ_WEIGHT_RANK,
-    //             OP_LOGE(opName, "weight rank must be 3 (E, K, N), got %zu.", wShape->GetDimNum()),
-    //             return ge::GRAPH_FAILED);
-
-    // const int64_t totalM = xShape->GetDim(0);
-    // const int64_t k = xShape->GetDim(1);
-    // const int64_t wK = wShape->GetDim(1);
-    // const int64_t n = wShape->GetDim(2);
-    // NZ storage (E, ceil(N/64), ceil(K/16), 16, 64); derive (E, K, N)
-
     int64_t n = 0;
     int64_t wK = 0;
     if (wShape.GetDimNum() == GMSQ_WEIGHT_RANK) {
         wK = wShape.GetDim(1);
         n = wShape.GetDim(2);
     } else if (wShape.GetDimNum() == 5UL) {
-        const auto* weightDesc = context->GetInputDesc(WEIGHT_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
-        if (weightDesc->GetDataType() == ge::DT_FLOAT4_E2M1) {
-            // MX component storage: (E, K/32, N/16, 16, 32).
-            wK = wShape.GetDim(1) * 32L;
-            n = wShape.GetDim(2) * 16L;
-        } else {
-            const int64_t nzInnerN = weightDesc->GetDataType() == ge::DT_INT8 ? 32L : 64L;
-            wK = wShape.GetDim(2) * 16L;
-            n = wShape.GetDim(1) * nzInnerN;
-        }
+        // MX component storage: (E, K/32, N/16, 16, 32).
+        wK = wShape.GetDim(1) * 32L;
+        n = wShape.GetDim(2) * 16L;
     } else {
         OP_LOGE(opName, "weight rank must be 3 or 5, got %zu.", wShape.GetDimNum());
         return ge::GRAPH_FAILED;
     }
-    // const int64_t totalM = xShape.GetDim(0);
-    // const int64_t k = xShape.GetDim(1);
     int64_t totalM = 0;
     int64_t k = 0;
     if (xShape.GetDimNum() == GMSQ_MIN_X_RANK) {
