@@ -20,7 +20,7 @@ __golden__ = {
         "aclnnFusedLinearCrossEntropyLossGrad": "aclnn_fused_linear_cross_entropy_loss_grad_golden"
     },
     "e2e": {
-        "flceg_torch.fused_linear_cross_entropy_loss_grad": "e2e_fused_linear_cross_entropy_loss_grad_golden"
+        "torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward": "e2e_fused_linear_cross_entropy_loss_grad_golden"
     },
 }
 
@@ -166,7 +166,7 @@ def e2e_fused_linear_cross_entropy_loss_grad_golden(
     softmax=None,
     **kwargs,
 ):
-    """e2e golden (torch CPU tensors, 与 flceg_torch API 同签名)。
+    """e2e golden (torch CPU tensors, 与 torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward API 同签名)。
     语义: softmax(可选) -> update -> mul(grad) -> cast(输入dtype) -> matmul。
     """
     BT = input.shape[0]
