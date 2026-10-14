@@ -103,7 +103,7 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::Init(GM_ADDR grad, GM_ADDR x, 
     pipe_->InitBuffer(this->gradQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T));
     pipe_->InitBuffer(this->yQueue_, DOUBLE_BUFFER, ubBufferSize * sizeof(T));
 
-    pipe_->InitBuffer(this->binaryAddLocalBuffer_, tl_->binaryTmpSize);
+    pipe_->InitBuffer(this->binaryAddLocalBuffer_, static_cast<uint32_t>(tl_->binaryTmpSize));
 }
 
 template <typename T>
