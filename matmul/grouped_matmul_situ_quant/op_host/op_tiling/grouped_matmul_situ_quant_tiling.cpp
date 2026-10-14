@@ -338,11 +338,11 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(*groupListType != 0LL && *groupListType != 1LL,
                 OP_LOGE(opName, "group_list_type must be 0 (offset) or 1 (length)."), return ge::GRAPH_FAILED);
 
-    // ---- stage-2 UB check (K3 whole-row model): 2H*2 + 2H*4 (dequant) + 4H*4 (tmp) + (H+32) ----
+    // ---- stage-2 UB check (maintained K3 whole-row model): 2H*2 + 2H*4 (dequant) + 2H*4 (tmp) + (H+32) ----
     const int64_t half = n / 2; // H
     const uint64_t dsqUbNeed = static_cast<uint64_t>(2 * half) * 2UL +      // BF16 row
                                static_cast<uint64_t>(2 * half) * 4UL +      // dequantBuf fp32
-                               static_cast<uint64_t>(4 * half) * 4UL +      // tmpBuf fp32 (Tanh out-of-place)
+                               static_cast<uint64_t>(2 * half) * 4UL +      // tmpBuf fp32 (sigmoid + scratch)
                                static_cast<uint64_t>(half) + GMSQ_UB_OUT_GUARD + GMSQ_UB_RESERVED;
     OP_CHECK_IF(ubSize != 0UL && dsqUbNeed > ubSize,
                 OP_LOGE(opName, "stage-2 UB need (%llu B) exceeds UB (%llu B); reduce N.",

@@ -182,16 +182,16 @@ class GroupedMatmulSituQuantOpBuilder(OpBuilder):
             if is_mxfp4:
                 scale_k = k // 32
                 torch._check(
-                    x.dtype == torch.float8_e4m3fn,
-                    lambda: f"MX x must be float8_e4m3fn, got {x.dtype}",
+                    x.dtype in (torch.float8_e4m3fn, torch.uint8),
+                    lambda: f"MX x must be float8_e4m3fn or uint8 raw codes, got {x.dtype}",
                 )
                 torch._check(
-                    "float8_e8m0" in str(deq_scale.dtype),
-                    lambda: f"MX scaleB must be float8_e8m0, got {deq_scale.dtype}",
+                    deq_scale.dtype == torch.uint8 or "float8_e8m0" in str(deq_scale.dtype),
+                    lambda: f"MX scaleB must be float8_e8m0 or uint8 raw codes, got {deq_scale.dtype}",
                 )
                 torch._check(
-                    "float8_e8m0" in str(per_token_scale.dtype),
-                    lambda: f"MX scaleA must be float8_e8m0, got {per_token_scale.dtype}",
+                    per_token_scale.dtype == torch.uint8 or "float8_e8m0" in str(per_token_scale.dtype),
+                    lambda: f"MX scaleA must be float8_e8m0 or uint8 raw codes, got {per_token_scale.dtype}",
                 )
                 torch._check(
                     deq_scale.numel() == e * n * scale_k,
@@ -237,9 +237,12 @@ def grouped_matmul_situ_quant(
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """NPU fused GMM + Situ + INT8 output quantization.
 
-    MX mode is selected by an MXFP4 (or opaque uint8) weight carrier.  It
+    MX mode is selected by an MXFP4 (or opaque uint8) weight carrier. It
     requires FP8-E4M3 ``x``, E8M0 ``deq_scale``/scaleB and E8M0
-    ``per_token_scale``/scaleA, plus explicit ``weight_dims=(E,K,N)``.
+    ``per_token_scale``/scaleA, plus explicit ``weight_dims=(E,K,N)``. For
+    torch_npu releases where an MX dtype symbol is exposed as an integer enum
+    rather than a real ``torch.dtype``, x/scaleA/scaleB may stay as uint8 raw
+    code carriers; the C++ wrapper assigns the ACL MX dtype without copying.
     """
     op_module = grouped_matmul_situ_quant_builder.load()
     return op_module.grouped_matmul_situ_quant(

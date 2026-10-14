@@ -1,15 +1,18 @@
 # GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
 
+> **阅读说明（2026-10-14 第二轮更新）：** 1--11 节保留了前两次修改和被上板
+> 结果否定的推理过程；其中“恢复第二次 `WholeReduceMax`”已被新的仓内证据否定。
+> 当前结论和代码以第 12 节为准，前文与第 12 节冲突的内容只作失败过程记录。
+
 ## 1. 先给结论
 
 1. 上一版把三个精度失败归因于末 expert 单 tile 的 tail split，这个结论已被
    上板结果否定。该局部调度器 workaround 已撤销。
 2. packed INT4 和 pre-expanded INT8 在相同三个 case 上失败，所以 Stage-0 INT4 解包不是根因；
    故障一定在两条路径共用的 Stage-1 GMM 或 Stage-2 SituQuant。
-3. 逐句对比 vllm-ascend K3 基线后，发现融合移植曾删掉 `DynamicQuant` 中的第二次
-   `WholeReduceMax`。这是当前唯一个会直接改变每行 absmax/scale 的显式计算差异。代码已按
-   K3 基线恢复二级归约，但本地没有 950 环境，必须上板后才能将“高置信根因”升级为
-   “已闭环根因”。
+3. 第二轮查到同仓小 shape 修复提交 `90360d838`：维护版明确删除额外
+   `WholeReduceMax`，并使用专用 `Sigmoid` + 原地 `Tanh`。当前融合代码已改为这一
+   计算序；“恢复第二次归约”是已撤回的失败假设，详见第 12 节。
 4. 小 shape 从约 2000 us 降到 400 us 量级的主要原因，不是 GMM 数学变快，而是把
    301056 个过小的权重解包任务合并成大批次。32 是首轮保守批量，不是核数、线程数或
    硬件强制数；后续已改为 56。
@@ -23,6 +26,9 @@
    这个目标的是当前 pre-expanded INT8 路径：242.979 us，代价是权重常驻约 294 MiB。
 
 ## 2. 三个精度问题：为什么上一版没有修好
+
+> 本节是第一轮假设的历史记录。其中对额外 `WholeReduceMax` 的结论已被第 12 节
+> 中的维护版代码和修复提交否定，当前实现不使用该额外归约。
 
 ### 2.1 新实测提供的关键排除证据
 
@@ -332,8 +338,8 @@ MX scale 读取、AIV prologue、FP8 激活生成，以及现有组件没有 Sit
 
 ## 8. 建议实施顺序
 
-1. 先上板验证恢复第二次 `WholeReduceMax` 后三个精度 case；精度未闭环前不将数制切换
-   与精度修复混成一个变量。
+1. 此处原建议“恢复第二次 `WholeReduceMax`”已失效；当前应上板验证第 12 节的
+   `Sigmoid + 原地 Tanh + 单次最终归约`，精度未闭环前不将其他数制变更混入。
 2. 生产如可接受 294 MiB 权重，先用已实测 242.979 us 的 pre-expanded INT8。
 3. 如必须保持约 147 MiB，建新的 MXFP8 x MXFP4 分支，首版复用 ops-tensor weight-prologue，仍输出
    BF16 workspace 给当前 Situ Stage-2。
@@ -476,7 +482,8 @@ B_real ~= fp4_code * 2^(scaleB_code - 127)
 在 BF16 边界接现有 Situ K3 golden。
 
 当前三个旧精度失败 case 属于 integer Stage-1/Stage-2 回归，不能用换 MX 数制来掩盖。
-MX 路径仍保留已恢复的基线双 `WholeReduceMax` 逻辑。
+MX 路径与 INT 路径共用第 12 节的 Situ Stage-2：`ComputeReduceMax` 内只做一次最终
+`WholeReduceMax`，不再保留被小 shape 修复删除的额外归约。
 
 ### 11.6 当前局限和上板顺序
 
@@ -490,3 +497,133 @@ MX 路径仍保留已恢复的基线双 `WholeReduceMax` 逻辑。
 
 建议上板用例顺序：`E=2,M=32,K=128,N=128` 非空 -> 含空 expert -> M tail ->
 `E=14,M=1024,K=3584,N=6144` 性能，最后再跑 21k/25k 和 512k 大 shape。
+
+## 12. 2026-10-14 第二轮：MX dtype 293 报错、全 shape 补齐与精度再定位
+
+### 12.1 本轮结论
+
+1. `shape[293] is invalid for input of size 128` 不是算子 shape 推导错，也不是 128 个
+   scale 不够。当前上板环境的 `torch_npu.float8_e8m0fnu` 暴露为整数枚举值
+   `293`，测试中的 `uint8_tensor.view(scale_dtype)` 实际变成了
+   `uint8_tensor.view(293)`，PyTorch 才会报“128 个元素无法 reshape 成 293”。
+2. 上一版 MX 测试只有一个缩小的 `E=4,M=32,K=N=128` case，而且在进 kernel
+   前就被 `.view(293)` 拦住，所以既没验证 MX kernel，也不能说覆盖了业务 shape。
+3. “恢复第二次 `WholeReduceMax`”是错误假设。当前仓内
+   `quant/dequant_situ_quant` 的小 shape 修复提交 `90360d838`恰好删掉了这一次额外归约。
+   `ComputeReduceMax` 末尾已经把全行收敛到最终值，再对 `temp[0:64]` 做一次归约，
+   会把最终值和未定义/陈旧 lane 重新混在一起。
+4. 融合端还有两个比“少一次归约”更大的计算序差异：把原地 `Tanh`
+   改成非原地，并用 `Exp + Adds + Div` 手写 sigmoid。这两处都改变了 dav_3510 上的
+   向量指令、临时缓冲区和近似实现，所以“只恢复一次归约”不可能保证数值对齐。
+5. 本轮不直接调用 `quant/dequant_situ_quant`：它的 OpDef 只注册 910B/910_93，
+   确实不支持 arch35。参考的是其已修复小 shape 的计算序。`asc-devkit` 中
+   `Sigmoid` 的实现明确包含 `__NPU_ARCH__ == 3510`，因此这个向量 API 可用于
+   ascend950；不能由此反推整个独立算子支持 950。
+
+### 12.2 `293` 兼容修复
+
+修复方案是把“Torch 载体 dtype”与“ACL 真实数值 dtype”分开：
+
+```text
+Python/Torch storage                 C++ 重建的 aclTensor dtype
+uint8 x E4M3 raw codes        --->   ACL_FLOAT8_E4M3FN
+uint8 scaleA/scaleB raw codes --->   ACL_FLOAT8_E8M0
+uint8 packed FP4 bytes        --->   ACL_FLOAT4_E2M1
+```
+
+Python 不再对 E8M0 做 `.view(torch_npu.float8_e8m0fnu)`，因此不会再将 293 当成 shape。
+C++ wrapper 直接用原始 storage pointer 创建 ACL tensor，没有 cast、没有 H2D 之外的拷贝，
+也不改变算子 host/kernel 看到的真实 dtype。新版 `torch_npu` 如果已有真正的
+E4M3/E8M0 dtype 仍可直接传入，`uint8` 只是兼容载体。
+
+涉及代码：
+
+- `torch_extension/csrc/grouped_matmul_situ_quant.cpp`：MX 的 x/scaleA/scaleB 同时接受原生
+  MX dtype 和 `uint8` raw carrier，创建 descriptor 时仍显式使用 ACL MX dtype。
+- `torch_extension/grouped_matmul_situ_quant.py`：meta 推导同步放行 raw carrier，避免
+  eager 能跑而 compile/meta 路径拒绝。
+- `tests/st/test_grouped_matmul_situ_quant_precision.py`：删除 `.view(scale_dtype)`，E8M0 code
+  127 以 `uint8` 原样传入。
+
+### 12.3 精度计算序修复
+
+`gmsq_dsq_kernel.h` 现在使用如下计算序：
+
+```text
+BF16 gmmOut -> FP32
+sigmoid = AscendC::Sigmoid(gate)       # 维护版 K3 专用 API
+gate = beta * Tanh(gate / beta)        # 原地，与维护版一致
+up   = linearBeta*Tanh(up/linearBeta)  # linearBeta <= 0 则跳过
+situ = gate * sigmoid * up
+abs(situ) -> ComputeReduceMax          # 内部最后一次 WholeReduceMax
+scale = absmax / 127
+F32 --RINT--> I32 --ROUND--> F16 --TRUNC--> I8
+```
+
+具体改动：
+
+- 把 6 段 `Muls/Exp/Adds/Duplicate/Div` 手写 sigmoid 换成维护版的
+  `AscendC::Sigmoid`，使用 temp 后半段作 scratch。
+- gate/up 恢复原地 `Tanh`；仓内 GRU、Mish 和两份 Situ 都有同样用法，
+  旧文档中“dav_3510 禁止源目重叠”没有代码证据。
+- 删除额外的第二次 `WholeReduceMax`，和小 shape 修复后的维护版一致。
+- temp UB 从非原地版的 `4*H float` 恢复为 `2*H float`，host UB 容量估算同步修正。
+
+为什么上一次没修好：当时是“看到一个差异 -> 只补一行”，没有先查同仓已合入的
+小 shape 修复历史，也没有将整个向量指令序对齐。更关键的是 MX case 在 Python 层就
+因 293 退出，所以当时没有任何 MX 设备精度证据。
+
+### 12.4 测试矩阵：本轮才算覆盖全业务 shape
+
+仓内记录的正式业务 M 是 `1024/21504/25600/516096/512000`；前期性能扫描还有
+`1/128/512`。MX 测试现在覆盖：
+
+| 级别 | case | 默认行为 |
+| --- | --- | --- |
+| 精度边界 | `empty_experts` / `m_tail_baseM` / `linear_beta_off` | 默认跑 |
+| 真实小 M | `M=1/128/512/1024, E=14,K=3584,N=6144` | 默认跑 |
+| 业务大 M | `M=21504/25600` | `GMSQ_RUN_LARGE=1` |
+| 业务超大 M | `M=516096/512000` | `GMSQ_RUN_FULL=1` |
+
+超大 case 不默认跑是内存安全策略，不是没有加 case。MX golden 利用每行相同的
+可精确表示码值，每个 expert 只做一次 FP32 GMM；NPU 输出按 4096 行分块回传比对，
+不再物化另一份 512k x 3072 的期望输出。失败时会打印 expert、行区间、
+bad element 数、首个错行/列与 scale 差异。
+
+```bash
+# 三个精度边界 + M=1/128/512/1024
+pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  -k mxfp8_mxfp4
+
+# 再加 21504/25600
+GMSQ_RUN_LARGE=1 pytest -sv \
+  matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  -k mxfp8_mxfp4
+
+# 全部，包含 516096/512000；需预留足够 NPU workspace
+GMSQ_RUN_FULL=1 pytest -sv \
+  matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  -k mxfp8_mxfp4
+```
+
+### 12.5 本轮静态验证和剩余风险
+
+已完成：
+
+- Python ST 和 wrapper `py_compile`；
+- `git diff --check`；
+- MXFP4 pack/unpack 的轴顺序逐项对照
+  `ops-tensor/examples/grouped_matmul/scripts/gen_wqgmm_mx_a8w4_data.py::format_weight_zn`；
+- E4M3/FP4/E8M0 原始 code 和 ACL descriptor 数值类型的一致性检查；
+- arch35 `Sigmoid` API 支持性查证。
+
+当前主机无 ascend950，所以不把本轮写成“已上板通过”。必须重新编译并运行上述
+命令；旧 wheel/旧算子包不会包含这些 kernel 改动。如果三个 INT 和 MX 边界仍以相同行带失败，
+下一步不再修改 Situ，而是临时导出 Stage-1 BF16 `gmmOut`，与基线 GMM 逐行比较：
+
+- `gmmOut` 已错：问题在共享 Stage-1，聚焦 FixPipe scale/per-token epilogue/块覆盖；
+- `gmmOut` 一致但最终输出错：问题才仍在 Situ/absmax/cast。
+
+这个二分是当前剩余的局限：融合 API 没有暴露中间 BF16，本地也无法代替 950 上的
+数值证据。但本轮已把先前三个无效变量（tail-split workaround、额外归约、
+非原地/手写激活）从当前代码中清除。

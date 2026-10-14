@@ -25,11 +25,12 @@
  * Porting changes vs. the K3 source:
  *   1. BF16-only: the INT32 (W4A8) branch, expert routing, weightScale/activationScale/bias and
  *      groupIndex inputs are all removed; the input is the stage-1 GMM output in the workspace.
- *   2. Both Tanh calls are out-of-place (AscendC::Tanh forbids src/dst overlap on dav_3510);
- *      tmpBuf is widened to 4*H floats to host the tanh source/destination copies.
- *   3. The DynamicQuant reduction sequence is kept identical to the K3 source, including its
- *      second WholeReduceMax. Do not simplify this sequence based only on host-side arithmetic:
- *      the device reduction primitive's intermediate layout is part of the numerical contract.
+ *   2. The activation/quant sequence follows the maintained ops-nn K3 implementation: use
+ *      AscendC::Sigmoid, keep Tanh in-place, and use the 2*H-float temporary buffer. Earlier
+ *      out-of-place/manual-exp rewrites changed the device math schedule and did not fix precision.
+ *   3. DynamicQuant intentionally performs only ComputeReduceMax's final WholeReduceMax. The
+ *      maintained small-shape fix removed the old extra 64-element WholeReduceMax; restoring it
+ *      was a failed hypothesis and can reduce the already-final scalar together with stale lanes.
  *   4. The kernel runs only on AIV of the mixed launch; the caller guards with ASCEND_IS_AIV.
  */
 #pragma once
@@ -69,9 +70,9 @@ public:
         pipe_->InitBuffer(xQueue_, 1, inputBytes);
         pipe_->InitBuffer(dequantBuf_, inputWidth_ * static_cast<int64_t>(sizeof(float)));
         pipe_->InitBuffer(outQueue_, 1, outputBytes);
-        // 4*H floats: [0:H] tanh src, [H:2H] tanh dst / sigmoid result,
-        // [2H:3H] sigmoid intermediate, [3H:4H] ones.
-        pipe_->InitBuffer(tmpBuf_, inputWidth_ * 2 * static_cast<int64_t>(sizeof(float)));
+        // Maintained K3 layout: inputWidth == 2*H floats. [0:H] stores the
+        // sigmoid output and [H:2H] is Sigmoid/cast scratch.
+        pipe_->InitBuffer(tmpBuf_, inputWidth_ * static_cast<int64_t>(sizeof(float)));
     }
 
     __aicore__ inline void Process()
@@ -125,47 +126,35 @@ private:
         const int64_t upOffset = (activateLeft_ == 1U) ? outputWidth_ : 0;
         auto gate = xLocalF32[gateOffset];
         auto up = xLocalF32[upOffset];
-        auto t0 = temp;                 // [0:H]  tanh source
-        auto t1 = temp[outputWidth_];   // [H:2H] tanh dst / sigmoid result
-        auto s2 = temp[2 * outputWidth_]; // [2H:3H] sigmoid intermediate
-        auto s3 = temp[3 * outputWidth_]; // [3H:4H] ones
+        auto sigmoid = temp;
+        auto sigmoidTmp = temp[outputWidth_].ReinterpretCast<uint8_t>();
 
         // ---- gate branch: gate = beta * tanh(g / beta) * sigmoid(g) ----
-        AscendC::Adds(s2, gate, 0.0f, outputWidth_);       // s2 = g (backup for sigmoid)
+        AscendC::Sigmoid(sigmoid, gate, sigmoidTmp, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls(t0, gate, 1.0f / beta_, outputWidth_);
+        AscendC::Muls(gate, gate, 1.0f / beta_, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Tanh(t1, t0, outputWidth_);               // out-of-place Tanh (dav_3510)
+        AscendC::Tanh(gate, gate, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls(gate, t1, beta_, outputWidth_);      // gate = beta * tanh(g / beta)
+        AscendC::Muls(gate, gate, beta_, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
 
-        AscendC::Muls(s2, s2, -1.0f, outputWidth_);        // s2 = -g
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Exp(s2, s2, outputWidth_);                // s2 = exp(-g)
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Adds(s2, s2, 1.0f, outputWidth_);         // s2 = 1 + exp(-g)
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Duplicate<float>(s3, 1.0f, outputWidth_);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Div(t1, s3, s2, outputWidth_);            // t1 = sigmoid(g)
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Mul(gate, gate, t1, outputWidth_);        // gate = situ_a
+        AscendC::Mul(gate, gate, sigmoid, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
 
         // ---- up branch: up = linearBeta * tanh(u / linearBeta) ----
         if (linearBeta_ > 0.0f) {
-            AscendC::Muls(t0, up, 1.0f / linearBeta_, outputWidth_);
+            AscendC::Muls(up, up, 1.0f / linearBeta_, outputWidth_);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Tanh(t1, t0, outputWidth_);           // out-of-place Tanh (dav_3510)
+            AscendC::Tanh(up, up, outputWidth_);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Muls(up, t1, linearBeta_, outputWidth_);
+            AscendC::Muls(up, up, linearBeta_, outputWidth_);
             AscendC::PipeBarrier<PIPE_V>();
         }
-        AscendC::Mul(up, gate, up, outputWidth_);          // up = y (final Situ output)
+        AscendC::Mul(gate, gate, up, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
 
-        DynamicQuant(up, temp);
+        DynamicQuant(gate, temp);
     }
 
     __aicore__ inline void DynamicQuant(AscendC::LocalTensor<float> &situ, AscendC::LocalTensor<float> &temp)
@@ -173,15 +162,6 @@ private:
         AscendC::Abs(temp, situ, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
         ComputeReduceMax(temp);
-        AscendC::PipeBarrier<PIPE_V>();
-        // Keep the K3 baseline's second-stage reduction exactly.  The previous
-        // port treated it as redundant, but packed-INT4 and pre-expanded-INT8
-        // both showed the same precision failures, isolating the shared Situ
-        // path rather than weight expansion.  On device, the intermediate
-        // layout produced by ComputeReduceMax must not be inferred from the
-        // scalar-looking C++ API alone.
-        AscendC::WholeReduceMax(temp, temp, GMSQ_MASK_FP32, 1, GMSQ_MASK_BLK_STRIDE, 1,
-                                GMSQ_MASK_BLK_STRIDE, AscendC::ReduceOrder::ORDER_ONLY_VALUE);
         AscendC::PipeBarrier<PIPE_V>();
 
         auto eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));

@@ -211,18 +211,23 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     TORCH_CHECK(n % 2 == 0, "weight N (", n, ") must be even for the Situ gate/up split.");
 
     TORCH_CHECK(x.dim() == 2, "x must be 2D (totalM, K), got rank ", x.dim());
-    TORCH_CHECK((isMx && x.scalar_type() == at::kFloat8_e4m3fn) ||
+    TORCH_CHECK((isMx && (x.scalar_type() == at::kFloat8_e4m3fn || x.scalar_type() == at::kByte)) ||
                     (!isMx && x.scalar_type() == at::kChar),
-                "x must be float8_e4m3fn for MXFP4 weight, otherwise int8; got ", x.scalar_type());
+                "MX x must be float8_e4m3fn or uint8 raw E4M3 codes; integer x must be int8; got ",
+                x.scalar_type());
     const int64_t totalM = x.size(0);
     TORCH_CHECK(x.size(1) == k, "x K (", x.size(1), ") must equal weight K (", k, ").");
 
     if (isMx) {
         const int64_t scaleK = k / 32;
-        TORCH_CHECK(deqScale.scalar_type() == at::kFloat8_e8m0fnu,
-                    "MX scaleB (deq_scale argument) must be float8_e8m0fnu.");
-        TORCH_CHECK(perTokenScale.scalar_type() == at::kFloat8_e8m0fnu,
-                    "MX scaleA (per_token_scale argument) must be float8_e8m0fnu.");
+        const bool scaleBIsE8M0 = deqScale.scalar_type() == at::kFloat8_e8m0fnu ||
+                                  deqScale.scalar_type() == at::kByte;
+        const bool scaleAIsE8M0 = perTokenScale.scalar_type() == at::kFloat8_e8m0fnu ||
+                                  perTokenScale.scalar_type() == at::kByte;
+        TORCH_CHECK(scaleBIsE8M0,
+                    "MX scaleB must be float8_e8m0fnu or a uint8 raw-code carrier.");
+        TORCH_CHECK(scaleAIsE8M0,
+                    "MX scaleA must be float8_e8m0fnu or a uint8 raw-code carrier.");
         TORCH_CHECK(deqScale.numel() == e * n * scaleK, "MX scaleB numel must equal E*N*(K/32).");
         TORCH_CHECK(perTokenScale.numel() == totalM * scaleK, "MX scaleA numel must equal M*(K/32).");
     } else {

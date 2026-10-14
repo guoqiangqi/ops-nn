@@ -147,9 +147,9 @@ pip install --force-reinstall dist/cann_ops_nn_*.whl
 
 # ③ 运行精度验证（无 wheel 时脚本自动 JIT 编译本算子 csrc）
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
-# MXFP8 x MXFP4 小 shape（包含空 expert）：
+# MXFP8 x MXFP4：默认跑三个精度边界，以及真实 E/K/N 的 M=1/128/512/1024：
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
-  -k mxfp8_mxfp4_minimal
+  -k mxfp8_mxfp4
 # 验证预展开 INT8 NZ 快路径（三个边界精度 case + M=1024 业务 shape）：
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py::test_grouped_matmul_situ_quant_preexpanded_weight
 # 同一业务 shape 直接对比 packed INT4 兼容路径与 pre-expanded INT8 低延迟路径
@@ -158,12 +158,17 @@ python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_
   --benchmark --only business_decode_1024 --weight-path both --warmup 10 --repeats 50
 # 含大 shape（21504 / 25600 行）：
 GMSQ_RUN_LARGE=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+# MX 全业务 shape（含 516096 / 512000，需足够 NPU workspace）：
+GMSQ_RUN_FULL=1 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  -k mxfp8_mxfp4
 ```
 
 覆盖：example 小 shape 复算、单专家、单行、空专家、非均匀 groupList、baseM 尾块、
 linear_beta=0 / activate_left=False 分支、宽 N=3072、业务 shape（1024×3584×6144×14，
 默认跑；21504/25600 走 `GMSQ_RUN_LARGE`；516096/512000 走 `GMSQ_RUN_FULL`，
-需 ~6GB 主机内存与 ~6.4GB NPU workspace）。失败时脚本按专家段/行带输出
+需 ~6GB 主机内存与 ~6.4GB NPU workspace）。MX 额外默认覆盖完整
+E=14/K=3584/N=6144 的 M=1/128/512/1024 小 M 扫描，并复用三个精度回归边界。
+失败时脚本按专家段/行带输出
 `[FAIL-DETAIL]` 诊断，用于区分
 块覆盖（整段错）、数值（散点差）与 scale 路径问题。
 
@@ -186,12 +191,13 @@ INT8 上同样失败，证明问题不在 Stage-0 解包。前一版针对“末
 单 tile tail split”的 workaround 上板后也没有解决问题，已撤销并恢复
 ops-tensor 原生调度器。
 
-逐句对比 vllm-ascend `DequantSituQuantK3Kernel` 后，找到一处会直接改变
-每行量化 scale 的移植差异：融合端曾把基线 `DynamicQuant` 中紧跟
-`ComputeReduceMax` 的第二次 `WholeReduceMax` 当成冗余操作删除。现已按基线
-原样恢复该二级归约，不再根据 host 侧的标量直觉简化设备归约序列。
-注意：独立 situ 基线本身不支持 arch35，此处对齐的是其计算序列，950 仍由
-融合算子内部的 dav_3510 适配实现执行。
+第一轮“恢复第二次 `WholeReduceMax`”的假设上板后没有解决问题。继续
+检查同仓 `quant/dequant_situ_quant` 的小 shape 修复提交 `90360d838` 后确认：
+维护版恰好删除了该额外归约，并使用专用 `AscendC::Sigmoid` 与原地 `Tanh`。
+融合 Stage-2 现已对齐这一计算序，temp UB 从 `4*H float` 回到 `2*H float`。
+注意：独立 `quant/dequant_situ_quant` 的 OpDef 只注册 910B/910_93，不支持
+arch35；此处只参考其计算逻辑。`Sigmoid` 底层 API 本身明确支持 3510，
+950 仍由融合算子内部的 arch35 kernel 执行。
 完整证据、旧假设修正和上板命令见 `Anotes/sg/1014/analysis_and_plan.md`。
 
 ### 小 shape 性能优化（2026-10-13）

@@ -53,7 +53,8 @@ Prerequisites:
         TORCH_EXTENSION_OPS=grouped_matmul_situ_quant python setup.py bdist_wheel
         pip install --force-reinstall dist/cann_ops_nn_*.whl
 
-Business shapes covered (single-op spec, all E=14 / K=3584 / N=6144):
+Business/performance shapes covered by the MX path (all E=14 / K=3584 / N=6144):
+    totalM = 1 / 128 / 512 (default small-M sweep)
     totalM = 1024   (default matrix)
     totalM = 21504  (--large / GMSQ_RUN_LARGE=1)
     totalM = 25600  (--large / GMSQ_RUN_LARGE=1)
@@ -284,6 +285,35 @@ def pack_mxfp4_zn_carrier(codes: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(np.ascontiguousarray(lo | hi))
 
 
+MX_FP8_E4M3_CODES = np.asarray([0x30, 0x38, 0xB8, 0x40], dtype=np.uint8)
+MX_FP8_E4M3_VALUES = np.asarray([0.5, 1.0, -1.0, 2.0], dtype=np.float32)
+MX_FP4_E2M1_VALUES = np.asarray(
+    [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
+     -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0],
+    dtype=np.float32,
+)
+
+
+def make_mxfp4_zn_carrier(e: int, k: int, n: int) -> torch.Tensor:
+    """Generate deterministic component-native packed weights without retaining E*K*N codes."""
+    packed = np.empty((e, k // 32, n // 16, 16, 16), dtype=np.uint8)
+    kk = np.arange(k, dtype=np.uint16)[:, None]
+    nn = np.arange(n, dtype=np.uint16)[None, :]
+    for expert in range(e):
+        codes = ((kk + nn + expert) & 0xF).astype(np.uint8)[None, ...]
+        packed[expert] = pack_mxfp4_zn_carrier(codes).numpy()[0]
+    return torch.from_numpy(packed)
+
+
+def unpack_mxfp4_zn_expert(packed_expert: torch.Tensor, k: int, n: int) -> np.ndarray:
+    """Inverse of pack_mxfp4_zn_carrier for one expert; returns logical nibble codes [K,N]."""
+    raw = packed_expert.numpy()
+    zn = np.empty((k // 32, n // 16, 16, 32), dtype=np.uint8)
+    zn[..., 0::2] = raw & np.uint8(0xF)
+    zn[..., 1::2] = raw >> np.uint8(4)
+    return np.ascontiguousarray(zn.transpose(0, 3, 1, 2).reshape(k, n))
+
+
 # ---------------------------------------------------------------------------
 # Golden reference.
 # ---------------------------------------------------------------------------
@@ -406,6 +436,18 @@ FULL_CASES = [
      _business_group_list(516096), BETA, LINEAR_BETA, True, "random"),
     ("business_prefill_512000", K3_LOCAL_EXPERTS, 512000, BUSINESS_K, BUSINESS_N,
      _business_group_list(512000), BETA, LINEAR_BETA, True, "random"),
+]
+
+# Small-M points from the performance sweep. They retain the complete business
+# E/K/N instead of using a reduced precision matrix, so the MX path also sees
+# the real weight/scale strides and many empty or tiny experts.
+MX_SMALL_BUSINESS_CASES = [
+    ("business_decode_1", K3_LOCAL_EXPERTS, 1, BUSINESS_K, BUSINESS_N,
+     _business_group_list(1), BETA, LINEAR_BETA, True, "mx_exact"),
+    ("business_decode_128", K3_LOCAL_EXPERTS, 128, BUSINESS_K, BUSINESS_N,
+     _business_group_list(128), BETA, LINEAR_BETA, True, "mx_exact"),
+    ("business_decode_512", K3_LOCAL_EXPERTS, 512, BUSINESS_K, BUSINESS_N,
+     _business_group_list(512), BETA, LINEAR_BETA, True, "mx_exact"),
 ]
 
 
@@ -590,6 +632,89 @@ def run_case(case, preexpanded_weight=False):
           f"scale max rel err={scale_rel_max:.3e}")
 
 
+def run_mx_case(case, row_chunk=4096):
+    """Run MXFP8 x MXFP4 using raw FP8/E8M0 code carriers.
+
+    The deterministic input repeats every four K values and every tested K is
+    divisible by 64. Therefore every activation row is identical. Golden GMM
+    is computed once per expert, while outputs are checked in row chunks so
+    the 512k business cases do not create another multi-GB expected tensor.
+    """
+    name, e, m, k, n, groups, beta, linear_beta, activate_left, _ = case
+    assert k % 64 == 0 and n % 64 == 0
+    assert sum(groups) == m and len(groups) == e and all(g >= 0 for g in groups)
+
+    x_codes = torch.from_numpy(np.resize(MX_FP8_E4M3_CODES, (m, k)).copy())
+    weight_cpu = make_mxfp4_zn_carrier(e, k, n)
+    scale_a = torch.full((m, k // 64, 2), 127, dtype=torch.uint8)
+    scale_b = torch.full((e, n, k // 32), 127, dtype=torch.uint8)
+    group_list = torch.tensor(groups, dtype=torch.int64)
+
+    y_npu, scale_npu = load_op()(
+        x_codes.npu(), weight_cpu.npu(), scale_b.npu(), scale_a.npu(), group_list.npu(),
+        beta, linear_beta, activate_left, 1, (e, k, n),
+    )
+    assert tuple(y_npu.shape) == (m, n // 2)
+    assert tuple(scale_npu.shape) == (m,)
+
+    x_row = np.resize(MX_FP8_E4M3_VALUES, (1, k)).copy()
+    offsets = np.concatenate(([0], np.cumsum(groups))).astype(np.int64)
+    max_y_diff = 0
+    max_scale_rel = 0.0
+    for expert in range(e):
+        r0, r1 = int(offsets[expert]), int(offsets[expert + 1])
+        if r1 <= r0:
+            continue
+        weight_codes = unpack_mxfp4_zn_expert(weight_cpu[expert], k, n)
+        weight_values = MX_FP4_E2M1_VALUES[weight_codes]
+        gmm_row = torch.from_numpy(x_row @ weight_values).to(torch.bfloat16)
+        y_ref, scale_ref = situ_quant_reference(gmm_row, beta, linear_beta, activate_left)
+        del weight_codes, weight_values, gmm_row
+
+        for begin in range(r0, r1, row_chunk):
+            end = min(begin + row_chunk, r1)
+            rows = end - begin
+            actual_y = y_npu[begin:end].cpu()
+            actual_scale = scale_npu[begin:end].cpu()
+            expected_y = y_ref.expand(rows, -1)
+            expected_scale = scale_ref.expand(rows)
+            y_diff = (actual_y.int() - expected_y.int()).abs()
+            max_y_diff = max(max_y_diff, int(y_diff.max()) if y_diff.numel() else 0)
+            scale_rel = ((actual_scale - expected_scale).abs() /
+                         expected_scale.abs().clamp_min(1e-30))
+            max_scale_rel = max(max_scale_rel, float(scale_rel.max()) if scale_rel.numel() else 0.0)
+            y_bad_mask = y_diff > 1
+            scale_bad_mask = ((actual_scale - expected_scale).abs() >
+                              (5e-3 * expected_scale.abs() + 1e-5))
+            y_bad = int(y_bad_mask.sum())
+            scale_bad = int(scale_bad_mask.sum())
+            if y_bad or scale_bad:
+                first_y = torch.nonzero(y_bad_mask.any(dim=1)).flatten()
+                first_scale = torch.nonzero(scale_bad_mask).flatten()
+                print(
+                    f"[FAIL-DETAIL] {name}:MX expert={expert} rows=[{begin}:{end}) "
+                    f"y_bad={y_bad}/{y_diff.numel()} max|diff|="
+                    f"{int(y_diff.max()) if y_diff.numel() else 0} "
+                    f"scale_bad={scale_bad}/{rows}"
+                )
+                if first_y.numel():
+                    local_row = int(first_y[0])
+                    bad_cols = torch.nonzero(y_bad_mask[local_row])[:10].flatten().tolist()
+                    print(f"    first bad row={begin + local_row}, cols={bad_cols}")
+                if first_scale.numel():
+                    local_row = int(first_scale[0])
+                    print(
+                        f"    first bad scale row={begin + local_row}: "
+                        f"actual={float(actual_scale[local_row]):.6e}, "
+                        f"expected={float(expected_scale[local_row]):.6e}"
+                    )
+            torch.testing.assert_close(actual_y, expected_y, rtol=0, atol=1)
+            torch.testing.assert_close(actual_scale, expected_scale, rtol=5e-3, atol=1e-5)
+
+    print(f"[PASS] {name}:MXFP8xMXFP4 E={e} M={m} K={k} N={n} | "
+          f"y max|diff|={max_y_diff} | scale max rel err={max_scale_rel:.3e}")
+
+
 def benchmark_case(case, weight_paths, warmup=10, repeats=50):
     """Time steady-state launches with NPU events.
 
@@ -708,55 +833,36 @@ def test_grouped_matmul_situ_quant_preexpanded_weight(case):
     run_case(case, preexpanded_weight=True)
 
 
-def test_grouped_matmul_situ_quant_mxfp8_mxfp4_minimal():
-    """Small end-to-end MX contract test, including empty experts.
+_MX_REGRESSION_NAMES = {
+    "empty_experts",
+    "m_tail_baseM",
+    "linear_beta_off",
+    "business_decode_1024",
+}
 
-    E8M0 code 127 means scale 1.0, so the CPU reference can decode the exact
-    FP8/FP4 values without a separate quantizer dependency.
+
+def _mx_cases():
+    """MX regression cases plus every enabled business shape.
+
+    21k/25k cases follow GMSQ_RUN_LARGE; 516k/512k follow GMSQ_RUN_FULL,
+    matching the existing memory-safety policy of this test module.
     """
+    cases = list(MX_SMALL_BUSINESS_CASES)
+    cases += [case for case in STANDARD_CASES if case[0] in _MX_REGRESSION_NAMES]
+    if os.environ.get("GMSQ_RUN_FULL", "0") == "1":
+        return cases + LARGE_CASES + FULL_CASES
+    if os.environ.get("GMSQ_RUN_LARGE", "0") == "1":
+        cases += LARGE_CASES
+    return cases
+
+
+@pytest.mark.parametrize("case", _mx_cases(), ids=lambda c: f"mx_{c[0]}")
+def test_grouped_matmul_situ_quant_mxfp8_mxfp4(case):
+    """MX precision regressions and all configured business shapes."""
     reason = _skip_reason()
     if reason is not None:
         pytest.skip(reason)
-    import torch_npu
-
-    if not hasattr(torch_npu, "float8_e8m0fnu"):
-        pytest.skip("torch_npu does not expose float8_e8m0fnu")
-
-    e, m, k, n = 4, 32, 128, 128
-    groups = np.asarray([0, 16, 0, 16], dtype=np.int64)
-    fp8_values = np.asarray([0.5, 1.0, -1.0, 2.0], dtype=np.float32)
-    x_np = np.resize(fp8_values, (m, k)).copy()
-    fp4_values = np.asarray(
-        [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
-         -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0],
-        dtype=np.float32,
-    )
-    codes = np.empty((e, k, n), dtype=np.uint8)
-    for expert in range(e):
-        kk = np.arange(k, dtype=np.int64)[:, None]
-        nn = np.arange(n, dtype=np.int64)[None, :]
-        codes[expert] = ((kk + nn + expert) % 16).astype(np.uint8)
-
-    weight = pack_mxfp4_zn_carrier(codes).npu()
-    x = torch.from_numpy(x_np).npu().to(torch.float8_e4m3fn)
-    scale_dtype = torch_npu.float8_e8m0fnu
-    scale_a = torch.full((m, k // 64, 2), 127, dtype=torch.uint8).npu().view(scale_dtype)
-    # Physical ScaleB DN layout is N-major. Keep this contiguous storage.
-    scale_b = torch.full((e, n, k // 32), 127, dtype=torch.uint8).npu().view(scale_dtype)
-    group_list = torch.from_numpy(groups).npu()
-
-    y, y_scale = load_op()(x, weight, scale_b, scale_a, group_list,
-                            BETA, LINEAR_BETA, True, 1, (e, k, n))
-    offsets = np.concatenate(([0], np.cumsum(groups)))
-    gmm = np.zeros((m, n), dtype=np.float32)
-    for expert in range(e):
-        r0, r1 = int(offsets[expert]), int(offsets[expert + 1])
-        if r1 > r0:
-            gmm[r0:r1] = x_np[r0:r1] @ fp4_values[codes[expert]]
-    y_ref, scale_ref = situ_quant_reference(torch.from_numpy(gmm).to(torch.bfloat16),
-                                             BETA, LINEAR_BETA, True)
-    torch.testing.assert_close(y.cpu(), y_ref, rtol=0, atol=1)
-    torch.testing.assert_close(y_scale.cpu(), scale_ref, rtol=5e-3, atol=1e-5)
+    run_mx_case(case)
 
 
 # ---------------------------------------------------------------------------
