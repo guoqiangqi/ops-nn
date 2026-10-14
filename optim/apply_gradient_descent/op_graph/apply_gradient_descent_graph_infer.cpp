@@ -25,7 +25,7 @@ using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_VAR = 0;
 
-static ge::graphStatus InferDataTypeApplyGradientDescent(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeApplyGradientDescent(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeApplyGradientDescent");
     context->SetOutputDataType(IDX_VAR, context->GetInputDataType(IDX_VAR));

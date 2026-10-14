@@ -26,7 +26,7 @@ namespace ops {
 static constexpr int64_t IDX_VAR = 0;
 static constexpr int64_t IDX_ACCUM = 1;
 
-static ge::graphStatus InferDataTypeApplyAdagradD(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeApplyAdagradD(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeApplyAdagradD");
     context->SetOutputDataType(IDX_VAR, context->GetInputDataType(IDX_VAR));

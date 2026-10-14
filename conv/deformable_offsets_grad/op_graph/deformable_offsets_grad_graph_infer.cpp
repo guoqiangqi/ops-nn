@@ -28,7 +28,7 @@ static constexpr int64_t IDX_OFFSETS = 2;
 static constexpr int64_t IDX_GRAD_X = 0;
 static constexpr int64_t IDX_GRAD_OFFSETS = 1;
 
-static ge::graphStatus InferDataTypeDeformableOffsetsGrad(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeDeformableOffsetsGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeDeformableOffsetsGrad");
     context->SetOutputDataType(IDX_GRAD_X, context->GetInputDataType(IDX_X));
