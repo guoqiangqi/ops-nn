@@ -33,7 +33,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
-    COMPUTE_UNITS ascend960dt ascend960pr
+    # COMPUTE_UNITS ascend960dt ascend960pr  # [960dt-yellow-zone] 临时屏蔽：960 编译报错，恢复时取消注释
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )

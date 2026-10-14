@@ -50,7 +50,7 @@ ge::graphStatus SoftmaxGradTilingARSmallR::DoOpTiling()
     // 切a0
     int64_t a0TileNumTmp = Ops::Base::CeilDiv(a0New, a0TileBase);
     int64_t a0TileNum;
-    if (isAscend960DT_) {
+    if (isDav920x_) {
         // target-soc: flatten paradigm — actively shrink tileA0Len to fill more cores. a0FactorMax is the
         // finest-grained block count; a0InnerMax is per-core block count after flattening.
         int64_t a0FactorMax = a0TileNumTmp;

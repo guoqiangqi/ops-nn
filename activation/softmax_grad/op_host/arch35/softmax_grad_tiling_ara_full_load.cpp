@@ -48,7 +48,7 @@ ge::graphStatus SoftmaxGradARATiling::DoOpTiling()
     int64_t a1Tail;
     int64_t totalTiles;
 
-    if (isAscend960DT_) {
+    if (isDav920x_) {
         // target-soc: flatten paradigm — actively shrink a0 tile to fill more cores (refer to the
         // softmax_v2 ar_small_r tiling flatten paradigm). Treat a1*a0FactorMax as the finest-grained
         // tile count and derive per-core tile via CeilDiv(totalTilesMax, numBlocks).
