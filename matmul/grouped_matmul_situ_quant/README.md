@@ -168,20 +168,20 @@ baseM=64，更大 M 选 256；N=6144 选 baseN=256。
 槽位、epilogue UB 与 per-core workspace 步长）。同时补齐基线同款 AIC:AIV=1:2
 核比校验。详见 `ops-nn/Anotes/lanqu/fix_bugs/2026-10-09_gmsq_python_precision_verify.md`。
 
-### 末 expert 单 tile 精度修复（2026-10-14，待上板回归）
+### Situ 动态量化精度对齐（2026-10-14，待上板回归）
 
-`empty_experts` / `m_tail_baseM` / `linear_beta_off` 的公共条件不是 Situ 属性，
-而是最后一个有效 expert 的 GMM 只有一个原始 tile，分别为
-`8x64` / `44x256` / `16x64`。上游 `BlockSchedulerGmmSwatWithTailSplit` 在最后
-group 中会继续把这个 tile 拆给空闲 Cube 核；arch35 FixPipe 路径对这种
-“整个 problem 就是一个 tile”的二次拆分存在尾行覆盖/拼接精度风险。
+`empty_experts` / `m_tail_baseM` / `linear_beta_off` 在 packed INT4 和预展开
+INT8 上同样失败，证明问题不在 Stage-0 解包。前一版针对“末 expert
+单 tile tail split”的 workaround 上板后也没有解决问题，已撤销并恢复
+ops-tensor 原生调度器。
 
-融合算子现使用局部 `GmsqBlockScheduler`：当
-`ceil(groupM/curBaseM) * ceil(N/baseN) == 1` 时不执行二次 tail split，仍由一个
-Cube 核完整计算原 tile；多 tile 的最后 group 保持上游调度。因此
-M=1024/N=6144 的多 N-tile 并行不变。该调度器在 INT4 展开后和预展开
-INT8 共用，测试已将上述三个 case 加入 INT8 显式回归。完整证据链与
-上板命令见 `Anotes/sg/1012/02_small_shape_performance_optimization.md`。
+逐句对比 vllm-ascend `DequantSituQuantK3Kernel` 后，找到一处会直接改变
+每行量化 scale 的移植差异：融合端曾把基线 `DynamicQuant` 中紧跟
+`ComputeReduceMax` 的第二次 `WholeReduceMax` 当成冗余操作删除。现已按基线
+原样恢复该二级归约，不再根据 host 侧的标量直觉简化设备归约序列。
+注意：独立 situ 基线本身不支持 arch35，此处对齐的是其计算序列，950 仍由
+融合算子内部的 dav_3510 适配实现执行。
+完整证据、旧假设修正和上板命令见 `Anotes/sg/1014/analysis_and_plan.md`。
 
 ### 小 shape 性能优化（2026-10-13）
 

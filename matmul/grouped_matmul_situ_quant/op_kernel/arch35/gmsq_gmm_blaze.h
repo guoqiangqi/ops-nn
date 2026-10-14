@@ -41,58 +41,6 @@
 
 namespace GMSQ {
 
-// The upstream tail-split scheduler tries to occupy otherwise idle Cube cores by
-// splitting the last group's final tile down to very small M fragments.  That is
-// useful when a group still contains several original tiles, but the arch35
-// FixPipe path has shown precision failures when the *entire* last group is one
-// original tile and an earlier group has rotated its start core (for example
-// MxN = 8x64, 16x64, or 44x256).  Keep the upstream scheduling for normal/
-// multi-tile groups and suppress only this degenerate second-level split.  The
-// original tile is still computed, just by one core.
-class GmsqBlockScheduler : public Blaze::Gemm::Block::BlockSchedulerGmmSwatWithTailSplit {
-public:
-    using Base = Blaze::Gemm::Block::BlockSchedulerGmmSwatWithTailSplit;
-    using ProblemShape = Base::ProblemShape;
-
-    __aicore__ inline GmsqBlockScheduler(int32_t baseM, int32_t baseN, int32_t baseK)
-        : Base(baseM, baseN, baseK), baseM_(baseM), baseN_(baseN)
-    {}
-
-    __aicore__ inline void UpdateBaseM(uint32_t baseM)
-    {
-        baseM_ = static_cast<int32_t>(baseM);
-        Base::UpdateBaseM(baseM);
-    }
-
-    __aicore__ inline void UpdateNextProblem(const ProblemShape &problemShape)
-    {
-        problemM_ = asc::te::get<Blaze::Gemm::MNK_M>(problemShape);
-        problemN_ = asc::te::get<Blaze::Gemm::MNK_N>(problemShape);
-        Base::UpdateNextProblem(problemShape);
-    }
-
-    __aicore__ inline void UpdateTailTile()
-    {
-        const int64_t mTiles = CeilDivPositive(problemM_, static_cast<int64_t>(baseM_));
-        const int64_t nTiles = CeilDivPositive(problemN_, static_cast<int64_t>(baseN_));
-        if (mTiles * nTiles <= 1) {
-            return;
-        }
-        Base::UpdateTailTile();
-    }
-
-private:
-    __aicore__ inline static int64_t CeilDivPositive(int64_t value, int64_t divisor)
-    {
-        return value > 0 && divisor > 0 ? (value + divisor - 1) / divisor : 0;
-    }
-
-    int64_t problemM_{0};
-    int64_t problemN_{0};
-    int32_t baseM_{1};
-    int32_t baseN_{1};
-};
-
 template <typename YType>
 __aicore__ inline void InvokeGmmSituQuantStage1(GM_ADDR x, GM_ADDR weight, GM_ADDR deqScale, GM_ADDR perTokenScale,
                                                 GM_ADDR groupList, GM_ADDR userWorkspace,
@@ -109,7 +57,7 @@ __aicore__ inline void InvokeGmmSituQuantStage1(GM_ADDR x, GM_ADDR weight, GM_AD
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, int8_t, LayoutA, BTypeTuple, LayoutB, half,
                                                     LayoutC, int32_t, LayoutBias>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpiloguePerTokenScale<YType, half>;
-    using BlockScheduler = GmsqBlockScheduler;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerGmmSwatWithTailSplit;
     using ProblemShape = typename BlockMmad::ProblemShape;
     using TensorApiKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename TensorApiKernel::Params;

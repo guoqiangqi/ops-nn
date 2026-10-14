@@ -635,6 +635,13 @@ expanded-weight workspace。
 
 ## 16. INT8 入参确认与末 expert 单 tile 精度修复
 
+> **2026-10-14 更正：本节 16.3--16.5 的 tail-split 根因假设已被上板结果否定。**
+> 关闭末 expert 单 tile 二次切分后，packed INT4 和 pre-expanded INT8 仍在
+> `empty_experts` / `m_tail_baseM` / `linear_beta_off` 失败，因此该 workaround
+> 已从代码撤销。保留下文仅用于记录排查过程，不再是当前结论。
+> 新证据指向 Stage-2 Situ 移植时删掉的第二次 `WholeReduceMax`，详见
+> `Anotes/sg/1014/analysis_and_plan.md`。
+
 ### 16.1 当前算子可以接受 INT8 weight，但必须区分逻辑权重与算子 carrier
 
 结论是“可以”，而且这正是 15.7 中已实测 242.979 us 的路径。但 aclnn

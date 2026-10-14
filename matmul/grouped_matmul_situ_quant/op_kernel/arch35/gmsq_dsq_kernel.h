@@ -27,8 +27,9 @@
  *      groupIndex inputs are all removed; the input is the stage-1 GMM output in the workspace.
  *   2. Both Tanh calls are out-of-place (AscendC::Tanh forbids src/dst overlap on dav_3510);
  *      tmpBuf is widened to 4*H floats to host the tanh source/destination copies.
- *   3. The redundant second WholeReduceMax in DynamicQuant is dropped (ComputeReduceMax already
- *      reduces into temp[0]).
+ *   3. The DynamicQuant reduction sequence is kept identical to the K3 source, including its
+ *      second WholeReduceMax. Do not simplify this sequence based only on host-side arithmetic:
+ *      the device reduction primitive's intermediate layout is part of the numerical contract.
  *   4. The kernel runs only on AIV of the mixed launch; the caller guards with ASCEND_IS_AIV.
  */
 #pragma once
@@ -172,6 +173,15 @@ private:
         AscendC::Abs(temp, situ, outputWidth_);
         AscendC::PipeBarrier<PIPE_V>();
         ComputeReduceMax(temp);
+        AscendC::PipeBarrier<PIPE_V>();
+        // Keep the K3 baseline's second-stage reduction exactly.  The previous
+        // port treated it as redundant, but packed-INT4 and pre-expanded-INT8
+        // both showed the same precision failures, isolating the shared Situ
+        // path rather than weight expansion.  On device, the intermediate
+        // layout produced by ComputeReduceMax must not be inferred from the
+        // scalar-looking C++ API alone.
+        AscendC::WholeReduceMax(temp, temp, GMSQ_MASK_FP32, 1, GMSQ_MASK_BLK_STRIDE, 1,
+                                GMSQ_MASK_BLK_STRIDE, AscendC::ReduceOrder::ORDER_ONLY_VALUE);
         AscendC::PipeBarrier<PIPE_V>();
 
         auto eventVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
