@@ -12,9 +12,10 @@
  * \file test_weight_quant_batch_matmul_v2_mc62_tiling.cpp
  * \brief WeightQuantBatchMatmulV2 mc62(1952, NpuArch::DAV_RESV) A16W4 pergroup NZ tiling 模板 UT
  *
- * 说明：UT 框架通过 platform res "version"->"NpuArch" 字符串 fake 芯片 arch，
- * 底层 PlatformAscendC::GetCurNpuArch 对该字符串做 strtol 转换，"65535"(0xFFFF) 即 DAV_RESV，
- * 因此可以走 registry 完整路由（ArchNotSupportMmadS8S4 -> DAV_RESV 分支 -> MC62 模板）验证。
+ * 说明：mc62（1952）平台即 supportMmadS8S4 平台，stub 中 Intrinsic_mmad=true 使路由进入 s8s4 分支；
+ * 该分支的合并候选列表 {MC62, ITERBATCH, ASW} 按优先级尝试，MC62 模板命中本 UT 的
+ * A16W4 pergroup NZ 输入。UT 另通过 platform res "version"->"NpuArch" 字符串 "65535"(0xFFFF)
+ * fake DAV_RESV，供模板内部及平台资源读取使用。
  * 平台资源按 1952 stub：aicNum=8, aivNum=8, L1=1MB, UB=256KB, L0A/L0B=64KB, L0C=256KB。
  * 注意：tilingKey 中 SUB_ALGORITHM=9 依赖 kernel 侧 weight_quant_batch_matmul_v2_arch35_tiling_key.h
  * 的 ASCENDC_TPL_UINT_DECL 列表新增（并行任务负责），在此之前 GET_TPL_TILING_KEY 运行时校验会提示
@@ -66,7 +67,7 @@ struct Mc62TilingTestParam {
 const char* MC62_COMPILE_INFO_STR = R"({
      "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
                        "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
-                       "Intrinsic_data_move_l12bt": true,
+                       "Intrinsic_data_move_l12bt": true, "Intrinsic_mmad": true,
                        "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                        "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 1048576,
                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 8,

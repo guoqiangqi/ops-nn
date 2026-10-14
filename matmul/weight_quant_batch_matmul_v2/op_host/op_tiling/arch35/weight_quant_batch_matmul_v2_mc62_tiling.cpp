@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iostream>
 
 #include "op_host/tiling_templates_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -51,7 +52,7 @@ constexpr uint64_t MC62_UB_VF_K = 256UL;
 constexpr uint64_t MC62_UB_ANTIQUANT_PARAMS_SIZE = 2UL * 4UL * 1024UL;
 constexpr uint64_t MC62_UB_LIMIT = 248UL * 1024UL; // 1952 UB 256KB，预留 8KB
 constexpr size_t MC62_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // asc 要求 workspace 最低 16MB
-constexpr size_t MC62_BIAS_INPUT_INDEX = 6UL; // bias 为第 6 个输入
+constexpr uint64_t MC62_BIAS_INPUT_INDEX = 6UL; // bias 为第 6 个输入
 constexpr uint64_t NUM_TWO = 2UL;
 
 const std::array<uint64_t, 6> MC62_SUPPORTED_GROUP_SIZE = {128UL, 256UL, 512UL, 1024UL, 192UL, 384UL};
@@ -71,56 +72,95 @@ struct Mc62BaseBlockCandidate {
 
 bool WeightQuantBatchMatmulV2TilingMc62::IsCapable()
 {
+    std::cout << "[MC62_DEBUG] IsCapable enter: aDtype[" <<
+        ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->aDtype).GetString() << "] aFormat[" <<
+        ge::TypeUtils::FormatToAscendString(matmulInfoPtr_->aFormat).GetString() << "] bDtype[" <<
+        ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->bDtype).GetString() << "] bFormat[" <<
+        ge::TypeUtils::FormatToAscendString(matmulInfoPtr_->bFormat).GetString() << "] c0Size[" <<
+        matmulInfoPtr_->c0Size << "] cDtype[" <<
+        ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->cDtype).GetString() << "] antiQuantType[" <<
+        static_cast<uint32_t>(matmulInfoPtr_->antiQuantType) << "] scaleDtype[" <<
+        ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->antiQuantScaleDtype).GetString() << "] transA[" <<
+        matmulInfoPtr_->transA << "] transB[" << matmulInfoPtr_->transB << "] groupSize[" <<
+        matmulInfoPtr_->groupSize << "] M[" << matmulInfoPtr_->mSize << "] K[" << matmulInfoPtr_->kSize << "] N[" <<
+        matmulInfoPtr_->nSize << "] batchX[" << matmulInfoPtr_->batchX << "] batchWeight[" <<
+        matmulInfoPtr_->batchWeight << "] hasOffset[" << matmulInfoPtr_->hasAntiQuantOffset << "] hasBias[" <<
+        matmulInfoPtr_->hasBias << "]" << std::endl;
     OP_TILING_CHECK(matmulInfoPtr_->aDtype != ge::DT_FLOAT16 || matmulInfoPtr_->aFormat != ge::FORMAT_ND,
                     OP_LOGI(opName_, "mc62 template only supports fp16 ND x, but dtype is [%s]",
-                            ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->aDtype).GetString()),
+                            ge::TypeUtils::DataTypeToAscendString(matmulInfoPtr_->aDtype).GetString());
+                    std::cout << "[MC62_DEBUG] IsCapable reject: x not fp16 ND" << std::endl,
                     return false);
     OP_TILING_CHECK(matmulInfoPtr_->bDtype != ge::DT_INT4 || matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ,
-                    OP_LOGI(opName_, "mc62 template only supports int4 FRACTAL_NZ weight"), return false);
+                    OP_LOGI(opName_, "mc62 template only supports int4 FRACTAL_NZ weight");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: weight not int4 FRACTAL_NZ" << std::endl,
+                    return false);
     OP_TILING_CHECK(matmulInfoPtr_->c0Size != MC62_CUBE_BLOCK,
-                    OP_LOGI(opName_, "mc62 template only supports NZ c0Size 16, but is [%lu]", matmulInfoPtr_->c0Size),
+                    OP_LOGI(opName_, "mc62 template only supports NZ c0Size 16, but is [%lu]", matmulInfoPtr_->c0Size);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: c0Size[" << matmulInfoPtr_->c0Size << "] != 16" <<
+                        std::endl,
                     return false);
     OP_TILING_CHECK(matmulInfoPtr_->cDtype != ge::DT_FLOAT16,
-                    OP_LOGI(opName_, "mc62 template only supports fp16 y"), return false);
+                    OP_LOGI(opName_, "mc62 template only supports fp16 y");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: y not fp16" << std::endl, return false);
     OP_TILING_CHECK(matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP,
-                    OP_LOGI(opName_, "mc62 template only supports per-group antiquant"), return false);
+                    OP_LOGI(opName_, "mc62 template only supports per-group antiquant");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: not per-group" << std::endl, return false);
     OP_TILING_CHECK(matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16,
-                    OP_LOGI(opName_, "mc62 template only supports fp16 antiquant scale"), return false);
+                    OP_LOGI(opName_, "mc62 template only supports fp16 antiquant scale");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: scale not fp16" << std::endl, return false);
     OP_TILING_CHECK(matmulInfoPtr_->transA || matmulInfoPtr_->transB,
-                    OP_LOGI(opName_, "mc62 template only supports transA=false and transB=false"), return false);
+                    OP_LOGI(opName_, "mc62 template only supports transA=false and transB=false");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: transA[" << matmulInfoPtr_->transA << "] transB[" <<
+                        matmulInfoPtr_->transB << "]" << std::endl,
+                    return false);
 
     // groupSize 仅支持 {128, 256, 512, 1024, 192, 384}，且 K 必须按 groupSize 整除、groupSize 严格小于 K
     OP_TILING_CHECK(std::find(MC62_SUPPORTED_GROUP_SIZE.begin(), MC62_SUPPORTED_GROUP_SIZE.end(),
                               matmulInfoPtr_->groupSize) == MC62_SUPPORTED_GROUP_SIZE.end(),
                     OP_LOGI(opName_, "mc62 template only supports groupSize in {128, 256, 512, 1024, 192, 384}, "
-                                     "but is [%lu]", matmulInfoPtr_->groupSize),
+                                     "but is [%lu]", matmulInfoPtr_->groupSize);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: groupSize[" << matmulInfoPtr_->groupSize <<
+                        "] not in supported set" << std::endl,
                     return false);
     OP_TILING_CHECK(matmulInfoPtr_->groupSize >= matmulInfoPtr_->kSize ||
                         matmulInfoPtr_->kSize % matmulInfoPtr_->groupSize != 0,
                     OP_LOGI(opName_, "mc62 template requires groupSize < K and K %% groupSize == 0, "
                                      "but groupSize is [%lu], K is [%lu]", matmulInfoPtr_->groupSize,
-                            matmulInfoPtr_->kSize),
+                            matmulInfoPtr_->kSize);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: groupSize[" << matmulInfoPtr_->groupSize <<
+                        "] >= K[" << matmulInfoPtr_->kSize << "] or K % groupSize != 0" << std::endl,
                     return false);
 
     // 不支持 batch 广播（v1 边界），x/weight 逻辑维度 2~6 维
     OP_TILING_CHECK(matmulInfoPtr_->batchX != matmulInfoPtr_->batchWeight,
                     OP_LOGI(opName_, "mc62 template does not support batch broadcast, batchX is [%lu], "
-                                     "batchWeight is [%lu]", matmulInfoPtr_->batchX, matmulInfoPtr_->batchWeight),
+                                     "batchWeight is [%lu]", matmulInfoPtr_->batchX, matmulInfoPtr_->batchWeight);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: batchX[" << matmulInfoPtr_->batchX <<
+                        "] != batchWeight[" << matmulInfoPtr_->batchWeight << "]" << std::endl,
                     return false);
     size_t xDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
     size_t weightDimNum = context_->GetInputShape(1)->GetOriginShape().GetDimNum();
     OP_TILING_CHECK(xDimNum < MC62_MIN_DIM_NUM || xDimNum > MC62_MAX_DIM_NUM || weightDimNum < MC62_MIN_DIM_NUM ||
                         weightDimNum > MC62_MAX_DIM_NUM,
                     OP_LOGI(opName_, "mc62 template only supports 2~6 dims x/weight, but x is [%zu], weight is [%zu]",
-                            xDimNum, weightDimNum),
+                            xDimNum, weightDimNum);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: xDimNum[" << xDimNum << "] weightDimNum[" <<
+                        weightDimNum << "] out of [2,6]" << std::endl,
                     return false);
 
     OP_TILING_CHECK(matmulInfoPtr_->kSize > MC62_MAX_DIM_SIZE || matmulInfoPtr_->nSize > MC62_MAX_DIM_SIZE,
                     OP_LOGI(opName_, "mc62 template requires K and N not more than 65535, but K is [%lu], N is [%lu]",
-                            matmulInfoPtr_->kSize, matmulInfoPtr_->nSize),
+                            matmulInfoPtr_->kSize, matmulInfoPtr_->nSize);
+                    std::cout << "[MC62_DEBUG] IsCapable reject: K[" << matmulInfoPtr_->kSize << "] or N[" <<
+                        matmulInfoPtr_->nSize << "] > 65535" << std::endl,
                     return false);
-    OP_TILING_CHECK(matmulInfoPtr_->mSize == 0, OP_LOGI(opName_, "mc62 template requires M > 0"), return false);
-    return CheckOptionalInputs();
+    OP_TILING_CHECK(matmulInfoPtr_->mSize == 0, OP_LOGI(opName_, "mc62 template requires M > 0");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: M == 0" << std::endl, return false);
+    bool optionalOk = CheckOptionalInputs();
+    std::cout << "[MC62_DEBUG] IsCapable " << (optionalOk ? "pass" : "reject: optional inputs (offset/bias)") <<
+        std::endl;
+    return optionalOk;
 }
 
 bool WeightQuantBatchMatmulV2TilingMc62::CheckOptionalInputs() const
@@ -128,22 +168,30 @@ bool WeightQuantBatchMatmulV2TilingMc62::CheckOptionalInputs() const
     if (matmulInfoPtr_->hasAntiQuantOffset) {
         auto antiQuantOffsetDesc = context_->GetOptionalInputDesc(3);
         OP_TILING_CHECK(antiQuantOffsetDesc == nullptr || antiQuantOffsetDesc->GetDataType() != ge::DT_FLOAT16,
-                        OP_LOGI(opName_, "mc62 template only supports fp16 antiquant offset"), return false);
+                        OP_LOGI(opName_, "mc62 template only supports fp16 antiquant offset");
+                        std::cout << "[MC62_DEBUG] CheckOptionalInputs reject: offset not fp16" << std::endl,
+                        return false);
         auto antiQuantOffsetShape = context_->GetOptionalInputShape(3);
         OP_TILING_CHECK(antiQuantOffsetShape == nullptr || antiQuantOffsetShape->GetStorageShape() !=
                                 context_->GetInputShape(2)->GetStorageShape(),
-                        OP_LOGI(opName_, "mc62 template requires antiquant offset and scale have the same shape"),
+                        OP_LOGI(opName_, "mc62 template requires antiquant offset and scale have the same shape");
+                        std::cout << "[MC62_DEBUG] CheckOptionalInputs reject: offset shape != scale shape" <<
+                            std::endl,
                         return false);
     }
     if (matmulInfoPtr_->hasBias) {
         auto biasDesc = context_->GetOptionalInputDesc(MC62_BIAS_INPUT_INDEX);
         OP_TILING_CHECK(biasDesc == nullptr || biasDesc->GetDataType() != ge::DT_FLOAT16,
-                        OP_LOGI(opName_, "mc62 template only supports fp16 bias"), return false);
+                        OP_LOGI(opName_, "mc62 template only supports fp16 bias");
+                        std::cout << "[MC62_DEBUG] CheckOptionalInputs reject: bias not fp16" << std::endl,
+                        return false);
         auto biasShape = context_->GetOptionalInputShape(MC62_BIAS_INPUT_INDEX);
         size_t biasDimNum = biasShape->GetStorageShape().GetDimNum();
         OP_TILING_CHECK(biasDimNum == 0 || static_cast<uint64_t>(biasShape->GetStorageShape().GetDim(biasDimNum - 1)) !=
                                 matmulInfoPtr_->nSize,
-                        OP_LOGI(opName_, "mc62 template requires bias last dim equals N [%lu]", matmulInfoPtr_->nSize),
+                        OP_LOGI(opName_, "mc62 template requires bias last dim equals N [%lu]", matmulInfoPtr_->nSize);
+                        std::cout << "[MC62_DEBUG] CheckOptionalInputs reject: bias last dim != N[" <<
+                            matmulInfoPtr_->nSize << "]" << std::endl,
                         return false);
     }
     return true;
@@ -163,7 +211,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::InstantiateTilingData()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingData_);
     OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
                     OP_LOGE(opName_, "tiling data capacity %zu < actual tiling data size %zu",
-                            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+                            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_);
+                    std::cout << "[MC62_DEBUG] InstantiateTilingData reject: capacity[" <<
+                        context_->GetRawTilingData()->GetCapacity() << "] < tilingDataSize[" << tilingDataSize_ <<
+                        "]" << std::endl,
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -203,41 +254,59 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
     uint64_t mAlign = ops::CeilAlign(matmulInfoPtr_->mSize, MC62_CUBE_BLOCK);
     uint64_t nAlign = ops::CeilAlign(matmulInfoPtr_->nSize, MC62_CUBE_BLOCK);
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, MC62_CUBE_BLOCK);
+    std::cout << "[MC62_DEBUG] SelectBaseBlock: aicNum[" << aicNum << "] mAlign[" << mAlign << "] nAlign[" << nAlign <<
+        "] kAlign[" << kAlign << "] l1Size[" << compileInfoPtr_->l1Size << "] l0a[" << compileInfoPtr_->l0aSize <<
+        "] l0b[" << compileInfoPtr_->l0bSize << "] l0c[" << compileInfoPtr_->l0cSize << "] ubLimit[" <<
+        MC62_UB_LIMIT << "]" << std::endl;
     Mc62BaseBlockCandidate best;
     bool found = false;
     for (uint64_t baseN : MC62_BASE_N_LIST) {
         // 候选块不超过对应轴 16 对齐上取整，尾块由 kernel 侧 SetTail 处理
         if (baseN > nAlign) {
+            std::cout << "[MC62_DEBUG] skip baseN[" << baseN << "]: > nAlign[" << nAlign << "]" << std::endl;
             continue;
         }
         // UB 校核：W4 输入 baseN*ubMte2K/2*2 + W16 输出 baseN*ubVfK*2*4buf + scale/offset 各 4KB <= 248KB
         uint64_t ubUsed = baseN * MC62_UB_MTE2_K / NUM_TWO * NUM_TWO +
                           baseN * MC62_UB_VF_K * MC62_FP16_SIZE * 4UL + MC62_UB_ANTIQUANT_PARAMS_SIZE;
         if (ubUsed > MC62_UB_LIMIT) {
+            std::cout << "[MC62_DEBUG] skip baseN[" << baseN << "]: ubUsed[" << ubUsed << "] > ubLimit[" <<
+                MC62_UB_LIMIT << "]" << std::endl;
             continue;
         }
         for (uint64_t baseM : MC62_BASE_M_LIST) {
             if (baseM > mAlign) {
+                std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "]: baseM > mAlign[" <<
+                    mAlign << "]" << std::endl;
                 continue;
             }
             // L0C 校核：baseM*baseN 的 fp32 累加结果不超过 L0C
             if (baseM * baseN * MC62_L0C_DTYPE_SIZE > compileInfoPtr_->l0cSize) {
+                std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "]: l0c need[" <<
+                    baseM * baseN * MC62_L0C_DTYPE_SIZE << "] > l0cSize[" << compileInfoPtr_->l0cSize << "]" <<
+                    std::endl;
                 continue;
             }
             // L0 上 K 方向窗口：baseM/baseN 的 fp16 双缓冲窗口均不超过 L0A/L0B
             uint64_t maxL0K = std::min(compileInfoPtr_->l0aSize, compileInfoPtr_->l0bSize) /
                               (MC62_L0_BUFFER_NUM * MC62_FP16_SIZE * std::max(baseM, baseN));
             if (maxL0K == 0) {
+                std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "]: maxL0K == 0" <<
+                    std::endl;
                 continue;
             }
             for (uint64_t baseK : MC62_BASE_K_LIST) {
                 if (baseK > kAlign) {
+                    std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "] baseK[" << baseK <<
+                        "]: baseK > kAlign[" << kAlign << "]" << std::endl;
                     continue;
                 }
                 // L1 校核：(baseM+baseN)*baseK 的 fp16 双缓冲 + bias(baseN fp16) 不超过 L1
                 uint64_t l1Used = MC62_L1_BUFFER_NUM * (baseM + baseN) * baseK * MC62_FP16_SIZE +
                                   (matmulInfoPtr_->hasBias ? baseN * MC62_FP16_SIZE : 0UL);
                 if (l1Used > compileInfoPtr_->l1Size) {
+                    std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "] baseK[" << baseK <<
+                        "]: l1Used[" << l1Used << "] > l1Size[" << compileInfoPtr_->l1Size << "]" << std::endl;
                     continue;
                 }
                 uint64_t stepK = std::min(baseK, maxL0K);
@@ -245,6 +314,8 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
                     stepK = stepK / NUM_TWO;
                 }
                 if (stepK == 0) {
+                    std::cout << "[MC62_DEBUG] skip baseM[" << baseM << "] baseN[" << baseN << "] baseK[" << baseK <<
+                        "]: stepK == 0" << std::endl;
                     continue;
                 }
                 Mc62BaseBlockCandidate cand;
@@ -255,7 +326,12 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
                 cand.numBlocksM = ops::CeilDiv(matmulInfoPtr_->mSize, baseM);
                 cand.numBlocksN = ops::CeilDiv(matmulInfoPtr_->nSize, baseN);
                 cand.totalBlocks = cand.numBlocksM * cand.numBlocksN;
-                if (!found || Mc62CandidateBetter(cand, best, aicNum)) {
+                bool better = !found || Mc62CandidateBetter(cand, best, aicNum);
+                std::cout << "[MC62_DEBUG] candidate baseM[" << baseM << "] baseN[" << baseN << "] baseK[" << baseK <<
+                    "] stepK[" << stepK << "] blocks[" << cand.numBlocksM << " x " << cand.numBlocksN << " = " <<
+                    cand.totalBlocks << "] waves[" << ops::CeilDiv(cand.totalBlocks, aicNum) << "] -> " <<
+                    (better ? "accept" : "keep best") << std::endl;
+                if (better) {
                     best = cand;
                     found = true;
                 }
@@ -265,12 +341,16 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
     if (!found) {
         OP_LOGE(opName_, "mc62 template cannot find a valid base block for M[%lu] K[%lu] N[%lu]",
                 matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize);
+        std::cout << "[MC62_DEBUG] SelectBaseBlock failed: no valid base block" << std::endl;
         return false;
     }
     baseM_ = best.baseM;
     baseN_ = best.baseN;
     baseK_ = best.baseK;
     stepK_ = best.stepK;
+    std::cout << "[MC62_DEBUG] SelectBaseBlock winner: baseM[" << baseM_ << "] baseN[" << baseN_ << "] baseK[" <<
+        baseK_ << "] stepK[" << stepK_ << "] blocks[" << best.numBlocksM << " x " << best.numBlocksN << " = " <<
+        best.totalBlocks << "]" << std::endl;
     tilingData_->cubeNumBlocksM = static_cast<uint32_t>(best.numBlocksM);
     tilingData_->cubeNumBlocksN = static_cast<uint32_t>(best.numBlocksN);
     // mainBlockCount 记录任务总数，不做尾块重切分
@@ -307,6 +387,10 @@ void WeightQuantBatchMatmulV2TilingMc62::SetMatmulTiling() const
     mm.isBias = static_cast<int32_t>(matmulInfoPtr_->hasBias);
     mm.iterateOrder = 0;
     mm.shareL0CSize = static_cast<int32_t>(baseM_ * baseN_ * MC62_L0C_DTYPE_SIZE);
+    std::cout << "[MC62_DEBUG] SetMatmulTiling: usedCoreNum[" << usedCoreNum << "] singleCoreM[" << mm.singleCoreM <<
+        "] singleCoreN[" << mm.singleCoreN << "] singleCoreK[" << mm.singleCoreK << "] stepKa/Kb[" << mm.stepKa <<
+        "] depthA1/B1[" << mm.depthA1 << "] dbL0A/B[" << mm.dbL0A << "] dbL0C[" << mm.dbL0C << "] isBias[" <<
+        mm.isBias << "] shareL0CSize[" << mm.shareL0CSize << "]" << std::endl;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::DoOpTiling()
@@ -325,6 +409,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::DoOpTiling()
     OP_LOGI(opName_, "mc62 tiling: MKN[%lu, %lu, %lu], baseMKN[%lu, %lu, %lu], stepK[%lu], blockM[%u], blockN[%u]",
             matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize, baseM_, baseN_, baseK_, stepK_,
             tilingData_->cubeNumBlocksM, tilingData_->cubeNumBlocksN);
+    std::cout << "[MC62_DEBUG] DoOpTiling done: MKN[" << matmulInfoPtr_->mSize << ", " << matmulInfoPtr_->kSize <<
+        ", " << matmulInfoPtr_->nSize << "] baseMKN[" << baseM_ << ", " << baseN_ << ", " << baseK_ << "] stepK[" <<
+        stepK_ << "] blockM[" << tilingData_->cubeNumBlocksM << "] blockN[" << tilingData_->cubeNumBlocksN <<
+        "] groupSize[" << tilingData_->groupSize << "]" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -353,6 +441,9 @@ uint64_t WeightQuantBatchMatmulV2TilingMc62::GetTilingKey() const
                      "hasAntiquantOffset[%s], hasBias[%s], tilingKey[%lu]",
             socVersionType, subAlgorithm, templateCustom, hasAntiquantOffset ? "true" : "false",
             hasBias ? "true" : "false", tilingKey);
+    std::cout << "[MC62_DEBUG] GetTilingKey: socVersionType[" << socVersionType << "] subAlgorithm[" << subAlgorithm <<
+        "] templateCustom[" << templateCustom << "] transA[" << transA << "] transB[" << transB << "] hasOffset[" <<
+        hasAntiquantOffset << "] hasBias[" << hasBias << "] tilingKey[" << tilingKey << "]" << std::endl;
     return tilingKey;
 }
 
@@ -362,6 +453,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = MC62_WORKSPACE_SIZE;
+    std::cout << "[MC62_DEBUG] GetWorkspaceSize: workspace[" << MC62_WORKSPACE_SIZE << "]" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -375,6 +467,8 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::PostTiling()
     // blockDim 为任务总数（m方向分核*n方向分核），但不超过 aicNum
     uint64_t totalBlocks = static_cast<uint64_t>(tilingData_->cubeNumBlocksM) * tilingData_->cubeNumBlocksN;
     context_->SetBlockDim(static_cast<uint32_t>(std::min(totalBlocks, static_cast<uint64_t>(compileInfoPtr_->aicNum))));
+    std::cout << "[MC62_DEBUG] PostTiling: tilingDataSize[" << tilingDataSize_ << "] totalBlocks[" << totalBlocks <<
+        "] blockDim[" << context_->GetBlockDim() << "]" << std::endl;
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<const void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {

@@ -62,12 +62,6 @@ static ge::graphStatus ArchNotSupportMmadS8S4(gert::TilingContext* context, plat
     auto platformInfoPtr = context->GetPlatformInfo();
     OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_RESV) {
-        // 1952 芯片（编译单元 mc62）host 侧 arch 为 DAV_RESV，走 MC62 A16W4 pergroup NZ 模板
-        OP_LOGI(context->GetNodeName(), "DAV_RESV Platform, route to mc62 tiling template");
-        std::vector<int32_t> registerList = {MC62_PRIORITY};
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
-    }
     if (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510) {
         OP_LOGI(context->GetNodeName(), "DAV_3510 Platform support Intrinsic_data_move_l12bt bf16");
         return TilingRegistryArch::GetInstance().DoTilingImpl(context);
@@ -104,13 +98,22 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
         OP_LOGI(context->GetNodeName(), "Platform support Intrinsic_fix_pipe_l0c2out");
         if (supportMmadS8S4) {
             OP_LOGI(context->GetNodeName(), "Platform support Intrinsic_mmad s8s4");
+            // mc62（1952）平台即 supportMmadS8S4 平台：其 A16W4 pergroup NZ 场景由 MC62 模板承接，
+            // 与 ITERBATCH/ASW 合并为同一候选列表按优先级尝试，各模板经 IsCapable 自检。
+            // 候选需先于 s8s4 checker 尝试：checker 仅接受 INT8 weight 且 groupSize=0，
+            // 先执行 checker 会拒绝 MC62 的合法 A16W4 pergroup 输入
+            std::vector<int32_t> registerList = {MC62_PRIORITY, ITERBATCH_PRIORITY, ASW_PRIORITY};
+            if (TilingRegistry::GetInstance().DoTilingImpl(context, registerList) == ge::GRAPH_SUCCESS) {
+                return ge::GRAPH_SUCCESS;
+            }
+            // 候选模板均不适用时，通过 s8s4 checker 输出具体非法原因
             WeightQuantBatchMatmulV2Checker4MmadS8S4 wqbmmv2Checker(context);
             OP_TILING_CHECK(
                 wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
                 VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
                 return ge::GRAPH_FAILED);
-            std::vector<int32_t> registerList = {ITERBATCH_PRIORITY, ASW_PRIORITY};
-            return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+            OP_LOGE(context->GetNodeName(), "WeightQuantBatchMatMul no valid tiling template on mmad s8s4 platform");
+            return ge::GRAPH_FAILED;
         } else {
             return ArchNotSupportMmadS8S4(context, socVersion);
         }
