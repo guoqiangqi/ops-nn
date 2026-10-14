@@ -125,9 +125,19 @@ def unique_consecutive_golden(
         )
     flat = np.asarray(x).reshape(-1)
 
-    out_dtypes = kwargs.get("output_dtypes")
-    idx_dtype = _resolve_np_dtype(out_dtypes, 1, np.dtype(np.int64))
-    count_dtype = _resolve_np_dtype(out_dtypes, 2, np.dtype(np.int64))
+    # Resolve idx/count dtype from out_idx (takes precedence over output_dtypes).
+    # out_idx: 3 -> DT_INT32, 9 -> DT_INT64 (default).
+    out_idx = kwargs.get("out_idx", 9)
+    if out_idx == 3:
+        idx_dtype = np.dtype(np.int32)
+        count_dtype = np.dtype(np.int32)
+    elif out_idx == 9:
+        idx_dtype = np.dtype(np.int64)
+        count_dtype = np.dtype(np.int64)
+    else:
+        # Unsupported out_idx: fallback to int64 (matches default).
+        idx_dtype = np.dtype(np.int64)
+        count_dtype = np.dtype(np.int64)
 
     n = flat.shape[0]
 
