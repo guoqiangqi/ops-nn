@@ -940,7 +940,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, u
     const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
     const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                                   nCnt;
-    // 与 SelectMSplit 相同的关键路径代价模型，保证切w与当前策略评分可比
+    // 复用balanceM评分
     const MSplitChoice current = EvaluateMSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, parallelWork,
                                                 static_cast<uint64_t>(coreNum_), singleCoreM);
     return current.criticalWork;
@@ -970,7 +970,7 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCritical
         restore();
         return false;
     }
-    // 与当前已决定的tiling策略对比评分，仅当切w严格更优时才启用
+    // 与当前已决定的tiling策略对比评分
     const uint64_t localWCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                 coreParams.singleCoreM);
     if (localWCriticalWork >= baselineCriticalWork) {
@@ -980,16 +980,15 @@ bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCritical
         restore();
         return false;
     }
-    SetTilingData(coreParams, l1Params, l0Params);
+
     const uint64_t mCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_w), localWSplitTileW_);
     OP_LOGW(
         context_->GetNodeName(),
         "Enable joint local-W tiling: W=%ld, mCnt=%ld, tileW=%ld, baseM=%u, baseN=%u, baseK=%u, stepKa=%u, stepKb=%u, "
-        "localL1W=%ld, coreNum=%ld, criticalWork=%ld, baselineCriticalWork=%ld",
+        "localL1W=%ld, coreNum=%ld",
         static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(mCnt), static_cast<int64_t>(localWSplitTileW_),
         l0Params.baseM, l0Params.baseN, l0Params.baseK, l1Params.stepKa, l1Params.stepKb,
-        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()),
-        static_cast<int64_t>(localWCriticalWork), static_cast<int64_t>(baselineCriticalWork));
+        static_cast<int64_t>(GetLocalWSplitL1Width(l0Params.baseM)), static_cast<int64_t>(tilingData_.get_coreNum()));
     return true;
 }
 
@@ -1046,13 +1045,11 @@ bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& corePar
 
     const uint64_t oldTileM = coreParams.singleCoreM;
     coreParams.singleCoreM = choice.tileW;
-    OP_LOGW(context_->GetNodeName(),
-            "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, "
-            "criticalWork=%ld",
-            groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-group-one",
-            static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
-            static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM,
-            static_cast<int64_t>(choice.criticalWork));
+    OP_LOD(context_->GetNodeName(),
+           "Enable balanced M split for %s: W=%ld, oldTileM=%ld, tileM=%ld, mCnt=%ld, P=%ld, baseM=%u, ",
+           groupConvMode_ == TILING_GROUP_MODE_ENLARGE ? "group-enlarge" : "origin-group-one",
+           static_cast<int64_t>(runInfo_.dedx_w), static_cast<int64_t>(oldTileM), static_cast<int64_t>(choice.tileW),
+           static_cast<int64_t>(choice.mCnt), static_cast<int64_t>(parallelWork), l0Params.baseM);
     return true;
 }
 
@@ -1573,18 +1570,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         return ge::GRAPH_FAILED;
     }
 
-    // 先完成当前策略的全部计算并落盘tiling数据，作为切w的对比基线
     ApplyBalancedMSplit(coreParams, l0Params);
-    SetTilingData(coreParams, l1Params, l0Params);
-
-    // 切w判断后移至全部计算结束后：仅当评分优于当前已决定的策略才启用切w
+    // 切w判断后移，与当前tiling评分对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                   coreParams.singleCoreM);
-    if (TryJointLocalWSplit(baselineCriticalWork)) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
+    TryJointLocalWSplit(baselineCriticalWork);
 
+    SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
