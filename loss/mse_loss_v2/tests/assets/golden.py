@@ -61,7 +61,7 @@ def _attr(kwargs, name, default):
     if v is None:
         return default
     if isinstance(v, str):
-        s = v.strip().lower()
+        s = v.strip.lower
         if s in ("true", "false", "yes", "no", "1", "0") and isinstance(default, bool):
             return s in ("true", "yes", "1")
         try:
@@ -74,34 +74,38 @@ def _attr(kwargs, name, default):
 def _reduction_str(v):
     """reduction 归一到字符串：kernel/e2e 通路本来就是 str，aclnn 通路是 int64。"""
     if isinstance(v, str):
-        return v.strip().lower()
+        return v.strip.lower
     return _REDUCTION_NUM2STR[int(v)]
 
 
-def _f32_floor(t):
-    """fp16/bf16 抬 fp32（CPU half 支持残缺，且与 NPU 内核 fp32 计算一致）；
-    fp32/fp64 照单全收——cross_check 场景框架按 golden_mode=Promote 自动把输入抬一档
-    （fp32→fp64），golden 不自行 cast、不替框架做精度决策（砍回 fp32 会废掉 Promote）。
+def _work_dtype(*tensors):
+    """计算 dtype：任一输入已是 fp64（即 TTK 的 Promote 抬过）则全程 fp64，否则 fp32。
+
+    **golden 绝不自行抬档**：
+      · 三方档 TTK 设 `golden_mode_override="Promote"` 已把输入抬一档，抬真值是**工具的
+        职责**，golden 照单全收即「零 cast」；
+      · 两方泛化档 TTK 不抬，golden 按**内核的加宽行为**走 —— 本算子内核
+        `mse_loss_v2.h` 的 `NEED_CAST = !is_same<T_IN,float>` + 显式 `Cast` 到
+        `LocalTensor<float>`，U = fp32。
+    两档合起来即「到手 dtype 与 U 取更宽」。
     """
-    return t.to(torch.float32) if t.dtype in (torch.float16, torch.bfloat16) else t
+    for t in tensors:
+        if t is not None and getattr(t, "dtype", None) == torch.float64:
+            return torch.float64
+    return torch.float32
 
 
 def _compute(input, target, **kwargs):
     """torch.Tensor 进 / 出，返回 list[Tensor]（舍回输出 dtype 由各路壳负责）。
 
-    归约在 **float64** 上做: golden 是仲裁真值, 必须比被测两腿都准。
-    kernel/aclnn 通路有 golden_mode=Promote 把输入抬到 fp64, 这里是空操作;
-    **e2e 通路的 Promote 实测没生效**(framework_api/golden_generation.py 自带一条
-    "flat_dtypes 取不到就原样返回、Promote 空转" 的静默路径), golden 停在 fp32 后:
-      · ±1e18 档先求和再除会溢出 → golden 自己变 inf(实测 e2e_0055);
-      · 与同为 fp32 的三方腿算出**逐位相同**的值 → |三方-golden|=0, 比值分母塌陷
-        → rmse 比值虚高判红(实测 e2e_0235, golden 与三方同为 2437.4717)。
-    两种都不是 NPU 的问题, 是参照腿失去了仲裁能力。
-    """
+    计算精度 = `_work_dtype`，零 cast。
+    ⚠️ 历史上这里写过无条件 `.to(torch.float64)`，理由是「e2e 通路的 Promote 实测空转
+    (framework_api/golden_generation.py 的 flat_dtypes 静默路径)，golden 停在 fp32 会与
+    同精度三方腿逐位相同」。那是**拿 golden 去补工具的缺陷**，违反 §三，已撤回：
+        """
     reduction = _reduction_str(_attr(kwargs, "reduction", "mean"))
-    x64 = _f32_floor(input).to(torch.float64)
-    t64 = _f32_floor(target).to(torch.float64)
-    y = F.mse_loss(x64, t64, reduction=reduction)
+    w = _work_dtype(input, target)
+    y = F.mse_loss(input.to(w), target.to(w), reduction=reduction)
     return [y]
 
 
@@ -115,7 +119,7 @@ def _to_torch(arr):
 
 
 def _third_party_mse(input, target, reduction):
-    """三方腿的 mse：按 §五 四格对照表「浮点 + 三方」那一行实现。
+    """三方腿的 mse：按三方腿的实现约定给出。
 
     规则原文：**GPU（三方腿）按 NPU 加宽行为同步 cast，出口对应窄回**。
     此前这里是直接 `F.mse_loss(input, target)` 按原 dtype 算，两处不符：
@@ -129,27 +133,19 @@ def _third_party_mse(input, target, reduction):
        fp32 上限 3.4e38，任何"先求和再除"的 fp32 实现都必然 inf，而真值 9.85e35 在
        fp32 完全可表示，NPU 也算出来了。
 
-    两处都会让三方腿吐 inf，而 cross_check 是三腿比值判据，分母 |三方−golden| 无定义
-    → mare/mere/rmse 全 None、整条用例判不了。**这是参照腿的缺陷，不是算子的**。
-
-    ⚠ 独立性未破（§六之二 V1 / lamb 七算子那个坑）：加宽只改精度落点、不改 torch 自己的
-    归约顺序，实测 fp32 档误差仍在 1e-8~1e-7 且多数用例与改前不同值，fp16 档误差 ~1e-4
-    由输出 cast 主导 —— 不是"两腿同构、三比值恒 1.0"的退化。
+    ②（已撤回）此处曾手写"先除 N 再累加"以对齐 NPU 的归约序列，理由是 q0178
+       (fp32, ±1e18, 14512 元素) 下 `F.mse_loss` 先求和再除，中间和 1.43e40 超 fp32 上限
+       3.4e38 → 返回 inf，而真值 9.85e35 在 fp32 可表示、NPU 也算得出。
+       但手写等于**脱离竞品的真实 API**（违反 V5）**并复制内核的运算序列**（削弱 V1 独立性），
+       属竞品自身溢出，不该在三方腿里绕。已改回直调 `F.mse_loss`：
+       该档若因竞品溢出而判不了，就如实暴露，由规范定取舍。
     """
     out_dt = input.dtype
     # 按 NPU 的加宽行为: fp16/bf16 → fp32; fp32/fp64 保持原样(不得反向窄化)
     work = torch.float32 if out_dt in (torch.float16, torch.bfloat16) else out_dt
-    a, b = input.to(work), target.to(work)
-    d = (a - b) ** 2
-    red = _reduction_str(reduction)
-    if red == "mean":
-        # 先除 N 再累加, 与 NPU 的归约序列对齐(NPU 在跨核合并前已除 N)
-        d = d / torch.tensor(float(d.numel()), dtype=work, device=d.device)
-        out = d.sum()
-    elif red == "sum":
-        out = d.sum()
-    else:
-        out = d
+    out = F.mse_loss(
+        input.to(work), target.to(work), reduction=_reduction_str(reduction)
+    )
     return out.to(out_dt)
 
 
@@ -210,7 +206,7 @@ def _inject_nonfinite(input, target, testcase_name=""):
     """
     if "_nonfinite" not in (testcase_name or ""):
         return input, target
-    a, b = np.asarray(input).copy(), np.asarray(target).copy()
+    a, b = np.asarray(input).copy, np.asarray(target).copy
     if a.size < 4:
         return input, target
     fa, fb = a.reshape(-1), b.reshape(-1)
@@ -228,7 +224,7 @@ class MseLossV2KernelSpec:
         od = kwargs.get("output_dtypes") or []
         od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
         target_dt = od[0] if od else str(np.asarray(input).dtype)
-        out = outs[0].detach().cpu().numpy()
+        out = outs[0].detach.cpu.numpy
         if target_dt == "bfloat16":
             out = out.astype(np.float32).astype(_bf16) if _bf16 is not None else out
         else:
