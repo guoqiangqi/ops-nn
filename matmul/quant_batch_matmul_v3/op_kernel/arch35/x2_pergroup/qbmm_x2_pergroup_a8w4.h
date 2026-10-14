@@ -30,6 +30,31 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
+// End-of-task diagnostics run on every block, including idle blocks. Unlike
+// a scalar PRINTF alone, each "done" marker follows a pipeline-to-scalar wait.
+template <AscendC::HardEvent Event>
+__aicore__ inline void QbmmX2PerGroupDebugFinishFence(AscendC::TPipe* pipe, uint32_t stage,
+                                                    uint32_t slot = 0U)
+{
+#if QBMM_X2PG_DEBUG
+    const uint32_t block = static_cast<uint32_t>(AscendC::GetBlockIdx());
+    AscendC::PRINTF("[A8W4][finish wait] block=%u stage=%u slot=%u\n", block, stage, slot);
+    const AscendC::TEventID eventId = pipe->FetchEventID<Event>();
+    AscendC::SetFlag<Event>(eventId);
+    AscendC::WaitFlag<Event>(eventId);
+    if constexpr (Event == AscendC::HardEvent::MTE1_M) {
+        const AscendC::TEventID scalarEventId = pipe->FetchEventID<AscendC::HardEvent::M_S>();
+        AscendC::SetFlag<AscendC::HardEvent::M_S>(scalarEventId);
+        AscendC::WaitFlag<AscendC::HardEvent::M_S>(scalarEventId);
+    } else if constexpr (Event == AscendC::HardEvent::MTE3_V) {
+        const AscendC::TEventID scalarEventId = pipe->FetchEventID<AscendC::HardEvent::V_S>();
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(scalarEventId);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(scalarEventId);
+    }
+    AscendC::PRINTF("[A8W4][finish done] block=%u stage=%u slot=%u\n", block, stage, slot);
+#endif
+}
+
 // MC62-only coupled ring: one MIX scalar issues both Cube and Vector work.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
 constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;

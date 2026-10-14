@@ -431,6 +431,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             op.Init(args, &tilingData, &tPipe);
             op.Process();
         }
+#if QBMM_X2PG_DEBUG
+        // TPipe is still alive here; its destructor runs after the return below.
+        AscendC::PRINTF("[A8W4][return pending] block=%u\n",
+                        static_cast<uint32_t>(AscendC::GetBlockIdx()));
+#endif
         return;
     }
 #endif

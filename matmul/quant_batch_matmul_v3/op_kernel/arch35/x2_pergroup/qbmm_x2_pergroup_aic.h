@@ -269,18 +269,31 @@ public:
     __aicore__ inline void End()
     {
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
+#if QBMM_X2PG_DEBUG
+            AscendC::PRINTF("[A8W4][end slot begin] block=%u slot=%u\n",
+                            static_cast<uint32_t>(AscendC::GetBlockIdx()), static_cast<uint32_t>(i));
+#endif
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
+            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE2_S>(pipe_, 51U, i);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
+            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE1_M>(pipe_, 52U, i);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
+            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::M_S>(pipe_, 53U, i);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
+            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE2_S>(pipe_, 54U, i);
             // Release only after consuming the final token. TPipe must not retain
             // ownership of these persistent IDs when it destroys its own events.
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
+#if QBMM_X2PG_DEBUG
+            AscendC::PRINTF("[A8W4][end slot released] block=%u slot=%u\n",
+                            static_cast<uint32_t>(AscendC::GetBlockIdx()), static_cast<uint32_t>(i));
+#endif
         }
         AscendC::SetMMLayoutTransform(false);
+        QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 55U);
     }
 
 private:
@@ -634,6 +647,7 @@ public:
     {
         tilingData_ = tilingData;
         // A coupled MC62 block is one scalar task, not a separated AIV sub-block.
+        pipe_ = pipe;
         blockIdx_ = AscendC::GetBlockIdx();
         blockNum_ = AscendC::GetBlockNum();
         const auto& mm = tilingData_->matmulTiling;
@@ -656,6 +670,11 @@ public:
         const uint64_t tileCountPerBatch = mTileCount_ * nTileCount_;
         const uint64_t totalTileCount = tileCountPerBatch * tilingData_->params.batchC;
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
+#if QBMM_X2PG_DEBUG
+        AscendC::PRINTF("[A8W4][schedule] block=%u blocks=%u totalTiles=%lu idle=%u\n",
+                        static_cast<uint32_t>(blockIdx_), static_cast<uint32_t>(blockNum_), totalTileCount,
+                        static_cast<uint32_t>(blockIdx_ >= totalTileCount));
+#endif
         for (uint64_t flatTile = blockIdx_; flatTile < totalTileCount; flatTile += blockNum_) {
             const uint64_t batchC = flatTile / tileCountPerBatch;
             const uint64_t tileInBatch = flatTile % tileCountPerBatch;
@@ -688,12 +707,15 @@ public:
             }
             aiv.StoreTile(tile);
         }
+#if QBMM_X2PG_DEBUG
+        AscendC::PRINTF("[A8W4][finish begin] block=%u\n", static_cast<uint32_t>(blockIdx_));
+#endif
+        // Confirm final GM output writes and Vector completion before draining.
+        QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE3_V>(pipe_, 40U);
         DrainRingCredits();
         groupMmad_.End();
 #if QBMM_X2PG_DEBUG
-        if (blockIdx_ == 0UL) {
-            AscendC::PRINTF("[A8W4][MIX done]\n");
-        }
+        AscendC::PRINTF("[A8W4][MIX done] block=%u\n", static_cast<uint32_t>(blockIdx_));
 #endif
     }
 
@@ -743,13 +765,19 @@ private:
     __aicore__ inline void DrainRingCredits()
     {
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+#if QBMM_X2PG_DEBUG
+            AscendC::PRINTF("[A8W4][credit drain begin] block=%u slot=%u\n",
+                            static_cast<uint32_t>(blockIdx_), static_cast<uint32_t>(slot));
+#endif
             WaitForRingCredit(slot);
+            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 41U, slot);
         }
     }
 
 private:
     const TilingData* tilingData_{nullptr};
     GroupMmad groupMmad_;
+    AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> ring_;
     uint64_t blockIdx_{0};
     uint64_t blockNum_{0};
