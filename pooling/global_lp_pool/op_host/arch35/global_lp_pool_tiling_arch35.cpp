@@ -118,20 +118,20 @@ struct TilingCtx {
 // ─── 1. GetPlatformInfo ───
 ge::graphStatus GetPlatformInfoFromCtx(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     tc.ubSize = Ops::Base::GetUbSize(ctx);
     OP_CHECK_IF(tc.ubSize == 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "platform.ubSize", "GetUbSize returned 0"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "platform.ubSize", "GetUbSize returned 0"),
                 return ge::GRAPH_FAILED);
     tc.coreNum = Ops::Base::GetAivCoreNum(ctx);
-    OP_CHECK_IF(tc.coreNum == 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "platform.coreNum", "GetAivCoreNum returned 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tc.coreNum == 0,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "platform.coreNum", "GetAivCoreNum returned 0"),
+        return ge::GRAPH_FAILED);
     tc.blockSize = Ops::Base::GetUbBlockSize(ctx);
     tc.cacheLineSize = Ops::Base::GetCacheLineSize(ctx);
     OP_CHECK_IF(tc.blockSize == 0 || tc.cacheLineSize == 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    nodeName, "platform.blockSize/cacheLineSize",
+                    ctx->GetNodeName(), "platform.blockSize/cacheLineSize",
                     "GetUbBlockSize=" + std::to_string(tc.blockSize) +
                         " or GetCacheLineSize=" + std::to_string(tc.cacheLineSize) + " is 0"),
                 return ge::GRAPH_FAILED);
@@ -143,17 +143,17 @@ ge::graphStatus GetPlatformInfoFromCtx(gert::TilingContext* ctx, TilingCtx& tc)
 // ─── 2. GetShapeAttrsInfo ───
 ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     auto inputDesc = ctx->GetInputDesc(0);
     OP_CHECK_IF(inputDesc == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "x", "GetInputDesc(0) returned nullptr"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "x", "GetInputDesc(0) returned nullptr"),
                 return ge::GRAPH_FAILED);
     tc.dtype = inputDesc->GetDataType();
     tc.dtypeSize = GetDtypeSize(tc.dtype);
-    OP_CHECK_IF(tc.dtypeSize == 0,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName, "x", std::to_string(static_cast<int>(tc.dtype)),
-                                                      "only fp16(1)/bf16(27)/fp32(0) are supported"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tc.dtypeSize == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx->GetNodeName(), "x", std::to_string(static_cast<int>(tc.dtype)),
+                                              "only fp16(1)/bf16(27)/fp32(0) are supported"),
+        return ge::GRAPH_FAILED);
     // maxDtypeSize: byte-capacity sizing for buffers (they are allocated wide
     // enough for fp32 so pre/post slots can be reused across the fp32 compute
     // domain). bsElem (element rounding) uses sizeof(D_T),
@@ -162,13 +162,14 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
 
     auto inputShape = ctx->GetInputShape(0);
     OP_CHECK_IF(inputShape == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "x", "GetInputShape(0) returned nullptr"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "x", "GetInputShape(0) returned nullptr"),
                 return ge::GRAPH_FAILED);
     const auto& storageShape = inputShape->GetStorageShape();
     tc.dimNum = storageShape.GetDimNum();
-    OP_CHECK_IF(tc.dimNum != DIM_NUM_4D && tc.dimNum != DIM_NUM_5D,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "x", std::to_string(tc.dimNum), "4 (NCHW) or 5 (NCD0D1D2)"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tc.dimNum != DIM_NUM_4D && tc.dimNum != DIM_NUM_5D,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ctx->GetNodeName(), "x", std::to_string(tc.dimNum), "4 (NCHW) or 5 (NCD0D1D2)"),
+        return ge::GRAPH_FAILED);
     std::string shapeStr = "[";
     for (int64_t i = 0; i < tc.dimNum; ++i) {
         tc.shape[i] = storageShape.GetDim(static_cast<size_t>(i));
@@ -177,12 +178,13 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
 
     auto attrs = ctx->GetAttrs();
     OP_CHECK_IF(attrs == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "attrs", "GetAttrs returned nullptr"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "attrs", "GetAttrs returned nullptr"),
                 return ge::GRAPH_FAILED);
     const float* pPtr = attrs->GetAttrPointer<float>(0);
-    OP_CHECK_IF(pPtr == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "p", "GetAttrPointer<float>(0) returned nullptr"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        pPtr == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "p", "GetAttrPointer<float>(0) returned nullptr"),
+        return ge::GRAPH_FAILED);
     tc.p = *pPtr;
 
     OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", shapeStr.c_str(),
@@ -236,12 +238,11 @@ ge::graphStatus FusedAxis(TilingCtx& tc)
 // tail-R never needs `aUbFactorAlign` — use aUbFactor directly.
 ge::graphStatus ComputeAUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     const int64_t bsElem = static_cast<int64_t>(tc.blockSize) / tc.dtypeSize;
     const int64_t cachelineTmp = FloorAlign(static_cast<int64_t>(tc.cacheLineSize) / tc.dtypeSize, bsElem);
     OP_CHECK_IF(cachelineTmp <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    nodeName, "cachelineTmp",
+                    ctx->GetNodeName(), "cachelineTmp",
                     "cacheLineSize=" + std::to_string(tc.cacheLineSize) + " dtypeSize=" + std::to_string(tc.dtypeSize) +
                         " blockSize=" + std::to_string(tc.blockSize) + " yields cachelineTmp<=0"),
                 return ge::GRAPH_FAILED);
@@ -264,10 +265,9 @@ ge::graphStatus ComputeAUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 //                FloorAlign multi-chunk
 ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE;
     OP_CHECK_IF(ubAvailable <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "ubAvailable",
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
                                                              std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
                 return ge::GRAPH_FAILED);
@@ -277,7 +277,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
     const int64_t aOnlyBytes = P_POST * postBufSize;
     const int64_t bytesPerRElem = (P_PRE + P_PRE_EXT) * aUnit * tc.maxDtypeSize;
     OP_CHECK_IF(bytesPerRElem <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "bytesPerRElem",
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "bytesPerRElem",
                                                          "aUbFactorAlign=" + std::to_string(aUnit) +
                                                              " maxDtypeSize=" + std::to_string(tc.maxDtypeSize) +
                                                              " yields bytesPerRElem<=0"),
@@ -286,7 +286,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
     OP_CHECK_IF(
         rIMax <= 0,
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            nodeName, "rIMax",
+            ctx->GetNodeName(), "rIMax",
             "r_i_max=" + std::to_string(rIMax) + " < 1 (aUbFactorAlign=" + std::to_string(aUnit) +
                 " postBufSize=" + std::to_string(postBufSize) + " ubAvailable=" + std::to_string(ubAvailable) + ")"),
         return ge::GRAPH_FAILED);
@@ -299,7 +299,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
         tc.rUbFactor = FloorAlign(tc.rUbFactor, bsElem);
         OP_CHECK_IF(tc.rUbFactor == 0,
                     OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                        nodeName, "rUbFactor",
+                        ctx->GetNodeName(), "rUbFactor",
                         "rUbFactor floor-aligned to 0 (tail-R burst alignment, bsElem=" + std::to_string(bsElem) + ")"),
                     return ge::GRAPH_FAILED);
         tc.rUbFactorAlign = tc.rUbFactor;
@@ -313,7 +313,7 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
             tc.rUbFactor = FloorAlign(tc.rUbFactor, bsElem);
             OP_CHECK_IF(tc.rUbFactor == 0,
                         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                            nodeName, "rUbFactor",
+                            ctx->GetNodeName(), "rUbFactor",
                             "rUbFactor floor-aligned to 0 (retry after CeilAlign overflow, bsElem=" +
                                 std::to_string(bsElem) + ")"),
                         return ge::GRAPH_FAILED);
@@ -334,7 +334,6 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
 //         not the burst tail here, so a non-aligned aUbFactor is fine).
 ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     if (tc.rUbFactor != tc.R) {
         return ge::GRAPH_SUCCESS;
     }
@@ -343,7 +342,7 @@ ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* ctx, TilingCtx& tc)
     const int64_t rPaddedElems = tc.rUbFactorAlign; // × innerRProdAlign (=1)
     const int64_t coeff = tc.maxDtypeSize * ((P_PRE + P_PRE_EXT) * rPaddedElems + P_POST);
     OP_CHECK_IF(coeff <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "coeff",
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "coeff",
                                                          "maxDtypeSize=" + std::to_string(tc.maxDtypeSize) +
                                                              " rPaddedElems=" + std::to_string(rPaddedElems) +
                                                              " yields coeff<=0"),
@@ -599,18 +598,18 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 //   tail-A burst 尾轴方向 FloorAlign 到 block 对齐。
 static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     const int64_t ubAvailable = static_cast<int64_t>(tc.ubSize) - CACHE_BUF_UB_SIZE;
     OP_CHECK_IF(ubAvailable <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "ubAvailable",
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "ubAvailable",
                                                          "ubSize=" + std::to_string(tc.ubSize) + " minus cacheBuf=" +
                                                              std::to_string(CACHE_BUF_UB_SIZE) + " is not positive"),
                 return ge::GRAPH_FAILED);
     const int64_t coeff = tc.maxDtypeSize * ((P_PRE + P_PRE_EXT) + P_POST);
-    OP_CHECK_IF(coeff <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-                    nodeName, "coeff", "maxDtypeSize=" + std::to_string(tc.maxDtypeSize) + " yields coeff<=0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coeff <= 0,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            ctx->GetNodeName(), "coeff", "maxDtypeSize=" + std::to_string(tc.maxDtypeSize) + " yields coeff<=0"),
+        return ge::GRAPH_FAILED);
     int64_t aUnitMax = ubAvailable / coeff;
     aUnitMax = std::min(aUnitMax, tc.A);
     // ★ cacheBuf 硬约束：R 全驻即 cacheCount==1，aUnitMax 不能超过 cacheBuf 容量
@@ -630,7 +629,7 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
                 tc.A, bsElem, tc.aUbFactor, tc.aUbFactorAlign);
     }
     OP_CHECK_IF(tc.aUbFactor <= 0,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "aUbFactor",
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(ctx->GetNodeName(), "aUbFactor",
                                                          "aUbFactor=0 (A=" + std::to_string(tc.A) +
                                                              " ubAvailable=" + std::to_string(ubAvailable) +
                                                              " coeff=" + std::to_string(coeff) + ")"),
