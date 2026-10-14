@@ -15,6 +15,9 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
+// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
 
 using namespace std;
 
@@ -121,3 +124,4 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_dtype)
         EXPECT_EQ(context->GetOutputDataType(3), rstd_ref);
     }
 }
+#endif

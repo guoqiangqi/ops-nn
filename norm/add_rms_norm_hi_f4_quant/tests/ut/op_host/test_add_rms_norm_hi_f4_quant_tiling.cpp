@@ -20,6 +20,9 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
+// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
 
 using namespace ut_util;
 using namespace std;
@@ -346,3 +349,4 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, numCol_48_not_multiple_of_64_fail)
                       out_rstd_shape, 1e-6f, true, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_HIFLOAT4,
                       ge::DT_FLOAT16, ge::DT_HIFLOAT4_SCALE, ge::DT_FLOAT, ge::GRAPH_FAILED, 0);
 }
+#endif

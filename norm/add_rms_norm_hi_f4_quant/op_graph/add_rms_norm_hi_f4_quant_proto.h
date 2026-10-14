@@ -16,6 +16,9 @@
 #define NORM_ADD_RMS_NORM_HI_F4_QUANT_PROTO_H_
 
 #include "graph/operator_reg.h"
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
+// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
 
 namespace ge {
 /**
@@ -70,3 +73,4 @@ REG_OP(AddRmsNormHiF4Quant)
 } // namespace ge
 
 #endif // NORM_ADD_RMS_NORM_HI_F4_QUANT_PROTO_H_
+#endif

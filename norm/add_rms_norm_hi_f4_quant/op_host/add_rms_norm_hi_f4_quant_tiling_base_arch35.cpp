@@ -13,6 +13,9 @@
  */
 #include "add_rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
+// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
 
 namespace optiling {
 using namespace NormCheck;
@@ -399,3 +402,4 @@ ge::graphStatus AddRmsNormHiF4QuantRegbaseTilingBase::GetWorkspaceSize()
 }
 
 } // namespace optiling
+#endif
