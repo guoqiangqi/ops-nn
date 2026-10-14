@@ -492,7 +492,7 @@ private:
                     (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
                 AscendC::LocalTensor<DTYPE> a2c(TPosition::A2,
                     cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)), p.l1AElems);
-                ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
+                ggcube::SplitBV2<DTYPE>(b2, b1, kLoad, nSub, kLoad);  // R34: 单次调用转置(singleK=槽行数)
                 ggsync::WaitMte1ToM();
                 if (firstK) {
                     ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);

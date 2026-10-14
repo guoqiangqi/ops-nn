@@ -134,6 +134,38 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
 }
 
 // ------------------------------------------------------------------------------------------------
+// R34: SplitBV2——L1(NZ of [k, n]) → L0B(ZN) 单次调用转置。
+// 参数映射自 ops-transformer/attention/common/op_kernel/matmul.h 的 A5(非 2201)路径
+// LoadDataToL0B(ABLayout::KN): LoadData2DParamsV2.ifTranspose=true, mStep 走 K 分形,
+// kStep 走 N 的 32B 块, srcStride/dstStride 按分形间隔——单调用替代 SplitB 的 kFrac
+// 循环(48 次/步→12 次/步)。源 NZ 布局两仓同构(Nd2Nz dstNzC0Stride=CeilAlign(rows,16))。
+// fp32 kStep 需 CeilAlign(kStep, 2)(flash_attn K_STEP_ALIGN_BASE=2)。
+// ------------------------------------------------------------------------------------------------
+template <typename T>
+__aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1,
+                                uint32_t k, uint32_t n, uint32_t singleK)
+{
+    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);          // K 向 16 元素分形数
+    uint32_t nBlocks = (sizeof(T) == 4) ? ((n + 7) >> 3) : ((n + 15) >> 4);   // N 向 32B 块数
+    nBlocks = (nBlocks + 1) & ~1u;                          // fp32 CeilAlign 2
+    AscendC::LoadData2DParamsV2 p;
+    p.mStartPosition = 0;
+    p.kStartPosition = 0;
+    p.mStep = static_cast<uint16_t>(kFrac);
+    p.kStep = static_cast<uint16_t>(nBlocks);
+    // srcStride: 源 NZ 像(SplitB 同源布局)的分形寻址为 addr(kfrac, c0) = (kfrac + kFrac*c0)*512B
+    // —— c0 块(N 的 32B 组)间间隔 = kFrac 个分形单位。源视为 [M=kLoad 行, K=n 列] 的转置装载,
+    // 其"源 K 方向分形间隔"即 c0 方向间隔 = kFrac(flash_attn 的 CeilAlign(singleK,16)/16 在
+    // 其 singleK=行数 且 C0=16 时与此同值; fp32 C0=8 时按布局推导取 kFrac)。
+    (void)singleK;
+    p.srcStride = static_cast<int32_t>(kFrac);
+    p.dstStride = static_cast<uint16_t>((n + CUBE_BLOCK - 1) / CUBE_BLOCK);
+    p.ifTranspose = true;
+    p.sid = 0;
+    AscendC::LoadData(l0b, l1, p);
+}
+
+// ------------------------------------------------------------------------------------------------
 // MMAD：K 块 0 用 MmadPlain（cmatrixInitVal=true，L0C 由乘积播种），其余用 MmadAccum（累加）。
 // 三形仅差两个布尔域，选错不报编译错（范式警示）；本文件封装消除调用侧歧义。
 // -----------------------------------------------------------------------------------------------
