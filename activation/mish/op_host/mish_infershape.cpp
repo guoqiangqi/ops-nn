@@ -24,6 +24,6 @@ static ge::graphStatus InferShape4Mish(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(Mish).InferShape(InferShape4Mish);
+IMPL_OP_INFERSHAPE(Mish).InferShape(InferShape4Mish).InferOutDataTypeSameWithFirstInput();
 
 } // namespace ops
