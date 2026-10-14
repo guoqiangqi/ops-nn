@@ -159,7 +159,6 @@ protected:
     void CloseL0PingPong(L0TilingParams& l0Params);
     uint64_t GetCVRation();
     bool CheckVectorCoreNum();
-    size_t GetSysWorkspaceSize();
 
     bool GetTilingFromRepo();
     struct LocalWAttemptState {
