@@ -1796,8 +1796,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend960dt", config960);
-        this->AICore().AddConfig("ascend960pr", config960);
+        // [960dt-yellow-zone] 临时注释：960 编译报错，恢复时取消注释
+        // this->AICore().AddConfig("ascend960dt", config960);
+        // this->AICore().AddConfig("ascend960pr", config960);
 #endif
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
