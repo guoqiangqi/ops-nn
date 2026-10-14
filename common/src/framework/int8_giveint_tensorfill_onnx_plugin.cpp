@@ -2,41 +2,55 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * You may not use this file except in compliance with the License.
+ * You should have received a copy of the License along with this program.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
+ * See the License in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsInt8GivenIntTensorFill(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8GivenIntTensorFill", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     std::vector<int32_t> vals;
     std::vector<int64_t> dims;
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "values") {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                vals.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    if (attr_name == "values") {
+                        // 原实现不校验 type：ints 键缺省（类型不符/空）按空列表处理
+                        const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+                        for (const int64_t v : ints) {
+                            vals.push_back(static_cast<int32_t>(v));
+                        }
+                    } else if (attr_name == "shape") {
+                        const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+                        for (const int64_t v : ints) {
+                            dims.push_back(v);
+                        }
+                    }
+                }
             }
-        } else if (attr.name() == "shape") {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                dims.push_back(attr.ints(i));
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("ParseParamsInt8GivenIntTensorFill", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("ParseParamsInt8GivenIntTensorFill", "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -65,6 +79,6 @@ REGISTER_CUSTOM_OP("Constant")
                    ge::AscendString("ai.onnx::14::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::15::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::16::Int8GivenIntTensorFill")})
-    .ParseParamsFn(ParseParamsInt8GivenIntTensorFill)
+    .ParseParamsByOperatorFn(ParseParamsInt8GivenIntTensorFill)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

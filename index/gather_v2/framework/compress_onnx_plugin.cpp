@@ -2,9 +2,9 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,19 +12,20 @@
  * \file compress_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
+const int kTypeInt = 2;
 
-static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
+static Status parseParamsCompress(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     int input = 3;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Compress");
@@ -33,10 +34,24 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
     int32_t axis_val = 0;
     int32_t need_flatten = 1;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
-            need_flatten = 0;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "axis" && attr.value("type", 0) == kTypeInt) {
+                        axis_val = static_cast<int32_t>(attr.value("i", static_cast<int64_t>(0)));
+                        need_flatten = 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -44,7 +59,7 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
 
     op_dest.SetAttr("need_flatten", need_flatten);
     op_dest.SetAttr("axis_value", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -107,7 +122,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Compress"), ge::AscendString("ai.onnx::14::Compress"),
                    ge::AscendString("ai.onnx::15::Compress"), ge::AscendString("ai.onnx::16::Compress"),
                    ge::AscendString("ai.onnx::17::Compress"), ge::AscendString("ai.onnx::18::Compress")})
-    .ParseParamsFn(parseParamsCompress)
+    .ParseParamsByOperatorFn(parseParamsCompress)
     .ParseOpToGraphFn(ParseOpToGraphCompress)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

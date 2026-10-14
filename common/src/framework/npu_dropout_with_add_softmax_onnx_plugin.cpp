@@ -2,40 +2,72 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+const int kTypeFloat = 1;
+const int kTypeInt = 2;
 
-static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
+    int input_size = GetOnnxNodeInputSize(op_src);
+    if (input_size == 0) {
+        // "input" 列表属性未挂载（本地/UT 场景以 DynamicInputRegister 模拟）时，退化为动态输入个数
+        input_size = static_cast<int>(op_src.GetInputsSize());
     }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    int output_size = GetOnnxNodeOutputSize(op_src);
+    if (output_size == 0) {
+        // "output" 列表属性未挂载（本地/UT 场景以 DynamicOutputRegister 模拟）时，退化为动态输出个数
+        output_size = static_cast<int>(op_src.GetOutputsSize());
+    }
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
     int required_attr_num = 0;
     float alpha = 0;
     int dim = -1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha = attr.f();
-            required_attr_num++;
-        } else if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "alpha" && attr.value("type", 0) == kTypeFloat) {
+                        if (attr.contains("f")) {
+                            // float type in json has accuracy loss, so we use string type to store it
+                            std::string alpha_str = attr["f"];
+                            if (!StrToFloat(alpha_str, alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", alpha_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 alpha 实际值为 0
+                            alpha = 0.0f;
+                        }
+                        required_attr_num++;
+                    } else if (attr.value("name", "") == "dim" && attr.value("type", 0) == kTypeInt) {
+                        dim = attr.value("i", static_cast<int64_t>(0));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (required_attr_num != 1) {
@@ -43,7 +75,7 @@ static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Ope
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("alpha", alpha);
     op_dest.SetAttr("dim", dim);
     op_dest.SetAttr("original_type", "npu::1::NPUDropoutWithAddSoftmax");
@@ -121,7 +153,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::16::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::17::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::18::NPUDropoutWithAddSoftmax")})
-    .ParseParamsFn(ParseParamsNpuDropoutWithAddSoftmax)
+    .ParseParamsByOperatorFn(ParseParamsNpuDropoutWithAddSoftmax)
     .ParseOpToGraphFn(ParseOpToGraphNpuDropoutWithAddSoftmax)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

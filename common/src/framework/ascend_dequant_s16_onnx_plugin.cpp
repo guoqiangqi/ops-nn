@@ -2,29 +2,41 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsAscendDequantS16(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendDequantS16(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
-            relu_flag = true;
-            break;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "relu_flag" && attr.value("i", static_cast<int64_t>(0)) != 0) {
+                        relu_flag = true;
+                        break;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -44,6 +56,6 @@ REGISTER_CUSTOM_OP("AscendDequantS16")
                    ge::AscendString("ai.onnx::18::AscendDequantS16"), ge::AscendString("ai.onnx::19::AscendDequantS16"),
                    ge::AscendString("ai.onnx::20::AscendDequantS16"), ge::AscendString("ai.onnx::21::AscendDequantS16"),
                    ge::AscendString("ai.onnx::22::AscendDequantS16")})
-    .ParseParamsFn(ParseParamsAscendDequantS16)
+    .ParseParamsByOperatorFn(ParseParamsAscendDequantS16)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

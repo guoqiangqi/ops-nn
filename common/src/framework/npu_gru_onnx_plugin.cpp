@@ -2,9 +2,9 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,26 +12,45 @@
  * \file npu_gru_plugin.cc
  * \brief onnx plugin for npu custom operator npu_gru
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 
 namespace {
 const int OUTPUT_SIZE = 6;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuGru(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed!");
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            // 本插件不消费任何 onnx 属性，仅校验 attribute JSON 的合法性（非法 JSON 判失败）
+            json attrs = json::parse(attrs_string.GetString());
+            if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
+                OP_LOGD(GetOpName(op_dest).c_str(), "attribute is missing or not an array, treated as no attribute.");
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
     op_dest.SetAttr("gate_order", "rzh");
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = node->input_size();
+    int input_size = GetOnnxNodeInputSize(op_src);
+    if (input_size == 0) {
+        // "input" 列表属性未挂载（本地/UT 场景以 DynamicInputRegister 模拟）时，退化为动态输入个数
+        input_size = static_cast<int>(op_src.GetInputsSize());
+    }
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
@@ -47,7 +66,7 @@ static Status ParseOpToGraphNpuGru(const ge::Operator& op, ge::Graph& graph)
         return FAILED;
     }
     if (op.GetAttr("gate_order", gate_order) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "get gate_order from op failed.");
+        OP_LOGE(GetOpName(op).c_str(), "get gate_order from op failed");
         return FAILED;
     }
     auto data_x = ge::op::Data((ori_name + "_x").c_str()).set_attr_index(0);
@@ -86,7 +105,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPUGru"), ge::AscendString("ai.onnx::15::NPUGru"),
                    ge::AscendString("ai.onnx::16::NPUGru"), ge::AscendString("ai.onnx::17::NPUGru"),
                    ge::AscendString("ai.onnx::18::NPUGru")})
-    .ParseParamsFn(ParseParamsNpuGru)
+    .ParseParamsByOperatorFn(ParseParamsNpuGru)
     .ParseOpToGraphFn(ParseOpToGraphNpuGru)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

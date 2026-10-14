@@ -2,13 +2,18 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * You may not use this file except in compliance with the License.
+ * You should have received a copy of the License along with this program.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
+ * See the License in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 #include "norm/layer_norm/op_graph/layer_norm_proto.h"
 
@@ -23,21 +28,24 @@ constexpr int REQUIRED_INPUT_NUM = 2;
 } // namespace
 
 namespace domi {
-static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+const int kTypeFloat = 1;
+const int kTypeInt = 2;
+
+static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     op_dest.DynamicInputRegister("input", INPUT_NUM);
     op_dest.DynamicOutputRegister("output", OUTPUT_NUM);
 
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
 
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool no_beta = false;
-    int input_num = node->input_size();
+    int input_num = GetOnnxNodeInputSize(op_src);
+    if (input_num == 0) {
+        // "input" 属性列表缺失时（如 UT 直接构造的 op_src），回退读取已注册输入个数，
+        // 与迁移前 NodeProto::input_size() 语义一致（实机解析链路上 GE 会挂 "input" 属性列表）
+        input_num = static_cast<int>(op_src.GetInputsSize());
+    }
     if (input_num == REQUIRED_INPUT_NUM) {
         no_beta = true;
     }
@@ -45,15 +53,40 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     int begin_norm_axis = -1;
     float epsilon = 0.00001;
     int stash_type = 1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            begin_norm_axis = attr.i();
-        }
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
-        }
-        if (attr.name() == "stash_type" && attr.type() == ge::onnx::AttributeProto::INT) {
-            stash_type = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "axis" && attr.value("type", 0) == kTypeInt) {
+                        begin_norm_axis = attr.value("i", static_cast<int64_t>(0));
+                    }
+                    if (attr.value("name", "") == "epsilon" && attr.value("type", 0) == kTypeFloat) {
+                        if (attr.contains("f")) {
+                            // float type in json has accuracy loss, so we use string type to store it
+                            std::string epsilon_str = attr["f"];
+                            if (!StrToFloat(epsilon_str, epsilon)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s",
+                                        epsilon_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 epsilon 实际值为 0
+                            epsilon = 0.0f;
+                        }
+                    }
+                    if (attr.value("name", "") == "stash_type" && attr.value("type", 0) == kTypeInt) {
+                        stash_type = attr.value("i", static_cast<int64_t>(0));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("begin_norm_axis", begin_norm_axis);
@@ -61,7 +94,7 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     op_dest.SetAttr("stash_type", stash_type);
 
     op_dest.SetAttr("no_beta", no_beta);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
 
     return SUCCESS;
 }
@@ -148,7 +181,7 @@ static Status ParseOpToGraphLayerNormalization(const Operator& op, Graph& graph)
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::17::LayerNormalization", "ai.onnx::18::LayerNormalization"})
-    .ParseParamsFn(ParseParamsLayerNormalization)
+    .ParseParamsByOperatorFn(ParseParamsLayerNormalization)
     .ParseOpToGraphFn(ParseOpToGraphLayerNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

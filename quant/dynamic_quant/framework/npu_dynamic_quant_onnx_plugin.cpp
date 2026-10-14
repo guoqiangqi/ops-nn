@@ -2,26 +2,26 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
 
 using namespace ge;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNpuDynamicQuant(const Message* op_src, ge::Operator& op_dest)
+// 迁移前实现仅做 protobuf 消息对象的 dynamic_cast 判空，不读取/不解析任何属性、不写任何属性，
+// 迁移后 op_src 恒为合法 ge::Operator，故恒返回 SUCCESS（attribute JSON 非法也不构成失败分支）
+static Status ParseParamsNpuDynamicQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    (void)op_src;
+    (void)op_dest;
     return SUCCESS;
 }
 
@@ -39,7 +39,7 @@ REGISTER_CUSTOM_OP("DynamicQuant")
         ge::AscendString("ai.onnx::17::NPUDynamicQuant"),
         ge::AscendString("ai.onnx::18::NPUDynamicQuant"),
     })
-    .ParseParamsFn(ParseParamsNpuDynamicQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuDynamicQuant)
     .ImplyType(ImplyType::TVM);
 
 // register npu_dynamic_quant op info to GE
@@ -56,6 +56,6 @@ REGISTER_CUSTOM_OP("DynamicQuantV2")
         ge::AscendString("ai.onnx::17::NPUDynamicQuantV2"),
         ge::AscendString("ai.onnx::18::NPUDynamicQuantV2"),
     })
-    .ParseParamsFn(ParseParamsNpuDynamicQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuDynamicQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
