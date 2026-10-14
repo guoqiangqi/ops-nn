@@ -54,4 +54,4 @@ public:
 
 OP_ADD(FusedBiasLeakyReluGrad);
 
-}  // namespace ops
+} // namespace ops
