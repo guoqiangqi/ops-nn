@@ -23,6 +23,6 @@ static ge::graphStatus InferShape4Relu(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(Relu).InferShape(InferShape4Relu);
+IMPL_OP_INFERSHAPE(Relu).InferShape(InferShape4Relu).InferOutDataTypeSameWithFirstInput();
 
 } // namespace ops
