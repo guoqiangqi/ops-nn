@@ -19,5 +19,5 @@ using namespace Ops::Base;
 namespace ops {
 static ge::graphStatus InferShape4EluGrad(gert::InferShapeContext* context) { return InferShape4Broadcast(context); }
 
-IMPL_OP_INFERSHAPE(EluGrad).InferShape(InferShape4EluGrad);
+IMPL_OP_INFERSHAPE(EluGrad).InferShape(InferShape4EluGrad).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
