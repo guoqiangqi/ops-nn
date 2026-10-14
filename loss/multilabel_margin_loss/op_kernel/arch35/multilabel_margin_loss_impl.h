@@ -39,6 +39,7 @@ public:
         this->ubFactor = tilingData->ubFactor;
         this->wsCoreStride = tilingData->wsCoreStride;
         this->partialUbElems = tilingData->partialUbElems;
+        this->labelBlock = tilingData->labelBlock;
         this->cFactor = (tilingData->cFactor == 0u) ? this->C : tilingData->cFactor;
         this->splitC = (this->cFactor < this->C);
         this->rowElems = this->splitC ? this->cFactor : this->C;

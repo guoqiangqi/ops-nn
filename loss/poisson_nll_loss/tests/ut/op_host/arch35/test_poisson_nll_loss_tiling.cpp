@@ -67,8 +67,13 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 }
 
 // Run tiling for one case. When expectSuccess, also assert the parsed tilingData fields and key.
+// targetDtypeOv: 覆盖 target 的 dtype(默认 DT_UNDEFINED = 与 input_x 同 dtype)。
+// 用于验证"target 必须与 input_x 同 dtype"这道校验 —— 真机两条档都验不到它:
+//   -b release 档 dtype 属 binary key, 混合组合在二进制匹配阶段就被 BINARY_MATCH_FAILURE 挡掉, 走不到 tiling;
+//   JIT 档实测也没走到(key=None)。故该校验只能在 host UT 这一层取证。
 static void DoTilingCase(const std::vector<int64_t>& inDims, ge::DataType dtype, bool logInput, bool full, float eps,
-                         const std::string& reduction, bool expectSuccess, uint32_t expectReduction)
+                         const std::string& reduction, bool expectSuccess, uint32_t expectReduction,
+                         ge::DataType targetDtypeOv = ge::DT_UNDEFINED)
 {
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -105,7 +110,8 @@ static void DoTilingCase(const std::vector<int64_t>& inDims, ge::DataType dtype,
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, (targetDtypeOv == ge::DT_UNDEFINED) ? dtype : targetDtypeOv, ge::FORMAT_ND,
+                                   ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"log_input", Ops::NN::AnyValue::CreateFrom<bool>(logInput)},
                                   {"full", Ops::NN::AnyValue::CreateFrom<bool>(full)},
@@ -147,15 +153,23 @@ static void DoTilingCase(const std::vector<int64_t>& inDims, ge::DataType dtype,
     EXPECT_EQ(td->totalNum, totalNum);
     if (expectReduction == REDUCTION_MEAN) {
         if (totalNum == 0) {
-            // empty tensor: meanCof = 1/0 = inf, so the kernel's total(0)*meanCof = nan (mean of empty).
-            EXPECT_TRUE(std::isinf(td->meanCof));
+            // 空 tensor: mean 由内核 total/totalNum = 0.0f/0.0f 得 nan(poisson_nll_loss.h:422-426),
+            // tiling 侧只需 totalNum==0, 不再有 meanCof 字段。
         } else {
-            EXPECT_NEAR(td->meanCof, 1.0f / static_cast<float>(totalNum), 1e-9f);
         }
     }
 }
 
 // ---- reduction=none (large -> double buffer, key 256/257) ----
+// target 与 input_x dtype 不一致必须拒收(A2 有 PoissonNllLossVerify, arch35 此前全链缺这道校验 = 能力回退)。
+// 覆盖两个方向, 外加一个"同 dtype 必须过"的对照, 保证判据不是恒红。
+TEST_F(PoissonNllLossTiling, target_dtype_mismatch_rejected)
+{
+    DoTilingCase({128, 128}, ge::DT_FLOAT, true, false, 1e-8f, "mean", false, REDUCTION_MEAN, ge::DT_FLOAT16);
+    DoTilingCase({128, 128}, ge::DT_FLOAT16, true, false, 1e-8f, "sum", false, REDUCTION_SUM, ge::DT_FLOAT);
+    DoTilingCase({128, 128}, ge::DT_FLOAT, true, false, 1e-8f, "mean", true, REDUCTION_MEAN, ge::DT_FLOAT);
+}
+
 TEST_F(PoissonNllLossTiling, none_fp32)
 {
     DoTilingCase({128, 128}, ge::DT_FLOAT, true, false, 1e-8f, "none", true, REDUCTION_NONE);

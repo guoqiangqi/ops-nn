@@ -137,7 +137,13 @@ static ge::graphStatus InferShape4MultiAddRmsNormDynamicQuant(gert::InferShapeCo
             OP_LOGI(context, "End to do InferShape4MultiAddRmsNormDynamicQuant with unknown rank.");
             return ge::GRAPH_SUCCESS;
         }
-        InferReduceShape(x2Shape, gammaShape, outScale1Shape);
+        // rank(x2) < rank(gamma) 时 InferReduceShape 只记 OP_LOGD 并返回 false, 此时 outScale1Shape 未被写入。
+        // 原先丢弃返回值会让 infershape 带着未写的 scale1 形状返回 SUCCESS, 把错误推迟到 tiling 才报
+        // (且报的是"形状不符"而非真实原因)。此处收成显式失败, 诊断停在根因处。
+        // 注: A2 分支(下方同名调用)按"不改 A2 既有行为"的红线保持原样, 仅记录。
+        OP_CHECK_IF(!InferReduceShape(x2Shape, gammaShape, outScale1Shape),
+                    OP_LOGE(context->GetNodeName(), "InferReduceShape failed: rank of x2 is less than rank of gamma."),
+                    return ge::GRAPH_FAILED);
         if (smooth2Exist) {
             *y2Shape = *x2Shape;
             *outScale2Shape = *outScale1Shape;

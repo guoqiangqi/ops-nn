@@ -288,14 +288,15 @@ ge::graphStatus SoftmaxFocalLossTiling::DoTiling()
             tilingData_->alpha = *alpha;
         }
     }
-    // 缺省值取 "none"(本算子唯一支持的取值), 属性未下发时按缺省处理即可通过。
-    // 【已批准差异】A2 的 IR 缺省是 "mean", 但 A2 实现同样只放行 "none", 那个缺省值在 A2 上必然报错、
-    // 不可用; 此处把缺省对齐到支持面内, 避免"缺省即非法"。
+    // 声明面的缺省值是 "mean"(与 A2 原型、与通用 loss 约定一致), 实现面当前只做 "none" ——
+    // 所以取不到属性指针时按**声明默认值 "mean"** 处理, 由 CheckReduction 如实拒收,
+    // 绝不回落成 "none" 静默跑通(那会让"接口声明"与"实际行为"再次分叉)。
+    // 正常图模式下 GE 会按原型把缺省物化后下发, 这条判空只是防御。
     const char* reduction = nullptr;
     if (attrNum > ATTR_REDUCTION_IDX) {
         reduction = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
     }
-    if (CheckReduction(context_, reduction == nullptr ? "none" : reduction) != ge::GRAPH_SUCCESS) {
+    if (CheckReduction(context_, reduction == nullptr ? "mean" : reduction) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 

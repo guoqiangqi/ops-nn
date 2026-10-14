@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
@@ -36,7 +37,10 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape& s)
     return v;
 }
 
-static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reduction, gert::Shape& y, gert::Shape& isTgt)
+// withReductionAttr=false 用于验证"属性未下发"这一场景: IR 原型(proto.h:51)与 def.cpp:35 都把
+// reduction 的默认值定义为 "mean", 框架按 IR 默认值填充, 推导结果必须与显式传 "mean" 完全一致。
+static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reduction, gert::Shape& y, gert::Shape& isTgt,
+                                bool withReductionAttr = true)
 {
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("MultilabelMarginLoss");
     EXPECT_NE(opImpl, nullptr);
@@ -52,7 +56,10 @@ static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reducti
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}})
+                      .NodeAttrs(withReductionAttr ?
+                                     std::vector<std::pair<std::string, Ops::NN::AnyValue>>{
+                                         {"reduction", Ops::NN::AnyValue::CreateFrom<std::string>(reduction)}} :
+                                     std::vector<std::pair<std::string, Ops::NN::AnyValue>>{})
                       .Build();
     auto context = holder.GetContext<gert::InferShapeContext>();
     auto ret = fn(context);
@@ -65,6 +72,19 @@ static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reducti
 } // namespace
 
 class MultilabelMarginLossInferShapeTest : public testing::Test {};
+
+// 属性上下文为空时 infershape 必须显式失败, 不得自行假定 "mean"。
+// 背景: reduction 的默认值由 IR 原型(proto.h:51)与 def.cpp:35 定义为 "mean", 真实 GE 流程由框架把
+// IR 默认值实体化到节点上, 所以 GetAttrPointer 总能取到值; 本 UT 的 InferShapeContextFaker 不做
+// 默认值填充, 因此这里锁的是"拿不到属性就报错"这条防御契约(若有人改成静默默认 mean, 本用例会红)。
+// ⚠️ "GE 省略 reduction ⇒ 行为等于 mean"这一端到端语义 UT 模拟不了, 只能在 geir 真机验证
+// (见 g3_runs/mll_noattr.csv 的用例), 两者互补、不可互相替代。
+TEST_F(MultilabelMarginLossInferShapeTest, reduction_attr_absent_must_fail)
+{
+    gert::Shape y, isTgt;
+    const gert::Shape x{8, 16};
+    EXPECT_EQ(RunInfer(x, "mean", y, isTgt, false), ge::GRAPH_FAILED);
+}
 
 TEST_F(MultilabelMarginLossInferShapeTest, none_2d_y_eq_n_istarget_eq_x)
 {

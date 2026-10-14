@@ -96,6 +96,7 @@ private:
     int64_t coreNum_ = 0;
     uint64_t ubSize_ = 0;
     int64_t vlFp32_ = 0;
+    ge::DataType predDtype_ = ge::DT_FLOAT;
     int64_t predDtypeLen_ = DTYPE_LEN_FP32;
     int64_t weightDtypeLen_ = 0;
     uint64_t hasWeight_ = 0;
@@ -111,6 +112,7 @@ ge::graphStatus SoftmaxFocalLossGradTiling::CheckDtypes()
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "pred", ToString(predDtype).c_str(), "FLOAT or FLOAT16"),
         return ge::GRAPH_FAILED);
     predDtypeLen_ = (predDtype == ge::DT_FLOAT) ? DTYPE_LEN_FP32 : DTYPE_LEN_FP16;
+    predDtype_ = predDtype;
 
     auto targetDesc = context_->GetInputDesc(INPUT_TARGET_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, targetDesc);
@@ -165,9 +167,11 @@ ge::graphStatus SoftmaxFocalLossGradTiling::CheckShapes()
         auto weightDesc = context_->GetInputDesc(INPUT_WEIGHT_IDX);
         OPS_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
         auto weightDtype = weightDesc->GetDataType();
-        OP_CHECK_IF((weightDtype != ge::DT_FLOAT && weightDtype != ge::DT_FLOAT16),
+        // def/binary.json 声明的两组组合按序对齐(f16,f16)/(f32,f32), weight 恒与 pred 同 dtype;
+        // 内核入口的 DTYPE_WEIGHT 兜底值依赖该前提, 故此处必须收成硬校验而非独立判 fp16/fp32。
+        OP_CHECK_IF((weightDtype != predDtype_),
                     OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight", ToString(weightDtype).c_str(),
-                                              "FLOAT or FLOAT16"),
+                                              "the same as pred dtype"),
                     return ge::GRAPH_FAILED);
         weightDtypeLen_ = (weightDtype == ge::DT_FLOAT) ? DTYPE_LEN_FP32 : DTYPE_LEN_FP16;
         OP_CHECK_IF((weightShape->GetStorageShape() != predShape->GetStorageShape()),

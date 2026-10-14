@@ -10,4 +10,7 @@
 
 if(UT_TEST_ALL OR OP_HOST_UT)
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    # infershape 的用例只在 HOSTNAME 含 "infershape" 的模块下才会被 cmake/ut.cmake:405 收集,
+    # 只注册 tiling 模块会让 test_*_infershape.cpp 静默不参编(实测新增用例跑不到)。
+    add_modules_ut_sources(HOSTNAME ${OP_INFERSHAPE_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

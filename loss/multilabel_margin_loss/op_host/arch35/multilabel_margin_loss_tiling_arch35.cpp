@@ -156,6 +156,38 @@ ge::graphStatus ParseShapeAndReduction(gert::TilingContext* context, uint32_t& N
         C = static_cast<uint32_t>(xShape->GetStorageShape().GetDim(0));
     }
 
+    // C(类别轴)为 0 必须拒收: README 的参数说明已声明"空tensor仅支持 N 轴为空([0,C], 要求 C>=1);
+    // C=0 不支持(含 1/C 无意义)"。此前该拒收只在 aclnn 层(返回 161002)实现, GE 图/kernel 直调通路
+    // 没有任何拦截 —— 而 C=0 会让内核的 RowBytes() 返回 0, 进而 InitBuffer(0 字节) + blockLen=0 的
+    // DataCopyPad(row_base.h:88-92 与 :135-138, 这三个队列没有 32B 兜底)。故在 host 侧补齐声明的拒收。
+    OP_CHECK_IF(C == 0, OP_LOGE(context->GetNodeName(), "The class dim (C) of x must be greater than 0, but got 0."),
+                return ge::GRAPH_FAILED);
+
+    // target 的 shape 必须与 x 一致: 内核按 x 的 N*C 给 targetGm 设址(row_base.h:98-103),
+    // host 此前只校验 target 的 dtype(:88-109)、从不读它的 shape ⇒ 喂一个更小的 target
+    // (如 x=[8,1024]+target=[8,16]) 在 GE 图/kernel 直调通路上会越界读 target。
+    const gert::StorageShape* targetShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, targetShape);
+    const auto& tStorage = targetShape->GetStorageShape();
+    // target 必须与 x 形状完全一致(rank 与逐维). 两种不一致合用一条日志: 用 mismatchDim 区分
+    // —— SIZE_MAX 表示 rank 不等, 其余为首个不等的维下标。避免为同一类错误铺两条 OP_LOGE。
+    size_t mismatchDim = SIZE_MAX;
+    bool shapeMismatch = (tStorage.GetDimNum() != dimNum);
+    if (!shapeMismatch) {
+        for (size_t i = 0; i < dimNum; i++) {
+            if (tStorage.GetDim(i) != xShape->GetStorageShape().GetDim(i)) {
+                shapeMismatch = true;
+                mismatchDim = i;
+                break;
+            }
+        }
+    }
+    OP_CHECK_IF(shapeMismatch,
+                OP_LOGE(context->GetNodeName(),
+                        "target shape must equal x shape: x.dimNum=%zu, target.dimNum=%zu, first mismatch dim=%zd.",
+                        dimNum, tStorage.GetDimNum(), static_cast<ssize_t>(mismatchDim)),
+                return ge::GRAPH_FAILED);
+
     reduction = ParseReductionAttr(context);
     if (reduction == REDUCTION_INVALID) {
         OP_LOGE(context->GetNodeName(), "The reduction attribute must be 'none', 'mean', or 'sum'.");
@@ -250,6 +282,37 @@ ge::graphStatus SolveUbFactor(gert::TilingContext* context, uint64_t ubSize, uin
 }
 
 // 写 tiling 数据与 workspace 大小。
+// 标签分块粒度 labelBlock 的求解(按两级舍入对比解出, 不是魔数):
+//   AccumulateRowLoss 把每个标签的 margin 向量累加进 accVec[i]。原实现一次性累加全部 L 个标签
+//   再规约一次 ⇒ accVec[i] 这一级承受 L 次 fp32 舍入(中间和量级也放大 ~L 倍)。L 大时精度劣于竞品:
+//   实测失败例(8x1024、每行 L=1024)离线复算本实现 0.870 ULP vs 竞品(torch aten 逐项求和) 0.130 ULP,
+//   cross_check rmse 比值 1.74 > 1.5 判红; 复算模型"accVec 跨标签累加 + 树规约"与 NPU 实测逐位相同。
+//   两级误差:
+//     ① accVec[i] 顺序累加 B 个标签      相对误差 ~ eps*B/2
+//     ② 之后对 C 个元素树规约(级数 k)     相对误差 ~ eps*k/2,  k = ceil(log2 C)
+//   令 ① 不成为主导项 ⇒ B <= ceil(log2 C)。再向上取到 8 的倍数(kernel 侧块循环友好),
+//   并钳进 [8, 64]: 下限避免 C 很小时块数过多(每块一次规约), 上限避免 C 极大时链长失控。
+//   C=1024 ⇒ k=10 ⇒ B=16; 实测 B=16 误差 0.130 ULP(与 B=1/4/8/64 同值, 即规则取值有余量)。
+//   L <= B 时块数为 1, 与原实现完全一致, 不引入额外规约。
+static uint32_t SolveLabelBlock(uint32_t C)
+{
+    constexpr uint32_t LABEL_BLOCK_MIN = 8U;
+    constexpr uint32_t LABEL_BLOCK_MAX = 64U;
+    constexpr uint32_t LABEL_BLOCK_STEP = 8U;
+    uint32_t k = 1U;
+    while ((1U << k) < C) { // k = ceil(log2 C)
+        k++;
+    }
+    uint32_t b = ((k + LABEL_BLOCK_STEP - 1U) / LABEL_BLOCK_STEP) * LABEL_BLOCK_STEP;
+    if (b < LABEL_BLOCK_MIN) {
+        b = LABEL_BLOCK_MIN;
+    }
+    if (b > LABEL_BLOCK_MAX) {
+        b = LABEL_BLOCK_MAX;
+    }
+    return b;
+}
+
 // Float 工作区:reduction=none 每行一个槽;mean/sum 每核一个 32B 独占槽(不用原子加,
 // 核0 按固定的 blockIdx 顺序 Kahan 合并 -> 结果可复现且更准)。
 ge::graphStatus WriteTilingAndWorkspace(gert::TilingContext* context,
@@ -276,6 +339,7 @@ ge::graphStatus WriteTilingAndWorkspace(gert::TilingContext* context,
     tiling->wsCoreStride = WS_CORE_STRIDE;
     tiling->partialUbElems = partialUbElems;
     tiling->cFactor = cFactor;
+    tiling->labelBlock = SolveLabelBlock(C);
 
     uint32_t wsElems = (reduction == RED_NONE) ? ((N == 0U) ? 1U : N) : (usedCoreNum * WS_CORE_STRIDE);
     size_t accBytes = ((static_cast<size_t>(wsElems) * sizeof(float) + 31U) / 32U) * 32U;
@@ -332,8 +396,15 @@ ge::graphStatus DoMultilabelMarginLossTiling950(gert::TilingContext* context)
 
     uint64_t used = static_cast<uint64_t>(perRowBytes) + fixedBytes + UB_RESERVE_BYTES;
     uint32_t cFactor = C;
-    if (used >= ubSize && SolveCFactor(context, ubSize, fixedBytes, C, tSize, isTgtSize, perTileBytes, cFactor,
-                                       perRowBytes, used) != ge::GRAPH_SUCCESS) {
+    // 切到 C 分块的条件不是"整行一点都装不下", 而是"整行装下后还得给 tile 缓冲留出至少
+    // TILE_MIN 份" —— 否则存在一条夹缝: ubSize-used 落在 (0, TILE_MIN*perTileBytes) 区间时,
+    // 整行判定通过, 但紧随其后的 SolveUbFactor 解出 ubFactor=0 而拒收(实测 C=8760/N=4/fp32:
+    // "UB too small for tiling: ubFactor=0 < 16"), 与本文件 :213 声明的"整行装不下就按 C 方向
+    // 分块, 而不是拒收"(issue #32)相矛盾。SolveCFactor 内部已按同一份 tileReserve 解 cFactor,
+    // 这里把判定口径对齐即可。
+    uint64_t tileReserve = static_cast<uint64_t>(TILE_MIN) * perTileBytes;
+    if (used + tileReserve > ubSize && SolveCFactor(context, ubSize, fixedBytes, C, tSize, isTgtSize, perTileBytes,
+                                                    cFactor, perRowBytes, used) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
