@@ -56,9 +56,7 @@ TEST_F(DeformableOffsetsGradTiling, deformable_offsets_grad_test_0)
         },
         &compileInfo);
     uint64_t expectTilingKey = 1000;
-    string expectTilingData = "1000 274877907008 8589934593 4294967298 8589934593 21474836482 274877907016 "
-                              "4294967313 38654705665 "
-                              "3478923509768 5257039970304 10436770529280 336450558099456 155520 ";
+    string expectTilingData = "1000 64 64 64 1 2 2 1 1 2 2 5 72 64 17 1 1 9 8 810 0 1224 0 2430 0 78336 155520 ";
     std::vector<size_t> expectWorkspaces = {16777216};
     ExecuteTestCase(tilingContextPara, ge::GRAPH_SUCCESS, expectTilingKey, expectTilingData, expectWorkspaces);
 }
