@@ -8,21 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 using namespace ge;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNpuDynamicQuant(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+static Status ParseParamsNpuDynamicQuant(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register npu_dynamic_quant op info to GE
@@ -39,7 +39,7 @@ REGISTER_CUSTOM_OP("DynamicQuant")
         ge::AscendString("ai.onnx::17::NPUDynamicQuant"),
         ge::AscendString("ai.onnx::18::NPUDynamicQuant"),
     })
-    .ParseParamsFn(ParseParamsNpuDynamicQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuDynamicQuant)
     .ImplyType(ImplyType::TVM);
 
 // register npu_dynamic_quant op info to GE
@@ -56,6 +56,6 @@ REGISTER_CUSTOM_OP("DynamicQuantV2")
         ge::AscendString("ai.onnx::17::NPUDynamicQuantV2"),
         ge::AscendString("ai.onnx::18::NPUDynamicQuantV2"),
     })
-    .ParseParamsFn(ParseParamsNpuDynamicQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuDynamicQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

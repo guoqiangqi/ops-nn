@@ -12,31 +12,30 @@
  * \file gru_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 
-static Status ParseParamsCommonGRU(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     int hidden_size = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            hidden_size = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "hidden_size" && attr.value("type", 0) == 2) {
+            hidden_size = attr.value("i", int64_t{0});
         }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op_dest.SetAttr("direction", attr.s());
+        if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 3) {
+            op_dest.SetAttr("direction", attr.value("s", std::string{}));
         }
     }
     op_dest.SetAttr("hidden_size", hidden_size);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("CommonGRU")
@@ -47,7 +46,7 @@ REGISTER_CUSTOM_OP("CommonGRU")
                    ge::AscendString("ai.onnx::14::GRU"), ge::AscendString("ai.onnx::15::GRU"),
                    ge::AscendString("ai.onnx::16::GRU"), ge::AscendString("ai.onnx::17::GRU"),
                    ge::AscendString("ai.onnx::18::GRU")})
-    .ParseParamsFn(ParseParamsCommonGRU)
+    .ParseParamsByOperatorFn(ParseParamsCommonGRU)
     .ImplyType(ImplyType::TVM);
 
 } // namespace domi

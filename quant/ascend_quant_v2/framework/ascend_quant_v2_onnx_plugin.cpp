@@ -8,30 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNPUAscendQuantV2(const Message* opSrc, ge::Operator& opDest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int axis = attr.i();
+static Status ParseParamsNPUAscendQuantV2(const ge::Operator& opSrc, ge::Operator& opDest)
+try {
+    for (const auto& attr : GetOnnxAttributes(opSrc)) {
+        if (attr.value("name", std::string{}) == "axis" && attr.value("type", 0) == 2) {
+            int axis = attr.value("i", int64_t{0});
             opDest.SetAttr("axis", axis);
-        } else if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dtype = attr.i();
+        } else if (attr.value("name", std::string{}) == "dtype" && attr.value("type", 0) == 2) {
+            int dtype = attr.value("i", int64_t{0});
             opDest.SetAttr("dtype", dtype);
         }
     }
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(opDest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(opDest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("AscendQuantV2")
@@ -41,6 +40,6 @@ REGISTER_CUSTOM_OP("AscendQuantV2")
                    ge::AscendString("ai.onnx::14::NPUAscendQuantV2"), ge::AscendString("ai.onnx::15::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::16::NPUAscendQuantV2"), ge::AscendString("ai.onnx::17::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::18::NPUAscendQuantV2")})
-    .ParseParamsFn(ParseParamsNPUAscendQuantV2)
+    .ParseParamsByOperatorFn(ParseParamsNPUAscendQuantV2)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

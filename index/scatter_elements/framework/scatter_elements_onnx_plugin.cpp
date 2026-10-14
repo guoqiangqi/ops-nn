@@ -13,35 +13,35 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
-static Status ParseParamsScatterElements(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     int axis = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis") {
-            axis = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "axis") {
+            axis = attr.value("i", int64_t{0});
         }
     }
     op_dest.SetAttr("axis", axis);
 
     std::string reduction = "none";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            reduction = attr.s();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "reduction" && attr.value("type", 0) == 3) {
+            reduction = attr.value("s", std::string{});
             break;
         }
     }
     op_dest.SetAttr("reduction", reduction);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register Add op info to GE
@@ -53,6 +53,6 @@ REGISTER_CUSTOM_OP("ScatterElements")
                    ge::AscendString("ai.onnx::17::ScatterElements"), ge::AscendString("ai.onnx::18::ScatterElements"),
                    ge::AscendString("ai.onnx::9::Scatter"), ge::AscendString("ai.onnx::10::Scatter"),
                    ge::AscendString("ai.onnx::11::Scatter")})
-    .ParseParamsFn(ParseParamsScatterElements)
+    .ParseParamsByOperatorFn(ParseParamsScatterElements)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

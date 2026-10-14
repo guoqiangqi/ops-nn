@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include <cstring>
+#include "ops_nn_onnx_util.h"
 #include "op_nn_proto_extend.h"
 
 using namespace std;
@@ -47,72 +48,108 @@ static DataType GetGeDataType(int32_t data_type)
     return onnxToGeDataType[data_type];
 }
 
-static uint8_t* ParseTensorValue(const ge::onnx::TensorProto& tp)
+template <typename T>
+static std::vector<uint8_t> ReadTensorData(const nlohmann::json& tensor, const char* field)
 {
-    const uint8_t* data = nullptr;
-    auto data_type = tp.data_type();
-    OP_LOGD("ConstantOfShape", "Datatype[%d.]", data_type);
-    switch (data_type) {
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_INT64:
-            data = reinterpret_cast<const uint8_t*>(tp.int64_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_INT32:
-            data = reinterpret_cast<const uint8_t*>(tp.int32_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_FLOAT:
-            data = reinterpret_cast<const uint8_t*>(tp.float_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_DOUBLE:
-            data = reinterpret_cast<const uint8_t*>(tp.double_data().data());
-            break;
-        default:
-            OP_LOGE("ConstantOfShape", "Datatype[%d] don't support.", data_type);
+    const auto values = tensor.value(field, std::vector<T>{});
+    std::vector<uint8_t> bytes(values.size() * sizeof(T));
+    if (!bytes.empty()) {
+        std::memcpy(bytes.data(), values.data(), bytes.size());
     }
-    return const_cast<uint8_t*>(data);
+    return bytes;
 }
 
-static Status ParseParamsConstantOfShape(const Message* op_src, ge::Operator& op_dest)
+// GE uses protobuf-style C escapes for bytes in attribute JSON.
+static std::vector<uint8_t> DecodeTensorBytes(const std::string& raw)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("ConstantOfShape", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    // 1.add dynamic input and out
-    op_dest.DynamicInputRegister("args", 1);
-    op_dest.DynamicOutputRegister("output", 1);
-    // 2.set original_type
-    op_dest.SetAttr("original_type", "ai.onnx::11::ConstantOfShape");
-    // 3.set attr if needed
-    ge::TensorDesc tensorDesc;
-    vector<int64_t> dims = {};
-    ge::Shape shape(dims);
-    tensorDesc.SetShape(shape);
-    tensorDesc.SetDataType(DT_FLOAT);
-    tensorDesc.SetFormat(ge::FORMAT_NCHW);
-    tensorDesc.SetOriginShape(shape);
-    tensorDesc.SetOriginFormat(ge::FORMAT_NCHW);
-    size_t size = sizeof(float);
-    uint8_t* data = nullptr;
-    vector<float> data_dim = {0};
-    data = reinterpret_cast<uint8_t*>(data_dim.data());
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "value" && attr.type() == ge::onnx::AttributeProto::TENSOR) {
-            if (attr.t().raw_data() != "") {
-                auto value = const_cast<char*>(attr.t().raw_data().data());
-                data = reinterpret_cast<uint8_t*>(value);
-            } else {
-                data = ParseTensorValue(attr.t());
+    std::vector<uint8_t> bytes;
+    for (size_t i = 0; i < raw.size(); ++i) {
+        if (raw[i] != '\\') {
+            bytes.push_back(static_cast<uint8_t>(raw[i]));
+            continue;
+        }
+        if (++i == raw.size()) {
+            throw std::invalid_argument("truncated ONNX tensor byte escape");
+        }
+        const auto ch = raw[i];
+        if (ch >= '0' && ch <= '7') {
+            unsigned int value = ch - '0';
+            for (int digit = 1; digit < 3 && i + 1 < raw.size() && raw[i + 1] >= '0' && raw[i + 1] <= '7'; ++digit) {
+                value = value * 8 + raw[++i] - '0';
             }
-            DataType datatype0 = GetGeDataType(attr.t().data_type());
-            size = GetSizeByDataType(datatype0);
-            tensorDesc.SetDataType(datatype0);
+            if (value > 255) {
+                throw std::invalid_argument("ONNX tensor byte escape overflow");
+            }
+            bytes.push_back(static_cast<uint8_t>(value));
+        } else {
+            const std::string escapes = "abfnrtv\\\"'";
+            const std::string values = "\a\b\f\n\r\t\v\\\"'";
+            const auto pos = escapes.find(ch);
+            if (pos == std::string::npos) {
+                throw std::invalid_argument("invalid ONNX tensor byte escape");
+            }
+            bytes.push_back(static_cast<uint8_t>(values[pos]));
         }
     }
-    const ge::Tensor valueTensor(tensorDesc, data, size);
-    op_dest.SetAttr("value", valueTensor);
-    op_dest.SetAttr("name", node->name());
+    return bytes;
+}
+
+static std::vector<uint8_t> ParseTensorValue(const nlohmann::json& tensor)
+{
+    const auto raw = tensor.value("raw_data", std::string{});
+    if (!raw.empty()) {
+        return DecodeTensorBytes(raw);
+    }
+    switch (tensor.value("data_type", 0)) {
+        case INT_64:
+            return ReadTensorData<int64_t>(tensor, "int64_data");
+        case INT_32:
+            return ReadTensorData<int32_t>(tensor, "int32_data");
+        case FLOAT:
+            return ReadTensorData<float>(tensor, "float_data");
+        case DOUBLE:
+            return ReadTensorData<double>(tensor, "double_data");
+        default:
+            return {};
+    }
+}
+
+static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
+    op_dest.DynamicInputRegister("args", 1);
+    op_dest.DynamicOutputRegister("output", 1);
+    op_dest.SetAttr("original_type", "ai.onnx::11::ConstantOfShape");
+    ge::TensorDesc desc(ge::Shape(std::vector<int64_t>{}), ge::FORMAT_NCHW, DT_FLOAT);
+    desc.SetOriginShape(ge::Shape(std::vector<int64_t>{}));
+    desc.SetOriginFormat(ge::FORMAT_NCHW);
+    std::vector<uint8_t> data(sizeof(float), 0);
+    size_t size = sizeof(float);
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", "") == "value" && attr.value("type", 0) == 4) {
+            const auto tensor = attr.value("t", nlohmann::json::object());
+            const auto dtype = GetGeDataType(tensor.value("data_type", 0));
+            desc.SetDataType(dtype);
+            size = dtype == DT_UNDEFINED ? 0 : GetSizeByDataType(dtype);
+            data = ParseTensorValue(tensor);
+            // Unsupported typed payloads retain the old empty/null-data behavior.
+            if (data.empty()) {
+                data.resize(size, 0);
+            } else if (data.size() < size) {
+                OP_LOGE(GetOpName(op_dest).c_str(), "ONNX tensor payload is shorter than one scalar.");
+                return FAILED;
+            }
+        }
+    }
+    const ge::Tensor value(desc, data.data(), size);
+    op_dest.SetAttr("value", value);
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX tensor parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX tensor parse exception.");
+    return FAILED;
 }
 
 static Status ParseOpToGraphConstantOfShape(const Operator& op, Graph& graph)
@@ -147,7 +184,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ConstantOfShape"), ge::AscendString("ai.onnx::15::ConstantOfShape"),
                    ge::AscendString("ai.onnx::16::ConstantOfShape"), ge::AscendString("ai.onnx::17::ConstantOfShape"),
                    ge::AscendString("ai.onnx::18::ConstantOfShape")})
-    .ParseParamsFn(ParseParamsConstantOfShape)
+    .ParseParamsByOperatorFn(ParseParamsConstantOfShape)
     .ParseOpToGraphFn(ParseOpToGraphConstantOfShape)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

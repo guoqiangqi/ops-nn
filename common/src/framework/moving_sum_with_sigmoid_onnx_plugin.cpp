@@ -12,26 +12,25 @@
  * \file moving_sum_with_sigmoid.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsMovingSumWithSigmoid(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "ksize") {
-            op_dest.SetAttr("ksize", attr.i());
+static Status ParseParamsMovingSumWithSigmoid(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "ksize") {
+            op_dest.SetAttr("ksize", attr.value("i", int64_t{0}));
         }
     }
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("MovingSumWithSigmoid")
@@ -42,6 +41,6 @@ REGISTER_CUSTOM_OP("MovingSumWithSigmoid")
          ge::AscendString("ai.onnx::12::MovingSumWithSigmoid"), ge::AscendString("ai.onnx::13::MovingSumWithSigmoid"),
          ge::AscendString("ai.onnx::14::MovingSumWithSigmoid"), ge::AscendString("ai.onnx::15::MovingSumWithSigmoid"),
          ge::AscendString("ai.onnx::16::MovingSumWithSigmoid")})
-    .ParseParamsFn(ParseParamsMovingSumWithSigmoid)
+    .ParseParamsByOperatorFn(ParseParamsMovingSumWithSigmoid)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
