@@ -19,6 +19,31 @@
 using namespace AscendC;
 
 namespace optiling {
+ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, uint64_t& outputMask)
+{
+    constexpr size_t OUTPUT_MASK_ATTR_INDEX = 2;
+    constexpr size_t OUTPUT_NUM = 3;
+    outputMask = 7;
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto mask = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_MASK_ATTR_INDEX);
+    if (mask == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(mask->GetSize() != OUTPUT_NUM,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_mask",
+                                             std::to_string(mask->GetSize()).c_str(), "3"),
+                return ge::GRAPH_FAILED);
+    auto values = static_cast<const bool*>(mask->GetData());
+    outputMask = 0;
+    for (size_t i = 0; i < OUTPUT_NUM; i++) {
+        if (values[i]) {
+            outputMask |= uint64_t{1} << i;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 static constexpr int64_t DIM_NUM_4 = 4;
 static constexpr int64_t DIM_NUM_5 = 5;

@@ -2671,8 +2671,8 @@ static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, u
         .TilingData(param.get())
         .Workspace(ws_size);
     if (outputMask != nullptr) {
-        faker.NodeAttrs({{"version", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                         {"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(*outputMask)}});
+        faker.NodeAttrs({{"output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(*outputMask)},
+                         {"version", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}});
     }
     auto holder = faker.Build();
 

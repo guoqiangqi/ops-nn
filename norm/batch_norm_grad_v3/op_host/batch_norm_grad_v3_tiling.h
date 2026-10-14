@@ -17,7 +17,6 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_V3_H_
 #include <iostream>
 #include "op_host/tiling_base.h"
-#include "batch_norm_grad_v3_output_mask.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
@@ -33,6 +32,8 @@
 using namespace std;
 
 namespace optiling {
+ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, uint64_t& outputMask);
+
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴
