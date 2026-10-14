@@ -223,7 +223,7 @@ ge::graphStatus SoftmaxGradTilingBase::GetPlatformInfo()
         aicoreParams_.ubSize = static_cast<int64_t>(ubSizeTemp);
         // Detect target soc variants at tiling runtime via GetCurNpuArch (arch35),
         // consistent with gather_nd / scatter_update / scatter_nd_update / index_fill / unsorted_segment_*.
-        isAscend960DT_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
                           ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
     }
     return ge::GRAPH_SUCCESS;
