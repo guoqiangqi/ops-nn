@@ -81,7 +81,6 @@ double GetTileArithmeticIntensity(uint64_t baseM, uint64_t baseN, ge::DataType a
 
 // ---- 960(DAV_9201/9202)基块计算常量与辅助函数（源自ops-nn-dev cann_out）----
 using namespace optiling;
-using platform_ascendc::SocVersion;
 
 constexpr uint32_t BASIC_BLOCK_LIMIT_ONE_VECTOR = 32768; // 128*256
 constexpr uint64_t MAX_BASEM_ONE_VECTOR = 128UL;
@@ -994,7 +993,7 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     outInfo.l2Bw = outInfo.freq * StrToIntWithDefault(coreCntStr, DEFAULT_CORE_CNT) *
                    StrToIntWithDefault(l2RateStr, DEFAULT_L2_RATE) / KB_SIZE;
 
-    if (compileInfo_.socVersion == SocVersion::ASCEND960PR &&
+    if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
         (inputParams_.isHif4PerGroup || (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= COMPUTE_POWER_DOUBLE;
     }
@@ -1031,7 +1030,7 @@ double BaseBlockCalculator::CalBalanceRate(uint64_t baseM, uint64_t baseN) const
 
 bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 {
-    if (compileInfo_.socVersion != SocVersion::ASCEND960DT && compileInfo_.socVersion != SocVersion::ASCEND960PR) {
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
         OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalance isn't supported on this platform.");
         return false;
     }
