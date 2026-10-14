@@ -44,7 +44,6 @@
 #include <vector>
 
 #include "register/register.h"
-#include "framework/plugin_util.h"
 
 extern "C" {
 typedef int32_t rtError_t;
@@ -56,41 +55,27 @@ namespace domi {
 
 /* ---------------------------------------------------------------------------
  * One-shot SoC probe at .so load time (dlopen static initialiser). The result
- * is cached in the statics below; the parse function logs it per node so the
- * load-time decision stays observable in plog/stdout.
+ * decides the registration target below; the load-time decision is observable
+ * through the mapped op type in the compiled graph (the TF_PLUGIN submodule's
+ * OP_LOGI is module-filtered out of plog/stdout, so no per-node logging here).
  * ------------------------------------------------------------------------- */
-static bool g_socQueryOk = false;
-static std::string g_socVersion;
 static bool g_isInplaceTarget = []() {
     char socVersion[256] = {0};
-    if (rtGetSocVersion(socVersion, sizeof(socVersion)) == RT_ERROR_NONE) {
-        g_socQueryOk = true;
-        g_socVersion = socVersion;
-        return g_socVersion.rfind("Ascend950", 0) == 0;
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != RT_ERROR_NONE) {
+        return false;
     }
-    return false;
+    return std::string(socVersion).rfind("Ascend950", 0) == 0;
 }();
 
-/* Direct mapping on both sides: dst is of the load-time chosen type
- * (InplaceApplyAdagradDA on Ascend950, ApplyAdagradDA elsewhere). */
-static Status ParseParamsApplyAdagradDA(const ge::Operator& src, ge::Operator& dst)
-{
-    OP_LOGI("ApplyAdagradDA", "load-time soc probe: query_ok=%d soc='%s', target=%s.",
-            g_socQueryOk ? 1 : 0, g_socVersion.empty() ? "unidentified" : g_socVersion.c_str(),
-            g_isInplaceTarget ? "InplaceApplyAdagradDA" : "ApplyAdagradDA");
-    if (AutoMappingByOpFn(src, dst) != SUCCESS) {
-        OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
-        return FAILED;
-    }
-    return SUCCESS;
-}
-
 /* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
- * a runtime expression resolved at .so load time. */
+ * a runtime expression resolved at .so load time. Parameter mapping is the
+ * framework helper registered directly (the repo-wide pattern, 131+ plugins):
+ * inputs/attrs flow by name, V1's single data output maps to output 0 by
+ * index, the Resource variant has no data outputs to map. */
 static OpReceiver register_apply_adagrad_da =
     OpRegistrationData(g_isInplaceTarget ? "InplaceApplyAdagradDA" : "ApplyAdagradDA")
         .FrameworkType(TENSORFLOW)
         .OriginOpType(std::vector<ge::AscendString>{"ApplyAdagradDA", "ResourceApplyAdagradDA"})
-        .ParseParamsByOperatorFn(ParseParamsApplyAdagradDA)
+        .ParseParamsByOperatorFn(AutoMappingByOpFn)
         .ImplyType(ImplyType::TVM);
 } // namespace domi
