@@ -419,9 +419,10 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::DoOpTiling()
 // 5、计算TilingKey
 uint64_t WeightQuantBatchMatmulV2TilingMc62::GetTilingKey() const
 {
-    uint64_t socVersionType = static_cast<uint64_t>(SocVersionType::MC62);
-    uint64_t subSocVersionType = 0UL;
-    uint64_t antiquantScenario = 0UL;
+    // mc62（1952）平台即 supportMmadS8S4 平台，芯片大类与 ASW 参考实现保持一致
+    uint64_t socVersionType = WQBMMV2_SOC_SUPPORT_MMAD_S8S4;
+    uint64_t subSocVersionType = WQBMMV2_DEFAULT;
+    uint64_t antiquantScenario = WQBMMV2_DEFAULT;
     uint64_t algorithm = 0UL; // VECTOR_ANTIQUANT
     uint64_t subAlgorithm = static_cast<uint64_t>(OptimizationAlgorithmSubCategory::MC62_A16W4_NZ);
     uint64_t templateCustom = static_cast<uint64_t>(Mte2Configuration::MTE2_INNER_SIZE_512_BUF_NUM_4);

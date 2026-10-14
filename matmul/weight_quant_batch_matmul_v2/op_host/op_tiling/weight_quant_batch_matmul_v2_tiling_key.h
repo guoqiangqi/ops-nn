@@ -23,8 +23,6 @@ enum class SocVersionType : uint8_t {
     SUPPORT_L0C_TO_OUT = 1,
     SUPPORT_L1_TO_BT_BF16 = 2,
     SUPPORT_MMAD_S8S4 = 3,
-    // 1952 芯片（编译单元 mc62，host 侧 arch 为 NpuArch::DAV_RESV），与 kernel 侧 WQBMMV2_SOC_MC62 保持同值
-    MC62 = 4,
 };
 
 // 对应1位 平台小类
