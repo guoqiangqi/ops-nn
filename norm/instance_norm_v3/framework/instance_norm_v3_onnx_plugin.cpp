@@ -8,30 +8,38 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
 static const float EPSILON_DEFAULT = 1e-05;
 
-static Status ParseParamsInstanceNormalization(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInstanceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        float epsilon = EPSILON_DEFAULT;
+
+        for (const auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "epsilon" && attr.value("type", 0) == 1) {
+                epsilon = GetOnnxFloat(attr);
+            }
+        }
+        op_dest.SetAttr("epsilon", epsilon);
+        op_dest.SetAttr("data_format", "NCHW");
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    float epsilon = EPSILON_DEFAULT;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
-        }
-    }
-    op_dest.SetAttr("epsilon", epsilon);
-    op_dest.SetAttr("data_format", "NCHW");
-
-    return SUCCESS;
 }
 // register Add op info to GE
 REGISTER_CUSTOM_OP("InstanceNorm")
@@ -43,6 +51,6 @@ REGISTER_CUSTOM_OP("InstanceNorm")
          ge::AscendString("ai.onnx::14::InstanceNormalization"), ge::AscendString("ai.onnx::15::InstanceNormalization"),
          ge::AscendString("ai.onnx::16::InstanceNormalization"), ge::AscendString("ai.onnx::17::InstanceNormalization"),
          ge::AscendString("ai.onnx::18::InstanceNormalization")})
-    .ParseParamsFn(ParseParamsInstanceNormalization)
+    .ParseParamsByOperatorFn(ParseParamsInstanceNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
