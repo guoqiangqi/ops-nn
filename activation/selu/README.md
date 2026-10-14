@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：对输入Tensor逐元素计算SELU（Scaled Exponential Linear Unit）激活函数。
+- 算子功能：对输入Tensor逐元素计算SELU（Scaled Exponential Linear Unit）激活函数。对标竞品API：PyTorch的`torch.selu`/`torch.nn.SELU`/`torch.nn.functional.selu`，TensorFlow的`tf.keras.activations.selu`/`tf.nn.selu`/`tf.raw_ops.Selu`，ONNX的`Selu`算子（`ai.onnx::8`~`ai.onnx::18`）。
 - 计算公式：
 
   $$
@@ -70,7 +70,7 @@
 
 ## 约束说明
 
-无
+- ONNX模型导入场景：ONNX `Selu`算子的alpha/gamma属性仅支持默认值（即上述公式中的$\alpha$与scale，容差1e-5），非默认值时算子转换失败。
 
 ## 调用说明
 
@@ -78,3 +78,4 @@
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_selu](./examples/test_aclnn_selu.cpp) | 通过[aclnnSelu&aclnnInplaceSelu](./docs/aclnnSelu&aclnnInplaceSelu.md)接口方式调用Selu算子。 |
 | aclnn调用 | [test_aclnn_inplace_selu](./examples/test_aclnn_inplace_selu.cpp) | 通过[aclnnSelu&aclnnInplaceSelu](./docs/aclnnSelu&aclnnInplaceSelu.md)接口方式调用Selu算子。 |
+| GE图模式 | [test_geir_selu](./examples/test_geir_selu.cpp) | 通过[算子IR](./op_graph/selu_proto.h)构图方式调用Selu算子。 |
