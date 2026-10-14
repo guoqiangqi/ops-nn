@@ -83,7 +83,6 @@ struct BatchMatMulV3TilingData {
     uint32_t iterBatch = 1;
     uint32_t batchOutNum = 1;
     uint32_t batchSplitFactor = 1;
-    uint32_t splitSingleCoreKBase = 0; // 单核切K基准值
     // 以下为tensorApi实现batchMatmul广播模板的新增变量
     uint32_t mL1 = 0;
     uint32_t nL1 = 0;
@@ -100,6 +99,7 @@ struct BatchMatMulV3TilingData {
     uint32_t iterBatchL0 = 1;
     uint32_t broadcastAxisA = 4;
     uint32_t broadcastAxisB = 4;
+    uint32_t splitSingleCoreKBase = 0; // 单核切K基准值
 };
 #pragma pack(pop)
 
@@ -116,7 +116,6 @@ struct MatMulV3BasicTilingData {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t skSingleCoreK = 0;
-    uint32_t splitSingleCoreKBase = 0;
     uint32_t mTailCnt = 0;
     uint32_t nTailCnt = 0;
     uint32_t mBaseTailSplitCnt = 1;
@@ -133,6 +132,7 @@ struct MatMulV3BasicTilingData {
     uint32_t srcNdStride;                                       // 非连续3d slice场景b轴stride
     uint32_t rowStride = 1;                                     // 非连续场景m轴stride
     uint32_t innerBatch = 1;                                    // 非连续transpose场景内轴batch值
+    uint32_t splitSingleCoreKBase = 0;
 };
 #pragma pack(pop)
 
