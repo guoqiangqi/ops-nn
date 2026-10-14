@@ -135,8 +135,8 @@ ge::graphStatus GetPlatformInfoFromCtx(gert::TilingContext* ctx, TilingCtx& tc)
                     "GetUbBlockSize=" + std::to_string(tc.blockSize) +
                         " or GetCacheLineSize=" + std::to_string(tc.cacheLineSize) + " is 0"),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(nodeName, "platform: ubSize=%lu coreNum=%u blockSize=%u cacheLineSize=%u", tc.ubSize, tc.coreNum,
-            tc.blockSize, tc.cacheLineSize);
+    OP_LOGD(ctx, "platform: ubSize=%lu coreNum=%u blockSize=%u cacheLineSize=%u", tc.ubSize, tc.coreNum, tc.blockSize,
+            tc.cacheLineSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -185,7 +185,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
                 return ge::GRAPH_FAILED);
     tc.p = *pPtr;
 
-    OP_LOGD(nodeName, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", shapeStr.c_str(),
+    OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", shapeStr.c_str(),
             static_cast<int>(tc.dtype), tc.dimNum, tc.dtypeSize, tc.p);
     return ge::GRAPH_SUCCESS;
 }
@@ -321,8 +321,8 @@ ge::graphStatus ComputeRUbFactor(gert::TilingContext* ctx, TilingCtx& tc)
         }
     }
 
-    OP_LOGD(nodeName, "ComputeRUbFactor: rIMax=%ld rUbFactor=%ld rUbFactorAlign=%ld aUbFactorAlign=%ld", rIMax,
-            tc.rUbFactor, tc.rUbFactorAlign, tc.aUbFactorAlign);
+    OP_LOGD(ctx, "ComputeRUbFactor: rIMax=%ld rUbFactor=%ld rUbFactorAlign=%ld aUbFactorAlign=%ld", rIMax, tc.rUbFactor,
+            tc.rUbFactorAlign, tc.aUbFactorAlign);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -359,7 +359,7 @@ ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* ctx, TilingCtx& tc)
     if (aUnitMax > tc.aUbFactor) {
         tc.aUbFactor = aUnitMax;
         tc.aUbFactorAlign = tc.aUbFactor; // tail-R: A is not the burst tail
-        OP_LOGD(nodeName, "ExpandAIfRFullyLoaded: triggered, aUnitMax=%ld aUbFactor=%ld", aUnitMax, tc.aUbFactor);
+        OP_LOGD(ctx, "ExpandAIfRFullyLoaded: triggered, aUnitMax=%ld aUbFactor=%ld", aUnitMax, tc.aUbFactor);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -418,9 +418,8 @@ void ComputeFusedALoopSplit(TilingCtx& tc)
 // ─── 5. FillAndLogTilingData ───
 ge::graphStatus FillAndLogTilingData(gert::TilingContext* ctx, const TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     auto tilingData = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(nodeName, "GetTilingData returned nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingData == nullptr, OP_LOGE(ctx, "GetTilingData returned nullptr"), return ge::GRAPH_FAILED);
 
     // Pattern: AR (axisNum=GLLP_AXIS_NUM_AR, tail-R) or ARA (axisNum=GLLP_AXIS_NUM_ARA, tail-A)
     if (tc.isTailA) {
@@ -487,17 +486,17 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* ctx, const TilingCtx& 
     tilingData->invP = (tc.p != 0.0f) ? (1.0f / tc.p) : 0.0f;
 
     // 全量 INFO 日志：pattern / UB 切分 / 多核 / buffer 一次打全，便于问题定位
-    OP_LOGI(nodeName, "tiling pattern: axisNum=%d isTailA=%d A=%ld R=%ld aSplitAxisIdx=%d rSplitAxisIdx=%d",
+    OP_LOGI(ctx, "tiling pattern: axisNum=%d isTailA=%d A=%ld R=%ld aSplitAxisIdx=%d rSplitAxisIdx=%d",
             tilingData->axisNum, static_cast<int>(tc.isTailA), tc.A, tc.R, tilingData->aSplitAxisIdx,
             tilingData->rSplitAxisIdx);
-    OP_LOGI(nodeName, "  split: aUbFactor=%ld aUbFactorAlign=%ld rUbFactor=%ld rUbFactorAlign=%ld", tc.aUbFactor,
+    OP_LOGI(ctx, "  split: aUbFactor=%ld aUbFactorAlign=%ld rUbFactor=%ld rUbFactorAlign=%ld", tc.aUbFactor,
             tc.aUbFactorAlign, tc.rUbFactor, tc.rUbFactorAlign);
-    OP_LOGI(nodeName, "  loop: aSplitChunkCnt=%ld rLoopCntTotal=%ld", tc.aSplitChunkCnt, tc.rLoopCntTotal);
-    OP_LOGI(nodeName, "  multicore: coreNum=%u usedCoreNum=%d aBigCoreCnt=%d aBigCoreLoopCnt=%ld aSmallCoreLoopCnt=%ld",
+    OP_LOGI(ctx, "  loop: aSplitChunkCnt=%ld rLoopCntTotal=%ld", tc.aSplitChunkCnt, tc.rLoopCntTotal);
+    OP_LOGI(ctx, "  multicore: coreNum=%u usedCoreNum=%d aBigCoreCnt=%d aBigCoreLoopCnt=%ld aSmallCoreLoopCnt=%ld",
             tc.coreNum, tc.usedCoreNum, tc.aBigCoreCnt, tc.aBigCoreLoopCnt, tc.aSmallCoreLoopCnt);
-    OP_LOGI(nodeName, "  ub(bytes): preReduce=%ld postReduce=%ld tmpBuf=%ld cacheBuf=%ld cacheLevelStride=%ld",
+    OP_LOGI(ctx, "  ub(bytes): preReduce=%ld postReduce=%ld tmpBuf=%ld cacheBuf=%ld cacheLevelStride=%ld",
             tc.preReduceUbSize, tc.postReduceUbSize, tc.tmpBufUbSize, CACHE_BUF_UB_SIZE, tc.cacheLevelStride);
-    OP_LOGI(nodeName, "  attr: p=%.6f invP=%.6f", tc.p, tilingData->invP);
+    OP_LOGI(ctx, "  attr: p=%.6f invP=%.6f", tc.p, tilingData->invP);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -509,7 +508,7 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* ctx, const TilingCtx& 
 static void FillEmptyTilingCommon(gert::TilingContext* ctx, TilingCtx& tc)
 {
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx, "GetTilingData returned nullptr"), return);
     td->axisNum = GLLP_AXIS_NUM_AR;
     td->axisShape[0] = tc.A;
     td->axisShape[1] = tc.R;
@@ -533,7 +532,7 @@ static void FillEmptyATilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx, "GetTilingData returned nullptr"), return);
     td->usedCoreNum = 0;
     td->aLoopCntTotal = 0;
     td->aSplitChunkCnt = 0;
@@ -557,7 +556,7 @@ static void FillEmptyRTilingData(gert::TilingContext* ctx, TilingCtx& tc)
 {
     FillEmptyTilingCommon(ctx, tc);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
-    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx->GetNodeName(), "GetTilingData returned nullptr"), return);
+    OP_CHECK_IF(td == nullptr, OP_LOGE(ctx, "GetTilingData returned nullptr"), return);
     int64_t totalA = tc.A;
     // Same cachelineTmp rule as the normal path (platform cacheLineSize, never hard-coded)
     const int64_t bsElem = static_cast<int64_t>(tc.blockSize) / tc.dtypeSize;
@@ -627,9 +626,8 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
     } else {
         tc.aUbFactor = aUnitMax;
         tc.aUbFactorAlign = CeilAlign(aUnitMax, bsElem);
-        OP_LOGD(nodeName,
-                "ComputeAraTiling: A=%ld < bsElem=%ld, single unaligned chunk (aUbFactor=%ld aUbFactorAlign=%ld)", tc.A,
-                bsElem, tc.aUbFactor, tc.aUbFactorAlign);
+        OP_LOGD(ctx, "ComputeAraTiling: A=%ld < bsElem=%ld, single unaligned chunk (aUbFactor=%ld aUbFactorAlign=%ld)",
+                tc.A, bsElem, tc.aUbFactor, tc.aUbFactorAlign);
     }
     OP_CHECK_IF(tc.aUbFactor <= 0,
                 OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "aUbFactor",
@@ -641,48 +639,46 @@ static ge::graphStatus ComputeAraTiling(gert::TilingContext* ctx, TilingCtx& tc)
     tc.rUbFactorAlign = 1;
     ComputeUbSizes(tc);
     ComputeFusedALoopSplit(tc);
-    OP_CHECK_IF(FillAndLogTilingData(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "FillAndLogTilingData failed"),
+    OP_CHECK_IF(FillAndLogTilingData(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "FillAndLogTilingData failed"),
                 return ge::GRAPH_FAILED);
     // ARA 复用 AR 的模板选择，tail 类型由 kernel 侧按 axisNum 奇偶运行期判定
     // （tiling key = 0 是框架保留值，不能被 JIT 编译使用）。
     const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1);
     OP_CHECK_IF(ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
+                OP_LOGE(ctx, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetBlockDim failed, blockDim=%d", tc.usedCoreNum), return ge::GRAPH_FAILED);
-    OP_LOGD(nodeName, "ComputeAraTiling done: usedCoreNum=%d tilingKey=%lu", tc.usedCoreNum, tilingKey);
+                OP_LOGE(ctx, "SetBlockDim failed, blockDim=%d", tc.usedCoreNum), return ge::GRAPH_FAILED);
+    OP_LOGD(ctx, "ComputeAraTiling done: usedCoreNum=%d tilingKey=%lu", tc.usedCoreNum, tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 
 // ─── ComputeNormalTiling: extracted from ComputeTiling for size control ──
 static ge::graphStatus ComputeNormalTiling(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
-    OP_CHECK_IF(ComputeAUbFactor(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "ComputeAUbFactor failed"),
+    OP_CHECK_IF(ComputeAUbFactor(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "ComputeAUbFactor failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ComputeRUbFactor(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "ComputeRUbFactor failed"),
+    OP_CHECK_IF(ComputeRUbFactor(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "ComputeRUbFactor failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ExpandAIfRFullyLoaded(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "ExpandAIfRFullyLoaded failed"),
+    OP_CHECK_IF(ExpandAIfRFullyLoaded(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "ExpandAIfRFullyLoaded failed"),
                 return ge::GRAPH_FAILED);
     ComputeUbSizes(tc);
     ComputeFusedALoopSplit(tc);
     // No cacheBuf capacity re-check needed: the constraint holds by construction
     // (cacheCount × CeilAlign(aUnit,8) × 4 ≤ 16KB 恒成立).
-    OP_CHECK_IF(FillAndLogTilingData(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "FillAndLogTilingData failed"),
+    OP_CHECK_IF(FillAndLogTilingData(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "FillAndLogTilingData failed"),
                 return ge::GRAPH_FAILED);
     const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1);
     OP_CHECK_IF(ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
+                OP_LOGE(ctx, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ctx->SetBlockDim(static_cast<uint32_t>(tc.usedCoreNum)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetBlockDim failed, blockDim=%d", tc.usedCoreNum), return ge::GRAPH_FAILED);
-    OP_LOGD(nodeName, "ComputeNormalTiling done: usedCoreNum=%d tilingKey=%lu", tc.usedCoreNum, tilingKey);
+                OP_LOGE(ctx, "SetBlockDim failed, blockDim=%d", tc.usedCoreNum), return ge::GRAPH_FAILED);
+    OP_LOGD(ctx, "ComputeNormalTiling done: usedCoreNum=%d tilingKey=%lu", tc.usedCoreNum, tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 
 // ─── ComputeEmptyTiling: EMPTY_A or EMPTY_R path ──
 static ge::graphStatus ComputeEmptyTiling(gert::TilingContext* ctx, TilingCtx& tc)
 {
-    const char* nodeName = ctx->GetNodeName();
     if (tc.isEmptyA) {
         FillEmptyATilingData(ctx, tc);
     } else {
@@ -690,7 +686,7 @@ static ge::graphStatus ComputeEmptyTiling(gert::TilingContext* ctx, TilingCtx& t
     }
     const uint64_t tilingKey = GET_TPL_TILING_KEY(1, 0);
     OP_CHECK_IF(ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
+                OP_LOGE(ctx, "SetTilingKey failed, key=%lu", tilingKey), return ge::GRAPH_FAILED);
     auto td = ctx->GetTilingData<GlobalLpPoolTilingData>();
     uint32_t blockDim = (td != nullptr) ? static_cast<uint32_t>(td->usedCoreNum) : 0;
     // 空 tensor 场景若使用核数为 0，也需要 SetBlockDim(1)，
@@ -699,8 +695,8 @@ static ge::graphStatus ComputeEmptyTiling(gert::TilingContext* ctx, TilingCtx& t
         blockDim = 1;
     }
     OP_CHECK_IF(ctx->SetBlockDim(blockDim) != ge::GRAPH_SUCCESS,
-                OP_LOGE(nodeName, "SetBlockDim failed, blockDim=%u", blockDim), return ge::GRAPH_FAILED);
-    OP_LOGD(nodeName, "ComputeEmptyTiling done: isEmptyA=%d A=%ld R=%ld blockDim=%u tilingKey=%lu",
+                OP_LOGE(ctx, "SetBlockDim failed, blockDim=%u", blockDim), return ge::GRAPH_FAILED);
+    OP_LOGD(ctx, "ComputeEmptyTiling done: isEmptyA=%d A=%ld R=%ld blockDim=%u tilingKey=%lu",
             static_cast<int>(tc.isEmptyA), tc.A, tc.R, blockDim, tilingKey);
     return ge::GRAPH_SUCCESS;
 }
@@ -721,31 +717,30 @@ static void SetWorkspaceSize(gert::TilingContext* ctx)
 ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
 {
     OP_CHECK_IF(ctx == nullptr, OP_LOGE("GlobalLpPool", "TilingContext is nullptr"), return ge::GRAPH_FAILED);
-    const char* nodeName = ctx->GetNodeName();
-    OP_LOGD(nodeName, "Begin GlobalLpPool ComputeTiling");
+    OP_LOGD(ctx, "Begin GlobalLpPool ComputeTiling");
     TilingCtx tc;
     SetWorkspaceSize(ctx);
-    OP_CHECK_IF(GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GetPlatformInfo failed"),
+    OP_CHECK_IF(GetPlatformInfoFromCtx(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "GetPlatformInfo failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GetShapeAttrsInfo failed"),
+    OP_CHECK_IF(GetShapeAttrsInfo(ctx, tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "GetShapeAttrsInfo failed"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(FusedAxis(tc) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "FusedAxis failed"), return ge::GRAPH_FAILED);
-    OP_LOGD(nodeName, "FusedAxis: A=%ld R=%ld isEmptyA=%d isEmptyR=%d isTailA=%d", tc.A, tc.R,
-            static_cast<int>(tc.isEmptyA), static_cast<int>(tc.isEmptyR), static_cast<int>(tc.isTailA));
+    OP_CHECK_IF(FusedAxis(tc) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "FusedAxis failed"), return ge::GRAPH_FAILED);
+    OP_LOGD(ctx, "FusedAxis: A=%ld R=%ld isEmptyA=%d isEmptyR=%d isTailA=%d", tc.A, tc.R, static_cast<int>(tc.isEmptyA),
+            static_cast<int>(tc.isEmptyR), static_cast<int>(tc.isTailA));
 
     ge::graphStatus status;
     if (tc.isEmptyA || tc.isEmptyR) {
-        OP_LOGD(nodeName, "route: %s", tc.isEmptyA ? "EMPTY_A" : "EMPTY_R");
+        OP_LOGD(ctx, "route: %s", tc.isEmptyA ? "EMPTY_A" : "EMPTY_R");
         status = ComputeEmptyTiling(ctx, tc);
     } else if (tc.isTailA) {
-        OP_LOGD(nodeName, "route: ARA tail-A (R=1, A=%ld)", tc.A);
+        OP_LOGD(ctx, "route: ARA tail-A (R=1, A=%ld)", tc.A);
         status = ComputeAraTiling(ctx, tc);
     } else {
-        OP_LOGD(nodeName, "route: AR tail-R (A=%ld, R=%ld)", tc.A, tc.R);
+        OP_LOGD(ctx, "route: AR tail-R (A=%ld, R=%ld)", tc.A, tc.R);
         status = ComputeNormalTiling(ctx, tc);
     }
-    OP_CHECK_IF(status != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GlobalLpPool tiling failed"), return status);
-    OP_LOGD(nodeName, "End GlobalLpPool ComputeTiling: success");
+    OP_CHECK_IF(status != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "GlobalLpPool tiling failed"), return status);
+    OP_LOGD(ctx, "End GlobalLpPool ComputeTiling: success");
     return ge::GRAPH_SUCCESS;
 }
 
