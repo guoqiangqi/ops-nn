@@ -90,6 +90,15 @@ public:
 
         auto srcBytes = x2_.template ReinterpretCast<uint8_t>();
         auto dstBytes = dst.template ReinterpretCast<uint8_t>();
+#if QBMM_X2PG_DEBUG
+        if (AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
+            tile.mOffset == 0UL && tile.nOffset == 0UL && currentK < QBMM_BLOCK_CUBE) {
+            AscendC::PRINTF("[A8W4][B copy tail] kOffset=%u K=%u count=%u lenBytes=%u srcGapBytes=%u dstGapBlocks=%u\n",
+                            static_cast<uint32_t>(kOffset), currentK,
+                            static_cast<uint32_t>(params.blockCount), params.blockLen,
+                            static_cast<uint32_t>(params.srcStride), static_cast<uint32_t>(params.dstStride));
+        }
+#endif
         AscendC::DataCopyPad(dstBytes, srcBytes[tile.batchB * batchBytes + Int4Bytes(elementOffset)], params,
                              padParams);
     }
@@ -234,6 +243,7 @@ public:
             }
 
             WaitInputsReady(l1BufferId);
+            DebugFence<AscendC::HardEvent::MTE1_S>(24U);
             uint64_t processedL1K = 0;
             while (processedL1K < currentL1K) {
                 const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
@@ -277,6 +287,9 @@ private:
     // PRINTF alone only proves scalar submission. These bounded diagnostics
     // wait for the producing pipeline on the first three groups of tile 0.
     // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
+    // Input/L0 diagnostics: 21=L1 reusable, 22=A1 ready, 23=B1 ready,
+    // 24=input-ready event consumed, 25=L0 reusable, 26=A2 ready,
+    // 27=B2 ready, 28=bias BT ready (when used), 29=ready to submit MMAD.
     template <AscendC::HardEvent Event>
     __aicore__ inline void DebugFence(uint32_t stage)
     {
@@ -328,9 +341,19 @@ private:
     __aicore__ inline void BeginCopyInputs(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
                                            uint8_t bufferId)
     {
+#if QBMM_X2PG_DEBUG
+        if (debugGroup_) {
+            AscendC::PRINTF("[A8W4][input begin] g=%u slot=%u kOffset=%u K=%u M=%u N=%u\n",
+                            static_cast<uint32_t>(debugGroupIndex_), static_cast<uint32_t>(bufferId),
+                            static_cast<uint32_t>(kOffset), currentK, tile.actualM, tile.actualN);
+        }
+#endif
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+        DebugFence<AscendC::HardEvent::MTE2_S>(21U);
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
+        DebugFence<AscendC::HardEvent::MTE2_S>(22U);
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
+        DebugFence<AscendC::HardEvent::MTE2_S>(23U);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
 
@@ -396,10 +419,14 @@ private:
                                          uint32_t currentL1K, uint8_t groupBufferId, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
+        DebugFence<AscendC::HardEvent::MTE1_S>(25U);
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
+        DebugFence<AscendC::HardEvent::MTE1_S>(26U);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
+        DebugFence<AscendC::HardEvent::MTE1_S>(27U);
         if (useBias) {
             LoadBiasBt(tile.actualN, groupBufferId);
+            DebugFence<AscendC::HardEvent::MTE1_S>(28U);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
@@ -417,6 +444,7 @@ private:
                      Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION);
         params.cmatrixInitVal = firstK && !useBias;
         params.cmatrixSource = useBias;
+        DebugFence<AscendC::HardEvent::M_S>(29U);
         if (useBias) {
             AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), biasBt_, params);
         } else {
