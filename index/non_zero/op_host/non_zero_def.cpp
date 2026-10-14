@@ -56,7 +56,33 @@ public:
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "non_zero_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
+
+        // A2/A3（arch22）仅支持 int64 输出 + 6 种输入 dtype
+        // （bool/fp16/bf16/fp32/int8/uint8，与 config/ascend910b、ascend910_93 对齐；
+        // int32 等其余 dtype 不走 AiCore，由 aclnnNonzeroV2 op_api 层分派 AICPU 回退）。
+        // opFile 必须与算子目录名/入口文件名一致（non_zero）；arch35 走独立入口 non_zero_apt。
+        OpAICoreConfig aicoreConfigArch22;
+        aicoreConfigArch22.Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_BOOL, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_UINT8})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat(
+                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        aicoreConfigArch22.Output("y")
+            .OutputShapeDependOnCompute()
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat(
+                {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        aicoreConfigArch22.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "non_zero");
+        this->AICore().AddConfig("ascend910b", aicoreConfigArch22);
+        this->AICore().AddConfig("ascend910_93", aicoreConfigArch22);
     }
 };
 
