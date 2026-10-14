@@ -26,18 +26,18 @@
 
 ## 功能说明
 
-- **算子功能**：Celu（Continuously Differentiable Exponential Linear Unit）是一种连续可微的激活函数，对正输入返回固定值，对负输入返回指数衰减曲线。
+- **算子功能**：Celu（Continuously Differentiable Exponential Linear Unit）是一种连续可微的激活函数，对正输入按系数线性缩放，对负输入返回指数衰减曲线。
 - **计算公式**：
 
   $$
   y = \begin{cases}
-  \alpha_3 \times 3 & \text{if } x \geq 0 \\
+  \alpha_3 \times x & \text{if } x \geq 0 \\
   \alpha_1 \times \left(\exp\left(\frac{x}{\alpha_2}\right) - 1\right) & \text{if } x < 0
   \end{cases}
   $$
 
   其中：
-  - 当 `x >= 0` 时，输出为常数 `alpha3 * 3`
+  - 当 `x >= 0` 时，输出为线性缩放 `alpha3 * x`（默认 `alpha3=1` 时 `y=x`）
   - 当 `x < 0` 时，输出为指数衰减形式 `alpha1 * (exp(x / alpha2) - 1)`
 - **精度保护**：针对 `exp` 操作的溢出风险，对负区输入执行 Mins 截断保护（FP16 截断阈值为 11.0，FP32 截断阈值为 87.0），防止指数运算溢出。
 
@@ -127,7 +127,7 @@ bash build.sh -s --soc=ascend950
   <tr>
     <td>alpha3</td>
     <td>属性</td>
-    <td><ul><li>正区的固定输出值，对应公式中的 alpha3。</li><li>默认值为 1.0。</li></ul></td>
+    <td><ul><li>正区的线性缩放系数，对应公式中的 alpha3。</li><li>默认值为 1.0。</li></ul></td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
