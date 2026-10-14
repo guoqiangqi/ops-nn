@@ -789,7 +789,7 @@ constexpr int64_t FMM_INNER_PRECISE_HIGH_PRECISION = 0;
 constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
 
 static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
-                               const aclTensor* out, const aclScalar* alpha, const aclScalar* beta)
+                               const aclTensor* out, const aclScalar* alpha, const aclScalar* beta, int8_t cubeMathType)
 {
     // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
     if (fabs(alpha->ToFloat() - 1.0f) > numeric_limits<float>::epsilon() ||
@@ -813,6 +813,11 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
         return false;
     }
     if (mat2->GetDataType() != matDtype || self->GetDataType() != matDtype || out->GetDataType() != matDtype) {
+        return false;
+    }
+    // fmm 的 cubeMathType×dtype 矩阵：FP32 输入仅 USE_HF32(3) 接受（fmm CheckMathType 对 FP32+其他值直接报错），
+    // FP32+0(直算)/1(降精度)/4(提精度) 的 addmm 合法场景必须回退原通路；FP16/BF16 输入全值域安全。
+    if (matDtype == op::DataType::DT_FLOAT && cubeMathType != USE_HF32) {
         return false;
     }
     // storage format 必须 ND（非 ND 视图回退原通路）
@@ -930,7 +935,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(const aclTensor* self, con
 
     // fmm(add) 单kernel融合: 3510系列 && 门禁通过时路由到 FusedMatMul（MM 走 Blaze 通路），
     // 消除小算子拼接的中间tensor HBM往返与多次kernel下发。
-    if (IsNpuArch3510Series() && CheckFmmAddSupport(self, mat1, mat2, out, alpha, beta)) {
+    if (IsNpuArch3510Series() && CheckFmmAddSupport(self, mat1, mat2, out, alpha, beta, cubeMathType)) {
         OP_LOGI("run in AddmmFmmGraph branch (FusedMatMul add, single fused kernel)");
         matmulGraph = std::make_shared<AddmmFmmGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
