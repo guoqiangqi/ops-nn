@@ -23,6 +23,14 @@
 
 using namespace AscendC;
 
+// workspace 入参是整块基址: 前 RESERVED_WORKSPACE(__NPU_ARCH__ 2201/3002/3102 下为 16MB,
+// 见 asc/impl/basic_api/utils/kernel_utils_constants.h)属框架系统区(dump/printf/KFC 等),
+// 用户临时数据必须从 GetUserWorkspace(workspace) 起写
+// (asc/impl/basic_api/dav_3510/kernel_operator_common_impl.h:51-61)。
+// 本算子的 A2 入口(op_kernel/mse_loss_v2.cpp:31)本来就是这么写的, arch35 移植时漏了这一步 ⇒
+// 跨核/暂存数据(arch35/mse_loss_v2.h:161 的 wsGm_)落进申报出来的系统保留区, 预留的 16MB 反倒空着;
+// 当前无第二个使用者所以结果正确, 一旦开 ASCENDC_DUMP/printf 或引入走系统区的 lib-API 即互踩。
+// 注: ASCENDC_CPU_DEBUG 下 GetUserWorkspace 恒等返回, 故 kernel UT 发现不了这类违约。
 #ifdef DTYPE_X
 // UT entry: non-template, DTYPE_X set via compile flag -DDTYPE_X=float/half
 extern "C" __global__ __aicore__ void mse_loss_v2(GM_ADDR input, GM_ADDR target, GM_ADDR output, GM_ADDR workspace,
@@ -30,7 +38,8 @@ extern "C" __global__ __aicore__ void mse_loss_v2(GM_ADDR input, GM_ADDR target,
 {
     GET_TILING_DATA(tilingData, tiling);
     NsMseLossV2::MseLossV2<DTYPE_X, 0> op;
-    op.Init(input, target, output, workspace, &tilingData);
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    op.Init(input, target, output, usrWorkspace, &tilingData);
     op.Process();
 }
 #else
@@ -41,7 +50,8 @@ __global__ __aicore__ void mse_loss_v2(GM_ADDR input, GM_ADDR target, GM_ADDR ou
     REGISTER_TILING_DEFAULT(MSELossV2Arch35TilingData);
     GET_TILING_DATA_WITH_STRUCT(MSELossV2Arch35TilingData, tilingData, tiling);
     NsMseLossV2::MseLossV2<D_T_X, BUFFER_MODE> op;
-    op.Init(input, target, output, workspace, &tilingData);
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    op.Init(input, target, output, usrWorkspace, &tilingData);
     op.Process();
 }
 #endif

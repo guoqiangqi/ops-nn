@@ -34,6 +34,12 @@ struct MultilabelMarginLossArch35TilingData {
     // mean/sum 每核独占的工作区槽位跨步(float 个数,32B 对齐)。相邻核不共享 32B GM 写块,
     // 因此无需原子加 —— 原子加的跨核合并顺序不定,同一输入会跑出不同结果。
     uint32_t wsCoreStride = 0;
+    // 标签分块粒度(host 解出下发, kernel 不自行推导)。AccumulateRowLoss 每累加 labelBlock 个标签
+    // 就对 accVec 规约一次、块间 Kahan 合并, 用来限制 accVec[i] 这一级的顺序累加链长:
+    //   ① accVec[i] 顺序累加 B 个标签, 相对误差 ~ eps*B/2
+    //   ② 之后对 C 个元素树规约, 级数 ceil(log2 C), 相对误差 ~ eps*log2(C)/2
+    // 取 B <= ceil(log2 C) 使 ① 不成为主导项(见 host SolveLabelBlock 的推导与实测)。
+    uint32_t labelBlock = 0;
     // 跨核合并读回 partial 的 UB 元素数(host 按真实核数算, 已按矢量整轮 64 向上取整)。
     // 矢量合并整轮读 64 车道, 只按 usedCoreNum*wsCoreStride 分配会读出张量边界。
     uint32_t partialUbElems = 0;

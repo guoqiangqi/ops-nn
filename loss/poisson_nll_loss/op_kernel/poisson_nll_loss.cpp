@@ -15,13 +15,20 @@
 
 #include "arch35/poisson_nll_loss.h"
 
+// workspace 入参是整块基址: 前 RESERVED_WORKSPACE(2201/3510 下 16MB)是框架系统区(dump/KFC 等),
+// 用户临时数据必须从 GetUserWorkspace(workspace) 起写。tiling 申报的就是"系统区 + 用户区"
+// (op_host/arch35/..._tiling_arch35.cpp 的 workspace 计算), 而内核此前直接以原始 workspace 为基址
+// 绑定跨核 partial 缓冲(arch35/poisson_nll_loss.h:138 设址、:338 写、:353 读) ⇒ 用户数据落进系统保留区,
+// 预留的 16MB 反而闲置; 一旦开 ASCENDC_DUMP/printf 或引入 lib-API 即互踩。
+// 注: ASCENDC_CPU_DEBUG 下 GetUserWorkspace 恒等返回, 所以 kernel UT 全绿不构成"原写法没问题"的反证。
 #ifdef __CCE_KT_TEST__
 extern "C" __global__ __aicore__ void poisson_nll_loss(GM_ADDR input_x, GM_ADDR target, GM_ADDR loss, GM_ADDR workspace,
                                                        GM_ADDR tiling)
 {
     GET_TILING_DATA_WITH_STRUCT(PoissonNllLossTilingData, tilingData, tiling);
     NsPoissonNllLoss::KernelPoissonNllLoss<DTYPE_INPUT_X, float, 0> op;
-    op.Init(input_x, target, loss, workspace, &tilingData);
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    op.Init(input_x, target, loss, usrWorkspace, &tilingData);
     op.Process();
 }
 #else
@@ -32,7 +39,8 @@ __global__ __aicore__ void poisson_nll_loss(GM_ADDR input_x, GM_ADDR target, GM_
     REGISTER_TILING_DEFAULT(PoissonNllLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(PoissonNllLossTilingData, tilingData, tiling);
     NsPoissonNllLoss::KernelPoissonNllLoss<D_T_X, float, BUFFER_MODE> op;
-    op.Init(input_x, target, loss, workspace, &tilingData);
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    op.Init(input_x, target, loss, usrWorkspace, &tilingData);
     op.Process();
 }
 #endif

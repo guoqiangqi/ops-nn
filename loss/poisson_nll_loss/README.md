@@ -112,4 +112,4 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| 图模式调用 | [test_geir_poisson_nll_loss.cpp](examples/arch35/test_geir_poisson_nll_loss.cpp) | 通过算子IR构图方式调用PoissonNllLoss算子。 |
+| 图模式调用 | [test_geir_poisson_nll_loss.cpp](examples/arch35/test_geir_poisson_nll_loss.cpp) | 通过[算子IR](op_graph/poisson_nll_loss_proto.h)构图方式调用PoissonNllLoss算子。 |

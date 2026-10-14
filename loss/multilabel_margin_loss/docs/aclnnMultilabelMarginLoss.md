@@ -146,7 +146,7 @@ aclnnStatus aclnnMultilabelMarginLoss(
       <td class="tg-0lax">与self保持一致</td>
       <td class="tg-0lax">ND</td>
       <td class="tg-0lax">0、1</td>
-      <td class="tg-0lax"></td>
+      <td class="tg-0lax">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">isTarget（aclTensor*）</td>
@@ -360,7 +360,7 @@ int main() {
   aclTensor* out = nullptr;
   aclTensor* istarget = nullptr;
   std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5};
-  std::vector<int32_t> targetHostData = {0, 1, 2, 3, 4, 5};
+  std::vector<int32_t> targetHostData = {0, 1, -1, 2, -1, -1};
   std::vector<float> outHostData(2, 0);
   std::vector<float> istargetHostData(6, 0);
   int64_t reduction = 0;
