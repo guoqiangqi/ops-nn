@@ -294,7 +294,11 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             ReduceSum(vSum, mainA, pregLoop);
             DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
         }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        // The first barrier already covers the initial partial sums for every caller.
+        // Only the merge loop can produce new scratch stores that need another barrier.
+        if (mergeRepeats > 0) {
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        }
         pregLoop = UpdateMask<float>(meanSreg);
         DataCopy(mainA, workAddr);
         ReduceSum(vSum, mainA, pregLoop);
