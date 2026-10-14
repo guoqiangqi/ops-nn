@@ -340,7 +340,7 @@ TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_007_ncdhw_small_kernel_align_
 }
 
 // 极小 shape 无 pad: 所有 TrySplit* 因核数不满足失败 -> SplitUnalignDHW 的 isPad=0&&isOverlap=0
-// 分支 + while 循环自然退出
+// 分支 + while 循环自然退出; 多核调整将 wOutputInner 2->1(totalBaseBlockNum 4->8), BlockDim 4->8
 TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_008_ncdhw_small_kernel_split_unalign)
 {
     Mp3dgCase c;
@@ -351,7 +351,7 @@ TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_008_ncdhw_small_kernel_split_
     auto* ctx = RunTilingFunc(c, ge::GRAPH_SUCCESS);
     ASSERT_NE(ctx, nullptr);
     EXPECT_EQ(ctx->GetTilingKey(), TILING_KEY_SMALL_CHECK_RANGE);
-    EXPECT_EQ(ctx->GetBlockDim(), 4U);
+    EXPECT_EQ(ctx->GetBlockDim(), 8U);
 }
 
 // fp16 D/H/W=1 带 pad: SplitUnalignDHW 循环条件立即不成立, 走尾部 wOutputInner=min(wX, beat)
@@ -375,7 +375,8 @@ TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_009_ncdhw_small_kernel_tiny_p
     EXPECT_EQ(ctx->GetBlockDim(), 6U);
 }
 
-// fp16 大 W 带 pad: DynamicAdjustmentDWH 的 W 轴调整分支(d/h 均切到 1 后仍不满足核数)
+// fp16 大 W 带 pad: DynamicAdjustmentDWH 的 W 轴调整分支(d/h 均切到 1 后仍不满足核数);
+// 多核调整将 wOutputInner 667->400(wOutputOuter 3->5, totalBaseBlockNum 48->80), BlockDim 24->40 铺满核
 TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_010_ncdhw_small_kernel_dynamic_adjust_w)
 {
     Mp3dgCase c;
@@ -393,7 +394,7 @@ TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_010_ncdhw_small_kernel_dynami
     auto* ctx = RunTilingFunc(c, ge::GRAPH_SUCCESS);
     ASSERT_NE(ctx, nullptr);
     EXPECT_EQ(ctx->GetTilingKey(), TILING_KEY_SMALL_CHECK_RANGE);
-    EXPECT_EQ(ctx->GetBlockDim(), 24U);
+    EXPECT_EQ(ctx->GetBlockDim(), 40U);
 }
 
 // ============================ Simt 正常路径 (NDHWC / SmallKernel 不满足) ============================
@@ -837,4 +838,36 @@ TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_048_fail_workspace_null)
     Mp3dgCase c;
     c.withWorkspace = false;
     RunTilingFunc(c, ge::GRAPH_FAILED);
+}
+
+// ============================ 多核利用率调整(对齐路径) ============================
+
+// VALID 无 pad 且 k<s(无 overlap): TrySplitAlignD 成功(isCheckRange=0, dOutputInner=15, totalBlock=48,
+// usedCoreNum=24); 多核调整按 dStride=3 网格步长将 dOutputInner 15->9(dOutputOuter 3->4,
+// totalBlock 48->64), usedCoreNum 24->32; H/W 整轴(8, 8%3!=0)向下对齐会跨核分配边界被回退, 保持整轴
+TEST_F(MaxPool3DGradTiling, max_pool3d_grad_tiling_049_ncdhw_small_kernel_multicore_align_path)
+{
+    Mp3dgCase c;
+    c.xShape = {1, 16, 32, 8, 8};
+    c.origYShape = {1, 16, 11, 3, 3};
+    c.gradsShape = {1, 16, 11, 3, 3};
+    c.yShape = {1, 16, 32, 8, 8};
+    c.ksize = {1, 1, 2, 2, 2};
+    c.strides = {1, 1, 3, 3, 3};
+    auto* ctx = RunTilingFunc(c, ge::GRAPH_SUCCESS);
+    ASSERT_NE(ctx, nullptr);
+    EXPECT_EQ(ctx->GetTilingKey(), TILING_KEY_SMALL_INT32);
+    EXPECT_EQ(ctx->GetBlockDim(), 32U);
+    auto* raw = ctx->GetRawTilingData();
+    ASSERT_NE(raw, nullptr);
+    const int64_t* data = reinterpret_cast<const int64_t*>(raw->GetData());
+    EXPECT_EQ(data[18], 1);  // highAxisInner
+    EXPECT_EQ(data[20], 16); // highAxisOuter
+    EXPECT_EQ(data[21], 9);  // dOutputInner(15 -> 9)
+    EXPECT_EQ(data[22], 5);  // dOutputTail
+    EXPECT_EQ(data[23], 4);  // dOutputOuter(3 -> 4)
+    EXPECT_EQ(data[24], 8);  // hOutputInner 保持整轴
+    EXPECT_EQ(data[27], 8);  // wOutputInner 保持整轴
+    EXPECT_EQ(data[30], 2);  // normalCoreProcessNum
+    EXPECT_EQ(data[32], 32); // usedCoreNum(24 -> 32)
 }
