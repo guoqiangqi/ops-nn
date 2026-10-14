@@ -511,7 +511,8 @@ private:
             const bool directLoad = n1 % Cmct::Gemm::QuantBatchMatmul::B4_MIN_STEP == 0UL;
             const uint64_t l1MStart = CeilDiv(l1KOffset, BLOCK_CUBE);
             params.mStartPosition = l1MStart;
-            params.mStep = directLoad ? Align(kBlocks, 2UL) :
+            // INT4 transpose loads require mStep to be a multiple of four, including K tails.
+            params.mStep = directLoad ? Align(kBlocks, Cmct::Gemm::QuantBatchMatmul::B4_MIN_STEP) :
                                         Cmct::Gemm::QuantBatchMatmul::B4_MIN_STEP;
             params.kStep = CeilDiv(actualN, bC0);
             params.srcStride = CeilDiv(
