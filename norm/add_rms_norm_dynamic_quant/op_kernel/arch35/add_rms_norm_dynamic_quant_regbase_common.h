@@ -29,7 +29,7 @@
 
 namespace AddRmsNormDynamicQuant {
 using namespace AscendC;
-using namespace AscendC::Reg;
+using namespace AscendC::MicroAPI;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
@@ -66,34 +66,34 @@ constexpr float DIV_FACTOR_FP8E5M2 = (static_cast<float>(1.0) / 57344);
 constexpr float DIV_FACTOR_HIFP8 = (static_cast<float>(1.0) / 32768);
 constexpr float DIV_FACTOR_INT4 = (static_cast<float>(1.0) / 7);
 
-constexpr AscendC::Reg::CastTrait castTraitFp322Fp16 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp16 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::Reg::CastTrait castTraitFp162Int8 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC,
 };
-constexpr AscendC::Reg::CastTrait castTraitFp322Int16 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitFp322Int16 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::Reg::CastTrait castTraitInt162Half = {
-    AscendC::Reg::RegLayout::UNKNOWN,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitInt162Half = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::Reg::CastTrait castTraitF162I8 = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
+constexpr AscendC::MicroAPI::CastTrait castTraitF162I8 = {
+    AscendC::MicroAPI::RegLayout::ZERO,
+    AscendC::MicroAPI::SatMode::NO_SAT,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
@@ -214,15 +214,22 @@ __aicore__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor
                                            uint16_t idx)
 {
     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-    if constexpr (Y3_MODE) {
-        StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (Y4_MODE) {
-        StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (HAS_BETA) {
-        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    if constexpr (HAS_BETA && !Y3_MODE && !Y4_MODE) {
+        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
+    } else
+#endif
+    {
+        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+        if constexpr (Y3_MODE) {
+            StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (Y4_MODE) {
+            StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (HAS_BETA) {
+            Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+        }
     }
     if constexpr (HAS_SMOOTH_SCALE) {
         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
@@ -296,7 +303,7 @@ __aicore__ inline void ComputeYScale(LocalTensor<YCopyDtype<T_Y>>& yLocal, Local
                 xRegFp32, yRegFp32, rstdReg, gammaRegFp32, betaRegFp32, smoothScaleRegFp32, scaleReg, maskReg,
                 maskRegFull, yTmpAddr, y3Addr, y4Addr, idx);
         }
-        Reduce<AscendC::Reg::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
+        Reduce<AscendC::MicroAPI::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
@@ -411,7 +418,7 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
                 xRegFp32, yRegFp32, rstdReg, gammaRegFp32, betaRegFp32, smoothScaleRegFp32, scaleReg, maskReg,
                 maskRegFull, yTmpAddr, y3Addr, y4Addr, idx);
         }
-        Reduce<AscendC::Reg::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
+        Reduce<AscendC::MicroAPI::ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
         Max(scaleReg, scaleReg, scaleLastReg, maskRegOne);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
     }
