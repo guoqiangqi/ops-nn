@@ -66,10 +66,9 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                             pads.push_back(static_cast<int>(ints[0]));
                             pads.push_back(static_cast<int>(ints[0]));
                         } else if (ints.size() == 2) {
-                            // 按 UT 契约，二元 pads 补全为 [0, 0, x0, x1]（N/C 维补 0）
-                            pads.push_back(0);
-                            pads.push_back(0);
                             pads.push_back(static_cast<int>(ints[0]));
+                            pads.push_back(static_cast<int>(ints[0]));
+                            pads.push_back(static_cast<int>(ints[1]));
                             pads.push_back(static_cast<int>(ints[1]));
                         } else {
                             OP_LOGE("DeformableConv2D", "the pads attr shape is wrong.");

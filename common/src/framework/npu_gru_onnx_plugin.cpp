@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -66,7 +66,7 @@ static Status ParseOpToGraphNpuGru(const ge::Operator& op, ge::Graph& graph)
         return FAILED;
     }
     if (op.GetAttr("gate_order", gate_order) != SUCCESS) {
-        OP_LOGE(GetOpName(op).c_str(), "get gate_order from op failed");
+        OP_LOGE(GetOpName(op).c_str(), "get gate_order from op failed.");
         return FAILED;
     }
     auto data_x = ge::op::Data((ori_name + "_x").c_str()).set_attr_index(0);
