@@ -116,6 +116,22 @@ aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool r
                                          countsOut, uniqueExecutor.get());
     CHECK_RET(opRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+    auto viewCopyValueOut = l0op::ViewCopy(castValueOut, valueOut, uniqueExecutor.get());
+    CHECK_RET(viewCopyValueOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (returnInverse) {
+        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+        auto viewCopyInverseOut = l0op::ViewCopy(castInverseOut, inverseOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyInverseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (returnCounts) {
+        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
+        auto viewCopyCountsOut = l0op::ViewCopy(castCountsOut, countsOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyCountsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
     return ACLNN_SUCCESS;
