@@ -74,7 +74,7 @@ static inline bool ForeachAddListV2CheckFormat(const aclTensorList* self, const 
 static const std::initializer_list<DataType>& ForeachAddListV2GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == NpuArch::DAV_2201 || curArch == NpuArch::DAV_9201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return FOREACH_ADD_LIST_V2_ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",

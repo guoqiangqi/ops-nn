@@ -12,6 +12,8 @@
 #include <array>
 #include <float.h>
 #include "gtest/gtest.h"
+#include "opdev/platform.h"
+#include "../../../../op_host/op_api/aclnn_foreach_add_list.h"
 #include "../../../../op_host/op_api/aclnn_foreach_add_list_v2.h"
 
 #include "op_api_ut_common/tensor_desc.h"
@@ -26,6 +28,55 @@ protected:
 
     static void TearDownTestCase() { cout << "l2_foreach_add_list_v2_test TearDown" << endl; }
 };
+
+TEST_F(l2_foreach_add_list_v2_test, ascend960dt_foreach_add_list_v2_supported_dtypes)
+{
+    op::NpuArchManager arch(NpuArch::DAV_9201);
+    const vector<aclDataType> dtypes = {ACL_FLOAT16, ACL_FLOAT, ACL_INT32, ACL_BF16, ACL_INT16, ACL_INT8, ACL_UINT8};
+    for (auto dtype : dtypes) {
+        SCOPED_TRACE(static_cast<int>(dtype));
+        const bool isInteger = dtype == ACL_INT32 || dtype == ACL_INT16 || dtype == ACL_INT8 || dtype == ACL_UINT8;
+        auto alpha = isInteger ? ScalarDesc(int32_t{1}) : ScalarDesc(1.0);
+        auto x = TensorDesc({2, 2}, dtype, ACL_FORMAT_ND).ValueRange(0, 1);
+        auto xList = TensorListDesc({x});
+        auto x2List = TensorListDesc({x});
+        auto outList = TensorListDesc({x});
+        auto ut = OP_API_UT(aclnnForeachAddListV2, INPUT(xList, x2List, alpha), OUTPUT(outList));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}
+
+TEST_F(l2_foreach_add_list_v2_test, ascend960dt_foreach_add_list_supported_dtypes)
+{
+    op::NpuArchManager arch(NpuArch::DAV_9201);
+    const vector<aclDataType> dtypes = {ACL_FLOAT16, ACL_FLOAT, ACL_INT32, ACL_BF16};
+    for (auto dtype : dtypes) {
+        SCOPED_TRACE(static_cast<int>(dtype));
+        const auto alphaDtype = dtype == ACL_BF16 ? ACL_FLOAT : dtype;
+        auto alpha = TensorDesc({1}, alphaDtype, ACL_FORMAT_ND).ValueRange(1, 1);
+        auto x = TensorDesc({2, 2}, dtype, ACL_FORMAT_ND).ValueRange(0, 1);
+        auto xList = TensorListDesc({x});
+        auto x2List = TensorListDesc({x});
+        auto outList = TensorListDesc({x});
+        auto ut = OP_API_UT(aclnnForeachAddList, INPUT(xList, x2List, alpha), OUTPUT(outList));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}
+
+TEST_F(l2_foreach_add_list_v2_test, ascend960dt_foreach_add_list_v2_rejects_float64)
+{
+    op::NpuArchManager arch(NpuArch::DAV_9201);
+    auto alpha = ScalarDesc(1.0);
+    auto x = TensorDesc({2, 2}, ACL_DOUBLE, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto xList = TensorListDesc({x});
+    auto x2List = TensorListDesc({x});
+    auto outList = TensorListDesc({x});
+    auto ut = OP_API_UT(aclnnForeachAddListV2, INPUT(xList, x2List, alpha), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
 
 // self and out diffrent dtype
 TEST_F(l2_foreach_add_list_v2_test, ascend910B2_foreach_add_list_v2_test_dtype_different)
