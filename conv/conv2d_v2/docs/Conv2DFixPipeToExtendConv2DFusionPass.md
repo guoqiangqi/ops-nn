@@ -34,7 +34,8 @@
 
 ## 使用约束
 
-- 仅支持Conv2D的输入输出Dtypes组合为：int8输入int32输出，或fp16输入fp16输出。
+- 仅支持Conv2D的输入输出Dtypes组合为：int8输入int32输出，fp16输入int32输出，或fp16输入fp16输出。
+- 支持cube_vector_combine为fuse特性的芯片额外支持A16W8组合：fp16输入、int8权重、int32输出。
 - 仅支持Conv2D的输入输出Formats为NCHW或NHWC。
 
 ## 支持的型号

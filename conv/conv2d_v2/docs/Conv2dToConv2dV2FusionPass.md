@@ -10,6 +10,8 @@
 
 input的数据类型仅支持：Fp32、BF16、FP16、HIFloat8（HIFloat8场景bias为Fp32）。
 
+支持cube_vector_combine为fuse特性的芯片时，额外支持int8输入、int32输出。
+
 ## 支持的型号
 
 <!-- npu="950" id1 -->
