@@ -355,8 +355,8 @@ __aicore__ inline constexpr uint32_t GetTaskRation()
 #endif
 }
 
-#if defined(__NPU_ARCH__) && (((defined(__CCE_AICORE_) && (__CCE_AICORE__ == 310)) && !(__NPU_ARCH__ == 3113)) || \
-                              (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#if ((defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)) && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) || \
+    __CUBE_S8S4_S4S4__
 template <typename T>
 __aicore__ inline constexpr bool IsMxType()
 {
