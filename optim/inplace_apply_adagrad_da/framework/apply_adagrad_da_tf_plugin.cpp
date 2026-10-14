@@ -18,8 +18,11 @@
  *   - Ascend950 device: the registration target is InplaceApplyAdagradDA (the
  *     kernel of this repository). TF nodes map DIRECTLY onto it -- no sub-graph,
  *     no original_type, no manual parameter wiring; AutoMappingByOpFn (the
- *     framework helper) carries the same-named inputs/attrs, ForceNdDescs
- *     normalises the TF parser's NHWC stamps for the ND-only tiling.
+ *     framework helper) carries the same-named inputs/attrs. The eager path
+ *     hands dense ND descs to the tiling, so no parse-time format
+ *     normalisation is needed; atc offline compiles of NHWC-stamped graphs
+ *     require --input_format=ND (the stamping happens at graph-input side,
+ *     beyond any parse-time reach).
  *   - other devices / soc query failure (e.g. cross compilation without a
  *     device): the registration target is the built-in ApplyAdagradDA --
  *     exactly what the legacy registration did (plain direct mapping).
@@ -68,25 +71,6 @@ static bool g_isInplaceTarget = []() {
     return false;
 }();
 
-/* TF tensors are dense row-major and carry no format concept; the TF parser
- * may stamp a non-ND storage format on the mapped descs, which the
- * InplaceApplyAdagradDA tiling refuses. Force every desc to ND here. */
-static void ForceNdDescs(ge::Operator& dst)
-{
-    for (uint32_t i = 0; i < dst.GetInputsSize(); ++i) {
-        ge::TensorDesc d = dst.GetInputDesc(i);
-        d.SetFormat(ge::FORMAT_ND);
-        d.SetOriginFormat(ge::FORMAT_ND);
-        (void)dst.UpdateInputDesc(i, d);
-    }
-    for (uint32_t i = 0; i < dst.GetOutputsSize(); ++i) {
-        ge::TensorDesc d = dst.GetOutputDesc(i);
-        d.SetFormat(ge::FORMAT_ND);
-        d.SetOriginFormat(ge::FORMAT_ND);
-        (void)dst.UpdateOutputDesc(i, d);
-    }
-}
-
 /* Direct mapping on both sides: dst is of the load-time chosen type
  * (InplaceApplyAdagradDA on Ascend950, ApplyAdagradDA elsewhere). */
 static Status ParseParamsApplyAdagradDA(const ge::Operator& src, ge::Operator& dst)
@@ -97,9 +81,6 @@ static Status ParseParamsApplyAdagradDA(const ge::Operator& src, ge::Operator& d
     if (AutoMappingByOpFn(src, dst) != SUCCESS) {
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
         return FAILED;
-    }
-    if (g_isInplaceTarget) {
-        ForceNdDescs(dst);
     }
     return SUCCESS;
 }
