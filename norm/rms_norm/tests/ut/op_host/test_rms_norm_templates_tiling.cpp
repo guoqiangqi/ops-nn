@@ -1,0 +1,240 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <limits>
+#include <gtest/gtest.h>
+#include "../../../op_host/rms_norm_tiling.h"
+#include "ut_op_util.h"
+#include "test_cube_util.h"
+#include "tiling_context_faker.h"
+
+namespace {
+struct TilingResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t key = 0;
+    uint32_t blockDim = 0;
+    size_t workspace = 0;
+    size_t systemWorkspace = 0;
+    std::array<uint8_t, 4096> data{};
+};
+
+// Wire layouts are checked independently of the host TilingDef setter cache.
+struct SplitARPacket {
+    uint64_t numRow, numCol, rBlockFactor, rBlockNum, tailR, ubFactor, numRowAlign;
+    float epsilon, avgFactor;
+};
+struct TransPacket {
+    uint64_t numRow, numCol, rAligned, rTileBase, tileALen;
+    float epsilon, avgFactor;
+};
+struct EmptyPacket {
+    uint64_t numRow, usedCoreNum, rowsPerCore, rowsPerTailCore, tailCoreStartIndex, rowsPerLoop;
+};
+template <typename T>
+T Decode(const TilingResult& result)
+{
+    T packet{};
+    std::memcpy(&packet, result.data.data(), sizeof(packet));
+    return packet;
+}
+
+TilingResult RunTiling(int64_t a, int64_t r, ge::DataType dx, ge::DataType dg, int32_t deterministic = 0,
+                       const char* opType = "RmsNorm", uint32_t cores = 64, uint64_t ubSize = 253952)
+{
+    gert::StorageShape x = {{a, r}, {a, r}};
+    gert::StorageShape gamma = {{r}, {r}};
+    gert::StorageShape y = {{a, r}, {a, r}};
+    gert::StorageShape rstd = {{a, 1}, {a, 1}};
+    fe::PlatFormInfos platform;
+    EXPECT_TRUE(platform.Init());
+    std::map<std::string, std::string> socInfos, aicoreSpec, intrinsics;
+    const char* hardware = R"({"hardware_info": {"UB_SIZE":253952, "CORE_NUM":64,
+        "L2_SIZE":33554432, "L1_SIZE":524288, "L0A_SIZE":65536, "L0B_SIZE":65536, "L0C_SIZE":131072}})";
+    GetPlatFormInfos(hardware, socInfos, aicoreSpec, intrinsics);
+    platform.SetPlatformRes("SoCInfo", socInfos);
+    platform.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platform.SetCoreNumByCoreType("AICore");
+    std::map<std::string, std::string> version = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platform.SetPlatformRes("version", version);
+    optiling::Tiling4RmsNormCompileInfo compileInfo;
+    compileInfo.totalCoreNum = cores;
+    compileInfo.totalUbSize = ubSize;
+    compileInfo.curSocVersion = platform_ascendc::SocVersion::ASCEND950;
+    auto raw = gert::TilingData::CreateCap(4096);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
+    auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(2, 2)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x, &gamma})
+                      .OutputShapes({&y, &rstd})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .NodeInputTd(0, dx, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dg, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dx, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6f)}})
+                      .DeterministicLevelInfo(deterministic)
+                      .TilingData(raw.get())
+                      .Workspace(workspace)
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    TilingResult result;
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    EXPECT_NE(impl, nullptr);
+    if (impl == nullptr) {
+        return result;
+    }
+    result.status = impl->tiling(context);
+    result.key = context->GetTilingKey();
+    result.blockDim = context->GetBlockDim();
+    result.systemWorkspace = platform_ascendc::PlatformAscendC(&platform).GetLibApiWorkSpaceSize();
+    if (result.status == ge::GRAPH_SUCCESS) {
+        result.workspace = context->GetWorkspaceSizes(1)[0];
+        auto* rawData = context->GetRawTilingData();
+        std::memcpy(result.data.data(), rawData->GetData(), rawData->GetDataSize());
+    }
+    return result;
+}
+
+const std::array<std::pair<ge::DataType, ge::DataType>, 5> DTYPES = {{{ge::DT_FLOAT16, ge::DT_FLOAT16},
+                                                                      {ge::DT_BF16, ge::DT_BF16},
+                                                                      {ge::DT_FLOAT, ge::DT_FLOAT},
+                                                                      {ge::DT_FLOAT16, ge::DT_FLOAT},
+                                                                      {ge::DT_BF16, ge::DT_FLOAT}}};
+
+TEST(RmsNormTemplatesTiling, TransposeAdmissionAndBufferBudget)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        const int64_t xBytes = dx == ge::DT_FLOAT ? 4 : 2;
+        const int64_t gBytes = dg == ge::DT_FLOAT ? 4 : 2;
+        const int64_t maxR = 32 / xBytes;
+        EXPECT_EQ(RunTiling(32768, maxR, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
+        for (int64_t r : {1L, maxR - 1, maxR}) {
+            auto result = RunTiling(32769, r, dx, dg);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_TRANSPOSE);
+            auto data = Decode<TransPacket>(result);
+            EXPECT_LE(r * xBytes, 32);
+            EXPECT_LT(r * xBytes, 128);
+            const uint64_t ubBytes = data.rAligned * (gBytes + sizeof(float)) +
+                                     data.tileALen * (data.rAligned * (xBytes * 4 + sizeof(float)) + sizeof(float) * 2);
+            EXPECT_LE(ubBytes, 253952 - 1024);
+            EXPECT_EQ(data.tileALen % 16, 0);
+            EXPECT_GT(result.blockDim, 0);
+            EXPECT_LE(result.blockDim, 64);
+        }
+        EXPECT_EQ(RunTiling(32769, maxR + 1, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
+        EXPECT_EQ(RunTiling(32769, 128 / xBytes, dx, dg).key, optiling::RMSNORM_REGBASE_NORMAL);
+        EXPECT_EQ(RunTiling(32769, maxR, dx, dg, 3).key, optiling::RMSNORM_REGBASE_NORMAL);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, SplitReduceAdmissionWorkspaceAndTails)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        for (int64_t a : {1L, 3L, 7L, 8L}) {
+            auto result = RunTiling(a, 1048579, dx, dg);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+            auto data = Decode<SplitARPacket>(result);
+            EXPECT_EQ(data.rBlockNum, result.blockDim);
+            EXPECT_GE(result.blockDim, 2);
+            EXPECT_LE(result.blockDim, 64);
+            EXPECT_LT(a * 4, 64 * 32);
+            const uint64_t xBytes = dx == ge::DT_FLOAT ? 4 : 2;
+            const uint64_t gBytes = dg == ge::DT_FLOAT ? 4 : 2;
+            EXPECT_EQ(data.rBlockFactor * xBytes % 32, 0);
+            EXPECT_EQ(data.rBlockFactor * gBytes % 32, 0);
+            EXPECT_EQ((data.rBlockNum - 1) * data.rBlockFactor + data.tailR, 1048579);
+            EXPECT_GT(data.tailR, 0);
+            EXPECT_LE(data.tailR, data.rBlockFactor);
+            EXPECT_EQ(data.ubFactor & (data.ubFactor - 1), 0);
+            EXPECT_GE(data.rBlockFactor, data.ubFactor);
+            EXPECT_EQ(result.workspace - result.systemWorkspace, data.rBlockNum * data.numRowAlign * 4);
+        }
+        auto huge = RunTiling(1, 1048579, dx, dg);
+        auto data = Decode<SplitARPacket>(huge);
+        const int64_t threshold = data.ubFactor * 8 * 2;
+        EXPECT_EQ(RunTiling(1, threshold - 1, dx, dg).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(1, threshold, dx, dg).key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        // The fixed A cap and inherited R threshold are independent boundaries.
+        // Include low-core platforms so the two-way R parallelism cap is retained.
+        for (uint32_t cores : {2U, 8U, 16U, 56U, 64U}) {
+            const int64_t maxA = std::min<int64_t>(8, cores / 2);
+            for (int64_t a : {1L, maxA}) {
+                auto reference = RunTiling(a, 1048579, dx, dg, 0, "RmsNorm", cores);
+                ASSERT_EQ(reference.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+                auto packet = Decode<SplitARPacket>(reference);
+                const int64_t rThreshold = 16 * packet.ubFactor;
+                EXPECT_EQ(RunTiling(a, rThreshold - 1, dx, dg, 0, "RmsNorm", cores).key,
+                          optiling::RMSNORM_REGBASE_SPLIT);
+                for (int64_t r : {rThreshold, rThreshold + 1, 2 * rThreshold - 1, 2 * rThreshold + 1}) {
+                    auto boundary = RunTiling(a, r, dx, dg, 0, "RmsNorm", cores);
+                    ASSERT_EQ(boundary.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+                    auto boundaryData = Decode<SplitARPacket>(boundary);
+                    EXPECT_GE(boundaryData.rBlockFactor, boundaryData.ubFactor);
+                }
+            }
+            EXPECT_EQ(RunTiling(maxA + 1, 1048579, dx, dg, 0, "RmsNorm", cores).key, optiling::RMSNORM_REGBASE_SPLIT);
+        }
+        EXPECT_EQ(RunTiling(1, 1048579, dx, dg, 0, "RmsNorm", 1).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(9, 1048579, dx, dg).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(28, 1048579, dx, dg, 0, "RmsNorm", 56).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(28, threshold, dx, dg, 0, "RmsNorm", 56).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(33, 1048579, dx, dg).key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(RunTiling(1, 1048579, dx, dg, 3).key, optiling::RMSNORM_REGBASE_SPLIT);
+    }
+    EXPECT_EQ(RunTiling(1, (1LL << 32) + 1, ge::DT_FLOAT, ge::DT_FLOAT).key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+}
+
+TEST(RmsNormTemplatesTiling, EmptyReduceAndEmptyOuterDimension)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        for (int64_t a : {0L, 1L, 7L, 8193L, 1000001L}) {
+            auto result = RunTiling(a, 0, dx, dg);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+            auto data = Decode<EmptyPacket>(result);
+            EXPECT_EQ(data.numRow, a);
+            EXPECT_EQ(data.usedCoreNum, result.blockDim);
+            EXPECT_GT(data.rowsPerLoop, 0);
+            EXPECT_EQ((data.usedCoreNum - 1) * data.rowsPerCore + data.rowsPerTailCore, a);
+            if (a > 0) {
+                EXPECT_EQ(data.rowsPerCore % 8, 0);
+            }
+        }
+        EXPECT_EQ(RunTiling(0, 64, dx, dg).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+        EXPECT_EQ(RunTiling(7, 0, dx, dg, 3).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, ExistingFallbackAndInvalidPlatform)
+{
+    EXPECT_EQ(RunTiling(64, 256, ge::DT_FLOAT16, ge::DT_FLOAT16).key, optiling::RMSNORM_REGBASE_NORMAL);
+    EXPECT_EQ(RunTiling(1, 20000, ge::DT_FLOAT16, ge::DT_FLOAT16).key, optiling::RMSNORM_REGBASE_SPLIT);
+    EXPECT_EQ(RunTiling(1, 1048579, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "RmsNorm", 0).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(1, 1, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "RmsNorm", 64, 2048).status, ge::GRAPH_FAILED);
+    for (uint64_t ubSize : {0UL, 512UL, 1024UL}) {
+        EXPECT_EQ(RunTiling(1, 1, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "RmsNorm", 64, ubSize).status, ge::GRAPH_FAILED);
+    }
+    EXPECT_EQ(RunTiling(33, std::numeric_limits<uint32_t>::max(), ge::DT_FLOAT16, ge::DT_FLOAT16).status,
+              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling(32769, 8, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "GemmaRmsNorm").key,
+              optiling::RMSNORM_REGBASE_NORMAL);
+    EXPECT_EQ(RunTiling(1, 1048579, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "GemmaRmsNorm").key,
+              optiling::RMSNORM_REGBASE_SPLIT);
+    EXPECT_EQ(RunTiling(1, 0, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "GemmaRmsNorm").status, ge::GRAPH_FAILED);
+}
+} // namespace
