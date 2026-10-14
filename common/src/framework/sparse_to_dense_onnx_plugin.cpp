@@ -8,29 +8,29 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-static Status ParseParamsSparseToDense(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsSparseToDense(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     int validate_indices_int = 0;
     bool validate_indices = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "validate_indices") {
-            validate_indices_int = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "validate_indices") {
+            validate_indices_int = attr.value("i", int64_t{0});
             validate_indices = validate_indices_int != 0;
         }
     }
 
     op_dest.SetAttr("validate_indices", validate_indices);
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("SparseToDense")
@@ -39,6 +39,6 @@ REGISTER_CUSTOM_OP("SparseToDense")
                    "ai.onnx::11::SparseToDense", "ai.onnx::12::SparseToDense", "ai.onnx::13::SparseToDense",
                    "ai.onnx::14::SparseToDense", "ai.onnx::15::SparseToDense", "ai.onnx::16::SparseToDense",
                    "ai.onnx::17::SparseToDense", "ai.onnx::18::SparseToDense"})
-    .ParseParamsFn(ParseParamsSparseToDense)
+    .ParseParamsByOperatorFn(ParseParamsSparseToDense)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

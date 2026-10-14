@@ -8,18 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 static const uint32_t DIVID_SIZE = 2;
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsLRN(const Message* op_src, ge::Operator& op_dst)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dst).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+static Status ParseParamsLRN(const ge::Operator& op_src, ge::Operator& op_dst)
+try {
     float alpha = 0.0001;
     float beta = 0.75;
     float bias = 1.0;
@@ -27,16 +21,16 @@ static Status ParseParamsLRN(const Message* op_src, ge::Operator& op_dst)
     int32_t depth_radius = -1;
     bool bfind_size = false;
 
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
-        } else if (attr.name() == "beta") {
-            beta = attr.f();
-        } else if (attr.name() == "bias") {
-            bias = attr.f();
-        } else if (attr.name() == "size") {
+    for (auto attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "alpha") {
+            alpha = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "beta") {
+            beta = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "bias") {
+            bias = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "size") {
             bfind_size = true;
-            size = attr.i();
+            size = attr.value("i", int64_t{0});
         }
     }
 
@@ -57,6 +51,12 @@ static Status ParseParamsLRN(const Message* op_src, ge::Operator& op_dst)
     op_dst.SetAttr("beta", beta);
     op_dst.SetAttr("norm_region", "ACROSS_CHANNELS");
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dst).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dst).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("LRN")
@@ -67,6 +67,6 @@ REGISTER_CUSTOM_OP("LRN")
                    ge::AscendString("ai.onnx::14::LRN"), ge::AscendString("ai.onnx::15::LRN"),
                    ge::AscendString("ai.onnx::16::LRN"), ge::AscendString("ai.onnx::17::LRN"),
                    ge::AscendString("ai.onnx::18::LRN")})
-    .ParseParamsFn(ParseParamsLRN)
+    .ParseParamsByOperatorFn(ParseParamsLRN)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

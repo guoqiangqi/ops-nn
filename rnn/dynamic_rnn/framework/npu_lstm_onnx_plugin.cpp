@@ -13,32 +13,29 @@
  * \brief onnx plugin for custom operator npu_lstm
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "rnn/dynamic_rnn/op_graph/dynamic_rnn_proto.h"
 
 namespace {
 const int OUTPUT_SIZE = 8;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNpuLSTM(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+static Status ParseParamsNpuLSTM(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     std::string direction = "UNIDIRECTIONAL";
     std::string gate_order = "ifjo";
     bool train = false;
     bool flag_seq = false;
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
+    for (auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 2 &&
+            attr.value("i", int64_t{0}) == 1) {
             direction = "REDIRECTIONAL";
-        } else if (attr.name() == "flagSeq" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
+        } else if (attr.value("name", std::string{}) == "flagSeq" && attr.value("type", 0) == 2 &&
+                   attr.value("i", int64_t{0}) == 1) {
             flag_seq = true;
-        } else if (attr.name() == "train" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
+        } else if (attr.value("name", std::string{}) == "train" && attr.value("type", 0) == 2 &&
+                   attr.value("i", int64_t{0}) == 1) {
             train = true;
         }
     }
@@ -46,14 +43,20 @@ static Status ParseParamsNpuLSTM(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("gate_order", gate_order);
     op_dest.SetAttr("is_training", train);
     op_dest.SetAttr("flag_seq", flag_seq);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPULstm");
 
-    auto input_size = node->input_size();
+    auto input_size = GetOnnxInputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 static Status GetNpuLSTMAttrs(const ge::Operator& op, std::string& ori_name, std::string& direction,
@@ -142,7 +145,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPULstm"), ge::AscendString("ai.onnx::15::NPULstm"),
                    ge::AscendString("ai.onnx::16::NPULstm"), ge::AscendString("ai.onnx::17::NPULstm"),
                    ge::AscendString("ai.onnx::18::NPULstm")})
-    .ParseParamsFn(ParseParamsNpuLSTM)
+    .ParseParamsByOperatorFn(ParseParamsNpuLSTM)
     .ParseOpToGraphFn(ParseOpToGraphNpuLSTM)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

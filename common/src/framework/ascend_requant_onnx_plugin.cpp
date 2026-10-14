@@ -8,21 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 
-static Status ParseParamsAscendRequant(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsAscendRequant(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "relu_flag" && attr.value("i", int64_t{0}) != 0) {
             relu_flag = true;
             break;
         }
@@ -31,6 +25,12 @@ static Status ParseParamsAscendRequant(const Message* op_src, ge::Operator& op_d
     op_dest.SetAttr("relu_flag", relu_flag);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register AscendRequant op info to GE
@@ -44,6 +44,6 @@ REGISTER_CUSTOM_OP("AscendRequant")
                    ge::AscendString("ai.onnx::18::AscendRequant"), ge::AscendString("ai.onnx::19::AscendRequant"),
                    ge::AscendString("ai.onnx::20::AscendRequant"), ge::AscendString("ai.onnx::21::AscendRequant"),
                    ge::AscendString("ai.onnx::22::AscendRequant")})
-    .ParseParamsFn(ParseParamsAscendRequant)
+    .ParseParamsByOperatorFn(ParseParamsAscendRequant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

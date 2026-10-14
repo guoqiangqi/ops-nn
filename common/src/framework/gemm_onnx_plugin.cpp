@@ -10,7 +10,7 @@
 
 #include <cmath>
 #include <limits>
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "matmul/mat_mul_v3/op_graph/mat_mul_proto_extend.h"
 using namespace ge;
 
@@ -20,61 +20,58 @@ static constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT = 42;
 static constexpr int64_t FIXED_SHIFT_VALUE_MAX = 43;
 static constexpr int64_t FIXED_SHIFT_VALUE_MIN = 34;
 
-static Status ParseParamsGemm(const Message* op_src, ge::Operator& op_dest)
+static bool IsGemmTransposed(const nlohmann::json& attrs, const char* name)
 {
+    for (const auto& attr : attrs) {
+        if (attr.value("name", std::string{}) == name && attr.value("i", int64_t{0}) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     ge::AscendString op_name;
     if (op_dest.GetName(op_name) != ge::GRAPH_SUCCESS) {
         OP_LOGE("", "failed to get op_name");
         return FAILED;
     }
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_name.GetString(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    bool trans_a = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "transA" && attr.i() != 0) {
-            trans_a = true;
-            break;
-        }
-    }
-    bool trans_b = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "transB" && attr.i() != 0) {
-            trans_b = true;
-            break;
-        }
-    }
+
+    const auto attrs = GetOnnxAttributes(op_src);
+    bool trans_a = IsGemmTransposed(attrs, "transA");
+    bool trans_b = IsGemmTransposed(attrs, "transB");
     float alpha_value = 1.0;
     float beta_value = 1.0;
     int64_t fixed_shift_value = FIXED_SHIFT_VALUE_DEFAULT;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha_value = attr.f();
+    for (const auto& attr : attrs) {
+        if (attr.value("name", std::string{}) == "alpha" && attr.value("type", 0) == 1) {
+            alpha_value = GetOnnxFloat(attr);
         }
-        if (attr.name() == "beta" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            beta_value = attr.f();
+        if (attr.value("name", std::string{}) == "beta" && attr.value("type", 0) == 1) {
+            beta_value = GetOnnxFloat(attr);
         }
-        if (attr.name() == "fixed_shift_value" && attr.type() == ge::onnx::AttributeProto::INT) {
-            if (attr.i() <= FIXED_SHIFT_VALUE_MAX && attr.i() >= FIXED_SHIFT_VALUE_MIN) {
-                fixed_shift_value = attr.i();
+        if (attr.value("name", std::string{}) == "fixed_shift_value" && attr.value("type", 0) == 2) {
+            if (attr.value("i", int64_t{0}) <= FIXED_SHIFT_VALUE_MAX &&
+                attr.value("i", int64_t{0}) >= FIXED_SHIFT_VALUE_MIN) {
+                fixed_shift_value = attr.value("i", int64_t{0});
             } else {
                 OP_LOGW(op_name.GetString(), "fixed_shift_value %ld is out of range [%ld, %ld], use default %ld.",
-                        attr.i(), FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX, FIXED_SHIFT_VALUE_DEFAULT);
+                        attr.value("i", int64_t{0}), FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX,
+                        FIXED_SHIFT_VALUE_DEFAULT);
             }
         }
     }
 
     op_dest.SetAttr("alpha", alpha_value);
     op_dest.SetAttr("beta", beta_value);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("transpose_x1", trans_a);
     op_dest.SetAttr("transpose_x2", trans_b);
-    int input_size = node->input_size();
+    int input_size = GetOnnxInputSize(op_src);
     op_dest.SetAttr("input_size", input_size);
 
-    int64_t enable_uncache = GetEnableUncacheFromNode(node);
+    int64_t enable_uncache = GetEnableUncacheFromOperator(op_src);
     op_dest.SetAttr("enable_uncache", enable_uncache);
     op_dest.SetAttr("fixed_shift_value", fixed_shift_value);
 
@@ -83,6 +80,12 @@ static Status ParseParamsGemm(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("original_type", "ai.onnx::14::Gemm");
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 static Status ParseOpToGraphGemm(const ge::Operator& op, Graph& graph)
@@ -152,7 +155,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::Gemm"), ge::AscendString("ai.onnx::15::Gemm"),
                    ge::AscendString("ai.onnx::16::Gemm"), ge::AscendString("ai.onnx::17::Gemm"),
                    ge::AscendString("ai.onnx::18::Gemm")})
-    .ParseParamsFn(ParseParamsGemm)
+    .ParseParamsByOperatorFn(ParseParamsGemm)
     .ParseOpToGraphFn(ParseOpToGraphGemm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

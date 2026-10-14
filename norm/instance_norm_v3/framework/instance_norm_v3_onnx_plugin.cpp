@@ -8,30 +8,30 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 static const float EPSILON_DEFAULT = 1e-05;
 
-static Status ParseParamsInstanceNormalization(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsInstanceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     float epsilon = EPSILON_DEFAULT;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "epsilon" && attr.value("type", 0) == 1) {
+            epsilon = GetOnnxFloat(attr);
         }
     }
     op_dest.SetAttr("epsilon", epsilon);
     op_dest.SetAttr("data_format", "NCHW");
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 // register Add op info to GE
 REGISTER_CUSTOM_OP("InstanceNorm")
@@ -43,6 +43,6 @@ REGISTER_CUSTOM_OP("InstanceNorm")
          ge::AscendString("ai.onnx::14::InstanceNormalization"), ge::AscendString("ai.onnx::15::InstanceNormalization"),
          ge::AscendString("ai.onnx::16::InstanceNormalization"), ge::AscendString("ai.onnx::17::InstanceNormalization"),
          ge::AscendString("ai.onnx::18::InstanceNormalization")})
-    .ParseParamsFn(ParseParamsInstanceNormalization)
+    .ParseParamsByOperatorFn(ParseParamsInstanceNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -8,24 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 static const int32_t DTYPE_INT8 = 2;
 
-static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsNpuGroupQuant(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     ge::DataType attrDstType = ge::DT_INT8;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dst_type") {
-            int32_t iDstType = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "dst_type") {
+            int32_t iDstType = attr.value("i", int64_t{0});
             if (iDstType != DTYPE_INT8) {
                 OP_LOGE(GetOpName(op_dest).c_str(), "attr dst_type only support 2(int8)");
                 return FAILED;
@@ -36,6 +29,12 @@ static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_d
     op_dest.SetAttr("dst_type", attrDstType);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register GroupQuant op info to GE
@@ -47,6 +46,6 @@ REGISTER_CUSTOM_OP("GroupQuant")
                    ge::AscendString("ai.onnx::13::NPUGroupQuant"), ge::AscendString("ai.onnx::14::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::15::NPUGroupQuant"), ge::AscendString("ai.onnx::16::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::17::NPUGroupQuant"), ge::AscendString("ai.onnx::18::NPUGroupQuant")})
-    .ParseParamsFn(ParseParamsNpuGroupQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

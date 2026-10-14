@@ -8,27 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 
-static Status ParseParamsInt8Quantize(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Quantize", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsInt8Quantize(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     float scale = 0.0;
     float offset = 0.0;
     bool sqrt_mode = false;
     std::string round_mode = "Round";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "Y_scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-        } else if (attr.name() == "Y_zero_point" && attr.type() == ge::onnx::AttributeProto::INT) {
-            offset = static_cast<float>(attr.i());
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "Y_scale" && attr.value("type", 0) == 1) {
+            scale = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "Y_zero_point" && attr.value("type", 0) == 2) {
+            offset = static_cast<float>(attr.value("i", int64_t{0}));
         }
     }
 
@@ -59,6 +53,12 @@ static Status ParseParamsInt8Quantize(const Message* op_src, ge::Operator& op_de
     }
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register AscendQuant op info to GE
@@ -69,6 +69,6 @@ REGISTER_CUSTOM_OP("AscendQuant")
                    ge::AscendString("ai.onnx::12::Int8Quantize"), ge::AscendString("ai.onnx::13::Int8Quantize"),
                    ge::AscendString("ai.onnx::14::Int8Quantize"), ge::AscendString("ai.onnx::15::Int8Quantize"),
                    ge::AscendString("ai.onnx::16::Int8Quantize")})
-    .ParseParamsFn(ParseParamsInt8Quantize)
+    .ParseParamsByOperatorFn(ParseParamsInt8Quantize)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

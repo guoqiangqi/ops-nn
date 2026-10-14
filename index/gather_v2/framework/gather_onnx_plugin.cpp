@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
@@ -21,13 +21,8 @@ namespace domi {
 
 static const int DEFAULT_AXIS = 0;
 
-static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     int input = 2;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Gather");
@@ -36,16 +31,22 @@ static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
 
     int32_t axis_val = DEFAULT_AXIS;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "axis" && attr.value("type", 0) == 2) {
+            axis_val = attr.value("i", int64_t{0});
         }
     }
 
     ge::Tensor scalar_axis = CreateScalar(axis_val, ge::DT_INT32);
     op_dest.SetAttr("constant_values", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 static Status ParseOpToGraphGather(const ge::Operator& op, Graph& graph)
@@ -90,7 +91,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
 
                    ge::AscendString("ai.onnx::16::Gather"), ge::AscendString("ai.onnx::17::Gather"),
                    ge::AscendString("ai.onnx::18::Gather")})
-    .ParseParamsFn(ParseParamsGather)
+    .ParseParamsByOperatorFn(ParseParamsGather)
     .ParseOpToGraphFn(ParseOpToGraphGather)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

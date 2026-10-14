@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "op_nn_proto_extend.h"
 #include "norm/layer_norm/op_graph/layer_norm_proto.h"
 
@@ -23,21 +23,15 @@ constexpr int REQUIRED_INPUT_NUM = 2;
 } // namespace
 
 namespace domi {
-static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator& op_dest)
-{
+static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     op_dest.DynamicInputRegister("input", INPUT_NUM);
     op_dest.DynamicOutputRegister("output", OUTPUT_NUM);
 
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
 
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool no_beta = false;
-    int input_num = node->input_size();
+    int input_num = GetOnnxInputSize(op_src);
     if (input_num == REQUIRED_INPUT_NUM) {
         no_beta = true;
     }
@@ -45,15 +39,15 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     int begin_norm_axis = -1;
     float epsilon = 0.00001;
     int stash_type = 1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            begin_norm_axis = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "axis" && attr.value("type", 0) == 2) {
+            begin_norm_axis = attr.value("i", int64_t{0});
         }
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
+        if (attr.value("name", std::string{}) == "epsilon" && attr.value("type", 0) == 1) {
+            epsilon = GetOnnxFloat(attr);
         }
-        if (attr.name() == "stash_type" && attr.type() == ge::onnx::AttributeProto::INT) {
-            stash_type = attr.i();
+        if (attr.value("name", std::string{}) == "stash_type" && attr.value("type", 0) == 2) {
+            stash_type = attr.value("i", int64_t{0});
         }
     }
     op_dest.SetAttr("begin_norm_axis", begin_norm_axis);
@@ -61,9 +55,15 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     op_dest.SetAttr("stash_type", stash_type);
 
     op_dest.SetAttr("no_beta", no_beta);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 static Status ParseOpToGraphLayerNormalization(const Operator& op, Graph& graph)
@@ -148,7 +148,7 @@ static Status ParseOpToGraphLayerNormalization(const Operator& op, Graph& graph)
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::17::LayerNormalization", "ai.onnx::18::LayerNormalization"})
-    .ParseParamsFn(ParseParamsLayerNormalization)
+    .ParseParamsByOperatorFn(ParseParamsLayerNormalization)
     .ParseOpToGraphFn(ParseOpToGraphLayerNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

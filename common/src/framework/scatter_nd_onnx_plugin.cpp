@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "index/scatter_nd_add/op_graph/scatter_nd_add_proto.h"
 #include "index/scatter_nd_max/op_graph/scatter_nd_max_proto.h"
 #include "index/scatter_nd_min/op_graph/scatter_nd_min_proto.h"
@@ -19,17 +19,10 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
 // 解析 ONNX 属性，并设置中间节点的输入输出和临时属性
-static Status ParseParamsScatterND(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("ScatterND", "reinterpret_cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsScatterND(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     // 设置 3 个动态输入和 1 个动态输出
     op_dest.DynamicInputRegister("data", 1);
     op_dest.DynamicInputRegister("indices", 1);
@@ -38,16 +31,22 @@ static Status ParseParamsScatterND(const Message* op_src, ge::Operator& op_dest)
 
     // 提取并保存 reduction 属性，供 ParseOpToGraphFn 使用
     std::string reduction = "none";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            reduction = attr.s();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "reduction" && attr.value("type", 0) == 3) {
+            reduction = attr.value("s", std::string{});
         }
     }
 
     op_dest.SetAttr("original_type", "ai.onnx::16::ScatterND");
     op_dest.SetAttr("reduction", reduction);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // 构建 TensorMove + ScatterNdXX 子图
@@ -116,7 +115,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    "ai.onnx::12::ScatterND", "ai.onnx::13::ScatterND", "ai.onnx::14::ScatterND",
                    "ai.onnx::15::ScatterND", "ai.onnx::16::ScatterND", "ai.onnx::17::ScatterND",
                    "ai.onnx::18::ScatterND"})
-    .ParseParamsFn(ParseParamsScatterND)
+    .ParseParamsByOperatorFn(ParseParamsScatterND)
     .ParseOpToGraphFn(ParseOpToGraphScatterND)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

@@ -141,6 +141,10 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json)
     target_include_directories(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
         ${UT_COMMON_INC}
+        ${PROJECT_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}/common/inc/framework
+        ${PROJECT_SOURCE_DIR}/common/stub/inc/framework
+        ${PROJECT_SOURCE_DIR}/common/inc/op_graph
         ${ONNX_PLUGIN_INCLUDE}
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
@@ -178,6 +182,7 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE
         ${OP_FRAMEWORK_MODULE_NAME}_cases_obj
         opbase_ut_common
+        runtime
     )
 endfunction()
 
@@ -448,7 +453,8 @@ function(add_modules_ut_sources)
         foreach(_src ${OPHOST_FRAMEWORK_SRCS})
             get_filename_component(_src_name ${_src} NAME_WE)
             string(REGEX REPLACE "^test_(.*)_onnx_plugin$" "\\1" _op_name "${_src_name}")
-            if(NOT "${ASCEND_OP_NAME}" STREQUAL "" AND (NOT _op_name IN_LIST ASCEND_OP_NAME))
+            if("${MODULE_DIR}" STREQUAL "${PROJECT_SOURCE_DIR}/common/tests/ut/framework"
+                AND NOT "${ASCEND_OP_NAME}" STREQUAL "" AND (NOT _op_name IN_LIST ASCEND_OP_NAME))
                 continue()
             endif()
             list(APPEND OPFRAMEWORK_FILTERED_SRC ${_src})

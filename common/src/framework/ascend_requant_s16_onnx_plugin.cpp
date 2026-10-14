@@ -8,29 +8,23 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 
-static Status ParseParamsAscendRequantS16(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     bool dual_output = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dual_output" && attr.i() != 0) {
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "dual_output" && attr.value("i", int64_t{0}) != 0) {
             dual_output = true;
             break;
         }
     }
 
     bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "relu_flag" && attr.value("i", int64_t{0}) != 0) {
             relu_flag = true;
             break;
         }
@@ -40,6 +34,12 @@ static Status ParseParamsAscendRequantS16(const Message* op_src, ge::Operator& o
     op_dest.SetAttr("relu_flag", relu_flag);
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register AscendRequantS16 op info to GE
@@ -53,6 +53,6 @@ REGISTER_CUSTOM_OP("AscendRequantS16")
                    ge::AscendString("ai.onnx::18::AscendRequantS16"), ge::AscendString("ai.onnx::19::AscendRequantS16"),
                    ge::AscendString("ai.onnx::20::AscendRequantS16"), ge::AscendString("ai.onnx::21::AscendRequantS16"),
                    ge::AscendString("ai.onnx::22::AscendRequantS16")})
-    .ParseParamsFn(ParseParamsAscendRequantS16)
+    .ParseParamsByOperatorFn(ParseParamsAscendRequantS16)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

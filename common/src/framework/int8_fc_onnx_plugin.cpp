@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 #include "op_nn_proto_extend.h"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
@@ -17,30 +17,23 @@ using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
 
-static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8Fc", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     std::map<string, float> scale_map;
     std::map<string, int> offset_map;
-    for (auto& attr : node->attribute()) {
-        if (attr.name().find("scale") != std::string::npos && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale_map[attr.name()] = attr.f();
-        } else if (attr.name().find("zero_point") != std::string::npos &&
-                   attr.type() == ge::onnx::AttributeProto::INT) {
-            offset_map[attr.name()] = attr.i();
+    for (auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}).find("scale") != std::string::npos && attr.value("type", 0) == 1) {
+            scale_map[attr.value("name", std::string{})] = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}).find("zero_point") != std::string::npos &&
+                   attr.value("type", 0) == 2) {
+            offset_map[attr.value("name", std::string{})] = attr.value("i", int64_t{0});
         }
     }
 
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    int op_input_size = GetOnnxInputSize(op_src);
+    int op_output_size = GetOnnxOutputSize(op_src);
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
@@ -49,7 +42,7 @@ static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("num_input", op_input_size);
     op_dest.SetAttr("num_output", op_output_size);
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
 
     unsigned int s_conter = 0;
     for (auto iter = scale_map.begin(); iter != scale_map.end(); ++iter) {
@@ -75,6 +68,12 @@ static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
     }
 
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 static Status ParseOpToGraphInt8Fc(const ge::Operator& op, Graph& graph)
@@ -160,7 +159,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8FC", "ai.onnx::9::Int8FC", "ai.onnx::10::Int8FC", "ai.onnx::11::Int8FC",
                    "ai.onnx::12::Int8FC", "ai.onnx::13::Int8FC", "ai.onnx::14::Int8FC", "ai.onnx::15::Int8FC",
                    "ai.onnx::16::Int8FC"})
-    .ParseParamsFn(ParseParamsInt8Fc)
+    .ParseParamsByOperatorFn(ParseParamsInt8Fc)
     .ParseOpToGraphFn(ParseOpToGraphInt8Fc)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

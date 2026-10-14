@@ -12,22 +12,16 @@
  * \file batch_normalization_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 namespace domi {
 
-static Status ParseParamsBatchNorm(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsBatchNorm(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     float epsilon = 0.00001;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "epsilon" && attr.value("type", 0) == 1) {
+            epsilon = GetOnnxFloat(attr);
             break;
         }
     }
@@ -37,9 +31,9 @@ static Status ParseParamsBatchNorm(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("data_format", data_format);
 
     int64_t training_mode = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "training_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            training_mode = attr.i();
+    for (const auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "training_mode" && attr.value("type", 0) == 2) {
+            training_mode = attr.value("i", int64_t{0});
             break;
         }
     }
@@ -47,6 +41,12 @@ static Status ParseParamsBatchNorm(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("is_training", is_training);
     op_dest.SetAttr("onnx", "onnx");
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 // register ReduceMean op info to GE
@@ -59,6 +59,6 @@ REGISTER_CUSTOM_OP("BatchNorm")
          ge::AscendString("ai.onnx::14::BatchNormalization"), ge::AscendString("ai.onnx::15::BatchNormalization"),
          ge::AscendString("ai.onnx::16::BatchNormalization"), ge::AscendString("ai.onnx::17::BatchNormalization"),
          ge::AscendString("ai.onnx::18::BatchNormalization")})
-    .ParseParamsFn(ParseParamsBatchNorm)
+    .ParseParamsByOperatorFn(ParseParamsBatchNorm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

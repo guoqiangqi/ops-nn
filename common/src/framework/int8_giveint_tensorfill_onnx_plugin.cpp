@@ -8,34 +8,27 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_util.h"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsInt8GivenIntTensorFill(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8GivenIntTensorFill", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
+static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::Operator& op_dest)
+try {
     std::vector<int32_t> vals;
     std::vector<int64_t> dims;
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "values") {
-            int num = attr.ints_size();
+    for (auto& attr : GetOnnxAttributes(op_src)) {
+        if (attr.value("name", std::string{}) == "values") {
+            int num = attr.value("ints", std::vector<int64_t>{}).size();
             for (int i = 0; i < num; ++i) {
-                vals.push_back(attr.ints(i));
+                vals.push_back(attr.value("ints", std::vector<int64_t>{}).at(i));
             }
-        } else if (attr.name() == "shape") {
-            int num = attr.ints_size();
+        } else if (attr.value("name", std::string{}) == "shape") {
+            int num = attr.value("ints", std::vector<int64_t>{}).size();
             for (int i = 0; i < num; ++i) {
-                dims.push_back(attr.ints(i));
+                dims.push_back(attr.value("ints", std::vector<int64_t>{}).at(i));
             }
         }
     }
@@ -52,6 +45,12 @@ static Status ParseParamsInt8GivenIntTensorFill(const Message* op_src, ge::Opera
     ge::Tensor value_tensor = Vec2Tensor(vals, dims, ge::DT_INT32);
     op_dest.SetAttr("value", value_tensor);
     return SUCCESS;
+} catch (const std::exception& e) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+    return FAILED;
+} catch (...) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse exception.");
+    return FAILED;
 }
 
 REGISTER_CUSTOM_OP("Constant")
@@ -65,6 +64,6 @@ REGISTER_CUSTOM_OP("Constant")
                    ge::AscendString("ai.onnx::14::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::15::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::16::Int8GivenIntTensorFill")})
-    .ParseParamsFn(ParseParamsInt8GivenIntTensorFill)
+    .ParseParamsByOperatorFn(ParseParamsInt8GivenIntTensorFill)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
