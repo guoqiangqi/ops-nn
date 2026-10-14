@@ -437,17 +437,16 @@ private:
         const int64_t aScrBase = this->dgResident_ * this->dgSlotBBytes_;
         const int64_t bScrOff = aScrBase + this->dgChunkCnt_ * this->dgSlotABytes_;
         const int64_t total = this->dgTileCnt_ * this->dgChunkCnt_;
-        AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
         AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
         AscendC::LocalTensor<float> c(TPosition::CO1, 0, this->l0CElems_);
-        // R31: a 侧全 K 单次 ND2NZ——[mSub, K] 一次入 L1（单 op 替代 dgChunkCnt_ 次 4KB 窄行突发，
-        // 16 行×256B×6 次 → 16 行×3KB×1 次）。chunk 视图按未填充分形步长 l1AElems 取
-        // （全 K 连续布局无槽位间 512B 填充，与原分槽装载的 NZ 布局逐分形一致）。
-        {
-            const int64_t aFullElems = this->dgChunkCnt_ * p.l1AElems;
-            AscendC::LocalTensor<DTYPE> a1Full(TPosition::A1, aScrBase, aFullElems);
-            ggcube::CopyInNd2Nz<DTYPE>(a1Full, aGm[0], mSub, p.K, aRowPitch, mSub);
-        }
+        // R31: a 侧全 K 单次 ND2NZ——[mSub, K] 一次入 L1（单 op 替代 dgChunkCnt_ 次 4KB 窄行突发）。
+        // R32: 同一全 K 像一次 SplitA 整装 L0A(48KB≤64KB, kStep 跨 k 分形), 各 Mmad 取
+        // cIdx×l1AElems 偏移视图——12 次 SplitA/chunk 合并为 1 次/步, Mmad 序不变(数值
+        // 逐位一致), 消除 L0A 逐 chunk WAR 与 11 次串行发射(屏障仍由 L0B 的 B 侧 WAR 决定,
+        // B 侧 w_hh 768KB≫L0B 不可合并)。a1Full 提升作用域供 SplitA 消费。
+        const int64_t aFullElems = this->dgChunkCnt_ * p.l1AElems;
+        AscendC::LocalTensor<DTYPE> a1Full(TPosition::A1, aScrBase, aFullElems);
+        ggcube::CopyInNd2Nz<DTYPE>(a1Full, aGm[0], mSub, p.K, aRowPitch, mSub);
         // 首个 scratch chunk（flat == dgResident_，存在时）随突发一并预发射
         bool scratchInFlight = false;
         if (this->dgResident_ < total) {
@@ -466,6 +465,10 @@ private:
             scratchInFlight = true;
         }
         ggsync::WaitMte2ToMte1();   // 覆盖 a 突发 +（首步）B 预装 + 首个 scratch 预发射
+        {
+            AscendC::LocalTensor<DTYPE> a2Full(TPosition::A2, 0, aFullElems);
+            ggcube::SplitA<DTYPE>(a2Full, a1Full, mSub, p.K);
+        }
         for (int64_t nt = 0; nt < this->dgTileCnt_; ++nt) {
             const int64_t n0 = nt * p.nStep;
             const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
@@ -485,18 +488,17 @@ private:
                 if (flat > 0) {
                     PipeBarrier<PIPE_ALL>();    // Mmad(c-1) 退休，L0A/L0B/scratch 可重写
                 }
-                AscendC::LocalTensor<DTYPE> a1(TPosition::A1,
-                    aScrBase + cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)), p.l1AElems);
                 AscendC::LocalTensor<DTYPE> b1(TPosition::B1,
                     (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
-                ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
+                AscendC::LocalTensor<DTYPE> a2c(TPosition::A2,
+                    cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)), p.l1AElems);
                 ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
                 ggsync::WaitMte1ToM();
                 if (firstK) {
-                    ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                    ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
                     firstK = false;
                 } else {
-                    ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                    ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
                 }
                 // 预发射下一 chunk（若为 scratch）：与 Mmad 同管外重叠
                 if (flat + 1 < total && flat + 1 >= this->dgResident_) {
