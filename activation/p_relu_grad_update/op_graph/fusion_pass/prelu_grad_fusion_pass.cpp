@@ -14,6 +14,7 @@
 #include "platform/platform_info.h"
 #include "ge/ge_utils.h"
 #include "compliant_node_builder.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ge;
 using namespace fe;
@@ -161,7 +162,7 @@ static bool IsTargetPlatform()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, PASS_NAME.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform950 = (soc == "Ascend950");
+    bool is_platform950 = (platform_info.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510));
     OPS_LOG_D(PASS_NAME.c_str(), "Platform short soc: %s", soc.c_str());
     if (!is_platform950) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform is not support, only work on Ascend950.");

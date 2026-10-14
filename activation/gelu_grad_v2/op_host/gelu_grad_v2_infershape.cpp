@@ -16,6 +16,7 @@
 #include "infershape_broadcast_util.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -40,7 +41,7 @@ static ge::graphStatus InferShapeForGeluGradV2(gert::InferShapeContext* context)
                  ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "soc version is %s", platform_info.str_info.short_soc_version.c_str());
-    if (platform_info.str_info.short_soc_version == "Ascend950") {
+    if (platform_info.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510)) {
         const size_t inputCount = 2;
         std::vector<const gert::Shape*> to_broadcast_shapes(inputCount);
         for (size_t i = 0; i < inputCount; i++) {
