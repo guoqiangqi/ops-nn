@@ -39,7 +39,7 @@ static const std::initializer_list<DataType> EMPTY_LIST = {};
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch != NpuArch::DAV_2201 && curArch != NpuArch::DAV_9201 && !Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return EMPTY_LIST;
     }
     return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
