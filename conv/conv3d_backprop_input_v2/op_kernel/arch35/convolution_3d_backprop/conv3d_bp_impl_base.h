@@ -66,13 +66,24 @@ public:
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
         DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
+        // === K-loop hot scalar cluster (最小热区: 二分0019敏感字段) ===
+        DEFINE_STUCT_FIELD(uint64_t, kIter_);
+        DEFINE_STUCT_FIELD(uint32_t, tailK_);
+        DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
+        DEFINE_STUCT_FIELD(uint64_t, kIterStepKaTail);
+        DEFINE_STUCT_FIELD(uint64_t, kIterStepKbTail);
+        DEFINE_STUCT_FIELD(uint32_t, stepKaTail);
+        DEFINE_STUCT_FIELD(uint32_t, stepKbTail);
+        DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
+        DEFINE_STUCT_FIELD(MmadParams, mmad_);
+        using KLoopLoad3dT = LoadData3DParamsV2<typename Intf::SrcAT>;
+        DEFINE_STUCT_FIELD(KLoopLoad3dT, load3d_);
+
         DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
-        DEFINE_STUCT_FIELD(uint64_t, kIter_);
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
-        DEFINE_STUCT_FIELD(uint32_t, tailK_);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
@@ -86,17 +97,12 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
-        DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
         DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
         DEFINE_STUCT_FIELD(uint64_t, curMIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDinIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curDkIdx_);
         DEFINE_STUCT_FIELD(uint32_t, channelSize_);
         DEFINE_STUCT_FIELD(uint32_t, curHoSize_);
-        DEFINE_STUCT_FIELD(uint64_t, kIterStepKaTail);
-        DEFINE_STUCT_FIELD(uint64_t, kIterStepKbTail);
-        DEFINE_STUCT_FIELD(uint32_t, stepKaTail);
-        DEFINE_STUCT_FIELD(uint32_t, stepKbTail);
         DEFINE_STUCT_FIELD(int32_t, curHoIdx_);
         DEFINE_STUCT_FIELD(int32_t, curHkIdx_);
         DEFINE_STUCT_FIELD(int32_t, curWkIdx_);
@@ -171,13 +177,11 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, xblkRealWoSize_);
         using XBkpDn2NzParams = AscendC::Dn2NzParams;
         DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
-        DEFINE_STUCT_FIELD(MmadParams, mmad_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);
 
         using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcAT>;
-        DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, load3d_);
         DEFINE_STUCT_FIELD(LoadData3DParamsV2SrcT, xblkLoad3d_);
         using srcLocalTensorA = LocalTensor<typename Intf::SrcAT>;
         using srcLocalTensorB = LocalTensor<typename Intf::SrcBT>;
@@ -229,7 +233,6 @@ public:
         DEFINE_STUCT_FIELD(LocalTensor<float>, castVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<uint32_t>, maskVecTensor_);
-        DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
         DEFINE_STUCT_FIELD(uint64_t, dkHkWk_);
         DEFINE_STUCT_FIELD(uint64_t, hiWi_);
         DEFINE_STUCT_FIELD(uint64_t, diHiWi_);
