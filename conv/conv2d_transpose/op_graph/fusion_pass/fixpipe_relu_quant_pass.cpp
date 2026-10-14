@@ -32,7 +32,15 @@ const char* const kFixpipeReluQuantModule = "FixPipeReluQuant";
 // legacy pass name, kept for the log/report alignment
 const char* const kFixpipeReluQuantPassName = "FIXPIPEARELUQUANTFUSIONPASS";
 // the relu candidate types of the legacy pattern: {Relu, PRelu, LeakyRelu, Relu6}
-const std::set<std::string> kReluCandidateTypes = {RELU, kPRelu, LEAKY_RELU, RELU6};
+// built on first use instead of at static init: the ops::RELU/kPRelu/LEAKY_RELU/RELU6
+// globals live in cube_common.cc which is linked after this object, so copying them
+// during the dlopen static init (before cube_common.cc is initialized) would read
+// zero-initialized std::string objects and segfault
+const std::set<std::string>& GetReluCandidateTypes()
+{
+    static const std::set<std::string> kReluCandidateTypes = {RELU, kPRelu, LEAKY_RELU, RELU6};
+    return kReluCandidateTypes;
+}
 // the fixpipe multiple output platform config key
 const char* const kFixpipeMultiOutputKey = "Intrinsic_fix_pipe_support_multiple_output";
 // the quant attrs compared by the matched relu reuse
@@ -452,7 +460,7 @@ ge::Status FIXPIPEARELUQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassC
         // equals the kPatternRelu walk of the legacy pattern (cube -> relu -> quant)
         const auto cubeOutNodes = GetAllOutDataNodes(headNode);
         for (const auto& reluNode : cubeOutNodes) {
-            if (reluNode == nullptr || kReluCandidateTypes.count(GNodeGetType(reluNode).GetString()) == 0U) {
+            if (reluNode == nullptr || GetReluCandidateTypes().count(GNodeGetType(reluNode).GetString()) == 0U) {
                 continue;
             }
             // equals the legacy Fusion() checks
