@@ -18,5 +18,5 @@
 
 using namespace ge;
 namespace ops {
-IMPL_OP_INFERSHAPE(SwishGrad).InferShape(Ops::Base::InferShape4Elewise);
+IMPL_OP_INFERSHAPE(SwishGrad).InferShape(Ops::Base::InferShape4Elewise).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
