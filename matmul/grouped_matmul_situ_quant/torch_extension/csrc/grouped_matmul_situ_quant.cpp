@@ -14,8 +14,8 @@
 
 /*!
  * \file grouped_matmul_situ_quant.cpp
- * \brief Torch extension wrapper of aclnnGroupedMatmulSituQuant (MoE W4A8 grouped
- *        matmul + Situ activation + per-row dynamic INT8 quant, ascend950).
+ * \brief Torch extension wrapper of aclnnGroupedMatmulSituQuant (integer W4A8 or
+ *        MXFP8 x MXFP4 grouped matmul + Situ + INT8 quant, ascend950).
  *
  * Follows the pattern of quant_matmul_activation_quant/torch_extension. Two
  * business-side input conventions are handled here:
@@ -46,6 +46,8 @@ constexpr int64_t NZ_N0 = 64;            // int4 elements per N block (C0=64)
 constexpr int64_t NZ_INT8_N0 = 32;       // int8 elements per N block (C0=32)
 constexpr int64_t NZ_K0 = 16;            // K rows per K block
 constexpr int64_t NZ_WORDS_PER_KROW = 8; // 64 nibbles / 8 per uint32
+constexpr int64_t MX_K0 = 32;
+constexpr int64_t MX_N0 = 16;
 
 std::vector<int64_t> ContiguousStrides(const std::vector<int64_t>& shape)
 {
@@ -77,6 +79,24 @@ aclTensor* CreateNzWeightTensor(const at::Tensor& carrier, int64_t e, int64_t k,
                            const_cast<void*>(carrier.data_ptr()));
 }
 
+// Build the exact ZN descriptor consumed by GroupedWeightPrologueMx.  A uint8
+// tensor is accepted as an opaque byte carrier so callers can pass a model-load
+// time format-cast result without another copy; native float4_e2m1fn_x2 is also
+// accepted.  weight_dims supplies the logical (E,K,N) view in both cases.
+aclTensor* CreateMxWeightTensor(const at::Tensor& carrier, int64_t e, int64_t k, int64_t n)
+{
+    static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
+    TORCH_CHECK(aclCreateTensor != nullptr, "aclCreateTensor is not available.");
+    const std::vector<int64_t> viewShape = {e, k, n};
+    const std::vector<int64_t> viewStrides = ContiguousStrides(viewShape);
+    // ops-tensor format_weight_zn order: (E, K/32, N/16, 16, 32)
+    // in FP4 elements; the last K0 axis is packed two values per byte.
+    const std::vector<int64_t> storageShape = {e, k / MX_K0, n / MX_N0, MX_N0, MX_K0};
+    return aclCreateTensor(viewShape.data(), viewShape.size(), ACL_FLOAT4_E2M1, viewStrides.data(), 0,
+                           ACL_FORMAT_FRACTAL_NZ, storageShape.data(), storageShape.size(),
+                           const_cast<void*>(carrier.data_ptr()));
+}
+
 // Create a base-format aclTensor whose storage dims are the tensor's ORIGINAL
 // multi-dimensional shape instead of the flattened element count.
 //
@@ -92,11 +112,12 @@ aclTensor* CreateNzWeightTensor(const at::Tensor& carrier, int64_t e, int64_t k,
 //   y         (M, N/2)    INT8   ND
 // The weight keeps its 3D logical view + 5D NZ storage (physical fractal
 // layout), exactly like the baseline "14,3584,6144" INT4 FRACTAL_NZ.
-aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType dtype)
+aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType dtype,
+                                          bool requireContiguous = true)
 {
     static const auto aclCreateTensor = GET_OP_API_FUNC(CreateTensor);
     TORCH_CHECK(aclCreateTensor != nullptr, "aclCreateTensor is not available.");
-    TORCH_CHECK(tensor.is_contiguous(), "tensor must be contiguous.");
+    TORCH_CHECK(!requireContiguous || tensor.is_contiguous(), "tensor must be contiguous.");
 
     const auto sizes = tensor.sizes();
     const std::vector<int64_t> shape(sizes.begin(), sizes.end());
@@ -123,7 +144,25 @@ aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType 
 void ParseWeightDims(const at::Tensor& carrier, const c10::optional<std::vector<int64_t>>& weightDims, int64_t& e,
                      int64_t& k, int64_t& n)
 {
-    TORCH_CHECK(carrier.dim() == NZ_CARRIER_RANK, "weight_carrier must be a 5D NZ carrier, got rank ",
+    const bool mxFp4 = carrier.scalar_type() == at::kFloat4_e2m1fn_x2 || carrier.scalar_type() == at::kByte;
+    if (mxFp4) {
+        TORCH_CHECK(weightDims.has_value(), "MXFP4 weight requires weight_dims=(E,K,N).");
+        const auto& dims = weightDims.value();
+        TORCH_CHECK(dims.size() == 3, "weight_dims must be (E, K, N), got size ", dims.size());
+        e = dims[0];
+        k = dims[1];
+        n = dims[2];
+        TORCH_CHECK(e > 0 && k > 0 && n > 0, "weight_dims must be positive.");
+        TORCH_CHECK(k % 64 == 0 && n % 64 == 0,
+                    "MXFP8xMXFP4 minimal path requires K and N multiples of 64, got K=", k, " N=", n);
+        const int64_t expectedBytes = e * k * n / 2;
+        const int64_t actualBytes = carrier.numel() * static_cast<int64_t>(carrier.element_size());
+        TORCH_CHECK(actualBytes == expectedBytes, "MXFP4 carrier bytes (", actualBytes,
+                    ") must equal E*K*N/2 (", expectedBytes, ").");
+        return;
+    }
+
+    TORCH_CHECK(carrier.dim() == NZ_CARRIER_RANK, "integer weight_carrier must be a 5D NZ carrier, got rank ",
                 carrier.dim());
     const bool packedInt4 = carrier.scalar_type() == at::kInt;
     const bool preExpanded = carrier.scalar_type() == at::kChar;
@@ -167,21 +206,35 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     int64_t k = 0;
     int64_t n = 0;
     ParseWeightDims(weightCarrier, weightDims, e, k, n);
+    const bool isMx = weightCarrier.scalar_type() == at::kFloat4_e2m1fn_x2 ||
+                      weightCarrier.scalar_type() == at::kByte;
     TORCH_CHECK(n % 2 == 0, "weight N (", n, ") must be even for the Situ gate/up split.");
 
     TORCH_CHECK(x.dim() == 2, "x must be 2D (totalM, K), got rank ", x.dim());
-    TORCH_CHECK(x.scalar_type() == at::kChar, "x must be int8, got ", x.scalar_type());
+    TORCH_CHECK((isMx && x.scalar_type() == at::kFloat8_e4m3fn) ||
+                    (!isMx && x.scalar_type() == at::kChar),
+                "x must be float8_e4m3fn for MXFP4 weight, otherwise int8; got ", x.scalar_type());
     const int64_t totalM = x.size(0);
     TORCH_CHECK(x.size(1) == k, "x K (", x.size(1), ") must equal weight K (", k, ").");
 
-    TORCH_CHECK(deqScale.scalar_type() == at::kLong, "deq_scale must be an int64 tensor holding the encoded "
-                                                     "uint64 FixPipe scales, got ",
-                deqScale.scalar_type());
-    TORCH_CHECK(deqScale.numel() == e * n, "deq_scale numel (", deqScale.numel(), ") must equal E*N (", e * n, ").");
-
-    TORCH_CHECK(perTokenScale.scalar_type() == at::kFloat, "per_token_scale must be float32.");
-    TORCH_CHECK(perTokenScale.numel() == totalM, "per_token_scale numel (", perTokenScale.numel(),
-                ") must equal totalM (", totalM, ").");
+    if (isMx) {
+        const int64_t scaleK = k / 32;
+        TORCH_CHECK(deqScale.scalar_type() == at::kFloat8_e8m0fnu,
+                    "MX scaleB (deq_scale argument) must be float8_e8m0fnu.");
+        TORCH_CHECK(perTokenScale.scalar_type() == at::kFloat8_e8m0fnu,
+                    "MX scaleA (per_token_scale argument) must be float8_e8m0fnu.");
+        TORCH_CHECK(deqScale.numel() == e * n * scaleK, "MX scaleB numel must equal E*N*(K/32).");
+        TORCH_CHECK(perTokenScale.numel() == totalM * scaleK, "MX scaleA numel must equal M*(K/32).");
+    } else {
+        TORCH_CHECK(deqScale.scalar_type() == at::kLong, "deq_scale must be an int64 tensor holding the encoded "
+                                                         "uint64 FixPipe scales, got ",
+                    deqScale.scalar_type());
+        TORCH_CHECK(deqScale.numel() == e * n, "deq_scale numel (", deqScale.numel(), ") must equal E*N (", e * n,
+                    ").");
+        TORCH_CHECK(perTokenScale.scalar_type() == at::kFloat, "per_token_scale must be float32.");
+        TORCH_CHECK(perTokenScale.numel() == totalM, "per_token_scale numel (", perTokenScale.numel(),
+                    ") must equal totalM (", totalM, ").");
+    }
 
     TORCH_CHECK(groupList.scalar_type() == at::kLong, "group_list must be int64.");
     TORCH_CHECK(groupList.numel() == e, "group_list numel (", groupList.numel(), ") must equal E (", e, ").");
@@ -196,13 +249,18 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     // 1-D tensors (per_token_scale, group_list, y_scale) are unchanged by the
     // flattened-storage convention, so the wrapper path is equivalent for them and
     // provides the device anchor for ACLNN_CMD.
-    aclTensor* xAcl = CreateAclTensorWithTrueStorage(x, ACL_INT8);
-    aclTensor* deqScaleAcl = CreateAclTensorWithTrueStorage(deqScale, ACL_UINT64);
+    aclTensor* xAcl = CreateAclTensorWithTrueStorage(x, isMx ? ACL_FLOAT8_E4M3FN : ACL_INT8);
+    // vLLM exposes MX scaleB as a transposed logical view while intentionally
+    // retaining the component's N-major physical storage.  Do not materialize
+    // a contiguous copy in the forward path.
+    aclTensor* deqScaleAcl = CreateAclTensorWithTrueStorage(
+        deqScale, isMx ? ACL_FLOAT8_E8M0 : ACL_UINT64, !isMx);
     aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_INT8);
-    TensorWrapper perTokenScaleWrapper = {perTokenScale, ACL_FLOAT};
+    TensorWrapper perTokenScaleWrapper = {perTokenScale, isMx ? ACL_FLOAT8_E8M0 : ACL_FLOAT};
     TensorWrapper groupListWrapper = {groupList, ACL_INT64};
     TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT};
-    aclTensor* weightAcl = CreateNzWeightTensor(weightCarrier, e, k, n);
+    aclTensor* weightAcl = isMx ? CreateMxWeightTensor(weightCarrier, e, k, n) :
+                                  CreateNzWeightTensor(weightCarrier, e, k, n);
 
     ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleWrapper,
               groupListWrapper, beta, linearBeta, activateLeft, groupListType, yAcl, yScaleWrapper);

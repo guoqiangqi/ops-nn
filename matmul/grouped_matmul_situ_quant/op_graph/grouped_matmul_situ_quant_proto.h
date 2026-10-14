@@ -52,10 +52,10 @@ namespace ge {
  * upstream MSD weightAssistMatrix.
  */
 REG_OP(GroupedMatmulSituQuant)
-    .INPUT(x, TensorType({DT_INT8}))
-    .INPUT(weight, TensorType({DT_INT4, DT_INT8}))
-    .INPUT(deq_scale, TensorType({DT_UINT64}))
-    .INPUT(per_token_scale, TensorType({DT_FLOAT}))
+    .INPUT(x, TensorType({DT_INT8, DT_FLOAT8_E4M3FN}))
+    .INPUT(weight, TensorType({DT_INT4, DT_INT8, DT_FLOAT4_E2M1}))
+    .INPUT(deq_scale, TensorType({DT_UINT64, DT_FLOAT8_E8M0}))
+    .INPUT(per_token_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .INPUT(group_list, TensorType({DT_INT64}))
     .OUTPUT(y, TensorType({DT_INT8}))
     .OUTPUT(y_scale, TensorType({DT_FLOAT}))

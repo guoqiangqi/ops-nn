@@ -52,6 +52,29 @@ struct GmsqGmmTiling {
     uint8_t reserved[2] = {0};
 };
 
+// Stage-1 MXFP8 x MXFP4 weight-prologue GMM tiling.  The field set is the
+// public contract of ops-tensor BlockSchedulerWqgmmNResplit.  Keeping it next
+// to (rather than overloading) GmsqGmmTiling makes the existing integer path
+// byte-for-byte unchanged.
+struct GmsqMxGmmTiling {
+    uint32_t groupNum = 0;
+    uint32_t coreNum = 0;
+    uint64_t kSize = 0;
+    uint64_t nSize = 0;
+    uint8_t cubeNumBlocksN = 0;
+    uint8_t reserved0[3] = {0};
+    uint32_t mainBlockSize = 0;
+    uint64_t mainBlockCount = 0;
+    uint16_t firstTailBlockSize = 0;
+    uint16_t secondTailBlockSize = 0;
+    uint16_t firstTailBlockCount = 0;
+    uint16_t secondTailBlockCount = 0;
+    uint16_t baseM = 0;
+    uint16_t reserved1 = 0;
+    uint32_t groupListType = 0;
+    uint32_t hasBias = 0;
+};
+
 // Optional stage-0 preprocessing + user workspace section bookkeeping. All
 // offsets are relative to the user workspace returned by GetUserWorkspace().
 struct GmsqPreprocessParams {
@@ -61,6 +84,8 @@ struct GmsqPreprocessParams {
     // 1 when weight is already standard INT8 C0=32 NZ. In that mode stage-0
     // is skipped and expandedWeightOffsetBytes is unused.
     uint32_t weightPreExpanded = 0;
+    // 0: integer INT8 x INT4/INT8 path; 1: MXFP8 x MXFP4 path.
+    uint32_t gmmMode = 0;
     uint64_t expandedWeightOffsetBytes = 0;
     uint64_t tileWorkspaceOffsetBytes = 0;
     uint64_t gmmOutOffsetBytes = 0;
@@ -81,6 +106,7 @@ struct GmsqDsqTiling {
 
 struct GroupedMatmulSituQuantTilingData {
     GmsqGmmTiling gmm;
+    GmsqMxGmmTiling mxGmm;
     GmsqPreprocessParams pre;
     GmsqDsqTiling dsq;
 };

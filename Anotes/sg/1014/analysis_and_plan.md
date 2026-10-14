@@ -381,3 +381,112 @@ MX scale 读取、AIV prologue、FP8 激活生成，以及现有组件没有 Sit
   `declare -A`，因此在进入 CANN 编译前就退出；这不是本次 C++ 修改的编译报错。
 - 当前主机无 ascend950，所以三个精度 case 和性能数字仍需在 950 环境执行
   2.4 中的命令闭环。
+
+## 11. MXFP8 x MXFP4 最小可用版实现（2026-10-14）
+
+### 11.1 目标和取舍
+
+本版的“最小”是指三件事：
+
+1. 不改算子名、Situ 公式、输出 `INT8 + FLOAT y_scale` 和单 launch 结构；
+2. 不自研 MX MMAD，直接复用 ops-tensor 已有的
+   `GroupedWeightPrologueMx + GmmWeightQuantMxKernel + BlockSchedulerWqgmmNResplit`；
+3. 首版只支持 `K % 64 == 0 && N % 64 == 0`、无 bias、连续多 expert 权重。它不做
+   padding/copy，避免为了扩大 shape 范围把 forward 性能损失掉。
+
+因此这是“一般性能、精度损失最小”的集成版，不是已宣称达到 279 us 的最终版。
+真实时延和精度必须在 950 上用同一 checkpoint 闭环。
+
+### 11.2 新的数据契约
+
+MX 分支由 dtype 组合唯一选中，没有新增 attr：
+
+| 参数 | MX 含义 | dtype | 物理要求 |
+| --- | --- | --- | --- |
+| `x` | MXFP8 activation A | FLOAT8_E4M3FN | ND `[M,K]` |
+| `weight` | MXFP4 weight B | FLOAT4_E2M1 | ops-tensor ZN packed，每字节 2 个 FP4 |
+| `deq_scale` | 复用参数名作 `scaleB` | FLOAT8_E8M0 | 每 expert 物理 N-major，`N*(K/32)` 字节 |
+| `per_token_scale` | 复用参数名作 `scaleA` | FLOAT8_E8M0 | `[M,K/64,2]`，即 `M*(K/32)` 字节 |
+| `group_list` | expert count/offset | INT64 | 与旧路径一致 |
+
+`K/64*2 == K/32` 不是两套 scale：MX 硬件每 32 个 K 值使用一个 E8M0 shared
+exponent，上层常把相邻两个 32-block 写成 `[K/64,2]`。
+
+MXFP4 权重的线性存储必须与 ops-tensor
+`examples/grouped_matmul/scripts/gen_wqgmm_mx_a8w4_data.py::format_weight_zn` 一致：先形成
+`[K/32,N/16,16,32]` FP4 element 顺序，再在最后的 K0 轴两个 nibble 打包。Torch wrapper
+支持原生 `float4_e2m1fn_x2` 或不携带 dtype 语义的 `uint8` byte carrier，两者都必须显式传
+`weight_dims=(E,K,N)`。wrapper 不在 forward 里重排权重。
+
+vLLM 的 weight scale 会做
+`reshape(E,N,K/64,2).transpose(-3,-2)`。这是一个非 contiguous 逻辑 view，底层物理存储仍是
+component 所需的 N-major。wrapper 因此只重建 ACL descriptor，不调用 `contiguous()`，避免每次
+forward 多一次 scaleB 拷贝。
+
+### 11.3 计算流程
+
+```text
+MXFP8 A + scaleA(E8M0) + packed MXFP4 B + scaleB(E8M0)
+    |
+    | AIV GroupedWeightPrologueMx: 只把当前 N/K tile 的 FP4 解包/搬运到 L1
+    | AIC MX MMAD: 按 32 个 K 一组应用 scaleA/scaleB
+    v
+BF16 gmmOut workspace [M,N]
+    |
+    | SyncAll
+    v
+原 GmsqSituQuantKernel: Situ + 逐行 absmax/127 + INT8 量化
+    v
+y INT8 [M,N/2] + y_scale FLOAT [M]
+```
+
+和 packed INT4 旧路径的关键差异是：旧路径每次调用先把整份 FP4/INT4 权重展开到
+INT8 GM workspace；MX 路径只做 tile 级 prologue，所以 tiling 将 `expandedWeight` 和旧
+`tileWorkspace` 都置为 0，user workspace 只留 BF16 `gmmOut`。
+
+### 11.4 代码改动
+
+- `op_host/grouped_matmul_situ_quant_def.cpp`：所有 dtype/format 列表同步扩为 3 项，避免再次出现
+  `ascendc_bin_param_build.py ... input_dtype[idx] list index out of range`。
+- `op_api/aclnn_grouped_matmul_situ_quant.cpp` 和 `op_graph/...proto.h`：增加 MX dtype 组合检查。
+- `op_host/op_tiling/...cpp`：增加 MX shape/scale 校验、N 的 `256 + 128 + 64` 分段调度，
+  并将 component scheduler 参数写入新的 `GmsqMxGmmTiling`。
+- `op_kernel/arch35/gmsq_gmm_mx.h`：新增的薄封装，类型和 Params 组装直接参考
+  ops-tensor `tests/ut/op_kernel/grouped_matmul_mx_a8w4/grouped_matmul_mx_a8w4.h`。
+- `op_kernel/arch35/grouped_matmul_situ_quant.cpp`：按 `gmmMode` 选 integer/MX Stage-1，Stage-2 不变。
+- Torch C++/Python wrapper：增加 FP8/FP4/E8M0 检查、FP4 raw carrier descriptor 和 vLLM
+  non-contiguous scaleB 零拷贝适配。
+- host tiling UT：新增 M=1024/K=3584/N=6144/E=14 MX case，检查 24 个 256-N block 以及
+  output-only workspace。
+- precision ST：新增 `E=4,M=32,K=N=128` 的确定性 MX case，包含空 expert；使用 E8M0
+  code 127（scale=1）和可精确表示的 FP8/FP4 码值，串联 BF16 Situ golden。
+
+### 11.5 精度边界
+
+本版不把 INT 路径的 scale 强行换算成 MX scale。要测 MX，A/B 必须来自真正的
+MX block quantization：
+
+```text
+A_real ~= fp8_code * 2^(scaleA_code - 127)
+B_real ~= fp4_code * 2^(scaleB_code - 127)
+```
+
+因为 INT4/MSD 和 MXFP4 的码值、group scale 和舍入都不同，把原 INT4 byte 原样换 dtype 不是
+精度测试。Stage-1 的建议 golden 是 ops-tensor example 相同的 FP32 解码后 matmul，然后
+在 BF16 边界接现有 Situ K3 golden。
+
+当前三个旧精度失败 case 属于 integer Stage-1/Stage-2 回归，不能用换 MX 数制来掩盖。
+MX 路径仍保留已恢复的基线双 `WholeReduceMax` 逻辑。
+
+### 11.6 当前局限和上板顺序
+
+1. 当前主机无 Ascend 950/CANN 编译环境；本地只能做 diff、Python 语法和 host 代码静态检查。
+2. 首版仅 E2M1，不支持 E1M2；仅连续 weight，不支持 TensorList/sparse group-list type 2。
+3. `baseM` 沿用融合算子当前的 16/64/256 策略，N 沿用 component 的 256/128/64 分解。
+   这是可运行初值，不是已针对 1024 调优的最优 tiling。
+4. GMM 仍先写 BF16 `[M,N]` 再读回做 Situ，这个 GM 中间往返是后续追 279 us 最可能的上限。
+5. 第一轮上板必须先跑 ops-tensor 原生 MX example，再跑本融合算子。若 Stage-1 不对，
+   先查 weight/scaleB 物理布局；Stage-1 BF16 对而 y 不对，再查 Situ，不要同时改两段。
+
+建议上板用例顺序：`E=2,M=32,K=128,N=128` 非空 -> 含空 expert -> M tail ->
+`E=14,M=1024,K=3584,N=6144` 性能，最后再跑 21k/25k 和 512k 大 shape。

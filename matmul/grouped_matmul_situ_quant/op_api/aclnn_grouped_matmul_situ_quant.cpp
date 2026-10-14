@@ -61,15 +61,18 @@ aclnnStatus CheckNotNull(const GroupedMatmulSituQuantParams& params)
 
 aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
 {
-    CHECK_COND(params.x->GetDataType() == ACL_INT8, ACLNN_ERR_PARAM_INVALID,
-               "x dtype must be INT8, got %d.", static_cast<int32_t>(params.x->GetDataType()));
-    CHECK_COND(params.weight->GetDataType() == ACL_INT4 || params.weight->GetDataType() == ACL_INT8,
-               ACLNN_ERR_PARAM_INVALID, "weight dtype must be INT4 or pre-expanded INT8, got %d.",
-               static_cast<int32_t>(params.weight->GetDataType()));
-    CHECK_COND(params.deqScale->GetDataType() == ACL_UINT64, ACLNN_ERR_PARAM_INVALID,
-               "deqScale dtype must be UINT64, got %d.", static_cast<int32_t>(params.deqScale->GetDataType()));
-    CHECK_COND(params.perTokenScale->GetDataType() == ACL_FLOAT, ACLNN_ERR_PARAM_INVALID,
-               "perTokenScale dtype must be FLOAT.");
+    const bool isMx = params.x->GetDataType() == ACL_FLOAT8_E4M3FN &&
+                      params.weight->GetDataType() == ACL_FLOAT4_E2M1;
+    const bool isInteger = params.x->GetDataType() == ACL_INT8 &&
+                           (params.weight->GetDataType() == ACL_INT4 || params.weight->GetDataType() == ACL_INT8);
+    CHECK_COND(isMx || isInteger, ACLNN_ERR_PARAM_INVALID,
+               "supported dtype pairs are INT8x(INT4/INT8) and FLOAT8_E4M3FNxFLOAT4_E2M1.");
+    CHECK_COND((isMx && params.deqScale->GetDataType() == ACL_FLOAT8_E8M0 &&
+                params.perTokenScale->GetDataType() == ACL_FLOAT8_E8M0) ||
+                   (isInteger && params.deqScale->GetDataType() == ACL_UINT64 &&
+                    params.perTokenScale->GetDataType() == ACL_FLOAT),
+               ACLNN_ERR_PARAM_INVALID,
+               "MX requires E8M0 scaleB/scaleA; integer path requires UINT64/FLOAT scales.");
     CHECK_COND(params.groupList->GetDataType() == ACL_INT64, ACLNN_ERR_PARAM_INVALID,
                "groupList dtype must be INT64.");
     CHECK_COND(params.y->GetDataType() == ACL_INT8, ACLNN_ERR_PARAM_INVALID, "y dtype must be INT8.");
@@ -81,6 +84,8 @@ aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
     const int64_t n = wShape.GetDim(2);
     CHECK_COND(n % 2 == 0, ACLNN_ERR_PARAM_INVALID, "weight N (%lld) must be even.",
                static_cast<long long>(n));
+    CHECK_COND(!isMx || (wShape.GetDim(1) % 64 == 0 && n % 64 == 0), ACLNN_ERR_PARAM_INVALID,
+               "MX minimal path requires K and N multiples of 64.");
     return ACLNN_SUCCESS;
 }
 

@@ -19,18 +19,28 @@
  * Single launch, three phases (organization follows the swiglu_quant_v2 arch35 pertoken
  * two-stage pattern, with the weight-preprocessing stage borrowed from ops/gmm S8S4):
  *
+ *   integer mode:
  *   stage-0  AIV: optional Int4WeightToInt8Preprocess  INT4 NZ (C0=64) -> INT8 NZ workspace
  *            --- AscendC::SyncAll<false>() + pipe.Reset() ---
  *            Pre-expanded INT8 NZ weights bypass this stage and synchronization.
  *   stage-1  AIC+AIV: Blaze GemmUniversal(fixpipe-quant + perTokenScale epilogue)
  *            x(INT8) @ w8(INT8 NZ) x deqScale(UINT64 Fixpipe) x perTokenScale -> gmmOut(BF16, workspace)
+ *   MX mode stage-1 AIC+AIV: ops-tensor GroupedWeightPrologueMx + GmmWeightQuantMxKernel
+ *            x(E4M3) @ weight(E2M1) with E8M0 scaleA/scaleB -> gmmOut(BF16, workspace)
  *            --- AscendC::SyncAll() ---
  *   stage-2  AIV: GmsqSituQuantKernel (K3 port)
  *            Situ activation on gmmOut rows + per-row absmax/127 dynamic quant -> y(INT8) + yScale(FLOAT)
  */
 #include "kernel_operator.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
+#if defined(ORIG_DTYPE_X) && defined(ORIG_DTYPE_WEIGHT) && defined(DT_FLOAT8_E4M3FN) && \
+    defined(DT_FLOAT4_E2M1) && ORIG_DTYPE_X == DT_FLOAT8_E4M3FN && ORIG_DTYPE_WEIGHT == DT_FLOAT4_E2M1
+#define GMSQ_COMPILE_MX 1
+#include "gmsq_gmm_mx.h"
+#else
+#define GMSQ_COMPILE_MX 0
 #include "gmsq_gmm_blaze.h"
+#endif
 #include "gmsq_dsq_kernel.h"
 
 using namespace GMSQ;
@@ -43,13 +53,29 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
     REGISTER_TILING_DEFAULT(GroupedMatmulSituQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedMatmulSituQuantTilingData, tilingData, tiling);
 
+#if GMSQ_COMPILE_MX
+    // Required by the MX tensor-api component. Keep the established integer
+    // binary unchanged.
+    AscendC::InitSocState();
+#endif
+
     GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
     AscendC::TPipe pipe;
 
     // Stage-0 + stage-1: optional INT4 preprocess, then Blaze fixpipe-quant GMM.
     // Pre-expanded INT8 NZ weights enter stage-1 directly.
-    InvokeGmmSituQuantStage1<bfloat16_t>(x, weight, deqScale, perTokenScale, groupList, userWorkspace, &tilingData,
-                                         &pipe);
+#if GMSQ_COMPILE_MX
+    {
+        // MX interface reuses the two scale arguments: deqScale is scaleB and
+        // perTokenScale is scaleA.  Both are E8M0 block scales.
+        InvokeGmmSituQuantStage1Mx(x, weight, deqScale, perTokenScale, groupList, userWorkspace, &tilingData);
+    }
+#else
+    {
+        InvokeGmmSituQuantStage1<bfloat16_t>(x, weight, deqScale, perTokenScale, groupList, userWorkspace,
+                                             &tilingData, &pipe);
+    }
+#endif
 
     // Full barrier (AIC + AIV): every gmmOut tile must be visible in GM before
     // stage-2 reduces whole rows (same pattern as swiglu_quant_v2 pertoken).
@@ -62,3 +88,5 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
         op.Process();
     }
 }
+
+#undef GMSQ_COMPILE_MX

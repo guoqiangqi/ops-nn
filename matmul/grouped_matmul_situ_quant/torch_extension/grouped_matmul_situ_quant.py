@@ -81,7 +81,24 @@ def prepack_int8_nz_weight(
 def _weight_logical_dims(
     weight_carrier: torch.Tensor, weight_dims: Optional[Tuple[int, int, int]]
 ) -> Tuple[int, int, int]:
-    """Resolve logical dimensions of packed INT4 C0=64 or pre-expanded INT8 C0=32 NZ."""
+    """Resolve logical dimensions of integer NZ or MXFP4 ZN weight storage."""
+    is_mxfp4 = weight_carrier.dtype == torch.uint8 or "float4_e2m1" in str(weight_carrier.dtype)
+    if is_mxfp4:
+        if weight_dims is None:
+            raise ValueError("MXFP4 weight requires weight_dims=(E,K,N)")
+        e, k, n = weight_dims
+        if e <= 0 or k <= 0 or n <= 0 or k % 64 or n % 64:
+            raise ValueError(
+                f"MXFP8xMXFP4 minimal path requires positive E and K/N multiples of 64, got {weight_dims}"
+            )
+        actual_bytes = weight_carrier.numel() * weight_carrier.element_size()
+        expected_bytes = e * k * n // 2
+        if actual_bytes != expected_bytes:
+            raise ValueError(
+                f"MXFP4 carrier has {actual_bytes} bytes; expected E*K*N/2={expected_bytes}"
+            )
+        return e, k, n
+
     if weight_carrier.dim() != 5:
         raise ValueError(
             f"weight_carrier must be a 5D NZ carrier, "
@@ -157,18 +174,43 @@ class GroupedMatmulSituQuantOpBuilder(OpBuilder):
             weight_dims: Optional[Tuple[int, int, int]] = None,
         ) -> Tuple[torch.Tensor, torch.Tensor]:
             e, k, n = _weight_logical_dims(weight_carrier, weight_dims)
+            is_mxfp4 = weight_carrier.dtype == torch.uint8 or "float4_e2m1" in str(weight_carrier.dtype)
             torch._check(n % 2 == 0, lambda: f"weight N ({n}) must be even for the Situ gate/up split")
             torch._check(x.dim() == 2, lambda: f"x must be 2D (totalM, K), got rank {x.dim()}")
             torch._check(x.size(1) == k, lambda: f"x K ({x.size(1)}) must equal weight K ({k})")
             total_m = x.size(0)
-            torch._check(
-                deq_scale.numel() == e * n,
-                lambda: f"deq_scale numel ({deq_scale.numel()}) must equal E*N ({e * n})",
-            )
-            torch._check(
-                per_token_scale.numel() == total_m,
-                lambda: f"per_token_scale numel must equal totalM ({total_m})",
-            )
+            if is_mxfp4:
+                scale_k = k // 32
+                torch._check(
+                    x.dtype == torch.float8_e4m3fn,
+                    lambda: f"MX x must be float8_e4m3fn, got {x.dtype}",
+                )
+                torch._check(
+                    "float8_e8m0" in str(deq_scale.dtype),
+                    lambda: f"MX scaleB must be float8_e8m0, got {deq_scale.dtype}",
+                )
+                torch._check(
+                    "float8_e8m0" in str(per_token_scale.dtype),
+                    lambda: f"MX scaleA must be float8_e8m0, got {per_token_scale.dtype}",
+                )
+                torch._check(
+                    deq_scale.numel() == e * n * scale_k,
+                    lambda: "MX scaleB numel must equal E*N*(K/32)",
+                )
+                torch._check(
+                    per_token_scale.numel() == total_m * scale_k,
+                    lambda: "MX scaleA numel must equal M*(K/32)",
+                )
+            else:
+                torch._check(x.dtype == torch.int8, lambda: f"integer x must be int8, got {x.dtype}")
+                torch._check(
+                    deq_scale.numel() == e * n,
+                    lambda: f"deq_scale numel ({deq_scale.numel()}) must equal E*N ({e * n})",
+                )
+                torch._check(
+                    per_token_scale.numel() == total_m,
+                    lambda: f"per_token_scale numel must equal totalM ({total_m})",
+                )
             torch._check(group_list.numel() == e, lambda: f"group_list numel must equal E ({e})")
             y = torch.empty((total_m, n // 2), dtype=torch.int8, device="meta")
             y_scale = torch.empty((total_m,), dtype=torch.float32, device="meta")
@@ -193,7 +235,12 @@ def grouped_matmul_situ_quant(
     group_list_type: int = 1,
     weight_dims: Optional[Tuple[int, int, int]] = None,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    """NPU 上的 GroupedMatmulSituQuant — W4A8 GMM + Situ + 逐行动态 INT8 量化。"""
+    """NPU fused GMM + Situ + INT8 output quantization.
+
+    MX mode is selected by an MXFP4 (or opaque uint8) weight carrier.  It
+    requires FP8-E4M3 ``x``, E8M0 ``deq_scale``/scaleB and E8M0
+    ``per_token_scale``/scaleA, plus explicit ``weight_dims=(E,K,N)``.
+    """
     op_module = grouped_matmul_situ_quant_builder.load()
     return op_module.grouped_matmul_situ_quant(
         x,

@@ -272,6 +272,18 @@ def encode_fixpipe_scale(scale_f32: np.ndarray) -> torch.Tensor:
     return torch.from_numpy(encoded.reshape(e, 1, n).astype(np.int64).copy())
 
 
+def pack_mxfp4_zn_carrier(codes: np.ndarray) -> torch.Tensor:
+    """Pack E2M1 nibble codes using the ops-tensor MX grouped-GMM ZN order."""
+    e, k, n = codes.shape
+    if k % 32 or n % 16:
+        raise ValueError("MXFP4 ZN packing requires K%32==0 and N%16==0")
+    # [E,K,N] -> [E,K/32,N/16,N0=16,K0=32], then pack adjacent K0 nibbles.
+    zn = codes.reshape(e, k // 32, 32, n // 16, 16).transpose(0, 1, 3, 4, 2)
+    lo = zn[..., 0::2] & np.uint8(0xF)
+    hi = (zn[..., 1::2] & np.uint8(0xF)) << np.uint8(4)
+    return torch.from_numpy(np.ascontiguousarray(lo | hi))
+
+
 # ---------------------------------------------------------------------------
 # Golden reference.
 # ---------------------------------------------------------------------------
@@ -694,6 +706,57 @@ def test_grouped_matmul_situ_quant_preexpanded_weight(case):
     if reason is not None:
         pytest.skip(reason)
     run_case(case, preexpanded_weight=True)
+
+
+def test_grouped_matmul_situ_quant_mxfp8_mxfp4_minimal():
+    """Small end-to-end MX contract test, including empty experts.
+
+    E8M0 code 127 means scale 1.0, so the CPU reference can decode the exact
+    FP8/FP4 values without a separate quantizer dependency.
+    """
+    reason = _skip_reason()
+    if reason is not None:
+        pytest.skip(reason)
+    import torch_npu
+
+    if not hasattr(torch_npu, "float8_e8m0fnu"):
+        pytest.skip("torch_npu does not expose float8_e8m0fnu")
+
+    e, m, k, n = 4, 32, 128, 128
+    groups = np.asarray([0, 16, 0, 16], dtype=np.int64)
+    fp8_values = np.asarray([0.5, 1.0, -1.0, 2.0], dtype=np.float32)
+    x_np = np.resize(fp8_values, (m, k)).copy()
+    fp4_values = np.asarray(
+        [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
+         -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0],
+        dtype=np.float32,
+    )
+    codes = np.empty((e, k, n), dtype=np.uint8)
+    for expert in range(e):
+        kk = np.arange(k, dtype=np.int64)[:, None]
+        nn = np.arange(n, dtype=np.int64)[None, :]
+        codes[expert] = ((kk + nn + expert) % 16).astype(np.uint8)
+
+    weight = pack_mxfp4_zn_carrier(codes).npu()
+    x = torch.from_numpy(x_np).npu().to(torch.float8_e4m3fn)
+    scale_dtype = torch_npu.float8_e8m0fnu
+    scale_a = torch.full((m, k // 64, 2), 127, dtype=torch.uint8).npu().view(scale_dtype)
+    # Physical ScaleB DN layout is N-major. Keep this contiguous storage.
+    scale_b = torch.full((e, n, k // 32), 127, dtype=torch.uint8).npu().view(scale_dtype)
+    group_list = torch.from_numpy(groups).npu()
+
+    y, y_scale = load_op()(x, weight, scale_b, scale_a, group_list,
+                            BETA, LINEAR_BETA, True, 1, (e, k, n))
+    offsets = np.concatenate(([0], np.cumsum(groups)))
+    gmm = np.zeros((m, n), dtype=np.float32)
+    for expert in range(e):
+        r0, r1 = int(offsets[expert]), int(offsets[expert + 1])
+        if r1 > r0:
+            gmm[r0:r1] = x_np[r0:r1] @ fp4_values[codes[expert]]
+    y_ref, scale_ref = situ_quant_reference(torch.from_numpy(gmm).to(torch.bfloat16),
+                                             BETA, LINEAR_BETA, True)
+    torch.testing.assert_close(y.cpu(), y_ref, rtol=0, atol=1)
+    torch.testing.assert_close(y_scale.cpu(), scale_ref, rtol=5e-3, atol=1e-5)
 
 
 # ---------------------------------------------------------------------------

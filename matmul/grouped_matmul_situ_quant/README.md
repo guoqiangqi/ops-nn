@@ -26,6 +26,11 @@ y = rint(yF32 / yScale)                            (三跳 cast，与 vllm-ascen
 | y | (totalM, N/2) | INT8 | ND | |
 | y_scale | (totalM,) | FLOAT | ND | |
 
+MX 分支使用同一接口：`x=FLOAT8_E4M3FN`、`weight=FLOAT4_E2M1`，
+`deq_scale` 解释为 E8M0 scaleB，`per_token_scale` 解释为 E8M0 scaleA。首版要求
+K/N 均为 64 的倍数，weight 使用 ops-tensor grouped MX A8W4 的 ZN packed 布局。
+Torch 入口必须传 `weight_dims=(E,K,N)`。
+
 属性：`beta`(4.0)、`linear_beta`(25.0)、`activate_left`(true)、`group_list_type`(1)。
 
 ## 实现结构（单 launch 三段式，MIX_AIC_1_2）
@@ -41,6 +46,9 @@ stage-1  AIC+AIV  Blaze GemmUniversal(fixpipe-quant)：
 stage-2  AIV   GmsqSituQuantKernel（vllm-ascend dequant_situ_quant K3 BF16 移植，
                 Tanh 两处改 out-of-place）：整行 Situ + absmax/127 动态量化
 ```
+
+MX 模式用 `GroupedWeightPrologueMx + GmmWeightQuantMxKernel` 替换 stage-0/1：权重只在
+tile 级解包到 L1，不产生整权重 INT8 workspace；它仍输出 BF16 `gmmOut` 给原 stage-2。
 
 当 weight 为预展开 INT8 C0=32 NZ 时，Stage-0 和第一个 barrier 整体跳过，Blaze 直接读取
 常驻权重。Torch 路径可以在模型加载时调用 `prepack_int8_nz_weight(...)`
@@ -139,6 +147,9 @@ pip install --force-reinstall dist/cann_ops_nn_*.whl
 
 # ③ 运行精度验证（无 wheel 时脚本自动 JIT 编译本算子 csrc）
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+# MXFP8 x MXFP4 小 shape（包含空 expert）：
+pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  -k mxfp8_mxfp4_minimal
 # 验证预展开 INT8 NZ 快路径（三个边界精度 case + M=1024 业务 shape）：
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py::test_grouped_matmul_situ_quant_preexpanded_weight
 # 同一业务 shape 直接对比 packed INT4 兼容路径与 pre-expanded INT8 低延迟路径
