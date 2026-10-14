@@ -12,22 +12,28 @@
  * \file npu_ge_glu_v2_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuGeglu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGeglu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        op_dest.SetAttr("dim", -1);
+        op_dest.SetAttr("approximate", 1);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    op_dest.SetAttr("dim", -1);
-    op_dest.SetAttr("approximate", 1);
-    return SUCCESS;
 }
 
 // register npu_ge_glu_v2 op info to GE
@@ -40,6 +46,6 @@ REGISTER_CUSTOM_OP("GeGluV2")
                    ge::AscendString("ai.onnx::16::NPUGeglu"), ge::AscendString("ai.onnx::17::NPUGeglu"),
 
                    ge::AscendString("ai.onnx::18::NPUGeglu")})
-    .ParseParamsFn(ParseParamsNpuGeglu)
+    .ParseParamsByOperatorFn(ParseParamsNpuGeglu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

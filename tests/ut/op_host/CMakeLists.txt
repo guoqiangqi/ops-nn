@@ -118,6 +118,53 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
 
     add_dependencies(${OP_HOST_UT_EXE} json)
 
+
+    # Run ONNX parser contracts independently of tiling and infershape suites.
+    if(TARGET ${OP_FRAMEWORK_MODULE_NAME}_static_lib)
+    set(OP_FRAMEWORK_UT_EXE ${PKG_NAME}_op_framework_ut)
+    add_executable(${OP_FRAMEWORK_UT_EXE}
+        test_op_host_main.cpp
+    )
+
+    # 当前桩函数实现不完整，优先从环境变量中链接so
+    set_target_properties(${OP_FRAMEWORK_UT_EXE} PROPERTIES
+        SKIP_BUILD_RPATH TRUE
+    )
+
+    target_compile_definitions(${OP_FRAMEWORK_UT_EXE} PRIVATE LOG_CPP)
+    target_include_directories(${OP_FRAMEWORK_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc)
+    target_compile_options(${OP_FRAMEWORK_UT_EXE} PUBLIC -fPIE -fno-access-control)
+    target_link_libraries(${OP_FRAMEWORK_UT_EXE} PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+        -Wl,--whole-archive
+        $<$<TARGET_EXISTS:${OP_FRAMEWORK_MODULE_NAME}_static_lib>:${OP_FRAMEWORK_MODULE_NAME}_static_lib>
+        -Wl,--no-whole-archive
+        -Wl,--no-as-needed
+        metadef
+        -Wl,--as-needed
+        error_manager
+        exe_graph
+        graph_base
+        gtest
+        graph
+        platform
+        register
+        opp_registry
+        tiling_api
+        dlog
+        unified_dlog
+        acl_rt
+        dl
+    )
+
+    target_link_libraries(${OP_FRAMEWORK_UT_EXE} PRIVATE runtime)
+
+    target_link_directories(${OP_FRAMEWORK_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
+
+    add_dependencies(${OP_FRAMEWORK_UT_EXE} json)
+
+    endif()
+
     if(ENABLE_UT_EXEC)
         if(${ENABLE_ASAN} STREQUAL "TRUE")
             execute_process(

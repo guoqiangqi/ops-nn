@@ -8,39 +8,46 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
 static const int dtype_int8 = 2;
 static const int dtype_int32 = 3;
 
-static Status ParseParamsNpuQuantize(const Message* opSrc, ge::Operator& opDest)
+static Status ParseParamsNpuQuantize(const ge::Operator& opSrc, ge::Operator& opDest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-        return FAILED;
-    }
+    try {
+        static_cast<void>(GetOnnxAttributes(opSrc));
+        const auto& node = opSrc;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int axis = attr.i();
-            opDest.SetAttr("axis", axis);
-        } else if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dtype = attr.i();
-            if (dtype == dtype_int8) {
-                opDest.SetAttr("dtype", "torch.qint8");
-            } else if (dtype == dtype_int32) {
-                opDest.SetAttr("dtype", "torch.qint32");
-            } else {
-                opDest.SetAttr("dtype", "torch.quint8");
+        for (const auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "axis" && attr.value("type", 0) == 2) {
+                int axis = attr.value("i", int64_t{0});
+                opDest.SetAttr("axis", axis);
+            } else if (attr.value("name", std::string{}) == "dtype" && attr.value("type", 0) == 2) {
+                int dtype = attr.value("i", int64_t{0});
+                if (dtype == dtype_int8) {
+                    opDest.SetAttr("dtype", "torch.qint8");
+                } else if (dtype == dtype_int32) {
+                    opDest.SetAttr("dtype", "torch.qint32");
+                } else {
+                    opDest.SetAttr("dtype", "torch.quint8");
+                }
             }
         }
-    }
 
-    return SUCCESS;
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(opSrc).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(opSrc).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(opSrc).c_str(), "Unexpected ONNX attribute parsing error.");
+        return FAILED;
+    }
 }
 
 REGISTER_CUSTOM_OP("Quantize")
@@ -50,6 +57,6 @@ REGISTER_CUSTOM_OP("Quantize")
                    ge::AscendString("ai.onnx::14::NPUQuantize"), ge::AscendString("ai.onnx::15::NPUQuantize"),
                    ge::AscendString("ai.onnx::16::NPUQuantize"), ge::AscendString("ai.onnx::17::NPUQuantize"),
                    ge::AscendString("ai.onnx::18::NPUQuantize")})
-    .ParseParamsFn(ParseParamsNpuQuantize)
+    .ParseParamsByOperatorFn(ParseParamsNpuQuantize)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
