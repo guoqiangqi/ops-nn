@@ -56,6 +56,8 @@ constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
+constexpr uint64_t VEC_TRANS_CIN_FULL_CORE_NUM  = 10;
+constexpr uint64_t VEC_TRANS_METRIC_THRESHOLD_X100 = 210;
 struct MSplitChoice {
     bool enabled = false;
     uint64_t tileW = 0;
@@ -1138,11 +1140,39 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
         // fp32 Cube计算慢8倍，baseM阈值取256。
         isMmadCoverMte2 = l0Params.baseM >= BASIC_BLOCK_SIZE_256;
     }
+    // 改为（fp32/hf32 走新策略，其他dtype保持原经验判断）
+    if(static_cast<int32_t>(dtypeByteL0a_) == ge::GetSizeByDataType(ge::DT_FLOAT)) {
+        return CheckVecTransBoundary(coreParams, l0Params);
+    }
     if (isMultiLoadToB1 && isMmadCoverMte2) {
         return false;
     }
 
     return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::CheckVecTransBoundary(const CoreTilingParams& coreParams, const L0TilingParams& l0Params) const
+{
+    if (tilingRunInfo_.enableSplitK || runInfo_.batch_n >= 2 && runInfo_.real_g == 1) {
+        return true;
+    }
+    if (coreParams.singleCoreCin == 0 || l0Params.baseN == 0 || runInfo_.dedx_d == 0 ||
+        runInfo_.dedx_cin_g == 0 || runInfo_.dedy_cout_g == 0) {
+            return false;
+    }
+    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t cubeCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) * 
+                       Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin) *
+                       Ops::Base::CeilDiv(hwI, coreParams.singleCoreM) *
+                       Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    uint64_t coreNumNoTrans = std::min(cubeCnt, static_cast<uint64_t>(coreNum_));
+    uint64_t cinCoreCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(coreParams.singleCoreCin));
+    if(cinCoreCnt >= VEC_TRANS_CIN_FULL_CORE_NUM) {
+        return false;
+    }
+    uint64_t metricX100 = static_cast<uint64_t>(runInfo_.dedy_cout_g) * l0Params.baseN * coreNumNoTrans * 100U / 
+                            (cinCoreCnt * cinCoreCnt);
+    return metricX100 > VEC_TRANS_METRIC_THRESHOLD_X100;
 }
 
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
