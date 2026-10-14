@@ -30,7 +30,6 @@ constexpr uint64_t OUTSHAPE_DIM_BASE = 0x80000002;
 constexpr int32_t R1_BLOCK = 4096; // 快路径每块输入元素数（4B 时 16KB）
 constexpr int32_t R1_GROUP = 64;   // 一个 256B 向量 repeat 覆盖的元素数（pulse 槽粒度）
 
-// 用 DataCopyPad 统一搬运，避免 DataCopy 对 32 字节对齐的强制约束导致越界写坏相邻数据
 template <typename T>
 __aicore__ inline void GmToUb(LocalTensor<T> dst, GlobalTensor<T> src, uint32_t count)
 {
@@ -54,7 +53,6 @@ __aicore__ inline void UbToGm(GlobalTensor<T> dst, LocalTensor<T> src, uint32_t 
     DataCopyPad(dst, src, params);
 }
 
-// 等待 MTE2 搬运完成后，标量再读取 UB（MTE2 → S）
 __aicore__ inline void SyncMTE2ToS()
 {
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
@@ -62,7 +60,6 @@ __aicore__ inline void SyncMTE2ToS()
     WaitFlag<HardEvent::MTE2_S>(eventId);
 }
 
-// 标量写 UB 完成后，MTE3 再搬运（S → MTE3）
 __aicore__ inline void SyncSToMTE3()
 {
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
@@ -70,7 +67,6 @@ __aicore__ inline void SyncSToMTE3()
     WaitFlag<HardEvent::S_MTE3>(eventId);
 }
 
-// 标量写 UB 完成后，向量指令（如 Cast）再读 UB（S → V）
 __aicore__ inline void SyncSToV()
 {
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
@@ -78,7 +74,6 @@ __aicore__ inline void SyncSToV()
     WaitFlag<HardEvent::S_V>(eventId);
 }
 
-// 向量写 UB 完成后，标量再读 UB（V → S）
 __aicore__ inline void SyncVToS()
 {
     event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -109,7 +104,6 @@ public:
             mulInDimList_[d] = tilingData_->mulInDimList[d];
         }
 
-        // x 统一按 uint8 字节流读取，按 elemSize 位模式判零
         xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x),
                              static_cast<uint64_t>(numel_) * static_cast<uint64_t>(elemSize_));
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(y),
@@ -120,51 +114,33 @@ public:
         if (rank_ == 1) {
             InitRank1Buffers();
         } else {
-            pipe_.InitBuffer(xQue_, 2, BLOCK_MAX * 4); // 输入块（最大 4B/元素，双缓冲）
-            pipe_.InitBuffer(coordQue_, 1, BLOCK_MAX * MAX_DIM * sizeof(int32_t)); // transpose=true：分维坐标 [dim][t]
-            pipe_.InitBuffer(tmpI64Que_, 1, BLOCK_MAX * sizeof(int64_t)); // transpose=true：分维 int32→int64
-            // transpose=false：num-major 打包缓冲（坐标按 [k][dim] 连续，整块一次 Cast+DMA）
+            pipe_.InitBuffer(xQue_, 2, BLOCK_MAX * 4);
+            pipe_.InitBuffer(coordQue_, 1, BLOCK_MAX * MAX_DIM * sizeof(int32_t));
+            pipe_.InitBuffer(tmpI64Que_, 1, BLOCK_MAX * sizeof(int64_t));
             pipe_.InitBuffer(packI32Que_, 1, BLOCK_MAX * MAX_DIM * sizeof(int32_t));
             pipe_.InitBuffer(packI64Que_, 1, BLOCK_MAX * MAX_DIM * sizeof(int64_t));
         }
-        // 每核计数按 32B 槽位存放，缓冲需容纳 realCoreNum*8 个 int32（两条路径共用）
         pipe_.InitBuffer(countsQue_, 1, COUNTS_MAX * 8 * sizeof(int32_t));
-        pipe_.InitBuffer(countsOutQue_, 1, 8 * sizeof(int32_t)); // WriteCount 独立缓冲（写每核 32B 计数槽）
-        pipe_.InitBuffer(shapeQue_, 1, 9 * sizeof(int64_t));     // WriteOutShape 独立缓冲（int64 动态 shape）
+        pipe_.InitBuffer(countsOutQue_, 1, 8 * sizeof(int32_t));
+        pipe_.InitBuffer(shapeQue_, 1, 9 * sizeof(int64_t)); 
     }
 
     __aicore__ inline void Process()
     {
         if (rank_ == 1) {
-            // rank==1 向量快路径：向量 Compare 生成 pulse mask + GatherMask(counter) 硬件压缩，
-            // 替代多维通用路径里的标量逐元素 GetValue/整数除法，详见 Pass1CountRank1 注释。
             Pass1CountRank1();
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::SyncAll();
             Pass2FillRank1();
             return;
         }
-        // Pass1：各核只统计本段非零个数（整 32B 槽位写 workspace 计数）
         Pass1Count();
-        // 核间汇聚：PipeBarrier<PIPE_ALL> 等待本核 MTE3 写计数落 GM，SyncAll 同步所有核
-        // 到达；随后 Pass2 的 MTE2 读回全部计数（与 non_zero_count 的跨核汇聚范式一致）
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::SyncAll();
-        // Pass2：各核读回全部计数，本地算 total 与本核前缀，重扫本段直接把坐标写入 y
         Pass2Fill();
     }
 
 private:
-    // ===================== rank==1 向量快路径 =====================
-    // 多维通用路径的 1D 瓶颈：标量逐元素 GetValue 判零 + 整数除法反解坐标 + 512 小块逐块
-    // PIPE_ALL。rank1 时坐标就是线性下标，无需反解，改用：
-    //   1) 向量 Compare 生成【位打包 pulse mask】（dst 为每元素 1bit，非 0/1 字节）；
-    //   2) GatherMask(counter) 按 pulse mask 硬件压缩线性下标，rsvdCnt 直接给出非零计数；
-    //   3) 4B 输入（fp32）按 2 个 half 做 EQ(==0) 判零，标量侧取反后把相邻脉冲 OR 压缩——对任意
-    //      32 位位模式精确（含 fp32 -0.0 判零、NaN/±max 判非零），无需区分位模式含义；
-    //   4) 块大小 4096，仅块末尾 Cast/DMA 一次，去掉逐块 PIPE_ALL。
-    // 两遍扫描 / workspace 计数槽 / outShape 协议与多维路径完全一致。
-
     __aicore__ inline void InitRank1Buffers()
     {
         pipe_.InitBuffer(xQueR1_, 2, R1_BLOCK * 4);             // 最大 4B/元素，双缓冲
@@ -173,7 +149,6 @@ private:
         pipe_.InitBuffer(zeroR1_, 128 * sizeof(float));         // 比较零点（float/half 共用清零内存）
         pipe_.InitBuffer(coordR1_, R1_BLOCK * sizeof(int32_t)); // 块内紧凑下标（Pass2）
         pipe_.InitBuffer(c64QueR1_, 1, R1_BLOCK * sizeof(int64_t)); // int32→int64 输出
-        // 零点整块清零（512B 全 0，half/float 视图均为 0）
         Duplicate<float>(zeroR1_.Get<float>(), 0.0f, 128);
     }
 
@@ -191,7 +166,6 @@ private:
         return xQueR1_.DeQue<uint8_t>();
     }
 
-    // 把 64 个"相邻 2 位选 1"的偶数位压缩到低 32 位（用于 4B 输入两半脉冲合并）
     __aicore__ inline uint32_t PackEvenBits(uint64_t x)
     {
         x &= 0x5555555555555555ULL;
@@ -203,12 +177,6 @@ private:
         return static_cast<uint32_t>(x);
     }
 
-    // 扫描一个输入块：向量 Compare 产出 pulse（写 32B 对齐暂存 cmpOutR1_），标量侧按 64 元素
-    // 槽处理 pulse：
-    //   doFill=false（Pass1）：仅 popcount 计数；
-    //   doFill=true （Pass2）：用 ctz 逐位置 1 的位把全局线性下标紧凑写入 coord（标量 SetValue
-    //                          无 32B 对齐要求；无整数除法、无逐元素 GetValue 读数据停顿）。
-    // 返回本块非零个数；doFill 时 *fillPos 累加写入 coord 的下标数（从块首 0 开始）。
     __aicore__ inline uint32_t Rank1ScanBlock(const LocalTensor<uint8_t>& xBlock, int64_t blockLinear,
                                               int64_t blockElems, bool doFill, const LocalTensor<int32_t>& coord,
                                               int64_t& fillPos)
@@ -229,9 +197,6 @@ private:
             }
             LocalTensor<uint8_t> xSlice = xBlock[pos * elemSize_];
 
-            // 关键：用 EQ(==0) + pulse 按位 NOT 实现"非零"，不能直接用 NE。
-            // 向量 vcmp 的 NE 对 NaN 不置位（unordered 语义），会把 NaN 误判为 0；
-            // EQ 对 NaN 为假，NOT 后即为 1，与 torch.nonzero/TBE(not(x==0)) 一致。
             if (elemSize_ == 1) {
                 Cast<half, int8_t>(cmpU8.ReinterpretCast<half>(), xSlice.ReinterpretCast<int8_t>(),
                                    RoundMode::CAST_NONE, 128);
@@ -248,19 +213,13 @@ private:
                 Compare<float>(cmpOutU8, cmpU8.ReinterpretCast<float>(), zeroU8.ReinterpretCast<float>(), CMPMODE::EQ,
                                128);
             } else {
-                // 4B：128 个 half 分别 EQ 0（16B 半脉冲），NOT 后再合并两半为 64 个元素脉冲
                 Compare<half>(cmpOutU8, xSlice.ReinterpretCast<half>(), zeroU8.ReinterpretCast<half>(), CMPMODE::EQ,
                               128);
             }
 
-            // pulse 由标量侧读 EQ 结果后按位取反（不引入额外 V/S 往返；不用向量 vnot——
-            // 其紧凑 pulse 缓冲上的 mask 语义与本排布不兼容）。
-            // 等 Compare(V) 写 EQ pulse 完成，标量再读（V → S）
             SyncVToS();
 
-            // 逐 64 元素槽取 pulse（EQ 取反=非零，NaN 正确），计数/提取
             if (elemSize_ == 4) {
-                // 128 个 half 的 EQ 脉冲整体取反，再合并相邻两半为 64 个元素脉冲
                 uint64_t eq0 = static_cast<uint64_t>(cmpOutU32.GetValue(0)) |
                                (static_cast<uint64_t>(cmpOutU32.GetValue(1)) << 32);
                 uint64_t eq1 = static_cast<uint64_t>(cmpOutU32.GetValue(2)) |
@@ -281,7 +240,6 @@ private:
                     int64_t slotValid = validChunk - static_cast<int64_t>(s) * R1_GROUP;
                     uint64_t w = 0;
                     if (slotValid > 0) {
-                        // EQ 脉冲按位取反得非零脉冲
                         uint64_t eq = static_cast<uint64_t>(cmpOutU32.GetValue(s * 2)) |
                                       (static_cast<uint64_t>(cmpOutU32.GetValue(s * 2 + 1)) << 32);
                         w = ~eq;
@@ -295,13 +253,11 @@ private:
                     }
                 }
             }
-            // 标量读完 cmpOut 后才允许下一 chunk 的 Compare(V) 覆盖（S → V）
             SyncSToV();
         }
         return blockCnt;
     }
 
-    // 按 64 位 pulse 把置位位对应的全局线性下标紧凑写入 coord（标量，无对齐约束）
     __aicore__ inline void Rank1ExtractSlot(const LocalTensor<int32_t>& coord, int64_t& fillPos, int64_t slotLinear,
                                             uint64_t pulse)
     {
@@ -366,7 +322,7 @@ private:
 
         LocalTensor<int32_t> coord = coordR1_.Get<int32_t>();
         int64_t processed = 0;
-        int64_t outStart = 0; // 已输出的非零元素数（紧凑输出偏移，非输入偏移）
+        int64_t outStart = 0; 
         while (processed < curNum) {
             int64_t blockNum = (curNum - processed > R1_BLOCK) ? R1_BLOCK : (curNum - processed);
             LocalTensor<uint8_t> xIn = CopyInBlockRank1(coreOff + processed, blockNum);
@@ -375,7 +331,6 @@ private:
             xQueR1_.FreeTensor(xIn);
 
             if (blkCnt > 0) {
-                // coord 由标量(S)写、Cast(V)读，块末做一次 S→V 同步
                 SyncSToV();
                 LocalTensor<int64_t> c64 = c64QueR1_.AllocTensor<int64_t>();
                 Cast<int64_t, int32_t>(c64, coord, RoundMode::CAST_NONE, blkCnt);
@@ -387,12 +342,9 @@ private:
             outStart += blkCnt;
             processed += blockNum;
         }
-        // 确保末次 MTE3 写 y 落 GM 后再退出
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    // ===================== rank>1 通用标量路径（原有逻辑，保持不变） =====================
-    // 输入元素段基址与本核段长（Pass1/Pass2 使用完全相同的分段）
     __aicore__ inline int64_t SegmentBase() const
     {
         return (blockIdx_ < realCoreNum_ - 1) ? blockIdx_ * numPerCore8_ : (realCoreNum_ - 1) * numPerCore8_;
@@ -400,7 +352,6 @@ private:
 
     __aicore__ inline int64_t SegmentLen() const { return (blockIdx_ < realCoreNum_ - 1) ? numPerCore8_ : tailNum_; }
 
-    // 判断 xUb 中第 idx 个元素是否非零（按元素字节数位模式判零）
     __aicore__ inline bool IsNonZero(const LocalTensor<uint8_t>& xUb, int64_t idx)
     {
         if (elemSize_ == 4) {
@@ -413,7 +364,6 @@ private:
         return xUb.GetValue(idx) != 0U;
     }
 
-    // 把线性下标 linear 反解成各维坐标，写入 coordUb 的第 cnt 列（[dim][BLOCK_MAX + cnt]）
     __aicore__ inline void CollectCoord(LocalTensor<int32_t>& coordUb, uint32_t cnt, int64_t linear)
     {
         int64_t rem = linear;
@@ -424,7 +374,6 @@ private:
         }
     }
 
-    // Pass1：扫描本核元素段，统计非零个数并写 workspace 计数槽
     __aicore__ inline void Pass1Count()
     {
         int64_t coreOff = SegmentBase();
@@ -439,7 +388,6 @@ private:
         while (processed < curNum) {
             int64_t blockNum = (curNum - processed > BLOCK_MAX) ? BLOCK_MAX : (curNum - processed);
 
-            // CopyIn：x 块搬入 UB
             LocalTensor<uint8_t> xUb = xQue_.AllocTensor<uint8_t>();
             DataCopyExtParams copyIn{1, static_cast<uint32_t>(blockNum * elemSize_), 0, 0, 0};
             DataCopyPadExtParams<uint8_t> padIn{false, 0, 0, 0};
@@ -448,7 +396,6 @@ private:
             LocalTensor<uint8_t> xIn = xQue_.DeQue<uint8_t>();
             SyncMTE2ToS();
 
-            // 标量扫描块内元素，仅计数
             for (int64_t i = 0; i < blockNum; i++) {
                 if (IsNonZero(xIn, i)) {
                     totalCnt++;
@@ -463,7 +410,6 @@ private:
 
     __aicore__ inline void WriteCount(uint32_t cnt)
     {
-        // 使用独立队列 countsOutQue_，不复用其它队列缓冲
         LocalTensor<int32_t> cntUb = countsOutQue_.AllocTensor<int32_t>();
         cntUb.SetValue(0, static_cast<int32_t>(cnt));
         cntUb.SetValue(1, 0);
@@ -476,15 +422,10 @@ private:
         SyncSToMTE3();
         countsOutQue_.EnQue(cntUb);
         LocalTensor<int32_t> cntOut = countsOutQue_.DeQue<int32_t>();
-        // 每核计数按 32B 对齐槽位存放（countsGm_[blockIdx_*8]），整槽位写满：
-        // DataCopyPad 一次写满 32B（8*int32），MTE3 整块写 + PipeBarrier<PIPE_ALL> + SyncAll
-        // 即保证各核计数落 GM 后再被其它核 Pass2 的 MTE2 读回（与 non_zero_count 的 64B
-        // 整槽位写范式一致）；避免 4B 部分写可能滞留 MTE3 写缓冲导致跨核读到陈旧/垃圾计数
         UbToGm(countsGm_[static_cast<int64_t>(blockIdx_) * 8], cntOut, 8);
         countsOutQue_.FreeTensor(cntOut);
     }
 
-    // 核 0 写 outShape（int64 协议：[0x80000002, dim0, dim1]），框架执行后据此刷新 out 的 view shape
     __aicore__ inline void WriteOutShape(int64_t total)
     {
         LocalTensor<int64_t> shapeUb = shapeQue_.AllocTensor<int64_t>();
@@ -505,7 +446,6 @@ private:
         shapeQue_.FreeTensor(shapeOutL);
     }
 
-    // 扫描一个 x 块，收集块内非零元素的坐标到 coordUb（[dim][BLOCK_MAX + t]），返回块内非零个数
     __aicore__ inline uint32_t FillBlockCoord(const LocalTensor<uint8_t>& xIn, LocalTensor<int32_t>& coordUb,
                                               int64_t blockNum, int64_t baseOff)
     {
@@ -519,8 +459,6 @@ private:
         return t;
     }
 
-    // transpose=false：扫描一个 x 块，把非零元素坐标按 num-major 紧凑打包到 packUb，
-    // 布局 [k][dim]（packUb[t*rank + d]），与输出 y 的 [N, D] 物理布局一致；返回块内非零个数。
     __aicore__ inline uint32_t FillBlockCoordNumMajor(const LocalTensor<uint8_t>& xIn, LocalTensor<int32_t>& packUb,
                                                       int64_t blockNum, int64_t baseOff)
     {
@@ -539,27 +477,23 @@ private:
         return t;
     }
 
-    // transpose=false：把一块 [k][dim] 的 int32 坐标整体 Cast 成 int64，一次写到 y[dstBase*rank]
     __aicore__ inline void WriteBlockNumMajor(LocalTensor<int32_t>& packUb, uint32_t t, int64_t dstBase)
     {
-        SyncSToV(); // 标量(S)打包完成后，向量(V) Cast 才能读
+        SyncSToV(); 
         LocalTensor<int64_t> p64 = packI64Que_.AllocTensor<int64_t>();
         Cast<int64_t, int32_t>(p64, packUb, RoundMode::CAST_NONE, static_cast<uint32_t>(t * rank_));
         packI64Que_.EnQue(p64);
         LocalTensor<int64_t> p64In = packI64Que_.DeQue<int64_t>();
         UbToGm(yGm_[dstBase * rank_], p64In, static_cast<uint32_t>(t) * static_cast<uint32_t>(rank_));
-        // 等 MTE3 写 y 完成，避免下一非零块复用 packI64Que_ 缓冲时被 Cast 覆盖
         AscendC::PipeBarrier<PIPE_ALL>();
         packI64Que_.FreeTensor(p64In);
     }
 
-    // Pass2：读回全部计数 → total/前缀；核 0 写 outShape；各核重扫本段直接把坐标写 y（dim-major）
     __aicore__ inline void Pass2Fill()
     {
         int64_t total = 0;
         int64_t prefix = 0;
 
-        // 读回全部核的计数（每核 32B 槽位 countsGm_[i*8]，计数为槽位第 0 个 int32）
         LocalTensor<int32_t> countsUb = countsQue_.AllocTensor<int32_t>();
         GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * 8));
         countsQue_.EnQue(countsUb);
@@ -574,7 +508,6 @@ private:
         }
         countsQue_.FreeTensor(countsIn);
 
-        // 动态 shape 只由核 0 写一次
         if (blockIdx_ == 0) {
             WriteOutShape(total);
         }
@@ -586,11 +519,10 @@ private:
         }
 
         int64_t processed = 0;
-        int64_t localBefore = 0; // 本核已写入的非零个数（前缀内的局部偏移）
+        int64_t localBefore = 0; 
         while (processed < curNum) {
             int64_t blockNum = (curNum - processed > BLOCK_MAX) ? BLOCK_MAX : (curNum - processed);
 
-            // CopyIn：x 块搬入 UB（第二次读 x）
             LocalTensor<uint8_t> xUb = xQue_.AllocTensor<uint8_t>();
             DataCopyExtParams copyIn{1, static_cast<uint32_t>(blockNum * elemSize_), 0, 0, 0};
             DataCopyPadExtParams<uint8_t> padIn{false, 0, 0, 0};
@@ -599,9 +531,6 @@ private:
             LocalTensor<uint8_t> xIn = xQue_.DeQue<uint8_t>();
             SyncMTE2ToS();
 
-            // 收集块内非零元素坐标并写出：
-            //  transpose=true  → dim-major [dim][t]，分维 Cast、分维 DMA（写 y[d*total+base]）
-            //  transpose=false → num-major [k][dim] 打包，整块一次 Cast+DMA（写 y[base*rank]）
             uint32_t t = 0;
             if (transpose_ == 0) {
                 LocalTensor<int32_t> packUb = packI32Que_.AllocTensor<int32_t>();
@@ -612,21 +541,17 @@ private:
                 }
                 packI32Que_.FreeTensor(packUb);
             } else {
-                // 收集块内非零元素坐标（标量写 coordUb）
                 LocalTensor<int32_t> coordUb = coordQue_.AllocTensor<int32_t>();
                 t = FillBlockCoord(xIn, coordUb, blockNum, coreOff + processed);
                 if (t > 0) {
-                    // 标量写完成后再让向量 Cast 读 coordUb
                     SyncSToV();
-                    int64_t dstBase = prefix + localBefore; // 块内第 0 个非零元素的全局下标
+                    int64_t dstBase = prefix + localBefore; 
                     for (int32_t d = 0; d < rank_; d++) {
-                        // coordUb[d] 的 t 个 int32 → int64，再写到 y[d*total + dstBase .. +t)
                         LocalTensor<int64_t> t64 = tmpI64Que_.AllocTensor<int64_t>();
                         Cast(t64, coordUb[static_cast<int64_t>(d) * BLOCK_MAX], RoundMode::CAST_NONE, t);
                         tmpI64Que_.EnQue(t64);
                         LocalTensor<int64_t> t64In = tmpI64Que_.DeQue<int64_t>();
                         UbToGm(yGm_[static_cast<int64_t>(d) * total + dstBase], t64In, t);
-                        // 等 MTE3 写 y 完成，避免下一次迭代复用 tmpI64Que_ 缓冲时 Cast 覆盖
                         AscendC::PipeBarrier<PIPE_ALL>();
                         tmpI64Que_.FreeTensor(t64In);
                     }
@@ -654,7 +579,6 @@ private:
     TQue<QuePosition::VECOUT, 1> countsOutQue_;
     TQue<QuePosition::VECOUT, 1> shapeQue_;
     TQue<QuePosition::VECOUT, 1> tmpI64Que_;
-    // transpose=false（rank>1）num-major 打包：int32 坐标 [k][dim] → int64
     TQue<QuePosition::VECOUT, 1> packI32Que_;
     TQue<QuePosition::VECOUT, 1> packI64Que_;
 
