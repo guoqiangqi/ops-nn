@@ -16,7 +16,7 @@ add_all_modules_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/inplace_apply_ftrl_v2.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend950 ascend350
 )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
