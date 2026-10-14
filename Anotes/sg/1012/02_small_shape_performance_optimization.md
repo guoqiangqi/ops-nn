@@ -632,3 +632,168 @@ y, y_scale = grouped_matmul_situ_quant(
 如果上层必须同时保留 packed INT4 供其他算子使用，则接受额外 294 MiB 常驻；
 否则应在转换后释放 147 MiB packed carrier，快路径也不再需要约 294 MiB 的
 expanded-weight workspace。
+
+## 16. INT8 入参确认与末 expert 单 tile 精度修复
+
+### 16.1 当前算子可以接受 INT8 weight，但必须区分逻辑权重与算子 carrier
+
+结论是“可以”，而且这正是 15.7 中已实测 242.979 us 的路径。但 aclnn
+算子入口不直接把普通 ND `(E,K,N)` INT8 当成 weight 消费：
+
+| 层次 | 可接受形式 | 说明 |
+| --- | --- | --- |
+| Python `prepack_int8_nz_weight` | `(E,K,N)` INT8，值域 `[-8,7]` | 在模型加载期转换为标准 C0=32 KN-NZ |
+| Python `prepack_int8_nz_weight` | legacy INT4 `int32` carrier + `weight_dims` | 解包后生成同一 INT8 NZ carrier |
+| aclnn/核函数 weight | `int8 (E,ceil(N/32),ceil(K/16),16,32)` | 已预展开的 FRACTAL_NZ，直接进 Blaze GMM |
+| aclnn/核函数 weight | `int32 (E,ceil(N/64),ceil(K/16),16,8)` | packed INT4 兼容路径，forward 执行 Stage-0 |
+
+INT8 功能链路已经完整打通：OpDef 有 INT8 weight 的独立 dtype/format 组合，
+host tiling 用 `weightPreExpanded=1` 标记该路径，kernel 跳过 Stage-0 和对应的
+barrier/`TPipe::Reset`，Torch API 则提供离线 prepack helper。因此本轮不需要再扩展
+算子 schema，需要补的是 INT8 边界精度回归。
+
+### 16.2 本轮新增的 INT8 case
+
+原 pytest 只对 `business_decode_1024` 显式跑预展开 INT8；其他用例默认只跑
+packed INT4。现将 INT8 回归参数化为：
+
+| case | E/M/K/N | group length | 覆盖的边界 |
+| --- | --- | --- | --- |
+| `empty_experts` | 4/16/256/64 | `[0,8,0,8]` | 空 expert 跳过和权重 expert offset |
+| `m_tail_baseM` | 2/300/512/256 | `[256,44]` | 末 expert M 尾块 |
+| `linear_beta_off` | 2/32/256/64 | `[16,16]` | `linear_beta=0` 分支 + 末 expert 小 M |
+| `business_decode_1024` | 14/1024/3584/6144 | 业务 group | INT8 快路精度和性能回归 |
+
+packed INT4 的标准参数化测试仍覆盖所有 `STANDARD_CASES`，所以上述三个
+失败 case 现在会在两条 weight 路径上都验证。失败输出也增加了
+`case:weight-path` 和小规模时的完整 bad-row index 列表，用来判断修复后是否
+仍集中于末 expert/尾行。
+
+### 16.3 三个精度失败的公共特征
+
+用户上板数据是 `empty_experts=6.2%`、`m_tail_baseM=1%`、
+`linear_beta_off=6.2%`。三个 case 表面上分别指向空 expert、M tail 和 Situ
+`linear_beta` 属性，但对 shape 与上游调度器路径逐步对齐后，共同点是：
+
+1. 失败都能在最后一个有效 expert 上形成单独的 GMM problem。
+2. 该 problem 按 `curBaseM/baseN` 计算只有一个原始 tile：
+   `8x64`、`44x256`、`16x64`。
+3. Blaze `GemmUniversal::Run` 对前 `groupNum-1` 个 group 只执行正常调度，
+   唯独对最后 group 在 `IsLastGroupAndNeedSplit()` 成立时调用
+   `BlockSchedulerGmmSwatWithTailSplit::UpdateTailTile()`。
+4. 当只有一个原 tile 时，该调度器仍会根据空闲 Cube 核数把 M/N tail
+   继续拆成多个很小的子块。这是三者唯一共享、且可同时解释尾行比例的
+   kernel 路径。
+
+需要特别修正 10 月 9 日旧记录中的一个排除结论。当时将
+`linear_beta_off` 与通过的 `single_expert` 对比，因两者都会把
+`16x64` 切成相同的 M/N 子块，认为 tail split 不是原因。这个对比
+只验证了子块几何，没有验证调度器状态：
+
+- `single_expert` 的唯一 group 从物理 Cube 核 0 开始；
+- 本轮三个失败例在最后 group 之前都已经调度过一个有效 expert，
+  因此最后一个 tile 从下一物理核（这些 shape 上是核 1）开始；
+- 通用调度器在 tail split 后的 `GetNextBlockCoord`/`GetBlockShape` 同时使用
+  `startBlockIdx_`、`tailBlockBase_` 和绝对 `blockIdx_`，所以“切分形状相同”不等于
+  “轮转起始核后的块到核映射相同”。
+
+`empty_experts` 的空 group 本身不推进 scheduler，但 group 1 是有效的，
+所以最后有效的 group 3 同样从轮转后的核开始。`m_tail_baseM` 和
+`linear_beta_off` 则都是第一个 expert 先消耗一个原 tile。因此新数据并不与
+旧数据矛盾；它补齐了旧排除法中缺失的“起始核状态”变量。
+
+因此此次没有修改 Situ 的 `linear_beta=0` 数学实现，也没有对空 expert
+做特例填零。两种方式只能遮住某个用例，无法解释三个 case 为何同时
+失败。当前根因结论来自 shape 、调度器状态转移和代码分支的静态交叉验证；
+本地无 ascend950 环境，最终闭环仍以上板 bad-row 输出为准。
+
+### 16.4 修复方案及其性能边界
+
+在融合算子内部新增 `GmsqBlockScheduler`，继承公共
+`BlockSchedulerGmmSwatWithTailSplit`，只拦截无参数 `UpdateTailTile()`：
+
+```text
+mTiles = ceil(problemM / curBaseM)
+nTiles = ceil(problemN / baseN)
+if mTiles * nTiles <= 1:
+    do not split the only original tile
+else:
+    use the upstream tail-split implementation unchanged
+```
+
+这个修复有三个刻意的限定：
+
+- 只改融合算子，不改 `ops-tensor` 公共调度器，避免影响其他 GMM 用户。
+- 只关闭“单原始 tile 的二次拆分”；多 tile 问题继续利用空闲 Cube 核。
+- 修复位于 Stage-1 公共 GMM 路径，packed INT4 经 Stage-0 展开后和
+  pre-expanded INT8 都使用它，不会出现两条路径精度策略分叉。
+
+M=1024/K=3584/N=6144/E=14 的业务 case 每个有效 group 有多个 N tile，
+`mTiles*nTiles > 1`，所以仍调用原生 tail split。预期 242.979 us 的 INT8
+业务快路不受此修复影响。对三个小精度 case，牺牲的只是最后一个
+小 expert 的核间拆分；这些 case 本身只有一个原 tile，保证完整写回比占满
+空闲核更重要。
+
+按当前 tiling 和 `PrepareScheduler` 的 16 对齐规则静态复算为：
+
+| 问题 | `curBaseM` | 修复前原始 tile 数 | 修复后是否仍 tail split |
+| --- | ---: | ---: | --- |
+| `empty_experts` 末 expert `8x64` | 16 | 1 | 否 |
+| `m_tail_baseM` 末 expert `44x256` | 48 | 1 | 否 |
+| `linear_beta_off` 末 expert `16x64` | 16 | 1 | 否 |
+| `business_decode_1024` 最小 group `73x6144` | 48 | 48 | 是，保持原调度 |
+
+### 16.5 相对于原代码解决的局限
+
+原代码直接把通用 `BlockSchedulerGmmSwatWithTailSplit` 作为模板参数，无法表达
+“此 arch35 FixPipe 融合路径不应把唯一 tile 再拆”的约束。其通用策略默认
+并行度收益高于尾块完整性风险，且 kernel 只对最后 group 打开该策略，
+所以空 expert 使有效 expert 移到最后时会改变是否走该分支。局部派生调度器
+补上了这个约束，同时没有回退已经证明对性能有价值的多 tile 调度。
+
+当前实现仍有以下局限：
+
+1. 这是融合算子局部 workaround，没有修正通用调度器在 arch35 FixPipe
+   单 tile 上的根本拼接问题；其他使用相同组合的算子需要独立评估。
+2. 静态分析只能把三个失败收敛到同一分支；仍需要 ascend950 回归证明
+   失败比例归零，并确认 bad-row 不是另一个数值问题。
+3. 一个原 tile 现只用一个 Cube 核；如果未来业务存在“单 tile 却位于热路径”，
+   需要在公共调度器中修正 split offset/shape 后再重新打开并行。
+4. INT8 快路仍以 2x INT4 的常驻权重显存换取低时延，并且要求上层严格
+   在模型加载期 prepack 和缓存。
+
+### 16.6 上板验证顺序与判定标准
+
+首先重新编译，再分 weight 路径逐个跑三个失败 case：
+
+```bash
+bash build.sh -R matmul/grouped_matmul_situ_quant -cu ascend950
+
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --only empty_experts --weight-path both
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --only m_tail_baseM --weight-path both
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --only linear_beta_off --weight-path both
+```
+
+或用 pytest 一次跑完 packed 标准集和新增的 INT8 参数化回归：
+
+```bash
+pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+```
+
+正确性通过条件不是“错误比例变小”，而是两条 weight 路径的 `y`
+都满足 `rtol=0, atol=1`，`y_scale` 都满足 `rtol=5e-3, atol=1e-5`。最后再做
+M=1024 性能回归：
+
+```bash
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --benchmark --only business_decode_1024 --weight-path both --warmup 10 --repeats 50
+```
+
+预期 pre-expanded INT8 仍保持在已测 242.979 us 附近，不会回退到 packed
+INT4 的 426.587 us。如果三个 case 仍失败，优先使用本轮新增的
+`case:weight-path`、expert 区间和 bad-row index 输出判断：两路径同一行错误继续查
+Stage-1 块覆盖；只有 packed 路径错误则回查 Stage-0 解包；只有 scale 错误才转向
+Stage-2 absmax/动态量化。

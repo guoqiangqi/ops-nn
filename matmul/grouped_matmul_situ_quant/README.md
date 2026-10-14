@@ -139,7 +139,7 @@ pip install --force-reinstall dist/cann_ops_nn_*.whl
 
 # ③ 运行精度验证（无 wheel 时脚本自动 JIT 编译本算子 csrc）
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
-# 只验证预展开 INT8 NZ 快路径（M=1024 业务 shape）：
+# 验证预展开 INT8 NZ 快路径（三个边界精度 case + M=1024 业务 shape）：
 pytest -sv matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py::test_grouped_matmul_situ_quant_preexpanded_weight
 # 同一业务 shape 直接对比 packed INT4 兼容路径与 pre-expanded INT8 低延迟路径
 # prepack/H2D 在 NPU Event 计时区间之外，输出会显式打印 weight dtype/shape/常驻大小：
@@ -167,6 +167,21 @@ baseM=64，更大 M 选 256；N=6144 选 baseN=256。
 已通过 shape 的 tiling 逐字节不变（调度器每组重算 curBaseM，吸附只影响 L1/L0
 槽位、epilogue UB 与 per-core workspace 步长）。同时补齐基线同款 AIC:AIV=1:2
 核比校验。详见 `ops-nn/Anotes/lanqu/fix_bugs/2026-10-09_gmsq_python_precision_verify.md`。
+
+### 末 expert 单 tile 精度修复（2026-10-14，待上板回归）
+
+`empty_experts` / `m_tail_baseM` / `linear_beta_off` 的公共条件不是 Situ 属性，
+而是最后一个有效 expert 的 GMM 只有一个原始 tile，分别为
+`8x64` / `44x256` / `16x64`。上游 `BlockSchedulerGmmSwatWithTailSplit` 在最后
+group 中会继续把这个 tile 拆给空闲 Cube 核；arch35 FixPipe 路径对这种
+“整个 problem 就是一个 tile”的二次拆分存在尾行覆盖/拼接精度风险。
+
+融合算子现使用局部 `GmsqBlockScheduler`：当
+`ceil(groupM/curBaseM) * ceil(N/baseN) == 1` 时不执行二次 tail split，仍由一个
+Cube 核完整计算原 tile；多 tile 的最后 group 保持上游调度。因此
+M=1024/N=6144 的多 N-tile 并行不变。该调度器在 INT4 展开后和预展开
+INT8 共用，测试已将上述三个 case 加入 INT8 显式回归。完整证据链与
+上板命令见 `Anotes/sg/1012/02_small_shape_performance_optimization.md`。
 
 ### 小 shape 性能优化（2026-10-13）
 

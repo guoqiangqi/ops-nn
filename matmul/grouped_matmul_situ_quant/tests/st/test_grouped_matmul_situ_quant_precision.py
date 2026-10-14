@@ -483,10 +483,13 @@ def _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, gro
         if seg_bad:
             print(f"    expert {expert} rows[{r0}:{r1}]: {seg_bad} bad rows")
     if int(bad_rows.sum()):
-        first_bad_row = int(torch.nonzero(bad_rows)[0])
-        last_bad_row = int(torch.nonzero(bad_rows)[-1])
+        bad_row_indices = torch.nonzero(bad_rows).flatten()
+        first_bad_row = int(bad_row_indices[0])
+        last_bad_row = int(bad_row_indices[-1])
         print(f"    bad rows: {int(bad_rows.sum())}/{bad_rows.shape[0]} "
               f"(first={first_bad_row}, last={last_bad_row})")
+        if bad_row_indices.numel() <= 64:
+            print(f"    bad row indices: {bad_row_indices.tolist()}")
         # Element dump: the first bad row only (chunk-safe for the extreme shapes).
         row = actual_y[first_bad_row].int() - expected_y[first_bad_row].int()
         cols = torch.nonzero(row.abs() > 1)[:max_dump].flatten().tolist()
@@ -508,6 +511,8 @@ def _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, gro
 def run_case(case, preexpanded_weight=False):
     """Run one (name, E, M, K, N, groups, beta, linear_beta, activate_left, style) case."""
     name, e, m, k, n, groups, beta, linear_beta, activate_left, style = case
+    weight_path = "pre-expanded-int8" if preexpanded_weight else "packed-int4"
+    diagnostic_name = f"{name}:{weight_path}"
     assert sum(groups) == m and len(groups) == e and all(g >= 0 for g in groups), \
         f"{name}: invalid group list {groups}"
     assert n % 2 == 0, f"{name}: N must be even"
@@ -553,14 +558,14 @@ def run_case(case, preexpanded_weight=False):
         y_bad = int((y_diff > 1).sum())
         del y_diff
         if y_bad or not scale_ok:
-            _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, groups)
+            _dump_mismatch(diagnostic_name, actual_y, expected_y, actual_scale, expected_scale, groups)
         torch.testing.assert_close(actual_y, expected_y, rtol=0, atol=1)
     else:
         # Chunked path: assert_close's integer upcast would materialize a ~6.3 GB
         # int32 diff at once for 516096 x 3072. Same verdict, chunk-wise.
         y_max_diff, y_bad, bad_rows = _y_stats_chunked(actual_y, expected_y)
         if y_bad or not scale_ok:
-            _dump_mismatch(name, actual_y, expected_y, actual_scale, expected_scale, groups,
+            _dump_mismatch(diagnostic_name, actual_y, expected_y, actual_scale, expected_scale, groups,
                            y_stats=(y_max_diff, y_bad, bad_rows))
         if y_bad:
             raise AssertionError(
@@ -568,7 +573,6 @@ def run_case(case, preexpanded_weight=False):
                 f"dequant_situ_quant standard rtol=0/atol=1")
     torch.testing.assert_close(actual_scale, expected_scale, rtol=5e-3, atol=1e-5)
 
-    weight_path = "pre-expanded-int8" if preexpanded_weight else "packed-int4"
     print(f"[PASS] {name} ({weight_path}): E={e} M={m} K={k} N={n} | "
           f"y max|diff|={y_max_diff} (>1 count={y_bad}/{actual_y.numel()}) | "
           f"scale max rel err={scale_rel_max:.3e}")
@@ -667,12 +671,28 @@ def test_grouped_matmul_situ_quant_precision(case):
     run_case(case)
 
 
-def test_grouped_matmul_situ_quant_preexpanded_weight():
-    """Regression for the low-latency path that bypasses per-call weight expansion."""
+_PREEXPANDED_REGRESSION_NAMES = {
+    "empty_experts",
+    "m_tail_baseM",
+    "linear_beta_off",
+    "business_decode_1024",
+}
+_PREEXPANDED_REGRESSION_CASES = [
+    case for case in STANDARD_CASES if case[0] in _PREEXPANDED_REGRESSION_NAMES
+]
+
+
+@pytest.mark.parametrize("case", _PREEXPANDED_REGRESSION_CASES, ids=lambda c: c[0])
+def test_grouped_matmul_situ_quant_preexpanded_weight(case):
+    """Precision regressions for the INT8 low-latency path.
+
+    Cover the business decode shape plus the empty-expert, single-original-tile
+    tail-split, M-tail, and linear_beta=0 boundaries that previously exposed
+    precision problems in the shared GMM/Situ stages.
+    """
     reason = _skip_reason()
     if reason is not None:
         pytest.skip(reason)
-    case = next(case for case in STANDARD_CASES if case[0] == "business_decode_1024")
     run_case(case, preexpanded_weight=True)
 
 
