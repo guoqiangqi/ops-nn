@@ -10,89 +10,25 @@
 
 /*!
  * \file quant_batch_matmul_v3_x2_pergroup.h
- * \brief 1952 (MC62CM12AA, __NPU_ARCH__ == 5102) X2 Per-Group kernel for quant_batch_matmul_v3.
- *        AIC and AIV classes live in this one file so the GM ring-slot contract (D6) and the
- *        three-phase cross-core handshake (D7) stay in a single place.
+ * \brief MC62/5102 A8W8 X2 per-group kernel with direct L0C -> UB output.
  *
- *        Stage 2 (S2.3/S2.4) A8W8 implementation, low-level primitives only (F27):
- *          - AIC: computes scale groups with MMAD and hands each group's dequantized FP16 block P_g
- *            to the AIV through a per-core GM ring window in user1. The C310 vector-scale FixPipe
- *            (VDEQF16, L1 scale tensor) writes P_g directly to the ring slot -- the GM-dst backend
- *            is the bring-up default: the 5102 driver's UB-dst FixPipe variant (CFG_ROW_MAJOR_UB,
- *            used by the existing pertile kernels) needs no ring staging in L1 but is deferred
- *            (coding plan P26 changelog #19, TODO(S2.6)).
- *          - AIV: never touches x1/x2/scale and never dequantizes (N2): it reads P_g (already
- *            FP16) from the ring, accumulates all groups of an output block in FP32, adds bias once
- *            (P2/N3, bias is NOT in the cube path, matmulTiling.isBias stays 0) and casts back to
- *            FP16 (y dtype is FP16, checker-enforced) for the final store.
+ * M1=baseM remains the full L1 tile; each MMAD computes M0=baseM/2 rows.
+ * Both M halves have separate FP32 accumulators. The common producer/consumer
+ * frame order is tile -> m0 -> t -> g, so an unfinished INT32 group in L0C
+ * cannot be overwritten by the other M half. A group is initialized once,
+ * retained across partial L1 windows, and dequantized to FP16 only at its end.
  *
- *        Block structure (design doc 7.3 / coding plan 1): M1 == baseM is the L1-resident tile
- *        height and is NEVER computed on directly; M0 == baseM / 2 (X2_PERGROUP_L0_M_SPLIT == 2)
- *        is the L0A/B + MMAD + ring-slot row count; N0 == baseN; K0 == baseK (chunk K span).
+ * Two FP16 UB group slots are selected by g&1. FIX -> V publishes completed
+ * data; V -> FIX returns a slot only after its Vector reads have retired.
+ * Fusion uses in-core TQueSync ids 2/3 and 4/5; the separated launch uses
+ * CrossCoreFlag ids 8/9 and 10/11. In-core scale slots keep ids 0/1.
+ * L0A/B reuse events keep M_MTE1 ids 3/4, avoiding TPipe-owned ids 0/1/2.
  *
- *        Frame determinism (D7): both sides decode the SAME tile id and derive the SAME
- *        (tile, t, m0, g) production order from the SAME tilingData fields -- identical formulas,
- *        unchanged order. The host guarantees (CalcL1StepK) that kAL1 | groupSizeK or the whole
- *        group fits into one kL1 tile, so a kL1 tile never straddles group boundaries: for a given
- *        (t, g) the group's K span inside the tile is well-defined on both sides.
- *
- *        Cross-core handshake (D7 three-phase, no first-round skip):
- *          - VEC2CUBE = {8, 9}, CUBE2VEC = {10, 11}: depth-2, families do not overlap (coding plan
- *            P9; the older cmct mix-kernel's overlapping {8,9}/{9,10} would serialize a stale
- *            count, rejected as a footgun). Ring slot is selected by group parity (g & 1).
- *            Fusion-only TQueSync uses VEC2CUBE={2,3}, CUBE2VEC={4,5} instead: in-core IDs
- *            are 0..7, scale slots already use 0/1, and SDK IDs 6/7 are reserved.
- *          - AIV pre-releases BOTH VEC2CUBE credits once at Process start -- before anything else,
- *            including the idle-core early exit; the AIC drains both at Process end.
- *            Unconditional on both sides, so idle CV pairs exit balanced.
- *          - Per (tile, t, m0, g): AIC waits VEC2CUBE+slot (PIPE_FIX, the pipe that writes the
- *            ring) before the group FixPipe, sets CUBE2VEC+slot (PIPE_FIX) after it. The AIV waits
- *            CUBE2VEC+slot, consumes the ring slot via MTE2 into UB, runs the vector chain and
- *            returns VEC2CUBE+slot. Both sides use PIPE_MTE2 for the return leg: the slot's LAST
- *            touch on the wait side is the MTE2 read (vector ops act on the UB copy, D7/S6);
- *            PipeBarrier<PIPE_ALL> retires every access to the slot before the credit returns.
- *          - The AIV replays the AIC's exact (tile, t, m0, g) order (t-major with m0 inner): a
- *            m0-major consumer would let the ring slot of (t, m0=0, g) be overwritten before use
- *            whenever kL1TileCnt > 1. Consequence: two FP32 accumulators accUB[2] (one per m0
- *            half), both live until the whole t-loop of a tile is done; copy-outs run afterwards.
- *
- *        dbL0c tier: L0C halves pingpong per group (l0c slot = g & 1). Each group end moves its
- *        block out via FixPipe (unitFlag = 0, F26 contract) and releases the half with
- *        SetFlag<FIX_M> for group g+2; the next user waits FIX_M once before its first MMAD.
- *        N1: integer results of different scale groups NEVER merge in L0C -- every group end
- *        FixPipe moves the block out and the next group re-initialises its half
- *        (cmatrixInitVal on chunk 0).
- *
- *        In-core event ids (pre-set in the AIC Process prologue, drained at its end; each id has
- *        exactly one pre-set and one drain so counts can never leak on 950, F27/S3):
- *          MTE1_MTE2 0/1  L1 A+B tile double buffer (t & 1); paired MTE2_MTE1 self-sync per load.
- *          FIX_MTE2  0/1  per-group scale row L1 slot (g & 1); MTE2_FIX self-sync per load.
- *          M_MTE1    3/4  L0A/B chunk double buffer (ci & 1); MTE1_M 0/1 self-sync per load.
- *          FIX_M     0/1  L0C half availability (g & 1 under dbL0c); M_FIX self-pair at group end.
- *          TPipe::Init/Destroy own M_MTE1 IDs 0/1/2 on 5102. Our pre-sets and drains use 3/4,
- *          matching block_mmad_pertile's QBMM_CUBE_SYNC_MTE1_FLAG=3, to avoid duplicate SetFlag.
- *
- *        A8W8 scope (Phase 2 decision): the A8W4 kernel (BType = AscendC::int4b_t) is deferred --
- *        TODO(A8W4) markers here and a hard checker gate with the same tag.
- *        No fixShiftVal usage for A8W8 on 5102: the repo's fixShiftVal material is A16-only
- *        (pingpong/iterbatch/mergebatch FIX_SHIFT_VAL_LEN_A16W16=58, antiquant A16W8=29,
- *        shiftValue_{42} under __NPU_ARCH__==5102). Deviation from plan R2/F25 --
- *        TODO(S2.6) verify the driver's default shift handling on real hardware.
- *        L2 policy: BasicAPITilingData carries no l2CacheDisable field, so under 5102
- *        CACHE_MODE_DISABLE is applied unconditionally to x1/x2/scale and to the ring on BOTH
- *        sides (the ring is written by the AIC's FixPipe and read by the AIV's MTE2; a stale L2
- *        line would cross the CV pair).
- *
- *        Host-side coupling (S2.2, must stay in sync with op_host/arch35/x2_pergroup_tiling.cpp):
- *          - GetWorkspaceSize reserves usedCoreNum x X2PG_DEPTH x M0 x baseN x 2 bytes (user1);
- *            both sides derive the per-core window here as 2 x (baseM/2) x baseN halfs.
- *          - CalcBaseBlock budgets the AIV UB floor plan as 14 * M0N0 + 4 * N0 bytes
- *            (2*M0N0*4 accUB + M0N0*4 castTmp + M0N0*2 blockG + N0*4 bias below).
- *          - CalcBaseBlock pins baseM to a multiple of 32 and >= 32: the m0 row-block math below
- *            (l1M0BlockOff = m0 * (m0Size_ / X2PG_BLOCK_CUBE), mStep = ceilDiv(mActual, 16)) holds
- *            only when every m0 half is whole 16-row fractals; it also caps baseM at 256 (uint8
- *            repeat masks, M0 <= 128). A ceiled baseM may exceed m -- every consumer is topped at
- *            mTileActual / mActual, so the padded area is never read.
+ * UB layout: optional FP32 bias[N0] | two FP16[M0,N0] slots | FP32 castTmp |
+ * two FP32[M0,N0] accumulators = 16*M0*N0 + optional 4*N0 bytes.
+ * Final FP16 output reuses castTmp through a half alias, protected by
+ * V -> MTE3 and MTE3 -> V synchronization. No user GM ring is allocated.
+ * A8W4 remains deferred to the next version; M/2 remains until version 6.
  */
 #pragma once
 
@@ -178,7 +114,7 @@ __aicore__ inline void X2pgDebugPrintLocal(const AscendC::LocalTensor<T>& tensor
 #if X2PG_CV_FUSION_ONLY
 // TQueSync uses in-core event IDs (0..7), unlike CrossCoreFlag.
 // MTE2_FIX/FIX_MTE2 IDs 0/1 already belong to the L1 scale slots; SDK IDs 6/7 are reserved.
-constexpr uint16_t X2PG_VEC2CUBE_FLAG = 2;   // MTE2 -> FIX: ring slot free, IDs 2/3
+constexpr uint16_t X2PG_VEC2CUBE_FLAG = 2;   // V -> FIX: UB slot free, IDs 2/3
 constexpr uint16_t X2PG_CUBE2VEC_FLAG = 4;   // FIX -> MTE2: fresh P_g, IDs 4/5
 static_assert(X2PG_VEC2CUBE_FLAG >= 2 && X2PG_VEC2CUBE_FLAG + 1 < 6 &&
               X2PG_CUBE2VEC_FLAG >= 2 && X2PG_CUBE2VEC_FLAG + 1 < 6,
@@ -209,6 +145,9 @@ constexpr uint32_t X2PG_B8_MIN_STEP = 2;  // two K16 blocks become one K32 L0B r
 constexpr uint32_t X2PG_C0_BYTES = 32;    // K0_INT8 = AuxGetC0Size<int8_t>() for A/B
 
 static_assert(X2PG_DEPTH == 2, "per-group ring slot parity (g & 1) assumes a depth-2 ring");
+
+// MC62 direct L0C -> UB, row-major output; dstStride is in destination elements.
+constexpr AscendC::FixpipeConfig X2PG_FIX_TO_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
 
 // Fusion-only additions: synchronization adaptation.
 // Repository pattern: conv3d_backprop_input_v2/.../impl/conv_bp_input_sub_func_sync.h,
@@ -300,14 +239,12 @@ public:
         const uint32_t businessId = AscendC::GetBlockIdx() / DequantBmm::GetTaskRation();
         const uint32_t blockNum = AscendC::GetBlockNum();
         const uint64_t kL1TileCnt = DequantBmm::CeilDiv(k_, kAL1_);
-        AscendC::GlobalTensor<GroupOutType> ringGm;
-        ringGm.SetGlobalBuffer((__gm__ GroupOutType*)(user1_ + static_cast<uint64_t>(businessId) *
-                                                                    ringPerCoreHalfs_ * sizeof(GroupOutType)));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        ringGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
+        const uint64_t biasBytes = tilingData_->params.biasDtype == static_cast<uint32_t>(DT_FLOAT16) ?
+            baseN_ * sizeof(float) : 0;
+        const AscendC::LocalTensor<GroupOutType> groupSlots(
+            AscendC::TPosition::VECCALC, biasBytes, X2PG_DEPTH * (baseM_ / X2PG_L0_SPLIT) * baseN_);
 
-        // NOTE: the (tile, t, m0, g) frame order here is the D7 replay contract -- re-derived
+        // NOTE: the (tile, m0, t, g) frame order here is the D7 replay contract -- re-derived
         // bit-for-bit in QbmmX2PergroupAiv::Process; any change here must land there too.
         for (uint32_t tileIdx = businessId; tileIdx < tileCnt; tileIdx += blockNum) {
             const uint32_t mIdx = tileIdx % mCnt;
@@ -325,39 +262,39 @@ public:
                 static_cast<uint32_t>(AscendC::Std::min(baseN_, n_ >= nStart ? n_ - nStart : 0));
             const uint32_t m0Cnt = (mTileActual + m0Size_ - 1) / m0Size_;
 
-            for (uint64_t t = 0; t < kL1TileCnt; ++t) {
-                const uint64_t kTileStart = t * kAL1_;
-                const uint32_t kTileLen =
-                    static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
-                const uint16_t l1Buf = t & 1;
-                // L1 double-buffer cadence (cmct block lines 630-700 verbatim): acquire ->
-                // MTE2 load -> MTE2 self-sync (landing) -> MTE1/cube work -> release at tile end.
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
-                CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
-                CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
+            for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
+                const uint32_t mActual = AscendC::Std::min(
+                    static_cast<uint64_t>(m0Size_),
+                    static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
+                // L1 A tile spans baseM (M1); this m0 half is the m1 row slice starting at
+                // l1M0BlockOff (in 16-element fractal rows).
+                const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
+                for (uint64_t t = 0; t < kL1TileCnt; ++t) {
+                    const uint64_t kTileStart = t * kAL1_;
+                    const uint32_t kTileLen =
+                        static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
+                    const uint16_t l1Buf = t & 1;
+                    // L1 double-buffer cadence (cmct block lines 630-700 verbatim): acquire ->
+                    // MTE2 load -> MTE2 self-sync (landing) -> MTE1/cube work -> release at tile end.
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
+                    CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
+                    CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
+                    AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
 
-                // Host invariant (CalcL1StepK): kAL1 | G or G | kAL1, so every g in this range has
-                // a non-empty K span inside this tile.
-                const uint64_t gStart = kTileStart / groupSizeK_;
-                const uint64_t gEnd = AscendC::Std::min(DequantBmm::CeilDiv(kTileStart + kTileLen,
-                                                                            groupSizeK_),
-                                                        groupCount_);
-                for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
-                    const uint32_t mActual = AscendC::Std::min(
-                        static_cast<uint64_t>(m0Size_),
-                        static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
-                    // L1 A tile spans baseM (M1); this m0 half is the m1 row slice starting at
-                    // l1M0BlockOff (in 16-element fractal rows).
-                    const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
+                    // Host invariant (CalcL1StepK): kAL1 | G or G | kAL1, so every g in this range has
+                    // a non-empty K span inside this tile.
+                    const uint64_t gStart = kTileStart / groupSizeK_;
+                    const uint64_t gEnd = AscendC::Std::min(DequantBmm::CeilDiv(kTileStart + kTileLen,
+                                                                                groupSizeK_),
+                                                            groupCount_);
                     for (uint64_t g = gStart; g < gEnd; ++g) {
                         const uint32_t ringSlot = g & 1;
                         ProcessOneGroup(batchBOffset, nStart, nTileActual, mTileActual, mActual, kTileStart,
-                                        kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, ringGm);
+                                        kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, groupSlots);
                     }
+                    AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf); // L1 half reusable at t + 2
                 }
-                AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf); // L1 half reusable at t + 2
             }
         }
 
@@ -491,19 +428,23 @@ private:
     __aicore__ inline void ProcessOneGroup(uint64_t batchBOffset, uint32_t nStart, uint32_t nTileActual,
                                            uint32_t mTileActual, uint32_t mActual, uint64_t kTileStart,
                                            uint32_t kTileLen, uint16_t l1Buf, uint64_t l1M0BlockOff, uint64_t g,
-                                           uint32_t ringSlot, const AscendC::GlobalTensor<GroupOutType>& ringGm)
+                                           uint32_t ringSlot, const AscendC::LocalTensor<GroupOutType>& groupSlots)
     {
         // This group's K span inside the tile (host invariant: non-empty for every g in range).
         const uint64_t kGroupStart = g * groupSizeK_;
         const uint64_t kSpanStart = kGroupStart > kTileStart ? kGroupStart : kTileStart;
         const uint64_t kSpanEnd = AscendC::Std::min(kTileStart + kTileLen,
                                                     AscendC::Std::min(kGroupStart + groupSizeK_, k_));
+        const bool firstGroupSpan = (kSpanStart == kGroupStart);
+        const bool finalGroupSpan = (kSpanEnd == AscendC::Std::min(kGroupStart + groupSizeK_, k_));
         const uint64_t kChunkLen = kSpanEnd - kSpanStart;
         const uint64_t chunkCnt = DequantBmm::CeilDiv(kChunkLen, baseK_);
         // dbL0C is a buffer count: alternate only for 2; a single buffer always uses L0C base.
         const uint64_t l0cSlot = (dbL0c_ == 2) ? (g & 1) : 0;
 
-        CopyScale1L1(batchBOffset, nStart, nTileActual, g, l1Buf, ringSlot);
+        if (finalGroupSpan) {
+            CopyScale1L1(batchBOffset, nStart, nTileActual, g, l1Buf, ringSlot);
+        }
 
 #if QBMM_X2PG_DEBUG
         const bool debugFirstFrame = !debugSampled_ && AscendC::GetBlockIdx() == 0 &&
@@ -544,7 +485,9 @@ private:
 #endif
         // L0C slot gate: wait for the previous Fixpipe on this slot before the first MMAD.
         // The slot belongs to this group until its own Fixpipe finishes reading.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+        if (firstGroupSpan) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+        }
 #if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
         if (debugFirstFrame) {
             // FIX_M waits on the M pipe; M->S confirms that this gate has actually retired.
@@ -580,9 +523,9 @@ private:
             mmadParams.disableGemv = true;
             mmadParams.cmatrixSource = false; // 3-arg Mmad, no bias (F4: bias lives on the AIV)
             // Single-buffer UnitFlag retains the block until the final chunk hands it to Fixpipe.
-            mmadParams.unitFlag = (dbL0c_ == 2) ? 0 : (ci + 1 == chunkCnt ? FINAL_ACCUMULATION
+            mmadParams.unitFlag = (dbL0c_ == 2) ? 0 : (finalGroupSpan && ci + 1 == chunkCnt ? FINAL_ACCUMULATION
                                                                         : NON_FINAL_ACCUMULATION);
-            mmadParams.cmatrixInitVal = (ci == 0); // per-GROUP init (N1), chunks accumulate within
+            mmadParams.cmatrixInitVal = (firstGroupSpan && ci == 0); // per-GROUP init (N1), chunks accumulate within
             AscendC::Mmad(c1Local_[l0cSlot * l0cHalfElems_], aL0Local_[l0AOff], bL0Local_[l0BOff],
                          mmadParams);
 #if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
@@ -605,6 +548,10 @@ private:
             AscendC::PRINTF("[X2PG][AIC L0 release done] M->S complete\n");
         }
 #endif
+        // Retain the complete INT32 group in L0C until its final L1 window.
+        if (!finalGroupSpan) {
+            return;
+        }
         // Group end: FixPipe the dequantized FP16 block into the ring slot (ringSlot == g & 1).
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cSlot);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cSlot); // all MMAD writes landed in L0C
@@ -616,103 +563,20 @@ private:
             AscendC::DumpTensor(c1Local_[l0cSlot * l0cHalfElems_], 1201, 16);
         }
 #endif
-        X2pgWaitCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot); // slot free (D7)
+        X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot); // slot free (D7)
         AscendC::FixpipeParamsC310 intriParams;
         intriParams.nSize = nTileActual;
         intriParams.mSize = mActual;
-        intriParams.dstStride = nTileActual; // ring slot rows are packed (32B-mult rows)
+        intriParams.dstStride = nTileActual; // row-major UB row stride, in half elements
+        intriParams.dualDstCtl = 0; // vector dequantization forbids dual-destination split mode
+        intriParams.subBlockId = false;
         intriParams.srcStride = DequantBmm::Align(mActual, X2PG_BLOCK_CUBE);
         intriParams.quantPre = QuantMode_t::VDEQF16; // L0C is int32, output dtype is half (cmct verbatim)
         intriParams.unitFlag = (dbL0c_ == 2) ? 0 : FINAL_ACCUMULATION; // release single-buffer UnitFlag
         intriParams.params = {1, 1, 1};
-#if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
-        if (debugFirstFrame) {
-            AscendC::PRINTF("[X2PG][Fixpipe params] M=%u N=%u srcStride=%u dstStride=%u quantPre=%u unitFlag=%u\n",
-                            mActual, nTileActual, static_cast<uint32_t>(intriParams.srcStride),
-                            intriParams.dstStride, static_cast<uint32_t>(intriParams.quantPre),
-                            static_cast<uint32_t>(intriParams.unitFlag));
-            AscendC::PRINTF("[X2PG][Fixpipe address] gmDst=%lu l0cByteOff=%lu scaleL1ByteOff=%lu slotBytes=%lu\n",
-                            reinterpret_cast<uint64_t>(ringGm[ringSlot * ringSlotHalfs_].GetPhyAddr()),
-                            l0cSlot * l0cHalfElems_ * sizeof(AccType),
-                            L1ScaleOff(l1Buf, ringSlot) * sizeof(uint64_t),
-                            ringSlotHalfs_ * sizeof(GroupOutType));
-            // The compiler wrapper already passes the user workspace. Compare it with
-            // the system allocation base before touching GM; host must budget this prefix.
-            const uint64_t sysWorkspaceAddr = reinterpret_cast<uint64_t>(GetSysWorkSpacePtr());
-            const uint64_t userWorkspaceAddr = reinterpret_cast<uint64_t>(user1_);
-            const uint64_t ringBytes = ringPerCoreHalfs_ * sizeof(GroupOutType) * AscendC::GetBlockNum();
-            AscendC::PRINTF("[X2PG][workspace bounds] sys=%lu user=%lu offset=%lu reserved=%lu ringBytes=%lu required=%lu\n",
-                            sysWorkspaceAddr, userWorkspaceAddr,
-                            userWorkspaceAddr >= sysWorkspaceAddr ? userWorkspaceAddr - sysWorkspaceAddr : 0,
-                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE), ringBytes,
-                            static_cast<uint64_t>(AscendC::RESERVED_WORKSPACE) + ringBytes);
-            // Validate FIX->S and the preceding scale/MMAD/ring gates BEFORE any transfer.
-            AscendC::PRINTF("[X2PG][AIC FIX preflight wait] FIX->S before transfers\n");
-            X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
-            AscendC::PRINTF("[X2PG][AIC FIX preflight done] FIX pipeline ready\n");
-            // Probe the base L0C->GM path before enabling tensor dequantization. Borrow ONLY
-            // the current acquired slot, and skip when an int32 tile would exceed its capacity.
-            // The normal half Fixpipe below overwrites this scratch data before notifying AIV.
-            const uint64_t rawBytes = static_cast<uint64_t>(mActual) * nTileActual * sizeof(AccType);
-            if (rawBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
-                auto rawGm = ringGm[ringSlot * ringSlotHalfs_].template ReinterpretCast<AccType>();
-                // This confirms scalar access to the acquired slot, not DMA access. Clean the
-                // scalar cache line before and after the probe so later DMA samples stay fresh.
-                constexpr AccType gmProbe = static_cast<AccType>(0x12345678);
-                AscendC::PRINTF("[X2PG][AIC GM probe begin] scalar write/read\n");
-                rawGm.SetValue(0, gmProbe);
-                AscendC::PRINTF("[X2PG][AIC GM probe store submitted] DCCI begin\n");
-                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
-                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
-                AscendC::PRINTF("[X2PG][AIC GM probe DCCI submitted] DDR barrier begin\n");
-                AscendC::DataSyncBarrier<AscendC::MemDsbT::DDR>();
-                AscendC::PRINTF("[X2PG][AIC GM probe DDR done] scalar read begin\n");
-                const AccType gmProbeActual = rawGm.GetValue(0);
-                AscendC::PRINTF("[X2PG][AIC GM probe done] value=%d expected=%d\n",
-                                static_cast<int32_t>(gmProbeActual), static_cast<int32_t>(gmProbe));
-                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
-                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
-                // NZ bypasses NZ2ND. Its dstStride is in 32-byte blocks, not ND elements.
-                const uint64_t nzRows = DequantBmm::Align(mActual, X2PG_BLOCK_CUBE);
-                const uint64_t nzBytes = nzRows * DequantBmm::Align(nTileActual, X2PG_BLOCK_CUBE) * sizeof(AccType);
-                if (nzBytes <= ringSlotHalfs_ * sizeof(GroupOutType)) {
-                    AscendC::FixpipeParamsC310<AscendC::CO2Layout::NZ> nzParams;
-                    nzParams.nSize = nTileActual;
-                    nzParams.mSize = mActual;
-                    nzParams.srcStride = intriParams.srcStride;
-                    nzParams.dstStride = nzRows * X2PG_BLOCK_CUBE * sizeof(AccType) / X2PG_C0_BYTES;
-                    nzParams.quantPre = QuantMode_t::NoQuant;
-                    nzParams.unitFlag = 0;
-                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe wait] dstStrideBlocks32B=%u bytes=%lu\n",
-                                    nzParams.dstStride, nzBytes);
-                    AscendC::Fixpipe<AccType, AccType, AscendC::CFG_NZ>(
-                        rawGm, c1Local_[l0cSlot * l0cHalfElems_], nzParams);
-                    X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
-                    AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
-                                                    AscendC::DcciDst::CACHELINE_OUT>(rawGm);
-                    AscendC::PRINTF("[X2PG][AIC raw NZ Fixpipe done] dot00=%d\n",
-                                    static_cast<int32_t>(rawGm.GetValue(0)));
-                }
-                auto rawParams = intriParams;
-                rawParams.quantPre = QuantMode_t::NoQuant;
-                rawParams.deqScalar = 0;
-                rawParams.unitFlag = 0; // do not change the UnitFlag bits needed by the real Fixpipe
-                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe wait] int32->int32 begin, bytes=%lu\n", rawBytes);
-                AscendC::Fixpipe(rawGm, c1Local_[l0cSlot * l0cHalfElems_], rawParams);
-                X2pgDebugSyncToScalar<AscendC::HardEvent::FIX_S>();
-                AscendC::DataCacheCleanAndInvalid<AccType, AscendC::CacheLine::SINGLE_CACHE_LINE,
-                                                AscendC::DcciDst::CACHELINE_OUT>(rawGm);
-                AscendC::PRINTF("[X2PG][AIC raw ND Fixpipe done] dot00=%d\n",
-                                static_cast<int32_t>(rawGm.GetValue(0)));
-            } else {
-                AscendC::PRINTF("[X2PG][AIC raw Fixpipe skipped] int32 tile exceeds ring slot\n");
-            }
-            AscendC::PRINTF("[X2PG][AIC quant Fixpipe begin] L1 scale -> FB -> half GM\n");
-        }
-#endif
-        AscendC::Fixpipe(ringGm[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
+        AscendC::Fixpipe<GroupOutType, AccType, X2PG_FIX_TO_UB>(groupSlots[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[L1ScaleOff(l1Buf, ringSlot)], intriParams);
-        X2pgSetCvFlag<PIPE_FIX, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
+        X2pgSetCvFlag<PIPE_FIX, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot); // L0C slot free for its next group
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot); // scale slot reloadable at g + 2
 #if QBMM_X2PG_DEBUG && X2PG_CV_FUSION_ONLY
@@ -883,8 +747,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
-        X2pgWaitCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
-        X2pgWaitCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1); // D7 step 3
+        X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
+        X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1); // D7 step 3
         AscendC::SetMMLayoutTransform(false);
     }
 
@@ -914,23 +778,28 @@ public:
         groupCount_ = DequantBmm::CeilDiv(k_, groupSizeK_);
         batchC_ = tilingData->params.batchC;
         // F4/P2 bias contract: the cube path keeps isBias == 0; the only reliable bias presence
-        // signal is params.biasDtype == DT_FLOAT (an ABSENT bias input reads INT32 after
+        // signal is params.biasDtype == DT_FLOAT16 (an ABSENT bias input reads INT32 after
         // AnalyzeDtype). The AIV adds it once after the FP32 accumulation of all groups (N3).
-        hasBias_ = (tilingData->params.biasDtype == static_cast<uint32_t>(DT_FLOAT));
+        hasBias_ = (tilingData->params.biasDtype == static_cast<uint32_t>(DT_FLOAT16));
         if (hasBias_) {
-            biasGm_.SetGlobalBuffer((__gm__ float*)bias); // FLOAT bias is FP32 already
+            biasGm_.SetGlobalBuffer((__gm__ half*)bias);
         }
         m0Size_ = baseM_ / X2PG_L0_SPLIT;
         m0n0Elems_ = m0Size_ * baseN_;
         ringSlotHalfs_ = m0n0Elems_;
-        ringPerCoreHalfs_ = X2PG_DEPTH * m0n0Elems_; // host GetWorkspaceSize reserves this x 2 bytes
-        // UB floor plan (byte offsets, element lengths); the host CalcBaseBlock budgets exactly
-        //   14 * M0N0 + 4 * N0 bytes  ->  biasU | blockG | castTmp | accUB0 | accUB1
-        //                                N0*4 | M0N0*2 | M0N0*4  | M0N0*4 | M0N0*4
-        const uint64_t biasUBytes = baseN_ * sizeof(ReduceType);
-        const uint64_t blockGBytes = m0n0Elems_ * sizeof(GroupOutType);
+        ringPerCoreHalfs_ = X2PG_DEPTH * m0n0Elems_; // two UB group slots
+        // UB floor plan: two FP16 group slots, FP32 castTmp, two FP32 accumulators,
+        // and one FP32 bias row when present: 16 * M0N0 + optional 4 * N0 bytes.
+        // The FP16 bias staging row aliases castTmp's upper half. Final FP16 output
+        // uses only its lower half, so neither Fixpipe nor MTE3 touches the staging row.
+        const uint64_t biasUBytes = hasBias_ ? baseN_ * sizeof(ReduceType) : 0UL;
+        const uint64_t blockGBytes = X2PG_DEPTH * m0n0Elems_ * sizeof(GroupOutType);
         const uint64_t castTmpBytes = m0n0Elems_ * sizeof(ReduceType);
-        biasU_ = AscendC::LocalTensor<ReduceType>(AscendC::TPosition::VECCALC, 0, baseN_);
+        if (hasBias_) {
+            biasU_ = AscendC::LocalTensor<ReduceType>(AscendC::TPosition::VECCALC, 0, baseN_);
+            biasStage_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                                   biasUBytes + blockGBytes + castTmpBytes / 2, baseN_);
+        }
         blockG_ = AscendC::LocalTensor<GroupOutType>(AscendC::TPosition::VECCALC, biasUBytes, m0n0Elems_);
         castTmp_ = AscendC::LocalTensor<ReduceType>(AscendC::TPosition::VECCALC, biasUBytes + blockGBytes,
                                                     m0n0Elems_);
@@ -943,8 +812,8 @@ public:
     {
         // D7 step 1: pre-release BOTH VEC2CUBE credits before anything else (incl. the idle-core
         // early exit); the AIC drains symmetrically at its Process end.
-        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_MTE2>(X2PG_VEC2CUBE_FLAG);
-        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_MTE2>(X2PG_VEC2CUBE_FLAG + 1);
+        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(X2PG_VEC2CUBE_FLAG);
+        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(X2PG_VEC2CUBE_FLAG + 1);
 
         const uint64_t mCnt = DequantBmm::CeilDiv(m_, baseM_);
         const uint64_t nCnt = DequantBmm::CeilDiv(n_, baseN_);
@@ -952,14 +821,12 @@ public:
         const uint32_t businessId = AscendC::GetBlockIdx() / DequantBmm::GetTaskRation();
         const uint32_t blockNum = AscendC::GetBlockNum();
         const uint64_t kL1TileCnt = DequantBmm::CeilDiv(k_, kAL1_);
-        AscendC::GlobalTensor<GroupOutType> ringGm;
-        ringGm.SetGlobalBuffer((__gm__ GroupOutType*)(user1_ + static_cast<uint64_t>(businessId) *
-                                                                    ringPerCoreHalfs_ * sizeof(GroupOutType)));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        ringGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
+        const uint64_t biasBytes = tilingData_->params.biasDtype == static_cast<uint32_t>(DT_FLOAT16) ?
+            baseN_ * sizeof(float) : 0;
+        const AscendC::LocalTensor<GroupOutType> groupSlots(
+            AscendC::TPosition::VECCALC, biasBytes, X2PG_DEPTH * (baseM_ / X2PG_L0_SPLIT) * baseN_);
 
-        // Frame replay contract (D7): same tile id decode, same (tile, t, m0, g) nesting AND order
+        // Frame replay contract (D7): same tile id decode, same (tile, m0, t, g) nesting AND order
         // as QbmmX2PergroupAic::Process -- every ring slot is consumed before its overwrite.
         for (uint32_t tileIdx = businessId; tileIdx < tileCnt; tileIdx += blockNum) {
             const uint32_t mIdx = tileIdx % mCnt;
@@ -981,57 +848,53 @@ public:
             }
 
             bool accInit[X2PG_L0_SPLIT] = {false, false}; // m0Cnt <= 2 by construction (mTile <= baseM)
-            for (uint64_t t = 0; t < kL1TileCnt; ++t) {
-                const uint64_t kTileStart = t * kAL1_;
-                const uint32_t kTileLen =
-                    static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
-                const uint64_t gStart = kTileStart / groupSizeK_;
-                const uint64_t gEnd = AscendC::Std::min(DequantBmm::CeilDiv(kTileStart + kTileLen,
-                                                                            groupSizeK_),
-                                                        groupCount_);
-                for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
-                    const uint32_t mActual = AscendC::Std::min(
-                        static_cast<uint64_t>(m0Size_),
-                        static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
+            for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
+                const uint32_t mActual = AscendC::Std::min(
+                    static_cast<uint64_t>(m0Size_),
+                    static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
+                for (uint64_t t = 0; t < kL1TileCnt; ++t) {
+                    const uint64_t kTileStart = t * kAL1_;
+                    const uint32_t kTileLen =
+                        static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
+                    const uint64_t gStart = kTileStart / groupSizeK_;
+                    const uint64_t gEnd = AscendC::Std::min(DequantBmm::CeilDiv(kTileStart + kTileLen,
+                                                                                groupSizeK_),
+                                                            groupCount_);
                     for (uint64_t g = gStart; g < gEnd; ++g) {
                         const uint32_t ringSlot = g & 1;
-                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
+                        if (kTileStart + kTileLen < AscendC::Std::min((g + 1) * groupSizeK_, k_)) {
+                            continue;
+                        }
+                        CrossCoreWaitFlag<AIC_SYNC_AIV_MODE, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
                         // Block-level P_g read; exact fit, no padding (nActual is 32-mult).
-                        AscendC::DataCopyPadParams padParams;
-                        AscendC::DataCopyPad(
-                            blockG_, ringGm[ringSlot * ringSlotHalfs_],
-                            AscendC::DataCopyParams{static_cast<uint16_t>(mActual),
-                                                    static_cast<uint16_t>(nTileActual * sizeof(GroupOutType)),
-                                                    0, 0},
-                            padParams);
-                        SyncMte2V();
+                        const auto groupBlock = groupSlots[ringSlot * ringSlotHalfs_];
 #if QBMM_X2PG_DEBUG
                         if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
                             AscendC::PRINTF("[X2PG][AIV ring] m0=%u desc=%u rows=%u cols=%u\n",
                                             m0, 1210 + m0, mActual, nTileActual);
-                            X2pgDebugPrintLocal(blockG_, 1210 + m0);
+                            X2pgDebugPrintLocal(groupBlock, 1210 + m0);
                         }
 #endif
                         const uint32_t cnt = mActual * nTileActual;
                         // FP16 -> FP32 is exact; MC62 accepts CAST_NONE for this type pair.
                         if (accInit[m0]) {
-                            AscendC::Cast(castTmp_, blockG_, AscendC::RoundMode::CAST_NONE, cnt);
+                            AscendC::Cast(castTmp_, groupBlock, AscendC::RoundMode::CAST_NONE, cnt);
                             PipeBarrier<PIPE_V>(); // Add must read the completed FP32 conversion.
                             AscendC::Add(accUB_[m0 * m0n0Elems_], accUB_[m0 * m0n0Elems_], castTmp_, cnt);
                         } else {
                             // First group of this (tile, m0): open the FP32 accumulator.
-                            AscendC::Cast(accUB_[m0 * m0n0Elems_], blockG_, AscendC::RoundMode::CAST_NONE, cnt);
+                            AscendC::Cast(accUB_[m0 * m0n0Elems_], groupBlock, AscendC::RoundMode::CAST_NONE, cnt);
                             accInit[m0] = true;
                         }
-                        // F27/S1: every access to this slot is retired before the credit returns.
-                        PipeBarrier<PIPE_ALL>();
+                        // F27/S1: retire Vector reads before returning V->FIX slot credit.
+                        PipeBarrier<PIPE_V>();
 #if QBMM_X2PG_DEBUG
                         if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
                             AscendC::PRINTF("[X2PG][AIV accumulated] m0=%u desc=%u\n", m0, 1220 + m0);
                             X2pgDebugPrintLocal(accUB_[m0 * m0n0Elems_], 1220 + m0);
                         }
 #endif
-                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_MTE2>(X2PG_VEC2CUBE_FLAG + ringSlot);
+                        CrossCoreSetFlag<AIC_SYNC_AIV_MODE, PIPE_V>(X2PG_VEC2CUBE_FLAG + ringSlot);
                     }
                 }
             }
@@ -1046,14 +909,14 @@ public:
                     AddBiasBroadcast(mActual, nTileActual, m0);
                     PipeBarrier<PIPE_V>(); // Final Cast consumes the bias-adjusted accumulator.
                 }
-                AscendC::Cast(blockG_, accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
+                AscendC::Cast(castTmp_.template ReinterpretCast<GroupOutType>(), accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
                 SyncVMte3();
 #if QBMM_X2PG_DEBUG
                 if (businessId == 0 && tileIdx == 0) {
                     AscendC::PRINTF("[X2PG][AIV final] m0=%u desc=%u yOffset=%lu\n",
                                     m0, 1230 + m0, yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_);
                     PipeBarrier<PIPE_ALL>();
-                    X2pgDebugPrintLocal(blockG_, 1230 + m0);
+                    X2pgDebugPrintLocal(castTmp_.template ReinterpretCast<GroupOutType>(), 1230 + m0);
                 }
 #endif
                 AscendC::DataCopyExtParams copyParams;
@@ -1062,7 +925,7 @@ public:
                 copyParams.srcStride = 0;
                 copyParams.dstStride = (n_ - nTileActual) * sizeof(YType);
                 AscendC::DataCopyPad<YType>(yGm_[yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_],
-                                            blockG_, copyParams);
+                                            castTmp_.template ReinterpretCast<GroupOutType>(), copyParams);
                 SyncMte3V();
 #if QBMM_X2PG_DEBUG
                 if (businessId == 0 && tileIdx == 0) {
@@ -1105,10 +968,13 @@ private:
     __aicore__ inline void CopyBiasInUB(uint32_t nActual, uint32_t nStart)
     {
         AscendC::DataCopyPadParams padParams;
-        AscendC::DataCopyPad(biasU_, biasGm_[nStart],
-                             AscendC::DataCopyParams{1, static_cast<uint16_t>(nActual * sizeof(float)), 0, 0},
+        // The first group's V barrier retires this Cast before a later group can
+        // overwrite the full FP32 castTmp buffer, including its upper half.
+        AscendC::DataCopyPad(biasStage_, biasGm_[nStart],
+                             AscendC::DataCopyParams{1, static_cast<uint16_t>(nActual * sizeof(half)), 0, 0},
                              padParams);
         SyncMte2V();
+        AscendC::Cast(biasU_, biasStage_, AscendC::RoundMode::CAST_NONE, nActual);
     }
 
     // Add the FP32 bias once after all groups: repeat across rows, splitting columns into
@@ -1128,7 +994,7 @@ private:
 
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* tilingData_ = nullptr;
     AscendC::TPipe* tPipe_ = nullptr;
-    AscendC::GlobalTensor<float> biasGm_;
+    AscendC::GlobalTensor<half> biasGm_;
     AscendC::GlobalTensor<YType> yGm_;
     GM_ADDR user1_ = nullptr;
     uint64_t m_ = 0;
@@ -1147,6 +1013,7 @@ private:
     uint64_t ringPerCoreHalfs_ = 0;
 
     AscendC::LocalTensor<ReduceType> biasU_;
+    AscendC::LocalTensor<half> biasStage_;
     AscendC::LocalTensor<GroupOutType> blockG_;
     AscendC::LocalTensor<ReduceType> castTmp_;
     AscendC::LocalTensor<ReduceType> accUB_; // two M0N0 halves back to back (m0 * m0n0Elems_)
@@ -1156,8 +1023,8 @@ public:
     __aicore__ inline void ReleaseInitialRingCredits()
     {
         // D7 step 1: pre-release both slots.  The AIC drains the two final credits at Process end.
-        X2pgSetCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);
-        X2pgSetCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1);
+        X2pgSetCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);
+        X2pgSetCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1);
     }
 
     __aicore__ inline void PrepareOutputTile(uint32_t nTileActual, uint64_t nStart)
@@ -1169,33 +1036,27 @@ public:
 
     __aicore__ inline void AccumulateGroupFromRing(uint32_t mActual, uint32_t nTileActual, uint32_t m0,
                                            uint32_t ringSlot,
-                                           const AscendC::GlobalTensor<GroupOutType>& ringGm,
+                                           const AscendC::LocalTensor<GroupOutType>& groupSlots,
                                            uint32_t businessId, uint32_t tileIdx, uint64_t t, uint64_t g,
                                            bool (&accInit)[X2PG_L0_SPLIT])
     {
-        X2pgWaitCvFlag<PIPE_FIX, PIPE_MTE2>(X2PG_CUBE2VEC_FLAG + ringSlot);
-        AscendC::DataCopyPadParams padParams;
-        AscendC::DataCopyPad(
-            blockG_, ringGm[ringSlot * ringSlotHalfs_],
-            AscendC::DataCopyParams{static_cast<uint16_t>(mActual),
-                                    static_cast<uint16_t>(nTileActual * sizeof(GroupOutType)), 0, 0},
-            padParams);
-        SyncMte2V();
+        X2pgWaitCvFlag<PIPE_FIX, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
+        const auto groupBlock = groupSlots[ringSlot * ringSlotHalfs_];
 #if QBMM_X2PG_DEBUG
         if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
             AscendC::PRINTF("[X2PG][AIV ring] m0=%u desc=%u rows=%u cols=%u\n",
                             m0, 1210 + m0, mActual, nTileActual);
-            X2pgDebugPrintLocal(blockG_, 1210 + m0);
+            X2pgDebugPrintLocal(groupBlock, 1210 + m0);
         }
 #endif
         const uint32_t cnt = mActual * nTileActual;
         // FP16 -> FP32 is exact; MC62 accepts CAST_NONE for this type pair.
         if (accInit[m0]) {
-            AscendC::Cast(castTmp_, blockG_, AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::Cast(castTmp_, groupBlock, AscendC::RoundMode::CAST_NONE, cnt);
             PipeBarrier<PIPE_V>(); // Add must read the completed FP32 conversion.
             AscendC::Add(accUB_[m0 * m0n0Elems_], accUB_[m0 * m0n0Elems_], castTmp_, cnt);
         } else {
-            AscendC::Cast(accUB_[m0 * m0n0Elems_], blockG_, AscendC::RoundMode::CAST_NONE, cnt);
+            AscendC::Cast(accUB_[m0 * m0n0Elems_], groupBlock, AscendC::RoundMode::CAST_NONE, cnt);
             accInit[m0] = true;
         }
 #if QBMM_X2PG_DEBUG
@@ -1205,14 +1066,14 @@ public:
             AscendC::PRINTF("[X2PG][AIV barrier] m0=%u vector done, PIPE_ALL begin\n", m0);
         }
 #endif
-        PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_V>();
 #if QBMM_X2PG_DEBUG
         if (businessId == 0 && tileIdx == 0 && t == 0 && g == 0) {
             AscendC::PRINTF("[X2PG][AIV accumulated] m0=%u desc=%u\n", m0, 1220 + m0);
             X2pgDebugPrintLocal(accUB_[m0 * m0n0Elems_], 1220 + m0);
         }
 #endif
-        X2pgSetCvFlag<PIPE_MTE2, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot);
+        X2pgSetCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + ringSlot);
     }
 
     __aicore__ inline void FinalizeAndStoreOutputTile(uint32_t mTileActual, uint32_t nTileActual, uint32_t m0Cnt,
@@ -1228,14 +1089,14 @@ public:
                 AddBiasBroadcast(mActual, nTileActual, m0);
                 PipeBarrier<PIPE_V>(); // Final Cast consumes the bias-adjusted accumulator.
             }
-            AscendC::Cast(blockG_, accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
+            AscendC::Cast(castTmp_.template ReinterpretCast<GroupOutType>(), accUB_[m0 * m0n0Elems_], AscendC::RoundMode::CAST_RINT, cnt);
             SyncVMte3();
 #if QBMM_X2PG_DEBUG
             if (businessId == 0 && tileIdx == 0) {
                 AscendC::PRINTF("[X2PG][AIV final] m0=%u desc=%u yOffset=%lu\n",
                                 m0, 1230 + m0, yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_);
                 PipeBarrier<PIPE_ALL>();
-                X2pgDebugPrintLocal(blockG_, 1230 + m0);
+                X2pgDebugPrintLocal(castTmp_.template ReinterpretCast<GroupOutType>(), 1230 + m0);
             }
 #endif
             AscendC::DataCopyExtParams copyParams;
@@ -1244,7 +1105,7 @@ public:
             copyParams.srcStride = 0;
             copyParams.dstStride = (n_ - nTileActual) * sizeof(YType);
             AscendC::DataCopyPad<YType>(yGm_[yTileOff + static_cast<uint64_t>(m0) * m0Size_ * n_],
-                                        blockG_, copyParams);
+                                        castTmp_.template ReinterpretCast<GroupOutType>(), copyParams);
             SyncMte3V();
 #if QBMM_X2PG_DEBUG
             if (businessId == 0 && tileIdx == 0) {
@@ -1350,12 +1211,10 @@ private:
         const uint64_t kL1TileCnt = DequantBmm::CeilDiv(k_, kAL1_);
         const uint64_t m0Size_ = baseM_ / X2PG_L0_SPLIT;
         const uint64_t ringPerCoreHalfs_ = X2PG_DEPTH * m0Size_ * baseN_;
-        AscendC::GlobalTensor<GroupOutType> ringGm;
-        ringGm.SetGlobalBuffer((__gm__ GroupOutType*)(user1_ + static_cast<uint64_t>(businessId) *
-                                                            ringPerCoreHalfs_ * sizeof(GroupOutType)));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        ringGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
+        const uint64_t biasBytes = tilingData_->params.biasDtype == static_cast<uint32_t>(DT_FLOAT16) ?
+            baseN_ * sizeof(float) : 0;
+        const AscendC::LocalTensor<GroupOutType> groupSlots(
+            AscendC::TPosition::VECCALC, biasBytes, X2PG_DEPTH * (baseM_ / X2PG_L0_SPLIT) * baseN_);
 #if QBMM_X2PG_DEBUG
         if (businessId == 0) {
             if X2PG_IS_AIC_SCALAR {
@@ -1369,7 +1228,7 @@ private:
         }
 #endif
 
-        // Replay the original tile -> t -> m0 -> g order.
+        // Replay the original tile -> m0 -> t -> g order.
         // Scalar branches follow conv3d_bp_util_arch35.h; both run in fusion-only mode.
         for (uint32_t tileIdx = businessId; tileIdx < tileCnt; tileIdx += blockNum) {
             const uint32_t mIdx = tileIdx % mCnt;
@@ -1393,39 +1252,41 @@ private:
             }
             bool accInit[X2PG_L0_SPLIT] = {false, false};
 
-            for (uint64_t t = 0; t < kL1TileCnt; ++t) {
-                const uint64_t kTileStart = t * kAL1_;
-                const uint32_t kTileLen =
-                    static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
-                const uint16_t l1Buf = t & 1;
-                if X2PG_IS_AIC_SCALAR {
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
-                    aic_.CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
-                    aic_.CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
-                    AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
-                }
-                const uint64_t gStart = kTileStart / groupSizeK_;
-                const uint64_t gEnd = AscendC::Std::min(
-                    DequantBmm::CeilDiv(kTileStart + kTileLen, groupSizeK_), groupCount_);
-                for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
-                    const uint32_t mActual = AscendC::Std::min(
-                        m0Size_, static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
-                    const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
+            for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
+                const uint32_t mActual = AscendC::Std::min(
+                    m0Size_, static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
+                const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
+                for (uint64_t t = 0; t < kL1TileCnt; ++t) {
+                    const uint64_t kTileStart = t * kAL1_;
+                    const uint32_t kTileLen =
+                        static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
+                    const uint16_t l1Buf = t & 1;
+                    if X2PG_IS_AIC_SCALAR {
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
+                        aic_.CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
+                        aic_.CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
+                        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
+                        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
+                    }
+                    const uint64_t gStart = kTileStart / groupSizeK_;
+                    const uint64_t gEnd = AscendC::Std::min(
+                        DequantBmm::CeilDiv(kTileStart + kTileLen, groupSizeK_), groupCount_);
                     for (uint64_t g = gStart; g < gEnd; ++g) {
                         const uint32_t ringSlot = g & 1;
                         if X2PG_IS_AIC_SCALAR {
                             aic_.ProcessOneGroup(batchBOffset, nStart, nTileActual, mTileActual, mActual,
-                                                 kTileStart, kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, ringGm);
+                                                 kTileStart, kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, groupSlots);
                         }
-                        if X2PG_IS_AIV_SCALAR {
-                            aiv_.AccumulateGroupFromRing(mActual, nTileActual, m0, ringSlot, ringGm,
+                        if (kTileStart + kTileLen >= AscendC::Std::min((g + 1) * groupSizeK_, k_)) {
+                            if X2PG_IS_AIV_SCALAR {
+                                aiv_.AccumulateGroupFromRing(mActual, nTileActual, m0, ringSlot, groupSlots,
                                                          businessId, tileIdx, t, g, accInit);
+                            }
                         }
                     }
-                }
-                if X2PG_IS_AIC_SCALAR {
-                    AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
+                    if X2PG_IS_AIC_SCALAR {
+                        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
+                    }
                 }
             }
             if X2PG_IS_AIV_SCALAR {
@@ -1454,7 +1315,7 @@ private:
         groupSizeK_ = tilingData->params.groupSizeK;
         groupCount_ = (k_ + groupSizeK_ - 1U) / groupSizeK_;
         batchC_ = tilingData->params.batchC;
-        hasBias_ = (tilingData->params.biasDtype == static_cast<uint32_t>(DT_FLOAT));
+        hasBias_ = (tilingData->params.biasDtype == static_cast<uint32_t>(DT_FLOAT16));
         dbL0c_ = tilingData->matmulTiling.dbL0C;
         nBufferNum_ = tilingData->matmulTiling.nBufferNum;
         weightMustHitL2_ = tilingData->matmulTiling.weightMustHitL2;

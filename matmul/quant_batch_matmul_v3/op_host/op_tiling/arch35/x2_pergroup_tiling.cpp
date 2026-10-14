@@ -204,15 +204,15 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // copies mTileActual rows only), so the padded area is never read.
     const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // bias is added on the AIV side after the FP32 accumulation of all groups, so it occupies one
-    // N0-wide row of UB. Per-group bias is always FLOAT (FP32), so the row costs the accumulator
-    // element size; biasDtype == DT_FLOAT doubles as the kernel's bias-present sentinel.
+    // bias is added on the AIV side after the FP32 accumulation of all groups. The FP16 GM bias
+    // is converted into one N0-wide FP32 row in UB; biasDtype == DT_FLOAT16 is the presence sentinel.
+    // The FP16 staging row reuses the upper half of castTmp, so it needs no additional UB space.
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // UB floor plan of the GM-ring backend (SRS 4.1.3.1, D6 / plan P26 changelog #19; byte-exact with
-    // the kernel header): one FP16 ring block (M0N0 x 2) + one FP32 cast temp (M0N0 x 4) + two FP32
-    // accumulators (2 x M0N0 x 4, one per m0 half) = 14 x M0N0, plus one bias row. Shrink baseM
+    // UB floor plan of the direct UB backend (SRS 4.1.3.1, D6 / plan P26 changelog #19; byte-exact with
+    // the kernel header): two FP16 UB slots (2 x M0N0 x 2) + one FP32 cast temp (M0N0 x 4) + two FP32
+    // accumulators (2 x M0N0 x 4, one per m0 half) = 16 x M0N0, plus one bias row. Shrink baseM
     // until it fits, as 6.9 asks on a failed check.
     // The floor is 2 x baseMAlign = 32, not baseMAlign: baseM = 16 would leave the halves with zero
     // valid whole-fractal row blocks. Halving must preserve the multiple of 32, so the result is
@@ -226,7 +226,7 @@ bool X2PerGroupTiling::CalcBaseBlock()
     }
     // baseN is not shrunk further: SRS 4.1.2.3 requires it to stay aligned to C0 (32 for INT8, 64
     // for INT4), and halving 192 would give 96, which is no longer a multiple of 64.
-    // This UB cap also binds L1: with baseN x baseM capped by the 14x budget, one baseK step of A+B
+    // This UB cap also binds L1: with baseN x baseM capped by the 16x budget, one baseK step of A+B
     // stays far inside the 1 MB L1, so CalcL1StepK() never has to give up.
 
 
@@ -413,17 +413,8 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // D6 GM-ring backend (SRS 4.1.3.2): user1 carries the per-core ring window, which both kernel
-    // sides derive from identical formulas (2 slots x M0 x baseN FP16 elements per core). It is
-    // reserved for every core of the blockDim, on top of the framework's basic workspace.
-    const uint64_t ringBytes = static_cast<uint64_t>(basicTiling_.usedCoreNum) *
-                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
-                               (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) *
-                               basicTiling_.baseN * sizeof(uint16_t);
-    // MC62 device code reserves 16 MiB before GetUserWorkspace(). The platform
-    // API can report the legacy 2 MiB size; never place the ring outside the allocation.
-    const uint64_t sysWorkspaceBytes = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
-    workspaceSize_ = sysWorkspaceBytes + ringBytes;
+    // Direct L0C -> UB needs no user GM ring; preserve the MC62 system workspace reservation.
+    workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -76,15 +76,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
-    // bias supports INT32 only. The X2 per-group mode adds bias once on the AIV side after the FP32
-    // accumulation of all groups (plan P2 / SRS 4.1.7), so per SRS 1.2.1 it is FLOAT (FP32) instead;
-    // AnalyzeDtype() keeps INT32 as the "no bias" default, which is what makes
-    // biasDtype == DT_FLOAT the kernel's bias-present sentinel (SRS 4.1.2.1).
+    // Other MMAD S8S4 paths use INT32 bias. X2 per-group accepts FP16 bias, which the AIV
+    // converts to FP32 before adding it to the accumulated groups. AnalyzeDtype() keeps INT32
+    // as the no-bias default, so DT_FLOAT16 also identifies a present bias in the kernel.
     // NOTE: isX2PerGroup is not set yet here (SetQuantMode runs in AnalyzeInputs, after this check),
     // but on 1952 the only strategy that accepts a non-zero group_size attr is X2 per-group: the MX
     // and perblock strategies register for DAV_3510 only, and this checker serves DAV_RESV only.
     const bool isX2PerGroupBias = inputParams_.groupSizeK != 0UL;
-    const bool isBiasDtypeLegal = isX2PerGroupBias ? inputParams_.biasDtype == ge::DT_FLOAT :
+    const bool isBiasDtypeLegal = isX2PerGroupBias ? inputParams_.biasDtype == ge::DT_FLOAT16 :
                                                      inputParams_.biasDtype == ge::DT_INT32;
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
@@ -92,7 +91,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
             !isBiasDtypeLegal,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "bias", ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-            isX2PerGroupBias ? "for X2 Per-Group, the dtype of bias must be FLOAT" :
+            isX2PerGroupBias ? "for X2 Per-Group, the dtype of bias must be FLOAT16" :
                                "the dtype of bias must be INT32"),
         return false);
     // pertokenScale is not supported in the mmad S8S4 path.

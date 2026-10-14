@@ -15,7 +15,7 @@
 
 // Temporary, bounded TTK diagnostics. Set to 0 before measuring performance.
 #ifndef QBMM_X2PG_DEBUG
-#define QBMM_X2PG_DEBUG 1
+#define QBMM_X2PG_DEBUG 0
 #endif
 
 #include "../../inc/macro.h"
