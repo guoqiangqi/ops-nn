@@ -112,25 +112,38 @@ def determine_quant_mode(x1, x2, x1_scale, x2_scale, y_scale, x2_offset):
 
 
 # ============================================================================
-# ScaleA/ScaleB NZ layout helpers
-#   storage: (ceil(X/16), ceil(k/64), 16, 2)  ->  logical ND: (X, ceil(k/64), 2)
-#   physical element order: [X/16 block][scaleK/2 pair][16 X][2 k-lane]
+# ScaleB NZ layout helpers (scaleA supports ND only)
+#   ScaleNZ origin is fixed to [Kg, X, 2]; storage: (ceil(X/16), Kg, 16, 2)
+#   physical element order: [X/16 block][Kg][16 X][2 k-lane]
+#   X = n for x2Scale; the canonical [X, Kg, 2] order is what compute_mx consumes.
 # ============================================================================
 
 
-def scale_nz_to_nd(storage, x_dim):
-    """Unpack scale NZ storage (X1, Kg, 16, 2) back to logical ND (X, Kg, 2)."""
+def scale_nz_to_nd(storage, x_dim, kg_first=False):
+    """Unpack scale NZ storage (X1, Kg, 16, 2).
+
+    kg_first=False -> canonical [X, Kg, 2] (consumed by the MX compute);
+    kg_first=True  -> ScaleNZ origin contract [Kg, X, 2].
+    """
     if storage.ndim != 4 or storage.shape[2] != 16 or storage.shape[3] != 2:
         raise ValueError(f"Invalid scale NZ storage shape: {storage.shape}")
     x1_blocks, kg = storage.shape[0], storage.shape[1]
     arr = storage.transpose(0, 2, 1, 3).reshape(x1_blocks * 16, kg * 2)
     arr = arr[:x_dim, :]
-    return arr.reshape(x_dim, kg, 2)
+    arr = arr.reshape(x_dim, kg, 2)
+    if kg_first:
+        arr = np.swapaxes(arr, -3, -2)
+    return arr
 
 
-def nd_to_scale_nz(nd, x_dim, k):
-    """Pack logical ND scale (X, Kg, 2) into NZ storage (ceil(X/16), ceil(k/64), 16, 2)."""
+def nd_to_scale_nz(nd, x_dim, k, kg_first=False):
+    """Pack logical ND scale into NZ storage (ceil(X/16), ceil(k/64), 16, 2).
+
+    kg_first=False -> logical [X, Kg, 2]; kg_first=True -> logical [Kg, X, 2].
+    """
     kg = (int(k) + 63) // 64
+    if kg_first:
+        nd = np.swapaxes(nd, -3, -2)
     flat = nd.reshape(x_dim, kg * 2)
     x1_blocks = (int(x_dim) + 15) // 16
     padded = np.zeros((x1_blocks * 16, kg * 2), dtype=nd.dtype)
@@ -549,12 +562,16 @@ class QuantBatchMatmulV4TestSpec:
         # scaleA/scaleB pre-staged NZ: unpack storage back to logical ND.
         # X dim comes from the scale's own logical shape (m for x1Scale / n for x2Scale).
         if len(input_formats) > 3 and input_formats[3] == "FRACTAL_NZ" and x1_scale is not None:
+            # ScaleA NZ is no longer supported (host rejects it); kept as a defensive unpack
+            # of the legacy [m, Kg, 2] origin.
             scale_ori = input_ori_shapes[3] if len(input_ori_shapes) > 3 else None
             x_dim = int(scale_ori[0]) if scale_ori is not None else int(x1_scale.shape[0]) * 16
             x1_scale = scale_nz_to_nd(x1_scale, x_dim)
         if len(input_formats) > 4 and input_formats[4] == "FRACTAL_NZ" and x2_scale is not None:
+            # ScaleNZ origin is fixed to [Kg, N, 2]; unpack to the canonical [N, Kg, 2]
+            # consumed by compute_mx.
             scale_ori = input_ori_shapes[4] if len(input_ori_shapes) > 4 else None
-            x_dim = int(scale_ori[0]) if scale_ori is not None else int(x2_scale.shape[0]) * 16
+            x_dim = int(scale_ori[1]) if scale_ori is not None else int(x2_scale.shape[0]) * 16
             x2_scale = scale_nz_to_nd(x2_scale, x_dim)
 
         return qbmmv4_kernel_compute(
@@ -636,35 +653,32 @@ class QuantBatchMatmulV4TestSpec:
         dst_shape=None,
         **kwargs,
     ):
-        """Custom scale-NZ packing/unpacking for x1Scale (index 3) / x2Scale (index 4).
+        """Custom ScaleNZ packing/unpacking for x2Scale (index 4).
 
-        The generic nd_to_fractal_nz/nz2nd assume c0 = element size and cannot
-        handle the scale NZ layout (ceil(X/16), ceil(k/64), 16, 2), so handle
-        both directions here. Returns None for any other input so ttk falls
-        back to the default transformation (e.g. x2 weight NZ).
+        ScaleB NZ uses the fixed contract origin [Kg, N, 2] / storage
+        (ceil(N/16), Kg, 16, 2) with Kg = ceil(k/64); the axes do not depend on
+        transpose_x2. The generic nd_to_fractal_nz/nz2nd assume c0 = element size
+        and cannot handle this layout, so both directions are handled here.
+        ScaleA (index 3) supports ND only, so no custom handling is provided for
+        it. Returns None for any other input so ttk falls back to the default
+        transformation (e.g. x2 weight NZ).
         """
-        if data is None or input_index not in (3, 4):
+        if data is None or input_index != 4:
             return None
         if src_format == "ND" and dst_format == "FRACTAL_NZ":
+            # ScaleB: X = n from x2's logical shape (..., n, k)
             input_ori_shapes = kwargs.get("input_ori_shapes", ())
-            if input_index == 3:
-                # scaleA: X = m from x1's logical shape (..., m, k)
-                x_ori = input_ori_shapes[0] if len(input_ori_shapes) > 0 else None
-                if x_ori is None or len(x_ori) < 2:
-                    return None
-                x_dim, k = int(x_ori[-2]), int(x_ori[-1])
-            else:
-                # scaleB: X = n from x2's logical shape (..., n, k)
-                x_ori = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
-                if x_ori is None or len(x_ori) < 2:
-                    return None
-                x_dim, k = int(x_ori[-2]), int(x_ori[-1])
-            return nd_to_scale_nz(data, x_dim, k)
+            x_ori = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
+            if x_ori is None or len(x_ori) < 2:
+                return None
+            x_dim, k = int(x_ori[-2]), int(x_ori[-1])
+            return nd_to_scale_nz(data, x_dim, k, kg_first=True)
         if src_format == "FRACTAL_NZ" and dst_format == "ND":
+            # origin [Kg, N, 2]: N = the second-to-last dim
             if dst_shape is None or len(dst_shape) < 2:
                 return None
-            x_dim = int(dst_shape[0])
-            return scale_nz_to_nd(data, x_dim)
+            x_dim = int(dst_shape[1])
+            return scale_nz_to_nd(data, x_dim, kg_first=True)
         return None
 
 

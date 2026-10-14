@@ -127,7 +127,6 @@ void QuantBatchMatmulV4TilingBase::Reset()
     inputParams_.hasBias = false;
     inputParams_.hasAntiQuantOffset = false;
     inputParams_.weightNz = false;
-    inputParams_.x1ScaleNz = false;
     inputParams_.x2ScaleNz = false;
     inputParams_.groupSize = 0UL;
     inputParams_.libApiWorkSpaceSize = 0U;
@@ -166,12 +165,16 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     inputParams_.weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
-    // scaleA/scaleB pre-staged NZ layout: derive the scale-NZ tiling key bits from the
-    // storage formats of x1Scale/x2Scale (each layout is independent; mixed ND/NZ is allowed).
+    // scaleB pre-staged NZ layout: derive the scale-NZ tiling key bit (SCALEB_NZ) from the
+    // storage format of x2Scale. ScaleA only supports ND: an NZ x1Scale is rejected explicitly
+    // so that no template silently reads NZ bytes as ND scale.
     auto x1ScaleDescForFormat = context_->GetOptionalInputDesc(X1_SCALE_INDEX);
-    if (x1ScaleDescForFormat != nullptr) {
-        inputParams_.x1ScaleNz =
-            IsFormatNZ(static_cast<ge::Format>(ge::GetPrimaryFormat(x1ScaleDescForFormat->GetStorageFormat())));
+    if (x1ScaleDescForFormat != nullptr &&
+        IsFormatNZ(static_cast<ge::Format>(ge::GetPrimaryFormat(x1ScaleDescForFormat->GetStorageFormat())))) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            inputParams_.opName, "x1Scale", "FRACTAL_NZ",
+            "FRACTAL_NZ x1Scale is not supported, the format of x1Scale must be ND (scaleA is always ND)");
+        return ge::GRAPH_FAILED;
     }
     auto x2ScaleDescForFormat = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
     if (x2ScaleDescForFormat != nullptr) {
@@ -727,28 +730,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX1ScaleShape(const gert::StorageShape*
         return true;
     }
     if (inputParams_.antiQuantType == QuantType::MX) { // check mx shape
+        // x1Scale NZ was rejected in GetShapeAttrsInfo; only the ND layout remains here.
         auto x1ScaleShapeDimNum = static_cast<uint64_t>(x1ScaleShape->GetStorageShape().GetDimNum());
         auto x1ScaleStorageShape = x1ScaleShape->GetStorageShape();
-        if (inputParams_.x1ScaleNz) {
-            // scaleA NZ storage shape: (ceil(m/16), ceil(k/64), 16, 2)
-            OP_TILING_CHECK(x1ScaleShapeDimNum != VALID_SCALE_NZ_DIM_NUM,
-                            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1Scale",
-                                                                     std::to_string(x1ScaleShapeDimNum).c_str(),
-                                                                     "The shape dim of x1Scale must be 4D when the "
-                                                                     "format of x1Scale is FRACTAL_NZ"),
-                            return false);
-            OP_TILING_CHECK(
-                x1ScaleStorageShape.GetDim(0) != ops::CeilDiv(static_cast<int64_t>(inputParams_.mSize), 16L) ||
-                    x1ScaleStorageShape.GetDim(1) !=
-                        ops::CeilDiv(static_cast<int64_t>(inputParams_.kSize), GROUP_ALIGN_SIZE * 2L) ||
-                    x1ScaleStorageShape.GetDim(2) != 16UL || x1ScaleStorageShape.GetDim(3) != 2UL,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    inputParams_.opName, "x1Scale", Ops::Base::ToString(x1ScaleStorageShape).c_str(),
-                    "The storage shape of x1Scale must be [ceil(m/16), ceil(k/64), 16, 2] when the format of x1Scale "
-                    "is FRACTAL_NZ"),
-                return false);
-            return true;
-        }
         OP_TILING_CHECK(x1ScaleShapeDimNum != VALID_X1_SCALE_DIM_NUM,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x1Scale",
                                                                  std::to_string(x1ScaleShapeDimNum).c_str(),
@@ -807,6 +791,21 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
         auto x2ScaleShapeDimNum = static_cast<uint64_t>(x2ScaleShape->GetStorageShape().GetDimNum());
         auto x2ScaleStorageShape = x2ScaleShape->GetStorageShape();
         if (inputParams_.x2ScaleNz) {
+            // scaleB NZ is only supported by the MX FP8 (E4M3/E5M2) scaleAB scenario; FP4/A8W4
+            // and other quant modes must be rejected explicitly, otherwise their paths
+            // (RegBase / CMCT, no SCALEB_NZ tiling key bit) would parse the NZ bytes as ND
+            // scale and silently read wrong values.
+            auto x1Dtype = context_->GetInputDesc(X1_INDEX)->GetDataType();
+            auto x2Dtype = context_->GetInputDesc(X2_INDEX)->GetDataType();
+            const bool isFp8Combination =
+                (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) &&
+                (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
+            OP_TILING_CHECK(inputParams_.antiQuantType != QuantType::MX || !isFp8Combination,
+                            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                                inputParams_.opName, "x2Scale", "FRACTAL_NZ",
+                                "The FRACTAL_NZ format of x2Scale is only supported by the MX FP8 (E4M3/E5M2) "
+                                "scaleAB scenario; FP4/A8W4 and other quant modes are rejected"),
+                            return false);
             // scaleB NZ storage shape: (ceil(n/16), ceil(k/64), 16, 2)
             OP_TILING_CHECK(x2ScaleShapeDimNum != VALID_SCALE_NZ_DIM_NUM,
                             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "x2Scale",
@@ -822,6 +821,20 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2ScaleShape(const gert::StorageShape*
                     inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleStorageShape).c_str(),
                     "The storage shape of x2Scale must be [ceil(n/16), ceil(k/64), 16, 2] when the format of x2Scale "
                     "is FRACTAL_NZ"),
+                return false);
+            // scaleB NZ origin (view) shape is fixed to [ceil(k/64), n, 2]; the axes do not
+            // depend on transposeX2.
+            auto x2ScaleOriginShape = x2ScaleShape->GetOriginShape();
+            OP_TILING_CHECK(
+                x2ScaleOriginShape.GetDimNum() != VALID_X2_SCALE_DIM_NUM ||
+                    x2ScaleOriginShape.GetDim(0) !=
+                        ops::CeilDiv<int64_t>(inputParams_.kSize, (GROUP_ALIGN_SIZE * 2)) ||
+                    x2ScaleOriginShape.GetDim(1) != static_cast<int64_t>(inputParams_.nSize) ||
+                    x2ScaleOriginShape.GetDim(2) != 2UL,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    inputParams_.opName, "x2Scale", Ops::Base::ToString(x2ScaleOriginShape).c_str(),
+                    "The origin shape of x2Scale must be [ceil(k/64), n, 2] when the format of x2Scale is FRACTAL_NZ, "
+                    "independent of transposeX2"),
                 return false);
             return true;
         }

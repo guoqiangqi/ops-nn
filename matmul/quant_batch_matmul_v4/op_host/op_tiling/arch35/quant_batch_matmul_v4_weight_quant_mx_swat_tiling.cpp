@@ -141,7 +141,6 @@ uint64_t QuantBatchMatmulV4WeightQuantMxSwatTiling::GetTilingKey() const
                               static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
                               static_cast<uint64_t>(inputParams_.weightNz),
                               static_cast<uint64_t>(KernelTemplateType::BASIS),
-                              static_cast<uint64_t>(inputParams_.x1ScaleNz),
                               static_cast<uint64_t>(inputParams_.x2ScaleNz));
 }
 

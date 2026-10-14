@@ -275,20 +275,31 @@ static inline bool CheckScaleAbWeightNzShape(const aclTensor* x2, bool transpose
     return true;
 }
 
-static inline bool CheckMxScaleNzStorageShape(const aclTensor* scale, int64_t xDim, int64_t k, const char* scaleName)
+static inline bool CheckMxScaleNzShape(const aclTensor* scale, int64_t xDim, int64_t k, const char* scaleName)
 {
-    // scaleA/scaleB pre-staged FRACTAL_NZ storage: (ceil(X/16), ceil(k/64), 16, 2),
-    // where X = m for x1Scale and X = n for x2Scale.
+    // scaleB pre-staged FRACTAL_NZ contract (fixed axes, independent of transposeX2):
+    //   origin/view shape: [ceil(k/64), N, 2]; storage shape: (ceil(N/16), ceil(k/64), 16, 2),
+    //   where N = n for x2Scale.
     constexpr int64_t SCALE_NZ_X_BLOCK = 16;
     constexpr int64_t SCALE_NZ_K_PAIR = 64; // 32-element groups packed in pairs
     constexpr int64_t SCALE_NZ_INNER_X = 16;
     constexpr int64_t SCALE_NZ_INNER_K = 2;
-    const op::Shape& storageShape = scale->GetStorageShape();
+    const int64_t kgDim = (k + SCALE_NZ_K_PAIR - 1) / SCALE_NZ_K_PAIR;
+    const op::Shape& viewShape = scale->GetViewShape();
+    if (viewShape.GetDimNum() != MAX_MX_SCALE_DIM || viewShape.GetDim(0) != kgDim || viewShape.GetDim(1) != xDim ||
+        viewShape.GetDim(2) != SCALE_NZ_INNER_K) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            kOpName, scaleName, op::ToString(viewShape).GetString(),
+            "When the format of the MX scale is FRACTAL_NZ, the origin shape must be [ceil(k/64), N, 2], where N = n "
+            "for x2Scale; the axes are fixed and do not follow the transpose attribute");
+        return false;
+    }
     op::Shape expectedShape;
     expectedShape.AppendDim((xDim + SCALE_NZ_X_BLOCK - 1) / SCALE_NZ_X_BLOCK);
-    expectedShape.AppendDim((k + SCALE_NZ_K_PAIR - 1) / SCALE_NZ_K_PAIR);
+    expectedShape.AppendDim(kgDim);
     expectedShape.AppendDim(SCALE_NZ_INNER_X);
     expectedShape.AppendDim(SCALE_NZ_INNER_K);
+    const op::Shape& storageShape = scale->GetStorageShape();
     if (expectedShape.GetDimNum() != storageShape.GetDimNum()) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             kOpName, scaleName, std::to_string(storageShape.GetDimNum()).c_str(),
@@ -300,7 +311,7 @@ static inline bool CheckMxScaleNzStorageShape(const aclTensor* scale, int64_t xD
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 kOpName, scaleName, op::ToString(storageShape).GetString(),
                 "When the format of the MX scale is FRACTAL_NZ, the storage shape must match the canonical scale NZ "
-                "layout (ceil(X/16), ceil(k/64), 16, 2), where X = m for x1Scale and X = n for x2Scale");
+                "layout (ceil(N/16), ceil(k/64), 16, 2), where N = n for x2Scale");
             return false;
         }
     }
@@ -310,22 +321,45 @@ static inline bool CheckMxScaleNzStorageShape(const aclTensor* scale, int64_t xD
 static inline bool CheckScaleAbScaleNzInput(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
                                             const aclTensor* x2Scale, bool transposeX2)
 {
-    if (x1Scale == nullptr || x2Scale == nullptr) {
+    const bool x1ScaleNz = x1Scale != nullptr && IsFormatNZ(x1Scale);
+    const bool x2ScaleNz = x2Scale != nullptr && IsFormatNZ(x2Scale);
+    if (!x1ScaleNz && !x2ScaleNz) {
         return true;
     }
+    // ScaleA stays ND: a FRACTAL_NZ x1Scale is rejected explicitly.
+    if (x1ScaleNz) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            kOpName, "x1Scale", "FORMAT_FRACTAL_NZ",
+            "The FRACTAL_NZ format of x1Scale is not supported, the format of x1Scale must be ND");
+        return false;
+    }
+    // Scene gate: scaleB NZ is only supported by the MX FP8 (E4M3/E5M2 combinations with
+    // E8M0 scales) scenario; FP4/A8W4 and other quant modes are rejected explicitly so that
+    // the NZ bytes are never silently parsed as ND scale.
+    const bool isFp8ScaleAbScenario =
+        x1 != nullptr && x2 != nullptr && x1Scale != nullptr && x2Scale != nullptr &&
+        IsMicroScaling(x1Scale, x2Scale) &&
+        (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || x1->GetDataType() == op::DataType::DT_FLOAT8_E5M2) &&
+        (x2->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || x2->GetDataType() == op::DataType::DT_FLOAT8_E5M2);
+    if (!isFp8ScaleAbScenario) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            kOpName, "x2Scale", "FORMAT_FRACTAL_NZ",
+            "The FRACTAL_NZ format of x2Scale is only supported by the MX FP8 (E4M3/E5M2) scaleAB scenario, "
+            "where x1/x2 are FP8 and x1Scale/x2Scale are FLOAT8_E8M0");
+        return false;
+    }
+    // The direct scaleB NZ transfer consumes the pre-converted NZ weight.
+    if (!IsFormatNZ(x2)) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            kOpName, "x2", "FORMAT_ND",
+            "When the format of x2Scale is FRACTAL_NZ, the format of x2 must be FRACTAL_NZ");
+        return false;
+    }
     auto x1View = x1->GetViewShape();
-    int64_t m = x1View.GetDim(x1View.GetDimNum() - 2);
     int64_t k = x1View.GetDim(x1View.GetDimNum() - 1);
     auto x2View = x2->GetViewShape();
     int64_t n = transposeX2 ? x2View.GetDim(x2View.GetDimNum() - 2) : x2View.GetDim(x2View.GetDimNum() - 1);
-    // scaleA/scaleB layouts are controlled independently (mixed ND/NZ layouts are supported);
-    // each NZ scale must match the canonical 4D scale-NZ storage shape.
-    const bool x1ScaleNz = IsFormatNZ(x1Scale);
-    const bool x2ScaleNz = IsFormatNZ(x2Scale);
-    if (x1ScaleNz && !CheckMxScaleNzStorageShape(x1Scale, m, k, "x1Scale")) {
-        return false;
-    }
-    if (x2ScaleNz && !CheckMxScaleNzStorageShape(x2Scale, n, k, "x2Scale")) {
+    if (!CheckMxScaleNzShape(x2Scale, n, k, "x2Scale")) {
         return false;
     }
     return true;
@@ -1114,8 +1148,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (IsF8F8ScaleAb(x1, x2, x1Scale, x2Scale) &&
-        !CheckScaleAbScaleNzInput(x1, x2, x1Scale, x2Scale, transposeX2)) {
+    // scale NZ (scaleB only) validation; runs for every quant mode so that unsupported
+    // combinations (e.g. FP4/A8W4 + NZ scale) are rejected explicitly.
+    if (!CheckScaleAbScaleNzInput(x1, x2, x1Scale, x2Scale, transposeX2)) {
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (isA8W4) {
