@@ -71,9 +71,9 @@ public:
         CopyRingToUb(slot, actualM, actualN);
         AccumulateGroup(accumulation, actualM, actualN, group == 0UL);
 #if QBMM_X2PG_DEBUG
-        if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 2U) {
+        if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 3U) {
             // Scalar samples must wait for actual DMA/Vector completion. Only
-            // the first row of the first two consumed groups is printed.
+            // the first row of the first three consumed groups is printed.
             const auto dmaEvent = pipe_->FetchEventID<AscendC::HardEvent::MTE2_S>();
             AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);

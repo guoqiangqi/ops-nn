@@ -191,7 +191,7 @@ public:
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
 #if QBMM_X2PG_DEBUG
         debugGroup_ = AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
-                      tile.mOffset == 0UL && tile.nOffset == 0UL && groupIndex < 2UL;
+                      tile.mOffset == 0UL && tile.nOffset == 0UL && groupIndex < 3UL;
         debugGroupIndex_ = groupIndex;
         if (debugGroup_) {
             AscendC::PRINTF("[A8W4][group begin] g=%u baseK=%u kL1=%u dbL0C=%u\n",
@@ -274,7 +274,7 @@ public:
 
 private:
     // PRINTF alone only proves scalar submission. These bounded diagnostics
-    // wait for the producing pipeline on the first two groups of tile 0.
+    // wait for the producing pipeline on the first three groups of tile 0.
     // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
     template <AscendC::HardEvent Event>
     __aicore__ inline void DebugFence(uint32_t stage)
@@ -641,7 +641,7 @@ public:
                     groupMmad_.ComputeGroup(halfTile, group, groupK, ring_[slot * ringSlotElements_]);
                     aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
 #if QBMM_X2PG_DEBUG
-                    if (blockIdx_ == 0UL && flatTile == 0UL && m0Index == 0UL && group < 2UL) {
+                    if (blockIdx_ == 0UL && flatTile == 0UL && m0Index == 0UL && group < 3UL) {
                         AscendC::PRINTF("[A8W4][MIX group] g=%u slot=%u K=%u M=%u N=%u\n",
                                         static_cast<uint32_t>(group), static_cast<uint32_t>(slot), groupK,
                                         halfTile.actualM, halfTile.actualN);
