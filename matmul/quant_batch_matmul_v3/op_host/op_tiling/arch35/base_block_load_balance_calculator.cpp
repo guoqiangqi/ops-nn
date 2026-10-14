@@ -1,9 +1,9 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -110,18 +110,17 @@ BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
     uint64_t baseMax = ops::FloorDiv(compileInfo_.l0cSize,
                                      qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 * qmmv3_tiling_const::DATA_SIZE_L0C);
 
-    curBaseBlock.baseM =
-        std::min(inputParams_.mSize,
-                 inputParams_.mSize > inputParams_.nSize ? baseMax : qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
+    curBaseBlock.baseM = std::min(inputParams_.mSize, inputParams_.mSize > inputParams_.nSize ?
+                                                          baseMax :
+                                                          qmmv3_tiling_const::BASIC_BLOCK_SIZE_256);
     curBaseBlock.baseM = ops::CeilAlign(curBaseBlock.baseM, GetBaseMAlignSize());
 
-    curBaseBlock.baseN =
-        std::min(inputParams_.nSize,
-                 inputParams_.mSize > inputParams_.nSize ? qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 : baseMax);
+    curBaseBlock.baseN = std::min(inputParams_.nSize, inputParams_.mSize > inputParams_.nSize ?
+                                                          qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 :
+                                                          baseMax);
     curBaseBlock.baseN = ops::CeilAlign(curBaseBlock.baseN, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
 
-    uint64_t baseKDefaultSize =
-        GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
+    uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
     curBaseBlock.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
 
     if (!(inputParams_.transA && !inputParams_.transB) && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
@@ -157,9 +156,9 @@ bool BaseBlockCalculator::RearrangeBasicBlock(const BaseBlockRes& baseBlockInit)
 
 double BaseBlockCalculator::CalBalanceRate(uint64_t baseM, uint64_t baseN) const
 {
-    uint64_t singleCoreMaxRound =
-        ops::CeilDiv(ops::CeilDiv(inputParams_.mSize, baseM) * ops::CeilDiv(inputParams_.nSize, baseN),
-                     static_cast<uint64_t>(compileInfo_.aicNum));
+    uint64_t singleCoreMaxRound = ops::CeilDiv(
+        ops::CeilDiv(inputParams_.mSize, baseM) * ops::CeilDiv(inputParams_.nSize, baseN),
+        static_cast<uint64_t>(compileInfo_.aicNum));
     return static_cast<double>(inputParams_.mSize) * inputParams_.nSize / compileInfo_.aicNum /
            (singleCoreMaxRound * baseM * baseN);
 }
@@ -185,7 +184,8 @@ uint64_t BaseBlockCalculator::CalMaxBasicBlockLimited(uint64_t shapeSize, uint64
 {
     // L0A/L0B容量限制：至少给baseK留128元素
     constexpr uint64_t minKL0 = 128UL;
-    uint64_t maxBaseMNWithL0C = compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t maxBaseMNWithL0C = compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C /
+                                qmmv3_tiling_const::CUBE_BLOCK;
     uint64_t maxBaseBlock = std::min(l0BufferSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / minKL0, maxBaseMNWithL0C);
 
     // K内轴限制：K轴内轴需256Byte对齐（非转置A或转置B时K为内轴）
@@ -210,20 +210,18 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     uint64_t baseMax = std::max(baseBlockTemp.baseM, baseBlockTemp.baseN);
     uint64_t baseMin = std::min(baseBlockTemp.baseM, baseBlockTemp.baseN);
 
-    uint64_t baseKAlignNum =
-        inputParams_.isMxPerGroup ?
-            qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-            GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    uint64_t baseKAlignNum = inputParams_.isMxPerGroup ?
+                                 qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+                                 GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
     uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
-    uint64_t maxBaseK = GetShapeWithDataType(
-        compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax, inputParams_.aDtype);
+    uint64_t maxBaseK = GetShapeWithDataType(compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / baseMax,
+                                             inputParams_.aDtype);
 
     if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
         // l0c为512KB且baseMN较大时，按L0A切半后的最大边重算baseK上限。
         constexpr uint64_t maxSplitNmNum = 2UL;
-        uint64_t maxSplitedBase =
-            ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
-            qmmv3_tiling_const::CUBE_BLOCK;
+        uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), maxSplitNmNum) *
+                                  qmmv3_tiling_const::CUBE_BLOCK;
         maxBaseK = GetShapeWithDataType(
             compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / std::max(maxSplitedBase, baseMin),
             inputParams_.aDtype);
@@ -244,9 +242,8 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
     if (GetSizeWithDataType(maxBaseK, inputParams_.aDtype) >= qmmv3_tiling_const::BASIC_BLOCK_SIZE_256) {
         baseBlockTemp.baseK = ops::FloorAlign(
             maxBaseK, GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256, inputParams_.aDtype));
-        baseBlockTemp.baseK =
-            baseBlockTemp.baseK > BASEK_LIMIT ? baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
-                                                baseBlockTemp.baseK;
+        baseBlockTemp.baseK = baseBlockTemp.baseK > BASEK_LIMIT ? baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
+                                                                  baseBlockTemp.baseK;
         return;
     }
 
@@ -337,10 +334,10 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     uint64_t maxBaseM = CalMaxBasicBlockLimited(inputParams_.mSize, baseMAlign, compileInfo_.l0aSize, mIsSplite);
     uint64_t maxBaseN = CalMaxBasicBlockLimited(inputParams_.nSize, baseNAlign, compileInfo_.l0bSize, nIsSplite);
 
-    OP_TILING_CHECK(maxBaseM == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."), return false);
-    OP_TILING_CHECK(maxBaseN == 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseN is zero."), return false);
+    OP_TILING_CHECK(maxBaseM == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseM is zero."),
+                    return false);
+    OP_TILING_CHECK(maxBaseN == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "The computed maxBaseN is zero."),
+                    return false);
 
     SocSpecifyParams socSpecAdjustBalanceInfo;
     if (!GetSocSpecAdjustBalanceInfo(socSpecAdjustBalanceInfo)) {
@@ -350,9 +347,8 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return true;
     }
 
-    double cmRange =
-        (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
-        (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
+    double cmRange = (static_cast<double>(inputParams_.mSize) + inputParams_.nSize) /
+                     (static_cast<double>(inputParams_.mSize) * inputParams_.nSize);
     double computePower = socSpecAdjustBalanceInfo.singleCoreComputePower * compileInfo_.aicNum;
 
     double cubeBoundEdge = (socSpecAdjustBalanceInfo.l2Bw / computePower) +
@@ -361,12 +357,11 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     double cubeBoundParam = (static_cast<double>(curM) + curN) / (static_cast<double>(curM) * curN);
     double balanceRate = CalBalanceRate(curM, curN);
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlign) {
-        uint64_t curMaxBaseN = std::min(maxBaseN, ops::FloorAlign(compileInfo_.l0cSize /
-                                                                      qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM,
-                                                                  baseNAlign));
+        uint64_t curMaxBaseN = std::min(
+            maxBaseN, ops::FloorAlign(compileInfo_.l0cSize / qmmv3_tiling_const::DATA_SIZE_L0C / curBaseM, baseNAlign));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlign) {
-            double curCubeBoundParam =
-                (static_cast<double>(curBaseM) + curBaseN) / (static_cast<double>(curBaseM) * curBaseN);
+            double curCubeBoundParam = (static_cast<double>(curBaseM) + curBaseN) /
+                                       (static_cast<double>(curBaseM) * curBaseN);
             double curBalanceRate = CalBalanceRate(curBaseM, curBaseN);
             bool cubeBoundCond = curCubeBoundParam <= cubeBoundEdge && curBalanceRate > balanceRate;
             bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (cubeBoundParam / balanceRate)) ||

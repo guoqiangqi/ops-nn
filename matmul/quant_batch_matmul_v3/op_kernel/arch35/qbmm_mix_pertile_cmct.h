@@ -53,7 +53,7 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     // DAV_9201/9202(960DT/960PR)的UB bank结构与DAV_3510不同，使用4-UB-bank布局的专用epilogue
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePertile4UbBank<L0Tileshape, YType, CType, BiasType,
-                                                                        ptScaleType, ScaleType, LayoutA, LayoutB>;
+                                                                         ptScaleType, ScaleType, LayoutA, LayoutB>;
 #else
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpiloguePertile<L0Tileshape, YType, CType, BiasType, ptScaleType,
                                                                   ScaleType, LayoutA, LayoutB>;
@@ -76,15 +76,14 @@ __aicore__ inline void QbmmCmctPertileKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR 
                           matmulTiling.kAL1,       matmulTiling.kBL1,   matmulTiling.nBufferNum,
                           dataParams.biasThreeDim, matmulTiling.isBias, matmulTiling.weightMustHitL2};
 
-    Params params = {
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
-        {x, weight, y, bias},
-        {y, scale, perTokenScale, bias, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-         dataParams.groupSizeM, dataParams.groupSizeN, dataParams.groupSizeK, matmulTiling.isBias},
-        {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
-         slidingWindowParams.mBaseTailSplitCnt, 1, slidingWindowParams.mTailMain, matmulTiling.isBias,
-         slidingWindowParams.windowLen},
-        qbmmParams};
+    Params params = {{matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
+                     {x, weight, y, bias},
+                     {y, scale, perTokenScale, bias, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
+                      dataParams.groupSizeM, dataParams.groupSizeN, dataParams.groupSizeK, matmulTiling.isBias},
+                     {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile,
+                      slidingWindowParams.nTailTile, slidingWindowParams.mBaseTailSplitCnt, 1,
+                      slidingWindowParams.mTailMain, matmulTiling.isBias, slidingWindowParams.windowLen},
+                     qbmmParams};
     QbmmKernel qbmm;
     qbmm(params);
 }

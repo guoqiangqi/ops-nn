@@ -78,8 +78,8 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
     const uint32_t aivNumPerAic = strategy::GetAivNumPerAic(compileInfo_.npuArch);
     if (aivNumPerAic == 0U || compileInfo_.aivNum != aivNumPerAic * compileInfo_.aicNum) {
         OP_LOGE(inputParams_.opName,
-                "For perblock template, aicNum:aivNum should be 1:%u, actual aicNum: %u, aivNum: %u.",
-                aivNumPerAic, compileInfo_.aicNum, compileInfo_.aivNum);
+                "For perblock template, aicNum:aivNum should be 1:%u, actual aicNum: %u, aivNum: %u.", aivNumPerAic,
+                compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
     return true;

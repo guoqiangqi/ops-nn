@@ -58,7 +58,7 @@ __aicore__ inline uint32_t GetVRegSizeLocal()
  *        所有访问 mmRes/mmAdd 的代码统一从该 layout 取 stride，不再散落魔法数字。
  */
 struct UbBank4Layout {
-    static constexpr uint32_t bankNum = 4U;                          // 4: 4 个 256B sub-bank
+    static constexpr uint32_t bankNum = 4U;                         // 4: 4 个 256B sub-bank
     static constexpr uint32_t bankGroupBytes = UB_FOUR_BANK_STRIDE; // 1KB: 一个 4-bank 组
     // 同一行内第 2 个 ND 相对第 1 个 ND 的元素偏移（1KB / sizeof(T)）
     // 注：须标注 __aicore__ 方可在 device 函数中调用（同 math_utils.h 的 CeilDiv 等工具函数）
@@ -152,11 +152,9 @@ public:
     __aicore__ inline auto GetL0c2UbPongTensor();
 
 private:
-    __aicore__ inline void ProcessAivSingleKPerTile(int64_t x1ScaleOffset,
-                                                    __gm__ X2ScaleType* x2ScaleAddr);
+    __aicore__ inline void ProcessAivSingleKPerTile(int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr);
 
-    __aicore__ inline void ProcessAivSingleKPerBlock(int64_t x1ScaleOffset,
-                                                     __gm__ X2ScaleType* x2ScaleAddr);
+    __aicore__ inline void ProcessAivSingleKPerBlock(int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr);
     // 按 cube 侧 ping-pong id 选择本次 K 循环的累加缓冲（cur/initial）与 L0C→UB 输入缓冲
     __aicore__ inline void GetMmAccBuffers(__ubuf__ CType*& mmAccCur, __ubuf__ CType*& mmAccInitial,
                                            __ubuf__ CType*& mmRes);
@@ -170,27 +168,26 @@ private:
     template <class T>
     __aicore__ inline __ubuf__ T* GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset, uint64_t kOffset, uint64_t kElem);
     template <bool isFirstKLoop>
-    __aicore__ inline void AivPerTensorPertile(__ubuf__ X1ScaleType* x1ScaleUbAddr, X2ScaleType x2Scale,
-                                               uint64_t kElem, uint64_t x1ScaleKRem);
+    __aicore__ inline void AivPerTensorPertile(__ubuf__ X1ScaleType* x1ScaleUbAddr, X2ScaleType x2Scale, uint64_t kElem,
+                                               uint64_t x1ScaleKRem);
     template <bool isFirstKLoop>
     __aicore__ inline void AivPerTensorPerblock(X1ScaleType scaleMul);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CType *accCur, __ubuf__ CType *accIntial,
-                                        __ubuf__ CType *l0cOut, float scaleScalar, uint16_t mSize, uint16_t nSize,
-                                        uint32_t nSrcUbAligned);
+    __aicore__ inline void AivPerTensor(__ubuf__ CType* accCur, __ubuf__ CType* accIntial, __ubuf__ CType* l0cOut,
+                                        float scaleScalar, uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned);
     template <bool isFirstKLoop, uint32_t ndNum>
-    __aicore__ inline void AivPerTensor(__ubuf__ CType *accRes, __ubuf__ CType *accIntial,
-                                        __ubuf__ CType *l0cOut, __ubuf__ X1ScaleType *x1scale, X2ScaleType x2scale,
-                                        uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned, uint64_t kSize,
+    __aicore__ inline void AivPerTensor(__ubuf__ CType* accRes, __ubuf__ CType* accIntial, __ubuf__ CType* l0cOut,
+                                        __ubuf__ X1ScaleType* x1scale, X2ScaleType x2scale, uint16_t mSize,
+                                        uint16_t nSize, uint32_t nSrcUbAligned, uint64_t kSize,
                                         uint64_t x1ScaleKIdxInCache);
     template <uint32_t ndNum>
     __aicore__ inline void AddBias(__ubuf__ CType* mmAdd, __ubuf__ BiasType* bias, uint16_t mSize);
     __aicore__ inline void AivPostProcess(const AscendC::LocalTensor<CType>& mmAddUb);
-    __aicore__ inline void CopyB32Out(const AscendC::LocalTensor<CType> &mmAddUb);
+    __aicore__ inline void CopyB32Out(const AscendC::LocalTensor<CType>& mmAddUb);
     template <uint32_t ndNum>
-    __aicore__ inline void CastToB16AndCopyOut(const AscendC::LocalTensor<CType> &mmAddUb);
-    __aicore__ inline void CopyOut(const AscendC::LocalTensor<YType>& ubRes, uint16_t blkCount,
-                                   uint32_t blkLen, uint32_t srcStride, uint32_t dstStride, uint64_t yOffset);
+    __aicore__ inline void CastToB16AndCopyOut(const AscendC::LocalTensor<CType>& mmAddUb);
+    __aicore__ inline void CopyOut(const AscendC::LocalTensor<YType>& ubRes, uint16_t blkCount, uint32_t blkLen,
+                                   uint32_t srcStride, uint32_t dstStride, uint64_t yOffset);
     __aicore__ inline void UpdatePerBlockUBValidMN();
     __aicore__ inline void UpdatePerBlockUBParam();
     __aicore__ inline void WaitForCube(uint16_t crossPingPongID)
@@ -250,7 +247,8 @@ private:
 };
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(const Params* params)
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Init(
+    const Params* params)
 {
     if ASCEND_IS_AIC {
         return;
@@ -266,7 +264,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     mmAddUbPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK1_START_ADRR,
                                                elems * UB_SUB_BANK_NUM - UB_BANK1_START_ADRR / sizeof(CType));
 
-    kCopySizeX1Scale_ = 64;  // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
+    kCopySizeX1Scale_ = 64; // 64: 9201/9202 UB 较大，一次搬64个基本块对应的x1scale 的数据量
     uint32_t afterAddOffset = elems * UbBank4Layout::bankNum * sizeof(CType) + UB_BANK3_START_ADRR;
     if constexpr (!AscendC::IsSameType<CType, YType>::value) {
         ubResPing_ = AscendC::LocalTensor<YType>(AscendC::TPosition::VECCALC, afterAddOffset, elems);
@@ -274,8 +272,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     }
 
     isPertile_ = params_->groupSizeM == 1;
-    uint32_t x1ScaleUbOffset =
-        (AscendC::IsSameType<CType, YType>::value) ? afterAddOffset : afterAddOffset + elems * sizeof(YType);
+    uint32_t x1ScaleUbOffset = (AscendC::IsSameType<CType, YType>::value) ? afterAddOffset :
+                                                                            afterAddOffset + elems * sizeof(YType);
     if (isPertile_) {
         uint32_t x1ScaleElems = params_->baseM * kCopySizeX1Scale_;
         x1ScaleUbPing_ = AscendC::LocalTensor<X1ScaleType>(AscendC::TPosition::VECCALC, x1ScaleUbOffset, x1ScaleElems);
@@ -290,13 +288,12 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
             isBias_ = true;
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasPingPongID_ ^ 1);
-            uint32_t afterX1ScaleUbOffset =
-                x1ScaleUbOffset + 2 * (params_->baseM * kCopySizeX1Scale_) * sizeof(X1ScaleType);
+            uint32_t afterX1ScaleUbOffset = x1ScaleUbOffset +
+                                            2 * (params_->baseM * kCopySizeX1Scale_) * sizeof(X1ScaleType);
             biasUbPing_ = AscendC::LocalTensor<BiasType>(AscendC::TPosition::VECCALC, afterX1ScaleUbOffset,
                                                          PER_BLOCK_SIZE);
             biasUbPong_ = AscendC::LocalTensor<BiasType>(
-                AscendC::TPosition::VECCALC, afterX1ScaleUbOffset + PER_BLOCK_SIZE * sizeof(BiasType),
-                PER_BLOCK_SIZE);
+                AscendC::TPosition::VECCALC, afterX1ScaleUbOffset + PER_BLOCK_SIZE * sizeof(BiasType), PER_BLOCK_SIZE);
         }
     }
 }
@@ -313,14 +310,15 @@ QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline auto BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetL0c2UbPongTensor()
 {
     uint32_t elems = params_->baseM * params_->baseN;
-    mmResPong_ = AscendC::LocalTensor<CType>(AscendC::TPosition::VECCALC, UB_BANK3_START_ADRR,
-                                             elems * UB_SUB_BANK_NUM - UB_BANK3_START_ADRR / sizeof(CType)); // 64 stride for fp32 DB
+    mmResPong_ = AscendC::LocalTensor<CType>(
+        AscendC::TPosition::VECCALC, UB_BANK3_START_ADRR,
+        elems * UB_SUB_BANK_NUM - UB_BANK3_START_ADRR / sizeof(CType)); // 64 stride for fp32 DB
     return mmResPong_;
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(const TupleShape& problemShape)
+__aicore__ inline void BlockEpiloguePertile4UbBank<
+    QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateParamsForNextProblem(const TupleShape& problemShape)
 {
     problemShape_ = problemShape;
 
@@ -330,8 +328,8 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Upda
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateGlobalAddr(const BlockCoord& baseOffset)
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdateGlobalAddr(
+    const BlockCoord& baseOffset)
 {
     if ASCEND_IS_AIV {
         x1ScaleGlobal_.SetGlobalBuffer((__gm__ X1ScaleType*)params_->x1ScaleGmAddr + Get<X1SCALE_IDX>(baseOffset));
@@ -346,8 +344,8 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::Upda
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
-__aicore__ inline __ubuf__ T*
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1Scale(uint64_t srcOffset, uint64_t m, uint64_t k)
+__aicore__ inline __ubuf__ T* BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1Scale(
+    uint64_t srcOffset, uint64_t m, uint64_t k)
 {
     AscendC::DataCopyExtParams x1ScaleGm2UbParams;
     AscendC::DataCopyPadExtParams<X1ScaleType> padParams;
@@ -393,8 +391,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
-__aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1ScalePerblock(__gm__ T* src,
-                                                                                                                   uint64_t offset)
+__aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX1ScalePerblock(
+    __gm__ T* src, uint64_t offset)
 {
     if constexpr (transA) {
         return src[offset * scaleM_];
@@ -405,8 +403,8 @@ __aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
-__aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2Scale(__gm__ T* src,
-                                                                                                           uint64_t offset)
+__aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyInX2Scale(
+    __gm__ T* src, uint64_t offset)
 {
     if constexpr (transB) {
         return src[offset];
@@ -416,7 +414,8 @@ __aicore__ inline T BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBValidMN()
+__aicore__ inline void
+BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBValidMN()
 {
     int64_t actualN = Get<MNK_N>(actualSingleShape_);
     ubParams_.validM = ubParams_.singleM;
@@ -425,7 +424,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBParam()
+__aicore__ inline void
+BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::UpdatePerBlockUBParam()
 {
     ubParams_.singleN = Align(Get<MNK_N>(actualSingleShape_), static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     ubParams_.singleM = CeilDiv(Get<MNK_M>(actualSingleShape_), AscendC::GetTaskRation());
@@ -435,9 +435,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::operator()(const TupleShape& actualSingleShape,
-                                                                                       const BlockCoord& blockCoord)
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::operator()(
+    const TupleShape& actualSingleShape, const BlockCoord& blockCoord)
 {
     actualSingleShape_ = actualSingleShape;
     blockCoord_ = blockCoord;
@@ -471,8 +470,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <class T>
 __aicore__ inline __ubuf__ T*
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX1ScaleUbAddrPerGroup(int64_t x1ScaleOffset,
-                                                                                                uint64_t kOffset, uint64_t kElem)
+BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX1ScaleUbAddrPerGroup(
+    int64_t x1ScaleOffset, uint64_t kOffset, uint64_t kElem)
 {
     uint64_t scaleX1GmOffset;
     if constexpr (transA) {
@@ -484,7 +483,8 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::GetX
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerTile(
+__aicore__ inline void
+BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerTile(
     int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
 {
     const uint16_t x1ScaleKElem = Min(kCopySizeX1Scale_, scaleK_);
@@ -518,7 +518,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerBlock(
+__aicore__ inline void
+BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::ProcessAivSingleKPerBlock(
     int64_t x1ScaleOffset, __gm__ X2ScaleType* x2ScaleAddr)
 {
     auto x1ScaleAddr = x1ScaleGlobalPerblock_ + x1ScaleOffset;
@@ -547,9 +548,9 @@ template <bool isFirstKLoop>
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensorPertile(
     __ubuf__ X1ScaleType* x1ScaleUbAddr, X2ScaleType x2Scale, uint64_t kElem, uint64_t x1ScaleKRem)
 {
-    __ubuf__ CType *accCur;
-    __ubuf__ CType *accInitial;
-    __ubuf__ CType *mmRes;
+    __ubuf__ CType* accCur;
+    __ubuf__ CType* accInitial;
+    __ubuf__ CType* mmRes;
     GetMmAccBuffers(accCur, accInitial, mmRes);
     if (ubParams_.ndNum == 1) {
         AivPerTensor<isFirstKLoop, 1U>(accCur, accInitial, mmRes, x1ScaleUbAddr, x2Scale, ubParams_.validM,
@@ -565,9 +566,9 @@ template <bool isFirstKLoop>
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensorPerblock(
     X1ScaleType scaleMul)
 {
-    __ubuf__ CType *accCur;
-    __ubuf__ CType *accInitial;
-    __ubuf__ CType *mmRes;
+    __ubuf__ CType* accCur;
+    __ubuf__ CType* accInitial;
+    __ubuf__ CType* mmRes;
     GetMmAccBuffers(accCur, accInitial, mmRes);
     if (ubParams_.ndNum == 1) {
         AivPerTensor<isFirstKLoop, 1U>(accCur, accInitial, mmRes, scaleMul, ubParams_.validM, ubParams_.validN,
@@ -581,8 +582,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
-    __ubuf__ CType *accCur, __ubuf__ CType *accIntial, __ubuf__ CType *l0cOut,
-    float scaleScalar, uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned)
+    __ubuf__ CType* accCur, __ubuf__ CType* accIntial, __ubuf__ CType* l0cOut, float scaleScalar, uint16_t mSize,
+    uint16_t nSize, uint32_t nSrcUbAligned)
 {
     (void)nSize;
     (void)nSrcUbAligned;
@@ -607,14 +608,14 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
             // 2:将结果写到UB的stride为2KB
             AscendC::Reg::AddrReg accResAddrReg = AscendC::Reg::CreateAddrReg<CType>(mIdx, accRowStride);
             if constexpr (isFirstKLoop) {
-                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accCur, accReg,
-                                                                                        accResAddrReg, maskN);
+                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accCur, accReg, accResAddrReg,
+                                                                                        maskN);
             } else {
                 AscendC::Reg::RegTensor<CType> accInitReg;
                 AscendC::Reg::LoadAlign<CType, AscendC::Reg::LoadDist::DIST_NORM>(accInitReg, accIntial, accResAddrReg);
                 AscendC::Reg::Add(accReg, accInitReg, accReg, maskN);
-                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    accCur, accReg, accResAddrReg, maskN);
+                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accCur, accReg, accResAddrReg,
+                                                                                        maskN);
             }
 
             if constexpr (ndNum == 1) {
@@ -632,8 +633,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(accInitReg, accIntial + accNdStride,
                                                                                   accResAddrReg);
                 AscendC::Reg::Add(accReg, accInitReg, accReg, maskN);
-                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    accCur + accNdStride, accReg, accResAddrReg, maskN);
+                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accCur + accNdStride, accReg,
+                                                                                        accResAddrReg, maskN);
             }
         }
     }
@@ -642,7 +643,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <bool isFirstKLoop, uint32_t ndNum>
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPerTensor(
-    __ubuf__ CType *accRes, __ubuf__ CType *accIntial, __ubuf__ CType *l0cOut, __ubuf__ X1ScaleType *x1scale,
+    __ubuf__ CType* accRes, __ubuf__ CType* accIntial, __ubuf__ CType* l0cOut, __ubuf__ X1ScaleType* x1scale,
     X2ScaleType x2scale, uint16_t mSize, uint16_t nSize, uint32_t nSrcUbAligned, uint64_t kSize,
     uint64_t x1ScaleKIdxInCache)
 {
@@ -675,7 +676,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 
             // 加载从l0c 搬入UB 的数据到 RegTensor， 搬运的数据长度为VL， vector core一次可处理的数据长度，即256B；
             AscendC::Reg::AddrReg mmResAddrReg = AscendC::Reg::CreateAddrReg<CType>(mIdx, l0cRowStride);
-            AscendC::Reg::AddrReg accResAddeReg = AscendC::Reg::CreateAddrReg<CType>(mIdx, accRowStride);  // 每次间隔2KB
+            AscendC::Reg::AddrReg accResAddeReg = AscendC::Reg::CreateAddrReg<CType>(mIdx, accRowStride); // 每次间隔2KB
 
             AscendC::Reg::LoadAlign<CType, AscendC::Reg::LoadDist::DIST_NORM>(l0cOutReg, l0cOut, mmResAddrReg);
 
@@ -686,8 +687,8 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
             } else {
                 AscendC::Reg::LoadAlign<CType, AscendC::Reg::LoadDist::DIST_NORM>(accReg, accIntial, accResAddeReg);
                 AscendC::Reg::MulAddDst(accReg, l0cOutReg, muledScaleReg, maskN);
-                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    accRes, accReg, accResAddeReg, maskN);
+                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accRes, accReg, accResAddeReg,
+                                                                                        maskN);
             }
 
             if constexpr (ndNum == 1) {
@@ -704,13 +705,12 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(accReg, accIntial + accNdStride,
                                                                                   accResAddeReg);
                 AscendC::Reg::MulAddDst(accReg, l0cOutReg, muledScaleReg, maskN);
-                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    accRes + accNdStride, accReg, accResAddeReg, maskN);
+                AscendC::Reg::StoreAlign<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(accRes + accNdStride, accReg,
+                                                                                        accResAddeReg, maskN);
             }
         }
     }
 }
-
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <uint32_t ndNum>
@@ -744,15 +744,15 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
             AscendC::Reg::DataCopy(biasReg, bias + fp32NumPerVfLen_);
             AscendC::Reg::LoadAlign<CType, AscendC::Reg::LoadDist::DIST_NORM>(mmAddReg, mmAdd + acc, mmAddAddrReg);
             AscendC::Reg::Add(mmAddReg, mmAddReg, biasReg, maskN1);
-            AscendC::Reg::DataCopy<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                mmAdd + mmAddOffset + accNdStride, mmAddReg, maskN1);
+            AscendC::Reg::DataCopy<CType, AscendC::Reg::StoreDist::DIST_NORM_B32>(mmAdd + mmAddOffset + accNdStride,
+                                                                                  mmAddReg, maskN1);
         }
     }
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void
-BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPostProcess(const AscendC::LocalTensor<CType>& mmAddUb)
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivPostProcess(
+    const AscendC::LocalTensor<CType>& mmAddUb)
 {
     if (ubParams_.validM == 0 || ubParams_.validN == 0) {
         if (isBias_) {
@@ -793,7 +793,7 @@ BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::AivP
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 template <uint32_t ndNum>
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CastToB16AndCopyOut(
-    const AscendC::LocalTensor<CType> &mmAddUb)
+    const AscendC::LocalTensor<CType>& mmAddUb)
 {
     AscendC::PipeBarrier<PIPE_V>();
     // 4-bank 布局：累加区同行第 2 个 ND 偏移 1KB（以元素计）
@@ -807,7 +807,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
     castRepeatParam.srcBlkStride = 1;
     castRepeatParam.dstBlkStride = 1;
     castRepeatParam.srcRepStride = UbBank4Layout::RowStrideElems<CType>() * sizeof(CType) / AscendC::ONE_BLK_SIZE;
-    castRepeatParam.dstRepStride = 128 * sizeof(YType) / AscendC::ONE_BLK_SIZE;  // 128: ubRes 每行 YType 元素数
+    castRepeatParam.dstRepStride = 128 * sizeof(YType) / AscendC::ONE_BLK_SIZE; // 128: ubRes 每行 YType 元素数
 
     if (nSize0 > 0) {
         AscendC::Cast(ubResPing_, mmAddUb, AscendC::RoundMode::CAST_RINT, nSize0,
@@ -821,11 +821,12 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 
     NotifyV2Mte3(0);
     CopyOut(ubResPing_, ubParams_.validM, ubParams_.validN, 128 - ubParams_.validN, // 128 表示base_n的最大值
-             Get<MNK_N>(problemShape_) - ubParams_.validN, ubParams_.offsetY);
+            Get<MNK_N>(problemShape_) - ubParams_.validN, ubParams_.offsetY);
 }
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
-__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyB32Out(const AscendC::LocalTensor<CType> &mmAddUb)
+__aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyB32Out(
+    const AscendC::LocalTensor<CType>& mmAddUb)
 {
     uint64_t curNAlign = Align(ubParams_.validN, fp32NumPerVfLen_);
 
@@ -849,7 +850,7 @@ __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_F
 
 QBMM_BLOCK_EPILOGUE_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockEpiloguePertile4UbBank<QBMM_BLOCK_EPILOGUE_PERTILE_FUNC_LOCAL_PARAMS>::CopyOut(
-    const AscendC::LocalTensor<YType> &ubRes, uint16_t blkCount, uint32_t blkLen, uint32_t srcStride,
+    const AscendC::LocalTensor<YType>& ubRes, uint16_t blkCount, uint32_t blkLen, uint32_t srcStride,
     uint32_t dstStride, uint64_t yOffset)
 {
     AscendC::DataCopyExtParams copyParams{blkCount, static_cast<uint32_t>(blkLen * sizeof(YType)),
