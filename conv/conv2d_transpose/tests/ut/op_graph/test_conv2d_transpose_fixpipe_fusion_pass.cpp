@@ -425,21 +425,27 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeWithOtherConsumerSkip)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
 }
 
-// Test 18: postCubeOutputDtypeSkip - the postcube output dtype is not supported by
-// ExtendConvTranspose, the skip decision must happen before the FixPipe creation, otherwise
-// the engine-less FixPipe node stays in the graph and the compile fails with "cannot find engine"
-TEST_F(Conv2DTransposeFixpipeFusionPassTest, postCubeOutputDtypeSkip)
+// Test 18: FP32 dequant output is converted to the FP16 ExtendConvTranspose output.
+// Skipping this fusion leaves Conv2DTranspose without an engine on the fuse SoC.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32DequantOutputFusionSuccess)
 {
-    TestGraph builder("postCubeOutputDtypeSkip");
-    auto graph = builder.SetSocAscend950()
+    TestGraph builder("fp32DequantOutputFusionSuccess");
+    SetCubeVectorCombine("fuse");
+    auto graph = builder.SetSocMC62()
                      .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
                      .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT))
                      .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
                      .SetOutput("AscendDequant")
                      .Build();
-    RunPassAndCheck(graph, GRAPH_NOT_CHANGED, false);
+    RunPassAndCheck(graph, SUCCESS, true);
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
-    EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    TensorDesc outputDesc;
+    ASSERT_EQ(extendNode.GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outputDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(outputDesc.GetOriginDataType(), DT_FLOAT16);
 }
 
 // Test 19: setM1RequantOffsetFromSetM1Success - requant scenario (postcube with int8 output),

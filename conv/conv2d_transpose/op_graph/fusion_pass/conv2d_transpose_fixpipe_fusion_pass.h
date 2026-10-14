@@ -69,7 +69,9 @@ const std::vector<ge::AscendString> SUPPORTED_NODE_TYPES = {CONV2D_TRANSPOSE, kA
 // (A16W8 scenario, the weight is rearranged before entering the op), y supports float16/int8;
 // the other dtype combos are converted to Conv3DTranspose by Conv2DTransposeToV2FusionPass
 constexpr ge::DataType SUPPORT_FILTER_DTYPE = ge::DT_INT8;
-const std::vector<ge::DataType> SUPPORT_OUTPUT_DTYPES = {ge::DT_FLOAT16, ge::DT_INT8};
+// PostCube output descriptors may still carry the pre-conversion dtype here.
+// Run() converts FLOAT/INT32 to the FLOAT16/INT8 outputs of ExtendConvTranspose.
+const std::vector<ge::DataType> SUPPORT_OUTPUT_DTYPES = {ge::DT_FLOAT16, ge::DT_INT8, ge::DT_FLOAT, ge::DT_INT32};
 
 // only NCHW input expands to NCDHW consistently, NHWC and the other formats are not supported
 constexpr ge::Format SUPPORT_FORMAT_2D = ge::FORMAT_NCHW;
