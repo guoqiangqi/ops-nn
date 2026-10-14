@@ -136,7 +136,8 @@ static bool IsV3AiCoreSupport(const aclTensor* logProbs, const aclTensor* logAlp
         return false;
     }
     auto SocVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if ((SocVersion != SocVersion::ASCEND910B) && (SocVersion != SocVersion::ASCEND910_93)) {
+    if ((SocVersion != SocVersion::ASCEND910B) && (SocVersion != SocVersion::ASCEND910_93) &&
+        (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_9201)) {
         return false;
     }
     return CheckType(logProbs->GetDataType(), V3_AICORE_DTYPE_SUPPORT_LIST);
