@@ -101,35 +101,52 @@ aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool r
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (dim != NoneN) {
-        auto valueViewShape = valueOut->GetViewShape();
-        valueOut->SetStorageShape(valueViewShape);
-        valueOut->SetOriginalShape(valueViewShape);
+    // 输出为非连续tensor时，先申请连续的临时tensor承接计算结果，计算完成后通过ViewCopy拷贝回输出
+    auto valueOutContiguous = valueOut;
+    if (!IsContiguous(valueOut)) {
+        auto valueOutContiguous = l0op::Contiguous(valueOut, uniqueExecutor.get());
+        CHECK_RET(valueOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto inverseOutContiguous = inverseOut;
+    if (!IsContiguous(inverseOut)) {
+        auto inverseOutContiguous = l0op::Contiguous(inverseOut, uniqueExecutor.get());
+        CHECK_RET(inverseOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto countsOutContiguous = countsOut;
+    if (!IsContiguous(countsOut)) {
+        auto countsOutContiguous = l0op::Contiguous(countsOut, uniqueExecutor.get());
+        CHECK_RET(countsOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    auto inverseViewShape = inverseOut->GetViewShape();
-    inverseOut->SetStorageShape(inverseViewShape);
-    inverseOut->SetOriginalShape(inverseViewShape);
+    if (dim != NoneN) {
+        auto valueViewShape = valueOutContiguous->GetViewShape();
+        valueOutContiguous->SetStorageShape(valueViewShape);
+        valueOutContiguous->SetOriginalShape(valueViewShape);
+    }
+
+    auto inverseViewShape = inverseOutContiguous->GetViewShape();
+    inverseOutContiguous->SetStorageShape(inverseViewShape);
+    inverseOutContiguous->SetOriginalShape(inverseViewShape);
 
     // 调用UniqueConsecutive算子
-    auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOut, inverseOut,
-                                         countsOut, uniqueExecutor.get());
+    auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOutContiguous,
+                                         inverseOutContiguous, countsOutContiguous, uniqueExecutor.get());
     CHECK_RET(opRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-    auto viewCopyValueOut = l0op::ViewCopy(castValueOut, valueOut, uniqueExecutor.get());
-    CHECK_RET(viewCopyValueOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    if (returnInverse) {
-        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-        auto viewCopyInverseOut = l0op::ViewCopy(castInverseOut, inverseOut, uniqueExecutor.get());
-        CHECK_RET(viewCopyInverseOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (valueOutContiguous != valueOut) {
+        auto viewCopyResult = l0op::ViewCopy(valueOutContiguous, valueOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    if (returnCounts) {
-        // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
-        auto viewCopyCountsOut = l0op::ViewCopy(castCountsOut, countsOut, uniqueExecutor.get());
-        CHECK_RET(viewCopyCountsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (inverseOutContiguous != inverseOut) {
+        auto viewCopyResult = l0op::ViewCopy(valueOutContiguous, valueOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    if (countsOutContiguous != countsOut) {
+        auto viewCopyResult = l0op::ViewCopy(countsOutContiguous, valueOut, uniqueExecutor.get());
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
