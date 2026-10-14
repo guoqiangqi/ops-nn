@@ -39,6 +39,7 @@ public:
         this->ubFactor = tilingData->ubFactor;
         this->wsCoreStride = tilingData->wsCoreStride;
         this->partialUbElems = tilingData->partialUbElems;
+        this->labelBlock = tilingData->labelBlock;
         this->cFactor = (tilingData->cFactor == 0u) ? this->C : tilingData->cFactor;
         this->splitC = (this->cFactor < this->C);
         this->rowElems = this->splitC ? this->cFactor : this->C;
@@ -68,6 +69,8 @@ public:
         if (this->programId == 0u && wsElems > 0u) {
             InitGlobalMemory(this->workspaceGm, wsElems, 0.0f);
         }
+        // 过栅栏前排空本核流水: 上面的清零是异步写, 不排空则别核可能在它落地前就读 workspace
+        AscendC::PipeBarrier<PIPE_MTE3>();
         SyncAll();
 
         if (this->reduction == RED_NONE) {
@@ -76,6 +79,9 @@ public:
             StageCorePartial();
         }
 
+        // 同理: StageCorePartial/StageRowLosses 末尾的 DataCopyPad 是异步 MTE3,
+        // 不排空则 0 号核可能读到尚未落地的 partial(与时序/负载相关的偶现错误)。
+        AscendC::PipeBarrier<PIPE_MTE3>();
         SyncAll();
 
         if (this->programId == 0u) {
