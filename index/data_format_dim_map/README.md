@@ -66,7 +66,7 @@
 
 ## 约束说明
 
-- src_format和dst_format仅支持枚举取值："NCHW"、"NHWC"（4维）、"NCDHW"、"NDHWC"（5维），不支持"N"、"H"、"NH"等其他字符串。
+- src_format和dst_format仅支持枚举取值："NCHW"、"NHWC"（4维）、"NCDHW"、"NDHWC"（5维）。
 - src_format和dst_format必须包含相同的字符集（即相同的维度字母，顺序可不同），即两者需同为4维格式或同为5维格式。
 - 输入x中元素的取值范围为[-N, N)，N为src_format的维度数（4维格式N=4，5维格式N=5），超出该范围的输入不保证得到正确的映射结果。
 - 输入x的shape维度数不超过8。
