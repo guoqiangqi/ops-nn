@@ -69,7 +69,7 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16Odd = {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 // On the target arch, the odd-lane cast uses MERGING so the fp32 pair collapses into one b16 reg
 // without the extra Or.
-constexpr static AscendC::Reg::CastTrait castTraitB322B16Odd_960 = {
+constexpr static AscendC::Reg::CastTrait castTraitB322B16Odd_Dav920x = {
     AscendC::Reg::RegLayout::ONE,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::MERGING,
@@ -1226,7 +1226,7 @@ __aicore__ inline void VFNormalizeUnAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gamm
                     // On the target arch, the odd-lane cast uses MERGING to fold odd lanes into the even
                     // result directly, so the Or of the two b16 temps is saved.
                     Cast<T1, float, castTraitB322B16Even>(yTmp, yEven, pregMain);
-                    Cast<T1, float, castTraitB322B16Odd_960>(yTmp, yOdd, pregMain);
+                    Cast<T1, float, castTraitB322B16Odd_Dav920x>(yTmp, yOdd, pregMain);
 #else
                     Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregMain);
                     Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregMain);
@@ -1247,7 +1247,7 @@ __aicore__ inline void VFNormalizeUnAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gamm
                     // On the target arch, the odd-lane cast uses MERGING to fold odd lanes into the even
                     // result directly, so the Or of the two b16 temps is saved.
                     Cast<T1, float, castTraitB322B16Even>(yTmp, yEven, pregLoop);
-                    Cast<T1, float, castTraitB322B16Odd_960>(yTmp, yOdd, pregLoop);
+                    Cast<T1, float, castTraitB322B16Odd_Dav920x>(yTmp, yOdd, pregLoop);
 #else
                     Cast<T1, float, castTraitB322B16Even>(yEvenTmp, yEven, pregLoop);
                     Cast<T1, float, castTraitB322B16Odd>(yOddTmp, yOdd, pregLoop);

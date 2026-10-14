@@ -21,7 +21,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/quant_batch_matmul_inplace_add.cpp
-    COMPUTE_UNITS ascend960dt
+    # COMPUTE_UNITS ascend960dt  # [960dt-yellow-zone] 临时屏蔽：960 编译报错，恢复时取消注释
     AUTO_SYNC false
 )
 
