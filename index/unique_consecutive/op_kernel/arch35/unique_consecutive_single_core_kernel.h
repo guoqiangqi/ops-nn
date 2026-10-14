@@ -91,11 +91,12 @@ public:
         uint64_t reduceCntValue = -1;
         uint64_t reduceCntIdx = -1;
 
-        CollectPostUniqueValue<T, T1, true>(outTensor, xLocal, totalLength_, reduceCntValue);
+        // Pre semantics: collect segment-head values, head pad x[0] (single core is always head tile)
+        CollectUniqueValue<T, T1>(outTensor, xLocal, totalLength_, reduceCntValue, true);
 
         if constexpr (COUNT_OUT) {
-            CollectPostUniqueIdx<T, T1, true>(idxTensor, xLocal, 1, totalLength_, totalLength_, reduceCntIdx,
-                                              START_POSITION);
+            CollectUniqueIdx<T, T1>(idxTensor, xLocal, 1, totalLength_, totalLength_, reduceCntIdx, START_POSITION,
+                                    true);
         }
 
         xQueue_.FreeTensor(xLocal);
@@ -154,14 +155,16 @@ public:
         shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
         shapeTensor.SetValue(SHAPE0_DIM0_IDX, dimNumValue);
 
+        // idx output is always empty on the AICore path (return_idx forced false), dim0 = 0
         shapeTensor.SetValue(SHAPE1_SIZE_IDX, 1);
-        shapeTensor.SetValue(SHAPE1_DIM0_IDX, 1);
+        shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
 
         shapeTensor.SetValue(SHAPE2_SIZE_IDX, 1);
         if constexpr (COUNT_OUT) {
             shapeTensor.SetValue(SHAPE2_DIM0_IDX, dimNumIdx);
         } else {
-            shapeTensor.SetValue(SHAPE2_DIM0_IDX, 1);
+            // counts output is empty when return_counts=false, dim0 = 0
+            shapeTensor.SetValue(SHAPE2_DIM0_IDX, 0);
         }
 
         DataCopyExtParams dataCopyParams;

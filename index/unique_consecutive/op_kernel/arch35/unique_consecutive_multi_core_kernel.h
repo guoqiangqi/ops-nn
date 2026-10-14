@@ -79,7 +79,10 @@ public:
         PipeBarrier<PIPE_ALL>();
         SyncAll();
 
-        if (coreCollectNums == 0) {
+        // Pre: counting +1 moved to first-core-first-tile, so the FINAL core may have zero collected segments.
+        // It must NOT return early: it still owns CopyOutShape (K backfill) and the last-segment counts closure
+        // (idx tail pad endCount=totalSize happens in its tail tile).
+        if (coreCollectNums == 0 && !isFinalCore_) {
             return;
         }
 
@@ -106,20 +109,33 @@ public:
         int64_t gatherCnt = 0;
         int64_t innerBaseCount = baseCount_;
 
+        // Pre: y and count GM write offsets diverge (first core emits 1 extra y via head pad, final core emits
+        // 1 extra count via tail pad). y starts at yOffset prefix-sum; count starts at yOffset-1 for non-first
+        // cores (all preceding cores include the first core's head pad but never the final core's tail pad).
+        int64_t yOffsetTile = copyOutOffset;
+        int64_t countOffsetTile = (coreIdx_ == 0) ? 0 : (copyOutOffset - 1);
+
         for (int64_t i = 0; i < ubLoops; ++i) {
             CopyInX(offsetXGm, ubMainLength);
-            CollectUniqueAndCount<false>(innerBaseCount, ubMainLength, gatherCnt, i, prevTailCount, copyOutOffset);
+            bool isHeadTile = (coreIdx_ == 0 && i == 0); // head pad x[0] only on first core's first tile
+            CollectUniqueAndCount(innerBaseCount, ubMainLength, gatherCnt, i, prevTailCount, yOffsetTile,
+                                  countOffsetTile, isHeadTile, false);
             offsetXGm += ubTileLength_;
-            copyOutOffset += gatherCnt;
             innerBaseCount += ubTileLength_;
         }
 
         CopyInX(offsetXGm, ubTailLength);
         if (isFinalCore_) {
-            CollectUniqueAndCount<true>(innerBaseCount, ubTailLength, gatherCnt, ubLoops, prevTailCount, copyOutOffset);
+            // first core with a single tile is also the head tile (ubLoops == 0); final core tail tile pads idx
+            bool isHeadTile = (coreIdx_ == 0);
+            CollectUniqueAndCount(innerBaseCount, ubTailLength, gatherCnt, ubLoops, prevTailCount, yOffsetTile,
+                                  countOffsetTile, isHeadTile, true);
         } else {
-            CollectUniqueAndCount<false>(innerBaseCount, ubTailLength, gatherCnt, ubLoops, prevTailCount,
-                                         copyOutOffset);
+            // Pre: when ubLoops == 0 the tail tile is the first (and only) tile, so the first core still owns
+            // the head pad x[0] here (y head pad must match the collecting-phase counting)
+            bool isHeadTile = (coreIdx_ == 0 && ubLoops == 0);
+            CollectUniqueAndCount(innerBaseCount, ubTailLength, gatherCnt, ubLoops, prevTailCount, yOffsetTile,
+                                  countOffsetTile, isHeadTile, false);
         }
     }
 
@@ -136,7 +152,10 @@ public:
 
         for (int64_t i = 0; i < ubLoops; ++i) {
             CopyInX(offsetXGm, ubMainLength);
-            CollectNumsAndLastIdx<false>(innerBaseCount, ubMainLength, gatherCnt, lastUniqueIdx, i);
+            // Pre: counting +1 (first element always kept) moved from final-core tail tile to first-core first
+            // tile; idx tail pad stays on final core's tail tile (isTailTile)
+            bool isHeadTile = (coreIdx_ == 0 && i == 0);
+            CollectNumsAndLastIdx(innerBaseCount, ubMainLength, gatherCnt, lastUniqueIdx, i, isHeadTile, false);
             offsetXGm += ubTileLength_;
             coreCollectNums += gatherCnt;
             innerBaseCount += ubTileLength_;
@@ -144,47 +163,59 @@ public:
 
         CopyInX(offsetXGm, ubTailLength);
         if (isFinalCore_) {
-            CollectNumsAndLastIdx<true>(innerBaseCount, ubTailLength, gatherCnt, lastUniqueIdx, ubLoops);
+            // first core with a single tile is also the head tile (ubLoops == 0); final core tail tile pads idx
+            bool isHeadTile = (coreIdx_ == 0);
+            CollectNumsAndLastIdx(innerBaseCount, ubTailLength, gatherCnt, lastUniqueIdx, ubLoops, isHeadTile, true);
         } else {
-            CollectNumsAndLastIdx<false>(innerBaseCount, ubTailLength, gatherCnt, lastUniqueIdx, ubLoops);
+            // Pre: when ubLoops == 0 the tail tile is the first (and only) tile, so the first core still owns
+            // the head pad x[0] here (counting +1 must not be lost for short-tile multi-core shapes)
+            bool isHeadTile = (coreIdx_ == 0 && ubLoops == 0);
+            CollectNumsAndLastIdx(innerBaseCount, ubTailLength, gatherCnt, lastUniqueIdx, ubLoops, isHeadTile, false);
         }
         coreCollectNums += gatherCnt;
 
         CopyOutCnt2Workspace(coreCollectNums, lastUniqueIdx);
     }
 
-    template <bool TAIL_LOOP>
     __aicore__ inline void CollectNumsAndLastIdx(int64_t innerBaseCount, int64_t nums, int64_t& gatherCnt,
-                                                 int64_t& lastUniqueIdx, int64_t i)
+                                                 int64_t& lastUniqueIdx, int64_t i, bool isHeadTile, bool isTailTile)
     {
         LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
         LocalTensor<int32_t> outTensor = yQueue_.template AllocTensor<int32_t>();
         uint64_t reduceCntValue = -1;
-        CountAdjacentNe<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
+        // Pre: +1 (first element always kept) is applied on head tile only
+        CountAdjacentNe<T, T1>(outTensor, xLocal, nums, reduceCntValue, isHeadTile);
         gatherCnt = reduceCntValue;
         yQueue_.FreeTensor(outTensor);
 
         if constexpr (COUNT_OUT) {
-            if (gatherCnt > 0) {
+            // Pre: gatherCnt (y count, includes head pad) no longer equals idx count. Run idx collection when
+            // there is anything to collect, or unconditionally on the final core's tail tile (its tail pad
+            // endCount provides the last-segment counts closure).
+            if (gatherCnt > 0 || isTailTile) {
+                uint64_t reduceCntIdx = -1;
                 if constexpr (ISINT64) {
                     int64_t offset = coreIdx_ * tileLengthPerCore_ + i * ubTileLength_;
                     LocalTensor<int32_t> idxLocal = idxQueue_.template AllocTensor<int32_t>();
-                    uint64_t reduceCntIdx = -1;
                     uint64_t alignPosition = idxQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-                    CollectPostUniqueIdx<T, T1, TAIL_LOOP>(idxLocal, xLocal, 1, nums, nums, reduceCntIdx,
-                                                           alignPosition);
+                    CollectUniqueIdx<T, T1>(idxLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition, isTailTile);
                     LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
-                    CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
-                    SimpleNativePipeSync<HardEvent::V_S>();
-                    lastUniqueIdx = idxLocalInt64.GetValue(gatherCnt - 1);
+                    if (reduceCntIdx > 0) {
+                        CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
+                        SimpleNativePipeSync<HardEvent::V_S>();
+                        // Pre: use idx count (NOT gatherCnt) for the last boundary value
+                        lastUniqueIdx = idxLocalInt64.GetValue(reduceCntIdx - 1);
+                    }
                     idxQueue_.FreeTensor(idxLocal);
                 } else {
                     LocalTensor<int32_t> idxLocal = idxQueue_.template AllocTensor<int32_t>();
-                    uint64_t reduceCntIdx = -1;
-                    CollectPostUniqueIdx<T, T1, TAIL_LOOP>(idxLocal, xLocal, innerBaseCount, totalSize_, nums,
-                                                           reduceCntIdx, START_POSITION);
-                    SimpleNativePipeSync<HardEvent::V_S>();
-                    lastUniqueIdx = static_cast<int64_t>(idxLocal.GetValue(gatherCnt - 1));
+                    CollectUniqueIdx<T, T1>(idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx,
+                                            START_POSITION, isTailTile);
+                    if (reduceCntIdx > 0) {
+                        SimpleNativePipeSync<HardEvent::V_S>();
+                        // Pre: use idx count (NOT gatherCnt) for the last boundary value
+                        lastUniqueIdx = static_cast<int64_t>(idxLocal.GetValue(reduceCntIdx - 1));
+                    }
                     idxQueue_.FreeTensor(idxLocal);
                 }
             }
@@ -269,52 +300,64 @@ public:
         prevTail = prevIdxLocal.GetValue(0);
     }
 
-    template <bool TAIL_LOOP>
     __aicore__ inline void CollectUniqueAndCount(int64_t innerBaseCount, int64_t nums, int64_t& gatherCnt, int64_t i,
-                                                 int64_t& prevTailCount, int64_t copyOutOffset)
+                                                 int64_t& prevTailCount, int64_t& yOffsetTile, int64_t& countOffsetTile,
+                                                 bool isHeadTile, bool isTailTile)
     {
         LocalTensor<T> xLocal = xQueue_.template DeQue<T>();
         LocalTensor<T> outTensor = yQueue_.template AllocTensor<T>();
         uint64_t reduceCntValue = -1;
-        CollectPostUniqueValue<T, T1, TAIL_LOOP>(outTensor, xLocal, nums, reduceCntValue);
+        // Pre: collect segment-head values with head pad on the first core's first tile
+        CollectUniqueValue<T, T1>(outTensor, xLocal, nums, reduceCntValue, isHeadTile);
         gatherCnt = reduceCntValue;
         SimpleNativePipeSync<HardEvent::S_MTE3>();
-        Copy2GmEx<T>(yGm_[copyOutOffset], outTensor, 1, gatherCnt, 0, 0);
+        // Pre: VF collect writes heads at dst[1..] when isHeadTile (dst[0] holds the head pad x[0]) and at
+        // dst[0..] otherwise, so the aligned tensor base is always the copy source.
+        Copy2GmEx<T>(yGm_[yOffsetTile], outTensor, 1, gatherCnt, 0, 0);
+        yOffsetTile += gatherCnt; // y offset advances by y count (includes head pad)
         yQueue_.FreeTensor(outTensor);
 
         if constexpr (COUNT_OUT) {
-            if (gatherCnt > 0) {
+            // Pre: run idx collection when there is anything to collect, or unconditionally on the final core's
+            // tail tile (tail pad endCount provides the last-segment counts closure)
+            if (gatherCnt > 0 || isTailTile) {
+                uint64_t reduceCntIdx = -1;
                 if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
                     int64_t offset = coreIdx_ * tileLengthPerCore_ + i * ubTileLength_;
                     LocalTensor<int32_t> idxLocal = idxQueue_.template AllocTensor<int32_t>();
-                    uint64_t reduceCntIdx = -1;
                     uint64_t alignPosition = idxQueueSize_ / MIDPOINT_DIVIDER / sizeof(int32_t);
-                    CollectPostUniqueIdx<T, T1, TAIL_LOOP>(idxLocal, xLocal, 1, nums, nums, reduceCntIdx,
-                                                           alignPosition);
-                    LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
-                    CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
-                    SimpleNativePipeSync<HardEvent::V_S>();
-                    int64_t firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
-                    prevTailCount = idxLocalInt64.GetValue(gatherCnt - 1);
-                    LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
-                    PostAdjDiff<int64_t>(outCount, idxLocalInt64, firstValue, gatherCnt, START_POSITION);
-                    countQueue_.EnQue(outCount);
+                    CollectUniqueIdx<T, T1>(idxLocal, xLocal, 1, nums, nums, reduceCntIdx, alignPosition, isTailTile);
+                    if (reduceCntIdx > 0) {
+                        LocalTensor<int64_t> idxLocalInt64 = idxLocal.template ReinterpretCast<int64_t>();
+                        CastAndAddsOffsets(idxLocalInt64, idxLocal, reduceCntIdx, alignPosition, offset);
+                        SimpleNativePipeSync<HardEvent::V_S>();
+                        int64_t firstValue = idxLocalInt64.GetValue(0) - prevTailCount;
+                        // Pre: use idx count (NOT gatherCnt) for the last boundary value
+                        prevTailCount = idxLocalInt64.GetValue(reduceCntIdx - 1);
+                        LocalTensor<int64_t> outCount = countQueue_.template AllocTensor<int64_t>();
+                        PostAdjDiff<int64_t>(outCount, idxLocalInt64, firstValue, reduceCntIdx, START_POSITION);
+                        countQueue_.EnQue(outCount);
+                        CopyOutCount(countOffsetTile, reduceCntIdx);
+                        countOffsetTile += reduceCntIdx; // count offset advances by counts items
+                    }
                     idxQueue_.FreeTensor(idxLocal);
-                    CopyOutCount(copyOutOffset, gatherCnt);
                 } else {
                     LocalTensor<int32_t> idxLocal = idxQueue_.template AllocTensor<int32_t>();
-                    uint64_t reduceCntIdx = -1;
-                    CollectPostUniqueIdx<T, T1, TAIL_LOOP>(idxLocal, xLocal, innerBaseCount, totalSize_, nums,
-                                                           reduceCntIdx, START_POSITION);
-                    SimpleNativePipeSync<HardEvent::V_S>();
-                    int32_t prevTailIdx = static_cast<int32_t>(prevTailCount);
-                    int32_t firstValue = idxLocal.GetValue(0) - prevTailIdx;
-                    prevTailCount = idxLocal.GetValue(gatherCnt - 1);
-                    LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
-                    PostAdjDiff<int32_t>(outCount, idxLocal, firstValue, gatherCnt, START_POSITION);
-                    countQueue_.EnQue(outCount);
+                    CollectUniqueIdx<T, T1>(idxLocal, xLocal, innerBaseCount, totalSize_, nums, reduceCntIdx,
+                                            START_POSITION, isTailTile);
+                    if (reduceCntIdx > 0) {
+                        SimpleNativePipeSync<HardEvent::V_S>();
+                        int32_t prevTailIdx = static_cast<int32_t>(prevTailCount);
+                        int32_t firstValue = idxLocal.GetValue(0) - prevTailIdx;
+                        // Pre: use idx count (NOT gatherCnt) for the last boundary value
+                        prevTailCount = idxLocal.GetValue(reduceCntIdx - 1);
+                        LocalTensor<int32_t> outCount = countQueue_.template AllocTensor<int32_t>();
+                        PostAdjDiff<int32_t>(outCount, idxLocal, firstValue, reduceCntIdx, START_POSITION);
+                        countQueue_.EnQue(outCount);
+                        CopyOutCount(countOffsetTile, reduceCntIdx);
+                        countOffsetTile += reduceCntIdx; // count offset advances by counts items
+                    }
                     idxQueue_.FreeTensor(idxLocal);
-                    CopyOutCount(copyOutOffset, gatherCnt);
                 }
             }
         }
@@ -341,14 +384,16 @@ public:
         shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
         shapeTensor.SetValue(SHAPE0_DIM0_IDX, dimNumValue);
 
+        // idx output is always empty on the AICore path (return_idx forced false), dim0 = 0
         shapeTensor.SetValue(SHAPE1_SIZE_IDX, 1);
-        shapeTensor.SetValue(SHAPE1_DIM0_IDX, 1);
+        shapeTensor.SetValue(SHAPE1_DIM0_IDX, 0);
 
         shapeTensor.SetValue(SHAPE2_SIZE_IDX, 1);
         if constexpr (COUNT_OUT) {
             shapeTensor.SetValue(SHAPE2_DIM0_IDX, dimNumIdx);
         } else {
-            shapeTensor.SetValue(SHAPE2_DIM0_IDX, 1);
+            // counts output is empty when return_counts=false, dim0 = 0
+            shapeTensor.SetValue(SHAPE2_DIM0_IDX, 0);
         }
 
         DataCopyExtParams dataCopyParams;

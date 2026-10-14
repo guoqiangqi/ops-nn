@@ -81,8 +81,8 @@ __aicore__ inline void CollectIdxWithUpdateAndCopy2Ub(__ubuf__ int32_t* dstUbAdd
 
 // process 64 elements only
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueIdx(__ubuf__ int32_t* dstIdxAddr, __ubuf__ T* srcValueAddr,
-                                                     int32_t startCount, uint32_t repeatTimes, uint32_t totalNums)
+static __aicore__ inline void VFCollectUniqueIdx(__ubuf__ int32_t* dstIdxAddr, __ubuf__ T* srcValueAddr,
+                                                 int32_t startCount, uint32_t repeatTimes, uint32_t totalNums)
 {
     Reg::RegTensor<T> xPrev;
     Reg::RegTensor<T> xNext;
@@ -152,8 +152,8 @@ static __aicore__ inline void VFCollectPostUniqueIdx(__ubuf__ int32_t* dstIdxAdd
 
 // support B8~B32 only, B64 use other implement
 template <typename T, typename T1, int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueValue(__ubuf__ T* dstValueAddr, __ubuf__ T* srcValueAddr,
-                                                       uint32_t repeatTimes, uint32_t totalNums)
+static __aicore__ inline void VFCollectUniqueValue(__ubuf__ T* dstValueAddr, __ubuf__ T* srcValueAddr,
+                                                   uint32_t repeatTimes, uint32_t totalNums)
 {
     Reg::RegTensor<T> xPrev;
     Reg::RegTensor<T> xNext;
@@ -179,15 +179,15 @@ static __aicore__ inline void VFCollectPostUniqueValue(__ubuf__ T* dstValueAddr,
 
         Reg::Compare<T1, CMPMODE::NE>(cmpRet, (Reg::RegTensor<T1>&)xPrev, (Reg::RegTensor<T1>&)xNext, pregLoop);
 
-        CollectAndCopy2Ub<T>(dstValueAddr, xPrev, out, cmpRet, uregOut);
+        // Pre semantics: collect from xNext side (segment-head value), compare/load unchanged (NE is symmetric)
+        CollectAndCopy2Ub<T>(dstValueAddr, xNext, out, cmpRet, uregOut);
     }
     Reg::StoreUnAlignPost(dstValueAddr, uregOut);
 }
 
 template <int REP_LENGTH>
-static __aicore__ inline void VFCollectPostUniqueValueB64(__ubuf__ int32_t* dstValueAddr,
-                                                          __ubuf__ int32_t* srcValueAddr, uint32_t repeatTimes,
-                                                          uint32_t totalNums)
+static __aicore__ inline void VFCollectUniqueValueB64(__ubuf__ int32_t* dstValueAddr, __ubuf__ int32_t* srcValueAddr,
+                                                      uint32_t repeatTimes, uint32_t totalNums)
 {
     Reg::RegTensor<int32_t> xPrev;
     Reg::RegTensor<int32_t> xNext;
@@ -217,20 +217,22 @@ static __aicore__ inline void VFCollectPostUniqueValueB64(__ubuf__ int32_t* dstV
         Reg::MaskDeInterleave<int32_t>(maskEven, maskOdd, cmpRet, cmpRet);
         Reg::Or(cmpRet, maskEven, maskOdd, pregLoop);
         Reg::MaskInterleave<int32_t>(maskEven, maskOdd, cmpRet, cmpRet);
-        CollectAndCopy2Ub<int32_t>(dstValueAddr, xPrev, out, maskEven, uregOut);
+        // Pre semantics: collect from xNext side (segment-head value), compare/load unchanged (NE is symmetric)
+        CollectAndCopy2Ub<int32_t>(dstValueAddr, xNext, out, maskEven, uregOut);
     }
     Reg::StoreUnAlignPost(dstValueAddr, uregOut);
 }
 
 /*
     x: tensor, length = num
-    mask[i] = x[i] != x[i+1], i < num - 1
-    ret = mask.nonzero()
+    cmp[j] = (x[j] != x[j+1]), j < num - 1
+    collected idx value = startCount + j = segment-head index (Pre view, boundary-sequence invariance)
+    tail pad (isTail): append endCount as the last segment boundary for counts diff closure
 */
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
-__aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalTensor<VALUE_TYPE>& srcValue,
-                                            int32_t startCount, int32_t endCount, uint32_t nums, uint64_t& rsvdCnt,
-                                            uint64_t position)
+template <typename VALUE_TYPE, typename INPUT_TYPE>
+__aicore__ inline void CollectUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalTensor<VALUE_TYPE>& srcValue,
+                                        int32_t startCount, int32_t endCount, uint32_t nums, uint64_t& rsvdCnt,
+                                        uint64_t position, bool isTail)
 {
     // Set phy addr
     __ubuf__ VALUE_TYPE* srcValueAddr = (__ubuf__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
@@ -241,10 +243,10 @@ __aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalT
     uint32_t totalNums = nums - 1;
     uint32_t repTimes = CEIL_DIV(totalNums, repNums);
 
-    AscendC::VF_CALL<VFCollectPostUniqueIdx<VALUE_TYPE, INPUT_TYPE, repNums>>(dstIdxAddr, srcValueAddr, startCount,
-                                                                              repTimes, totalNums);
+    AscendC::VF_CALL<VFCollectUniqueIdx<VALUE_TYPE, INPUT_TYPE, repNums>>(dstIdxAddr, srcValueAddr, startCount,
+                                                                          repTimes, totalNums);
     rsvdCnt = GetSpr<SpecialPurposeReg::AR>() / sizeof(int32_t);
-    if constexpr (IS_TAIL) {
+    if (isTail) {
         dstIdx.SetValue(position + rsvdCnt, endCount);
         rsvdCnt += 1;
     }
@@ -252,40 +254,43 @@ __aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalT
 
 /*
     x: tensor, length = num
-    mask[i] = x[i] != x[i+1], i < num - 1
-    ret = x[mask.nonzero()]
+    cmp[j] = (x[j] != x[j+1]), j < num - 1  (compare/load unchanged, NE is symmetric)
+    collect segment-head values from xNext side: ret = x[j+1] where cmp[j] = 1
+    head pad: x[0] is always kept (Pre semantics), VF collect dst offset +1 element
 */
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
-__aicore__ inline void CollectPostUniqueValue(LocalTensor<VALUE_TYPE>& dstValue, LocalTensor<VALUE_TYPE>& srcValue,
-                                              uint32_t nums, uint64_t& rsvdCnt)
+template <typename VALUE_TYPE, typename INPUT_TYPE>
+__aicore__ inline void CollectUniqueValue(LocalTensor<VALUE_TYPE>& dstValue, LocalTensor<VALUE_TYPE>& srcValue,
+                                          uint32_t nums, uint64_t& rsvdCnt, bool isHead)
 {
     if constexpr (is_same<VALUE_TYPE, int64_t>::value) {
-        // Set phy addr
+        // Set phy addr (offset +1 int64 element = +2 int32 lanes for head pad x[0] when isHead, else offset 0
+        // so the copy-out base stays aligned and non-head tiles carry no stale slot)
         __ubuf__ int32_t*
             srcValueAddr = (__ubuf__ int32_t*)srcValue[0].template ReinterpretCast<int32_t>().GetPhyAddr();
         __ubuf__ int32_t*
-            dstValueAddr = (__ubuf__ int32_t*)dstValue[0].template ReinterpretCast<int32_t>().GetPhyAddr();
+            dstValueAddr = (__ubuf__ int32_t*)dstValue[isHead ? 1 : 0].template ReinterpretCast<int32_t>().GetPhyAddr();
 
         // Compute VF params
         constexpr uint32_t repNums = GetVLEleNums<int32_t>();
         uint32_t totalNums = (nums - 1) * 2;
         uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-        AscendC::VF_CALL<VFCollectPostUniqueValueB64<repNums>>(dstValueAddr, srcValueAddr, repTimes, totalNums);
+        AscendC::VF_CALL<VFCollectUniqueValueB64<repNums>>(dstValueAddr, srcValueAddr, repTimes, totalNums);
     } else {
-        // Set phy addr
+        // Set phy addr (offset +1 element for head pad x[0] when isHead, else offset 0)
         __ubuf__ VALUE_TYPE* srcValueAddr = (__ubuf__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
-        __ubuf__ VALUE_TYPE* dstValueAddr = (__ubuf__ VALUE_TYPE*)dstValue[0].GetPhyAddr();
+        __ubuf__ VALUE_TYPE* dstValueAddr = (__ubuf__ VALUE_TYPE*)dstValue[isHead ? 1 : 0].GetPhyAddr();
 
         // Compute VF params
         constexpr uint32_t repNums = GetVLEleNums<VALUE_TYPE>();
         uint32_t totalNums = nums - 1;
         uint32_t repTimes = CEIL_DIV(totalNums, repNums);
-        AscendC::VF_CALL<VFCollectPostUniqueValue<VALUE_TYPE, INPUT_TYPE, repNums>>(dstValueAddr, srcValueAddr,
-                                                                                    repTimes, totalNums);
+        AscendC::VF_CALL<VFCollectUniqueValue<VALUE_TYPE, INPUT_TYPE, repNums>>(dstValueAddr, srcValueAddr, repTimes,
+                                                                                totalNums);
     }
     rsvdCnt = GetSpr<SpecialPurposeReg::AR>() / sizeof(VALUE_TYPE);
-    if constexpr (IS_TAIL) {
-        dstValue.SetValue(rsvdCnt, srcValue.GetValue(nums - 1));
+    if (isHead) {
+        // Pre semantics: the first element x[0] is always kept at y[0]
+        dstValue.SetValue(0, srcValue.GetValue(0));
         rsvdCnt += 1;
     }
 }
@@ -500,9 +505,13 @@ static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* dstCountAdd
     Reg::StoreUnAlignPost(dstCountAddr, uregOut, 0);
 }
 
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool IS_TAIL>
+/*
+    count adjacent NE pairs: cnt = sum(cmp[j]), cmp[j] = (x[j] != x[j+1])
+    Pre semantics: +1 for the first element (always kept) when isHead (first-core-first-tile / single core)
+*/
+template <typename VALUE_TYPE, typename INPUT_TYPE>
 __aicore__ inline void CountAdjacentNe(LocalTensor<int32_t>& dstNums, LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums,
-                                       uint64_t& rsvdCnt)
+                                       uint64_t& rsvdCnt, bool isHead)
 {
     __ubuf__ int32_t* dstCountAddr = (__ubuf__ int32_t*)dstNums[0].GetPhyAddr();
     __ubuf__ VALUE_TYPE* srcValueAddr = (__ubuf__ VALUE_TYPE*)srcValue[0].GetPhyAddr();
@@ -520,7 +529,8 @@ __aicore__ inline void CountAdjacentNe(LocalTensor<int32_t>& dstNums, LocalTenso
 
     SimpleNativePipeSync<HardEvent::V_S>();
     rsvdCnt = static_cast<uint64_t>(dstNums.GetValue(0));
-    if constexpr (IS_TAIL) {
+    if (isHead) {
+        // Pre semantics: first element x[0] is always kept (segment-head), +1 moved from tail tile to head tile
         rsvdCnt += 1;
     }
 }
