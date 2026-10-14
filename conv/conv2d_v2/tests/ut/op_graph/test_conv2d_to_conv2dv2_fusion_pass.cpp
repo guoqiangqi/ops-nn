@@ -131,38 +131,6 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_no_fusion)
         const char* pointName;
         std::function<GraphPtr()> build;
     } const points[] = {
-        {"unsupported_dtype",
-         [this]() {
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_unsupported_dtype", false,
-                                         Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32));
-         }},
-        {"bad_bias_dtype",
-         [this]() {
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_bad_bias_dtype", false,
-                                         Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16).WithBias(DT_INT32));
-         }},
-        {"fuse_int8_proto_unsupported",
-         [this]() {
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_fuse_int8_proto_unsupported", true,
-                                         Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32));
-         }},
-        {"filter_dtype_mismatch",
-         [this]() {
-             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16);
-             convCfg.inputs[1].SetDtype(DT_FLOAT);
-             convCfg.inputs[1].tensorDesc.SetDataType(DT_FLOAT);
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_filter_dtype_mismatch", false, convCfg);
-         }},
-        {"output_dtype_mismatch",
-         [this]() {
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_output_dtype_mismatch", false,
-                                         Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT));
-         }},
-        {"hifloat8_bad_output",
-         [this]() {
-             return BuildSingleConvGraph("conv2d_to_conv2dv2_no_fusion_hifloat8_bad_output", false,
-                                         Conv2DConfig::Basic("Conv2D", DT_HIFLOAT8, DT_FLOAT));
-         }},
         {"unsupported_soc",
          []() {
              TestGraph builder("conv2d_to_conv2dv2_z_no_fusion_unsupported_soc");
@@ -380,8 +348,8 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
              passContext.SetPassName("conv2d_to_conv2dv2_fusion_multi_conv2d_mixed_eligibility");
              Conv2dToConv2dV2FusionPass pass;
              EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
-             EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 1);
-             EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+             EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2DV2"), 2);
+             EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 0);
          }},
         {"downstream_consumer_preserved",
          [](Conv2dToConv2dV2FusionPassTest& self) {

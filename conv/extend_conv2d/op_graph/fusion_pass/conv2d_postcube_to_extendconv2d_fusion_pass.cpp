@@ -73,21 +73,6 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
     FUSION_PASS_CHECK(convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX).empty(),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D out nodes are empty, no fusion needed."), return false);
 
-    // Check cur node's dtypes whether it is supported.
-    std::vector<DataType> convDtypes = {convDescInfo.fmapDtype, convDescInfo.filterDtype, convDescInfo.outputDtype};
-    if (convDescInfo.hasBias) {
-        convDtypes.emplace_back(convDescInfo.biasDtype);
-    }
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(
-                          CONV_SUPPORT_DTYPES_MAP.at(ConvFusionUtilsPass::GetArchKey()), convDtypes),
-                      OP_LOGD(convDescInfo.nodeNameStr, "Conv2D dtype not supported, no fusion."), return false);
-
-    // Check cur node's formats whether it is supported.
-    std::vector<Format> convFormats = {convDescInfo.fmapFormat, convDescInfo.filterFormat, convDescInfo.outputFormat};
-    auto convSupportFormats = CONV_SUPPORT_FORMATS_MAP.at(ConvFusionUtilsPass::GetArchKey());
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<Format>(convSupportFormats, convFormats),
-                      OP_LOGD(convDescInfo.nodeNameStr, "Conv2D format not supported, no fusion."), return false);
-
     return true;
 }
 
@@ -316,43 +301,9 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::AddScaleReluToBoundAry(std::unique_
     return true;
 }
 
-bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodePtr postCubeNode) const
-{
-    TensorDesc postCubeInDesc;
-    FUSION_PASS_CHECK(postCubeNode->GetInputDesc(0, postCubeInDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "Get PostCube in tensor desc failed."), return false);
-    DataType postCubeInDtype = postCubeInDesc.GetDataType();
-
-    TensorDesc postCubeOutDesc;
-    FUSION_PASS_CHECK(postCubeNode->GetOutputDesc(OUTPUT_INDEX, postCubeOutDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "Get PostCube out tensor desc failed."), return false);
-    DataType postCubeOutDtype = postCubeOutDesc.GetDataType();
-
-    std::vector<DataType> checkDtypes = {convDescInfo.fmapDtype, convDescInfo.filterDtype, postCubeInDtype,
-                                         postCubeOutDtype};
-    OP_LOGD(convDescInfo.nodeNameStr, "Current dtypes: fmap is %s weight is %s postCubeIn is %s postCubeOut is %s.",
-            TypeUtils::DataTypeToSerialString(convDescInfo.fmapDtype).c_str(),
-            TypeUtils::DataTypeToSerialString(convDescInfo.filterDtype).c_str(),
-            TypeUtils::DataTypeToSerialString(postCubeInDtype).c_str(),
-            TypeUtils::DataTypeToSerialString(postCubeOutDtype).c_str());
-
-    auto supportedDtypes = SUPPORTED_DTYPES_WITH_POST_CUBE_MAP.at(ConvFusionUtilsPass::GetArchKey());
-    if (!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes)) {
-        std::string incorrectDtypes = VectorToString(checkDtypes);
-        std::string reason = "The dtypes of these parameters support only the following combinations: " +
-                             VectorsToString(supportedDtypes);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(convDescInfo.nodeNameStr.c_str(), "x, filter, postCubeIn, postCubeOut",
-                                               incorrectDtypes.c_str(), reason.c_str());
-        return false;
-    }
-
-    return true;
-}
-
 bool Conv2DPostCubeToExtendConv2DFusionPass::CheckDescInfo()
 {
     for (auto postCubeNode : postCubeNodes) {
-        FUSION_PASS_CHECK_NOLOG(!CheckConvPostCubeDtype(postCubeNode), return false);
         // Check PostCube not supported case.
         FUSION_PASS_CHECK_NOLOG(!CheckSupportPostCubeCase(postCubeNode), return false);
     }
@@ -402,10 +353,9 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckSupportPostCubeCase(const GNod
         // check PostCube unit input dtype: quant_scale_0
         DataType quantScale0dtype = quantScale0Desc.GetDataType();
         if (quantScale0dtype != ge::DT_UINT64 && quantScale0dtype != ge::DT_INT64) {
-            std::string correctDtype = GeDtypeToString(ge::DT_UINT64) + ", " + GeDtypeToString(ge::DT_INT64);
-            OP_LOGE_FOR_INVALID_DTYPE(convDescInfo.nodeNameStr.c_str(), "scale0",
-                                      GeDtypeToString(quantScale0dtype).c_str(), correctDtype.c_str());
-            return false;
+            OP_LOGD(convDescInfo.nodeNameStr,
+                    "PostCube node quant scale 0 dtype %s not supported, should be in [uint64, int64].",
+                    GeDtypeToString(quantScale0dtype).c_str());
         }
     }
 
@@ -534,17 +484,8 @@ void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
             }
 
             if (index == postCubePass.m_opnodes.size() - 1) {
-                AscendString nodeTypeListStr = ConvFusionUtilsPass::ListToAscendString(nodeTypeList);
-                if (std::find(nodeTypeList.begin(), nodeTypeList.end(),
-                              Conv2DPostCubeToExtendConv2DFusion::LEAKY_RELU) != nodeTypeList.end() &&
-                    std::find(nodeTypeList.begin(), nodeTypeList.end(), ConvFusionUtils::ASCEND_DEQUANT) !=
-                        nodeTypeList.end()) {
-                    OP_LOGD(convDescInfo.nodeNameStr, "List[%s] is not supported, removing.",
-                            nodeTypeListStr.GetString());
-                    break;
-                }
-
                 matchLists.push_back(postCubePass);
+                AscendString nodeTypeListStr = ConvFusionUtilsPass::ListToAscendString(nodeTypeList);
                 OP_LOGD(convDescInfo.nodeNameStr, "PostCubePass selected by valid list is %s",
                         nodeTypeListStr.GetString());
             }

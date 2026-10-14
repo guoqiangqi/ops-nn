@@ -472,86 +472,6 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv
         std::function<GraphPtr()> build;
         Status expectRes;
     } const points[] = {
-        {"dequant_leakyrelu",
-         [this]() {
-             TestGraph builder("conv2d_dequant_leakyrelu_to_extendconv2d_fusion_success");
-             return builder.SetSocAscend950()
-                 .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                 .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
-                 .Connect("Conv2D", 0, "AscendDequant", 0)
-                 .Connect("AscendDequant", 0, "LeakyRelu", 0)
-                 .SetOutput("LeakyRelu")
-                 .Build();
-         },
-         CONV_NOT_CHANGED},
-        {"format_x_nhwc_filter_nchw",
-         [this]() {
-             TestGraph builder("conv2d_not_support_fusion_format_test1");
-             auto graph = builder.SetSocAscend950()
-                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                              .Connect("Conv2D", 0, "AscendDequant", 0)
-                              .SetOutput("AscendDequant")
-                              .Build();
-             builder.UpdateNodeInputDesc("Conv2D", 0, DT_INT8, FORMAT_NHWC);
-             builder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NCHW);
-             return graph;
-         },
-         CONV_NOT_CHANGED},
-        {"format_x_nchw_filter_nhwc",
-         [this]() {
-             TestGraph builder("conv2d_not_support_fusion_format_test2");
-             auto graph = builder.SetSocAscend950()
-                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                              .Connect("Conv2D", 0, "AscendDequant", 0)
-                              .SetOutput("AscendDequant")
-                              .Build();
-             builder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_NHWC);
-             return graph;
-         },
-         CONV_NOT_CHANGED},
-        {"output_nhwc",
-         [this]() {
-             TestGraph builder("conv2d_not_support_fusion_format_test3");
-             auto graph = builder.SetSocAscend950()
-                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                              .Connect("Conv2D", 0, "AscendDequant", 0)
-                              .SetOutput("AscendDequant")
-                              .Build();
-             builder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NHWC);
-             return graph;
-         },
-         CONV_NOT_CHANGED},
-        {"filter_hwcn",
-         [this]() {
-             TestGraph builder("conv2d_not_support_fusion_format_test5");
-             auto graph = builder.SetSocAscend950()
-                              .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-                              .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                              .Connect("Conv2D", 0, "AscendDequant", 0)
-                              .SetOutput("AscendDequant")
-                              .Build();
-             builder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_HWCN);
-             return graph;
-         },
-         CONV_NOT_CHANGED},
-        {"a16w8_dtype_on_nonfuse_soc",
-         [this]() {
-             Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_INT32, FORMAT_NCHW);
-             convCfg.inputs[1].SetDtype(DT_INT8);
-             convCfg.inputs[1].tensorDesc.SetDataType(DT_INT8);
-             TestGraph builder("conv2d_no_fusion_a16w8_dtype_nonfuse");
-             return builder.SetSocAscend950()
-                 .AddConv2D(convCfg)
-                 .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-                 .Connect("Conv2D", 0, "AscendDequant", 0)
-                 .SetOutput("AscendDequant")
-                 .Build();
-         },
-         CONV_NOT_CHANGED},
         {"relu_cut_on_dn2nz_soc",
          [this]() {
              TestGraph builder("conv2d_no_fusion_relu_dn2nz_cut");
@@ -603,7 +523,7 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_failed_replac
                  .SetOutput("FixPipe")
                  .Build();
          },
-         false},
+         true},
         {"postcube_fp32_in",
          [](TestGraph& builder) {
              auto graph = builder.SetSocAscend950()
@@ -615,7 +535,7 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_failed_replac
              builder.UpdateNodeInputDesc("FixPipe", 0, DT_FLOAT, FORMAT_NCHW);
              return graph;
          },
-         false},
+         true},
         {"postcube_fp32_out",
          [](TestGraph& builder) {
              auto graph = builder.SetSocAscend950()
@@ -627,7 +547,7 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_failed_replac
              builder.UpdateNodeOutputDesc("FixPipe", 0, DT_FLOAT, FORMAT_NCHW);
              return graph;
          },
-         false},
+         true},
     };
 
     for (const auto& p : points) {

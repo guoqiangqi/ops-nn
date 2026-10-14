@@ -36,14 +36,6 @@ bool Conv2dToConv2dV2FusionPass::MeetRequirements(const GNode&)
 
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv2dToConv2dV2FusionPass.");
 
-    std::vector<DataType> convDtypes = {convDescInfo.fmapDtype, convDescInfo.filterDtype, convDescInfo.outputDtype};
-    if (convDescInfo.hasBias) {
-        convDtypes.emplace_back(convDescInfo.biasDtype);
-    }
-    const auto& convSupportList = CONV_SUPPORT_DTYPES_MAP.at(ConvFusionUtilsPass::GetArchKey());
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<DataType>(convSupportList, convDtypes),
-                      OP_LOGD(convDescInfo.nodeNameStr, "Conv2D dtype not supported, no fusion."), return false);
-
     return true;
 }
 
