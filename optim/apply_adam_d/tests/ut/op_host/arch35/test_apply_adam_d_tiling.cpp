@@ -22,7 +22,7 @@
 #include <vector>
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
-#include "../../../op_host/arch35/apply_adam_d_tiling.h"
+#include "../../../../op_host/arch35/apply_adam_d_tiling.h"
 
 using namespace std;
 using namespace ge;
