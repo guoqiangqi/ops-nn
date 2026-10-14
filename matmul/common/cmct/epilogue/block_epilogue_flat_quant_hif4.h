@@ -375,6 +375,9 @@ private:
         MicroAPI::MaskReg vb1E8Comp;
         MicroAPI::MaskReg vb1E16Comp;
         MicroAPI::UnalignReg ureg1;
+        static constexpr MicroAPI::CastTrait castTraitReciprocalCast = {
+            MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING,
+            AscendC::RoundMode::CAST_RINT};
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<uint8_t>();
         for (uint16_t loopIdx = 0; loopIdx < regLoop; loopIdx++) {
@@ -385,8 +388,9 @@ private:
             MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_NORM>(
                 (MicroAPI::RegTensor<uint16_t>&)vreg0Maxper4, maxPer4BufRead2Addr, 128);
 
-            MicroAPI::ReciprocalCast((MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16,
-                                     (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64, maskAll);
+            MicroAPI::ReciprocalCast<bfloat16_t, fp8_e6m2_t, castTraitReciprocalCast>(
+                (MicroAPI::RegTensor<bfloat16_t>&)vb16_Ea_rec_bf16, (MicroAPI::RegTensor<fp8_e6m2_t>&)vreg0Maxper64,
+                maskAll);
             MicroAPI::Mul(vreg0Maxper8, vreg0Maxper8, vb16_Ea_rec_bf16, maskAll);
             MicroAPI::CompareScalar<bfloat16_t, CMPMODE::GE>(vb1E8Comp, vreg0Maxper8, 4, maskAll);
             MicroAPI::Select(vreg0Maxper8, vregNumhalf, vregNum1, vb1E8Comp);
