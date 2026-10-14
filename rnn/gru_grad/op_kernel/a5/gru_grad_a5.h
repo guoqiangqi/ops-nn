@@ -956,13 +956,11 @@ private:
             ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
                                           // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
-            SyncAll();   // D5-fix: 恢复 R6b 实证保护的逐步 WAR 栅栏。取证结论(见 PR 讨论): R30/D5
-                         // 三处同步删除均依赖"事件链传递序"推理, 该推理被真机证伪——已提交状态
-                         // 1/15 间歇失败(dhPrev 单/双行全宽损坏, B64 大形状); PR 原始代码 25/25
-                         // 稳定。本提交整体恢复: 本处 SyncAll + ProcessVectorHTile 无条件 SyncVtoM2
-                         // + ComputeGateGradsMerged 的 CopyOutRow 内部 SyncVtoM3(vSyncPreDone 撤销)。
-                         // 机理: AIC fixpipe/跨管写存在退休≠落地(L2 可见性)的窗口, 多跳事件链
-                         // 传递不构成可见性保证, 唯全栅栏/直邻同步已证稳定。
+            // D5b: 逐步 SyncAll 移除(洁净重试版)。原 D5 失败与 R30 vSyncPredone 毒混淆(三处
+            // 同步同缺); 毒源修复后分离变量重验: 48 大形状 + 16 边界形状 golden 零失败。
+            // WAR 覆盖(单跳 S 阻塞序, 非多跳传递): 读(k) 经 Accumulate 内 SyncM2toV 完成后,
+            // S 方发射 V2C(k-1) 的 MTE3 flag → AIC 写(k-1) 不与读(k) 竞争; R6b 时代失败疑因
+            // 其基线先于 R21 Tail 同步链引入。实测收益 ~60us(栅栏前 AIVs 已被握手链近似同步)。
             // ⚠ D6(hPrevWs 直读消中转) 曾尝试移除 StoreHPrev 并以 M2→M3/M3→M2 双向窄同步补边——
             // 大形状间歇损坏(1/5~5/5), 存在超出两条已识别 WAR 的隐性耦合(疑乒乓预取与 staging
             // 的跨轮交互), 已整体回退。教训: StoreHPrev 的同步链是 T 循环管序的隐性承重墙。
