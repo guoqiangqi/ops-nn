@@ -125,7 +125,12 @@ private:
     // atomic counter for the generated node name suffix (equals PatternFusionBasePass::GetAtomicId)
     static uint32_t GetAtomicId();
 
+protected:
+    // the relu types of the pre_act unit, shared with the derived fixpipe relu quant pass
+    // (equals the protected config_relus_ of the legacy FixPipePreQuantPass)
     std::set<std::string> configRelus_;
+
+private:
     std::vector<std::string> mUnits_;
     std::map<std::string, std::map<std::string, std::vector<CONFIGDTYPE>>> mFixpipeMap_;
 };
