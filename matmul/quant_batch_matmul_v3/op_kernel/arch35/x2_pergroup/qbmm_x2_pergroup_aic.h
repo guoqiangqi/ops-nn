@@ -243,7 +243,7 @@ public:
             }
 
             WaitInputsReady(l1BufferId);
-            DebugFence<AscendC::HardEvent::MTE1_S>(24U);
+            DebugFence<AscendC::HardEvent::MTE1_M>(24U);
             uint64_t processedL1K = 0;
             while (processedL1K < currentL1K) {
                 const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
@@ -300,6 +300,13 @@ private:
             const AscendC::TEventID eventId = pipe_->FetchEventID<Event>();
             AscendC::SetFlag<Event>(eventId);
             AscendC::WaitFlag<Event>(eventId);
+            if constexpr (Event == AscendC::HardEvent::MTE1_M) {
+                // This SDK has no direct MTE1-to-scalar event. First wait on
+                // MTE1 in the M pipe, then relay that completion to scalar.
+                const AscendC::TEventID scalarEventId = pipe_->FetchEventID<AscendC::HardEvent::M_S>();
+                AscendC::SetFlag<AscendC::HardEvent::M_S>(scalarEventId);
+                AscendC::WaitFlag<AscendC::HardEvent::M_S>(scalarEventId);
+            }
             AscendC::PRINTF("[A8W4][stage done] g=%u stage=%u\n",
                             static_cast<uint32_t>(debugGroupIndex_), stage);
         }
@@ -419,14 +426,14 @@ private:
                                          uint32_t currentL1K, uint8_t groupBufferId, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        DebugFence<AscendC::HardEvent::MTE1_S>(25U);
+        DebugFence<AscendC::HardEvent::MTE1_M>(25U);
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
-        DebugFence<AscendC::HardEvent::MTE1_S>(26U);
+        DebugFence<AscendC::HardEvent::MTE1_M>(26U);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
-        DebugFence<AscendC::HardEvent::MTE1_S>(27U);
+        DebugFence<AscendC::HardEvent::MTE1_M>(27U);
         if (useBias) {
             LoadBiasBt(tile.actualN, groupBufferId);
-            DebugFence<AscendC::HardEvent::MTE1_S>(28U);
+            DebugFence<AscendC::HardEvent::MTE1_M>(28U);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
