@@ -40,6 +40,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "hard_sigmoid");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        // 5162A 适配：dtype 集合 F32/F16/BF16/INT32 均为 5162A 支持类型（INT32 保留），复用同一 config（06 模式 B）
+        this->AICore().AddConfig("ascend5162a", aicoreConfig);
     }
 };
 

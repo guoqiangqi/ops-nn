@@ -44,6 +44,8 @@ public:
             .ExtendCfgInfo("opFile.value", "p_relu_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
+        // 5162A 适配：dtype 集合 BF16/F16/F32 均为 5162A 支持类型，复用同一 config（06 模式 B）
+        this->AICore().AddConfig("ascend5162a", aicoreConfig);
     }
 };
 

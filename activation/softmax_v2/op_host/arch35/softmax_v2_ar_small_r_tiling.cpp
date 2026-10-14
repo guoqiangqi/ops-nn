@@ -63,8 +63,10 @@ ge::graphStatus SoftmaxV2TilingArSmallR::DoOpTiling()
     // 切a0
     int64_t a0TileNumTmp = CeilDiv(a0New, a0TileBase); // a基础块的数量
     int64_t a0TileNum = a0TileNumMax < a0TileNumTmp ? a0TileNumMax : a0TileNumTmp;
-    int64_t tileA0Len = a0TileNum * a0TileBase;  // UB内能放下的tiling块，UB块
-    int64_t a0Outer = CeilDiv(a0New, tileA0Len); // UB块的数量
+    // 对齐 DATA_BLOCK_COUNT：5162A 小 VL 下保证 tileA0Len × dtypeSize 满足 32B 对齐（NDMA/TransDataTo5HD）；950 下 64
+    // 倍数恒对齐，行为不变
+    int64_t tileA0Len = CeilAlign((a0TileNum * a0TileBase), DATA_BLOCK_COUNT); // UB内能放下的tiling块，UB块
+    int64_t a0Outer = CeilDiv(a0New, tileA0Len);                               // UB块的数量
     int64_t tileA0Tail = a0New - tileA0Len * (a0Outer - 1);
 
     // 按核均分
