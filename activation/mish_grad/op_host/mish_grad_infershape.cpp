@@ -18,6 +18,6 @@ static ge::graphStatus InferShape4MishGrad(gert::InferShapeContext* context)
     return Ops::Base::InferShape4Elewise(context);
 }
 
-IMPL_OP_INFERSHAPE(MishGrad).InferShape(InferShape4MishGrad);
+IMPL_OP_INFERSHAPE(MishGrad).InferShape(InferShape4MishGrad).InferOutDataTypeSameWithFirstInput();
 
 } // namespace ops
