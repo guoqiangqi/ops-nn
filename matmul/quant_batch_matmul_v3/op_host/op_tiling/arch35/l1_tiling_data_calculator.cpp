@@ -575,7 +575,9 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
     uint64_t scaleBBaseK = HasPerGroupScale(inputParams_) ?
                                GetScaleBaseK(inputParams_, baseK_) :
                                0UL;
-    uint64_t baseBSize = GetSizeWithDataType(baseN_ * (baseK_ + scaleBBaseK) * stepKbBase, inputParams_.bDtype);
+    uint64_t baseBSize = (GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype) +
+                          GetSizeWithDataType(baseN_ * scaleBBaseK, inputParams_.scaleDtype)) *
+                         stepKbBase;
     if (baseBSize == 0UL) {
         return qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     }

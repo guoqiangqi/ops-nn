@@ -29,7 +29,7 @@ const std::vector<ge::DataType> &QuantBatchMatmulV3CheckerArch9201::GetLegalInpu
 {
     static const std::vector<ge::DataType> legalInputDtypes = {
         ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8,
-        ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,  ge::DT_HIFLOAT4};
+        ge::DT_FLOAT4_E2M1, ge::DT_HIFLOAT4};
     return legalInputDtypes;
 }
 
@@ -42,7 +42,7 @@ const std::vector<ge::DataType> &QuantBatchMatmulV3CheckerArch9201::GetLegalOutp
 
 const char *QuantBatchMatmulV3CheckerArch9201::GetLegalInputDtypesDesc() const
 {
-    return "INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1/FLOAT4_E1M2/HIFLOAT4";
+    return "INT8/FLOAT8_E4M3FN/FLOAT8_E5M2/HIFLOAT8/FLOAT4_E2M1/HIFLOAT4";
 }
 
 const char *QuantBatchMatmulV3CheckerArch9201::GetLegalOutputDtypesDesc() const
@@ -52,7 +52,7 @@ const char *QuantBatchMatmulV3CheckerArch9201::GetLegalOutputDtypesDesc() const
 
 bool QuantBatchMatmulV3CheckerArch9201::IsFp4Input() const
 {
-    return inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2;
+    return inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
 }
 
 bool QuantBatchMatmulV3CheckerArch9201::IsHif4Input() const
@@ -116,16 +116,6 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckExtraOutputDtype() const
                               "When input dtype is HIFLOAT8, output must not be INT8/FLOAT8, actual is %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
         return false);
-    if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
-        context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr) {
-        OP_TILING_CHECK(
-            inputParams_.aDtype == ge::DT_FLOAT4_E1M2 && inputParams_.bDtype == ge::DT_FLOAT4_E1M2 &&
-                inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.cDtype != ge::DT_BF16,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                  "Output dtype should be BFLOAT16 with FLOAT scale, actual is %s.",
-                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
-            return false);
-    }
     return true;
 }
 
