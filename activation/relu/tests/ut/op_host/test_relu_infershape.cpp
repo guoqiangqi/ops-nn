@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "kernel_run_context_facker.h"
 #include <iostream>
 #include "log/log.h"
 #include "ut_op_common.h"
@@ -207,3 +208,28 @@ TEST_F(ReluProtoTest, relu_infer_shape_large)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+class ReluInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(ReluInferDataTypeTest, relu_inferdatatype_test)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(ReluInferDataTypeSuite, ReluInferDataTypeTest,
+                         testing::Values(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32,
+                                         ge::DT_INT64));

@@ -236,3 +236,26 @@ TEST_F(LogSigmoidGradTest, logsigmoid_grad_infershape_gert_test_bf16)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+class LogSigmoidGradInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(LogSigmoidGradInferDataTypeTest, logsigmoid_grad_inferdatatype_test)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LogSigmoidGrad")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype, &inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(LogSigmoidGradInferDataTypeSuite, LogSigmoidGradInferDataTypeTest,
+                         testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16));
