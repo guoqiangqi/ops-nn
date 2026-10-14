@@ -1,0 +1,403 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,tensor_storage_shapes,tensor_view_strides,tensor_view_offsets,attributes,output_tensor_indexes,golden_api,input_data_ranges,precision_tolerances,absolute_precision,remark
+L0_aclnnSelu_001,torch.nn.functional.selu,"((),)","('float32',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L0_aclnnSelu_002,torch.nn.functional.selu,"((2, 2, 2, 2, 655222),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L0_aclnnSelu_003,torch.nn.functional.selu,"((89987837,),)","('bfloat16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L0_aclnnSelu_004,torch.nn.functional.selu,"((157, 175, 23),)","('int32',)","('ND',)",,,,,,,"((-2147483648, 2147483647),)",,,
+L0_aclnnSelu_005,torch.nn.functional.selu,"((49045, 8891),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L0_aclnnSelu_006,torch.nn.functional.selu,"((),)","('bfloat16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L0_aclnnSelu_011,torch.nn.functional.selu,"((2, 2, 78356, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L0_aclnnSelu_013,torch.nn.functional.selu,"((7, 6, 6, 5, 2, 1327, 5),)","('int32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L0_aclnnSelu_015,torch.nn.functional.selu,"((2, 2, 1903, 2, 2, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L0_aclnnSelu_016,torch.nn.functional.selu,"((2, 2, 2, 125453, 3, 2),)","('float32',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L0_aclnnSelu_017,torch.nn.functional.selu,"((20159, 93, 2, 2, 2, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L0_aclnnSelu_018,torch.nn.functional.selu,"((39, 1, 1, 2, 1830121, 1),)","('float16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L0_aclnnSelu_019,torch.nn.functional.selu,"((5, 5, 7, 6, 9, 7, 9, 8),)","('float16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L0_aclnnSelu_021,torch.nn.functional.selu,"((8, 5, 5, 3, 8, 5, 8, 4),)","('bfloat16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L0_aclnnSelu_022,torch.nn.functional.selu,"((4, 5, 2, 2, 2, 5, 3, 5),)","('bfloat16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L0_aclnnSelu_023,torch.nn.functional.selu,"((19, 9, 60, 19, 32),)","('bfloat16',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L0_aclnnSelu_empty_024,torch.nn.functional.selu,"((0,),)","('int32',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L0_aclnnSelu_empty_025,torch.nn.functional.selu,"((0, 4),)","('bfloat16',)","('ND',)",,,,,,,"((-1.1754943508e-38, -1.1754943508e-38),)",,,
+L0_aclnnSelu_empty_026,torch.nn.functional.selu,"((2, 1, 1, 3, 1, 1, 1, 0),)","('float16',)","('ND',)",,,,,,,"((-0.01, 0.01),)",,,
+L0_aclnnSelu_empty_027,torch.nn.functional.selu,"((2, 0, 3),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L0_aclnnSelu_empty_028,torch.nn.functional.selu,"((0, 0),)","('int8',)","('ND',)",,,,,,,"((-10, 10),)",,,
+L0_aclnnSelu_empty_029,torch.nn.functional.selu,"((1, 2, 0, 2, 1),)","('int8',)","('ND',)",,,,,,,"((0, 1),)",,,
+L0_aclnnSelu_bound_030,torch.nn.functional.selu,"((1,),)","('int32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L0_aclnnSelu_bound_031,torch.nn.functional.selu,"((1, 1),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L0_aclnnSelu_bound_032,torch.nn.functional.selu,"((2, 1, 1, 3, 1, 1, 1, 4),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L0_aclnnSelu_bound_033,torch.nn.functional.selu,"((4096, 4096),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L0_aclnnSelu_bound_034,torch.nn.functional.selu,"((1048576,),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, 3.4028235e+38),)",,,
+L0_aclnnSelu_bound_035,torch.nn.functional.selu,"((1, 4096),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L0_aclnnSelu_bound_036,torch.nn.functional.selu,"((4, 8),)","('float32',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L0_aclnnSelu_bound_037,torch.nn.functional.selu,"((4, 8),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L0_aclnnSelu_bound_038,torch.nn.functional.selu,"((4, 8),)","('bfloat16',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L0_aclnnSelu_bound_039,torch.nn.functional.selu,"((4, 8),)","('int32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L0_aclnnSelu_bound_040,torch.nn.functional.selu,"((4, 8),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L0_aclnnSelu_bound_041,torch.nn.functional.selu,"((1, 1, 1, 1),)","('float32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L0_aclnnSelu_bound_043,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1, 1, 1),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_001,torch.nn.functional.selu,"((),)","('float32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_002,torch.nn.functional.selu,"((),)","('float16',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_003,torch.nn.functional.selu,"((),)","('bfloat16',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_004,torch.nn.functional.selu,"((),)","('int32',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_005,torch.nn.functional.selu,"((),)","('int8',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_007,torch.nn.functional.selu,"((40696260,),)","('float16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_008,torch.nn.functional.selu,"((103038949,),)","('bfloat16',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_009,torch.nn.functional.selu,"((17449460,),)","('int32',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_010,torch.nn.functional.selu,"((93997480,),)","('int8',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_011,torch.nn.functional.selu,"((65, 487811),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_012,torch.nn.functional.selu,"((6215, 2855),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L1_aclnnSelu_013,torch.nn.functional.selu,"((5271, 6182),)","('bfloat16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_015,torch.nn.functional.selu,"((122405, 60),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_017,torch.nn.functional.selu,"((315167, 5, 5),)","('float16',)","('ND',)",,,,,,,"((-0.0078125, 0.0078125),)",,,
+L1_aclnnSelu_018,torch.nn.functional.selu,"((3, 3, 20559336),)","('bfloat16',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_021,torch.nn.functional.selu,"((93, 95, 84, 77),)","('float32',)","('ND',)",,,,,,,"((-1.1754943508e-38, -1.1754943508e-38),)",,,
+L1_aclnnSelu_022,torch.nn.functional.selu,"((4797, 2, 1916, 2),)","('float16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_023,torch.nn.functional.selu,"((2, 2, 2, 407945),)","('bfloat16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_024,torch.nn.functional.selu,"((5, 23363, 5, 7),)","('int32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_025,torch.nn.functional.selu,"((110, 37, 61, 1013),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_026,torch.nn.functional.selu,"((5, 5, 5, 84, 2892),)","('float32',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_028,torch.nn.functional.selu,"((22, 4, 1785, 8, 23),)","('bfloat16',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_030,torch.nn.functional.selu,"((3, 2, 2, 2, 132988),)","('int8',)","('ND',)",,,,,,,"((-10, 10),)",,,
+L1_aclnnSelu_031,torch.nn.functional.selu,"((2, 2, 2207, 380, 2, 2),)","('float32',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_032,torch.nn.functional.selu,"((7, 7, 3, 8, 2, 5),)","('float16',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_033,torch.nn.functional.selu,"((2, 2, 2, 1615, 5808, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_035,torch.nn.functional.selu,"((19, 14, 15, 13, 12, 13),)","('int8',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_038,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 237754147, 1),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_040,torch.nn.functional.selu,"((147, 111, 1, 111, 1, 1, 114),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_041,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 663164, 2),)","('float32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_043,torch.nn.functional.selu,"((3, 3, 2, 86, 34198, 1, 3, 1),)","('bfloat16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_044,torch.nn.functional.selu,"((11, 2, 15649, 2, 2, 2, 2, 22),)","('int32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_045,torch.nn.functional.selu,"((9, 7, 3, 4, 10, 10, 207, 10),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_046,torch.nn.functional.selu,"((4533003,),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, 3.4028235e+38),)",,,
+L1_aclnnSelu_048,torch.nn.functional.selu,"((293808140, 1, 1),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_050,torch.nn.functional.selu,"((13, 13, 15, 25, 15),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_051,torch.nn.functional.selu,"((2, 2, 16730804, 2, 2, 2),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_053,torch.nn.functional.selu,"((5, 9, 5, 9, 5, 7, 7, 8),)","('bfloat16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_054,torch.nn.functional.selu,"((2, 2, 2, 2, 655222),)","('float16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_055,torch.nn.functional.selu,"((89987837,),)","('bfloat16',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_056,torch.nn.functional.selu,"((157, 175, 23),)","('int32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_057,torch.nn.functional.selu,"((49045, 8891),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_058,torch.nn.functional.selu,"((4927075,),)","('float32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_059,torch.nn.functional.selu,"((44,),)","('bfloat16',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_060,torch.nn.functional.selu,"((4564, 963),)","('float32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_062,torch.nn.functional.selu,"((2972, 4656),)","('int32',)","('ND',)",,,,,,,"((-2147483648, -2147483648),)",,,
+L1_aclnnSelu_063,torch.nn.functional.selu,"((32, 58, 29),)","('float32',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_064,torch.nn.functional.selu,"((284720, 7, 7),)","('int32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_065,torch.nn.functional.selu,"((76, 392, 10, 10),)","('float16',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_066,torch.nn.functional.selu,"((229, 8720, 2, 58),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_068,torch.nn.functional.selu,"((2, 2, 2, 2, 6346207),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, -3.4028235e+38),)",,,
+L1_aclnnSelu_069,torch.nn.functional.selu,"((944835, 2, 2, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_070,torch.nn.functional.selu,"((2, 2, 2, 8198584, 2),)","('int32',)","('ND',)",,,,,,,"((2147483647, 2147483647),)",,,
+L1_aclnnSelu_071,torch.nn.functional.selu,"((31, 32, 36, 40, 26),)","('int8',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_072,torch.nn.functional.selu,"((3, 223, 3, 3, 927, 3),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, 3.4028235e+38),)",,,
+L1_aclnnSelu_074,torch.nn.functional.selu,"((24, 21, 23, 23, 21, 21),)","('bfloat16',)","('ND',)",,,,,,,"((-3.38e+38, 3.38e+38),)",,,
+L1_aclnnSelu_075,torch.nn.functional.selu,"((11, 17, 13, 12, 8, 11),)","('int32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_076,torch.nn.functional.selu,"((18, 10, 8, 21, 13, 7),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_077,torch.nn.functional.selu,"((90, 99, 1, 1, 1, 71, 99),)","('float32',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_078,torch.nn.functional.selu,"((1, 24, 19, 21, 22, 24, 21),)","('float16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_080,torch.nn.functional.selu,"((8, 3, 13, 5, 4, 1011, 7),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_081,torch.nn.functional.selu,"((7, 6, 8, 7, 5, 5, 4, 8),)","('float32',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_082,torch.nn.functional.selu,"((1, 1, 1, 523, 1, 1, 474, 602),)","('bfloat16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_083,torch.nn.functional.selu,"((7, 6, 7, 7, 10, 7, 5, 10),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_085,torch.nn.functional.selu,"((945794,),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L1_aclnnSelu_086,torch.nn.functional.selu,"((38514529,),)","('bfloat16',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,
+L1_aclnnSelu_087,torch.nn.functional.selu,"((95269662,),)","('int32',)","('ND',)",,,,,,,"((2147483647, 2147483647),)",,,
+L1_aclnnSelu_088,torch.nn.functional.selu,"((276620157,),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_089,torch.nn.functional.selu,"((3075296, 11),)","('float32',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,
+L1_aclnnSelu_090,torch.nn.functional.selu,"((7, 2751171),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_091,torch.nn.functional.selu,"((3330, 5911),)","('bfloat16',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_092,torch.nn.functional.selu,"((87, 131403),)","('int32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_093,torch.nn.functional.selu,"((8, 31282284),)","('int8',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_094,torch.nn.functional.selu,"((4481, 370, 8),)","('float32',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_095,torch.nn.functional.selu,"((3284, 4, 1866),)","('float16',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_096,torch.nn.functional.selu,"((20, 5, 48602),)","('bfloat16',)","('ND',)",,,,,,,"((-1, -0.01),)",,,
+L1_aclnnSelu_097,torch.nn.functional.selu,"((64, 25996, 57),)","('int32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_098,torch.nn.functional.selu,"((9880, 1091, 35),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_099,torch.nn.functional.selu,"((101770, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_101,torch.nn.functional.selu,"((2, 4741675, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_103,torch.nn.functional.selu,"((2, 2, 2, 11189313),)","('int8',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_104,torch.nn.functional.selu,"((20, 12, 19, 20, 14),)","('float32',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_105,torch.nn.functional.selu,"((1, 1, 15238, 1, 11101),)","('float16',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,
+L1_aclnnSelu_106,torch.nn.functional.selu,"((4, 3, 1873, 2460, 4),)","('bfloat16',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L1_aclnnSelu_108,torch.nn.functional.selu,"((3, 753108, 3, 3, 3),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_109,torch.nn.functional.selu,"((11, 13, 8, 15, 12, 14),)","('float32',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,
+L1_aclnnSelu_110,torch.nn.functional.selu,"((15, 8, 11, 11, 12, 19),)","('float16',)","('ND',)",,,,,,,"((6.103515625e-05, 6.103515625e-05),)",,,
+L1_aclnnSelu_114,torch.nn.functional.selu,"((10193, 1, 1, 1, 1, 1, 9806),)","('float32',)","('ND',)",,,,,,,"((-1, -0.01),)",,,
+L1_aclnnSelu_115,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 447997, 2),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_116,torch.nn.functional.selu,"((10, 12, 10, 12, 6, 7, 9),)","('bfloat16',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,
+L1_aclnnSelu_117,torch.nn.functional.selu,"((3, 3, 3, 99, 3, 189, 8),)","('int32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_118,torch.nn.functional.selu,"((2, 2299, 854, 2, 2, 2, 2),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_119,torch.nn.functional.selu,"((3, 115, 282, 3, 3, 3, 3, 3),)","('float32',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_120,torch.nn.functional.selu,"((14975, 1, 1, 1, 9349, 1, 1, 1),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L1_aclnnSelu_121,torch.nn.functional.selu,"((5, 9, 8, 6, 7, 8, 6, 9),)","('bfloat16',)","('ND',)",,,,,,,"((-1, -0.01),)",,,
+L1_aclnnSelu_122,torch.nn.functional.selu,"((4, 3, 6, 136, 5, 7, 7, 7),)","('int32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_123,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1, 324600135, 1),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L1_aclnnSelu_124,torch.nn.functional.selu,"((42218853,),)","('float32',)","('ND',)",,,,,,,"((3.4028235e+38, 3.4028235e+38),)",,,
+L1_aclnnSelu_125,torch.nn.functional.selu,"((9948, 9069),)","('float32',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_128,torch.nn.functional.selu,"((2, 2, 933584, 3, 2),)","('float32',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,
+L1_aclnnSelu_129,torch.nn.functional.selu,"((2, 2, 583933, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_130,torch.nn.functional.selu,"((5, 7, 11, 5, 5, 9, 5),)","('float32',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_131,torch.nn.functional.selu,"((5, 9, 10, 109, 9, 6, 7, 5),)","('float32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_132,torch.nn.functional.selu,"((48881692,),)","('float16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L1_aclnnSelu_133,torch.nn.functional.selu,"((5150440, 4),)","('float16',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_134,torch.nn.functional.selu,"((2, 2117336, 2),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_135,torch.nn.functional.selu,"((6, 3, 261440, 7),)","('float16',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_136,torch.nn.functional.selu,"((39, 37, 35, 36, 35),)","('float16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L1_aclnnSelu_139,torch.nn.functional.selu,"((9, 8, 6, 7, 8, 7, 7, 5),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_141,torch.nn.functional.selu,"((4, 3054429),)","('bfloat16',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L1_aclnnSelu_143,torch.nn.functional.selu,"((3, 22099062, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_145,torch.nn.functional.selu,"((8, 841, 17, 4, 18, 4),)","('bfloat16',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_146,torch.nn.functional.selu,"((6, 9, 12, 8, 11, 11, 10),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_147,torch.nn.functional.selu,"((10, 2, 2, 2, 2, 2, 2, 192805),)","('bfloat16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_148,torch.nn.functional.selu,"((5716930,),)","('int32',)","('ND',)",,,,,,,"((-2147483648, 2147483647),)",,,
+L1_aclnnSelu_149,torch.nn.functional.selu,"((462, 21),)","('int32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_150,torch.nn.functional.selu,"((57, 2, 33847),)","('int32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_151,torch.nn.functional.selu,"((2550, 22, 39, 43),)","('int32',)","('ND',)",,,,,,,"((0, 1),)",,,
+L1_aclnnSelu_152,torch.nn.functional.selu,"((3, 3, 9700, 3, 334),)","('int32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_153,torch.nn.functional.selu,"((2, 18, 2, 2, 59, 2),)","('int32',)","('ND',)",,,,,,,"((2147483647, 2147483647),)",,,
+L1_aclnnSelu_155,torch.nn.functional.selu,"((2, 643, 2, 2, 2, 390, 2, 2),)","('int32',)","('ND',)",,,,,,,"((0, 1),)",,,
+L1_aclnnSelu_156,torch.nn.functional.selu,"((69429078,),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_157,torch.nn.functional.selu,"((9, 68235),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L1_aclnnSelu_158,torch.nn.functional.selu,"((5, 9032, 257),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_159,torch.nn.functional.selu,"((2, 2, 1806, 7986),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_160,torch.nn.functional.selu,"((3, 4, 649885, 3, 3),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_161,torch.nn.functional.selu,"((1837, 9, 28, 11, 7, 10),)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_162,torch.nn.functional.selu,"((12, 10, 8, 12, 7, 10, 9),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_163,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 2, 395157),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_bound_164,torch.nn.functional.selu,"((1,),)","('int32',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_bound_165,torch.nn.functional.selu,"((1, 1),)","('int8',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_bound_166,torch.nn.functional.selu,"((1, 1, 1),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_bound_167,torch.nn.functional.selu,"((1, 1, 1, 1),)","('float32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_bound_168,torch.nn.functional.selu,"((1, 1, 1, 1, 1),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_bound_169,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_bound_170,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1, 1),)","('float32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_bound_171,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1, 1, 1),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_172,torch.nn.functional.selu,"((2, 2, 2, 105865),)","('float32',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L1_aclnnSelu_173,torch.nn.functional.selu,"((6, 7, 6, 5, 9, 7, 5, 7),)","('float16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_174,torch.nn.functional.selu,"((2, 8, 25, 1799),)","('bfloat16',)","('ND',)",,,,,,,"((-3.0517578125e-05, 3.0517578125e-05),)",,,
+L1_aclnnSelu_176,torch.nn.functional.selu,"((151, 46, 2096, 7),)","('int8',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_181,torch.nn.functional.selu,"((2, 2, 78356, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_183,torch.nn.functional.selu,"((7, 6, 6, 5, 2, 1327, 5),)","('int32',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_186,torch.nn.functional.selu,"((7, 14, 5, 14, 15, 6),)","('float16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_188,torch.nn.functional.selu,"((6770712,),)","('int32',)","('ND',)",,,,,,,"((-2147483648, -2147483648),)",,,
+L1_aclnnSelu_189,torch.nn.functional.selu,"((40075528,),)","('int8',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_empty_190,torch.nn.functional.selu,"((0,),)","('int32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_empty_191,torch.nn.functional.selu,"((0, 4),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_empty_192,torch.nn.functional.selu,"((2, 1, 1, 3, 1, 1, 1, 0),)","('float16',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_empty_193,torch.nn.functional.selu,"((2, 0, 3),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_empty_194,torch.nn.functional.selu,"((0, 0),)","('int8',)","('ND',)",,,,,,,"((127, 127),)",,,
+L1_aclnnSelu_empty_195,torch.nn.functional.selu,"((1, 2, 0, 2, 1),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_bound_196,torch.nn.functional.selu,"((2, 1, 1, 3, 1, 1, 1, 4),)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_bound_197,torch.nn.functional.selu,"((4096, 4096),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_bound_198,torch.nn.functional.selu,"((1048576,),)","('float32',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_bound_199,torch.nn.functional.selu,"((1, 4096),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_bound_200,torch.nn.functional.selu,"((4, 8),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_bound_201,torch.nn.functional.selu,"((4, 8),)","('float16',)","('ND',)",,,,,,,"((6.103515625e-05, 6.103515625e-05),)",,,
+L1_aclnnSelu_bound_202,torch.nn.functional.selu,"((4, 8),)","('bfloat16',)","('ND',)",,,,,,,"((3.3895313892515355e+38, 3.3895313892515355e+38),)",,,
+L1_aclnnSelu_bound_203,torch.nn.functional.selu,"((4, 8),)","('int32',)","('ND',)",,,,,,,"((-2147483648, 2147483647),)",,,
+L1_aclnnSelu_bound_204,torch.nn.functional.selu,"((4, 8),)","('int8',)","('ND',)",,,,,,,"((-10, 10),)",,,
+L1_aclnnSelu_209,torch.nn.functional.selu,"((2835, 3583, 6),)","('float32',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_210,torch.nn.functional.selu,"((10, 10, 114505, 10),)","('float32',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_214,torch.nn.functional.selu,"((2, 6, 5, 8, 2, 156, 2, 2),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_215,torch.nn.functional.selu,"((24626343,),)","('float32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_216,torch.nn.functional.selu,"((3447, 1178),)","('float32',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,
+L1_aclnnSelu_219,torch.nn.functional.selu,"((29, 13, 30, 36, 18),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_222,torch.nn.functional.selu,"((283, 5, 7, 3, 4, 7, 6, 6),)","('float32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_224,torch.nn.functional.selu,"((595627,),)","('float16',)","('ND',)",,,,,,,"((65504.0, 65504.0),)",,,
+L1_aclnnSelu_225,torch.nn.functional.selu,"((701, 1976),)","('float16',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_226,torch.nn.functional.selu,"((45, 5, 919574),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_227,torch.nn.functional.selu,"((860, 4, 4, 5717),)","('float16',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_228,torch.nn.functional.selu,"((4, 13339, 5, 2, 57),)","('float16',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_229,torch.nn.functional.selu,"((2, 2, 3, 28, 1951, 5),)","('float16',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_230,torch.nn.functional.selu,"((2, 2, 4, 3, 2, 86352, 2),)","('float16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L1_aclnnSelu_231,torch.nn.functional.selu,"((2, 2, 770341, 2, 2, 2, 2, 2),)","('float16',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_232,torch.nn.functional.selu,"((86395301,),)","('float16',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_233,torch.nn.functional.selu,"((805, 3301),)","('float16',)","('ND',)",,,,,,,"((-1, -0.01),)",,,
+L1_aclnnSelu_234,torch.nn.functional.selu,"((499, 642, 558),)","('float16',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_235,torch.nn.functional.selu,"((4685, 5, 5, 36),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_236,torch.nn.functional.selu,"((1, 1, 1, 19724, 10839),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_237,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 3159553),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L1_aclnnSelu_241,torch.nn.functional.selu,"((61895686,),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_242,torch.nn.functional.selu,"((8, 8413641),)","('bfloat16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L1_aclnnSelu_244,torch.nn.functional.selu,"((12, 31, 20, 29),)","('bfloat16',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_246,torch.nn.functional.selu,"((85, 2, 2, 2, 6358, 2),)","('bfloat16',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_247,torch.nn.functional.selu,"((7, 11, 267, 11, 5, 7, 8),)","('bfloat16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_248,torch.nn.functional.selu,"((3, 3, 3, 21068, 3, 3, 3, 3),)","('bfloat16',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_249,torch.nn.functional.selu,"((51597929,),)","('bfloat16',)","('ND',)",,,,,,,"((-3.3895313892515355e+38, -3.3895313892515355e+38),)",,,
+L1_aclnnSelu_251,torch.nn.functional.selu,"((155, 119, 8090),)","('bfloat16',)","('ND',)",,,,,,,"((-3.3895313892515355e+38, -3.3895313892515355e+38),)",,,
+L1_aclnnSelu_253,torch.nn.functional.selu,"((6, 40, 36, 5, 5594),)","('bfloat16',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,
+L1_aclnnSelu_255,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 1119951),)","('bfloat16',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L1_aclnnSelu_256,torch.nn.functional.selu,"((2, 1472420, 2, 2, 2, 2, 2, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_257,torch.nn.functional.selu,"((5562641,),)","('bfloat16',)","('ND',)",,,,,,,"((-1.1754943508e-38, -1.1754943508e-38),)",,,
+L1_aclnnSelu_258,torch.nn.functional.selu,"((66775434,),)","('int32',)","('ND',)",,,,,,,"((2147483647, 2147483647),)",,,
+L1_aclnnSelu_260,torch.nn.functional.selu,"((3783205, 3, 3),)","('int32',)","('ND',)",,,,,,,"((-2147483648, -2147483648),)",,,
+L1_aclnnSelu_261,torch.nn.functional.selu,"((12, 16, 13430, 29),)","('int32',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_262,torch.nn.functional.selu,"((5, 5, 2, 5, 11),)","('int32',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_265,torch.nn.functional.selu,"((6, 3, 7, 2, 3, 7, 5, 196),)","('int32',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_268,torch.nn.functional.selu,"((29, 393226, 11),)","('int32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_271,torch.nn.functional.selu,"((15, 18, 13, 15, 12, 14),)","('int32',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_273,torch.nn.functional.selu,"((8, 10, 6, 8, 9, 5, 7, 9),)","('int32',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_275,torch.nn.functional.selu,"((26655584,),)","('int8',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_276,torch.nn.functional.selu,"((14232246, 3),)","('int8',)","('ND',)",,,,,,,"((0, 1),)",,,
+L1_aclnnSelu_277,torch.nn.functional.selu,"((623, 754, 516),)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_278,torch.nn.functional.selu,"((2, 2, 8, 11069573),)","('int8',)","('ND',)",,,,,,,"((-100, 100),)",,,
+L1_aclnnSelu_279,torch.nn.functional.selu,"((5, 227053, 3, 9, 8),)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_280,torch.nn.functional.selu,"((2, 1118, 4430, 2, 2, 2),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L1_aclnnSelu_281,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 5055767),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_282,torch.nn.functional.selu,"((6, 8, 5, 8, 10, 6, 10, 8),)","('int8',)","('ND',)",,,,,,,"((-128, 127),)",,,
+L1_aclnnSelu_283,torch.nn.functional.selu,"((37426793,),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_284,torch.nn.functional.selu,"((2, 136399),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_286,torch.nn.functional.selu,"((96, 96, 85, 60),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_287,torch.nn.functional.selu,"((58, 8, 8, 8, 119),)","('int8',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_288,torch.nn.functional.selu,"((13, 11, 19, 14, 19, 14),)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_290,torch.nn.functional.selu,"((23, 2, 195, 1, 2, 1, 4067, 1),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_295,torch.nn.functional.selu,"((404, 53, 62, 77),)","('float32',)","('ND',)",,,,,,,"((-0.01, 0.01),)",,,
+L1_aclnnSelu_296,torch.nn.functional.selu,"((7963804, 2, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((-3.0517578125e-05, 3.0517578125e-05),)",,,
+L1_aclnnSelu_297,torch.nn.functional.selu,"((13, 14, 16, 20, 13, 20),)","('float32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_302,torch.nn.functional.selu,"((3, 3313, 8624),)","('float32',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_307,torch.nn.functional.selu,"((388403,),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, -3.4028235e+38),)",,,
+L1_aclnnSelu_308,torch.nn.functional.selu,"((123713734,),)","('float16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_309,torch.nn.functional.selu,"((13904, 18375),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_310,torch.nn.functional.selu,"((6, 761, 5808),)","('float16',)","('ND',)",,,,,,,"((-6.103515625e-05, -6.103515625e-05),)",,,
+L1_aclnnSelu_312,torch.nn.functional.selu,"((23, 39, 40, 38, 38),)","('float16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_313,torch.nn.functional.selu,"((7, 4, 4, 3, 2, 2740),)","('float16',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_314,torch.nn.functional.selu,"((13, 12, 11, 8, 8, 11, 9),)","('float16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_316,torch.nn.functional.selu,"((268397738,),)","('float16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,
+L1_aclnnSelu_318,torch.nn.functional.selu,"((1509574, 6, 6),)","('float16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_319,torch.nn.functional.selu,"((8115, 22, 42, 15),)","('float16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_326,torch.nn.functional.selu,"((13945, 8084),)","('bfloat16',)","('ND',)",,,,,,,"((-3.0517578125e-05, 3.0517578125e-05),)",,,
+L1_aclnnSelu_327,torch.nn.functional.selu,"((163, 257, 195),)","('bfloat16',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_328,torch.nn.functional.selu,"((2, 2, 20633511, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-3.0517578125e-05, 3.0517578125e-05),)",,,
+L1_aclnnSelu_330,torch.nn.functional.selu,"((2, 2, 6, 72213, 6, 2),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_331,torch.nn.functional.selu,"((3, 57074, 6, 4, 3, 4, 5),)","('bfloat16',)","('ND',)",,,,,,,"((nan, nan),)",,,
+L1_aclnnSelu_332,torch.nn.functional.selu,"((6, 7, 9, 8, 6, 7, 3, 104),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_333,torch.nn.functional.selu,"((23902790,),)","('bfloat16',)","('ND',)",,,,,,,"((0.01, 1),)",,,
+L1_aclnnSelu_336,torch.nn.functional.selu,"((4, 1650, 4084, 4),)","('bfloat16',)","('ND',)",,,,,,,"((-3.0517578125e-05, 3.0517578125e-05),)",,,
+L1_aclnnSelu_339,torch.nn.functional.selu,"((2, 2, 2, 2, 2660, 2, 376),)","('bfloat16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_341,torch.nn.functional.selu,"((25146738,),)","('bfloat16',)","('ND',)",,,,,,,"((inf, inf),)",,,
+L1_aclnnSelu_345,torch.nn.functional.selu,"((429, 4329, 5, 5),)","('int32',)","('ND',)",,,,,,,"((-2, -1),)",,,
+L1_aclnnSelu_347,torch.nn.functional.selu,"((4, 6, 7, 5, 2, 6827),)","('int32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_352,torch.nn.functional.selu,"((6, 63, 21824),)","('int32',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_353,torch.nn.functional.selu,"((5716294, 2, 2, 4),)","('int32',)","('ND',)",,,,,,,"((-2147483648, 2147483647),)",,,
+L1_aclnnSelu_354,torch.nn.functional.selu,"((755012, 3, 3, 3, 3),)","('int32',)","('ND',)",,,,,,,"((-2147483648, -2147483648),)",,,
+L1_aclnnSelu_355,torch.nn.functional.selu,"((2, 3, 2, 7, 4, 100),)","('int32',)","('ND',)",,,,,,,"((0, 0),)",,,
+L1_aclnnSelu_357,torch.nn.functional.selu,"((3, 3, 2, 2, 34, 40, 2, 557),)","('int32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_359,torch.nn.functional.selu,"((381154307,),)","('int8',)","('ND',)",,,,,,,"((-128, -128),)",,,
+L1_aclnnSelu_361,torch.nn.functional.selu,"((2, 35, 92207),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_363,torch.nn.functional.selu,"((2, 8, 125284, 6, 7),)","('int8',)","('ND',)",,,,,,,"((-1, 0),)",,,
+L1_aclnnSelu_369,torch.nn.functional.selu,"((1, 223043627, 2),)","('int8',)","('ND',)",,,,,,,"((2, 10),)",,,
+L1_aclnnSelu_372,torch.nn.functional.selu,"((3, 12, 15, 13, 18, 21),)","('int8',)","('ND',)",,,,,,,"((0, 1),)",,,
+L1_aclnnSelu_373,torch.nn.functional.selu,"((5, 5, 5, 5, 5, 450, 16),)","('int8',)","('ND',)",,,,,,,"((1, 2),)",,,
+L1_aclnnSelu_378,torch.nn.functional.selu,"((10978, 104, 78),)","('float32',)","('ND',)",,,,,,,"((-3.4028235e+38, -3.4028235e+38),)",,,
+L1_aclnnSelu_381,torch.nn.functional.selu,"((3, 2, 230, 2, 1273, 2),)","('float32',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,
+L1_aclnnSelu_383,torch.nn.functional.selu,"((2, 37, 2, 2, 2, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_385,torch.nn.functional.selu,"((640886, 26),)","('float32',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,
+L1_aclnnSelu_386,torch.nn.functional.selu,"((23, 139, 2),)","('float32',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_387,torch.nn.functional.selu,"((14, 73, 90, 63),)","('float32',)","('ND',)",,,,,,,"((10, 1000),)",,,
+L1_aclnnSelu_390,torch.nn.functional.selu,"((411885, 2, 2, 6, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_394,torch.nn.functional.selu,"((9099, 6246),)","('float16',)","('ND',)",,,,,,,"((-0.01, 0.01),)",,,
+L1_aclnnSelu_395,torch.nn.functional.selu,"((13, 29, 169724),)","('float16',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,
+L1_aclnnSelu_397,torch.nn.functional.selu,"((6113, 11, 17, 20, 2),)","('float16',)","('ND',)",,,,,,,"((0, 0.001),)",,,
+L1_aclnnSelu_401,torch.nn.functional.selu,"((92727077,),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_404,torch.nn.functional.selu,"((608, 748, 501, 1),)","('float16',)","('ND',)",,,,,,,"((-65504.0, 65504.0),)",,,
+L1_aclnnSelu_405,torch.nn.functional.selu,"((2155, 144, 8, 8, 8),)","('float16',)","('ND',)",,,,,,,"((-0.0078125, 0.0078125),)",,,
+L1_aclnnSelu_407,torch.nn.functional.selu,"((2, 7099, 2, 2, 2, 2, 2),)","('float16',)","('ND',)",,,,,,,"((-10, -2),)",,,
+L1_aclnnSelu_408,torch.nn.functional.selu,"((2, 64, 2, 5024, 2, 3, 2, 2),)","('float16',)","('ND',)",,,,,,,"((-1000, -10),)",,,
+L1_aclnnSelu_409,torch.nn.functional.selu,"((25567845,),)","('float16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_412,torch.nn.functional.selu,"((7, 5993, 828),)","('bfloat16',)","('ND',)",,,,,,,"((-1, 1),)",,,
+L1_aclnnSelu_415,torch.nn.functional.selu,"((6, 5, 52661, 7, 3, 3),)","('bfloat16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,
+L1_aclnnSelu_nc_self_transpose,torch.nn.functional.selu,"((122405, 60),)","('int8',)","('ND',)","((60, 122405),)","((1, 122405),)","(0,)",,,,"((2, 10),)",,,non_contiguous_self_transpose
+L1_aclnnSelu_nc_self_broadcast,torch.nn.functional.selu,"((315167, 5, 5),)","('float16',)","('ND',)","((1,),)","((0, 0, 0),)","(0,)",,,,"((-0.0078125, 0.0078125),)",,,non_contiguous_self_broadcast
+L1_aclnnSelu_nc_self_slice,torch.nn.functional.selu,"((2, 2, 2, 407945),)","('bfloat16',)","('ND',)","((16, 2, 2, 407945),)","((3263560, 815890, 407945, 1),)","(3263560,)",,,,"((0.01, 1),)",,,non_contiguous_self_slice
+L1_aclnnSelu_nc_self_asstrided,torch.nn.functional.selu,"((5, 23363, 5, 7),)","('int32',)","('ND',)","((8177062,),)","((1635410, 70, 14, 1),)","(0,)",,,,"((1, 2),)",,,non_contiguous_self_asstrided
+L1_aclnnSelu_nc_out_transpose,torch.nn.functional.selu,"((3, 2, 2, 2, 132988),)","('int8',)","('ND',)","((3, 2, 2, 2, 132988),)","((1063904, 531952, 265976, 132988, 1),)","(0,)",,,,"((-10, 10),)",,,non_contiguous_out_transpose
+L1_aclnnSelu_nc_out_broadcast,torch.nn.functional.selu,"((2, 2, 2207, 380, 2, 2),)","('float32',)","('ND',)","((2, 2, 2207, 380, 2, 2),)","((6709280, 3354640, 1520, 4, 2, 1),)","(0,)",,,,"((0, 0),)",,,non_contiguous_out_broadcast
+L1_aclnnSelu_nc_out_slice,torch.nn.functional.selu,"((7, 7, 3, 8, 2, 5),)","('float16',)","('ND',)","((7, 7, 3, 8, 2, 5),)","((1680, 240, 80, 10, 5, 1),)","(0,)",,,,"((2, 10),)",,,non_contiguous_out_slice
+L1_aclnnSelu_nc_out_asstrided,torch.nn.functional.selu,"((19, 14, 15, 13, 12, 13),)","('int8',)","('ND',)","((19, 14, 15, 13, 12, 13),)","((425880, 30420, 2028, 156, 13, 1),)","(0,)",,,,"((-100, 100),)",,,non_contiguous_out_asstrided
+L2_aclnnSelu_exc_dtype_001,torch.nn.functional.selu,"((2, 2, 2, 2358964, 2, 2),)","('bool',)","('ND',)",,,,,,,"((-65504.0, -65504.0),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_002,torch.nn.functional.selu,"((15, 18, 464, 32, 5),)","('complex128',)","('ND',)",,,,,,,"((-100, 100),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_003,torch.nn.functional.selu,"((4, 11, 9, 6, 5, 7, 230),)","('bfloat16',)","('ND',)",,,,,,,"((2147483647, 2147483647),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_004,torch.nn.functional.selu,"((),)","('bfloat16',)","('ND',)",,,,,,,"((-10, -2),)",,,dtype不在合法域; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_shape_001,torch.nn.functional.selu,"((7, 6, 5866986),)","('float32',)","('ND',)",,,,,,,"((-128, 127),)",,,输出shape与期望不匹配; expect ACL_ERROR_SHAPE_NOT_MATCH
+L2_aclnnSelu_exc_shape_002,torch.nn.functional.selu,"((16, 23, 23, 18, 9, 287),)","('bfloat16',)","('ND',)",,,,,,,"((-inf, -inf),)",,,输出shape与期望不匹配; expect ACL_ERROR_SHAPE_NOT_MATCH
+L2_aclnnSelu_exc_null_001,torch.nn.functional.selu,"(None,)","('int32',)","('ND',)",,,,,,,"((-10, -2),)",,,必选参数缺失; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_dtype_005,torch.nn.functional.selu,"((3240354, 7),)","('float64',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,EX-S1; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_006,torch.nn.functional.selu,"((13, 430, 13, 21, 14),)","('float64',)","('ND',)",,,,,,,"((-1, -0.01),)",,,EX-S2; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_007,torch.nn.functional.selu,"((23, 2, 120, 1181, 2, 2, 2, 2),)","('float64',)","('ND',)",,,,,,,"((-1, 0),)",,,EX-S3; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_009,torch.nn.functional.selu,"((1, 1, 82922477, 1, 1),)","('float64',)","('ND',)",,,,,,,"((-0.001, 0),)",,,EX-S5; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_012,torch.nn.functional.selu,"((),)","('float64',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S8; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_015,torch.nn.functional.selu,"((),)","('bool',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,EX-S11; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_016,torch.nn.functional.selu,"((8, 19, 4, 3, 5, 8, 5, 181),)","('bool',)","('ND',)",,,,,,,"((-1, -0.01),)",,,EX-S12; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_017,torch.nn.functional.selu,"((4, 2, 4, 4, 14970, 3, 3),)","('bool',)","('ND',)",,,,,,,"((2, 10),)",,,EX-S13; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_018,torch.nn.functional.selu,"((26, 21, 15, 636, 6, 14),)","('bool',)","('ND',)",,,,,,,"((3.3895313892515355e+38, 3.3895313892515355e+38),)",,,EX-S14; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_019,torch.nn.functional.selu,"((11, 2, 146, 64, 2, 3, 3, 2),)","('bool',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S15; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_020,torch.nn.functional.selu,"((10536, 6348, 1),)","('bool',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S16; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_021,torch.nn.functional.selu,"((68, 4261, 543),)","('bool',)","('ND',)",,,,,,,"((0.01, 1),)",,,EX-S17; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_023,torch.nn.functional.selu,"((),)","('int16',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,EX-S19; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_025,torch.nn.functional.selu,"((10, 10, 10, 9, 9, 10, 9, 9),)","('int16',)","('ND',)",,,,,,,"((2, 10),)",,,EX-S21; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_026,torch.nn.functional.selu,"((438, 334, 298),)","('int16',)","('ND',)",,,,,,,"((-0.01, 0.01),)",,,EX-S22; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_027,torch.nn.functional.selu,"((),)","('int16',)","('ND',)",,,,,,,"((-10, -2),)",,,EX-S23; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_028,torch.nn.functional.selu,"((1, 123435634, 1, 1, 1, 1),)","('int16',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S24; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_029,torch.nn.functional.selu,"((19275933, 3),)","('int16',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,EX-S25; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_030,torch.nn.functional.selu,"((),)","('int16',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S26; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_031,torch.nn.functional.selu,"((9, 21410973),)","('int16',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S27; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_033,torch.nn.functional.selu,"((3, 3, 3, 3, 729, 156, 3, 3),)","('int64',)","('ND',)",,,,,,,"((-1, 1),)",,,EX-S29; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_036,torch.nn.functional.selu,"((21, 2058640),)","('int64',)","('ND',)",,,,,,,"((0, 1),)",,,EX-S32; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_037,torch.nn.functional.selu,"((42, 35, 40, 1, 38, 36),)","('int64',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S33; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_038,torch.nn.functional.selu,"((5, 4, 4, 2, 3, 2, 6091),)","('int64',)","('ND',)",,,,,,,"((-10, -2),)",,,EX-S34; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_039,torch.nn.functional.selu,"((2, 1905532, 2, 2, 2, 2),)","('int64',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S35; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_040,torch.nn.functional.selu,"((125, 78819),)","('int64',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S36; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_042,torch.nn.functional.selu,"((169178,),)","('uint8',)","('ND',)",,,,,,,"((-10, -2),)",,,EX-S38; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_043,torch.nn.functional.selu,"((28, 37, 22, 24, 27),)","('uint8',)","('ND',)",,,,,,,"((-1, 0),)",,,EX-S39; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_044,torch.nn.functional.selu,"((9850, 8358),)","('uint8',)","('ND',)",,,,,,,"((0, 0),)",,,EX-S40; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_045,torch.nn.functional.selu,"((),)","('uint8',)","('ND',)",,,,,,,"((0.01, 1),)",,,EX-S41; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_046,torch.nn.functional.selu,"((56, 403, 2, 430),)","('uint8',)","('ND',)",,,,,,,"((-0.01, -0.001),)",,,EX-S42; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_047,torch.nn.functional.selu,"((),)","('uint8',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S43; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_048,torch.nn.functional.selu,"((),)","('uint8',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S44; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_049,torch.nn.functional.selu,"((1962, 6, 3, 3, 3, 3, 7, 6),)","('uint8',)","('ND',)",,,,,,,"((-0.001, 0),)",,,EX-S45; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_050,torch.nn.functional.selu,"((),)","('uint16',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S46; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_051,torch.nn.functional.selu,"((488, 5, 3, 62, 1, 5, 7, 1),)","('uint16',)","('ND',)",,,,,,,"((-10, -2),)",,,EX-S47; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_052,torch.nn.functional.selu,"((2, 2, 7126, 2, 2, 283, 2, 2),)","('uint16',)","('ND',)",,,,,,,"((-1, -0.01),)",,,EX-S48; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_053,torch.nn.functional.selu,"((),)","('uint16',)","('ND',)",,,,,,,"((-1.1754943508e-38, -1.1754943508e-38),)",,,EX-S49; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_054,torch.nn.functional.selu,"((10, 16, 27, 13, 26),)","('uint16',)","('ND',)",,,,,,,"((0.001, 0.01),)",,,EX-S50; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_055,torch.nn.functional.selu,"((50, 24, 4325, 47),)","('uint16',)","('ND',)",,,,,,,"((-0.001, 0),)",,,EX-S51; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_056,torch.nn.functional.selu,"((2, 3, 2, 7, 11025),)","('uint16',)","('ND',)",,,,,,,"((-0.01, 0.01),)",,,EX-S52; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_057,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 2, 192762),)","('uint16',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S53; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_058,torch.nn.functional.selu,"((30, 110, 8, 33, 9),)","('uint16',)","('ND',)",,,,,,,"((-1000, -10),)",,,EX-S54; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_059,torch.nn.functional.selu,"((324, 180, 259),)","('uint32',)","('ND',)",,,,,,,"((-0.0078125, 0.0078125),)",,,EX-S55; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_062,torch.nn.functional.selu,"((),)","('uint32',)","('ND',)",,,,,,,"((-inf, -inf),)",,,EX-S58; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_063,torch.nn.functional.selu,"((5, 7, 7, 4, 6, 5, 6, 8),)","('uint32',)","('ND',)",,,,,,,"((0, 1),)",,,EX-S59; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_064,torch.nn.functional.selu,"((6, 1294140),)","('uint32',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S60; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_065,torch.nn.functional.selu,"((80, 428, 44),)","('uint32',)","('ND',)",,,,,,,"((2, 10),)",,,EX-S61; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_070,torch.nn.functional.selu,"((45577641,),)","('uint64',)","('ND',)",,,,,,,"((0, 1),)",,,EX-S66; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_072,torch.nn.functional.selu,"((),)","('uint64',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S68; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_073,torch.nn.functional.selu,"((30, 41, 1, 32, 1, 37, 42),)","('uint64',)","('ND',)",,,,,,,"((1.1754943508e-38, 1.1754943508e-38),)",,,EX-S69; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_074,torch.nn.functional.selu,"((22, 3, 2, 2, 2, 2, 3, 2),)","('uint64',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S70; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_075,torch.nn.functional.selu,"((77, 5, 418),)","('uint64',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S71; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_077,torch.nn.functional.selu,"((63, 198, 92),)","('complex64',)","('ND',)",,,,,,,"((-1, -0.01),)",,,EX-S73; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_080,torch.nn.functional.selu,"((8, 5, 7, 10, 7, 10, 5),)","('complex64',)","('ND',)",,,,,,,"((inf, inf),)",,,EX-S76; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_083,torch.nn.functional.selu,"((),)","('complex64',)","('ND',)",,,,,,,"((1, 2),)",,,EX-S79; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_084,torch.nn.functional.selu,"((3, 4, 216, 3, 2270, 3),)","('complex64',)","('ND',)",,,,,,,"((-3.4028235e+38, 3.4028235e+38),)",,,EX-S80; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_085,torch.nn.functional.selu,"((8609051,),)","('complex64',)","('ND',)",,,,,,,"((1, 2),)",,,EX-S81; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_088,torch.nn.functional.selu,"((90, 42194),)","('complex128',)","('ND',)",,,,,,,"((-1, 0),)",,,EX-S84; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_090,torch.nn.functional.selu,"((1, 1, 51113715, 1),)","('complex128',)","('ND',)",,,,,,,"((0, 0),)",,,EX-S86; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_dtype_093,torch.nn.functional.selu,"((1828, 3644, 3),)","('complex128',)","('ND',)",,,,,,,"((127, 127),)",,,EX-S89; 约束违反; expect ACL_ERROR_DTYPES_NOT_MATCH
+L2_aclnnSelu_exc_format_004,torch.nn.functional.selu,"((676, 582),)","('int8',)","('NCHW',)",,,,,,,"((nan, nan),)",,,EX-S92; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_005,torch.nn.functional.selu,"((7, 16, 26, 30, 27),)","('float16',)","('NHWC',)",,,,,,,"((-100, 100),)",,,EX-S93; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_006,torch.nn.functional.selu,"((),)","('int8',)","('NHWC',)",,,,,,,"((-2, -1),)",,,EX-S94; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_007,torch.nn.functional.selu,"((25, 173, 2, 2, 2, 441, 2, 2),)","('float16',)","('NC1HWC0',)",,,,,,,"((1, 2),)",,,EX-S95; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_008,torch.nn.functional.selu,"((5695, 5, 5),)","('int8',)","('NC1HWC0',)",,,,,,,"((0.01, 1),)",,,EX-S96; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_009,torch.nn.functional.selu,"((2, 1646, 2, 2, 2, 2, 2),)","('float16',)","('FRACTAL_Z',)",,,,,,,"((-6.103515625e-05, -6.103515625e-05),)",,,EX-S97; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_010,torch.nn.functional.selu,"((30, 8, 24, 29, 4),)","('int8',)","('FRACTAL_Z',)",,,,,,,"((-10, -2),)",,,EX-S98; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_011,torch.nn.functional.selu,"((),)","('float16',)","('FRACTAL_NZ',)",,,,,,,"((-1000, -10),)",,,EX-S99; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_format_012,torch.nn.functional.selu,"((54860123,),)","('int8',)","('FRACTAL_NZ',)",,,,,,,"((-10, -2),)",,,EX-S100; 约束违反; expect ACL_ERROR_FORMAT_NOT_SUPPORT
+L2_aclnnSelu_exc_null_002,torch.nn.functional.selu,"(None,)","('int8',)","('ND',)",,,,,,,"((0, 0),)",,,EX-S101; 约束违反; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_null_003,torch.nn.functional.selu,"((108, 131, 112, 131),)","('int32',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S102; 约束违反; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_null_004,torch.nn.functional.selu,"(None,)","('float32',)","('ND',)",,,,,,,"((-100, 100),)",,,EX-S103; 约束违反; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_null_005,torch.nn.functional.selu,"((1, 1, 9228, 9366),)","('int8',)","('ND',)",,,,,,,"((-10, -2),)",,,EX-S104; 约束违反; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_null_006,torch.nn.functional.selu,"((2, 2, 2, 237022, 2, 3, 2, 2),)","('float32',)","('ND',)",,,,,,,"((-1, 1),)",,,EX-S105; 约束违反; expect ACL_ERROR_INVALID_PARAM
+L2_aclnnSelu_exc_rank_001,torch.nn.functional.selu,"((2, 2, 2, 2, 2, 2, 2, 2, 2),)","('float32',)","('ND',)",,,,,,,"((6.103515625e-05, 6.103515625e-05),)",,,EX-S106; 约束违反; expect ACL_ERROR_INVALID_DIMENSION
+L2_aclnnSelu_exc_rank_002,torch.nn.functional.selu,"((3, 1, 1, 1, 1, 1, 1, 1, 1),)","('bfloat16',)","('ND',)",,,,,,,"((inf, inf),)",,,EX-S107; 约束违反; expect ACL_ERROR_INVALID_DIMENSION
+L2_aclnnSelu_exc_rank_003,torch.nn.functional.selu,"((1, 2, 3, 1, 2, 1, 1, 3, 2),)","('float16',)","('ND',)",,,,,,,"((-2, -1),)",,,EX-S108; 约束违反; expect ACL_ERROR_INVALID_DIMENSION
+L2_aclnnSelu_exc_rank_004,torch.nn.functional.selu,"((4, 4, 4, 1, 1, 2, 2, 1, 1),)","('int32',)","('ND',)",,,,,,,"((10, 1000),)",,,EX-S109; 约束违反; expect ACL_ERROR_INVALID_DIMENSION
+L2_aclnnSelu_exc_rank_005,torch.nn.functional.selu,"((1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1),)","('float32',)","('ND',)",,,,,,,"((-10, 10),)",,,EX-S110; 约束违反; expect ACL_ERROR_INVALID_DIMENSION
+L2_aclnnSelu_exc_rank_006,torch.nn.functional.selu,"((2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2),)","('int8',)","('ND',)",,,,,,,"((inf, inf),)",,,EX-S111; 约束违反; expect ACL_ERROR_INVALID_DIMENSION

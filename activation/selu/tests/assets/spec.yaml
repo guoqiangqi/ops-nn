@@ -1,0 +1,217 @@
+# ============================================================
+# selu — L0 数学约束 spec
+# 覆盖范式: Elementwise
+# Selu: y = scale * (max(0, x) + min(0, alpha * (exp(x) - 1)))
+#       alpha = 1.6732632423543772848170429916717
+#       scale = 1.0507009873554804934193349852946
+# ============================================================
+schema_version: 1
+
+op:
+  name: selu
+  version: "1.0"
+  description: "Selu: element-wise scaled exponential linear unit; y = scale * (max(0,x) + min(0, alpha*(exp(x)-1))), with self-normalizing property under alpha=1.6732632423543772, scale=1.0507009873554805; fixed constants, no configurable attributes"
+  category: Elementwise
+  paradigms: [Elementwise]
+  lifecycle: stable
+  error_codes:
+    - null_input
+  platform_constraints:
+    supported_chips: [Ascend950PR, Ascend950DT]
+    requires_hccl: false
+
+
+inputs:
+  - name: x
+    description: "输入张量，公式中的 self。支持空 Tensor、标量(0-dim)、非连续 Tensor"
+    role: tensor
+    dtype_set: [float16, float32, bfloat16, int32, int8]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+
+attributes: []
+
+outputs:
+  - name: y
+    description: "输出张量，公式中的 out。shape/dtype 与 x 完全一致；逐元素激活，无归约、无广播"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(x) <= 8"
+    - "y.shape == x.shape"
+  notes:
+    - "支持任意 0-8 维 shape"
+    - "支持动态 Shape(-1) 与动态 Rank(-2)"
+    - "支持空 Tensor (numel=0)"
+    - "支持标量 (0-dim)"
+    - "支持非连续 Tensor (aclnn 层 Contiguous + ViewCopy)"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {x: float32}, outputs: {y: float32}}
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+    - {inputs: {x: int32}, outputs: {y: int32}}
+    - {inputs: {x: int8}, outputs: {y: int8}}
+  notes:
+    - "FP16/BF16 路径在 FP32 空间计算后 Cast 回原 dtype（RNE）"
+    - "INT32 路径提升 FP32 计算后 CAST_TRUNC 回投"
+    - "INT8 路径走 half 中间型 + fp32 精确乘分支，含 ceil / 回绕语义，与 numpy astype(int8) 对齐"
+
+broadcast:
+  kind: none
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    alpha = 1.6732632423543772
+    scale = 1.0507009873554805
+    y = scale * (np.maximum(0, x) + np.minimum(0, alpha * np.expm1(x)))
+
+  branch_semantics:
+    - condition: "x > 0"
+      formula: "y = scale * x"
+      note: "线性区；kernel 用 Maxs(x, 0) 得到正半轴"
+    - condition: "x <= 0"
+      formula: "y = scale * alpha * (exp(x) - 1)"
+      note: "指数饱和区；kernel 先 Mins(x, 0) 再 Exp 防正半轴 exp 上溢"
+
+  special_values:
+    - {input: "x=NaN", result: "NaN (NaN 比较为 false，经 exp 仍 NaN)"}
+    - {input: "x=+Inf", result: "+Inf (scale * +Inf = +Inf，走线性区)"}
+    - {input: "x=-Inf", result: "scale*alpha*(-1) ≈ -1.7581 (exp(-Inf)=0 后饱和)"}
+    - {input: "x=0", result: "0 (scale*(0+0)=0)"}
+    - {input: "x>0 大值（如 60000 fp16）", result: "scale*x，正半轴 exp 被 Mins(x,0) 钳为 exp(0)=1，无上溢"}
+
+  reference_oracle:
+    framework: torch
+    api: torch.selu
+    kwargs: {}
+    available_for_dtype: [float16, float32, bfloat16]
+    absent: false
+    equivalence_notes:
+      - "torch.selu 语义即 SELU 固定常量定义：scale*(max(0,x)+min(0,alpha*(exp(x)-1)))"
+      - "左边界 -inf 均饱和到 scale*alpha*(-1) ≈ -1.75809934085，行为一致"
+      - "FP16/BF16 均提升至 FP32 计算后转回"
+      - "INT32/INT8 无 torch 对应路径（available_for_dtype 不含整型），以 numpy astype 语义为准"
+
+  invariants:
+    - name: shape_contract
+      kind: shape_equals_macro
+      macro: same_as
+      tolerance_inherit: false
+    - name: zero_maps_to_zero
+      kind: equals_when_input_is_zero
+      value: 0.0
+      tolerance_inherit: false
+    - name: output_lower_bound
+      kind: elementwise_ge
+      value: -1.7582
+      tolerance_inherit: false
+
+
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: mins_before_exp_overflow_guard
+      applies_to: "x > 0 大值时直接 Exp 会溢出 (fp32 约 89 / fp16 约 11)"
+      rationale: "kernel 先 Mins(x, 0) 再 Exp：正半轴变为 exp(0)=1，从根上杜绝上溢"
+    - name: negative_branch_clip_to_zero
+      applies_to: "alpha*(exp(x)-1) 理论 <= 0，fp32 舍入可能产出微小正值"
+      rationale: "负分支末尾 Mins(·, 0) 强制钳回 0，等效数学表达式 min(0, ·)"
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/float_compute_community.md"
+  per_dtype:
+    float32:  {rtol: 1.0e-4, atol: 1.0e-4, metric: max_relative}
+    float16:  {rtol: 1.0e-3, atol: 1.0e-3, metric: max_relative}
+    bfloat16: {rtol: 4.0e-3, atol: 4.0e-3, metric: max_relative}
+    int32:    {rtol: 0,      atol: 0,      metric: bitwise_equal}
+    int8:     {rtol: 0,      atol: 0,      metric: bitwise_equal}
+
+boundary_conditions:
+  - case: "输入 shape 完全一致（无广播，rank=2 标准）"
+    tags: [shape_equal_no_broadcast]
+    synthesize: {x.shape: "[2, 3]"}
+    machine_check: {kind: matches_oracle}
+  - case: "rank=0 标量输入"
+    synthesize: {x.shape: "[]"}
+    machine_check: {kind: matches_oracle}
+  - case: "空 Tensor（含 0 维）"
+    synthesize: {x.shape: "[0, 4]"}
+    machine_check: {kind: returns_empty}
+  - case: "rank=8 最大维度"
+    synthesize: {x.shape: "[2, 1, 1, 3, 1, 1, 1, 4]"}
+    machine_check: {kind: matches_oracle}
+  - case: "必填输入为 null → 报错"
+    synthesize: {x.shape: "[2, 3]"}
+    machine_check: {kind: raises_error, error_type: null_input}
+  - case: "x=0 边界值（y=0）"
+    synthesize: {x.shape: "[1]"}
+    machine_check: {kind: equals, value: 0.0}
+
+extreme_inputs:
+  - case: "含 NaN（NaN 原样传播）"
+    synthesize:
+      shapes: {x: "[8]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: x}
+    machine_check: {kind: nan_propagates, along_axis: -1}
+
+  - case: "含 +inf（线性区 → +inf）"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: single_pos_inf, target: x}
+    machine_check: {kind: matches_oracle}
+
+  - case: "含 -inf（指数区饱和 → -1.7581）"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: single_neg_inf, target: x}
+    machine_check: {kind: matches_oracle}
+
+  - case: "全零输入（x=0 → y=0）"
+    synthesize:
+      shapes: {x: "[4]"}
+      patterns:
+        - {pattern: all_zero, target: x}
+    machine_check: {kind: equals, value: 0.0}
+
+  - case: "fp16 上溢边界（正半轴经 Mins 钳制不溢出）"
+    synthesize:
+      shapes: {x: "[1]"}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: x}
+      dtype: {x: float16}
+    machine_check: {kind: matches_oracle}
+
+  - case: "大正数正半轴线性（x=1e3 → scale*x 不触发 exp）"
+    synthesize:
+      shapes: {x: "[1]"}
+      patterns:
+        - {pattern: "all_same(1000.0)", target: x}
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: ""
+  bitwise_reproducible: true
