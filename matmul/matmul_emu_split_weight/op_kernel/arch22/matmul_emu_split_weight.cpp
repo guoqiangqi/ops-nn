@@ -20,18 +20,18 @@
 #include "matmul_emu_split_weight_tiling_key.h"
 #include "../matmul_emu_split_weight_tiling_data.h"
 
-#include "./catlass/arch/matmul_emu_arch.hpp"
-#include "./catlass/matmul_emu_catlass.hpp"
+#include "catlass/arch/arch.hpp"
+#include "catlass/catlass.hpp"
 #include "./catlass/epilogue/block/block_epilogue_decomposition_gm.hpp"
 #include "./catlass/gemm/block/matmul_emu_block_mmad.hpp"
-#include "./catlass/gemm/block/matmul_emu_block_swizzle.hpp"
-#include "./catlass/gemm/matmul_emu_dispatch_policy.hpp"
-#include "./catlass/gemm/matmul_emu_gemm_type.hpp"
+#include "catlass/gemm/block/block_swizzle.hpp"
+#include "catlass/gemm/dispatch_policy.hpp"
+#include "catlass/gemm/gemm_type.hpp"
 #include "./catlass/gemm/kernel/matmul_decomposition_gm.hpp"
 #include "./catlass/gemm/tile/matmul_emu_tile_copy.hpp"
-#include "./catlass/matmul_emu_gemm_coord.hpp"
-#include "./catlass/layout/matmul_emu_layout.hpp"
-#include "./tla/matmul_emu_layout.hpp"
+#include "catlass/gemm_coord.hpp"
+#include "catlass/layout/layout.hpp"
+#include "tla/layout.hpp"
 
 using namespace Catlass;
 using namespace tla;
