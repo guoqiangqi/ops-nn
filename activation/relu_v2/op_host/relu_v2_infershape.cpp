@@ -9,6 +9,7 @@
  */
 
 #include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include <list>
@@ -139,13 +140,7 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     *y_shape = *x_shape;
     auto mask_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, mask_shape);
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    OP_CHECK_IF(fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-                    ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED;);
-    if (platformInfo.str_info.short_soc_version == "Ascend950" ||
-        platformInfo.str_info.short_soc_version == "Ascend350") {
+    if (ops::IsDav3510Arch()) {
         // 950/350不支持NC1HWC0
         *mask_shape = *x_shape;
         return GRAPH_SUCCESS;
