@@ -218,7 +218,7 @@
     {"name":"ForeachNeg", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachNorm", "compute_units": ["ascend910b", "ascend950", "ascend350", "kirinx90", "kirin9030", "ascend910_93", "ascend960dt"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name":"ForeachSqrt", "compute_units": ["ascend910b", "ascend950", "ascend350", "kirinx90", "kirin9030", "ascend910_93", "ascend960dt"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
-    {"name":"ForeachAddList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" :false},
+    {"name":"ForeachAddList", "compute_units": ["ascend910b", "ascend950", "ascend960dt", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" :false},
     {"name":"ForeachSubList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachMulList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
     {"name":"ForeachDivList", "compute_units": ["ascend910b", "ascend950", "kirinx90", "kirin9030", "ascend910_93"], "auto_sync" : false},
