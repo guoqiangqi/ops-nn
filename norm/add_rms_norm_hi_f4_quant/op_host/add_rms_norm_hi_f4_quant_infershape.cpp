@@ -15,6 +15,9 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
+// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
+// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
 
 static constexpr int X1_IDX = 0;
 static constexpr int GAMMA_IDX = 2;
@@ -135,3 +138,4 @@ IMPL_OP_INFERSHAPE(AddRmsNormHiF4Quant)
     .InferDataType(InferDataType4AddRmsNormHiF4Quant);
 
 } // namespace ops
+#endif
