@@ -8,27 +8,34 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
-static Status ParseParamsLogSoftmax(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsLogSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+        int axis = -1;
+        for (auto attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "axis" && attr.value("type", 0) == 2) {
+                axis = attr.value("i", int64_t{0});
+            }
+        }
+        std::vector<int> axes(1, axis);
+        op_dest.SetAttr("axes", axes);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    int axis = -1;
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis = attr.i();
-        }
-    }
-    std::vector<int> axes(1, axis);
-    op_dest.SetAttr("axes", axes);
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("LogSoftmaxV2")
@@ -39,6 +46,6 @@ REGISTER_CUSTOM_OP("LogSoftmaxV2")
                    ge::AscendString("ai.onnx::14::LogSoftmax"), ge::AscendString("ai.onnx::15::LogSoftmax"),
                    ge::AscendString("ai.onnx::16::LogSoftmax"), ge::AscendString("ai.onnx::17::LogSoftmax"),
                    ge::AscendString("ai.onnx::18::LogSoftmax")})
-    .ParseParamsFn(ParseParamsLogSoftmax)
+    .ParseParamsByOperatorFn(ParseParamsLogSoftmax)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
