@@ -801,9 +801,9 @@ void AdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCn
         aicoreParams_.aicNum);
 
     const uint64_t windowLen = GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum);
-    if (blockCnt <= aicoreParams_.aicNum || (adaptiveWin_.mBlockCnt % aicoreParams_.aicNum == 0UL &&
-                                             (adaptiveWin_.nBlockCnt % windowLen == 0UL ||
-                                              windowLen % adaptiveWin_.nBlockCnt == 0UL))) {
+    if (blockCnt <= aicoreParams_.aicNum ||
+        (adaptiveWin_.mBlockCnt % aicoreParams_.aicNum == 0UL &&
+         (adaptiveWin_.nBlockCnt % windowLen == 0UL || windowLen % adaptiveWin_.nBlockCnt == 0UL))) {
         mainWindows = totalWindows;
     }
     uint64_t tailWindows = totalWindows - mainWindows;

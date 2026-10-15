@@ -40,18 +40,19 @@ enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC
 
 constexpr uint64_t GHZ_TO_MHZ = 1000UL;
 
-// DAV_9201(960DT) 负载均衡基块搜索所需的SoC规格参数（缺失项用默认值，参照 ops-nn-dev base_block_calculator.h）
+// DAV_9201/9202(960DT/960PR) 负载均衡基块搜索所需的SoC规格参数（缺失项用默认值，参照 ops-nn-dev
+// base_block_calculator.h）
 struct SocSpecifyParams {
-    double hbmBw = 0;                   // HBM带宽 TB/s
-    double l2Bw = 0;                    // L2带宽  TB/s
-    double freq = 0;                    // GHz
-    double singleCoreComputePower = 0;  // 单核算力
-    double l0Bw = 256;                  // B/c
-    double l0BwB4KoutterAxis = 128;     // B/c
-    double l0mxBw = 64;                 // B/c
-    uint64_t mmadFracM = 16;            // 元素数
-    uint64_t mmadFracN = 16;            // 元素数
-    uint64_t mmadFracK = 32;            // 32B
+    double hbmBw = 0;                  // HBM带宽 TB/s
+    double l2Bw = 0;                   // L2带宽  TB/s
+    double freq = 0;                   // GHz
+    double singleCoreComputePower = 0; // 单核算力
+    double l0Bw = 256;                 // B/c
+    double l0BwB4KoutterAxis = 128;    // B/c
+    double l0mxBw = 64;                // B/c
+    uint64_t mmadFracM = 16;           // 元素数
+    uint64_t mmadFracN = 16;           // 元素数
+    uint64_t mmadFracK = 32;           // 32B
     void CalSingleCoreComputePower()
     {
         singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
@@ -68,7 +69,7 @@ public:
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
-    // 读取平台规格（带宽/频率/核数），用于 DAV_9201 负载均衡基块搜索；查询失败返回 false。
+    // 读取平台规格（带宽/频率/核数），用于 DAV_9201/9202 负载均衡基块搜索；查询失败返回 false。
     bool GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const;
 
 protected:
@@ -93,7 +94,8 @@ private:
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
-    // DAV_9201(960DT) 负载均衡基块搜索：参照 ops-nn-dev BaseBlockCalculator（SocVersion 版）移植
+    // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索：参照 ops-nn-dev BaseBlockCalculator（SocVersion 版）移植，
+    // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
     BaseBlockRes ComputeBaseBlockPlain();
     bool RearrangeBasicBlock(const BaseBlockRes& baseBlockInit);
