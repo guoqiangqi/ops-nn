@@ -27,7 +27,6 @@ template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARFullLoad {
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
@@ -36,6 +35,10 @@ public:
                                 __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
                                 const BatchNormGradV3RARFullLoadTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         const BatchNormGradV3BinaryAddTilingData& binaryAddTilingData = tilingData->binaryAddTilingData;
         r1Dim_ = baseTilingData.r1Dim;
@@ -92,6 +95,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         LocalTensor<float> binaryAddTensor = binaryAddBuf_.Get<float>();
         for (uint32_t i = 0; i < aDimLoopNum_; i++) {
             uint32_t a = i == aDimLoopNum_ - 1 ? aDimLoopTail_ : aDimPerLoop_;

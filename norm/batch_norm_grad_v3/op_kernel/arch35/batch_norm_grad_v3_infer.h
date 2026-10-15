@@ -40,7 +40,6 @@ class BatchNormGradV3Infer {
 
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     __aicore__ inline BatchNormGradV3Infer(){};
 
@@ -51,6 +50,10 @@ public:
 
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR gamma, GM_ADDR runningVar, GM_ADDR dx, TPipe* pipeIn)
     {
+        outputMask_ = tilingData_->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         pipe_ = pipeIn;
 
         dyGm_.SetGlobalBuffer((__gm__ T1*)dy);
@@ -68,6 +71,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         int64_t blockIdx = GetBlockIdx();
         int64_t beginIdx = blockIdx * tilingData_->tilesPerCore;
         int64_t endIdx = beginIdx + tilingData_->tilesPerCore;

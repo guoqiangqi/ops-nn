@@ -29,7 +29,6 @@ template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARecompute {
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe) { pipe_ = pipe; }
 
@@ -38,6 +37,10 @@ public:
                                 __gm__ uint8_t* dbeta, __gm__ uint8_t* workspace,
                                 const BatchNormGradV3RARecomputeTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         rDim_ = baseTilingData.r1Dim;
         aDim_ = baseTilingData.aDim;
@@ -90,6 +93,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         if (GetBlockIdx() >= numBlocks) {
             return;
         }

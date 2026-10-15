@@ -27,10 +27,20 @@ def bn_grad_v3_golden(
     epsilon=1e-5,
     version=0,
     output_mask=(True, True, True),
+    input_formats=None,
+    output_dtypes=None,
 ):
     c = weight.shape[0]
-    last, first = dy.shape[-1] == c, dy.ndim > 1 and dy.shape[1] == c
-    assert (last != first) or (c == 1 and last and first), "Ambiguous channel axis"
+    if input_formats and input_formats[0] in ("NCHW", "NCDHW", "NHWC", "NDHWC"):
+        last = input_formats[0] in ("NHWC", "NDHWC")
+    else:
+        last, first = dy.shape[-1] == c, dy.ndim > 1 and dy.shape[1] == c
+        assert (last != first) or (c == 1 and last and first), "Ambiguous channel axis"
+    dtypes = (
+        [np.dtype(dtype) for dtype in output_dtypes]
+        if output_dtypes
+        else [dy.dtype, weight.dtype, weight.dtype]
+    )
 
     def view(a):
         return a.reshape(-1, c) if last else np.moveaxis(a, 1, -1).reshape(-1, c)
@@ -51,7 +61,7 @@ def bn_grad_v3_golden(
         xhat = (x2[start : start + block].astype(np.float64) - mean) * rstd
         dbeta += d.sum(axis=0, dtype=np.float64)
         dgamma += (d * xhat).sum(axis=0, dtype=np.float64)
-    dx = np.empty(dy2.shape, dtype=dy.dtype)
+    dx = np.empty(dy2.shape, dtype=dtypes[0])
     for start in range(0, n, block):
         d = dy2[start : start + block].astype(np.float64)
         if is_training:
@@ -63,7 +73,7 @@ def bn_grad_v3_golden(
     else:
         shape = list(dy.shape[:1]) + list(dy.shape[2:]) + [c]
         dx = np.moveaxis(dx.reshape(shape), -1, 1)
-    outputs = [dx, dgamma.astype(weight.dtype), dbeta.astype(weight.dtype)]
+    outputs = [dx, dgamma.astype(dtypes[1]), dbeta.astype(dtypes[2])]
     # TTK initializes output buffers to ones. Masked buffers must stay unchanged.
     for i, enabled in enumerate(output_mask):
         if not enabled or (not is_training and i > 0):

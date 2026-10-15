@@ -30,13 +30,16 @@ template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARRecomputeSplitR0 {
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     __aicore__ inline BatchNormGradV3RARRecomputeSplitR0(){};
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
                                 const BatchNormGradV3RARRecomputeTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         const BatchNormGradV3BaseTilingData baseTilingData = tilingData->baseTilingData;
         r1Dim_ = baseTilingData.r1Dim;
         aDim_ = baseTilingData.aDim;
@@ -100,6 +103,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         if (GetBlockIdx() >= blockNum_) {
             return;
         }

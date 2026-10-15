@@ -36,7 +36,6 @@ template <typename DY_DTYPE, typename WEIGHT_DTYPE>
 class BatchNormGradV3RARSplitCoreR1 {
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     __aicore__ inline BatchNormGradV3RARSplitCoreR1(TPipe* pipeIn,
                                                     const BatchNormGradV3RARSplitCoreR1TilingData* tilingDataIn)
@@ -48,6 +47,10 @@ public:
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace)
     {
+        outputMask_ = tilingData_->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         blkIdx_ = GetBlockIdx();
         isLastCore_ = blkIdx_ == (tilingData_->usedCoreNums - 1) ? true : false;
 
@@ -132,6 +135,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         // stage 0： 核内二分累加dbeta/dgamma
         Stage0InitBuffer();
         CalcDbetaDgammaInCore();

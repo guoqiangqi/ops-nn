@@ -33,7 +33,6 @@ template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MOD
 class BatchNormGradV3RASplitR {
 public:
     uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
-    __aicore__ inline void SetOutputMask(uint64_t outputMask) { outputMask_ = outputMask; }
 
     static constexpr uint32_t MODE_GENERIC = RA_SPLIT_R_MODE_GENERIC;
     static constexpr uint32_t MODE_FUSED_SINGLE = RA_SPLIT_R_MODE_FUSED_SINGLE;
@@ -45,6 +44,10 @@ public:
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
                                 const BatchNormGradV3RASplitRTilingData* tilingData)
     {
+        outputMask_ = tilingData->outputMask;
+        if (outputMask_ == 0) {
+            return;
+        }
         blockIdx_ = GetBlockIdx();
         tilingData_ = tilingData;
         int64_t offset = blockIdx_ * tilingData_->blockFactor * tilingData_->aDim;
@@ -84,6 +87,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == 0) {
+            return;
+        }
         // 路径由host按tiling结构条件经tilingKey选定(generic/fused-single/fused-pair)。
         // 编译期分发：每个key只编译自身路径，generic不携带fused代码，避免冷热路径交织影响icache局部性。
         if constexpr (MODE == MODE_FUSED_PAIR) {
