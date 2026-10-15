@@ -50,10 +50,11 @@ gert::Tensor* CreateConstTensor(const gert::Shape& shape, const std::vector<T>& 
 gert::InferShapeContext* BuildContext(const gert::Shape& x1Shape, const std::vector<int32_t>& x1Data,
                                       const gert::Shape& x2Shape, const std::vector<int32_t>& x2Data,
                                       std::unique_ptr<uint8_t[]>& x1TensorHolder,
-                                      std::unique_ptr<uint8_t[]>& x2TensorHolder, gert::KernelRunContextHolder& holder)
+                                      std::unique_ptr<uint8_t[]>& x2TensorHolder, gert::KernelRunContextHolder& holder,
+                                      ge::DataType x1Dtype = ge::DT_INT32, ge::DataType x2Dtype = ge::DT_INT32)
 {
-    auto x1Tensor = CreateConstTensor(x1Shape, x1Data, ge::DT_INT32, x1TensorHolder);
-    auto x2Tensor = CreateConstTensor(x2Shape, x2Data, ge::DT_INT32, x2TensorHolder);
+    auto x1Tensor = CreateConstTensor(x1Shape, x1Data, x1Dtype, x1TensorHolder);
+    auto x2Tensor = CreateConstTensor(x2Shape, x2Data, x2Dtype, x2TensorHolder);
     auto x1OutputShape = gert::Shape{};
     auto x2OutputShape = gert::Shape{};
 
@@ -110,6 +111,43 @@ TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_rank_zero_inputs)
     EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(0)), "[2]");
     EXPECT_EQ(Ops::Base::ToString(*context->GetOutputShape(1)), "[1]");
+}
+
+TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_dtype_mismatch)
+{
+    auto x1_shape = gert::Shape{2};
+    auto x2_shape = gert::Shape{2};
+    std::vector<int32_t> x1_value = {2, 1};
+    std::vector<int32_t> x2_value = {1, 2};
+    std::unique_ptr<uint8_t[]> x1_tensor_holder;
+    std::unique_ptr<uint8_t[]> x2_tensor_holder;
+    gert::KernelRunContextHolder holder;
+
+    auto context = BuildContext(x1_shape, x1_value, x2_shape, x2_value, x1_tensor_holder, x2_tensor_holder, holder,
+                                ge::DT_INT32, ge::DT_INT64);
+    ASSERT_NE(context, nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
+}
+
+TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_broadcast_rules_violation)
+{
+    auto x1_shape = gert::Shape{2};
+    auto x2_shape = gert::Shape{2};
+    std::vector<int32_t> x1_value = {2, 3};
+    std::vector<int32_t> x2_value = {4, 5};
+    std::unique_ptr<uint8_t[]> x1_tensor_holder;
+    std::unique_ptr<uint8_t[]> x2_tensor_holder;
+    gert::KernelRunContextHolder holder;
+
+    auto context = BuildContext(x1_shape, x1_value, x2_shape, x2_value, x1_tensor_holder, x2_tensor_holder, holder);
+    ASSERT_NE(context, nullptr);
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BroadcastGradientArgs")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    EXPECT_EQ(inferShapeFunc(context), ge::GRAPH_FAILED);
 }
 
 TEST_F(BroadcastGradientArgsOpUT, BroadcastGradientArgs_x1_rank_not_one)
