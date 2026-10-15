@@ -61,7 +61,22 @@ Stage 1 内部实现了 Cube/Vector 流水掩盖；Stage 1 和 Stage 2 之间仍
 ## 构建和验证
 
 ```bash
-bash build.sh -R matmul/grouped_matmul_situ_quant -cu ascend950
+# 独立自定义算子包：编译、安装并加载环境
+bash build.sh --pkg --ops=grouped_matmul_situ_quant --soc=ascend950
+./build_out/*.run --install-path=/home/custom
+source /home/custom/vendors/custom_nn/bin/set_env.bash
+
+# 安装 Torch 扩展；注意选项是 --force-reinstall
+pip install /home/ops-nn/torch_extension --no-deps --force-reinstall
+
+# 编译并运行仓内 ACLNN example。run_example 的 mode/pkg_mode 不能省略；
+# --vendor_name 接受 vendor 名，不是安装目录。
+bash build.sh --run_example grouped_matmul_situ_quant eager cust \
+  --vendor_name=custom --soc=ascend950
+
+# host tiling UT
+bash build.sh -u --ophost --ops=grouped_matmul_situ_quant \
+  --vendor_name=custom --soc=ascend950
 
 # empty expert、M tail、linear_beta=0 等边界精度
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \

@@ -12,6 +12,9 @@ situmxquant: "1539,6144" DT_BF16 ND "1539,3072;1539,48,2"
 A3融合前的基线单算子基线
 /Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/ops-transformer/gmm/grouped_matmul、/Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/vllm-ascend/csrc/moe/dequant_situ_quant；
 
+编译流程
+bash build.sh --pkg  --ops=grouped_matmul_situ_quant --soc=ascend950 && ./build_out/xxx.run --install-path=/home/custom && source /home/custom/vendors/custom_nn/bin/set_env.bash && pip install /home/ops-nn/torch_extension --no-deps --force-reintsall && bash build.sh --run_example grouped_matmul_situ_quant --vendor_name=/home/custom --soc=ascend950 && bash build.sh -u --ophost --ops=grouped_matmul_situ_quant --vendor_name=/home/custom --soc=ascend950
+
 现在有个融合算子/Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/ops-nn/matmul/grouped_matmul_situ_quant支持ascend950，其A3融合前的基线单算子基线
 /Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/ops-transformer/gmm/grouped_matmul、/Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/vllm-ascend/csrc/moe/dequant_situ_quant；融合算子在m=1024的场景下为2090us，但是在m=20k的场景下为4k；其他更小的case比如512为2001，128及以内的都是1977左右了；在注释v以后，1024为2064，512为1980，其他更小的几乎不变。详细分析原因并且解决这个小shape的性能问题，已知在a3芯片上1024为279us；帮我修改代码从而解决这个问题
 

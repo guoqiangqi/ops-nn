@@ -1,5 +1,10 @@
 # GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
 
+> **2026-10-15 调用链修复：** 安装包编译通过后出现的
+> `MX scaleA must be [M,K/64,2]` 是 Torch→ACL 描述符 storage shape 被压平导致，
+> 修复、example 和漏检复盘见
+> [runtime_scalea_descriptor_fix.md](./runtime_scalea_descriptor_fix.md)。
+
 > **2026-10-15 构建修复：** 跨算子 include 导致的
 > `situ_mx_quant_tiling_data.h not found` 原因、完整 Vector 本地化方案和修改验证见
 > [compile_fix_vector_localization.md](./compile_fix_vector_localization.md)。

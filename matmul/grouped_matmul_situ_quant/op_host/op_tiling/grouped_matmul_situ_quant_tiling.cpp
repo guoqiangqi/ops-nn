@@ -219,7 +219,12 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(perTokenOrig.GetDimNum() != 3UL || perTokenOrig.GetDim(0) != totalM ||
                     perTokenOrig.GetDim(1) != k / 64L || perTokenOrig.GetDim(2) != 2L,
-                OP_LOGE(opName, "MX scaleA must be [M,K/64,2]."), return ge::GRAPH_FAILED);
+                OP_LOGE(opName, "MX scaleA must be [M,K/64,2], but tiling received rank=%zu, numel=%lld "
+                                "(expected M=%lld, K/64=%lld, tail=2). Check the ACL storage shape, not only "
+                                "the framework view shape.",
+                        perTokenOrig.GetDimNum(), static_cast<long long>(perTokenOrig.GetShapeSize()),
+                        static_cast<long long>(totalM), static_cast<long long>(k / 64L)),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM * scaleK,
                 OP_LOGE(opName, "MX scaleA numel (%lld) must equal M*(K/32) (%lld).",
                         static_cast<long long>(perTokenOrig.GetShapeSize()),

@@ -164,14 +164,22 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     // a contiguous copy in the forward path.
     aclTensor* deqScaleAcl = CreateAclTensorWithTrueStorage(
         deqScale, ACL_FLOAT8_E8M0, false);
-    aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_FLOAT8_E4M3FN);
-    TensorWrapper perTokenScaleWrapper = {perTokenScale, ACL_FLOAT8_E8M0};
+    aclTensor* perTokenScaleAcl = CreateAclTensorWithTrueStorage(perTokenScale, ACL_FLOAT8_E8M0);
+    // Keep one TensorWrapper argument so ACLNN_CMD can discover the NPU device.
+    // groupList is rank-1, therefore its generic storage shape remains [E].
     TensorWrapper groupListWrapper = {groupList, ACL_INT64};
-    TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT8_E8M0};
+    aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_FLOAT8_E4M3FN);
+    aclTensor* yScaleAcl = CreateAclTensorWithTrueStorage(yScale, ACL_FLOAT8_E8M0);
     aclTensor* weightAcl = CreateMxWeightTensor(weightCarrier, e, k, n);
 
-    ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleWrapper,
-              groupListWrapper, beta, linearBeta, activateLeft, groupListType, yAcl, yScaleWrapper);
+    // Do not use the generic TensorWrapper for MX scale tensors here.  For a
+    // base-format PyTorch tensor it records storageDims as a flattened
+    // [storage_numel] buffer.  Host tiling consumes the ACL origin/storage
+    // metadata, so scaleA would arrive as rank 1 even though its PyTorch view
+    // is [M,K/64,2].  The explicit descriptors preserve both view and storage
+    // rank without copying data.
+    ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleAcl,
+              groupListWrapper, beta, linearBeta, activateLeft, groupListType, yAcl, yScaleAcl);
 
     return std::make_tuple(y, yScale);
 }
