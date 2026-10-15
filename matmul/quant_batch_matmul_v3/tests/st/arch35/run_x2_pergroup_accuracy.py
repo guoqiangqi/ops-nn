@@ -156,6 +156,17 @@ def load_shaped(path: str, shape: tuple[int, ...], label: str) -> np.ndarray:
     return array.reshape(shape)
 
 
+def load_fp16_output(path: str, shape: tuple[int, ...]) -> np.ndarray:
+    """TTK may save device FP16 output as a flat NPY array of raw bytes."""
+    array = np.load(path, allow_pickle=False)
+    count = int(np.prod(shape))
+    if array.dtype == np.float16 and array.size == count:
+        return array.reshape(shape)
+    if array.dtype in (np.uint8, np.int8) and array.size == count * np.dtype(np.float16).itemsize:
+        return np.ascontiguousarray(array).view("<f2").reshape(shape)
+    raise ValueError(f"output dump dtype/size {array.dtype}/{array.size} is incompatible with FP16 {shape}")
+
+
 def load_x2(path: str, shape: tuple[int, ...], dtype_name: str, packing: str | None) -> np.ndarray:
     array = np.load(path, allow_pickle=False)
     count = int(np.prod(shape))
@@ -204,7 +215,7 @@ def check_capture(row: dict[str, str], case: dict, override: dict | None) -> tup
                  override.get("x2_packing") if override else None)
     scale = load_shaped(paths["scale"], input_shapes[2], "scale")
     bias = load_shaped(paths["bias"], input_shapes[4], "bias") if input_shapes[4] is not None else None
-    output = load_shaped(paths["output"], output_shape, "output")
+    output = load_fp16_output(paths["output"], output_shape)
     if x1.dtype != np.int8 or scale.dtype != np.uint64 or output.dtype != np.float16:
         raise ValueError("dump dtype mismatch: expected x1 INT8, scale UINT64, output FP16")
     if bias is not None and bias.dtype != np.float16:
