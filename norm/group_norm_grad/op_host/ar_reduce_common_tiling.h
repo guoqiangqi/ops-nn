@@ -31,6 +31,7 @@ TILING_DATA_FIELD_DEF(int32_t, stage4_reduce_n_cnt);         // reduce的N数量
 TILING_DATA_FIELD_DEF(int32_t, stage4_binary_add_quotient);  // N>8时的二分折叠前半长度
 TILING_DATA_FIELD_DEF(int32_t, stage4_binary_add_k);         // N>8时的二分折叠层数
 END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(ar_reduce_commonOp, ar_reduce_common)
 
 // NCreduceTiling 入参：由调用方（各模板tiling）从公共参数中组装
 struct ArReduceCommonParam {
