@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -35,9 +35,9 @@ REGISTER_TILING_DATA_CLASS(ar_reduce_commonOp, ar_reduce_common)
 
 // NCreduceTiling 入参：由调用方（各模板tiling）从公共参数中组装
 struct ArReduceCommonParam {
-    int64_t c = 0;            // 输出C长度
-    int64_t reduceNCnt = 0;   // reduce的N长度（workspace行数）
-    uint32_t elemSize = 4;    // 输出dtype字节数(fp32=4, b16=2)
+    int64_t c = 0;          // 输出C长度
+    int64_t reduceNCnt = 0; // reduce的N长度（workspace行数）
+    uint32_t elemSize = 4;  // 输出dtype字节数(fp32=4, b16=2)
     uint32_t ubSizePlatForm = 0;
     uint32_t coreNum = 0;
     uint32_t blockSize = 0;
@@ -48,9 +48,9 @@ struct ArReduceCommonParam {
 inline ge::graphStatus NCreduceTiling(const ArReduceCommonParam& in, ar_reduce_common& out)
 {
     constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
-    constexpr uint32_t SPLIT_COUNT = 2;       // UB预算对半切（与原逻辑一致）
-    constexpr uint32_t DOUBLE_BUFFER = 2;     // UB预算再对半切（与原逻辑一致）
-    constexpr int64_t SCALE_COEF_EIGHT = 8;   // RA二分折叠阈值
+    constexpr uint32_t SPLIT_COUNT = 2;     // UB预算对半切（与原逻辑一致）
+    constexpr uint32_t DOUBLE_BUFFER = 2;   // UB预算再对半切（与原逻辑一致）
+    constexpr int64_t SCALE_COEF_EIGHT = 8; // RA二分折叠阈值
     constexpr int64_t RA_BINARY_ADD_THRESHOLD = 8;
 
     if (in.c <= 0 || in.reduceNCnt <= 0 || in.coreNum == 0 || in.blockSize == 0 || in.ubSizePlatForm == 0) {

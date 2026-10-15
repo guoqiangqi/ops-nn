@@ -178,14 +178,14 @@ REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 // ---------------- c_per_g 模板（NG全载、CperG分核）tilingdata 组装 ----------------
 // c_per_g_common：shape与require开关等公共量
 BEGIN_TILING_DATA_DEF(c_per_g_common)
-TILING_DATA_FIELD_DEF(int64_t, N);                // N
-TILING_DATA_FIELD_DEF(int64_t, C);                // C
-TILING_DATA_FIELD_DEF(int64_t, G);                // G
-TILING_DATA_FIELD_DEF(int64_t, C_per_g);          // CperG = C/G
-TILING_DATA_FIELD_DEF(int64_t, HW);               // H*W
-TILING_DATA_FIELD_DEF(int32_t, dx_is_require);    // dx是否需要计算
+TILING_DATA_FIELD_DEF(int64_t, N);                 // N
+TILING_DATA_FIELD_DEF(int64_t, C);                 // C
+TILING_DATA_FIELD_DEF(int64_t, G);                 // G
+TILING_DATA_FIELD_DEF(int64_t, C_per_g);           // CperG = C/G
+TILING_DATA_FIELD_DEF(int64_t, HW);                // H*W
+TILING_DATA_FIELD_DEF(int32_t, dx_is_require);     // dx是否需要计算
 TILING_DATA_FIELD_DEF(int32_t, dgamma_is_require); // dgamma是否需要计算
-TILING_DATA_FIELD_DEF(int32_t, dbeta_is_require); // dbeta是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dbeta_is_require);  // dbeta是否需要计算
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(c_per_g_commonOp, c_per_g_common)
 
@@ -201,16 +201,16 @@ REGISTER_TILING_DATA_CLASS(c_per_g_stage1Op, c_per_g_stage1)
 
 // c_per_g_stage2：NC reduce成NG（sum1/sum2）+ dgamma中间量，NG全载、CperG分核
 BEGIN_TILING_DATA_DEF(c_per_g_stage2)
-TILING_DATA_FIELD_DEF(uint32_t, stage2_used_core_num);        // stage2使用的核数
-TILING_DATA_FIELD_DEF(uint32_t, stage2_per_core);             // stage2主核处理CperG数量
-TILING_DATA_FIELD_DEF(uint32_t, stage2_tail_core);            // stage2尾核处理CperG数量
-TILING_DATA_FIELD_DEF(uint32_t, stage2_factor);               // stage2单次处理CperG数量
-TILING_DATA_FIELD_DEF(uint32_t, stage2_NG_align);             // stage2 NG轴对齐的大小
-TILING_DATA_FIELD_DEF(uint32_t, stage2_cache_buffer_count);   // stage2使用的cache数量
+TILING_DATA_FIELD_DEF(uint32_t, stage2_used_core_num);         // stage2使用的核数
+TILING_DATA_FIELD_DEF(uint32_t, stage2_per_core);              // stage2主核处理CperG数量
+TILING_DATA_FIELD_DEF(uint32_t, stage2_tail_core);             // stage2尾核处理CperG数量
+TILING_DATA_FIELD_DEF(uint32_t, stage2_factor);                // stage2单次处理CperG数量
+TILING_DATA_FIELD_DEF(uint32_t, stage2_NG_align);              // stage2 NG轴对齐的大小
+TILING_DATA_FIELD_DEF(uint32_t, stage2_cache_buffer_count);    // stage2使用的cache数量
 TILING_DATA_FIELD_DEF(uint32_t, stage2_main_core_basic_block); // stage2主核的折叠点索引
 TILING_DATA_FIELD_DEF(uint32_t, stage2_tail_core_basic_block); // stage2尾核的折叠点索引
-TILING_DATA_FIELD_DEF(uint32_t, stage2_main_result_cacheid);  // stage2主核的cache result索引
-TILING_DATA_FIELD_DEF(uint32_t, stage2_tail_result_cacheid);  // stage2尾核的cache result索引
+TILING_DATA_FIELD_DEF(uint32_t, stage2_main_result_cacheid);   // stage2主核的cache result索引
+TILING_DATA_FIELD_DEF(uint32_t, stage2_tail_result_cacheid);   // stage2尾核的cache result索引
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(c_per_g_stage2Op, c_per_g_stage2)
 

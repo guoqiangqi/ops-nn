@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -33,9 +33,9 @@ constexpr int64_t STAGE2_FACTOR_MAX = 2048;
 // stage2 [NG][factor]块行pitch对齐粒度（元素），同时满足fp32(8)与b16(16)的32B对齐
 constexpr int64_t STAGE2_ROW_PITCH_ALIGN = 16;
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
-constexpr uint32_t SMALL_UB_COPIES_3 = 3;  // x/dy/dx三份
-constexpr uint32_t UB_COPIES_4 = 4;        // 输入双buffer×2
-constexpr uint32_t STAGE2_BUF_COPIES = 8;  // ds(3)+db(3)+dgammaOut(2)
+constexpr uint32_t SMALL_UB_COPIES_3 = 3; // x/dy/dx三份
+constexpr uint32_t UB_COPIES_4 = 4;       // 输入双buffer×2
+constexpr uint32_t STAGE2_BUF_COPIES = 8; // ds(3)+db(3)+dgammaOut(2)
 constexpr int64_t CONST_ZERO = 0;
 constexpr int64_t CONST_ONE = 1;
 constexpr int64_t CONST_TWO = 2;
@@ -72,11 +72,11 @@ ge::graphStatus GroupNormGradCPerGTiling::GetShapeAttrsInfo()
     commonParams.G = static_cast<int64_t>(*gValue);
     commonParams.N = dyShape.GetDim(DIM0);
     commonParams.C = dyShape.GetDim(DIM1);
-    OP_TILING_CHECK((commonParams.N <= 0 || commonParams.C <= 0),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
-                        "The N-dimension and C-dimension of dy must be greater than 0"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        (commonParams.N <= 0 || commonParams.C <= 0),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy", Ops::Base::ToString(dyShape).c_str(),
+                                              "The N-dimension and C-dimension of dy must be greater than 0"),
+        return ge::GRAPH_FAILED);
     NxG_ = commonParams.N * commonParams.G;
     NxC_ = commonParams.N * commonParams.C;
     commonParams.CPerG = commonParams.C / commonParams.G;
@@ -117,9 +117,9 @@ bool GroupNormGradCPerGTiling::IsCapable()
     int64_t canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace) / CONST_TWO;
     int64_t tAlignFactor = commonParams.blockSize / tTypeBytes;
     // 单核不可能持有 CperG*HW（g_full_load不可行）
-    int64_t mode0xDyDxSize =
-        static_cast<int64_t>(Ops::Base::CeilAlign(commonParams.CPerG * commonParams.HxW, tAlignFactor)) * tTypeBytes *
-        SMALL_UB_COPIES_3;
+    int64_t mode0xDyDxSize = static_cast<int64_t>(
+                                 Ops::Base::CeilAlign(commonParams.CPerG * commonParams.HxW, tAlignFactor)) *
+                             tTypeBytes * SMALL_UB_COPIES_3;
     int64_t mode0UbCapGNum = canUseUbSize / (mode0xDyDxSize + commonParams.blockSize * CONST_TWO);
     if (mode0UbCapGNum > 0) {
         return false;
@@ -217,15 +217,15 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage1Tiling()
     stage1PerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, static_cast<int64_t>(commonParams.coreNum)));
     stage1UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, static_cast<int64_t>(stage1PerCore_)));
     stage1TailCore_ = static_cast<uint32_t>(nc - static_cast<int64_t>(stage1PerCore_) *
-        (static_cast<int64_t>(stage1UsedCoreNum_) - 1));
+                                                     (static_cast<int64_t>(stage1UsedCoreNum_) - 1));
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus GroupNormGradCPerGTiling::Stage2Tiling()
 {
     int64_t cPerG = commonParams.CPerG;
-    stage2NGAlign_ = static_cast<uint32_t>(Ops::Base::CeilAlign(NxG_,
-        static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES)));
+    stage2NGAlign_ = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(NxG_, static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES)));
     // CperG分核：先按全核均分，再限制单核最少VL个
     int64_t perCore = Ops::Base::CeilDiv(cPerG, static_cast<int64_t>(commonParams.coreNum));
     perCore = std::max<int64_t>(perCore, static_cast<int64_t>(commonParams.vectorLen));
@@ -251,23 +251,24 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage2Tiling()
         }
     }
     if (stage2Factor_ == 0) {
-        OP_LOGI(context_->GetNodeName(), "c_per_g stage2 factor not feasible, fall to mix. CPerG: %ld, NG: %ld",
-                cPerG, NxG_);
+        OP_LOGI(context_->GetNodeName(), "c_per_g stage2 factor not feasible, fall to mix. CPerG: %ld, NG: %ld", cPerG,
+                NxG_);
         return ge::GRAPH_PARAM_INVALID;
     }
     // 主核/尾核折叠点与cache result索引
-    int64_t mainRounds = Ops::Base::CeilDiv(static_cast<int64_t>(stage2PerCore_),
-                                            static_cast<int64_t>(stage2Factor_));
-    int64_t tailRounds = Ops::Base::CeilDiv(static_cast<int64_t>(stage2TailCore_),
-                                            static_cast<int64_t>(stage2Factor_));
+    int64_t mainRounds = Ops::Base::CeilDiv(static_cast<int64_t>(stage2PerCore_), static_cast<int64_t>(stage2Factor_));
+    int64_t tailRounds = Ops::Base::CeilDiv(static_cast<int64_t>(stage2TailCore_), static_cast<int64_t>(stage2Factor_));
     stage2MainBasicBlock_ = static_cast<uint32_t>(FindNearestPower2(mainRounds));
     stage2TailBasicBlock_ = static_cast<uint32_t>(FindNearestPower2(tailRounds));
     stage2MainResultCacheId_ = (stage2MainBasicBlock_ != 0) ?
-        static_cast<uint32_t>(GetCacheID(stage2MainBasicBlock_ - 1)) : 0;
+                                   static_cast<uint32_t>(GetCacheID(stage2MainBasicBlock_ - 1)) :
+                                   0;
     stage2TailResultCacheId_ = (stage2TailBasicBlock_ != 0) ?
-        static_cast<uint32_t>(GetCacheID(stage2TailBasicBlock_ - 1)) : 0;
+                                   static_cast<uint32_t>(GetCacheID(stage2TailBasicBlock_ - 1)) :
+                                   0;
     stage2CacheBufferCount_ = (stage2MainBasicBlock_ != 0) ?
-        static_cast<uint32_t>(CONST_SIXTY_FOUR - __builtin_clzl(stage2MainBasicBlock_)) : 1;
+                                  static_cast<uint32_t>(CONST_SIXTY_FOUR - __builtin_clzl(stage2MainBasicBlock_)) :
+                                  1;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -287,12 +288,10 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage3Tiling()
     // 总数据块 = NG x ceil(CperG / stage3_factor)，再分核
     int64_t blocksPerG = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage3Factor_));
     int64_t totalTiles = NxG_ * blocksPerG;
-    stage3PerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(totalTiles,
-                                                              static_cast<int64_t>(commonParams.coreNum)));
-    stage3UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(totalTiles,
-                                                                 static_cast<int64_t>(stage3PerCore_)));
+    stage3PerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(commonParams.coreNum)));
+    stage3UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(totalTiles, static_cast<int64_t>(stage3PerCore_)));
     stage3TailCore_ = static_cast<uint32_t>(totalTiles - static_cast<int64_t>(stage3PerCore_) *
-        (static_cast<int64_t>(stage3UsedCoreNum_) - 1));
+                                                             (static_cast<int64_t>(stage3UsedCoreNum_) - 1));
     return ge::GRAPH_SUCCESS;
 }
 

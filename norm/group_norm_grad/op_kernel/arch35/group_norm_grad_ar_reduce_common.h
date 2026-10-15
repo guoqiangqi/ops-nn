@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -58,8 +58,7 @@ public:
         if (curBlockIdx >= coreUsed_) {
             return;
         }
-        uint32_t stage4CurCoreCNum =
-            (curBlockIdx == (coreUsed_ - 1)) ? cTailBlockFactor_ : cBlockFactor_;
+        uint32_t stage4CurCoreCNum = (curBlockIdx == (coreUsed_ - 1)) ? cTailBlockFactor_ : cBlockFactor_;
         uint32_t quotient = (stage4CurCoreCNum + cFactor_ - 1) / cFactor_;
         for (uint32_t ubLoopIdx = 0; ubLoopIdx < quotient; ubLoopIdx++) {
             int64_t cOffset = ubLoopIdx * cFactor_ + curBlockIdx * cBlockFactor_;
@@ -92,8 +91,8 @@ private:
     }
 
     __aicore__ inline void reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
-                                               const GlobalTensor<float>& workspaceIn, int64_t gmOffset,
-                                               uint32_t currentCNum)
+                                              const GlobalTensor<float>& workspaceIn, int64_t gmOffset,
+                                              uint32_t currentCNum)
     {
         LocalTensor<float> vecInTensor = vecInQue.AllocTensor<float>();
         uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -234,8 +233,7 @@ private:
                 StoreAlign(((__ubuf__ float*)inUbAddr + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 TwoRowAddWithTail(x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
-                                  remNextRow);
+                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
                 StoreAlign(((__ubuf__ float*)calUbAddr + aLoopOffset), x1, pregLoop);
             }
         }
@@ -254,9 +252,8 @@ private:
         uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
         uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
                                                                          remainderOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderOffset + ROW_THREE_OFFSET * aLength;
+        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ? validNumInXUb :
+                                                                           remainderOffset + ROW_THREE_OFFSET * aLength;
 
         uint16_t aLoopCount = CeilDiv(currentCNum, VecLen_);
         __VEC_SCOPE__
@@ -279,8 +276,7 @@ private:
                 StoreAlign(((__ubuf__ float*)inUbAddr + validNumInXUb + aLoopOffset), zero, pregLoop);
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 TwoRowAddWithTail(x1, inUbAddr, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
-                                  remNextRow);
+                                  aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
                 TwoRowAddWithTail(x2, inUbAddr, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
                                   remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
                                   remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
@@ -295,8 +291,7 @@ private:
     {
         uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
                                     sizeof(float);
-        uint16_t remainderLoopCount =
-            (reduceNCnt_ - binaryAddQuotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
+        uint16_t remainderLoopCount = (reduceNCnt_ - binaryAddQuotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
         uint16_t quotientLoopCount = (binaryAddQuotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
         uint32_t remainderOffset = binaryAddQuotient_ * currentANumAlign;
 
@@ -306,8 +301,7 @@ private:
         uint16_t binaryAddInnerLoop = binaryAddQuotient_ / SCALE_COEF_EIGHT;
         uint32_t validNumInXUb = reduceNCnt_ * currentANumAlign;
 
-        uint16_t remainderTailCount = (reduceNCnt_ - binaryAddQuotient_) - (remainderLoopCount - 1) *
-                                    SCALE_COEF_EIGHT;
+        uint16_t remainderTailCount = (reduceNCnt_ - binaryAddQuotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
         uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
         uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
         uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
@@ -317,12 +311,12 @@ private:
         uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
                                             validNumInXUb :
                                             remainderTailOffset + ROW_THREE_OFFSET * aLength;
-        uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ? validNumInXUb :
-                                                                           remainderTailOffset + ROW_FOUR_OFFSET *
-                                                                                               aLength;
-        uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ? validNumInXUb :
-                                                                           remainderTailOffset + ROW_FIVE_OFFSET *
-                                                                                               aLength;
+        uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ?
+                                            validNumInXUb :
+                                            remainderTailOffset + ROW_FOUR_OFFSET * aLength;
+        uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ?
+                                            validNumInXUb :
+                                            remainderTailOffset + ROW_FIVE_OFFSET * aLength;
         uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ? validNumInXUb :
                                                                          remainderTailOffset + ROW_SIX_OFFSET * aLength;
         uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ?
@@ -384,19 +378,16 @@ private:
                     TwoRowAddWithTail(x1, inUbAddr, pregLoop, quotientTailOffset + aLoopOffset,
                                       remainderTailOffset0 + aLoopOffset, quotientTailOffset + aLength + aLoopOffset,
                                       remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x2, inUbAddr, pregLoop,
-                                      quotientTailOffset + rowTwoOffset * aLength + aLoopOffset,
+                    TwoRowAddWithTail(x2, inUbAddr, pregLoop, quotientTailOffset + rowTwoOffset * aLength + aLoopOffset,
                                       remainderTailOffset2 + aLoopOffset,
                                       quotientTailOffset + rowThreeOffset * aLength + aLoopOffset,
                                       remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow);
                     Add(x1, x1, x2, pregLoop);
-                    TwoRowAddWithTail(x3, inUbAddr, pregLoop,
-                                      quotientTailOffset + rowFourOffset * aLength + aLoopOffset,
-                                      remainderTailOffset4 + aLoopOffset,
-                                      quotientTailOffset + rowFiveOffset * aLength + aLoopOffset,
-                                      remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
-                    TwoRowAddWithTail(x4, inUbAddr, pregLoop,
-                                      quotientTailOffset + rowSixOffset * aLength + aLoopOffset,
+                    TwoRowAddWithTail(
+                        x3, inUbAddr, pregLoop, quotientTailOffset + rowFourOffset * aLength + aLoopOffset,
+                        remainderTailOffset4 + aLoopOffset, quotientTailOffset + rowFiveOffset * aLength + aLoopOffset,
+                        remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow);
+                    TwoRowAddWithTail(x4, inUbAddr, pregLoop, quotientTailOffset + rowSixOffset * aLength + aLoopOffset,
                                       remainderTailOffset6 + aLoopOffset,
                                       quotientTailOffset + rowSevenOffset * aLength + aLoopOffset,
                                       remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
@@ -427,8 +418,8 @@ private:
                     curBinaryAddInnerLoop = curBinaryAddInnerLoop / 2;
                     for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
                         LoadAlign(x1, ((__ubuf__ float*)tempUbAddr) + j * aLength + aLoopOffset);
-                        LoadAlign(x2, ((__ubuf__ float*)tempUbAddr) + (j + curBinaryAddInnerLoop) * aLength +
-                                             aLoopOffset);
+                        LoadAlign(x2,
+                                  ((__ubuf__ float*)tempUbAddr) + (j + curBinaryAddInnerLoop) * aLength + aLoopOffset);
                         Add(x1, x1, x2, pregLoop);
                         StoreAlign(((__ubuf__ float*)tempUbAddr + j * aLength + aLoopOffset), x1, pregLoop);
                     }

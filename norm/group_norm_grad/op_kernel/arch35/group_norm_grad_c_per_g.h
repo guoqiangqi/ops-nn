@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -67,12 +67,12 @@ private:
                                                 uint32_t rowPitch);
     __aicore__ inline void MulRowsByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlk,
                                           uint32_t cols, uint32_t rowPitch);
-    __aicore__ inline void AddRows(const LocalTensor<float>& mainBlk, const LocalTensor<float>& foldBlk,
-                                   uint32_t rows, uint32_t cols, uint32_t rowPitch);
-    __aicore__ inline void ReduceRowsFirst(const LocalTensor<float>& dst, const LocalTensor<float>& src,
-                                           uint32_t rows, uint32_t count, uint32_t rowPitch);
-    __aicore__ inline void UpdateCacheV(const LocalTensor<float>& cache, const LocalTensor<float>& src,
-                                        int64_t cacheId, int64_t stride, int64_t count);
+    __aicore__ inline void AddRows(const LocalTensor<float>& mainBlk, const LocalTensor<float>& foldBlk, uint32_t rows,
+                                   uint32_t cols, uint32_t rowPitch);
+    __aicore__ inline void ReduceRowsFirst(const LocalTensor<float>& dst, const LocalTensor<float>& src, uint32_t rows,
+                                           uint32_t count, uint32_t rowPitch);
+    __aicore__ inline void UpdateCacheV(const LocalTensor<float>& cache, const LocalTensor<float>& src, int64_t cacheId,
+                                        int64_t stride, int64_t count);
     __aicore__ inline void LoadMeanRstdCast();
     __aicore__ inline void ZeroBuffer(const LocalTensor<float>& buf, uint32_t count);
     __aicore__ inline void Phase2ReduceOne(const GlobalTensor<float>& srcGm, const GlobalTensor<float>& dstGm);
@@ -257,9 +257,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ParseTilingData(const GroupNorm
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradCPerG<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x,
-                                                      GM_ADDR gamma, GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta,
-                                                      GM_ADDR workspace,
+__aicore__ inline void GroupNormGradCPerG<T, U>::Init(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma,
+                                                      GM_ADDR dx, GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
                                                       const GroupNormGradCPerGTilingData* __restrict tilingData,
                                                       TPipe* pipeIn)
 {
@@ -385,8 +384,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Stage1Process()
 
             LocalTensor<float> dsTensor = outQueDs_.AllocTensor<float>();
             LocalTensor<float> dbTensor = outQueDb_.AllocTensor<float>();
-            ComputeDsumDb(dyTensor, xTensor, dsTensor, dbTensor, curRows, static_cast<uint32_t>(HW_),
-                          stage1HwAlign_);
+            ComputeDsumDb(dyTensor, xTensor, dsTensor, dbTensor, curRows, static_cast<uint32_t>(HW_), stage1HwAlign_);
             inQueDy1_.FreeTensor(dyTensor);
             inQueX1_.FreeTensor(xTensor);
             outQueDs_.EnQue(dsTensor);
@@ -754,8 +752,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Stage2Phase1()
         LocalTensor<float> dbMain;
         ProcessStage2Block(coreBaseC + i * stage2Factor_, static_cast<uint32_t>(curC), dsMain, dbMain);
         // 折叠块相同方案计算，并逐元素加到主块上
-        bool hasFold = (basicBlock != 0) && ((i < mainFoldCount) ||
-                        (i == mainFoldCount && currentTail > 0 && currentLoop != 0));
+        bool hasFold = (basicBlock != 0) &&
+                       ((i < mainFoldCount) || (i == mainFoldCount && currentTail > 0 && currentLoop != 0));
         if (hasFold) {
             int64_t foldC = (i < mainFoldCount) ? stage2Factor_ : currentTail;
             LocalTensor<float> dsFold;
@@ -808,7 +806,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Phase2ReduceOne(const GlobalTen
                                                                  const GlobalTensor<float>& dstGm)
 {
     LocalTensor<float> inT = inQueP2_.AllocTensor<float>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(stage2UsedCoreNum_ * stage2NGAlign_ * sizeof(float)), 0, 0, 0};
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(stage2UsedCoreNum_ * stage2NGAlign_ * sizeof(float)), 0, 0,
+                                 0};
     DataCopyPadExtParams<float> padParams;
     padParams.isPad = false;
     DataCopyPad(inT, srcGm, copyParams, padParams);
@@ -817,8 +816,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Phase2ReduceOne(const GlobalTen
     LocalTensor<float> dstT = p2DstBuf_.Get<float>();
     LocalTensor<uint8_t> tmpT = p2TmpBuf_.Get<uint8_t>();
     uint32_t srcShape[2] = {stage2UsedCoreNum_, stage2NGAlign_};
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
-        dstT, inT, tmpT, srcShape, false);
+    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(dstT, inT, tmpT, srcShape, false);
     inQueP2_.FreeTensor(inT);
     WaitVToMte3();
     DataCopyExtParams outParams{1, static_cast<uint32_t>(stage2NGAlign_ * sizeof(float)), 0, 0, 0};
@@ -869,8 +867,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::InitStage3Buffer()
 }
 
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradCPerG<T, U>::LoadNgScalars(int64_t ng, float& meanOut, float& rstdOut,
-                                                               float& c2Out, float& c3Out)
+__aicore__ inline void GroupNormGradCPerG<T, U>::LoadNgScalars(int64_t ng, float& meanOut, float& rstdOut, float& c2Out,
+                                                               float& c3Out)
 {
     float meanV;
     float rstdV;
@@ -903,8 +901,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDxRows(const LocalTensor
                                                                const LocalTensor<T>& dyTensor,
                                                                const LocalTensor<T>& xTensor,
                                                                const LocalTensor<float>& gammaF32, uint32_t rows,
-                                                               uint32_t hw, uint32_t pitch, float rstdScalar,
-                                                               float c2, float c3)
+                                                               uint32_t hw, uint32_t pitch, float rstdScalar, float c2,
+                                                               float c3)
 {
     __ubuf__ T* ubDx = (__ubuf__ T*)dxTensor.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
