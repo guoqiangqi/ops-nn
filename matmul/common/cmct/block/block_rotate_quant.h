@@ -250,7 +250,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
 
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(SIXTH_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(SIXTH_FLAG);
         AscendC::MmadParams mmadParams;
         mmadParams.m = curML1;
         mmadParams.n = curNL0;
