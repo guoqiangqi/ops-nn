@@ -20,6 +20,7 @@
 using namespace ge;
 
 namespace {
+constexpr size_t GRAD_IN_GRAD_Y = 0;  // grad_y is the first input
 constexpr size_t GRAD_IN_X = 1;       // x is the second input (index 1)
 constexpr size_t GRAD_OUT_GRAD_X = 0; // grad_x is the first output (index 0)
 constexpr size_t GRAD_ATTR_DIM = 0;
@@ -30,6 +31,8 @@ namespace ops {
 static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForClippedSwigluGrad");
+    auto gradYShape = context->GetInputShape(GRAD_IN_GRAD_Y);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, gradYShape);
     auto xShape = context->GetInputShape(GRAD_IN_X);
     OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto gradXOutShape = context->GetOutputShape(GRAD_OUT_GRAD_X);
@@ -39,9 +42,17 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
 
     auto splitDimPtr = attrs->GetAttrPointer<int64_t>(GRAD_ATTR_DIM);
     OPS_CHECK_NULL_WITH_CONTEXT(context, splitDimPtr);
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        Ops::Base::SetUnknownRank(*gradXOutShape);
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*gradYShape)) {
+        if (Ops::Base::IsUnknownRank(*xShape)) {
+            Ops::Base::SetUnknownRank(*gradXOutShape);
+        } else {
+            *gradXOutShape = *xShape;
+        }
         return ge::GRAPH_SUCCESS;
+    }
+    if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
+        OP_LOGE("ClippedSwigluGrad", "The rank of grad_y must be equal to the rank of x.");
+        return GRAPH_FAILED;
     }
     auto splitDim = *splitDimPtr;
     if (splitDim < 0) {
@@ -57,6 +68,19 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         OP_LOGE("ClippedSwigluGrad", "The size of x[dim] must be divisible by %zu, but got [%ld].", SPLIT_NUM,
                 splitDimSize);
         return GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
+        const int64_t xDim = xShape->GetDim(i);
+        const int64_t gradYDim = gradYShape->GetDim(i);
+        // Unknown dimensions are compatible and will be checked when they become concrete.
+        if (xDim < 0 || gradYDim < 0) {
+            continue;
+        }
+        const bool isSplitDim = static_cast<int64_t>(i) == splitDim;
+        if ((isSplitDim && xDim / static_cast<int64_t>(SPLIT_NUM) != gradYDim) || (!isSplitDim && xDim != gradYDim)) {
+            OP_LOGE("ClippedSwigluGrad", "The shape of grad_y does not satisfy the shape constraint with x.");
+            return GRAPH_FAILED;
+        }
     }
     OP_LOGD(context->GetNodeName(), "Begin to generate gradXOutShape");
     // grad_x has the same shape as x
