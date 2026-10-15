@@ -57,7 +57,18 @@ __aicore__ inline void InitUbByteSize(Intf* self)
 #endif
             self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
             self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, GROUP_UB_BUF_SIZE);
-            self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
+            // 16-bit types: allocate both vselr and vgather index buffers for runtime dispatch.
+            // vselr is used when hkWk < 16 (buffer fits 8*(1+hkWk) ≤ 128 uint16 entries);
+            // vgather is used otherwise (hkWk >= 16).
+            // Non-16-bit types: only need vgather idxVecBuf_.
+            if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
+                          std::is_same<typename Intf::SrcT, half>::value) {
+                self->ctx.pipe_.InitBuffer(self->ctx.idxVselrBuf_, AscendC::VECTOR_REG_WIDTH);
+                self->ctx.pipe_.InitBuffer(self->ctx.idxVscatterBuf_, AscendC::VECTOR_REG_WIDTH);
+                self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
+            } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
+            }
         }
     } else if constexpr (Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIV_SCALAR {

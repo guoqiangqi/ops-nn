@@ -194,6 +194,8 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, ndVecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVecBuf_, TPosition::VECCALC);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVselrBuf_, TPosition::VECCALC);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVscatterBuf_, TPosition::VECCALC);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, maskVecBuf_, TPosition::VECCALC);
         using ubLocalTensor = LocalTensor<typename Intf::SrcBT>;
         DEFINE_STUCT_FIELD(ubLocalTensor, vecInBuf_);
@@ -203,6 +205,8 @@ public:
         DEFINE_STUCT_FIELD(ubLocalTensor, nzVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<float>, castVecTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVecTensor_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVselrTensor_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::IndexT>, idxVscatterTensor_);
         DEFINE_STUCT_FIELD(LocalTensor<uint32_t>, maskVecTensor_);
         DEFINE_STUCT_FIELD(LoadData2DParamsV2, load2dv2_);
         DEFINE_STUCT_FIELD(uint64_t, dkHkWk_);
