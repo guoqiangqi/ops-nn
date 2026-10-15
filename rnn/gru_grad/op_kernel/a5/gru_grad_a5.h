@@ -60,6 +60,7 @@ constexpr int64_t ALIGN_32B_FP32_MASK = 7;
 constexpr int64_t BLOCK_BYTES = 32;                 // DataCopyPad UB 侧 stride 单位（32B 块）
 constexpr int64_t UB_TRANS_BUF_BYTES = 16384;       // 转置 pass 的 UB tile 预算（ubTmp）
 constexpr int64_t TRANS_GROUP = 16;                 // 转置 pass 的 TS 维分组
+constexpr int64_t TRANS_STRIP_COLS = 256;           // A3: 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
 
 // ------------------------------------------------------------------------------------------------
 // R40: GateGradsVF —— 门梯度链 VF 寄存器级实现（thnn_fused_gru_cell / bn_training_update 同款
