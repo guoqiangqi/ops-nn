@@ -147,6 +147,26 @@ TEST_F(ADeformableConv2dPassTest, dfm_conv2d_fusion_success)
     }
 }
 
+TEST_F(ADeformableConv2dPassTest, dfm_conv2d_fusion_success_ascend350)
+{
+    NodeConfig cfg = MakeDfmCfg("dfm_fusion_success_ascend350", DT_FLOAT16, true);
+    TestGraph builder("dfm_fusion_success_ascend350");
+    builder.SetSoc(SocConfig("Ascend350", "Ascend350_355e"));
+    builder.AddNode(cfg, {0, 1, 2, 3}).SetOutput("dfm_fusion_success_ascend350").Build();
+    auto graph = builder.Build();
+
+    EXPECT_TRUE(GraphChecker::HasNode(graph, DFM_CONV2D.GetString()));
+    TestTotalPass("dfm_fusion_success_ascend350", graph, SUCCESS);
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "DeformableOffsets"));
+    EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, DFM_CONV2D.GetString()), 0);
+
+    GNode conv2d = GetFirstNodeByType(graph, "Conv2D");
+    int64_t offsetX = -1;
+    ASSERT_EQ(conv2d.GetAttr(AscendString("offset_x"), offsetX), GRAPH_SUCCESS);
+    EXPECT_EQ(offsetX, int64_t{0});
+}
+
 // ==========================================================================================
 // 拒绝融合：入度非法 / filter format 非法 / shape 非 4D
 // ==========================================================================================
