@@ -735,6 +735,41 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
 {
     uint32_t baseKStart = l0Params.baseK;
     uint64_t minCout1 = coutA1 > coutB1 ? coutB1 : coutA1;
+
+    // 检查当前 baseK 下 cout1*lenHkWkC0 是否对齐，不对齐则需处理
+    bool needShrink = (minCout1 * kernelSplitPara_.splitHkWkC0) % baseKStart != 0 ||
+                      (minCout1 * kernelSplitPara_.subSplitHkWkC0) % baseKStart != 0;
+    // 优先尝试对齐 cout1：将 minCout1 向下递减到满足 lenHkWk 对齐，保持 baseK 不变
+    if (needShrink && minCout1 > 1) {
+        uint64_t alignedMin = minCout1;
+        while (alignedMin > 1) {
+            alignedMin--;
+            if ((alignedMin * kernelSplitPara_.splitHkWkC0) % baseKStart == 0 &&
+                (alignedMin * kernelSplitPara_.subSplitHkWkC0) % baseKStart == 0) {
+                break;
+            }
+        }
+        if (alignedMin >= 1) {
+            // 按比例缩放 coutA1/coutB1，保持 AL1/BL1 利用率均衡
+            uint32_t ratio = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutA1 / minCout1 : coutA1);
+            uint32_t ratioB = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutB1 / minCout1 : coutB1);
+            coutA1 = (coutA1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratio;
+            coutB1 = (coutB1 == minCout1) ? static_cast<uint32_t>(alignedMin) : ratioB;
+            if (coutA1 < 1) {
+                coutA1 = 1;
+            }
+            if (coutB1 < 1) {
+                coutB1 = 1;
+            }
+            l1Params.stepKa = Ops::Base::CeilDiv(static_cast<uint64_t>(coutA1) * kernelSplitPara_.splitHkWkC0,
+                                                 static_cast<uint64_t>(baseKStart));
+            l1Params.stepKb = Ops::Base::CeilDiv(static_cast<uint64_t>(coutB1) * kernelSplitPara_.splitHkWkC0,
+                                                 static_cast<uint64_t>(baseKStart));
+            return;
+        }
+    }
+
+    // 对齐 cout1 失败时回退：逐步缩小 baseK 直到满足对齐
     while (baseKStart > static_cast<uint32_t>(tilingRunInfo_.k0) &&
            ((minCout1 * kernelSplitPara_.splitHkWkC0) % baseKStart != 0 ||
             (minCout1 * kernelSplitPara_.subSplitHkWkC0) % baseKStart != 0)) {
@@ -884,8 +919,59 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         coreParams.singleCoreM = l0Params.baseM;
         uint32_t splitWi = Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         if (totalCnt <= static_cast<uint64_t>(coreNum_)) {
-            coreParams.singleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt,
-                                                          static_cast<uint64_t>(splitWi));
+            // 未分满核：优先向下对齐 singleCoreM（按 splitWi）以切出更多核参与计算；
+            // 若向下对齐后 totalCnt 超过 coreNum_（轮次由 1 增为 2），则改为在合法范围内向上对齐。
+            uint64_t origSingleCoreM = Ops::Base::CeilAlign(kernelSplitPara_.splitHiWi / mCnt,
+                                                            static_cast<uint64_t>(splitWi));
+            // 向下对齐候选：按 splitWi 向下对齐（保证 H 方向 sub-kernel 切分对齐）
+            uint64_t downBySplitWi = std::max(origSingleCoreM / splitWi, ONE_U64) * splitWi;
+            // 评估向下对齐后的分核数：若仍 <= coreNum_ 则采用（切出更多核参与计算）
+            uint64_t batchDepthDn = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+            uint64_t nCntDn = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+            uint64_t mCntDn = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, downBySplitWi);
+            uint64_t totalCntDn = batchDepthDn * groupCnt * mCntDn * nCntDn;
+            bool downAlignFeasible = (totalCntDn <= static_cast<uint64_t>(coreNum_));
+            if (downAlignFeasible) {
+                coreParams.singleCoreM = downBySplitWi;
+            } else {
+                // 向下对齐导致轮次增加（1轮变2轮）：改为在合法范围内向上对齐。
+                // 以 origSingleCoreM 为基准，按 splitWi 递增寻找 > origSingleCoreM 且 <= splitHiWi 的最小值，
+                // 要求该值对应的 totalCnt 仍 <= coreNum_（保持 1 轮）。
+                uint64_t splitHiWi = kernelSplitPara_.splitHiWi;
+                uint64_t bestUp = origSingleCoreM;
+                for (uint64_t upCandidate = origSingleCoreM + splitWi; upCandidate <= splitHiWi;
+                     upCandidate += splitWi) {
+                    uint64_t mCntUp = Ops::Base::CeilDiv(splitHiWi, upCandidate);
+                    uint64_t totalCntUp = batchDepthDn * groupCnt * mCntUp * nCntDn;
+                    if (totalCntUp > static_cast<uint64_t>(coreNum_)) {
+                        continue;
+                    }
+                    bestUp = upCandidate;
+                    break;
+                }
+                coreParams.singleCoreM = bestUp;
+            }
+            // singleCoreM > baseM 时尝试把 baseM 按 m0 向上对齐到 singleCoreM：
+            // 若向上对齐后超出 L0A/L0B 或 L1 容量，则改为按 m0 向下对齐到 ≤ 原 baseM 的最大 m0 倍数；
+            // 若向下对齐结果为 0（原 baseM < m0），则保留原 baseM。
+            if (coreParams.singleCoreM > l0Params.baseM) {
+                uint32_t alignedBaseM = static_cast<uint32_t>(
+                    Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0)));
+                // L0 容量检查：baseM 增大后是否仍可放下（沿用现有 CheckL0Size，pb 取 al0Pbuffer）
+                bool l0Fit = CheckL0Size(alignedBaseM, l0Params.baseN, l0Params.baseK, l0Params.al0Pbuffer);
+                // L1 容量检查：用最小 L1 配置（stepKa=stepKb=1 单缓冲）构造临时参数，调用 IsL1ParamsValid
+                L1TilingParams tmpL1Params;
+                L0TilingParams tmpL0Params = l0Params;
+                tmpL0Params.baseM = alignedBaseM;
+                bool l1Fit = IsL1ParamsValid(tmpL1Params, tmpL0Params);
+                if (l0Fit && l1Fit) {
+                    l0Params.baseM = alignedBaseM;
+                } else {
+                    coreParams.singleCoreM = std::max(coreParams.singleCoreM / splitWi - ONE_U64, ONE_U64) * splitWi;
+                    l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM,
+                                                          static_cast<uint64_t>(tilingRunInfo_.m0));
+                }
+            }
         } else {
             coreParams.singleCoreM = std::max(coreParams.singleCoreM / splitWi, ONE_U64) * splitWi;
         }

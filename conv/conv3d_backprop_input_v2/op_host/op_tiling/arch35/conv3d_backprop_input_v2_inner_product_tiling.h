@@ -157,6 +157,7 @@ protected:
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
     void LadderMatchStepKWithFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void CloseL0PingPong(L0TilingParams& l0Params);
+    bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
     uint64_t GetCVRation();
     bool CheckVectorCoreNum();
     size_t GetSysWorkspaceSize();
@@ -242,6 +243,25 @@ protected:
     TilingRunInfo tilingRunInfo_;
 
 private:
+    // ---------- SearchOptimalBaseMN 子函数 ----------
+    struct CandidateScheme {
+        uint32_t schemeM;
+        uint32_t schemeN;
+        uint64_t schemeTotalIter;
+        uint64_t schemeRemainIter;
+    };
+
+    // 搜索上下文：缓存 SearchOptimalBaseMN 中用到的局部参数，避免在每个子函数中重复计算
+    struct SearchMNContext {
+        uint64_t hwI;
+        uint64_t nVal;
+        uint64_t batchDepth;
+        uint64_t groupCnt;
+        uint64_t dedxW;
+        uint64_t splitWi;
+        bool preferLargeM;
+    };
+
     bool CheckC04Enable();
     bool CheckBasicSplitKCondition();
 
@@ -264,6 +284,32 @@ private:
     void AdjustBaseKForSplitK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     uint32_t CalculateOptimalBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params,
                                    const TilingRunInfo& tilingRunInfo);
+    void SearchOptimalBaseMN(uint32_t& baseM, uint32_t& baseN, const L0TilingParams& l0Params);
+
+    // 计算给定 (baseM, baseN) 下的总迭代次数，KernelSplit HW 模式下 singleCoreM 按 splitWi 对齐
+    uint64_t CalcSearchTotalIter(const SearchMNContext& ctx, uint32_t tryM, uint32_t tryN) const;
+    // 检查候选 (tryM, tryN) 是否满足 L0A/L0B/L0C 空间约束及 blockLimit 上限
+    bool CheckSearchL0Constraint(const SearchMNContext& ctx, uint32_t tryM, uint32_t tryN, uint64_t blockLimit,
+                                 const L0TilingParams& l0Params) const;
+    // 判断候选方案 cand 是否优于当前最优方案 best
+    // l0Params 用于按 L0A/L0B 容量推算最大 baseK，进而计算含 K 轴的 workload
+    bool IsBetterSearchScheme(const CandidateScheme& cand, const CandidateScheme& best, const SearchMNContext& ctx,
+                              const L0TilingParams& l0Params) const;
+    // 计算 baseK：L0A/L0B 能装载的最大值（kValue 上限保护）
+    uint32_t CalcMaxBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
+    // 计算 K 轴任务数 = ceilDiv(kValue, baseK)
+    uint64_t CalcKAxisTaskCnt(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
+    // 计算 K 轴总计算量 = kAxisTaskCnt × baseK
+    uint64_t CalcKAxisCompute(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params) const;
+    // 计算方案的等效工作量：tasksPerCore × CalcBlockCompute(M, N) × kAxisCompute
+    uint64_t CalcSchemeWorkload(uint64_t tasksPerCore, uint32_t baseM, uint32_t baseN,
+                                const L0TilingParams& l0Params) const;
+    // 在 blockLimit 约束下搜索最优 (baseM, baseN) 组合
+    CandidateScheme DoSearchWithBlockLimit(const SearchMNContext& ctx, uint32_t baseM, uint32_t baseN,
+                                           uint64_t blockLimit, const L0TilingParams& l0Params,
+                                           uint64_t maxTasksPerCore = 0) const;
+    // 计算一个 block 的等效计算量
+    static uint64_t CalcBlockCompute(uint64_t blockM, uint64_t blockN);
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);
