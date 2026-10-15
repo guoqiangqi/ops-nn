@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!\file add_rms_norm_hi_f4_quant_tiling_reduce_empty_arch35.cpp
+/*!\file add_rms_norm_hi_f4_quant_tiling_reduce_empty.cpp
  * \brief
  */
-#include "add_rms_norm_hi_f4_quant_tiling.h"
+#include "../add_rms_norm_hi_f4_quant_tiling.h"
 
 namespace optiling {
 

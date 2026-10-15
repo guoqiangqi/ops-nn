@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!\file add_rms_norm_hi_f4_quant_tiling_base_arch35.cpp
+/*!\file add_rms_norm_hi_f4_quant_tiling_base.cpp
  * \brief
  */
-#include "add_rms_norm_hi_f4_quant_tiling.h"
+#include "../add_rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 // hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；

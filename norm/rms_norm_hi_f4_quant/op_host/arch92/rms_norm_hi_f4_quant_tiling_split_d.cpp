@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "add_rms_norm_hi_f4_quant_tiling.h"
+#include "../rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
 using namespace optiling;
@@ -17,8 +17,11 @@ using namespace NormCheck;
 namespace optiling {
 
 constexpr uint32_t RETAINED_SIZE_256 = 256;
+constexpr int64_t DQ_HIFP4_MAXPER4_ALIGN = 128;
+constexpr int64_t DQ_HIFP4_MAXPER8_ALIGN = 128;
+constexpr int64_t DQ_HIFP4_SCALETMP_ALIGN = 256;
 
-int64_t AddRmsNormHiF4QuantSplitDTiling::GetPowerSplit(uint64_t numN)
+int64_t RmsNormHiF4QuantSplitDTiling::GetPowerSplit(uint64_t numN)
 {
     uint64_t ubLoops = Ops::Base::CeilDiv(numCol_, numN);
     int64_t powerSplit = ubLoops == 0 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(ubLoops)));
@@ -29,58 +32,57 @@ int64_t AddRmsNormHiF4QuantSplitDTiling::GetPowerSplit(uint64_t numN)
     return powerSplit;
 }
 
-int64_t AddRmsNormHiF4QuantSplitDTiling::GetCacheId(int64_t idx) { return __builtin_popcountll(idx ^ (idx + 1)) - 1; }
+int64_t RmsNormHiF4QuantSplitDTiling::GetCacheId(int64_t idx) { return __builtin_popcountll(idx ^ (idx + 1)) - 1; }
 
-uint64_t AddRmsNormHiF4QuantSplitDTiling::CalUBTotalSize(uint64_t candidateN, uint64_t powerSplit)
+uint64_t RmsNormHiF4QuantSplitDTiling::CalUBTotalSize(uint64_t candidateN, uint64_t powerSplit)
 {
     uint64_t vlfp32 = vecLengthFP32_;
     uint64_t cacheBufSize = static_cast<uint64_t>(GetCacheId(powerSplit - 1) + 1) * ubBlockSize_;
     uint64_t binaryAddBufSize = Ops::Base::CeilAlign(vlfp32 * FP32_SIZE * NUM_TWO, ubBlockSize_);
     uint64_t rstdBufSize = Ops::Base::CeilAlign(baseM_ * FP32_SIZE, ubBlockSize_) * DOUBLE_BUFFER;
 
-    uint64_t xInputBuf = NUM_TWO * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
+    uint64_t xInputBuf = candidateN * xDtypeSize_ * DOUBLE_BUFFER;
     uint64_t gammaBetaBuf = (1 + betaFlag_) * Ops::Base::CeilAlign(candidateN * gammaDtypeSize_, ubBlockSize_) *
                             DOUBLE_BUFFER;
     uint64_t yBuf = Ops::Base::CeilAlign(candidateN / NUM_TWO, ubBlockSize_) * DOUBLE_BUFFER;
-    uint64_t xOutBuf = Ops::Base::CeilAlign(candidateN * xDtypeSize_, ubBlockSize_) * DOUBLE_BUFFER;
     uint64_t yTmpBuf = Ops::Base::CeilAlign(candidateN * xDtypeSize_, ubBlockSize_);
 
     int64_t ubFactorBlockNum = static_cast<int64_t>(candidateN / mxBlockSize_);
-    int64_t totalGroupsPerRow = ubFactorBlockNum;
-    int64_t alignTotalGroups = Ops::Base::CeilAlign(totalGroupsPerRow, static_cast<int64_t>(HIF4_BLOCK_SIZE));
+    int64_t totalGroups = ubFactorBlockNum;
+    int64_t alignTotalGroups = Ops::Base::CeilAlign(totalGroups, static_cast<int64_t>(HIF4_BLOCK_SIZE));
     uint64_t scaleBufSize = Ops::Base::CeilAlign(static_cast<uint64_t>(alignTotalGroups) * sizeof(float),
                                                  ubBlockSize_) *
                             DOUBLE_BUFFER;
 
     uint64_t xFp32Buf = Ops::Base::CeilAlign(candidateN * FP32_SIZE, ubBlockSize_);
 
-    uint64_t bufE8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t bufE8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                               static_cast<uint64_t>(HIF4_BLOCK_SIZE)) *
                          sizeof(int16_t);
-    uint64_t buf1E8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t buf1E8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                                static_cast<uint64_t>(HIF4_BLOCK_SIZE)) *
                           sizeof(int32_t);
-    uint64_t buf1E16Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t buf1E16Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                                 static_cast<uint64_t>(HIF4_BLOCK_SIZE)) *
                            sizeof(int16_t);
-    uint64_t maxPer4Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t maxPer4Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                                 static_cast<uint64_t>(DQ_HIFP4_MAXPER4_ALIGN)) *
                            16 * sizeof(int16_t);
-    uint64_t maxPer8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t maxPer8Size = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                                 static_cast<uint64_t>(DQ_HIFP4_MAXPER8_ALIGN)) *
                            8 * sizeof(int16_t);
-    uint64_t tmpScaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroupsPerRow),
+    uint64_t tmpScaleSize = Ops::Base::CeilAlign(static_cast<uint64_t>(totalGroups),
                                                  static_cast<uint64_t>(DQ_HIFP4_SCALETMP_ALIGN)) *
                             32 * sizeof(int16_t);
 
-    uint64_t totalNDependent = xInputBuf + gammaBetaBuf + yBuf + xOutBuf + yTmpBuf + scaleBufSize + xFp32Buf +
-                               cacheBufSize + binaryAddBufSize + rstdBufSize + bufE8Size + buf1E8Size + buf1E16Size +
-                               maxPer4Size + maxPer8Size + tmpScaleSize;
+    uint64_t totalNDependent = xInputBuf + gammaBetaBuf + yBuf + yTmpBuf + scaleBufSize + xFp32Buf + cacheBufSize +
+                               binaryAddBufSize + rstdBufSize + bufE8Size + buf1E8Size + buf1E16Size + maxPer4Size +
+                               maxPer8Size + tmpScaleSize;
 
     return totalNDependent;
 }
 
-uint64_t AddRmsNormHiF4QuantSplitDTiling::GetMaxBaseN(uint64_t initialN)
+uint64_t RmsNormHiF4QuantSplitDTiling::GetMaxBaseN(uint64_t initialN)
 {
     uint64_t vlfp32 = vecLengthFP32_;
     uint64_t binaryAddElemtMaxLen = vlfp32 * vlfp32 * NUM_TWO * NUM_TWO;
@@ -99,9 +101,9 @@ uint64_t AddRmsNormHiF4QuantSplitDTiling::GetMaxBaseN(uint64_t initialN)
     return initialN;
 }
 
-bool AddRmsNormHiF4QuantSplitDTiling::IsCapable() { return true; }
+bool RmsNormHiF4QuantSplitDTiling::IsCapable() { return true; }
 
-ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::DoOpTiling()
+ge::graphStatus RmsNormHiF4QuantSplitDTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DoOpTiling for SplitD.");
 
@@ -109,6 +111,7 @@ ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::DoOpTiling()
     usedCoreNum_ = Ops::Base::CeilDiv(numRow_, mPerCore_);
     mLastCore_ = numRow_ - (usedCoreNum_ - 1) * mPerCore_;
     blockFactor_ = mPerCore_;
+    baseM_ = mPerCore_ < baseM_ ? mPerCore_ : baseM_;
 
     baseN_ = GetMaxBaseN(HIF4_BLOCK_SIZE);
     baseNBlockSize_ = baseN_ / HIF4_BLOCK_SIZE;
@@ -130,7 +133,7 @@ ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void AddRmsNormHiF4QuantSplitDTiling::SetTilingData()
+void RmsNormHiF4QuantSplitDTiling::SetTilingData()
 {
     tilingData.numCol = numCol_;
     tilingData.numColAlign = numColAlign_;
@@ -153,20 +156,33 @@ void AddRmsNormHiF4QuantSplitDTiling::SetTilingData()
     tilingData.scaleAlg = scaleAlg_;
 
     int64_t ubFactorBlockNum = static_cast<int64_t>(baseN_ / HIF4_BLOCK_SIZE);
-    int64_t totalGroupsPerRow = ubFactorBlockNum;
-    int64_t ubFormer = Ops::Base::CeilAlign(totalGroupsPerRow, HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM);
-    int64_t innerLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM);
-    int64_t max8LoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_MAXPER8_REG_ONELOOP);
-    int64_t scaleLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM);
-    int64_t outLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_REG_ONELOOP);
+    int64_t totalGroups = ubFactorBlockNum;
+    int64_t ubFormer = Ops::Base::CeilAlign(totalGroups, static_cast<int64_t>(8)) / 8 * 8;
+    int64_t innerLoopEle = (ubFormer + 7) / 8;
+    int64_t max8LoopEle = (ubFormer + 15) / 16;
+    int64_t scaleLoopEle = (ubFormer + 255) / 256;
+    int64_t outLoopEle = (ubFormer + 1) / 2;
+    int64_t innerLoopTail = (totalGroups + 7) / 8;
+    int64_t max8LoopTail = (totalGroups + 15) / 16;
+    int64_t scaleLoopTail = (totalGroups + 255) / 256;
+    int64_t outLoopTail = (totalGroups + 1) / 2;
 
     tilingData.innerLoopEle = innerLoopEle;
+    tilingData.innerLoopTimes = innerLoopEle;
+    tilingData.innerLoopTail = innerLoopTail;
     tilingData.max8LoopEle = max8LoopEle;
+    tilingData.max8LoopTimes = max8LoopEle;
+    tilingData.max8LoopTail = max8LoopTail;
     tilingData.scaleLoopEle = scaleLoopEle;
+    tilingData.scaleLoopTimes = scaleLoopEle;
+    tilingData.scaleLoopTail = scaleLoopTail;
     tilingData.outLoopEle = outLoopEle;
+    tilingData.outLoopTimes = outLoopEle;
+    tilingData.outLoopTail = outLoopTail;
+    tilingData.alignGroupNum = ubFormer;
 }
 
-void AddRmsNormHiF4QuantSplitDTiling::PrintTilingData()
+void RmsNormHiF4QuantSplitDTiling::PrintTilingData()
 {
     OP_LOGI(context_->GetNodeName(),
             "SplitD TilingData numCol=%lu, baseN=%lu, baseM=%lu, nUbLoops=%lu, "
@@ -177,9 +193,9 @@ void AddRmsNormHiF4QuantSplitDTiling::PrintTilingData()
             tilingData.mLastCore, tilingData.mxScaleSize);
 }
 
-ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus RmsNormHiF4QuantSplitDTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::PostTiling()
+ge::graphStatus RmsNormHiF4QuantSplitDTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "SplitD usedCoreNum is %lu.", usedCoreNum_);
     context_->SetBlockDim(usedCoreNum_);
@@ -204,7 +220,7 @@ ge::graphStatus AddRmsNormHiF4QuantSplitDTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AddRmsNormHiF4QuantSplitDTiling::GetTilingKey() const { return 201; }
+uint64_t RmsNormHiF4QuantSplitDTiling::GetTilingKey() const { return 201; }
 
-REGISTER_OPS_TILING_TEMPLATE(AddRmsNormHiF4Quant, AddRmsNormHiF4QuantSplitDTiling, ARND_SPLIT_D_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(RmsNormHiF4Quant, RmsNormHiF4QuantSplitDTiling, ARND_SPLIT_D_PRIORITY);
 } // namespace optiling
