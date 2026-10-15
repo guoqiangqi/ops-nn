@@ -17,13 +17,12 @@
  * \brief GroupedMatmulSituQuant tiling entry (function-style, no strategy registry).
  *
  * The only supported matrix pair is MXFP8(E4M3) x MXFP4(E2M1). The ops-tensor
- * component performs tile-local weight prologue in L1, so user workspace is
- * only the BF16 (totalM,N) hand-off to SituMxQuant.
- * The reported workspace adds the 16MB system area on top (GetUserWorkspace skips it).
+ * component performs tile-local weight prologue, paired-half GMM, SiTU and MX
+ * quantization. No BF16 user workspace is materialized in global memory; the
+ * reported workspace contains only the runtime-reserved 16MB system area.
  */
 #include "grouped_matmul_situ_quant_tiling.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -53,21 +52,17 @@ constexpr uint32_t LINEAR_BETA_ATTR_INDEX = 1;
 constexpr uint32_t ACTIVATE_LEFT_ATTR_INDEX = 2;
 constexpr uint32_t GROUP_LIST_TYPE_ATTR_INDEX = 3;
 
-constexpr uint64_t GMSQ_ALIGN_BYTES = 512UL;
 constexpr uint64_t GMSQ_SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // runtime-reserved 16MB
 constexpr uint64_t GMSQ_MX_K_ALIGN = 64UL;
 constexpr uint64_t GMSQ_MX_N_ALIGN = 64UL;
-constexpr uint32_t GMSQ_MX_MAIN_N = 256U;
-constexpr uint32_t GMSQ_MX_MIN_N = 128U;
+// The fused component keeps gate/up BF32 accumulators in the two 128KB L0C
+// halves. baseM=256 therefore requires logical N<=128 per paired tile.
+constexpr uint32_t GMSQ_MX_MAIN_N = 128U;
+constexpr uint32_t GMSQ_MX_MIN_N = 64U;
 constexpr uint32_t GMSQ_MX_C0 = 32U;
 constexpr uint16_t GMSQ_MX_BASE_M = 256U;
-
-// Standalone SituMxQuant constants.  Keep these values in lock-step with
-// quant/situ_mx_quant/op_host/arch35/situ_mx_quant_tiling_arch35.cpp.
-constexpr int64_t SITU_BASIC_N = 256;
-constexpr int64_t SITU_BLOCK_SIZE = 32;
-constexpr int64_t SITU_RESERVED_UB = 32 + 128;
-constexpr int64_t SITU_DOUBLE_BUFFER = 2;
+constexpr uint64_t GMSQ_PAIRED_L0C_MAX_MN = 128UL * 1024UL / sizeof(float);
+constexpr uint64_t GMSQ_FUSED_EPILOGUE_UB_BYTES = 121344UL;
 
 const char* GetValidOpName(gert::TilingContext* context)
 {
@@ -79,11 +74,6 @@ const char* GetValidOpName(gert::TilingContext* context)
         return nodeName;
     }
     return OP_NAME;
-}
-
-uint64_t CeilAlign(uint64_t value, uint64_t align)
-{
-    return (value + align - 1UL) / align * align;
 }
 
 uint64_t CeilDiv(uint64_t value, uint64_t divisor)
@@ -282,10 +272,14 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
                 OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
-    // Same guard as other arch35 mixed kernels: blockDim counts AICs while the
-    // SituMxQuant MxN grid consumes all 2*aicNum vector task indices.
+    // The mixed component binds two AIVs to every AIC.
     OP_CHECK_IF(static_cast<uint64_t>(aicNum) * 2UL != static_cast<uint64_t>(aivNum),
                 OP_LOGE(opName, "Unsupported cube:vector core ratio %u:%u (must be 1:2).", aicNum, aivNum),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize < GMSQ_FUSED_EPILOGUE_UB_BYTES,
+                OP_LOGE(opName, "UB size %llu is smaller than fused epilogue requirement %llu.",
+                        static_cast<unsigned long long>(ubSize),
+                        static_cast<unsigned long long>(GMSQ_FUSED_EPILOGUE_UB_BYTES)),
                 return ge::GRAPH_FAILED);
 
     int64_t totalM = 0;
@@ -310,56 +304,25 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                 OP_LOGE(opName, "group_list_type must be 0 (offset) or 1 (length)."), return ge::GRAPH_FAILED);
 
     // ---- A5 MX GMM tile policy ----
-    const uint64_t uM = static_cast<uint64_t>(totalM);
     const uint64_t uN = static_cast<uint64_t>(n);
+    const uint64_t outputN = uN / 2UL;
     const uint64_t uK = static_cast<uint64_t>(k);
     const uint64_t expertCount = static_cast<uint64_t>(expertNum);
     MxNResplit nResplit{};
-    OP_CHECK_IF(!BuildA5MxNResplit(uN, expertCount, aicNum, nResplit),
-                OP_LOGE(opName, "failed to build A5 MX N-resplit tiling."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!BuildA5MxNResplit(outputN, expertCount, aicNum, nResplit),
+                OP_LOGE(opName, "failed to build paired-half MX N-resplit tiling."), return ge::GRAPH_FAILED);
     const uint64_t nBlockCount = nResplit.mainBlockCount + nResplit.firstTailBlockCount +
                                  nResplit.secondTailBlockCount;
     OP_CHECK_IF(nBlockCount == 0UL || nBlockCount > 255UL,
                 OP_LOGE(opName, "MX N scheduling needs 1..255 N blocks, got %llu.",
                         static_cast<unsigned long long>(nBlockCount)),
                 return ge::GRAPH_FAILED);
-
-    // ---- standalone SituMxQuant UB batching and M/N core grid ----
-    const int64_t situN = n / 2;
-    const int64_t dimNBlockNum = static_cast<int64_t>(CeilDiv(static_cast<uint64_t>(situN), SITU_BASIC_N));
-    // One 1x256 unit: BF16 gate/up input + FP8 output + E8M0 scales, all
-    // double-buffered, plus BF16 Situ and two uint16 scale scratch arrays.
-    int64_t bytesPerIteration = SITU_BASIC_N * 2 * static_cast<int64_t>(sizeof(uint16_t));
-    bytesPerIteration += SITU_BASIC_N; // FP8 output
-    const int64_t scaleCount = SITU_BASIC_N / SITU_BLOCK_SIZE;
-    bytesPerIteration += scaleCount; // E8M0 output
-    bytesPerIteration *= SITU_DOUBLE_BUFFER;
-    bytesPerIteration += SITU_BASIC_N * static_cast<int64_t>(sizeof(uint16_t));
-    bytesPerIteration += scaleCount * static_cast<int64_t>(sizeof(uint16_t)) * 2;
-    const int64_t availableUb = static_cast<int64_t>(ubSize) - SITU_RESERVED_UB;
-    OP_CHECK_IF(availableUb <= 0 || bytesPerIteration <= 0,
-                OP_LOGE(opName, "invalid UB capacity for SituMxQuant."), return ge::GRAPH_FAILED);
-    const int64_t ubTotalBasicBlock = availableUb / bytesPerIteration;
-    OP_CHECK_IF(ubTotalBasicBlock <= 0,
-                OP_LOGE(opName, "UB cannot hold one SituMxQuant 1x256 unit."), return ge::GRAPH_FAILED);
-    int64_t maxBasicNumUbDim2 = 1;
-    int64_t maxBasicNumUbDim1 = 1;
-    if (ubTotalBasicBlock >= dimNBlockNum) {
-        maxBasicNumUbDim2 = dimNBlockNum;
-        maxBasicNumUbDim1 = ubTotalBasicBlock / dimNBlockNum;
-    } else {
-        maxBasicNumUbDim2 = ubTotalBasicBlock;
-    }
-    const int64_t mCorePerB = std::min<int64_t>(totalM, static_cast<int64_t>(aivNum));
-    int64_t nCoreNum = 1;
-    if (mCorePerB < static_cast<int64_t>(aivNum)) {
-        nCoreNum = std::min<int64_t>(static_cast<int64_t>(aivNum) / mCorePerB, dimNBlockNum);
-    }
-    const int64_t situUsedCoreNum = mCorePerB * nCoreNum;
-
-    // ---- user workspace: BF16 GMM output only ----
-    const uint64_t gmmOutSize = CeilAlign(uM * uN * 2UL, GMSQ_ALIGN_BYTES); // BF16
-    const uint64_t userWorkspaceSize = gmmOutSize;
+    const uint64_t maxPairedTileN = nResplit.mainBlockCount > 0UL ? nResplit.mainBlockSize :
+        (nResplit.secondTailBlockCount > 0U ? nResplit.secondTailBlockSize : nResplit.firstTailBlockSize);
+    OP_CHECK_IF(static_cast<uint64_t>(GMSQ_MX_BASE_M) * maxPairedTileN > GMSQ_PAIRED_L0C_MAX_MN,
+                OP_LOGE(opName, "paired tile M*N (%llu) exceeds one 128KB L0C half.",
+                        static_cast<unsigned long long>(static_cast<uint64_t>(GMSQ_MX_BASE_M) * maxPairedTileN)),
+                return ge::GRAPH_FAILED);
 
     GroupedMatmulSituQuantTilingData tilingData{};
     tilingData.mxGmm.groupNum = static_cast<uint32_t>(expertNum);
@@ -377,28 +340,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     tilingData.mxGmm.groupListType = static_cast<uint32_t>(*groupListType);
     tilingData.mxGmm.hasBias = 0U;
 
-    tilingData.workspace.coreNum = aicNum;
-    tilingData.workspace.aivNum = aivNum;
-    tilingData.workspace.gmmOutOffsetBytes = 0UL;
-    tilingData.workspace.userWorkspaceSizeBytes = userWorkspaceSize;
+    tilingData.situ.activateLeft = *activateLeft ? 1 : 0;
+    tilingData.situ.beta = *beta;
+    tilingData.situ.linearBeta = *linearBeta;
+    tilingData.situ.hasLinearBeta = *linearBeta > 0.0f ? 1 : 0;
 
-    tilingData.situMx.usedCoreNum = situUsedCoreNum;
-    tilingData.situMx.inputDim0 = 1;
-    tilingData.situMx.inputDim1 = totalM;
-    tilingData.situMx.inputDim2 = situN;
-    tilingData.situMx.dimNBlockNum = dimNBlockNum;
-    tilingData.situMx.maxBasicNumUbDim2 = maxBasicNumUbDim2;
-    tilingData.situMx.maxBasicNumUbDim1 = maxBasicNumUbDim1;
-    tilingData.situMx.nCoreNum = nCoreNum;
-    tilingData.situMx.mCorePerB = mCorePerB;
-    tilingData.situMx.frontCoreNum = 0;
-    tilingData.situMx.tailCoreBasicNumDim1 = 0;
-    tilingData.situMx.activateLeft = *activateLeft ? 1 : 0;
-    tilingData.situMx.beta = *beta;
-    tilingData.situMx.linearBeta = *linearBeta;
-    tilingData.situMx.hasLinearBeta = *linearBeta > 0.0f ? 1 : 0;
-
-    // Mixed-core resident scheduling: Stage-1 AIC/AIV pipeline, barrier, Stage-2 AIV.
+    // Mixed-core tile scheduling: AIV prologue, paired AIC GMM and AIV epilogue.
     context->SetBlockDim(aicNum);
     context->SetScheduleMode(1);
 
@@ -415,17 +362,16 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
+    workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE;
 
     OP_LOGD(opName,
-            "GMSQ A5-aligned MX tiling: m=%lld n=%lld k=%lld e=%lld baseM=%u nBlocks=%llu "
-            "situCores=%lld(%lldx%lld) ws=%llu B (BF16 out %llu)",
-            static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
+            "GMSQ paired MX tiling: m=%lld fullN=%lld outputN=%llu k=%lld e=%lld baseM=%u nBlocks=%llu "
+            "maxTileN=%llu ws=%llu B (system only; BF16 handoff=0)",
+            static_cast<long long>(totalM), static_cast<long long>(n),
+            static_cast<unsigned long long>(outputN), static_cast<long long>(k),
             static_cast<long long>(expertNum), GMSQ_MX_BASE_M,
-            static_cast<unsigned long long>(nBlockCount), static_cast<long long>(situUsedCoreNum),
-            static_cast<long long>(mCorePerB), static_cast<long long>(nCoreNum),
-            static_cast<unsigned long long>(workspaces[0]),
-            static_cast<unsigned long long>(gmmOutSize));
+            static_cast<unsigned long long>(nBlockCount), static_cast<unsigned long long>(maxPairedTileN),
+            static_cast<unsigned long long>(workspaces[0]));
     return ge::GRAPH_SUCCESS;
 }
 

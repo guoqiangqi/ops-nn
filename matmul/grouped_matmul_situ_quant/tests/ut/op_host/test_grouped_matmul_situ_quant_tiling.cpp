@@ -3,7 +3,6 @@
  * MX-only host tiling tests for GroupedMatmulSituQuant.
  */
 #include <gtest/gtest.h>
-#include <algorithm>
 #include <map>
 #include <string>
 
@@ -33,11 +32,6 @@ static const string kAscend950CompileInfo = R"({
         "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"
     }
 })";
-
-static uint64_t AlignUp(uint64_t value, uint64_t alignment)
-{
-    return (value + alignment - 1U) / alignment * alignment;
-}
 
 static void ConfigurePlatform(fe::PlatFormInfos& platformInfo)
 {
@@ -137,45 +131,31 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
     EXPECT_EQ(data->mxGmm.nSize, static_cast<uint64_t>(nDim));
     EXPECT_EQ(data->mxGmm.baseM, 256U);
     if (nDim == 6144) {
-        // A5 resplit on 32 AICs: 6144 / 32 = 192 columns per cube core.
+        // The scheduler works on H=N/2: 3072 / 32 = 96 columns per cube core.
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
-        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 192U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 96U);
         EXPECT_EQ(data->mxGmm.firstTailBlockCount, 32U);
         EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
     } else if (nDim == 256) {
-        // For a small N, A5 prefers two N128 tasks instead of one N256 task
-        // when E*N-blocks alone cannot occupy the 32 cube cores.
+        // H=128 is split into two paired N64 tasks to improve occupancy.
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
-        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 128U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 64U);
         EXPECT_EQ(data->mxGmm.firstTailBlockCount, 2U);
         EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
     } else if (nDim == 64) {
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
-        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 64U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 32U);
         EXPECT_EQ(data->mxGmm.firstTailBlockCount, 1U);
         EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
     }
-    EXPECT_EQ(data->situMx.inputDim1, totalM);
-    EXPECT_EQ(data->situMx.inputDim2, nDim / 2);
-    const int64_t situNBlocks = (nDim / 2 + 255) / 256;
-    EXPECT_EQ(data->situMx.dimNBlockNum, situNBlocks);
-    // UB=245760: after the standalone 160-byte reserve, one FP8 1x256
-    // SituMxQuant unit costs 3120 bytes, so 78 units fit.
-    EXPECT_EQ(data->situMx.maxBasicNumUbDim2, situNBlocks);
-    EXPECT_EQ(data->situMx.maxBasicNumUbDim1, 78 / situNBlocks);
-    const int64_t expectedMCores = std::min<int64_t>(totalM, 64);
-    const int64_t expectedNCores = std::min<int64_t>(64 / expectedMCores, situNBlocks);
-    EXPECT_EQ(data->situMx.usedCoreNum, expectedMCores * expectedNCores);
-    EXPECT_EQ(data->situMx.mCorePerB, expectedMCores);
-    EXPECT_EQ(data->situMx.nCoreNum, expectedNCores);
-    EXPECT_EQ(data->situMx.hasLinearBeta, linearBeta > 0.0f ? 1 : 0);
-    EXPECT_EQ(data->workspace.gmmOutOffsetBytes, 0U);
-    const uint64_t userWorkspace = AlignUp(static_cast<uint64_t>(totalM) * nDim * 2U, 512U);
-    EXPECT_EQ(data->workspace.userWorkspaceSizeBytes, userWorkspace);
+    EXPECT_EQ(data->situ.beta, 4.0f);
+    EXPECT_EQ(data->situ.linearBeta, linearBeta);
+    EXPECT_EQ(data->situ.activateLeft, 1);
+    EXPECT_EQ(data->situ.hasLinearBeta, linearBeta > 0.0f ? 1 : 0);
     ASSERT_EQ(context->GetWorkspaceNum(), 1U);
     const auto* workspaceSizes = context->GetWorkspaceSizes(1);
     ASSERT_NE(workspaceSizes, nullptr);
-    EXPECT_EQ(workspaceSizes[0], 16U * 1024U * 1024U + userWorkspace);
+    EXPECT_EQ(workspaceSizes[0], 16U * 1024U * 1024U);
 }
 
 TEST(GroupedMatmulSituQuantTiling, HistoricalBusinessUsesA5BaseMAndNResplit)

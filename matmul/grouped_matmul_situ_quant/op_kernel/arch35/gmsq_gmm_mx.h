@@ -14,24 +14,26 @@
 
 /*!
  * \file gmsq_gmm_mx.h
- * \brief MXFP8(E4M3) x MXFP4(E2M1) grouped-matmul stage of GMSQ.
+ * \brief MXFP8(E4M3) x MXFP4(E2M1) grouped-matmul + SiTU MX epilogue.
  *
- * This is deliberately a thin adapter over the ops-tensor MX A8W4 component.
- * scaleA and scaleB are E8M0 block scales (one scale per 32 K values).  The
- * component writes BF16 directly to the existing Situ/dynamic-quant stage.
+ * This is deliberately a thin adapter over the ops-tensor tile-fused A8W4
+ * component. scaleA/scaleB are E8M0 block scales; y/yScale are produced
+ * directly without a BF16 global-memory hand-off.
  */
 #pragma once
 
 #include "kernel_operator.h"
 #include "tensor_api/tensor.h"
-#include "blaze/gemm/kernel/kernel_wqgmm_mix_weight_prologue.h"
+#include "blaze/epilogue/block/block_epilogue_situ_mx_quant.h"
+#include "blaze/gemm/kernel/kernel_wqgmm_situ_mx.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 
 namespace GMSQ {
 
-__aicore__ inline void InvokeGmmSituQuantStage1Mx(GM_ADDR x, GM_ADDR weight, GM_ADDR scaleB, GM_ADDR scaleA,
-                                                   GM_ADDR groupList, GM_ADDR userWorkspace,
-                                                   const GroupedMatmulSituQuantTilingData* tilingData)
+template <bool HasLinearBeta>
+__aicore__ inline void InvokeGmmSituQuantMx(GM_ADDR x, GM_ADDR weight, GM_ADDR scaleB, GM_ADDR scaleA,
+                                             GM_ADDR groupList, GM_ADDR y, GM_ADDR yScale,
+                                             const GroupedMatmulSituQuantTilingData* tilingData)
 {
     using AType = fp8_e4m3fn_t;
     using BType = fp4x2_e2m1_t;
@@ -53,20 +55,23 @@ __aicore__ inline void InvokeGmmSituQuantStage1Mx(GM_ADDR x, GM_ADDR weight, GM_
         AscendC::Std::tuple<BType, ScaleType>, AscendC::Std::tuple<LayoutB, LayoutScaleB>, CType, LayoutC,
         BiasType, LayoutBias>;
     using BlockPrologue = Blaze::Gemm::Kernel::GroupedWeightPrologueMx<AType, BType, BiasType>;
+    using BlockEpilogue =
+        Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<fp8_e4m3fn_t, HasLinearBeta>;
     // false means all expert weights are stored in one continuous tensor.
-    using KernelImpl = Blaze::Gemm::Kernel::GmmWeightQuantMxKernel<ProblemShape, BlockMmad, BlockScheduler, void,
-                                                                   BlockPrologue, false>;
+    using KernelImpl = Blaze::Gemm::Kernel::GmmWeightQuantSituMxKernel<
+        ProblemShape, BlockMmad, BlockScheduler, BlockEpilogue, BlockPrologue, false>;
 
     const auto& mx = tilingData->mxGmm;
-    GM_ADDR output = userWorkspace + tilingData->workspace.gmmOutOffsetBytes;
-    typename BlockMmad::Params mmParams{x, scaleA, scaleB, nullptr, output};
+    typename BlockMmad::Params mmParams{x, scaleA, scaleB, nullptr, nullptr};
     typename BlockScheduler::Params schedulerParams{
         mx.mainBlockCount, mx.mainBlockSize, mx.firstTailBlockCount, mx.firstTailBlockSize,
-        mx.secondTailBlockCount, mx.secondTailBlockSize, mx.coreNum, mx.cubeNumBlocksN, mx.baseM, mx.nSize};
+        mx.secondTailBlockCount, mx.secondTailBlockSize, mx.coreNum, mx.cubeNumBlocksN, mx.baseM, mx.nSize / 2UL};
     typename BlockPrologue::Params prologueParams{reinterpret_cast<__gm__ BType*>(weight)};
+    typename BlockEpilogue::Params epilogueParams{
+        y, yScale, tilingData->situ.beta, tilingData->situ.linearBeta, tilingData->situ.activateLeft};
     typename KernelImpl::Params params{
         asc::te::make_shape(0UL, mx.kSize, mx.nSize, static_cast<uint64_t>(mx.groupNum)),
-        mmParams, schedulerParams, prologueParams, groupList, mx.groupListType, mx.hasBias};
+        mmParams, schedulerParams, prologueParams, epilogueParams, groupList, mx.groupListType, mx.hasBias};
     KernelImpl kernel;
     kernel(params);
 }

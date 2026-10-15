@@ -16,17 +16,13 @@
  * \file grouped_matmul_situ_quant.cpp
  * \brief arch35 (ascend950) mixed-core entry of grouped_matmul_situ_quant.
  *
- * Single mixed-core launch, two phases:
- *   stage-1  AIC+AIV: ops-tensor GroupedWeightPrologueMx + GmmWeightQuantMxKernel
- *            x(E4M3) @ weight(E2M1) with E8M0 scaleA/scaleB -> gmmOut(BF16, workspace)
- *            --- AscendC::SyncAll() ---
- *   stage-2  AIV: fusion-local implementation aligned with A5 SituMxQuant
- *            Situ + per-32-value MX quant -> y(FP8 E4M3) + yScale(E8M0)
+ * Single mixed-core, tile-fused launch:
+ * AIV weight prologue -> AIC paired-half GMM -> AIV SiTU+MX epilogue.
+ * The BF16 tile is transferred from L0C to UB and is never materialized in GM.
  */
 #include "kernel_operator.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 #include "gmsq_gmm_mx.h"
-#include "gmsq_situ_mx_quant_axis_last.h"
 
 using namespace GMSQ;
 
@@ -41,39 +37,10 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
     // Required by the MX tensor-api component.
     AscendC::InitSocState();
 
-    GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
-
-    // The two historical scale argument names map to MX scaleB and scaleA.
-    InvokeGmmSituQuantStage1Mx(x, weight, deqScale, perTokenScale, groupList, userWorkspace, &tilingData);
-
-    // Full barrier (AIC + AIV): every gmmOut tile must be visible in GM before
-    // the standalone SituMxQuant MxN grid starts reading the intermediate.
-    AscendC::SyncAll();
-
-    // Stage-2: reuse the standalone A5 SituMxQuant implementation.  In the
-    // 1:2 mixed launch GetBlockIdx() on AIV is already the linear vector-core
-    // index, which is exactly the index expected by SituMxQuantAxisLast.
-    if ASCEND_IS_AIV {
-        // Stage-1 owns its internal pipeline resources.  Construct the
-        // standalone SituMxQuant pipe only after the cross-stage barrier and
-        // only on AIV tasks, matching the standalone entry point.
-        AscendC::TPipe pipe;
-#if (__NPU_ARCH__ == 3510)
-        int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
-#endif
-        if (tilingData.situMx.hasLinearBeta != 0) {
-            SituMxQuant::SituMxQuantAxisLast<bfloat16_t, fp8_e4m3fn_t, true, AscendC::RoundMode::CAST_RINT> op;
-            op.Init(userWorkspace + tilingData.workspace.gmmOutOffsetBytes, y, yScale, nullptr,
-                    &tilingData.situMx, &pipe);
-            op.Process();
-        } else {
-            SituMxQuant::SituMxQuantAxisLast<bfloat16_t, fp8_e4m3fn_t, false, AscendC::RoundMode::CAST_RINT> op;
-            op.Init(userWorkspace + tilingData.workspace.gmmOutOffsetBytes, y, yScale, nullptr,
-                    &tilingData.situMx, &pipe);
-            op.Process();
-        }
-#if (__NPU_ARCH__ == 3510)
-        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
-#endif
+    static_cast<void>(workspace);
+    if (tilingData.situ.hasLinearBeta != 0) {
+        InvokeGmmSituQuantMx<true>(x, weight, deqScale, perTokenScale, groupList, y, yScale, &tilingData);
+    } else {
+        InvokeGmmSituQuantMx<false>(x, weight, deqScale, perTokenScale, groupList, y, yScale, &tilingData);
     }
 }

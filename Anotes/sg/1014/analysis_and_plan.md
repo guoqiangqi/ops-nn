@@ -1,4 +1,15 @@
-# GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
+# 2026-10-15 17:21:32 CST — GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
+
+> **2026-10-15 17:21:32 CST Phase B/C/D 实现：** 按最新约束，未改动
+> `quant/situ_mx_quant` 和其他 ops-nn 算子，也未删除 fusion-local SiTU 快照。ops-tensor 的作用、
+> prologue/epilogue 定义、L0C/UB 资源冲突定位、Phase B/C/D 代码和验证记录见
+> [ops_tensor_phase_bcd_implementation.md](./ops_tensor_phase_bcd_implementation.md)。
+
+> **2026-10-15 15:17:11 CST 组件化审核：** 当前实现是否需要在 ops-tensor
+> 新建文件、现有 MX/SwiGLU 组件与 SiTU A8W4 路径的差异、推荐文件边界和分阶段迁移方案见
+> [ops_tensor_componentization_audit.md](./ops_tensor_componentization_audit.md)。结论是：仓内去重不要求
+> 修改 ops-tensor；要消除 BF16 workspace 和 `SyncAll()`，则需要新增正式 SiTU epilogue 与
+> A8W4 fused kernel，不能把当前本地快照原样搬过去。
 
 > **2026-10-15 调用链修复：** 安装包编译通过后出现的
 > `MX scaleA must be [M,K/64,2]` 是 Torch→ACL 描述符 storage shape 被压平导致，
