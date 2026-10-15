@@ -14,13 +14,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <dlfcn.h>
 #include <memory>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "common/inc/error_util.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
@@ -35,31 +35,23 @@
 namespace ge {
 namespace fusion {
 
-using GetOptionValueFn = graphStatus (*)(const CustomPassContext*, const AscendString&, AscendString&);
-// Keep the official C API signature when resolving it dynamically.
-using GetVersionNumFn = int32_t (*)(char*, int32_t*);
-
-GetOptionValueFn ResolveGetOptionValue()
-{
-    static const std::string symbol = "_ZNK2ge17CustomPassContext14GetOptionValueERKNS_12AscendStringERS1_";
-    static const GetOptionValueFn getter = reinterpret_cast<GetOptionValueFn>(dlsym(RTLD_DEFAULT, symbol.c_str()));
-    return getter;
-}
-
 // false means the API is unavailable; a missing option means an empty value.
 bool ReadPassOption(const CustomPassContext& context, const std::string& key, std::string& value)
 {
-    const GetOptionValueFn getter = ResolveGetOptionValue();
-    if (getter == nullptr) {
-        return false;
-    }
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     AscendString optionValue;
-    if (getter(&context, AscendString(key.c_str()), optionValue) != GRAPH_SUCCESS) {
+    if (context.GetOptionValue(AscendString(key.c_str()), optionValue) != GRAPH_SUCCESS) {
         value.clear();
         return true;
     }
     value = optionValue.GetString() == nullptr ? "" : optionValue.GetString();
     return true;
+#else
+    (void)context;
+    (void)key;
+    (void)value;
+    return false;
+#endif
 }
 
 bool IsTrainGraphRunMode(const std::string& value)
@@ -75,28 +67,22 @@ bool IsAllowMixPrecision(const std::string& value)
 
 int32_t GetRuntimeGeCompilerVersion()
 {
-    static const std::string symbol = "aclsysGetVersionNum";
-    static const auto getVersion = reinterpret_cast<GetVersionNumFn>(dlsym(RTLD_DEFAULT, symbol.c_str()));
-    if (getVersion == nullptr) {
-        return 0;
-    }
+#if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
     int32_t version = 0;
-    std::string packageName = "ge_compiler";
-    if (getVersion(packageName.data(), &version) != 0 || version <= 0) {
+    char packageName[] = "ge_compiler";
+    if (aclsysGetVersionNum(packageName, &version) != ACL_SUCCESS || version <= 0) {
         return 0;
     }
     return version;
+#else
+    return 0;
+#endif
 }
 
 bool CanUsePassContextOptionsForVersion(const int32_t runtimeVersion)
 {
     constexpr int32_t kGeCompilerVersion900 = 90000000;
     return runtimeVersion >= kGeCompilerVersion900;
-}
-
-bool CanUsePassContextOptions()
-{
-    return CanUsePassContextOptionsForVersion(GetRuntimeGeCompilerVersion()) && ResolveGetOptionValue() != nullptr;
 }
 
 namespace {
@@ -142,8 +128,6 @@ struct Candidate {
     bool isV4 = false;
     bool fillGamma = false;
     bool fillBeta = false;
-    bool castGamma = false;
-    bool castBeta = false;
     bool enableX = false;
     bool enableCastX = false;
     DataType fusedType = DT_UNDEFINED;
@@ -275,19 +259,17 @@ bool CheckAxis(const GNode& layerNorm, const bool isV4, const TensorDesc& xDesc)
     }
     int64_t beginAxis = 0;
     if (isV4) {
+        TensorDesc normXDesc;
         TensorDesc normalizedDesc;
-        if (!GetInputDesc(layerNorm, kNormShape, normalizedDesc)) {
+        if (!GetInputDesc(layerNorm, kX, normXDesc) || !GetInputDesc(layerNorm, kNormShape, normalizedDesc)) {
             return false;
         }
-        auto normalizedDims = normalizedDesc.GetOriginShape().GetDims();
-        if (normalizedDims.empty()) {
-            normalizedDims = normalizedDesc.GetShape().GetDims();
-        }
+        const auto normalizedDims = normalizedDesc.GetOriginShape().GetDims();
         const int64_t normalizedRank = normalizedDims.empty() ? 1 : normalizedDims.front();
         if (normalizedRank <= 0) {
             return false;
         }
-        beginAxis = static_cast<int64_t>(xDims.size()) - normalizedRank;
+        beginAxis = static_cast<int64_t>(normXDesc.GetOriginShape().GetDimNum()) - normalizedRank;
     } else if (layerNorm.GetAttr(AscendString("begin_norm_axis"), beginAxis) != GRAPH_SUCCESS) {
         return false;
     }
@@ -296,17 +278,13 @@ bool CheckAxis(const GNode& layerNorm, const bool isV4, const TensorDesc& xDesc)
 
 bool CheckOptionalScaleShape(const GNode& layerNorm, const int64_t last)
 {
-    // Fill needs constant normalized_shape values to determine the missing parameter shape.
-    const GNodePtr normalized = Producer(layerNorm, kNormShape);
-    if (normalized == nullptr || NodeType(*normalized) != "Const") {
-        return false;
-    }
+    // Read normalized_shape to determine the missing parameter shape.
     Tensor value;
-    if (normalized->GetAttr(AscendString("value"), value) != GRAPH_SUCCESS) {
+    if (layerNorm.GetInputConstData(kNormShape, value) != GRAPH_SUCCESS) {
         return false;
     }
     const TensorDesc desc = value.GetTensorDesc();
-    if (desc.GetShape().GetDims() != std::vector<int64_t>{1} || value.GetData() == nullptr) {
+    if (value.GetData() == nullptr) {
         return false;
     }
     int64_t dim = 0;
@@ -340,7 +318,7 @@ bool PrepareScaleInputs(Candidate& candidate, const bool allowMixPrecision)
         return false;
     }
     int64_t last = 0;
-    if (!LastDim(xDesc, last) || last <= 0) {
+    if (!LastDim(xDesc, last)) {
         return false;
     }
     if ((candidate.fillGamma || candidate.fillBeta) && !CheckOptionalScaleShape(candidate.layerNorm, last)) {
@@ -407,7 +385,6 @@ bool PrepareScaleInputs(Candidate& candidate, const bool allowMixPrecision)
         }
     }
 
-    const bool allowDirectMix = gammaDesc.GetDataType() == DT_FLOAT && allowMixPrecision && candidate.enableX;
     if (!removeScaleCasts) {
         if (!candidate.fillGamma && !MakeInputSpec(candidate.layerNorm, gammaPort, "gamma", candidate.gamma)) {
             return false;
@@ -415,8 +392,6 @@ bool PrepareScaleInputs(Candidate& candidate, const bool allowMixPrecision)
         if (!candidate.fillBeta && !MakeInputSpec(candidate.layerNorm, betaPort, "beta", candidate.beta)) {
             return false;
         }
-        candidate.castGamma = gammaDesc.GetDataType() != candidate.fusedType && !allowDirectMix;
-        candidate.castBeta = betaDesc.GetDataType() != candidate.fusedType && !allowDirectMix;
     }
 
     return true;
@@ -562,30 +537,28 @@ bool SelectBiasInput(const GNode& outerAdd, const bool isV4, Candidate& candidat
 {
     GNodePtr candidates[2] = {Producer(outerAdd, 0), Producer(outerAdd, 1)};
     bool valid[2] = {false, false};
-    GNodePtr nestedAdds[2];
-    GNodePtr reshapes[2];
     for (int32_t i = 0; i < 2; ++i) {
         if (candidates[i] == nullptr || !IsSingleConsumer(*candidates[i])) {
             continue;
         }
-        if (NodeType(*candidates[i]) == "Add") {
-            valid[i] = true;
-            nestedAdds[i] = candidates[i];
-        } else if (NodeType(*candidates[i]) == "Reshape") {
-            const GNodePtr upper = Producer(*candidates[i], 0);
-            if (upper != nullptr && NodeType(*upper) == "Add" && IsSingleConsumer(*upper)) {
-                valid[i] = true;
-                nestedAdds[i] = upper;
-                reshapes[i] = candidates[i];
-            }
-        }
+        const std::string type = NodeType(*candidates[i]);
+        valid[i] = type == "Add" || type == "Reshape";
     }
     if (valid[0] == valid[1]) {
         return false;
     }
     const int32_t nestedOuterPort = valid[0] ? 0 : 1;
     const int32_t normalOuterPort = 1 - nestedOuterPort;
-    const GNode& nested = *nestedAdds[nestedOuterPort];
+    GNodePtr nestedNode = candidates[nestedOuterPort];
+    GNodePtr reshape;
+    if (NodeType(*nestedNode) == "Reshape") {
+        reshape = nestedNode;
+        nestedNode = Producer(*reshape, 0);
+        if (nestedNode == nullptr || NodeType(*nestedNode) != "Add" || !IsSingleConsumer(*nestedNode)) {
+            return false;
+        }
+    }
+    const GNode& nested = *nestedNode;
     TensorDesc desc0;
     TensorDesc desc1;
     if (!GetInputDesc(nested, 0, desc0) || !GetInputDesc(nested, 1, desc1)) {
@@ -622,8 +595,8 @@ bool SelectBiasInput(const GNode& outerAdd, const bool isV4, Candidate& candidat
     }
     candidate.biasAdd = nested;
     candidate.hasBias = true;
-    if (reshapes[nestedOuterPort] != nullptr) {
-        candidate.reshape = *reshapes[nestedOuterPort];
+    if (reshape != nullptr) {
+        candidate.reshape = *reshape;
         candidate.hasReshape = true;
         if (!MakeInputSpec(candidate.reshape, 1, "reshape_shape", candidate.reshapeShape)) {
             return false;
@@ -699,13 +672,14 @@ bool TryMakeGeneralCandidate(const GNode& layerNorm, const bool isTrain, const b
     TensorDesc raw1;
     const bool input0IsCast = NodeType(*inputProducer0) == "Cast";
     const bool input1IsCast = NodeType(*inputProducer1) == "Cast";
-    if (input0IsCast && !GetInputDesc(*inputProducer0, 0, raw0))
+    const bool hasRaw0 = GetInputDesc(*inputProducer0, 0, raw0);
+    const bool hasRaw1 = GetInputDesc(*inputProducer1, 0, raw1);
+    if (input0IsCast && !hasRaw0)
         return false;
-    if (input1IsCast && !GetInputDesc(*inputProducer1, 0, raw1))
+    if (input1IsCast && !hasRaw1)
         return false;
-    if (isTrain &&
-        (add0.GetDataType() == DT_FLOAT16 || add1.GetDataType() == DT_FLOAT16 ||
-         (input0IsCast && raw0.GetDataType() == DT_FLOAT16) || (input1IsCast && raw1.GetDataType() == DT_FLOAT16))) {
+    if (isTrain && (add0.GetDataType() == DT_FLOAT16 || add1.GetDataType() == DT_FLOAT16 ||
+                    (hasRaw0 && raw0.GetDataType() == DT_FLOAT16) || (hasRaw1 && raw1.GetDataType() == DT_FLOAT16))) {
         return false;
     }
     if (!removeInputCast0 && !removeInputCast1 && add0.GetDataType() == DT_FLOAT) {
@@ -953,12 +927,6 @@ bool BuildAddLayerNorm(es::EsGraphBuilder& builder, const std::array<es::EsTenso
                            inputs[static_cast<size_t>(i)].GetProducerOutIndex(), inputDesc)) {
             return false;
         }
-        // Without bias, seed gamma/beta from their pre-Cast descriptors.
-        // InferShape synchronizes these inputs with the Cast outputs.
-        if (!hasBias && i == 2 && candidate.castGamma)
-            inputDesc = candidate.gammaDesc;
-        if (!hasBias && i == 3 && candidate.castBeta)
-            inputDesc = candidate.betaDesc;
         if (node.UpdateInputDesc(i, inputDesc) != GRAPH_SUCCESS) {
             return false;
         }
@@ -1085,28 +1053,13 @@ std::unique_ptr<Graph> BuildReplacement(const Candidate& candidate)
             return nullptr;
         gamma = Holder(builder, fill, 0);
     }
-    if (candidate.castGamma) {
-        TensorDesc castDesc = candidate.fillGamma ? candidate.gammaDesc : candidate.gamma.desc;
-        castDesc.SetDataType(candidate.fusedType);
-        GNode cast = BuildCast(builder, gamma, castDesc, NodeName(candidate.layerNorm) + "/Gamma_Cast");
-        if (NodeType(cast) != "Cast")
-            return nullptr;
-        gamma = Holder(builder, cast, 0);
-    }
+
     if (candidate.fillBeta) {
         GNode fill = BuildFill(builder, normShape, 0.0F, candidate.betaDesc,
                                NodeName(candidate.layerNorm) + "/Beta_Fill");
         if (NodeType(fill) != "Fill")
             return nullptr;
         beta = Holder(builder, fill, 0);
-    }
-    if (candidate.castBeta) {
-        TensorDesc castDesc = candidate.fillBeta ? candidate.betaDesc : candidate.beta.desc;
-        castDesc.SetDataType(candidate.fusedType);
-        GNode cast = BuildCast(builder, beta, castDesc, NodeName(candidate.layerNorm) + "/Beta_Cast");
-        if (NodeType(cast) != "Cast")
-            return nullptr;
-        beta = Holder(builder, cast, 0);
     }
 
     TensorDesc yDesc;
@@ -1152,7 +1105,9 @@ std::unique_ptr<Graph> BuildReplacement(const Candidate& candidate)
             [](const OutputSpec& output) { return output.kind == OutputKind::CAST_X; });
         if (castOutputIt == candidate.outputs.end())
             return nullptr;
-        GNode cast = BuildCast(builder, fused.x, castOutputIt->desc, NodeName(candidate.layerNorm) + "/X_Cast");
+        TensorDesc castDesc = castOutputIt->desc;
+        castDesc.SetDataType(DT_FLOAT);
+        GNode cast = BuildCast(builder, fused.x, castDesc, NodeName(candidate.layerNorm) + "/X_Cast");
         if (NodeType(cast) != "Cast")
             return nullptr;
         castXOut = Holder(builder, cast, 0);
@@ -1214,7 +1169,7 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     if (graph == nullptr) {
         return GRAPH_NOT_CHANGED;
     }
-    if (!CanUsePassContextOptions()) {
+    if (!CanUsePassContextOptionsForVersion(GetRuntimeGeCompilerVersion())) {
         OPS_LOG_D(kPassName.c_str(), "CustomPassContext options require GE compiler 9.0 or later; stay silent.");
         return GRAPH_NOT_CHANGED;
     }
@@ -1308,7 +1263,7 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-// Older builds do not register; newer builds still need D4 for older runtimes.
+// Register only when the build supports pass context options.
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
 REG_FUSION_PASS(AddLayerNormFusionPass).Stage(CustomPassStage::kAfterBuiltinFusionPass);
 #endif
