@@ -32,7 +32,7 @@ OP_TYPE_REGISTER(IndexPutWithSortV2);
 static bool IsArch92()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
 static bool CheckBasicTensorProperties(const aclTensor* self, const aclTensorList* indices, const aclTensor* value)

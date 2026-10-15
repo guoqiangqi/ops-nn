@@ -36,18 +36,18 @@ extern "C" {
 #endif
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_1001_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,   op::DataType::DT_UINT8,
     op::DataType::DT_INT16, op::DataType::DT_UINT16,  op::DataType::DT_INT32,  op::DataType::DT_UINT32,
     op::DataType::DT_INT64, op::DataType::DT_UINT64,  op::DataType::DT_DOUBLE, op::DataType::DT_BOOL};
 
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT8,   op::DataType::DT_UINT8,
     op::DataType::DT_INT16, op::DataType::DT_UINT16,  op::DataType::DT_INT32,  op::DataType::DT_UINT32,
     op::DataType::DT_INT64, op::DataType::DT_UINT64,  op::DataType::DT_DOUBLE, op::DataType::DT_BOOL,
     op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_2201_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BOOL,  op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
     op::DataType::DT_FLOAT, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
 
@@ -60,11 +60,11 @@ static const std::initializer_list<op::DataType> REGBASE_AICORE_DTYPE_SUPPORT_LI
 static bool IsAiCoreSupport(const aclTensor* self)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         if (self->GetViewShape().GetDimNum() == 0) {
             return false;
         }
-        return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
+        return CheckType(self->GetDataType(), DAV_2201_AICORE_DTYPE_SUPPORT_LIST);
     } else if (NonZeroArch::IsRegbaseOrArch92(curArch)) {
         return CheckType(self->GetDataType(), REGBASE_AICORE_DTYPE_SUPPORT_LIST);
     }
@@ -81,10 +81,10 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* out)
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch) || NonZeroArch::IsArch92(curArch)) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch) || NonZeroArch::IsArch92(curArch)) {
+        return DAV_2201_DTYPE_SUPPORT_LIST;
     } else {
-        return ASCEND910_DTYPE_SUPPORT_LIST;
+        return DAV_1001_DTYPE_SUPPORT_LIST;
     }
 }
 
@@ -143,7 +143,7 @@ aclnnStatus aclnnNonzeroV2GetWorkspaceSize(const aclTensor* self, aclTensor* out
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((curArch == NpuArch::DAV_3510 || NonZeroArch::IsArch92(curArch)) && IsAiCoreSupport(self) &&
+    if ((curArch == Ops::Base::DAV_3510 || NonZeroArch::IsArch92(curArch)) && IsAiCoreSupport(self) &&
         !IsContiguous(out)) {
         auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
         CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

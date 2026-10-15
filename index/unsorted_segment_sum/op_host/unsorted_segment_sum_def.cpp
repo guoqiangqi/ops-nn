@@ -63,10 +63,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "unsorted_segment_sum_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreConfig);
+        this->AICore().AddConfig("DAV_3510", aicoreConfig);
+        this->AICore().AddConfig("DAV_9201", aicoreConfig);
+        this->AICore().AddConfig("DAV_9202", aicoreConfig);
     }
 };
 

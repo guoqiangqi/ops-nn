@@ -55,10 +55,9 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "non_zero_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
+        this->AICore().AddConfig("DAV_3510", aicoreConfig);
+        this->AICore().AddConfig("DAV_9201", aicoreConfig);
+        this->AICore().AddConfig("DAV_9202", aicoreConfig);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("x")
@@ -80,8 +79,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .ExtendCfgInfo("opFile.value", "non_zero");
-        this->AICore().AddConfig("ascend910b", aicoreConfigArch22);
-        this->AICore().AddConfig("ascend910_93", aicoreConfigArch22);
+        this->AICore().AddConfig("DAV_2201", aicoreConfigArch22);
     }
 };
 

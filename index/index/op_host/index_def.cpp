@@ -64,10 +64,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "index_apt");
-        this->AICore().AddConfig("ascend950", aicore_config);
-        this->AICore().AddConfig("ascend350", aicore_config);
-        this->AICore().AddConfig("ascend960dt", aicore_config);
-        this->AICore().AddConfig("ascend960pr", aicore_config);
+        this->AICore().AddConfig("DAV_3510", aicore_config);
+        this->AICore().AddConfig("DAV_9201", aicore_config);
+        this->AICore().AddConfig("DAV_9202", aicore_config);
     }
 };
 

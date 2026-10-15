@@ -85,10 +85,9 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "gather_elements_apt");
-        this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
-        this->AICore().AddConfig("ascend960dt", aicoreConfig);
-        this->AICore().AddConfig("ascend960pr", aicoreConfig);
+        this->AICore().AddConfig("DAV_3510", aicoreConfig);
+        this->AICore().AddConfig("DAV_9201", aicoreConfig);
+        this->AICore().AddConfig("DAV_9202", aicoreConfig);
 
         OpAICoreConfig aicoreConfig910b;
         aicoreConfig910b.DynamicCompileStaticFlag(true)
@@ -142,8 +141,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND});
-        this->AICore().AddConfig("ascend910b", aicoreConfig910b);
-        this->AICore().AddConfig("ascend910_93", aicoreConfig910b);
+        this->AICore().AddConfig("DAV_2201", aicoreConfig910b);
     }
 };
 

@@ -40,7 +40,7 @@ constexpr size_t DIV_NUM = 2;
 constexpr int64_t SHAPE_DIM_MAX = 7;
 constexpr int64_t WORKSPACE_SIZE_BASE = 16 * 1024 * 1024;
 constexpr int64_t TMP_UB_SIZE_SMALL = 128;
-// 跨核归约预留的基准核数，实际核数超过该值时按实际核数计算，以兼容核数更多的芯片(如 Ascend960)
+// 跨核归约预留的基准核数，实际核数超过该值时按实际核数计算，以兼容核数更多的芯片(如 A6, DAV_9201/DAV_9202)
 constexpr int64_t CORE_NUM_CAP = 72;
 // 每核在归约区中占用的槽位数：small mask 路径 32，big mask 路径 128
 constexpr int64_t REDUCE_SLOT_NUM_SMALL = 32;

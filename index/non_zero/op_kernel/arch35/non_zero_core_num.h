@@ -12,7 +12,7 @@
  * \file non_zero_core_num.h
  * \brief 跨核归约区(GM workspace 与 UB addUb)的大小计算。
  *        归约区按"每核一个槽位"组织，槽位数取决于参与计算的核数，
- *        因此不能写死核数，否则核数超过基准值的芯片(如 Ascend960)会越界。
+ *        因此不能写死核数，否则核数超过基准值的芯片(如 A6, DAV_9201/DAV_9202)会越界。
  */
 
 #ifndef CANN_NON_ZERO_CORE_NUM_H

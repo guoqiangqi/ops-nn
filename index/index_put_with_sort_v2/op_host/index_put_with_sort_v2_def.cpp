@@ -51,10 +51,9 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend950");
-        this->AICore().AddConfig("ascend350");
-        this->AICore().AddConfig("ascend960dt");
-        this->AICore().AddConfig("ascend960pr");
+        this->AICore().AddConfig("DAV_3510");
+        this->AICore().AddConfig("DAV_9201");
+        this->AICore().AddConfig("DAV_9202");
     }
 };
 

@@ -328,7 +328,8 @@ bool UnsortedSegmentSumBaseTiling::IsArch92Platform()
         return false;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+    return ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+           ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202;
 }
 
 bool UnsortedSegmentSumBaseTiling::OutFlIsCapable() const

@@ -96,7 +96,7 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16_AN
     op::DataType::DT_BF16,  op::DataType::DT_UINT64, op::DataType::DT_UINT16, op::DataType::DT_UINT32};
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201) {
         return DTYPE_SUPPORT_LIST_WITH_BF16;
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
@@ -231,7 +231,7 @@ static const aclTensor* TopkAdaptGeCastTensor(const aclTensor* self, const aclTe
                                               op::DataType dataType, aclOpExecutor* executor)
 {
     NpuArch version = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (version == NpuArch::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
+    if (version == Ops::Base::DAV_1001 && CheckCalcInAiCore(self, k) && self->GetDataType() == op::DataType::DT_FLOAT) {
         return l0op::Cast(value, dataType, executor);
     }
     return value;
@@ -574,7 +574,7 @@ static bool IsDataTypeDouble(op::DataType xDataType)
 }
 
 // 判断当前输入是否满足 Radix TopK 算子的使用条件，需同时满足以下四项：
-//   1. SoC 版本为 ASCEND910B 或 ASCEND910_93（仅这些芯片支持 Radix TopK）
+//   1. SoC 版本为 DAV_2201（仅该芯片支持 Radix TopK）
 //   2. 输入数据类型为 FP16 或 BF16（Radix TopK 仅支持这两种低精度类型）
 //   3. 最后一维长度 sortLen 与 k 的比例满足阈值要求（见下方 shapeCheck 分支）
 //   4. k > 1000（Radix TopK 仅在大 k 场景下相比排序方案有收益）
@@ -582,11 +582,11 @@ static bool IsDataTypeDouble(op::DataType xDataType)
 //       与 ops-math math/topk/op_api/topk.cpp 的同名门控保持一致。
 static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, bool sorted, op::DataType indicesDType)
 {
-    SocVersion version = GetCurrentPlatformInfo().GetSocVersion();
+    NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto inputShape = self->GetViewShape();
     int64_t dimNum = static_cast<int64_t>(inputShape.GetDimNum());
     int64_t sortLen = inputShape.GetDim(dimNum - 1);
-    bool socCheck = version == SocVersion::ASCEND910B || version == SocVersion::ASCEND910_93;
+    bool archCheck = npuArch == Ops::Base::DAV_2201;
     bool dtypeCheck = self->GetDataType() == op::DataType::DT_FLOAT16 || self->GetDataType() == op::DataType::DT_BF16;
     bool shapeCheck = false;
     if (sortLen > MAX_INT32_INPUTSIZE) {
@@ -598,13 +598,13 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k, bool sorted, 
         // k 门控同步放宽为 > 0：该量级下替代路径是 TopKV2 的 workspace OOM，而不是更慢的方案，
         // 因此"仅大 k 才有收益"的收益门控在此不适用（与 ops-math 的改动一致）。
         // 且此种情况，无法进行sort后gather_elements_v2，故不支持sorted为true的情况。
-        return socCheck && dtypeCheck && (indicesDType == op::DataType::DT_INT64) && k > 0 && !sorted;
+        return archCheck && dtypeCheck && (indicesDType == op::DataType::DT_INT64) && k > 0 && !sorted;
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_2) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_2 * k;
     } else if (sortLen >= RADIX_TOP_K_S_THRESHOLD_1) {
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_1 * k;
     }
-    return socCheck && dtypeCheck && shapeCheck && k > RADIX_TOP_K_MIN_K;
+    return archCheck && dtypeCheck && shapeCheck && k > RADIX_TOP_K_MIN_K;
 }
 
 static const aclTensor* GetTensorWithValueZero(aclTensor* out, aclOpExecutor* executor)

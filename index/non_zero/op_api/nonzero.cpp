@@ -30,7 +30,7 @@ namespace l0op {
 constexpr uint32_t NONZERO_TENSOR_DIMS_MAX = 8;
 OP_TYPE_REGISTER(NonZero);
 
-static const std::initializer_list<op::DataType> ASCEND910B_AICORE_DTYPE_SUPPORT_LIST = {
+static const std::initializer_list<op::DataType> DAV_2201_AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BOOL,  op::DataType::DT_FLOAT16, op::DataType::DT_BF16,
     op::DataType::DT_FLOAT, op::DataType::DT_INT8,    op::DataType::DT_UINT8};
 
@@ -43,11 +43,11 @@ static const std::initializer_list<op::DataType> REGBASE_AICORE_DTYPE_SUPPORT_LI
 static bool IsAiCoreSupport(const aclTensor* self)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         if (self->GetViewShape().GetDimNum() == 0) {
             return false;
         }
-        return CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST);
+        return CheckType(self->GetDataType(), DAV_2201_AICORE_DTYPE_SUPPORT_LIST);
     } else if (NonZeroArch::IsRegbaseOrArch92(curArch)) {
         return CheckType(self->GetDataType(), REGBASE_AICORE_DTYPE_SUPPORT_LIST);
     }
