@@ -23,6 +23,14 @@
 #include "log/log.h"
 #include "graph/ascend_string.h"
 
+/* Local declaration of the runtime soc query -- plugin TUs see no runtime
+ * headers. Redeclarable across TUs; no RT_ERROR_NONE here (local static
+ * copies in other plugin TUs would collide). */
+extern "C" {
+typedef int32_t rtError_t;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
+
 namespace domi {
 
 inline bool StrToFloat(const std::string& str, float& value)
@@ -50,6 +58,19 @@ inline std::string GetOpName(const T& op)
         return op_name;
     }
     return op_ascend_name.GetString();
+}
+
+/* Query the runtime for the actual device soc (e.g. "Ascend950PR_957b") and
+ * match the given prefix (family match, covering variants like 950PR/950DT).
+ * Query failure (no device context, e.g. offline cross compilation) counts as
+ * no match, so callers fall back to their legacy target. */
+inline bool SocVersionStartsWith(const char* prefix)
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+        return false;
+    }
+    return std::string(socVersion).rfind(prefix, 0) == 0;
 }
 
 } // namespace domi
