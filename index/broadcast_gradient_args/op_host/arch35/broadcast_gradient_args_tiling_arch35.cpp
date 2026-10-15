@@ -124,19 +124,19 @@ private:
 // ########################################################################
 ge::graphStatus Tiling4BroadcastGradientArgs(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Start BroadcastGradientArgsTiling!");
+    OP_LOGD(context->GetNodeName(), "Start BroadcastGradientArgsTiling.");
     BroadcastGradientArgsTilingImpl impl(context);
     ge::graphStatus status = impl.Init();
     if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
+        OP_LOGE(context->GetNodeName(), "Init of BroadcastGradientArgsTilingImpl failed.");
         return status;
     }
     status = impl.DoTiling();
     if (status != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "DoTiling failed!");
+        OP_LOGE(context->GetNodeName(), "DoTiling of BroadcastGradientArgsTilingImpl failed.");
         return status;
     }
-    OP_LOGD(context->GetNodeName(), "End BroadcastGradientArgsTiling!");
+    OP_LOGD(context->GetNodeName(), "End BroadcastGradientArgsTiling.");
     return status;
 }
 
@@ -149,12 +149,14 @@ ge::graphStatus TilingPrepare4BroadcastGradientArgs(gert::TilingParseContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(compileInfo->coreNum <= 0, OP_LOGE(context->GetNodeName(), "coreNum must be greater than 0."),
+    OP_CHECK_IF(compileInfo->coreNum <= 0,
+                OP_LOGE(context->GetNodeName(), "coreNum must be greater than 0, but got %ld.", compileInfo->coreNum),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
-    OP_CHECK_IF(compileInfo->ubSize <= 0, OP_LOGE(context->GetNodeName(), "ubSize must be greater than 0."),
+    OP_CHECK_IF(compileInfo->ubSize <= 0,
+                OP_LOGE(context->GetNodeName(), "ubSize must be greater than 0, but got %ld.", compileInfo->ubSize),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "coreNum: %ld, ubSize: %ld", compileInfo->coreNum, compileInfo->ubSize);
     OP_LOGD(context->GetNodeName(), "TilingPrepare4BroadcastGradientArgs success.");
