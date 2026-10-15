@@ -93,6 +93,29 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,  // dGi staging 
                                            __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
                                            uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize);
 
+// ------------------------------------------------------------------------------------------------
+// A1-P2: GateGradsBandVF —— 带化 VF：gradH 折叠 + 全宽 staging 带列直写。
+// 相对 GateGradsScatterVF：
+//  - 输入 +3：gemmRes（本带 M2 装载于 ubTmp3，带紧凑 [rows, hAb]）、dy（ubNDy 带切片）、
+//    dhFromH(t+1)（换出 ubGate 带切片——乒乓换出恰存上步输出，Tail 预取在其后覆写）
+//  - 折叠 2 Add：gradH = (gemmRes + dhFromH) + dy（与现行 Accumulate+LoadGradH 同序，
+//    IEEE 加法交换律保证逐位一致）后接同 15 算子链
+//  - staging 全宽 [rows, 3hA]，本带只写列区 [g*H + bandOff, +hAb)（带间列区不相交，
+//    M3 仍全宽单次——免 12 次窄 M3 重构）
+//  - dhFromH(t) 就地写 ubHPrev 带列（hp(t) 本带已消费）；hp 保留带列同 scatter
+// ------------------------------------------------------------------------------------------------
+template <typename T>
+__simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr,  // dGi staging 全宽 [bRows, 3hA]
+                                        __ubuf__ T* dGhAddr,  // dGh staging 全宽 [bRows, 3hA]
+                                        __ubuf__ T* dhfhOutAddr, // dhFromH(t) 带写出（ubHPrev 带列就地）
+                                        __ubuf__ T* hpSaveAddr,  // hp 保留带写（ubDHPrevFromH）
+                                        __ubuf__ T* gemmResAddr, // gemmRes 带紧凑 [bRows, hAb]
+                                        __ubuf__ T* dyAddr, __ubuf__ T* dhfhInAddr,
+                                        __ubuf__ T* zAddr, __ubuf__ T* nAddr, __ubuf__ T* hpAddr,
+                                        __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                        uint32_t bRows, uint32_t hA, uint32_t hAb, uint32_t bandOff,
+                                        uint32_t oneRepeatSize);
+
 struct GGemmPlan {
     int64_t M{0};
     int64_t N{0};
@@ -1009,6 +1032,10 @@ private:
         // R30: ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
         Duplicate(this->ubGate, 1.0f, this->allocLength);
         this->InitFastPathCache();   // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
+        if (this->bandPath_) {       // A1-P2: 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
+            this->VecProcessBand();
+            return;
+        }
         if (this->tiling->isSeqLength) {
             this->InitDhPrev();
         }
@@ -1034,6 +1061,12 @@ private:
             // 的跨轮交互), 已整体回退。教训: StoreHPrev 的同步链是 T 循环管序的隐性承重墙。
 
         }
+        this->VecProcessFinalize();
+    }
+
+    // A1-P2: 终局段抽取（原 VecProcess T 循环后代码原样迁移）——带化/非带化两路共用。
+    __aicore__ inline void VecProcessFinalize()
+    {
         // ⚠ T 循环后必须一道全栅栏：TransposeGiGhT 按列带转置、读全部 TS 行——跨簇消费
         // 所有 AIV 的逐步 dGi/dGh 写出（B=8 小形状删除后 dW 两路错、B=64 竞态侥幸通过，
         // grad_check 实证）。逐步 DCCI 已保证可见性，此处只补完成序。
@@ -1178,6 +1211,7 @@ private:
     bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
     bool vfMte2Dirty_{false};     // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
     bool band0Early_{false};      // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
+    bool bandPath_{false};        // A1-P2: 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
@@ -1312,6 +1346,70 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhA
             AscendC::Reg::StoreAlign(dGhR + 2 * hAligned + cOff, aVal, mask); // dGh[r] 门 n
             AscendC::Reg::StoreAlign(dhfhAddr + off, t4, mask);
             AscendC::Reg::StoreAlign(hpSaveAddr + off, hpReg, mask); // R41b: hp 保留（Tail 免 GM 重读）
+        }
+    }
+}
+
+// A1-P2: GateGradsBandVF 实现。地址口径：
+//   全宽输入/输出（dy/dhfhIn/z/n/hp/hn/r/dhfhOut/hpSave，行距 hA）: off = row*hA + bandOff + cOff
+//   gemmRes 带紧凑（行距 hAb）: off = row*hAb + cOff
+//   staging 全宽（行距 3hA）: 列区 [g*hA + bandOff + cOff)
+// 折叠序与现行 Accumulate+LoadGradH 逐位一致：((gemmRes+dhFromH)+dy)，IEEE 加法交换律保证
+// 加数对调无损。band0 与 band1 列区/hp 带列均不相交，跨带无 WAR（gemmRes 的 ubTmp3 复用由
+// 带间 SyncVtoM2 覆盖——见 VecProcessBand）。
+template <typename T>
+__simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr, __ubuf__ T* dhfhOutAddr,
+                                        __ubuf__ T* hpSaveAddr, __ubuf__ T* gemmResAddr, __ubuf__ T* dyAddr,
+                                        __ubuf__ T* dhfhInAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
+                                        __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                        uint32_t bRows, uint32_t hA, uint32_t hAb, uint32_t bandOff,
+                                        uint32_t oneRepeatSize)
+{
+    AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
+    AscendC::Reg::RegTensor<T> gResReg, dyReg, dhInReg;
+    AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<T>();
+    AscendC::Reg::Duplicate(oneReg, (T)1.0);
+    const uint32_t chunks = hAb / oneRepeatSize;
+    for (uint32_t row = 0; row < bRows; ++row) {
+        const uint32_t offFull = row * hA + bandOff;
+        const uint32_t offComp = row * hAb;
+        __ubuf__ T* dGiR = dGiAddr + row * 3 * hA;
+        __ubuf__ T* dGhR = dGhAddr + row * 3 * hA;
+        for (uint32_t c = 0; c < chunks; ++c) {
+            const uint32_t cOff = c * oneRepeatSize;
+            AscendC::Reg::LoadAlign(gResReg, gemmResAddr + offComp + cOff);   // dhPrevF32(t+1) 带
+            AscendC::Reg::LoadAlign(dyReg, dyAddr + offFull + cOff);          // dy(t) 带
+            AscendC::Reg::LoadAlign(dhInReg, dhfhInAddr + offFull + cOff);    // dhFromH(t+1) 带
+            AscendC::Reg::Add(gradHReg, gResReg, dhInReg, mask);              // gemmRes + dhFromH
+            AscendC::Reg::Add(gradHReg, gradHReg, dyReg, mask);               // + dy = gradH(t)
+            AscendC::Reg::LoadAlign(zReg, zAddr + offFull + cOff);
+            AscendC::Reg::LoadAlign(nReg, nAddr + offFull + cOff);
+            AscendC::Reg::LoadAlign(hpReg, hpAddr + offFull + cOff);
+            AscendC::Reg::LoadAlign(hnReg, hnAddr + offFull + cOff);
+            AscendC::Reg::LoadAlign(rReg, rAddr + offFull + cOff);
+            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);    // 1−z
+            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);  // A = gradH·(1−z)
+            AscendC::Reg::Mul(t1, nReg, nReg, mask);        // n²
+            AscendC::Reg::Sub(t1, oneReg, t1, mask);        // 1−n²
+            AscendC::Reg::Mul(t1, aVal, t1, mask);          // dhn = A·(1−n²)
+            AscendC::Reg::Sub(t2, hpReg, nReg, mask);       // hp−n
+            AscendC::Reg::Mul(t2, t2, zReg, mask);          // (hp−n)·z
+            AscendC::Reg::Mul(t2, aVal, t2, mask);          // dzp = A·(hp−n)·z
+            AscendC::Reg::Mul(t3, t1, hnReg, mask);         // dhn·hn
+            AscendC::Reg::Mul(t3, t3, rReg, mask);          // ·r
+            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);    // 1−r（A 已消费）
+            AscendC::Reg::Mul(t3, t3, aVal, mask);          // drp = dhn·hn·r·(1−r)
+            AscendC::Reg::Mul(aVal, rReg, t1, mask);        // dGh_n = r·dhn
+            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);    // dhFromH(t) = gradH·z
+            AscendC::Reg::StoreAlign(dGiR + bandOff + cOff, t3, mask);
+            AscendC::Reg::StoreAlign(dGiR + hA + bandOff + cOff, t2, mask);
+            AscendC::Reg::StoreAlign(dGiR + 2 * hA + bandOff + cOff, t1, mask);
+            AscendC::Reg::StoreAlign(dGhR + bandOff + cOff, t3, mask);
+            AscendC::Reg::StoreAlign(dGhR + hA + bandOff + cOff, t2, mask);
+            AscendC::Reg::StoreAlign(dGhR + 2 * hA + bandOff + cOff, aVal, mask);
+            AscendC::Reg::StoreAlign(dhfhOutAddr + offFull + cOff, t4, mask);
+            AscendC::Reg::StoreAlign(hpSaveAddr + offFull + cOff, hpReg, mask);
         }
     }
 }
