@@ -52,8 +52,8 @@
 namespace {
 namespace S = FusedConv2dShape;
 
-// Public attributes precede the private attributes registered below. The shared
-// enum derives private indices from the public attribute count.
+// Static compilation inserts an SDK-only slot between public and private attrs.
+// The shared enum follows the same convention as ExtendConv2d.
 using namespace FusedConv2dAttrs;
 
 // relu 属性的取值 = 硬件的 ReluMode 枚举
@@ -164,6 +164,28 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
         }
     }
     return true;
+}
+
+// RuntimeAttrs getters reinterpret storage without checking its type. Reject an
+// incomplete static layout before reading private slots: otherwise the SDK int
+// can be mistaken for a ListInt and silently change MMAD's fixed-point shift.
+inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char* nodeName)
+{
+    const size_t count = attrs == nullptr ? 0 : attrs->GetAttrNum();
+    // Both private attrs may be absent in an explicit default-only context.
+    // Actual AscendC compilation may append further registry-private attrs.
+    // Their tail must not shift the public/SDK/private prefix used here.
+    if (count == ATTR_FIXED_SHIFT || count >= RUNTIME_ATTR_COUNT) {
+        return true;
+    }
+    OP_LOGE(nodeName,
+            "fused_conv2d: invalid static RuntimeAttrs layout (%zu attrs): expected "
+            "%zu public + 1 compiler-injected ascendc_op_para_size, optionally followed "
+            "by both private shift attrs (%zu or at least %zu total). The compiler slot is not "
+            "a public operator parameter",
+            count, static_cast<size_t>(PUBLIC_ATTR_COUNT), static_cast<size_t>(ATTR_FIXED_SHIFT),
+            static_cast<size_t>(RUNTIME_ATTR_COUNT));
+    return false;
 }
 
 // 读一个「每层一个」的 ListInt 属性（private fixed_shift / public relu）。
@@ -645,6 +667,9 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
     // 从 ExtendConv2d 继承、但还没实现的那七个：给了非缺省值就拒。
     if (!CheckReservedAttrs(attrs, context->GetNodeName())) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!CheckPrivateAttrsLayout(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
     // fixed_shift is private: the upstream parser/fusion supplies each layer value.

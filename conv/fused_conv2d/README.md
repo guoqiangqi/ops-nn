@@ -352,9 +352,17 @@ binary 配置的公开属性表。参考 ExtendConv2d，由 `IMPL_OP_INFERSHAPE`
 
 ONNX 插件继续接受这两个同名配置，并通过 `SetAttr` 写入私有属性。省略时使用
 上述注册缺省；非 ONNX 融合阶段也应写入同名属性。它们不由 shape/dtype 自动推导，
-输入数值和部分和范围决定合适的定标值。RuntimeAttrs 的顺序是全部公开属性在前，
-随后按注册顺序追加 `fixed_shift`、`a16w8_shift`；下标由共用的
-`fused_conv2d_attrs.h` 从 `PUBLIC_ATTR_COUNT` 推导，公开属性增减时私有下标随之移动。
+输入数值和部分和范围决定合适的定标值。静态 AscendC 编译的 `RuntimeAttrs` 顺序是：
+12 项公开属性、SDK 注入的 `ascendc_op_para_size`（下标 12），再按注册顺序追加
+`fixed_shift`（13）与 `a16w8_shift`（14）。SDK 保留项不属于公开原型，也不需要调用方
+传入。共用的 `fused_conv2d_attrs.h` 显式预留该位置，与 ExtendConv2d 的
+14 项公开属性、保留位 14、私有 shift 位 15 的约定一致。
+
+Tiling 接受至少 15 项的静态布局（SDK 可继续追加运行时私有字段），或 13 项且两项私有配置均缺省的布局；
+拒绝缺少 SDK 保留位的旧 14 项布局。`RuntimeAttrs` getter 不做类型校验，漏掉该位置
+会把 SDK 的整数错误地当成 shift 列表。实际 ATC 已复现：图上仍显示 `[42,42]` / `29`，
+序列化 tiling 却变成 fp16 的 `0/42`、A16W8 的 `2/42`。因此验证必须检查实际编译所得
+`tiling_data` 的 `fixedShift1/fixedShift2`，仅检查图属性或手工属性 fixture 不足以覆盖此路径。
 
 #### `relu` 是模式，不是开关
 

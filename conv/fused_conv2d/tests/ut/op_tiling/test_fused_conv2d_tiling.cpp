@@ -179,6 +179,8 @@ struct Invocation {
     int64_t shift1 = 42, shift2 = 42;
     int64_t a16w8Shift = 29;
     bool withPrivateAttrs = true;
+    bool withSdkReservedAttr = true;
+    bool withTrailingRuntimeAttrs = false;
     bool useFixedShiftOverride = false;
     std::vector<int64_t> fixedShiftOverride{};
     // relu 每层一个，**值是 ReluMode**（0=关 1=普通 2=标量斜率 3=逐通道斜率）。
@@ -386,7 +388,12 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(iv.enableHf32));
         attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
         EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT));
-        // Runtime order is public IR attributes, then PrivateAttr registration order.
+        // AscendC get_op_tiling.py adds this SDK-only slot before PrivateAttr.
+        // The static prefix is 12 public + 1 SDK + 2 private; extra runtime attrs may follow.
+        if (iv.withSdkReservedAttr) {
+            attrs.emplace_back("ascendc_op_para_size",
+                               Ops::NN::AnyValue::CreateFrom<int64_t>(2 * 1024 * 1024));
+        }
         if (iv.withPrivateAttrs) {
             const auto shifts = iv.useFixedShiftOverride ? iv.fixedShiftOverride
                                                         : std::vector<int64_t>{iv.shift1, iv.shift2};
@@ -394,7 +401,13 @@ TilingResult RunTiling(const Invocation& iv)
                                Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shifts));
             attrs.emplace_back(FusedConv2dAttrs::A16W8_SHIFT_ATTR,
                                Ops::NN::AnyValue::CreateFrom<int64_t>(iv.a16w8Shift));
-            EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::RUNTIME_ATTR_COUNT));
+            EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT) +
+                                        (iv.withSdkReservedAttr ? 1U : 0U) + 2U);
+        }
+        if (iv.withTrailingRuntimeAttrs) {
+            attrs.emplace_back("runtime_private_shift_copy",
+                               Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({42, 42}));
+            attrs.emplace_back("runtime_private_a16w8_copy", Ops::NN::AnyValue::CreateFrom<int64_t>(29));
         }
     }
 
@@ -1415,6 +1428,49 @@ TEST_F(FusedConv2dTiling, rejects_short_bias_table)
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
+// Regression for actual AscendC static compilation, which injects an attribute
+// absent from the public IR. Without its slot, fp16 serialized shifts were 0/42
+// and A16W8 used 2/42 even though graph attrs still showed 42/42 and 29.
+TEST_F(FusedConv2dTiling, sdk_reserved_slot_precedes_private_shift_defaults)
+{
+    const TilingResult fp16 = RunTiling(BaseFp16());
+    ASSERT_EQ(fp16.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(fp16.data.fixedShift1, 42U);
+    EXPECT_EQ(fp16.data.fixedShift2, 42U);
+    const TilingResult a16w8 = RunTiling(MixedTarget());
+    ASSERT_EQ(a16w8.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(a16w8.data.fixedShift1, 29U);
+    EXPECT_EQ(a16w8.data.fixedShift2, 42U);
+}
+
+// The native SDK may append registry-private defaults after the static prefix.
+TEST_F(FusedConv2dTiling, preserves_private_prefix_with_trailing_runtime_attrs)
+{
+    Invocation iv = BaseFp16();
+    iv.withTrailingRuntimeAttrs = true;
+    iv.shift1 = 34;
+    iv.shift2 = 37;
+    const TilingResult fp16 = RunTiling(iv);
+    ASSERT_EQ(fp16.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(fp16.data.fixedShift1, 34U);
+    EXPECT_EQ(fp16.data.fixedShift2, 37U);
+    iv = MixedTarget();
+    iv.withTrailingRuntimeAttrs = true;
+    iv.a16w8Shift = 27;
+    const TilingResult mixed = RunTiling(iv);
+    ASSERT_EQ(mixed.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(mixed.data.fixedShift1, 27U);
+}
+
+TEST_F(FusedConv2dTiling, rejects_static_layout_without_sdk_reserved_slot)
+{
+    Invocation legacy = BaseFp16();
+    legacy.withSdkReservedAttr = false; // old public12 + private2 layout
+    EXPECT_EQ(RunTiling(legacy).status, ge::GRAPH_FAILED);
+    legacy.withPrivateAttrs = false; // public12 alone is not a static layout either
+    EXPECT_EQ(RunTiling(legacy).status, ge::GRAPH_FAILED);
+}
+
 TEST_F(FusedConv2dTiling, private_shift_registration_preserves_order_and_defaults)
 {
     const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedConv2d");
@@ -1699,8 +1755,10 @@ TEST_F(FusedConv2dTiling, required_optional_and_private_attribute_positions_are_
     EXPECT_EQ(FusedConv2dAttrs::ATTR_ENABLE_HF32, 10U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_RELU, 11U);
     EXPECT_EQ(FusedConv2dAttrs::PUBLIC_ATTR_COUNT, 12U);
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_FIXED_SHIFT, 12U);
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_A16W8_SHIFT, 13U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_ASCENDC_OP_PARA_SIZE, 12U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_FIXED_SHIFT, 13U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_A16W8_SHIFT, 14U);
+    EXPECT_EQ(FusedConv2dAttrs::RUNTIME_ATTR_COUNT, 15U);
     G::Case c{"ordered_attrs", 1, 32, 8, 9, 64, 96, 3, 3,
               2, 2, 1, 1, 1, 1, true, false};
     Invocation iv = FromCase(c, 2);

@@ -16,9 +16,10 @@
 
 namespace FusedConv2dAttrs {
 
-// RuntimeAttrs contains public attributes in OpDef order, followed by private
-// attributes in IMPL_OP_INFERSHAPE registration order. Keep the private offset
-// relative to PUBLIC_ATTR_COUNT when the public contract changes.
+// Static AscendC tiling receives public attributes in OpDef order, then the
+// compiler-injected ascendc_op_para_size slot, then PrivateAttr registration
+// order. ExtendConv2d follows the same convention: 14 public attrs, reserved
+// slot 14, private fixed_shift_value at 15. The SDK slot is not public OpDef/IR.
 enum AttributeIndex : size_t {
     ATTR_DTYPE,
     ATTR_BIAS_MASK,
@@ -33,7 +34,8 @@ enum AttributeIndex : size_t {
     ATTR_ENABLE_HF32,
     ATTR_RELU,
     PUBLIC_ATTR_COUNT,
-    ATTR_FIXED_SHIFT = PUBLIC_ATTR_COUNT,
+    ATTR_ASCENDC_OP_PARA_SIZE = PUBLIC_ATTR_COUNT,
+    ATTR_FIXED_SHIFT,
     ATTR_A16W8_SHIFT,
     RUNTIME_ATTR_COUNT,
 };
