@@ -6,6 +6,9 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
+# FP32 conversion of INT32_MAX rounds to 2**31.
+_CLAMP_LIMIT = float(1 << 31)
+
 try:
     from typing import Optional
 
@@ -48,10 +51,10 @@ if _TORCHAIR_AVAILABLE:
             inputs=inputs,
             attrs={
                 "clamp_low": attr.Float(
-                    -60.0 if clamp_low is None else float(clamp_low)
+                    -_CLAMP_LIMIT if clamp_low is None else float(clamp_low)
                 ),
                 "clamp_high": attr.Float(
-                    60.0 if clamp_high is None else float(clamp_high)
+                    _CLAMP_LIMIT if clamp_high is None else float(clamp_high)
                 ),
             },
             outputs=["out"],
@@ -61,8 +64,8 @@ if _TORCHAIR_AVAILABLE:
             .optional_input("markov_emb", "DT_FLOAT16, DT_BF16")
             .optional_input("temperature", "DT_FLOAT")
             .optional_input("bias", "DT_FLOAT")
-            .attr("clamp_low", attr.Float(-60.0))
-            .attr("clamp_high", attr.Float(60.0))
+            .attr("clamp_low", attr.Float(-_CLAMP_LIMIT))
+            .attr("clamp_high", attr.Float(_CLAMP_LIMIT))
             .output("out", "DT_FLOAT"),
         )
 

@@ -33,6 +33,7 @@ constexpr uint64_t INPUT_ELEMENT_SIZE = 2;
 constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t DOUBLE_BUFFER = 2;
 constexpr uint64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
+constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
 
 uint64_t AlignK(uint64_t k) { return (k + CUBE_ALIGN - 1) / CUBE_ALIGN * CUBE_ALIGN; }
 } // namespace
@@ -155,6 +156,9 @@ ge::graphStatus ConfidenceHeadFusedTiling::GetShapeAttrsInfo()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, high);
     params.lowLimit = *low;
     params.highLimit = *high;
+    // Reserved default bounds disable the corresponding clamp operation.
+    params.hasLowLimit = *low != -CLAMP_LIMIT;
+    params.hasHighLimit = *high != CLAMP_LIMIT;
     auto outDesc = context_->GetOutputDesc(0);
     auto outShape = context_->GetOutputShape(0);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outDesc);

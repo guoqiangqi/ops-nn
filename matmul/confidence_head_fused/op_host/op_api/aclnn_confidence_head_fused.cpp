@@ -25,6 +25,7 @@ namespace {
 constexpr size_t MATRIX_DIM_NUM = 2;
 constexpr size_t BATCH_MATRIX_DIM_NUM = 3;
 constexpr int64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
+constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
 
 bool CheckTensor(const aclTensor* tensor, DataType dtype, size_t rank, const char* name)
 {
@@ -162,8 +163,8 @@ aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(const aclTensor* hidden, co
         (biasOptional != nullptr && biasContiguous == nullptr)) {
         return ACLNN_ERR_INNER_NULLPTR;
     }
-    float low = clampLowOptional == nullptr ? -60.0f : clampLowOptional->ToFloat();
-    float high = clampHighOptional == nullptr ? 60.0f : clampHighOptional->ToFloat();
+    float low = clampLowOptional == nullptr ? -CLAMP_LIMIT : clampLowOptional->ToFloat();
+    float high = clampHighOptional == nullptr ? CLAMP_LIMIT : clampHighOptional->ToFloat();
     auto result = l0op::ConfidenceHeadFused(hiddenContiguous, weightContiguous, markovContiguous, temperatureContiguous,
                                             biasContiguous, low, high, uniqueExecutor.get());
     if (result == nullptr || (!out->IsEmpty() && l0op::ViewCopy(result, out, uniqueExecutor.get()) == nullptr)) {

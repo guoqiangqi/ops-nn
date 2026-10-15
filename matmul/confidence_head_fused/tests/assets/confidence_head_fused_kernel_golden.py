@@ -22,6 +22,10 @@ sys.path.insert(
 import matmul_golden_util as _util
 
 
+_CLAMP_LOW_DEFAULT = np.float32(-2147483648.0)
+_CLAMP_HIGH_DEFAULT = np.float32(2147483648.0)
+
+
 def _confidence_head_compute(
     hidden,
     weight,
@@ -29,8 +33,8 @@ def _confidence_head_compute(
     temperature=None,
     bias=None,
     *,
-    clamp_low=-60.0,
-    clamp_high=60.0,
+    clamp_low=None,
+    clamp_high=None,
 ):
     """Concatenate features, project in FP32 and apply the vector epilogue."""
     hidden = hidden.astype(np.float32)
@@ -43,8 +47,6 @@ def _confidence_head_compute(
     value = np.float32(1.0) if temperature is None else np.float32(temperature[0])
     if value == 0:
         raise ValueError("temperature must be nonzero")
-    low = np.float32(-60.0 if clamp_low is None else clamp_low)
-    high = np.float32(60.0 if clamp_high is None else clamp_high)
 
     # A zero K still executes bias, temperature, clamp and sigmoid.
     if features.shape[-1] == 0:
@@ -55,7 +57,14 @@ def _confidence_head_compute(
         # bias[N] broadcasts over the batch dimension of hidden[B, N, K].
         logits = logits + bias.astype(np.float32)
     scaled = logits * (np.float32(-1.0) / value)
-    clipped = np.minimum(np.maximum(scaled, low), high)
+    clipped = scaled
+    # FP32(+/-INT32_MAX) is reserved for an omitted bound.
+    low = _CLAMP_LOW_DEFAULT if clamp_low is None else np.float32(clamp_low)
+    high = _CLAMP_HIGH_DEFAULT if clamp_high is None else np.float32(clamp_high)
+    if low != _CLAMP_LOW_DEFAULT:
+        clipped = np.maximum(clipped, low)
+    if high != _CLAMP_HIGH_DEFAULT:
+        clipped = np.minimum(clipped, high)
     with np.errstate(over="ignore"):
         out = np.float32(1.0) / (np.float32(1.0) + np.exp(clipped))
     return [out.astype(np.float32)]
@@ -72,8 +81,8 @@ class ConfidenceHeadFusedKernelTestSpec:
         temperature=None,
         bias=None,
         *,
-        clamp_low=-60.0,
-        clamp_high=60.0,
+        clamp_low=-2147483648.0,
+        clamp_high=2147483648.0,
         **kwargs,
     ):
         return _confidence_head_compute(
