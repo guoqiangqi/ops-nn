@@ -45,6 +45,14 @@ public:
         kAL1_ = tt.kAL1;
         groupSizeK_ = tilingData->params.groupSizeK;
         groupCount_ = DequantBmm::CeilDiv(k_, groupSizeK_);
+        const auto& p = tilingData->params;
+        const uint64_t bBatchCount = static_cast<uint64_t>(p.batchB1 > 0 ? p.batchB1 : 1) *
+                                     (p.batchB2 > 0 ? p.batchB2 : 1) *
+                                     (p.batchB3 > 0 ? p.batchB3 : 1) *
+                                     (p.batchB4 > 0 ? p.batchB4 : 1);
+        reuseBroadcastB_ = bBatchCount < p.batchC;
+        bCacheValid_[0] = false;
+        bCacheValid_[1] = false;
         dbL0c_ = tt.dbL0C;
         m0Size_ = baseM_ / X2PG_L0_SPLIT;   // M0: MMAD row count of one half
         // Independent logical slot strides in elements; neither is a fixed half of physical L0.
@@ -359,6 +367,13 @@ private:
     uint64_t l0BHalfElems_ = 0; // B slot: baseN_ * baseK_ elements, not physical L0B / 2.
     uint64_t l0cHalfElems_ = 0;
     uint64_t ringSlotHalfs_ = 0;
+    bool reuseBroadcastB_ = false;
+    bool bCacheValid_[2] = {false, false};
+    uint64_t bCacheBatch_[2] = {0, 0};
+    uint64_t bCacheNStart_[2] = {0, 0};
+    uint64_t bCacheKStart_[2] = {0, 0};
+    uint32_t bCacheNActual_[2] = {0, 0};
+    uint32_t bCacheKLen_[2] = {0, 0};
 
     AscendC::LocalTensor<AType> aL0Local_{AscendC::TPosition::A2, 0, AscendC::TOTAL_L0A_SIZE};
     AscendC::LocalTensor<BType> bL0Local_{AscendC::TPosition::B2, 0, AscendC::TOTAL_L0B_SIZE * B_PACK};
@@ -399,7 +414,21 @@ public:
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
         CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
-        CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
+        // A and B occupy disjoint regions of this L1 half. Keep B when a later
+        // broadcast batch needs the identical NZ strip in the same half.
+        const bool bHit = reuseBroadcastB_ && bCacheValid_[l1Buf] &&
+                          bCacheBatch_[l1Buf] == batchBOffset && bCacheNStart_[l1Buf] == nStart &&
+                          bCacheNActual_[l1Buf] == nTileActual && bCacheKStart_[l1Buf] == kTileStart &&
+                          bCacheKLen_[l1Buf] == kTileLen;
+        if (!bHit) {
+            CopyB1Tile(batchBOffset, nStart, nTileActual, kTileStart, kTileLen, l1Buf);
+            bCacheValid_[l1Buf] = true;
+            bCacheBatch_[l1Buf] = batchBOffset;
+            bCacheNStart_[l1Buf] = nStart;
+            bCacheNActual_[l1Buf] = nTileActual;
+            bCacheKStart_[l1Buf] = kTileStart;
+            bCacheKLen_[l1Buf] = kTileLen;
+        }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1Buf);
     }
