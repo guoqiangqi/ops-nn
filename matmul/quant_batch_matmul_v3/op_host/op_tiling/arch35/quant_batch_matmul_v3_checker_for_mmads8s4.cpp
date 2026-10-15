@@ -76,21 +76,26 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
-    // A8W4 X2 Per-Group converts INT32 bias to FP32 for AIV post-add. A8W8 X2
+    // A8W4 X2 Per-Group converts FP16 bias to FP32 for AIV post-add. A8W8 X2
     // Per-Group accepts FLOAT post-bias. Other S8S4 modes keep
     // the original INT32 requirement. isX2PerGroup is set after this dtype check,
     // so use the non-zero group_size attribute as the early per-group discriminator.
     const bool isA8W8PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
                                 inputParams_.bDtype == ge::DT_INT8;
-    const ge::DataType expectedBiasDtype = isA8W8PerGroup ? ge::DT_FLOAT : ge::DT_INT32;
+    const bool isA8W4PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
+                                inputParams_.bDtype == ge::DT_INT4;
+    const ge::DataType expectedBiasDtype = isA8W8PerGroup ? ge::DT_FLOAT :
+                                          (isA8W4PerGroup ? ge::DT_FLOAT16 : ge::DT_INT32);
+    const char* biasDtypeReason = isA8W8PerGroup ? "for A8W8 X2 Per-Group, bias must be FLOAT" :
+                                 (isA8W4PerGroup ? "for A8W4 X2 Per-Group, bias must be FLOAT16" :
+                                                  "the dtype of bias must be INT32");
     OP_TILING_CHECK(
         (context_->GetOptionalInputDesc(GetBiasIdx()) != nullptr &&
          context_->GetOptionalInputShape(GetBiasIdx()) != nullptr) &&
             inputParams_.biasDtype != expectedBiasDtype,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "bias",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.biasDtype).c_str(),
-                                              isA8W8PerGroup ? "for A8W8 X2 Per-Group, bias must be FLOAT"
-                                                             : "the dtype of bias must be INT32"),
+                                              biasDtypeReason),
         return false);
     // pertokenScale is not supported in the mmad S8S4 path.
     OP_TILING_CHECK((context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&

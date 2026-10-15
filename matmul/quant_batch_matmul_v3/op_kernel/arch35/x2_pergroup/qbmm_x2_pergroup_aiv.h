@@ -10,7 +10,7 @@
 
 /* !
  * \file qbmm_x2_pergroup_aiv.h
- * \brief AIV-side block DMA and FP16 group accumulation for A8W4 per-group QBMM.
+ * \brief AIV-side double-buffered block DMA, FP32 reduction and FP16 bias/output for A8W4.
  */
 #pragma once
 
@@ -42,20 +42,30 @@ public:
         yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
         hasBias_ = args.bias != nullptr;
         if (hasBias_) {
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(args.bias));
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.bias));
         }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         ring_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
 
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
-        groupResult_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, 0, ringSlotElements_);
+        const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
+        const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            groupResult_[slot] = AscendC::LocalTensor<half>(
+                AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
+        }
+        // Two FP16 input slots (4*T), two FP32 accumulators (8*T), one FP32
+        // cast temporary (4*T), plus optional FP32 bias (4*N): 16*T + 4*N.
         accumulation0_ =
-            AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, halfBytes, ringSlotElements_);
-        accumulation1_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                                                     halfBytes * 2UL, ringSlotElements_);
+            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
+        accumulation1_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                                      groupBytes + floatBytes, ringSlotElements_);
+        castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                               groupBytes + floatBytes * 2UL, ringSlotElements_);
         if (hasBias_) {
-            biasU_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC, halfBytes * 3UL, mm.baseN);
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                                 groupBytes + floatBytes * 3UL, mm.baseN);
         }
     }
 
@@ -71,10 +81,10 @@ public:
     __aicore__ inline void ConsumeGroup(uint64_t m0Index, uint64_t group, uint32_t actualM, uint32_t actualN)
     {
         const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-        AscendC::LocalTensor<half> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
+        AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
         WaitRingReady(slot);
         CopyRingToUb(slot, actualM, actualN);
-        AccumulateGroup(accumulation, actualM, actualN, group == 0UL);
+        AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
 #if QBMM_X2PG_DEBUG
         if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 3U) {
             // Scalar samples must wait for actual DMA/Vector completion. Only
@@ -85,18 +95,20 @@ public:
             const auto vecEvent = pipe_->FetchEventID<AscendC::HardEvent::V_S>();
             AscendC::SetFlag<AscendC::HardEvent::V_S>(vecEvent);
             AscendC::WaitFlag<AscendC::HardEvent::V_S>(vecEvent);
-            AscendC::PRINTF("[A8W4][Vector done] g=%u\n", static_cast<uint32_t>(group));
+            AscendC::PRINTF("[A8W4][Vector done] g=%u ubSlot=%u\n",
+                            static_cast<uint32_t>(group), static_cast<uint32_t>(slot));
             for (uint32_t i = 0; i < QbmmX2PerGroupMin(actualN, 8UL); ++i) {
                 AscendC::PRINTF("[A8W4][sample] g=%u i=%u partial=%f acc=%f\n",
                                 static_cast<uint32_t>(group), i,
-                                static_cast<float>(groupResult_.GetValue(i)),
+                                static_cast<float>(groupResult_[slot].GetValue(i)),
                                 static_cast<float>(accumulation.GetValue(i)));
             }
             ++debugSamples_;
         }
 #endif
-        // Finish reading the GM slot and consuming the shared UB group buffer
-        // before either is reused by the next group or the next tile.
+        // Retain the existing completion handshake: the selected GM/UB slot
+        // must be fully consumed before reuse, including across halves/tiles.
+        // Alternating UB slots does not by itself enable cross-group overlap.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         NotifyRingCredit(slot);
@@ -121,18 +133,15 @@ private:
     {
         const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
         const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
-        // All groups have been consumed. Reuse the now-dead FP16 input buffer
-        // for the INT32 DMA row; keep the converted FP16 bias in a separate row.
-        auto biasRaw = groupResult_.template ReinterpretCast<int32_t>();
-        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(int32_t)), 0, 0, 0};
-        AscendC::DataCopyPadExtParams<int32_t> padParams;
-        AscendC::DataCopyPad(biasRaw, biasGlobal_[gmOffset], params, padParams);
+        // All groups have been consumed. Reuse FP16 input slot 0 for one
+        // FP16 bias row; the FP32 bias row must survive both half-tile outputs.
+        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<half> padParams;
+        AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
-        // INT32-to-half Cast uses the vector dequant register; unity keeps bias
-        // in the output domain without applying any group scale.
-        AscendC::SetDeqScale(static_cast<half>(1.0f));
-        AscendC::Cast(biasU_, biasRaw, AscendC::RoundMode::CAST_NONE, tile.actualN);
+        // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
+        AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -147,35 +156,36 @@ private:
         AscendC::DataCopyPadExtParams<half> padParams{
             true, 0, static_cast<uint8_t>(GetUbRowStride(actualN) - actualN), static_cast<half>(0)};
         const uint64_t slotOffset = slot * ringSlotElements_;
-        AscendC::DataCopyPad(groupResult_, ring_[slotOffset], params, padParams);
+        AscendC::DataCopyPad(groupResult_[slot], ring_[slotOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
     }
 
-    __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<half>& accumulation, uint32_t actualM,
+    __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<float>& accumulation,
+                                            const AscendC::LocalTensor<half>& groupResult, uint32_t actualM,
                                             uint32_t actualN, bool firstGroup)
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
-            // One aligned UB-to-UB copy preserves the first FP16 group exactly.
-            AscendC::DataCopy(accumulation, groupResult_, count);
+            AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
         } else {
-            // FP16 Add rounds after each group. No FP32 Cast/temp is involved.
-            AscendC::Add(accumulation, accumulation, groupResult_, count);
+            AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(accumulation, accumulation, castTmp_, count);
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<half>& accumulation,
+    __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<float>& accumulation,
                                         uint32_t actualM, uint32_t actualN)
     {
-        constexpr uint32_t elemsPerRepeat = 256U / sizeof(half);
-        const uint8_t rowStride = static_cast<uint8_t>(GetUbRowStride(actualN) * sizeof(half) / 32U);
-        // Broadcast one bias row across all rows; at most two column chunks
+        constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
+        const uint8_t rowStride = static_cast<uint8_t>(GetUbRowStride(actualN) * sizeof(float) / 32U);
+        // Broadcast one bias row across all rows; at most four column chunks
         // for baseN<=256. The repeat count covers the M dimension.
         for (uint32_t col = 0; col < actualN; col += elemsPerRepeat) {
             const uint32_t width = static_cast<uint32_t>(QbmmX2PerGroupMin(actualN - col, elemsPerRepeat));
-            AscendC::Add<half>(accumulation[col], accumulation[col], biasU_[col],
+            AscendC::Add<float>(accumulation[col], accumulation[col], biasU_[col],
                               static_cast<uint64_t>(width), static_cast<uint8_t>(actualM),
                               AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
         }
@@ -195,16 +205,21 @@ private:
             }
             const uint32_t m0Actual = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
-            AscendC::LocalTensor<half> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
+            AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
             if (hasBias_) {
                 AddBiasBlock(accumulation, m0Actual, tile.actualN);
             }
+            // Reuse input slot 0/1 for the corresponding half-tile output.
+            // Both slots are dead after group reduction; bias has its own row.
+            AscendC::LocalTensor<half> output = groupResult_[m0Index];
+            const uint32_t count = m0Actual * GetUbRowStride(tile.actualN);
+            AscendC::Cast(output, accumulation, AscendC::RoundMode::CAST_RINT, count);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
             AscendC::DataCopyExtParams params{static_cast<uint16_t>(m0Actual),
                 static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
                 static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
-            AscendC::DataCopyPad(yGlobal_[yBase + m0Offset * mm.n], accumulation, params);
+            AscendC::DataCopyPad(yGlobal_[yBase + m0Offset * mm.n], output, params);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
         }
@@ -227,11 +242,12 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> ring_;
     AscendC::GlobalTensor<half> yGlobal_;
-    AscendC::GlobalTensor<int32_t> biasGlobal_;
-    AscendC::LocalTensor<half> groupResult_;
-    AscendC::LocalTensor<half> accumulation0_;
-    AscendC::LocalTensor<half> accumulation1_;
-    AscendC::LocalTensor<half> biasU_;
+    AscendC::GlobalTensor<half> biasGlobal_;
+    AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
+    AscendC::LocalTensor<float> accumulation0_;
+    AscendC::LocalTensor<float> accumulation1_;
+    AscendC::LocalTensor<float> castTmp_;
+    AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     uint64_t m0_{0};
     uint64_t ringSlotElements_{0};

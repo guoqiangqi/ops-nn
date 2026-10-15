@@ -204,18 +204,19 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // copies mTileActual rows only), so the padded area is never read.
     const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // A8W4 reduces groups in FP16: one input and two accumulators (6 bytes per
-    // M0*N0), with no cast temp. A8W8 retains its existing FP32 reduction layout.
+    // A8W4: two FP16 UB input/output slots (4 B/elem), two FP32 accumulators
+    // (8 B/elem), one FP32 cast temp (4 B/elem): 16 bytes per M0*N0.
+    // FP16 bias DMA reuses input slot 0; its FP32 row is retained for both halves.
+    // A8W8 keeps its existing 14-byte reduction layout and bias budget.
     const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
-    const uint64_t ubFactor = isA8W4 ? 6UL : qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
-    const uint64_t biasElementBytes = isA8W4 ? sizeof(uint16_t) :
-                                                qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE;
+    const uint64_t ubFactor = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_A8W4_UB_FACTOR :
+                                     qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
+    const uint64_t biasElementBytes = qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE;
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * biasElementBytes :
                                     0UL;
-    // A8W4 uses 6*M0N0 + optional 2*N0 bytes. A8W8 keeps the SRS GM-ring
-    // layout of 14*M0N0 + optional 4*N0 bytes. Shrink baseM until the selected
-    // dtype-specific layout fits; the buffers and formula must match the kernel.
+    // A8W4 uses 16*M0N0 + optional 4*N0 bytes; A8W8 remains 14*M0N0 + 4*N0.
+    // Shrink baseM until this dtype-specific layout fits the actual platform UB.
     // The floor is 2 x baseMAlign = 32, not baseMAlign: baseM = 16 would leave the halves with zero
     // valid whole-fractal row blocks. Halving must preserve the multiple of 32, so the result is
     // re-aligned; FloorAlign(baseM >> 1, ...) alone would turn 96 into the invalid 48.
@@ -237,7 +238,7 @@ bool X2PerGroupTiling::CalcBaseBlock()
                     return false);
     // baseN is not shrunk further: SRS 4.1.2.3 requires it to stay aligned to C0 (32 for INT8, 64
     // for INT4), and halving 192 would give 96, which is no longer a multiple of 64.
-    // This UB cap also binds L1: with baseN x baseM capped by the 14x budget, one baseK step of A+B
+    // This UB cap also binds L1: with baseN x baseM capped by the UB budget, one baseK step of A+B
     // stays far inside the 1 MB L1, so CalcL1StepK() never has to give up.
 
 
