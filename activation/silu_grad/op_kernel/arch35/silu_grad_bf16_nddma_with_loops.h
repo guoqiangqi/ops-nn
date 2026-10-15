@@ -16,6 +16,7 @@
 #define ASCENDC_SILU_GRAD_BF16_NDDMA_WITH_LOOPS_H_
 
 #include "kernel_operator.h"
+#include "silu_grad_compute.h"
 #include "atvoss/util/broadcast_utils.h"
 
 namespace SiluGrad {
@@ -99,18 +100,14 @@ private:
         bufferIn0_ = queIn0_.DeQue<bfloat16_t>();
         __VEC_SCOPE__
         {
-            RegTensor<float> vreg2;
             RegTensor<bfloat16_t> vreg3;
             RegTensor<float> vreg4;
-            RegTensor<float> vreg5;
             RegTensor<float> vreg6;
             RegTensor<float> vreg7;
             RegTensor<float> vreg8;
             MaskReg preg0;
             uint32_t size = ubSplitSize * tilingDataPtr_->outputStrides[tilingDataPtr_->ubSplitAxis];
             preg0 = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::Duplicate<float, AscendC::Reg::MaskMergeMode::ZEROING, float>(vreg2, static_cast<float>(1),
-                                                                                        preg0);
             uint16_t vfLoopNum = (ubSplitSize * tilingDataPtr_->outputStrides[tilingDataPtr_->ubSplitAxis] +
                                   (AscendC::VECTOR_REG_WIDTH / 4) - 1) /
                                  (AscendC::VECTOR_REG_WIDTH / 4);
@@ -123,18 +120,13 @@ private:
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
                     vreg3, bufferIn0Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
                 AscendC::Reg::Cast<float, bfloat16_t, castTrait0>(vreg4, vreg3, preg0);
-                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg5, vreg4,
-                                                                                       static_cast<float>(-1), preg0);
-                AscendC::Reg::Exp<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg6, vreg5, preg0);
-                AscendC::Reg::Adds<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg7, vreg6,
-                                                                                       static_cast<float>(1), preg0);
-                AscendC::Reg::Div<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg8, vreg2, vreg7, preg0);
+                PrepareSiluGrad(vreg8, vreg7, vreg6, vreg4, preg0);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(
                     bufferTmp0Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg8, preg0);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    bufferTmp1Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg2, preg0);
+                    bufferTmp1Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg7, preg0);
                 AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(
-                    bufferTmp2Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg4, preg0);
+                    bufferTmp2Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg6, preg0);
             }
         }
         queIn0_.FreeTensor(bufferIn0_);
@@ -165,11 +157,7 @@ private:
             RegTensor<float> vreg1;
             RegTensor<float> vreg8;
             RegTensor<float> vreg2;
-            RegTensor<float> vreg9;
             RegTensor<float> vreg4;
-            RegTensor<float> vreg10;
-            RegTensor<float> vreg11;
-            RegTensor<float> vreg12;
             RegTensor<float> vreg13;
             RegTensor<bfloat16_t> vreg14;
             MaskReg preg0;
@@ -191,13 +179,9 @@ private:
                     vreg8, bufferTmp0Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
                     vreg2, bufferTmp1Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
-                AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg9, vreg2, vreg8, preg0);
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
                     vreg4, bufferTmp2Addr + i * (AscendC::VECTOR_REG_WIDTH / 4));
-                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg10, vreg9, vreg4, preg0);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg11, vreg2, vreg10, preg0);
-                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg12, vreg8, vreg11, preg0);
-                AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(vreg13, vreg1, vreg12, preg0);
+                MultiplySiluGrad(vreg13, vreg1, vreg8, vreg2, vreg4, preg0);
                 AscendC::Reg::Cast<bfloat16_t, float, castTrait1>(vreg14, vreg13, preg0);
                 AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(
                     bufferOut0Addr + i * (AscendC::VECTOR_REG_WIDTH / 4), vreg14, preg0);

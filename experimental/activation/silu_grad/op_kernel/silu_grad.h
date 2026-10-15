@@ -37,6 +37,8 @@ private:
     __aicore__ inline void CopyIn(uint64_t offset, uint32_t processDataNum);
     __aicore__ inline void CopyOut(uint64_t offset, uint32_t processDataNum);
     __aicore__ inline void Compute(uint32_t processDataNum);
+    __aicore__ inline void ComputeGrad(LocalTensor<float> dy, LocalTensor<float> x, LocalTensor<float> dx,
+                                       uint32_t processDataNum);
     __aicore__ inline void ProcessSingleBuffer();
     __aicore__ inline void ProcessDoubleBuffer();
 
@@ -125,26 +127,42 @@ __aicore__ inline void KernelSiluGrad<T>::CopyOut(uint64_t offset, uint32_t proc
 }
 
 template <typename T>
+__aicore__ inline void KernelSiluGrad<T>::ComputeGrad(LocalTensor<float> dy, LocalTensor<float> x,
+                                                      LocalTensor<float> dx, uint32_t processDataNum)
+{
+    LocalTensor<float> denominator = tmpBuf1_.Get<float>();
+    LocalTensor<float> quarterExp = tmpBuf2_.Get<float>();
+    Abs(denominator, x, processDataNum);
+    Muls(denominator, denominator, -1.0f, processDataNum);
+    Exp(denominator, denominator, processDataNum);
+    Adds(denominator, denominator, 1.0f, processDataNum);
+    Mins(quarterExp, x, 0.0f, processDataNum);
+    Muls(quarterExp, quarterExp, 0.25f, processDataNum);
+    Exp(quarterExp, quarterExp, processDataNum);
+    Mul(dx, quarterExp, quarterExp, processDataNum);
+    Mul(dx, dx, dx, processDataNum);
+    Div(dx, dx, denominator, processDataNum);
+    Muls(dx, dx, -1.0f, processDataNum);
+    Adds(dx, dx, 1.0f, processDataNum);
+    Mul(dx, x, dx, processDataNum);
+    Adds(dx, dx, 1.0f, processDataNum);
+    // Delay multiplication of small factors until dy and the derivative factor have been scaled.
+    Mul(dx, dx, quarterExp, processDataNum);
+    Mul(dx, dx, quarterExp, processDataNum);
+    Div(dx, dx, denominator, processDataNum);
+    Mul(denominator, dy, quarterExp, processDataNum);
+    Mul(denominator, denominator, quarterExp, processDataNum);
+    Mul(dx, denominator, dx, processDataNum);
+}
+
+template <typename T>
 __aicore__ inline void KernelSiluGrad<T>::Compute(uint32_t processDataNum)
 {
     if constexpr (std::is_same_v<T, float>) {
         LocalTensor<float> dyLocal = inQueueDY_.DeQue<float>();
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
         LocalTensor<float> dxLocal = outQueueDX_.AllocTensor<float>();
-        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
-        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
-
-        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
-        Muls(tmp1, xLocal, -1.0f, processDataNum);
-        Exp(tmp1, tmp1, processDataNum);
-        Adds(tmp1, tmp1, 1.0f, processDataNum);
-        Duplicate(dxLocal, 1.0f, processDataNum);
-        Div(tmp2, dxLocal, tmp1, processDataNum);
-        Sub(tmp1, dxLocal, tmp2, processDataNum);
-        Mul(tmp1, xLocal, tmp1, processDataNum);
-        Adds(tmp1, tmp1, 1.0f, processDataNum);
-        Mul(tmp1, tmp2, tmp1, processDataNum);
-        Mul(dxLocal, dyLocal, tmp1, processDataNum);
+        ComputeGrad(dyLocal, xLocal, dxLocal, processDataNum);
 
         outQueueDX_.EnQue<float>(dxLocal);
         inQueueDY_.FreeTensor(dyLocal);
@@ -156,23 +174,10 @@ __aicore__ inline void KernelSiluGrad<T>::Compute(uint32_t processDataNum)
         LocalTensor<float> dyCalc = castDYBuf_.Get<float>();
         LocalTensor<float> xCalc = castXBuf_.Get<float>();
         LocalTensor<float> dxCalc = castDXBuf_.Get<float>();
-        LocalTensor<float> tmp1 = tmpBuf1_.Get<float>();
-        LocalTensor<float> tmp2 = tmpBuf2_.Get<float>();
-
         Cast(dyCalc, dyLocal, RoundMode::CAST_NONE, processDataNum);
         Cast(xCalc, xLocal, RoundMode::CAST_NONE, processDataNum);
 
-        // SiLU 梯度公式: dx = dy * sigmoid(x) * (1 + x * (1 - sigmoid(x)))
-        Muls(tmp1, xCalc, -1.0f, processDataNum);
-        Exp(tmp1, tmp1, processDataNum);
-        Adds(tmp1, tmp1, 1.0f, processDataNum);
-        Duplicate(dxCalc, 1.0f, processDataNum);
-        Div(tmp2, dxCalc, tmp1, processDataNum);
-        Sub(tmp1, dxCalc, tmp2, processDataNum);
-        Mul(tmp1, xCalc, tmp1, processDataNum);
-        Adds(tmp1, tmp1, 1.0f, processDataNum);
-        Mul(tmp1, tmp2, tmp1, processDataNum);
-        Mul(dxCalc, dyCalc, tmp1, processDataNum);
+        ComputeGrad(dyCalc, xCalc, dxCalc, processDataNum);
 
         Cast(dxLocal, dxCalc, RoundMode::CAST_RINT, processDataNum);
         outQueueDX_.EnQue<T>(dxLocal);

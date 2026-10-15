@@ -34,6 +34,25 @@
 
 其中$\sigma(x)$为sigmoid函数，$s(x)$为silu函数，$s^\prime(x)$为silu函数的导数。
 
+## 数值计算
+
+FP16、BF16 输入先转换为 FP32。令
+
+$$
+a = \exp(\min(x, 0)/4), \quad d = 1 + \exp(-|x|), \quad f = 1 + x(1-a^4/d).
+$$
+
+梯度按以下等价形式计算：
+
+$$
+dx = (dy \cdot a \cdot a) \cdot ((f \cdot a \cdot a)/d).
+$$
+
+对于有限输入，两个指数的参数均不大于零，避免直接计算 `exp(-x)` 时大负输入引起的中间溢出。
+将指数因子分别与上游梯度、导数因子相乘，可避免先计算极小导数时的中间下溢；最终乘法前先除以 `d`，
+避免最终结果可表示时提前溢出。该计算复用原有缓冲区，在同一个 kernel 内完成，不改变接口、类型组合或广播规则，
+也不屏蔽最终梯度超出输出类型范围时的溢出。
+
 ## 参数说明
 
   <table style="undefined;table-layout: fixed; width: 820px"><colgroup>
