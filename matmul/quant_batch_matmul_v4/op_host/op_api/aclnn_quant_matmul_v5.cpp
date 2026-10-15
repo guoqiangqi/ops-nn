@@ -1045,6 +1045,16 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         OP_LOGD("MX scale no need to do contiguous process.");
         return true;
     }
+    if (IsFormatNZ(mxScaleTensor)) {
+        // Pre-staged FRACTAL_NZ MX scale (scaleB direct transfer) is consumed as-is: keep the
+        // 4D NZ storage (ceil(X/16), ceil(k/64), 16, 2) and the logical [ceil(k/64), X, 2] view
+        // intact. The ND-only view/contiguous normalization below would drop the NZ storage
+        // metadata (storage degrades to the 3D view) and break the scale NZ checks / op inputs.
+        // Same idiom as WeightNZCaseProcess for the pre-staged NZ weight.
+        mxScaleTensor->SetOriginalShape(mxScaleTensor->GetViewShape());
+        OP_LOGD("MX scale is FRACTAL_NZ (pre-staged), no need to do contiguous process.");
+        return true;
+    }
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);

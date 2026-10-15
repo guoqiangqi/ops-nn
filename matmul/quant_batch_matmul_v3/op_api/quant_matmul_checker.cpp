@@ -478,6 +478,13 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 
 bool QuantMatmulChecker::CheckDimValueMicroScaling() const
 {
+    // Pre-staged scaleB FRACTAL_NZ: origin view fixed to [ceil(k/64), N, 2] with storage
+    // (ceil(N/16), ceil(k/64), 16, 2). The canonical NZ shape is validated by the caller
+    // (aclnn CheckMxScaleNzShape) and re-validated by the host tiling, so the ND view-dim
+    // assumptions below ([X, ceil(k/64), 2], N/K readable from the leading axes) do not apply.
+    if (x2Scale_ != nullptr && ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+        return true;
+    }
     size_t x1ScaleBatchDimNum = x1Scale_->GetViewShape().GetDimNum() - MX_SCALE_DIM;
     size_t x2ScaleBatchDimNum = x2Scale_->GetViewShape().GetDimNum() - MX_SCALE_DIM;
     auto x1ScaleMDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 1 : 0);
@@ -679,13 +686,20 @@ bool QuantMatmulChecker::InferGroupSizeN(const aclTensor* x2, const aclTensor* x
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         size_t batchDimNum = x2Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
-        scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (transX2 ? 0 : 1));
-        auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
-        auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
-        if ((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) ||
-            (scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1) ||
-            (inputSizeN == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))) {
-            scaleSizeN = inputSizeN;
+        if (ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+            // Pre-staged scaleB FRACTAL_NZ: fixed origin [ceil(k/64), N, 2] (the axes do not
+            // follow transposeX2); the N scale extent is the second dim, so the inferred
+            // groupSizeN is 1 (the view dim(0) would be read as k-blocks otherwise).
+            scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
+        } else {
+            scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (transX2 ? 0 : 1));
+            auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
+            auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
+            if ((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) ||
+                (scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1) ||
+                (inputSizeN == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))) {
+                scaleSizeN = inputSizeN;
+            }
         }
     } else {
         if (IsA4W4PergroupNonSymmetric(groupSizeK)) {
@@ -1362,7 +1376,12 @@ bool QuantMatmulChecker::CheckFormat() const
     if (x1Scale_ != nullptr) {
         CHECK_RET(x1Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
-    CHECK_RET(x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
+    // Pre-staged scaleB FRACTAL_NZ (MX FP8 scaleAB) is allowed: the canonical NZ shape is
+    // validated by the caller (aclnn CheckMxScaleNzShape) and re-validated by the host tiling.
+    const bool x2ScalePreStagedNz =
+        x1Scale_ != nullptr && IsMicroScaling(x1Scale_, x2Scale_) &&
+        ge::GetPrimaryFormat(x2Scale_->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    CHECK_RET(x2ScalePreStagedNz || x2Scale_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (x2Offset_ != nullptr) {
         CHECK_RET(x2Offset_->GetStorageFormat() == op::Format::FORMAT_ND, false);
     }
