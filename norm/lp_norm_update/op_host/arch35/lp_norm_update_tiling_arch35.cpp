@@ -29,7 +29,6 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "adv_api/math/power_tiling.h"
 #include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_data.h"
 #include "../../op_kernel/arch35/lp_norm_update_tiling_key.h"
@@ -56,7 +55,6 @@ constexpr int64_t FP32_TYPE_SIZE = 4;
 constexpr int64_t FP16_CAST_BUFFER_COUNT = 3;  // FP16 升精度时额外 FP32 buffer 数量
 constexpr int64_t FP32_BASE_BUFFER_COUNT = 2;  // FP32 原生 inputQueue + outputQueue
 constexpr int64_t FP32_EXTRA_BUFFER_COUNT = 3; // FP32 原生 + tBuf for Sqrt/Power
-constexpr uint32_t POWER_TYPE_SIZE = 4;        // Power 路径计算元素字节大小（FP32）
 constexpr size_t MAX_DIM_NUM = 8;
 
 // ±inf 通过 INT_MAX/INT_MIN 映射传入（V1 原型 p 为 int 类型）
@@ -224,19 +222,7 @@ static ge::graphStatus CalcTilingSplit(int64_t totalNum, int64_t coreNum, uint64
         bufferDivisor = bufferNum * bufferCount * elemBytes;
     }
 
-    // Power 路径 sharedTmpBuffer
-    int64_t powerExtraSize = 0;
-    int64_t powerPerElemDivisor = 0;
-    uint32_t maxLiveNodeCount = 0;
-    uint32_t extraBuffer = 0;
-    if (tilingKey == TILING_KEY_POWER) {
-        AscendC::GetPowerTmpBufferFactorSize(true, false, false, POWER_TYPE_SIZE, maxLiveNodeCount, extraBuffer);
-        powerExtraSize = static_cast<int64_t>(extraBuffer);
-        powerPerElemDivisor = static_cast<int64_t>(maxLiveNodeCount) * static_cast<int64_t>(POWER_TYPE_SIZE);
-    }
-
-    int64_t totalDivisor = bufferDivisor + powerPerElemDivisor;
-    int64_t maxElemNum = (static_cast<int64_t>(ubSize) - powerExtraSize - UB_HEADROOM) / totalDivisor;
+    int64_t maxElemNum = (static_cast<int64_t>(ubSize) - UB_HEADROOM) / bufferDivisor;
     int64_t alignFactor = ALIGN_256 / elemBytes;
     result.ubFactor = FloorAlign(maxElemNum, alignFactor);
 
@@ -244,12 +230,7 @@ static ge::graphStatus CalcTilingSplit(int64_t totalNum, int64_t coreNum, uint64
         return ge::GRAPH_FAILED;
     }
 
-    if (tilingKey == TILING_KEY_POWER) {
-        result.powerTmpBufferSize = maxLiveNodeCount * static_cast<uint32_t>(result.ubFactor) * POWER_TYPE_SIZE +
-                                    extraBuffer;
-    } else {
-        result.powerTmpBufferSize = 0;
-    }
+    result.powerTmpBufferSize = 0;
 
     // 保存 usedCoreNum 到 blockFactor 对应的核数（通过外部 SetBlockDim）
     // 注意：usedCoreNum 通过返回值传递不够，这里用 blockFactor 的负数编码——不行
