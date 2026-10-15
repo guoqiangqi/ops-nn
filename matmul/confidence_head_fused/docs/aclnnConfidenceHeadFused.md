@@ -2,15 +2,27 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :--- | :---: |
-| <term>Ascend 950PR&950DT系列产品</term> | √ |
-| Ascend 350 | √ |
-| <term>Atlas A3系列产品</term> | × |
-| <term>Atlas A2系列产品</term> | × |
-| <term>Atlas 200I/500 A2推理产品</term> | × |
-| <term>Atlas推理系列产品</term> | × |
-| <term>Atlas训练系列产品</term> | × |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
+<!-- npu="350" id7 -->
+- Ascend 350：支持
+<!-- end id7 -->
 
 ## 功能说明
 
@@ -30,58 +42,202 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，先调用 aclnnConfidenceHeadFusedGetWorkspaceSize 获取 workspace 大小及执行器，再调用 aclnnConfidenceHeadFused 执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnConfidenceHeadFusedGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnConfidenceHeadFused”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(
-    const aclTensor* hidden,
-    const aclTensor* weight,
-    const aclTensor* markovEmb,
-    const aclTensor* temperature,
-    const aclTensor* bias,
-    const aclScalar* clampLow,
-    const aclScalar* clampHigh,
-    const aclTensor* out,
-    uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+  const aclTensor *hidden,
+  const aclTensor *weight,
+  const aclTensor *markovEmb,
+  const aclTensor *temperature,
+  const aclTensor *bias,
+  const aclScalar *clampLow,
+  const aclScalar *clampHigh,
+  const aclTensor *out,
+  uint64_t        *workspaceSize,
+  aclOpExecutor  **executor)
+```
 
+```cpp
 aclnnStatus aclnnConfidenceHeadFused(
-    void* workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream);
+  void           *workspace,
+  uint64_t        workspaceSize,
+  aclOpExecutor  *executor,
+  aclrtStream     stream)
 ```
 
 ## aclnnConfidenceHeadFusedGetWorkspaceSize
 
 - **参数说明：**
 
-  <table style="table-layout: fixed; width: 1550px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 120px">
+    <col style="width: 300px">
+    <col style="width: 330px">
+    <col style="width: 212px">
+    <col style="width: 100px">
+    <col style="width: 190px">
+    <col style="width: 145px">
+    </colgroup>
     <thead>
-      <tr><th>参数名</th><th>输入/输出</th><th>描述</th><th>使用说明</th><th>数据类型</th><th>数据格式</th><th>维度</th><th>非连续</th></tr>
-    </thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度</th>
+        <th>非连续</th>
+      </tr></thead>
     <tbody>
-      <tr><td>hidden</td><td>输入</td><td>待投影的特征。</td><td>必选，shape 为 [N,K1] 或 [B,N,K1]。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>2、3</td><td>√</td></tr>
-      <tr><td>weight</td><td>输入</td><td>所有行共用的投影权重。</td><td>必选，shape 为 [K1+K2]，数据类型与 hidden 一致。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>1</td><td>√</td></tr>
-      <tr><td>markovEmb</td><td>输入</td><td>可选的 Markov 特征。</td><td>可传 nullptr；否则 shape 为 [N,K2] 或 [B,N,K2]，rank、前导维度和数据类型与 hidden 一致。</td><td>FLOAT16、BFLOAT16</td><td>ND</td><td>2、3</td><td>√</td></tr>
-      <tr><td>temperature</td><td>输入</td><td>温度系数 T。</td><td>可传 nullptr，默认 1；否则为 [1] Tensor，值必须非 0。负值允许。不是 Scalar 属性。</td><td>FLOAT32</td><td>ND</td><td>1</td><td>√</td></tr>
-      <tr><td>bias</td><td>输入</td><td>投影后的逐行偏置。</td><td>可传 nullptr；否则 shape 为 [N]，同一 n 在各 batch 使用相同的 bias[n]。N&gt;1 时不接受 [1] 广播。</td><td>FLOAT32</td><td>ND</td><td>1</td><td>√</td></tr>
-      <tr><td>clampLow</td><td>输入</td><td>指数输入的截断下限 L。</td><td>可传 nullptr，默认 -60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</td><td>aclScalar</td><td>-</td><td>-</td><td>-</td></tr>
-      <tr><td>clampHigh</td><td>输入</td><td>指数输入的截断上限 H。</td><td>可传 nullptr，默认 60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</td><td>aclScalar</td><td>-</td><td>-</td><td>-</td></tr>
-      <tr><td>out</td><td>输出</td><td>每行的置信度。</td><td>必选；由调用方创建，shape 为 [N] 或 [B,N]，与 hidden 的前导维度一致。</td><td>FLOAT32</td><td>ND</td><td>1、2</td><td>√</td></tr>
-      <tr><td>workspaceSize</td><td>输出</td><td>Device 侧所需 workspace 字节数。</td><td>必选输出指针。</td><td>uint64_t*</td><td>-</td><td>-</td><td>-</td></tr>
-      <tr><td>executor</td><td>输出</td><td>包含算子计算流程的执行器。</td><td>必选输出指针。</td><td>aclOpExecutor**</td><td>-</td><td>-</td><td>-</td></tr>
-    </tbody>
-  </table>
+      <tr>
+        <td>hidden</td>
+        <td>输入</td>
+        <td>待投影的特征。</td>
+        <td><li>必选，shape 为 [N,K1] 或 [B,N,K1]。</li></td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>2、3</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>weight</td>
+        <td>输入</td>
+        <td>所有行共用的投影权重。</td>
+        <td><li>必选，shape 为 [K1+K2]，数据类型与 hidden 一致。</li></td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>markovEmb</td>
+        <td>输入</td>
+        <td>可选的 Markov 特征。</td>
+        <td><li>可传 nullptr；否则 shape 为 [N,K2] 或 [B,N,K2]，rank、前导维度和数据类型与 hidden 一致。</li></td>
+        <td>FLOAT16、BFLOAT16</td>
+        <td>ND</td>
+        <td>2、3</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>temperature</td>
+        <td>输入</td>
+        <td>温度系数 T。</td>
+        <td><li>可传 nullptr，默认 1；否则为 [1] Tensor，值必须非 0。负值允许。不是 Scalar 属性。</li></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>bias</td>
+        <td>输入</td>
+        <td>投影后的逐行偏置。</td>
+        <td><li>可传 nullptr；否则 shape 为 [N]，同一 n 在各 batch 使用相同的 bias[n]。N&gt;1 时不接受 [1] 广播。</li></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>clampLow</td>
+        <td>输入</td>
+        <td>指数输入的截断下限 L。</td>
+        <td><li>可传 nullptr，默认 -60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</li></td>
+        <td>aclScalar</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>clampHigh</td>
+        <td>输入</td>
+        <td>指数输入的截断上限 H。</td>
+        <td><li>可传 nullptr，默认 60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</li></td>
+        <td>aclScalar</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>out</td>
+        <td>输出</td>
+        <td>每行的置信度。</td>
+        <td><li>必选；由调用方创建，shape 为 [N] 或 [B,N]，与 hidden 的前导维度一致。</li></td>
+        <td>FLOAT32</td>
+        <td>ND</td>
+        <td>1、2</td>
+        <td>√</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输出</td>
+        <td>返回用户需要在Device侧申请的workspace大小。</td>
+        <td>必选输出指针。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输出</td>
+        <td>返回op执行器，包含了算子计算流程。</td>
+        <td>必选输出指针。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+  </tbody></table>
 
 - **返回值：**
 
   aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  | 返回值 | 错误码 | 描述 |
-  | :--- | :--- | :--- |
-  | ACLNN_ERR_PARAM_NULLPTR | 161001 | hidden、weight、out、workspaceSize 或 executor 为 nullptr。 |
-  | ACLNN_ERR_PARAM_INVALID | 161002 | 不支持的平台、dtype、rank 或 format；shape 不匹配；维度超出范围；clamp Scalar 无法转换为 FP32。 |
+  第一段接口完成入参校验，出现以下场景报错：
+
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+    <col style="width: 250px">
+    <col style="width: 130px">
+    <col style="width: 650px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>返回值</th>
+        <th>错误码</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>ACLNN_ERR_PARAM_NULLPTR</td>
+        <td>161001</td>
+        <td>传入的hidden、weight、out、workspaceSize或executor是空指针。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td>当前平台不支持该接口。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td>输入或输出的数据类型、数据格式、维度不满足参数说明。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td>hidden、markovEmb、weight、bias或out的shape不匹配，或维度、展平行数及K1+K2超出支持范围。</td>
+      </tr>
+      <tr>
+        <td>ACLNN_ERR_PARAM_INVALID</td>
+        <td>161002</td>
+        <td>clampLow或clampHigh的数据类型不能转换为FLOAT32。</td>
+      </tr>
+  </tbody></table>
 
   temperature 值为 0，或计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。
 
@@ -89,12 +245,39 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 - **参数说明：**
 
-  | 参数名 | 输入/输出 | 描述 |
-  | :--- | :--- | :--- |
-  | workspace | 输入 | Device 侧 workspace 地址。第一段返回大小为 0 时可传 nullptr。 |
-  | workspaceSize | 输入 | 第一段返回的 workspace 字节数。 |
-  | executor | 输入 | 第一段返回的执行器。 |
-  | stream | 输入 | 执行任务的 Stream。 |
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+    <col style="width: 250px">
+    <col style="width: 130px">
+    <col style="width: 650px">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>参数名</th>
+        <th>输入/输出</th>
+        <th>描述</th>
+      </tr></thead>
+    <tbody>
+      <tr>
+        <td>workspace</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace内存地址。第一段返回大小为0时可传nullptr。</td>
+      </tr>
+      <tr>
+        <td>workspaceSize</td>
+        <td>输入</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize获取。</td>
+      </tr>
+      <tr>
+        <td>executor</td>
+        <td>输入</td>
+        <td>op执行器，包含了算子计算流程。</td>
+      </tr>
+      <tr>
+        <td>stream</td>
+        <td>输入</td>
+        <td>指定执行任务的Stream。</td>
+      </tr>
+  </tbody></table>
 
 - **返回值：**
 
@@ -103,14 +286,17 @@ aclnnStatus aclnnConfidenceHeadFused(
 ## 约束说明
 
 - hidden、weight、markovEmb 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperature、bias、out 仅支持 FLOAT32。
-- 所有 Tensor 使用 ND 格式，支持合法非连续视图。输入转连续及输出 ViewCopy 可能增加 workspace；应始终使用第一段返回的大小，不能假定整个接口不需要 workspace。
+- **非连续Tensor**：hidden、weight、markovEmb、temperature和bias支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
 - 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。bias[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
 - K1+K2=0 时仍执行 bias、temperature、clamp 和 Sigmoid。仅在 bias 为空且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；传入 temperature 时仍校验其值。
-- temperature 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。Meta 推导仅校验 shape/dtype，不能判断 Tensor 值。
+- temperature 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。
 - clampLow/clampHigh 各自缺省为 -60/60，按 FP32 计算。执行顺序为先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
 - 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
-- Ascend 950、Ascend 350 共用 arch35（DAV_3510）实现。固定调度无原子累加，为默认确定性实现。
+  <!-- npu="950,350" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>、Ascend 350：aclnnConfidenceHeadFused默认确定性实现。
+
+  <!-- end id8 -->
 
 ## 调用示例
 
