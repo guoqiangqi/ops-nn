@@ -66,7 +66,7 @@ private:
     __aicore__ inline void CopyOutDgammaPartial(const LocalTensor<float>& outBlk, int64_t cOff, uint32_t curC,
                                                 uint32_t rowPitch);
     __aicore__ inline void MulRowsByGamma(const LocalTensor<float>& block, const LocalTensor<U>& gammaBlk,
-                                          uint32_t rows, uint32_t cols, uint32_t rowPitch);
+                                          uint32_t cols, uint32_t rowPitch);
     __aicore__ inline void AddRows(const LocalTensor<float>& mainBlk, const LocalTensor<float>& foldBlk,
                                    uint32_t rows, uint32_t cols, uint32_t rowPitch);
     __aicore__ inline void ReduceRowsFirst(const LocalTensor<float>& dst, const LocalTensor<float>& src,
@@ -509,6 +509,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::CopyInBlockU(const LocalTensor<
 }
 
 // dgamma中间量：out[r][c] = (ds[r][c] - db[r][c]*mean[r]) * rstd[r]
+// mean/rstd按行BRC广播加载，全程向量指令（AIV loop内不允许标量UB读取）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDgammaPartial(const LocalTensor<float>& dsBlk,
                                                                       const LocalTensor<float>& dbBlk,
@@ -518,28 +519,31 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDgammaPartial(const Loca
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlk.GetPhyAddr();
     __ubuf__ float* ubDb = (__ubuf__ float*)dbBlk.GetPhyAddr();
     __ubuf__ float* ubOut = (__ubuf__ float*)outBlk.GetPhyAddr();
-    LocalTensor<float> meanF32 = meanBuf_.Get<float>();
-    LocalTensor<float> rstdF32 = rstdBuf_.Get<float>();
+    __ubuf__ float* ubMean = (__ubuf__ float*)meanBuf_.Get<float>().GetPhyAddr();
+    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdBuf_.Get<float>().GetPhyAddr();
     uint16_t chunkCnt = static_cast<uint16_t>((cols + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> vregDs;
         RegTensor<float> vregDb;
+        RegTensor<float> vregT;
+        RegTensor<float> meanReg;
+        RegTensor<float> rstdReg;
         for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
-            float meanScalar = meanF32.GetValue(r);
-            float rstdScalar = rstdF32.GetValue(r);
-            float negMean = 0.0f - meanScalar;
             __ubuf__ float* rowDs = ubDs + r * rowPitch;
             __ubuf__ float* rowDb = ubDb + r * rowPitch;
             __ubuf__ float* rowOut = ubOut + r * rowPitch;
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, ubMean + r);
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + r);
             uint32_t sreg = cols;
             for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadAlign(vregDs, rowDs + i * VecLen_);
                 LoadAlign(vregDb, rowDb + i * VecLen_);
-                Axpy(vregDs, vregDb, negMean, preg); // vregDs = vregDb*(-mean) + vregDs
-                Muls(vregDs, vregDs, rstdScalar, preg);
-                StoreAlign(rowOut + i * VecLen_, vregDs, preg);
+                Mul(vregT, vregDb, meanReg, preg);
+                Sub(vregT, vregDs, vregT, preg);
+                Mul(vregT, vregT, rstdReg, preg);
+                StoreAlign(rowOut + i * VecLen_, vregT, preg);
             }
         }
     }
@@ -558,10 +562,11 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::CopyOutDgammaPartial(const Loca
 }
 
 // 块逐行乘gamma（原地）：block[r][c] *= gamma[(r%G)][c]
+// 行r=(n,g)，用(n,g)双层循环避免AIV loop内的取模指令
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradCPerG<T, U>::MulRowsByGamma(const LocalTensor<float>& block,
-                                                                const LocalTensor<U>& gammaBlk, uint32_t rows,
-                                                                uint32_t cols, uint32_t rowPitch)
+                                                                const LocalTensor<U>& gammaBlk, uint32_t cols,
+                                                                uint32_t rowPitch)
 {
     __ubuf__ float* ubBlk = (__ubuf__ float*)block.GetPhyAddr();
     __ubuf__ U* ubGamma = (__ubuf__ U*)gammaBlk.GetPhyAddr();
@@ -570,16 +575,19 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::MulRowsByGamma(const LocalTenso
     {
         RegTensor<float> vreg;
         RegTensor<float> gammaReg;
-        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
-            __ubuf__ U* rowGamma = ubGamma + (r % static_cast<uint16_t>(G_)) * rowPitch;
-            __ubuf__ float* rowBlk = ubBlk + r * rowPitch;
-            uint32_t sreg = cols;
-            for (uint16_t i = 0; i < chunkCnt; i++) {
-                MaskReg preg = UpdateMask<float>(sreg);
-                LoadOneTensorForDtypeT<U>(rowGamma, gammaReg, preg, i * VecLen_);
-                LoadAlign(vreg, rowBlk + i * VecLen_);
-                Mul(vreg, vreg, gammaReg, preg);
-                StoreAlign(rowBlk + i * VecLen_, vreg, preg);
+        for (uint16_t g = 0; g < static_cast<uint16_t>(G_); g++) {
+            __ubuf__ U* rowGamma = ubGamma + g * rowPitch;
+            for (uint16_t n = 0; n < static_cast<uint16_t>(N_); n++) {
+                uint32_t r = static_cast<uint32_t>(n) * static_cast<uint32_t>(G_) + g;
+                __ubuf__ float* rowBlk = ubBlk + r * rowPitch;
+                uint32_t sreg = cols;
+                for (uint16_t i = 0; i < chunkCnt; i++) {
+                    MaskReg preg = UpdateMask<float>(sreg);
+                    LoadOneTensorForDtypeT<U>(rowGamma, gammaReg, preg, i * VecLen_);
+                    LoadAlign(vreg, rowBlk + i * VecLen_);
+                    Mul(vreg, vreg, gammaReg, preg);
+                    StoreAlign(rowBlk + i * VecLen_, vreg, preg);
+                }
             }
         }
     }
@@ -702,8 +710,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ProcessStage2Block(int64_t cOff
     }
     if (dxIsRequire_) {
         // 计算 (ds x gamma) 和 (db x gamma)（原地）
-        MulRowsByGamma(dsBlk, gammaBlk, static_cast<uint32_t>(NG_), curC, stage2RowPitch_);
-        MulRowsByGamma(dbBlk, gammaBlk, static_cast<uint32_t>(NG_), curC, stage2RowPitch_);
+        MulRowsByGamma(dsBlk, gammaBlk, curC, stage2RowPitch_);
+        MulRowsByGamma(dbBlk, gammaBlk, curC, stage2RowPitch_);
     }
     inQueGamma_.FreeTensor(gammaBlk);
 }
