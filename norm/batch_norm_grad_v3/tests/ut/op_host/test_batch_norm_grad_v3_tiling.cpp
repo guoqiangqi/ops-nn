@@ -17,6 +17,7 @@
 #include <cstring>
 #include <fstream>
 #include <vector>
+#include <tuple>
 #include <gtest/gtest.h>
 // #include "test_common.h"
 // #include "pad_ops.h"
@@ -1942,7 +1943,50 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_recompute)
               "0 17 0 0 0 5 0 980480241 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_full_load)
+// A2/A3 must keep their original tiling keys and complete serialized layouts,
+// both without output_mask (legacy L0) and with each shared-OpDef mask value.
+// Explicit 910B/910_93 platform information makes CANN reserve 256 bytes of UB;
+// serialized expectations below use 196352 available bytes from 196608 physical bytes.
+using BatchNormGradV3LegacyParam = std::tuple<std::string, int64_t>;
+
+class BatchNormGradV3LegacyTiling : public testing::TestWithParam<BatchNormGradV3LegacyParam> {
+protected:
+    std::map<std::string, std::string>& LegacyPlatform()
+    {
+        legacyPlatform_ = {{"Short_SoC_version", std::get<0>(GetParam())}, {"NpuArch", "2201"}};
+        return legacyPlatform_;
+    }
+
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> LegacyAttrs(bool training) const
+    {
+        std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+            {"is_training", Ops::NN::AnyValue::CreateFrom<bool>(training)},
+            {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5)}};
+        auto bits = std::get<1>(GetParam());
+        if (bits >= 0) {
+            std::vector<bool> mask(optiling::BNG_V3_OUTPUT_MASK_NUM);
+            for (size_t i = 0; i < mask.size(); ++i) {
+                mask[i] = (bits & (int64_t{1} << i)) != 0;
+            }
+            attrs.emplace_back("output_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(mask));
+        }
+        return attrs;
+    }
+
+private:
+    std::map<std::string, std::string> legacyPlatform_;
+};
+
+INSTANTIATE_TEST_SUITE_P(LegacyPlatformsAndMasks, BatchNormGradV3LegacyTiling,
+                         testing::Combine(testing::Values(std::string("Ascend910B"), std::string("Ascend910_93")),
+                                          testing::Range(int64_t{-1}, optiling::BNG_V3_OUTPUT_MASK_ALL + 1)),
+                         [](const testing::TestParamInfo<BatchNormGradV3LegacyParam>& info) {
+                             auto soc = std::get<0>(info.param) == "Ascend910B" ? "A2_" : "A3_";
+                             auto bits = std::get<1>(info.param);
+                             return std::string(soc) + (bits < 0 ? "Default" : "Mask" + std::to_string(bits));
+                         });
+
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_infer_full_load)
 {
     gert::StorageShape dy_shape = {{5, 2, 3, 4}, {5, 2, 3, 4}};
     gert::StorageShape x_shape = {{5, 2, 3, 4}, {5, 2, 3, 4}};
@@ -1992,6 +2036,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_full_load)
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2024,14 +2070,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_full_load)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2045,10 +2091,10 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_full_load)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-              "12 0 2 0 5 0 80 0 1 0 1 0 183 0 2 0 925353388 0 ");
+              "12 0 2 0 5 0 80 0 1 0 1 0 182 0 2 0 925353388 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load)
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_infer_split_load)
 {
     gert::StorageShape dy_shape = {{50, 40, 30, 40}, {50, 40, 30, 40}};
     gert::StorageShape x_shape = {{50, 40, 30, 40}, {50, 40, 30, 40}};
@@ -2098,6 +2144,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load)
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2130,14 +2178,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2151,10 +2199,10 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-              "1200 0 40 0 50 0 60000 0 1 0 1 0 12280 0 10 0 5 0 0 0 10 0 40 0 925353388 0 ");
+              "1200 0 40 0 50 0 60000 0 1 0 1 0 12264 0 10 0 5 0 0 0 10 0 40 0 925353388 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load_cross_core)
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_infer_split_load_cross_core)
 {
     gert::StorageShape dy_shape = {{50, 2, 30, 40}, {50, 2, 30, 40}};
     gert::StorageShape x_shape = {{50, 2, 30, 40}, {50, 2, 30, 40}};
@@ -2204,6 +2252,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load_cross_cor
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2236,14 +2286,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load_cross_cor
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2258,11 +2308,11 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_infer_split_load_cross_cor
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "1200 0 2 0 50 0 60000 0 0 0 0 0 12288 0 10 0 1 0 1 0 0 0 3 0 2 0 34 0 17 0 3 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        "1200 0 2 0 50 0 60000 0 0 0 0 0 12272 0 10 0 1 0 1 0 0 0 3 0 2 0 34 0 17 0 3 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
         "0 0 0 5 0 10 0 40 0 925353388 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_full_load)
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_full_load)
 {
     gert::StorageShape dy_shape = {{5, 2, 3, 4}, {5, 2, 3, 4}};
     gert::StorageShape x_shape = {{5, 2, 3, 4}, {5, 2, 3, 4}};
@@ -2312,6 +2362,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_full_load)
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2344,14 +2396,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_full_load)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2365,10 +2417,10 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_full_load)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-              "12 0 2 0 5 0 80 0 1 0 1 0 137 0 2 0 925353388 0 ");
+              "12 0 2 0 5 0 80 0 1 0 1 0 136 0 2 0 925353388 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load)
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load)
 {
     gert::StorageShape dy_shape = {{50, 40, 30, 40}, {50, 40, 30, 40}};
     gert::StorageShape x_shape = {{50, 40, 30, 40}, {50, 40, 30, 40}};
@@ -2420,6 +2472,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load)
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2451,14 +2505,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2472,10 +2526,10 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-              "1200 0 40 0 50 0 60000 0 1 0 1 0 12280 0 10 0 5 0 0 0 10 0 40 0 925353388 0 ");
+              "1200 0 40 0 50 0 60000 0 1 0 1 0 12264 0 10 0 5 0 0 0 10 0 40 0 925353388 0 ");
 }
 
-TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load_corss_core)
+TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_corss_core)
 {
     gert::StorageShape dy_shape = {{50, 2, 30, 40}, {50, 2, 30, 40}};
     gert::StorageShape x_shape = {{50, 2, 30, 40}, {50, 2, 30, 40}};
@@ -2527,6 +2581,8 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load_corss_cor
                              .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            LegacyPlatform());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2558,14 +2614,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load_corss_cor
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(true)},
-                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-05)}})
+                      .NodeAttrs(LegacyAttrs(is_training))
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", LegacyPlatform());
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -2580,7 +2636,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_910b_train_split_load_corss_cor
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
         to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize()),
-        "1200 0 2 0 50 0 60000 0 0 0 0 0 12288 0 10 0 1 0 1 0 0 0 3 0 2 0 34 0 17 0 3 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+        "1200 0 2 0 50 0 60000 0 0 0 0 0 12272 0 10 0 1 0 1 0 0 0 3 0 2 0 34 0 17 0 3 0 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
         "0 0 0 5 0 10 0 40 0 925353388 0 ");
 }
 

@@ -17,9 +17,9 @@
 
 class BatchNormGradV3MaskWorkspaceUt : public testing::TestWithParam<std::array<bool, 2>> {
 protected:
-    void CheckMask(bool fast, op::SocVersion legacySoc = op::SocVersion::ASCEND910B)
+    void CheckMask(bool fast, op::SocVersion soc = op::SocVersion::ASCEND950, bool training = true)
     {
-        op::SocVersionManager platform(fast ? legacySoc : op::SocVersion::ASCEND950);
+        op::SocVersionManager platform(soc);
         auto expectedOutputs = GetParam();
         auto dy = TensorDesc({2, 16, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
         auto x = TensorDesc({2, 16, 8, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
@@ -36,12 +36,12 @@ protected:
         uint64_t workspace = 0;
         if (fast) {
             auto ut = OP_API_UT(aclnnFastBatchNormBackward,
-                                INPUT(dy, x, weight, mean, variance, savedMean, savedRstd, true, 1e-5, mask, 0),
+                                INPUT(dy, x, weight, mean, variance, savedMean, savedRstd, training, 1e-5, mask, 0),
                                 OUTPUT(dx, dweight, dbias));
             EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_SUCCESS);
         } else {
             auto ut = OP_API_UT(aclnnBatchNormBackward,
-                                INPUT(dy, x, weight, mean, variance, savedMean, savedRstd, true, 1e-5, mask),
+                                INPUT(dy, x, weight, mean, variance, savedMean, savedRstd, training, 1e-5, mask),
                                 OUTPUT(dx, dweight, dbias));
             EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace), ACLNN_SUCCESS);
         }
@@ -50,8 +50,27 @@ protected:
 
 TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnBatchNormBackward) { CheckMask(false); }
 // Compatibility: A2/A3 keep their original L0 attributes and L2 mask handling.
-TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnFastBatchNormBackwardA2) { CheckMask(true); }
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnFastBatchNormBackwardA2) { CheckMask(true, op::SocVersion::ASCEND910B); }
 TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnFastBatchNormBackwardA3) { CheckMask(true, op::SocVersion::ASCEND910_93); }
+
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnFastBatchNormBackwardA2Infer)
+{
+    CheckMask(true, op::SocVersion::ASCEND910B, false);
+}
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnFastBatchNormBackwardA3Infer)
+{
+    CheckMask(true, op::SocVersion::ASCEND910_93, false);
+}
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnBatchNormBackwardA2) { CheckMask(false, op::SocVersion::ASCEND910B); }
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnBatchNormBackwardA3) { CheckMask(false, op::SocVersion::ASCEND910_93); }
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnBatchNormBackwardA2Infer)
+{
+    CheckMask(false, op::SocVersion::ASCEND910B, false);
+}
+TEST_P(BatchNormGradV3MaskWorkspaceUt, AclnnBatchNormBackwardA3Infer)
+{
+    CheckMask(false, op::SocVersion::ASCEND910_93, false);
+}
 
 INSTANTIATE_TEST_SUITE_P(AllMasks, BatchNormGradV3MaskWorkspaceUt,
                          testing::Values(std::array<bool, 2>{true, true}, std::array<bool, 2>{true, false},
