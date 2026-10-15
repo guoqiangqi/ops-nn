@@ -1,6 +1,7 @@
 # GroupedQuantMaxV2 A5 validation
 
 Run after the V2 run package and the torch extension have been installed:
+The HIFLOAT8 CPU golden requires `en-dtypes` in the test Python environment.
 
 ```bash
 source /home/h00944173/CANN/CANN0915/cann/set_env.sh
@@ -18,6 +19,6 @@ script requires exactly 20 matching V2 kernel rows and averages the fastest 10.
 Keep each profiler directory and JSON result alongside the commit SHA.
 
 The FP8 accuracy cases compare CPU FP64 golden, NPU small-op composition and
-the fused operator. HIFLOAT8 `y` is currently recorded as bytes because PyTorch
-exposes it as uint8; numerical HIFLOAT8 comparison needs a decoder. `amax` is
-still compared against the CPU golden in that case.
+the fused operator. For HIFLOAT8, `en-dtypes` casts and decodes the CPU/NPU
+small-op results and the fused raw output bytes. Both numeric errors and exact
+bit equality rates are recorded.
