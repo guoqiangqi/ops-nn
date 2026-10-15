@@ -104,3 +104,12 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: simplified-key-protocol-tests
+        name: Simplified-key protocol host tests
+        entry: python3 -m unittest discover -s tests/host -p test_simplified_key_fp8_fp4.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/util/(insert_simplified_keys|parse_ini_to_json)\.py|common/inc/op_host/op_const_def_nn\.h|tests/host/test_simplified_key_fp8_fp4\.py)$
