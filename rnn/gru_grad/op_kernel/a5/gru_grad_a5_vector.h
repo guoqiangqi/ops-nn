@@ -197,20 +197,35 @@ __aicore__ inline void ReadHPrev(int64_t tIdx, int64_t mStart, int64_t bOff, int
     }
 }
 
+// P1b: 快路径判定缓存——形状派生量（H 对齐性、staging 容量、tile 数）kernel 内恒定，
+// VecProcess 入口一次算齐，逐步谓词退化为单次 bool 读（消每步乘除比较重算）。
+__aicore__ inline void InitFastPathCache()
+{
+    if (this->fastPathInit_) {
+        return;
+    }
+    this->hAlign8Ok_ = (this->H % this->alignPara) == 0;
+    this->mergedShapeOk_ = this->hAlign8Ok_;
+    const int64_t hAFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+    const int64_t vfVL = static_cast<int64_t>(AscendC::GetVecLen() / sizeof(float));
+    this->scatterVOk_ = (hAFull % vfVL) == 0;
+    this->stagingCapRows_ = this->allocLength / (3 * hAFull);
+    int64_t mStart = 0, mCnt = 0;
+    if (this->GetCoreRows(mStart, mCnt) && mCnt > 0) {
+        const int64_t hTiles = (this->H + this->vecHTile_ - 1) / this->vecHTile_;
+        const int64_t bTiles = (mCnt + this->vecBTile_ - 1) / this->vecBTile_;
+        const int64_t pfRows = (mCnt < this->vecBTile_) ? mCnt : this->vecBTile_;
+        this->dhPrevUbPath_ = !this->tiling->isSeqLength && hTiles == 1 && bTiles == 1;
+        this->pfCapOk_ = bTiles == 1 && pfRows * hAFull <= this->allocLength;
+    }
+    this->fastPathInit_ = true;
+}
+
 // R17: dhPrev UB 驻留快路径判定 —— 单 b/H tile + 定长 + 非变长 + fp32(半精度变体保 round-back 契约 §5.2)。
 __aicore__ inline bool DhPrevUbPath()
 {
     if constexpr (sizeof(DTYPE) == 4) {
-        if (this->tiling->isSeqLength || (this->H % this->alignPara) != 0) {
-            return false;
-        }
-        int64_t mStart = 0, mCnt = 0;
-        if (!this->GetCoreRows(mStart, mCnt) || mCnt <= 0) {
-            return false;
-        }
-        const int64_t hTiles = (this->H + this->vecHTile_ - 1) / this->vecHTile_;
-        const int64_t bTiles = (mCnt + this->vecBTile_ - 1) / this->vecBTile_;
-        return hTiles == 1 && bTiles == 1;
+        return this->dhPrevUbPath_;
     } else {
         return false;
     }
@@ -539,42 +554,75 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
             nextGhOff = nextGateIdx * B * H;
         }
         if (!this->tiling->isSeqLength) {
-            int64_t pfBTiles = (mCnt + bTile - 1) / bTile;
             // ⚠ 预取仅限单 bTile 且整行落 UB 预算:
             //   1) pfBTiles>=2 时各 tile 重复写 ubN*[0] 互踩——消费端(LoadGatesAndHPrev/LoadGradH)
             //      恒从缓冲头读 bRows 行, 后一 tile 覆盖前一 tile 首行 → 本 AIV 首行门控错
             //      (H2048B128/H4096B63 fp32 rel~1.2, 坏行=mStart+0 实证);
             //   2) bRows*H 超 allocLength 时 MTE2 越界写 UB(原 R21 预算门)。
+            // P1b: 容量/单tile判定缓存; P1c: 7 面装载共享一份 cp（逐步恒定, 原 7×15-20
+            // 条标量装配 → 1×; fp32 + 块长 32B 对齐域, 与 CopyInRow 快路径逐参一致）。
             const int64_t hAlignedFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
-            const int64_t pfRows = (mCnt < bTile) ? mCnt : bTile;
-            if (pfBTiles == 1 && pfRows * hAlignedFull <= this->allocLength) {
-                CopyInRow(this->inputGm.updateGateGm, this->ubNUpdate, nextGhOff + mStart * H, mCnt, this->H,
-                          hAlignedFull, 0);
-                CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + mStart * H, mCnt, this->H,
-                          hAlignedFull, 0);
-                CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + mStart * H, mCnt, this->H,
-                          hAlignedFull, 0);
-                CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
-                // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
-                CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
-                this->gatesPrefetched = true;
-                // R41a: hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
-                // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:
-                // nextT==0 → initHGm, 否则 outputHGm[prevIdx(nextT)]。
-                if ((this->H % this->alignPara) == 0) {
-                    const int64_t nextT = tIdx - 1;
-                    if (nextT == 0) {
-                        CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H,
-                                  hAlignedFull, 0);
+            if (this->pfCapOk_) {
+                const int64_t pitchBytes = hAlignedFull * static_cast<int64_t>(sizeof(float));
+                if constexpr (sizeof(DTYPE) == 4) {
+                    // fp32 共参快路径（块长 32B 对齐前提与 CopyInRow 内部一致）
+                    if ((this->H * FLOAT_BYTES) % BLOCK_BYTES == 0) {
+                        DataCopyExtParams cp(static_cast<uint16_t>(mCnt), static_cast<uint32_t>(this->H * FLOAT_BYTES),
+                                             0, (pitchBytes - this->H * FLOAT_BYTES) / BLOCK_BYTES, 0);
+                        DataCopyPadExtParams<DTYPE> pp(true, 0, 0, 0);
+                        DataCopyPad(this->ubNUpdate, this->inputGm.updateGateGm[nextGhOff + mStart * H], cp, pp);
+                        DataCopyPad(this->ubNNew, this->inputGm.newGateGm[nextGhOff + mStart * H], cp, pp);
+                        DataCopyPad(this->ubNReset, this->inputGm.resetGateGm[nextGhOff + mStart * H], cp, pp);
+                        DataCopyPad(this->ubNHN, this->inputGm.hNGm[nextGhOff + mStart * H], cp, pp);
+                        DataCopyPad(this->ubNDy, this->inputGm.dyGm[nextGhOff + mStart * H], cp, pp);
+                        this->gatesPrefetched = true;
+                        if (this->hAlign8Ok_) {
+                            const int64_t nextT = tIdx - 1;
+                            if (nextT == 0) {
+                                DataCopyPad(this->ubGate, this->inputGm.initHGm[mStart * this->H], cp, pp);
+                            } else {
+                                const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
+                                DataCopyPad(this->ubGate,
+                                            this->inputGm.outputHGm[prevIdx * this->B * this->H + mStart * this->H],
+                                            cp, pp);
+                            }
+                            this->hpPrefetched = true;
+                        }
                     } else {
-                        const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
-                        CopyInRow(this->inputGm.outputHGm, this->ubGate,
-                                  prevIdx * this->B * this->H + mStart * this->H, mCnt, this->H, hAlignedFull, 0);
+                        this->PrefetchFallback(tIdx, isReverse, nextGhOff, mStart, mCnt, hAlignedFull);
                     }
-                    this->hpPrefetched = true;
+                } else {
+                    this->PrefetchFallback(tIdx, isReverse, nextGhOff, mStart, mCnt, hAlignedFull);
                 }
             }
         }
+    }
+}
+
+// P1c: 预取回退路径（fp16 或 fp32 非对齐块长）——与原 CopyInRow×7 行为逐参一致。
+__aicore__ inline void PrefetchFallback(int64_t tIdx, bool isReverse, int64_t nextGhOff, int64_t mStart, int64_t mCnt,
+                                         int64_t hAlignedFull)
+{
+    CopyInRow(this->inputGm.updateGateGm, this->ubNUpdate, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
+    CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    this->gatesPrefetched = true;
+    // R41a: hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
+    // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:
+    // nextT==0 → initHGm, 否则 outputHGm[prevIdx(nextT)]。
+    if (this->hAlign8Ok_) {
+        const int64_t nextT = tIdx - 1;
+        if (nextT == 0) {
+            CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H, hAlignedFull, 0);
+        } else {
+            const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
+            CopyInRow(this->inputGm.outputHGm, this->ubGate,
+                      prevIdx * this->B * this->H + mStart * this->H, mCnt, this->H, hAlignedFull, 0);
+        }
+        this->hpPrefetched = true;
     }
 }
 
@@ -624,8 +672,8 @@ __aicore__ inline bool GateGradsMergedOk(int64_t bRows, int64_t hLen, int64_t hA
         // 且要求 3H 行距 32B 对齐（H%8==0）：整行 [rows,3H] 写出走多行快路径；
         // 非对齐 H 的 per-row DataCopyPad 尾块会越界写破坏下一行首元素（H=85 实证，
         // GM 行距 3H 无对齐余量），回退原逐门路径（其尾块溢出落在本行 padding 内无害）。
-        return hLen == this->H && (this->H % this->alignPara) == 0 &&
-               bRows * 3 * hAligned <= this->allocLength;
+        // P1b: 形状侧判定 Init 缓存；容量比较改预除上界（hLen==H 时 hAligned==hiddenSizeAligned）。
+        return hLen == this->H && this->mergedShapeOk_ && bRows <= this->stagingCapRows_;
     }
 }
 
@@ -696,9 +744,8 @@ __aicore__ inline bool GateGradsScatterOk(int64_t bRows, int64_t hLen, int64_t h
     } else {
         // R40 前置（单 hTile + H%8==0 + staging 容量）之上加整拍约束 hA%VL==0：
         // scatter 循环无尾拍掩码（CreateMask 全满），StoreAlign 地址恒 32B 对齐。
-        // H=88（hA=88）等非 64 整除域回退 R40 装配路径。
-        const int64_t vfVL = static_cast<int64_t>(AscendC::GetVecLen() / sizeof(float));
-        return GateGradsMergedOk(bRows, hLen, hAligned) && (hAligned % vfVL) == 0;
+        // H=88（hA=88）等非 64 整除域回退 R40 装配路径。P1b: 整拍判定 Init 缓存。
+        return GateGradsMergedOk(bRows, hLen, hAligned) && this->scatterVOk_;
     }
 }
 
@@ -724,10 +771,21 @@ __aicore__ inline void ComputeGateGradsScatter(int64_t gmOffGi, int64_t batchHOf
     this->hpPreserved_ = true;   // R41b: 本步 hp 已保留（Tail 单 tile 域消费）
     SyncVtoM3();   // VF scatter → MTE3（替代 V→M2→M3 传递链）
     // 整行连续写出: [rows, 3H] 平面一次 MTE3；vSyncPreDone——上方已建立 V→M3 序。
-    CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned, true);
-    CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned, true);
+    // P1c: dGi/dGh 同参共享一份 cp（bRows/块长/行距逐步恒定, 原 2× 装配 → 1×）。
+    if constexpr (sizeof(DTYPE) == 4) {
+        const int64_t blockLen = 3 * hLen * FLOAT_BYTES;
+        const int64_t pitchBytes = 3 * hAligned * FLOAT_BYTES;
+        DataCopyExtParams cp(static_cast<uint16_t>(bRows), static_cast<uint32_t>(blockLen),
+                             (pitchBytes - blockLen) / BLOCK_BYTES,
+                             static_cast<int64_t>(this->H * GRU_GATE_SIZE - 3 * hLen) * FLOAT_BYTES, 0);
+        DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cp);
+        DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cp);
+    } else {
+        CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+                   3 * hAligned, true);
+        CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+                   3 * hAligned, true);
+    }
     // R41c: DhPrevUbPath 快路径下 dhFromHGm 无 GM 读者（Accumulate 直取 ubHPrev、
     // DcciStepSlices 已跳过）——MTE3 盲写出链。慢路径（多 bTile/变长）保留 GM 写。
     if (!this->DhPrevUbPath()) {
