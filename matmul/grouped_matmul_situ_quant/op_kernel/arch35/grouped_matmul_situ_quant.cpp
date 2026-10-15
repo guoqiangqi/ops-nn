@@ -20,13 +20,13 @@
  *   stage-1  AIC+AIV: ops-tensor GroupedWeightPrologueMx + GmmWeightQuantMxKernel
  *            x(E4M3) @ weight(E2M1) with E8M0 scaleA/scaleB -> gmmOut(BF16, workspace)
  *            --- AscendC::SyncAll() ---
- *   stage-2  AIV: standalone A5 SituMxQuant implementation
+ *   stage-2  AIV: fusion-local implementation aligned with A5 SituMxQuant
  *            Situ + per-32-value MX quant -> y(FP8 E4M3) + yScale(E8M0)
  */
 #include "kernel_operator.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 #include "gmsq_gmm_mx.h"
-#include "quant/situ_mx_quant/op_kernel/arch35/situ_mx_quant_axis_last.h"
+#include "gmsq_situ_mx_quant_axis_last.h"
 
 using namespace GMSQ;
 

@@ -40,9 +40,14 @@ Stage 1（ops-tensor MX GMM 组件）
 
 AscendC::SyncAll()
 
-Stage 2（直接复用 quant/situ_mx_quant 的 arch35 kernel）
+Stage 2（融合目录内的 A5 SituMxQuant 等价实现）
   BF16 -> Situ -> 每 32 值共享指数 -> E4M3 y + E8M0 y_scale
 ```
+
+Stage 2 的 RegBase 计算代码与 `quant/situ_mx_quant` A5 基线逐行对齐，但源码保存在本算子的
+`op_kernel/arch35/gmsq_situ_mx_quant_*.h`。这是构建边界要求：每个算子只打包自己的
+`op_kernel`，不能 include 另一个算子的私有 `op_kernel` 路径。该本地化不增加额外 launch，
+也不改变设备端指令序列。
 
 ops-tensor 组件负责设备端 scheduler、weight prologue、MMAD 和同步，但不生成算子的 host tiling DTO。因此本算子的 host tiling 必须显式对齐 A5 单算子：
 

@@ -5,6 +5,11 @@
 > 结论优先级：本文取代本目录中早期关于 `baseM=64`、`INT8 y + FP32 row scale`
 > 的阶段性结论。
 
+> **构建边界补充：** 本文最初所说的“直接实例化单算子实现”曾通过跨算子私有
+> `op_kernel` include 完成，源码树内可解析，但算子独立打包后不可解析。现已将相同
+> RegBase 实现完整本地化到融合算子目录；算法仍与 A5 基线逐行一致。详见
+> [compile_fix_vector_localization.md](./compile_fix_vector_localization.md)。
+
 ## 1. 结论
 
 1. 需要调整 tiling，不是因为“融合算子必须自己发明一套切块”，而是
@@ -17,9 +22,10 @@
 3. 更根本的偏差在后处理语义：A5 `situ_mx_quant` 输出是
    `E4M3 [M,H] + E8M0 [M,ceil(H/64),2]`，早期融合版却是逐行
    `INT8 [M,H] + FP32 [M]`。两者不只是数据类型不同，分组、scale 算法、核间分工和精度标准都不同。
-4. 本轮不再继续修补旧的 Situ/absmax/INT8 kernel，而是在融合 kernel 中直接实例化
-   `quant/situ_mx_quant` 的 arch35 `SituMxQuantAxisLast<BF16,E4M3,RINT>`。这使
-   `empty_experts`、`M tail`、`linear_beta=0` 都与单算子走同一份设备端计算逻辑。
+4. 本轮不再继续修补旧的 Situ/absmax/INT8 kernel，而是在融合 kernel 中实例化
+   本地化的 arch35 `SituMxQuantAxisLast<BF16,E4M3,RINT>`。本地文件的函数体与
+   `quant/situ_mx_quant` A5 基线逐行一致，使 `empty_experts`、`M tail`、
+   `linear_beta=0` 都走相同设备端计算逻辑，同时满足算子独立打包要求。
 5. Stage 1 的 MX GMM 仍然复用 ops-tensor 现有组件，没有自研 MMAD、weight prologue
    或 scheduler。融合仓只保留一层与官方 GMM adapter 同构的参数适配。
 

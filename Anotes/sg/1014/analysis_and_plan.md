@@ -1,5 +1,9 @@
 # GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
 
+> **2026-10-15 构建修复：** 跨算子 include 导致的
+> `situ_mx_quant_tiling_data.h not found` 原因、完整 Vector 本地化方案和修改验证见
+> [compile_fix_vector_localization.md](./compile_fix_vector_localization.md)。
+
 > **2026-10-15 第四轮更正：** A5 单算子基线已明确为 MXFP8×MXFP4 GMM
 > 加 SituMxQuant，当前接口、M256/N-resplit tiling、E4M3+E8M0 输出和
 > `1539×3584` 业务 shape 以

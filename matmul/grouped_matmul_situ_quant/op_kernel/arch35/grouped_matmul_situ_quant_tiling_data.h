@@ -18,13 +18,42 @@
  *        grouped_matmul_situ_quant.
  *
  * MX-only layout: stage-1 MXFP8 x MXFP4 GMM, workspace bookkeeping and
- * stage-2 SituMxQuant.  The stage-2 DTO is reused from the standalone A5
- * baseline so its M/N grid and UB batching contract stay identical.
+ * stage-2 SituMxQuant.  The stage-2 DTO is defined locally because the kernel
+ * build packages each operator independently; it must remain layout-identical
+ * to quant/situ_mx_quant's A5 baseline DTO.
  */
 #pragma once
 
 #include <cstdint>
-#include "quant/situ_mx_quant/op_kernel/arch35/situ_mx_quant_tiling_data.h"
+
+// Layout-compatible local copy of the standalone A5 SituMxQuant tiling DTO.
+// Do not include another operator's private op_kernel directory here: only
+// this operator's op_kernel tree is copied into its AscendC build package.
+struct SituMxQuantTilingData {
+    int64_t usedCoreNum;
+
+    int64_t inputDim0;
+    int64_t inputDim1;
+    int64_t inputDim2;
+
+    int64_t dimNBlockNum;
+
+    int64_t maxBasicNumUbDim2;
+    int64_t maxBasicNumUbDim1;
+
+    int64_t nCoreNum;
+    int64_t mCorePerB;
+
+    int64_t frontCoreNum;
+    int64_t tailCoreBasicNumDim1;
+
+    int64_t activateLeft;
+    float beta;
+    float linearBeta;
+    int64_t hasLinearBeta;
+};
+static_assert(sizeof(SituMxQuantTilingData) == 112,
+              "SituMxQuantTilingData must remain ABI-compatible with the standalone A5 baseline");
 
 namespace GMSQ {
 
