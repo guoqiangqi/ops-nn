@@ -1007,21 +1007,16 @@ __aicore__ inline void StoreDhPrev()
 // "行片段"而非"列"，dGiT 实为 dGi 的行拷贝（f2a ws 实证 dGiT[0:4]==dGi[0:4]），dW 两路 A 侧全错。
 // 每任务写完即对本块 DataCacheCleanAndInvalid（cv-sync 纪律 5：生产者侧刷新）。
 // ------------------------------------------------------------------------------------------------
-// R25: 16x8 tile 转置的 Gather 偏移表(字节粒度), 整 TPR=16 tile batch 共表:
-// dst[k*128+i] = src[k*128 + (i%16)*8 + i/16] → off[k*128+i] = (k*128+(i%16)*8+i/16)*4
-// 2048 项 × uint32 = 8KB, 写入 ubTmp2(转置期间独占)。整批一次 Gather 调用(调用开销
-// /16), 尾批 n<16 用前 n*128 项即可(表前缀恰好有效)。
-// R25: 16x8 tile 转置的 Gather 偏移表(字节粒度), 整 TPR=16 tile batch 共表:
-// dst[k*128+i] = src[k*128 + (i%16)*8 + i/16] → off[k*128+i] = (k*128+(i%16)*8+i/16)*4
-// 2048 项 × uint32 = 8KB, 写入 ubTmp2(转置期间独占)。整批一次 Gather 调用(调用开销
-// /16), 尾批 n<16 用前 n*128 项即可(表前缀恰好有效)。
+// A3: 条带 Gather 偏移表（字节粒度，固定与 run 无关）: staged[r*SC+m] = loaded[m*8+r]。
+// 载入区 [rowsThis×8] 行距 8；staged 区 [8×SC] 行距 SC；尾 run 的 m≥rowsThis 项聚到
+// 暂存垃圾尾（M3 按 rowsThis 截断不写出）。
 __aicore__ inline void InitTransGatherOffsets()
 {
     auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
-    for (int64_t k = 0; k < 16; ++k) {
-        for (int64_t i = 0; i < TRANS_GROUP * 8; ++i) {
-            offView.SetValue(k * TRANS_GROUP * 8 + i,
-                             static_cast<uint32_t>((k * TRANS_GROUP * 8 + (i % TRANS_GROUP) * 8 + i / TRANS_GROUP) * 4));
+    for (int64_t r = 0; r < 8; ++r) {
+        for (int64_t m = 0; m < TRANS_STRIP_COLS; ++m) {
+            offView.SetValue(r * TRANS_STRIP_COLS + m,
+                             static_cast<uint32_t>((m * 8 + r) * 4));
         }
     }
 }
@@ -1064,82 +1059,37 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
         }
         constexpr int64_t TILE_C = 8;
         constexpr int64_t STAGE_OFF = 2048;
-        const bool mteOK = (rows % 8 == 0);
-        const int64_t fullColTiles = bandCols / TILE_C;
+        constexpr int64_t SC = TRANS_STRIP_COLS;
+        // A3: 条带化转置——[8 列 × SC 行] run: 1 MTE2 + 1 Gather + 1 M3。
+        // 消融实证 v4 每-tile 微事务结构使转置占内核 49.2%(3.8ms, 有效带宽仅 ~10GB/s);
+        // 条带合并后微事务数 /31(xT) ~ /16(hPrevT), 且 8 对齐列带分配消除 4B 尾列中继
+        // (bench: xT band=5 列全中继 / hPrevT band=10 列 2 列中继——微事务风暴主源)。
+        // 同步链: [load → M2→V → Gather → V→M3 → M3 → M3→M2], 逐 run 的 M3→M2 经
+        // [MTE3→MTE2→V] 传递序护下 run Gather 对暂存区的覆写（与 v4 批结构同构）。
+        const int64_t fullSub = bandCols / TILE_C;
         const int64_t tailCols = bandCols % TILE_C;
-        const int64_t totalTasks = groups * fullColTiles;
-        // v4: TPR-tile 一轮批量同步（v3 每 tile 3 次事件 × 1200 tiles ≈ 0.4-0.6ms/launch）
-        constexpr int64_t TPR = 16;  // UB 恰容纳: gather[0,2048)+staging[2048,4096) 各 16 tile
-        for (int64_t task0 = localIdx; task0 < totalTasks; task0 += pairStride * TPR) {
-            // ⚠ ceil 修正: 原 floor 丢每个 AIV 的最后一个 task((totalTasks-task0) 为偶数时,
-            // 如 totalTasks=10/task0=1 只做 1,3,5,7 丢 9)→漏转置 tile 读到未初始化 workspace
-            // (NaN 位型) —— v4 路径 NaN 根因, floor/ceil 一字之差。
-            int64_t n = (totalTasks - task0 + pairStride - 1) / pairStride;
-            n = (n < TPR) ? n : TPR;
-            bool allFull = mteOK;
-            for (int64_t k = 0; k < n; ++k) {
-                const int64_t task = task0 + k * pairStride;
-                const int64_t g = task / fullColTiles;
-                const int64_t ct = task % fullColTiles;
-                const int64_t r0 = g * TRANS_GROUP;
-                const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
-                if (rCnt != TRANS_GROUP) {
-                    allFull = false;
-                }
-                const int64_t c0 = colStart + ct * TILE_C;
-                CopyInRow(srcGm, this->ubTmp[k * TRANS_GROUP * TILE_C], r0 * cols + c0, rCnt, TILE_C,
-                          TILE_C, cols - TILE_C);
-            }
+        const int64_t runsPerSub = (rows + SC - 1) / SC;
+        const int64_t totalRuns = fullSub * runsPerSub;
+        for (int64_t run = localIdx; run < totalRuns; run += pairStride) {
+            const int64_t sb = run / runsPerSub;
+            const int64_t rc = run % runsPerSub;
+            const int64_t c0 = colStart + sb * TILE_C;
+            const int64_t r0 = rc * SC;
+            const int64_t rowsThis = (rows - r0 < SC) ? (rows - r0) : SC;
+            // 载入 [rowsThis × 8]（块长 32B 多行快路径，单 MTE2），行距 8 落 ubTmp[0,2048)
+            CopyInRow(srcGm, this->ubTmp, r0 * cols + c0, rowsThis, TILE_C, TILE_C, cols - TILE_C);
             SyncM2toV();
-            if (allFull) {
-                // R25: 向量引擎 Gather(AscendC::Gather, 库路径)替代 v6 标量置换——
-                // 每 tile 一次向量调用 vs 128 次标量访存(转置标量 ~0.9ms/层的主项)。
-                // 偏移表字节粒度(impl: ShiftRights 2 得 B32 元素索引); dst[i]=src[(i%16)*8+i/16]。
-                // 若库 Gather 在此工具链亦静默 no-op(此前自写 __simd_vf__ 探针实证不执行),
-                // grad_check 将立即失败——以此作为可用性判据。
-                // R25: 向量 Gather(AscendC::Gather 库路径)整批置换 16 tile——v4 的 NaN 根因是
-                // 写出 dstStride 单位错(已修), Gather 本身在 dstStride 修复后的基座上验证。
-                auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
-                Gather(this->ubTmp[STAGE_OFF], this->ubTmp, offView, static_cast<uint32_t>(0),
-                       static_cast<uint32_t>(n * TRANS_GROUP * 8));
-                SyncVtoM3();
-                for (int64_t k = 0; k < n; ++k) {
-                    const int64_t task = task0 + k * pairStride;
-                    const int64_t g = task / fullColTiles;
-                    const int64_t ct = task % fullColTiles;
-                    const int64_t r0 = g * TRANS_GROUP;
-                    const int64_t c0 = colStart + ct * TILE_C;
-                    // ⚠ dstStride 单位修正: GM 侧 stride 为字节粒度 gap(官方内置算子实证
-                    // srcStride=dim2-blockLen 字节)。原 /BLOCK_BYTES 使 gap 缩 32 倍 → 目的行
-                    // 互相踩踏 → NaN(v4 路径根因)。
-                    DataCopyExtParams cp(static_cast<uint16_t>(TILE_C),
-                                         static_cast<uint32_t>(TRANS_GROUP * FLOAT_BYTES), 0,
-                                         dstPitch * FLOAT_BYTES - TRANS_GROUP * FLOAT_BYTES, 0);
-                    DataCopyPad(dstGm[c0 * dstPitch + r0], this->ubTmp[STAGE_OFF + k * TRANS_GROUP * TILE_C], cp);
-                }
-                SyncM3toM2();   // [BISECT2] 全排空版
-            } else {
-                // ⚠ 逐列回退(与尾列循环同款 PROVEN 路径): 原 tile 内标量读 ubTmp[r*8+c] 落在
-                // 非 32B 对齐位(c∈[1,8)),I=520 实证全奇数 dst 行错(378/768);逐列 staging 使
-                // 标量读恒在 r*alignPara 对齐位。用 ubTmp3(避开 ubTmp2 的 Gather 偏移表)。
-                for (int64_t k = 0; k < n; ++k) {
-                    const int64_t task = task0 + k * pairStride;
-                    const int64_t g = task / fullColTiles;
-                    const int64_t ct = task % fullColTiles;
-                    const int64_t r0 = g * TRANS_GROUP;
-                    const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
-                    const int64_t c0 = colStart + ct * TILE_C;
-                    for (int64_t c = 0; c < TILE_C; ++c) {
-                        CopyInRow(srcGm, this->ubTmp3, r0 * cols + c0 + c, rCnt, 1, this->alignPara, cols - 1);
-                        SyncM2toV();
-                        for (int64_t r = 0; r < rCnt; ++r) {
-                            dstGm.SetValue((c0 + c) * dstPitch + r0 + r,
-                                           this->ubTmp3.GetValue(r * this->alignPara));
-                        }
-                        PipeBarrier<PIPE_ALL>();   // 标量读 → 下一列 MTE2 WAR
-                    }
-                }
-            }
+            // 条带置换: staged[r*SC+m] = loaded[m*8+r]（表固定; 尾 run 垃圾尾 M3 截断）
+            Gather(this->ubTmp[STAGE_OFF], this->ubTmp, this->ubTmp2.template ReinterpretCast<uint32_t>(),
+                   static_cast<uint32_t>(0), static_cast<uint32_t>(8 * SC));
+            SyncVtoM3();
+            // 条带写出: dst 行 [c0, c0+8) × 列 [r0, r0+rowsThis)——单 M3
+            // (UB 侧 srcStride 单位 32B 块——CopyOutRow 同款; GM 侧字节)
+            DataCopyExtParams cp(static_cast<uint16_t>(TILE_C), static_cast<uint32_t>(rowsThis * FLOAT_BYTES),
+                                 static_cast<int64_t>((SC - rowsThis) * FLOAT_BYTES / BLOCK_BYTES),
+                                 static_cast<int64_t>(dstPitch - rowsThis) * FLOAT_BYTES, 0);
+            DataCopyPad(dstGm[c0 * dstPitch + r0], this->ubTmp[STAGE_OFF], cp);
+            SyncM3toM2();
         }
         // 尾列（band 非 8 整除时）：MTE3 写出(SetValue 标量 GM 写实证不可靠——H=42/85/86/129/
         // 170/171 + TS%16==0 尾列 16 元窗口零化/错位, dwHh 错而 dwIh/dx/dh0 全对)。
@@ -1151,7 +1101,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
         int64_t staged = 0;
         for (int64_t task = localIdx; task < groups * tailCols; task += pairStride) {
             const int64_t g = task / tailCols;
-            const int64_t m = colStart + fullColTiles * TILE_C + task % tailCols;
+            const int64_t m = colStart + fullSub * TILE_C + task % tailCols;
             const int64_t r0 = g * TRANS_GROUP;
             const int64_t rCnt = (rows - r0 < TRANS_GROUP) ? (rows - r0) : TRANS_GROUP;
             // [性能] 批量中继: 组内 8 列各占独立槽位(staged 顺序发射裸 MTE2), 一次 MTE2->MTE3
@@ -1232,30 +1182,48 @@ __aicore__ inline void TransposeGiGhT()
     const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
     this->InitTransGatherOffsets();
     // dW^T 重排: 只转置 x[TS,I]->xT[I,TS] 与 hPrevWs[TS,H]->hPrevT[H,TS](体积 6x/3x↓)
-    // 列带分簇保证每簇 ≥ TILE_C=8 列: I=128/32簇=4列 < 8 会全走尾列 4B 跨步读(即异常路径)。
-    // 收紧参与簇数: activeClusters = min(numClusters, cols/TILE_C), 多余簇闲。
+    // A3: 8 列子带对齐分配——消非对齐列带的 4B 尾列中继（旧任意宽 band 使 bench 的 xT
+    // band=5 列全走中继 / hPrevT band=10 列 2 列中继，为微事务风暴主源）。子带数
+    // subBands=cols/8 均衡分布到活跃簇；真尾列（cols%8）归最后活跃簇走中继路径。
     {
         const int64_t cols = this->I;
-        // ⚠ cols<8 时 activeClusters=0 → 转置整体跳过(xT 全零, I=7 CSV 实证), clamp ≥1。
-        int64_t activeClusters = (numClusters < cols / 8) ? numClusters : (cols / 8);
+        const int64_t subBands = cols / 8;
+        int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
         activeClusters = (activeClusters < 1) ? 1 : activeClusters;
-        const int64_t band = (activeClusters > 0) ? (cols + activeClusters - 1) / activeClusters : cols;
-        const int64_t c0 = (cluster < activeClusters) ? cluster * band : cols;
-        if (c0 < cols) {
-            const int64_t c1 = (cols - c0 < band) ? cols : (c0 + band);
-            this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
+        const int64_t per = subBands / activeClusters;
+        const int64_t rem = subBands % activeClusters;
+        if (cluster < activeClusters) {
+            const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
+            const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
+            const int64_t c0 = sb0 * 8;
+            int64_t c1 = c0 + sbCnt * 8;
+            if (cluster == activeClusters - 1) {
+                c1 = cols;   // 真尾列归最后活跃簇
+            }
+            if (c0 < c1) {
+                this->TransposeOnePlane(this->inputGm.xGm, this->xTGm, ts, cols, c0, c1, localIdx, AIV_PER_AIC);
+            }
         }
     }
     {
         const int64_t cols = this->H;
-        int64_t activeClusters = (numClusters < cols / 8) ? numClusters : (cols / 8);
-        activeClusters = (activeClusters < 1) ? 1 : activeClusters;   // cols<8 同上
-        const int64_t band = (activeClusters > 0) ? (cols + activeClusters - 1) / activeClusters : cols;
-        const int64_t c0 = (cluster < activeClusters) ? cluster * band : cols;
-        if (c0 < cols) {
-            const int64_t c1 = (cols - c0 < band) ? cols : (c0 + band);
-            this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
-                                    AIV_PER_AIC);
+        const int64_t subBands = cols / 8;
+        int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
+        activeClusters = (activeClusters < 1) ? 1 : activeClusters;
+        const int64_t per = subBands / activeClusters;
+        const int64_t rem = subBands % activeClusters;
+        if (cluster < activeClusters) {
+            const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
+            const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
+            const int64_t c0 = sb0 * 8;
+            int64_t c1 = c0 + sbCnt * 8;
+            if (cluster == activeClusters - 1) {
+                c1 = cols;
+            }
+            if (c0 < c1) {
+                this->TransposeOnePlane(this->workGm.hPrevWsGm, this->hPrevTGm, ts, cols, c0, c1, localIdx,
+                                        AIV_PER_AIC);
+            }
         }
     }
 }
