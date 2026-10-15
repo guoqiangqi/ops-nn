@@ -25,6 +25,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "../op_kernel/arch92/rms_norm_hi_f4_quant_tiling_data.h"
+#include "op_host/op_const_def_nn.h"
 
 using namespace Ops::NN::Optiling;
 
@@ -99,8 +100,8 @@ protected:
 
     uint64_t xDtypeSize_{2};
     uint64_t gammaDtypeSize_{2};
-    ge::DataType xDtype_{ge::DT_FLOAT16};
-    ge::DataType gammaDtype_{ge::DT_FLOAT16};
+    ge::DataType xDtype_{Ops::NN::DT_FLOAT16};
+    ge::DataType gammaDtype_{Ops::NN::DT_FLOAT16};
 
     uint64_t blockFactor_{0};
     uint64_t rowFactor_{0};
