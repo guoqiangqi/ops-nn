@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v4_pergroup_tiling.h
+ * \file quant_batch_matmul_v4_pergroup_arch92_tiling.h
  * \brief
  */
 #pragma once

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v4_pergroup_tiling.cpp
+ * \file quant_batch_matmul_v4_pergroup_arch92_tiling.cpp
  * \brief
  */
 
@@ -18,7 +18,7 @@
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 
-#include "quant_batch_matmul_v4_pergroup_tiling.h"
+#include "quant_batch_matmul_v4_pergroup_arch92_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 

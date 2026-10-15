@@ -674,27 +674,26 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
                                                                "The k dimension sizes of x1 and x2 must be equal"),
                         return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
-        // TODO 确认合理性
-        uint32_t n0Idx = inputParams_.transB ? DIM_INDEX_2 : DIM_INDEX_3;
-        uint32_t n1Idx = inputParams_.transB ? DIM_INDEX_1 : DIM_INDEX_0;
-        // (n1, k1, k0, n0) or (k1, n1, n0, k0)
-        uint64_t n1 = x2Shape->GetStorageShape().GetDim(n1Idx);
-        uint64_t n0 = x2Shape->GetStorageShape().GetDim(n0Idx);
-        // 当x2数据类型是float32, 并且最后1维是n0时, 最后一维扩大8倍
-        if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT && !inputParams_.transB) {
-            n0 *= B4_IN_B32_NUMS;
-        }
-        inputParams_.nSize = n1 * n0;
-        auto x1ScaleDesc = context_->GetOptionalInputDesc(X1_SCALE_INDEX);
-        auto x2Dtype = context_->GetInputDesc(X2_INDEX)->GetDataType();
-        bool isMxFp8MxFp4OrHif4 = context_->GetInputDesc(X1_INDEX)->GetDataType() == ge::DT_FLOAT8_E4M3FN &&
-                                  (x2Dtype == ge::DT_FLOAT4_E2M1 || x2Dtype == Ops::NN::DT_HIFLOAT4) &&
-                                  x1ScaleDesc != nullptr && x1ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0;
-        if (isMxFp8MxFp4OrHif4) {
-            auto x2OriginShape = context_->GetInputShape(X2_INDEX)->GetOriginShape();
-            inputParams_.nSize = x2OriginShape.GetDim(0);
+        auto x2OriginShape = x2Shape->GetOriginShape();
+        auto x2OriginShapeDimSize = x2OriginShape.GetDimNum();
+        inputParams_.nSize = static_cast<uint64_t>(
+            inputParams_.transB ? x2OriginShape.GetDim(x2OriginShapeDimSize - MATMUL_SHAPE_DIM_NUM) :
+                                  x2OriginShape.GetDim(x2OriginShapeDimSize - 1));
+        kBSize = static_cast<uint64_t>(inputParams_.transB ?
+                                           x2OriginShape.GetDim(x2OriginShapeDimSize - 1) :
+                                           x2OriginShape.GetDim(x2OriginShapeDimSize - MATMUL_SHAPE_DIM_NUM));
+    }
+    if (context_->GetInputDesc(X2_INDEX)->GetDataType() == ge::DT_FLOAT) {
+        if (inputParams_.transB) {
+            kBSize *= B4_IN_B32_NUMS;
+        } else {
+            inputParams_.nSize *= B4_IN_B32_NUMS;
         }
     }
+    OP_TILING_CHECK(inputParams_.kSize != kBSize,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, x2", "kSize mismatch",
+                                                           "The k dimension sizes of x1 and x2 must be equal"),
+                    return false);
     return ValidateShapeDimensions();
 }
 
@@ -900,26 +899,10 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
 {
     auto compileInfoPtr = compileInfoPtr_ ?
                               compileInfoPtr_.get() :
-                              reinterpret_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
-    OP_TILING_CHECK(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compileInfoPtr is null"),
-                    return ge::GRAPH_FAILED);
-    // TODO 待确认作用
-    if (compileInfoPtr_ == nullptr) {
-        compileInfoPtr_ = std::make_unique<QuantBatchMatmulV4CompileInfo>();
-        OP_TILING_CHECK(compileInfoPtr_ == nullptr, OP_LOGE(inputParams_.opName, "compileInfoPtr_ is null"),
-                        return ge::GRAPH_FAILED);
-        compileInfoPtr_->ubSize = compileInfoPtr->ubSize;
-        compileInfoPtr_->l1Size = compileInfoPtr->l1Size;
-        compileInfoPtr_->l0cSize = compileInfoPtr->l0cSize;
-        compileInfoPtr_->workspaceNum = compileInfoPtr->workspaceNum;
-        compileInfoPtr_->aivNum = compileInfoPtr->aivNum;
-        compileInfoPtr_->aicNum = compileInfoPtr->aicNum;
-        compileInfoPtr_->supportL0c2Out = compileInfoPtr->supportL0c2Out;
-        compileInfoPtr_->supportL12BtBf16 = compileInfoPtr->supportL12BtBf16;
-        compileInfoPtr_->socVersion = compileInfoPtr->socVersion;
-        compileInfoPtr_->npuArch = compileInfoPtr->npuArch;
-    }
-    npuArch_ = compileInfoPtr_->npuArch;
+                              static_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
+
+    npuArch_ = compileInfoPtr->npuArch;
     aivNum_ = compileInfoPtr->aivNum;
     aicNum_ = compileInfoPtr->aicNum;
     aicoreParams_.blockDim = 0;
