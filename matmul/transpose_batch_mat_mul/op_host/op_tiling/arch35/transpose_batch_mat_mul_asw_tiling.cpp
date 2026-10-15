@@ -154,15 +154,10 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
     // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合;
     // InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
-    bool isX2View = context_->InputIsView(1UL);
-    bool isBTransNonContiguous = isX2View &&
+    bool isBTransNonContiguous = context_->InputIsView(1UL) &&
                                  matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
     transBatchB_ = isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1;
     transBatchC_ = permY_ == TBMMPermY::PERM_Y_0_1_2;
-    OP_LOGI(args_.opName,
-            "TBMM tiling flags: isX2View=%d, isBTransNonContig=%d, transBatchB=%d, transBatchC=%d, permX2=%d",
-            static_cast<int>(isX2View), static_cast<int>(isBTransNonContiguous), static_cast<int>(transBatchB_),
-            static_cast<int>(transBatchC_), static_cast<int>(permX2_));
 }
 
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
