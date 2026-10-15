@@ -37,13 +37,33 @@
 #define FUSED_MATMUL_A16
 #endif
 
-// Host tiling keeps all keys; device compilation selects only reachable dtype/op-type combinations.
-#if !defined(__CCE_AICORE__) || (defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_Y) && ORIG_DTYPE_X1 == ORIG_DTYPE_Y)
+// Host debug validation keeps the union of supported dtype selections.
+// Device template extraction selects only the combinations for the current dtype.
+#if !defined(__CCE_AICORE__)
 #define FUSED_MATMUL_SAME_DTYPE
+#define FUSED_MATMUL_SELECT_A16
+#define FUSED_MATMUL_SELECT_16CAST32
+#define FUSED_MATMUL_SELECT_BASIC_FIXPIPE
+#define FUSED_MATMUL_SELECT_SCALE_ADD
+#else
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_Y) && ORIG_DTYPE_X1 == ORIG_DTYPE_Y
+#define FUSED_MATMUL_SAME_DTYPE
+#endif
+#if defined(FUSED_MATMUL_A16)
+#define FUSED_MATMUL_SELECT_A16
+#if defined(ORIG_DTYPE_Y) && defined(DT_FLOAT) && ORIG_DTYPE_Y == DT_FLOAT
+#define FUSED_MATMUL_SELECT_16CAST32
+#endif
+#if !defined(ORIG_DTYPE_BIAS) || ORIG_DTYPE_BIAS == ORIG_DTYPE_X1
+#define FUSED_MATMUL_SELECT_SCALE_ADD
+#endif
+#else
+#define FUSED_MATMUL_SELECT_BASIC_FIXPIPE
+#endif
 #endif
 
 // Only FP16/BF16 add/mul needs distinct vector-fusion precision modes.
-#if !defined(__CCE_AICORE__) || defined(FUSED_MATMUL_A16)
+#if defined(FUSED_MATMUL_SELECT_A16)
 #define FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL                                               \
     ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PRECISION, \
                          F_INNER_PRECISE_HIGH_PERFORMANCE)
@@ -76,8 +96,7 @@ ASCENDC_TPL_ARGS_DECL(FusedMatMul, // 算子OpType
 ASCENDC_TPL_SEL(
 #if !defined(__CCE_AICORE__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510))
 // 16cast32: only FP16/BF16 inputs with FP32 output.
-#if !defined(__CCE_AICORE__) || \
-    (defined(FUSED_MATMUL_A16) && defined(ORIG_DTYPE_Y) && defined(DT_FLOAT) && ORIG_DTYPE_Y == DT_FLOAT)
+#if defined(FUSED_MATMUL_SELECT_16CAST32)
     // Basic MM, on-the-fly.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
@@ -91,20 +110,6 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_16CAST32),
                          ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
-#if !defined(__CCE_AICORE__)
-    // 16cast32 Basic MM uses on-the-fly; retain Fixpipe metadata for host key encoding.
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
-        ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
-        ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS, F_AB_TRANS),
-        ASCENDC_TPL_UINT_SEL(BATCH_ITER_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_FOR_BATCH),
-        ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC),
-        ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD, MAT_MUL_B_FULL_LOAD),
-        ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_1V2_ND_ALIG_FIXPIPE),
-        ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_16CAST32),
-        ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PERFORMANCE),
-        ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
-#endif
     // Stream-K MM.
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
@@ -191,7 +196,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_K_EQUAL_ZERO),
                          ASCENDC_TPL_UINT_SEL(FULL_LOAD, ASCENDC_TPL_UI_LIST, MAT_MUL_NO_FULL_LOAD),
                          ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
-#if !defined(__CCE_AICORE__) || defined(FUSED_MATMUL_A16)
+#if defined(FUSED_MATMUL_SELECT_A16)
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_NONE, F_OPTYPE_RELU,
                                               F_OPTYPE_GELU_ERF, F_OPTYPE_GELU_TANH, F_OPTYPE_ADD, F_OPTYPE_MUL),
 #else
@@ -237,7 +242,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
                          FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
-#if !defined(__CCE_AICORE__) || !defined(FUSED_MATMUL_A16)
+#if defined(FUSED_MATMUL_SELECT_BASIC_FIXPIPE)
     // Basic MM Fixpipe 1V2: FP32 add/mul with no full load or BL1 full load.
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
@@ -273,8 +278,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(L0C2OUT_MODEL, ASCENDC_TPL_UI_LIST, MAT_MUL_ON_THE_FLY),
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
                          FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL, ASCENDC_TPL_TILING_STRUCT_SEL(FusedMatMulTilingData)),
-#if !defined(__CCE_AICORE__) || \
-    (defined(FUSED_MATMUL_A16) && (!defined(ORIG_DTYPE_BIAS) || ORIG_DTYPE_BIAS == ORIG_DTYPE_X1))
+#if defined(FUSED_MATMUL_SELECT_SCALE_ADD)
     // FusedMatmulV2 scale/add uses the Blaze Tensor API: scalar values are stored in the FusedMatMul tiling data.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
@@ -311,7 +315,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(OPTYPE, ASCENDC_TPL_UI_LIST, F_OPTYPE_ADD, F_OPTYPE_MUL),
                          FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL,
                          ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3MergeBatchBasicTilingData)),
-#if !defined(__CCE_AICORE__) || defined(FUSED_MATMUL_A16)
+#if defined(FUSED_MATMUL_SELECT_A16)
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
                          ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS, F_A_TRANS, F_B_TRANS,
@@ -338,7 +342,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
 #endif
     // 2D streamk GELU
-#if !defined(__CCE_AICORE__) || defined(FUSED_MATMUL_A16)
+#if defined(FUSED_MATMUL_SELECT_A16)
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
         ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_BASIC_LEVEL),
@@ -605,4 +609,8 @@ ASCENDC_TPL_SEL(
 
 #undef FUSED_MATMUL_ADD_MUL_INNER_PRECISE_SEL
 #undef FUSED_MATMUL_SAME_DTYPE
+#undef FUSED_MATMUL_SELECT_A16
+#undef FUSED_MATMUL_SELECT_16CAST32
+#undef FUSED_MATMUL_SELECT_BASIC_FIXPIPE
+#undef FUSED_MATMUL_SELECT_SCALE_ADD
 #undef FUSED_MATMUL_A16
