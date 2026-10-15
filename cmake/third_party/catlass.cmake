@@ -46,29 +46,6 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/catlass")
     message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
   endif()
 
-  execute_process(
-    COMMAND git submodule update --init --recursive --no-fetch
-    WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
-    RESULT_VARIABLE SUBMODULE_RESULT
-    OUTPUT_QUIET ERROR_QUIET
-  )
-  if(NOT SUBMODULE_RESULT EQUAL 0)
-    message(STATUS "catlass submodule: local cache insufficient, fetching from remote")
-    execute_process(
-      COMMAND git submodule update --init --recursive
-      WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
-      TIMEOUT 20
-      RESULT_VARIABLE SUBMODULE_RESULT
-      ERROR_VARIABLE SUBMODULE_ERROR
-      OUTPUT_QUIET
-    )
-    if(NOT SUBMODULE_RESULT EQUAL 0)
-      message(WARNING "catlass submodule update failed: ${SUBMODULE_ERROR}")
-    else()
-      message(STATUS "catlass submodule update")
-    endif()
-  endif()
-
 else()
   if(EXISTS "${CMAKE_BINARY_DIR}/_deps/catlass-subbuild")
     file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/_deps/catlass-subbuild")
@@ -90,31 +67,17 @@ else()
     message(STATUS "[ThirdPartyLib][catlass] using HTTPS protocol: ${CATLASS_GIT_URL}")
   endif()
 
-  include(FetchContent)
-
   FetchContent_Declare(
     catlass
     GIT_REPOSITORY ${CATLASS_GIT_URL}
     GIT_TAG ${CATLASS_TAG_ID}
     GIT_PROGRESS TRUE
+    GIT_SUBMODULES ""
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/catlass)
 
   FetchContent_Populate(catlass)
 
   set(CATLASS_SOURCE_PATH ${CANN_3RD_LIB_PATH}/catlass)
-
-  execute_process(
-    COMMAND git submodule update --init --recursive
-    WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
-    RESULT_VARIABLE SUBMODULE_RESULT
-    ERROR_VARIABLE SUBMODULE_ERROR
-    OUTPUT_QUIET
-  )
-  if(NOT SUBMODULE_RESULT EQUAL 0)
-    message(FATAL_ERROR "[ThirdPartyLib][catlass] Git submodule update failed: ${SUBMODULE_ERROR}")
-  else()
-    message(STATUS "[ThirdPartyLib][catlass] Git submodule update")
-  endif()
 endif()
 
 set(CATLASS ${CATLASS_SOURCE_PATH})
