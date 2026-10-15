@@ -970,23 +970,23 @@ private:
 
     template <int32_t OP>
     __aicore__ inline void TileBroadcastRows(AscendC::LocalTensor<F> data, AscendC::LocalTensor<F> value, int64_t rows,
-                                              int64_t count)
+                                             int64_t count)
     {
-        AscendC::BinaryRepeatParams params{1, 1, 1, static_cast<uint8_t>(tPitch_ / 8),
-                                           static_cast<uint8_t>(tPitch_ / 8), 0};
+        AscendC::BinaryRepeatParams params{
+            1, 1, 1, static_cast<uint8_t>(tPitch_ / 8), static_cast<uint8_t>(tPitch_ / 8), 0};
         for (int64_t col = 0; col < count; col += VL_F32) {
             const int64_t colCount = (count - col > VL_F32) ? VL_F32 : count - col;
             for (int64_t done = 0; done < rows;) {
                 const uint8_t repeats = static_cast<uint8_t>((rows - done > 255) ? 255 : rows - done);
                 if constexpr (OP == 0) {
-                    AscendC::Mul(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount,
-                                 repeats, params);
+                    AscendC::Mul(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount, repeats,
+                                 params);
                 } else if constexpr (OP == 1) {
-                    AscendC::Sub(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount,
-                                 repeats, params);
+                    AscendC::Sub(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount, repeats,
+                                 params);
                 } else {
-                    AscendC::Div(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount,
-                                 repeats, params);
+                    AscendC::Div(data[done * tPitch_ + col], data[done * tPitch_ + col], value[col], colCount, repeats,
+                                 params);
                 }
                 AscendC::PipeBarrier<PIPE_V>();
                 done += repeats;
@@ -1605,7 +1605,6 @@ private:
     }
 
 public:
-
     __aicore__ inline void ProcessGroup2D()
     {
         int64_t blockIdx = AscendC::GetBlockIdx();

@@ -566,8 +566,8 @@ void ComputeTileATiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV
     for (int32_t i = 0; i < pat.axisNum - 1; i += 2) {
         outerA *= pat.axisShape[i];
     }
-    const int64_t targetChunks =
-        std::max<int64_t>(1, std::min(lastA, CeilDiv(static_cast<int64_t>(in.coreNum), outerA)));
+    const int64_t targetChunks = std::max<int64_t>(1,
+                                                   std::min(lastA, CeilDiv(static_cast<int64_t>(in.coreNum), outerA)));
     const bool smallRFp16 = in.dtype == ge::DT_FLOAT16 && reduceRows <= 64;
     int64_t maxCols = TILE_A_MAX_COLS;
     if (smallRFp16) {
@@ -611,14 +611,13 @@ bool Rara5Applicable(const Mvnv2TilingInputs& in, const FuseResult& pat)
         reduceRows *= pat.axisShape[axis];
     }
     const int64_t lastA = pat.axisShape[pat.axisNum - 1];
-    const bool fp16Pattern = in.dtype == ge::DT_FLOAT16 &&
-                             pat.axisNum == 5 && ((reduceRows >= 20000 && lastA <= 64) ||
-                                                  (reduceRows >= 1500 && lastA >= 10000 && lastA <= 65536));
+    const bool fp16Pattern = in.dtype == ge::DT_FLOAT16 && pat.axisNum == 5 &&
+                             ((reduceRows >= 20000 && lastA <= 64) ||
+                              (reduceRows >= 1500 && lastA >= 10000 && lastA <= 65536));
     return pat.isTailR == 0 && fp16Pattern;
 }
 
-void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV2TilingData& out,
-                        int64_t& workItems)
+void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV2TilingData& out, int64_t& workItems)
 {
     const int64_t elemBytes = ElemBytes(in.dtype);
     const int64_t alignElems = in.blockSize / elemBytes;
@@ -639,8 +638,7 @@ void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV
     const int64_t cacheBytes = 20 * 1024;
     const int64_t fixedBytes = cacheBytes + TILE_A_UB_MARGIN;
     int64_t rows = (in.ubSize - fixedBytes) / (pitch * (elemBytes + 2 * static_cast<int64_t>(sizeof(float))));
-    rows = std::max<int64_t>(1,
-                             std::min<int64_t>(4095, std::min(rows, pat.axisShape[pat.axisNum - 2])));
+    rows = std::max<int64_t>(1, std::min<int64_t>(4095, std::min(rows, pat.axisShape[pat.axisNum - 2])));
     if (in.dtype == ge::DT_FLOAT) {
         rows = std::min<int64_t>(rows, 64);
     }
@@ -648,8 +646,8 @@ void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV
     out.aUbFactorAlign = cols;
     out.rUbFactor = rows;
     out.preReduceUbSize = CeilAlign(rows * pitch * elemBytes, in.blockSize);
-    out.tmpBufUbSize =
-        CeilAlign(std::max<int64_t>(rows, 8) * pitch * static_cast<int64_t>(sizeof(float)), in.blockSize);
+    out.tmpBufUbSize = CeilAlign(std::max<int64_t>(rows, 8) * pitch * static_cast<int64_t>(sizeof(float)),
+                                 in.blockSize);
     out.cacheBufUbSize = cacheBytes;
     out.postReduceUbSize = CeilAlign(pitch * elemBytes, in.blockSize);
     out.kernelMode = RARA5_KERNEL_MODE;
