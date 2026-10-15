@@ -1118,7 +1118,7 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
         extendInputDefs.push_back({"scale1", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
     std::vector<ge::es::CompliantNodeBuilder::IrOutputDef> extendOutputDefs = {
-        {"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+        {isDualOutput ? "y0" : "y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}};
     if (isDualOutput) {
         extendOutputDefs.push_back({"y1", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""});
     }
