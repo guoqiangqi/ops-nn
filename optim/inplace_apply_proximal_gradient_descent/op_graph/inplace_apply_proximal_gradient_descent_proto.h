@@ -52,7 +52,7 @@ REG_OP(InplaceApplyProximalGradientDescent)
     .INPUT(l1, TensorType::NumberType())
     .INPUT(l2, TensorType::NumberType())
     .INPUT(delta, TensorType::NumberType())
-    .OUTPUT(var, TensorType::NumberType())
+    .OUTPUT(var_out, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyProximalGradientDescent)
 #endif
