@@ -142,10 +142,6 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
-
-
-
-    
 }
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetShapeAttrsInfo()
