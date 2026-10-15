@@ -64,9 +64,9 @@ bool CheckClampScalar(const aclScalar* scalar, const char* name)
     return true;
 }
 
-aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const aclTensor* markovEmb,
-                        const aclTensor* temperature, const aclTensor* bias, const aclScalar* clampLow,
-                        const aclScalar* clampHigh, const aclTensor* out)
+aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const aclTensor* markovEmbOptional,
+                        const aclTensor* temperatureOptional, const aclTensor* biasOptional,
+                        const aclScalar* clampLowOptional, const aclScalar* clampHighOptional, const aclTensor* out)
 {
     if (hidden == nullptr || weight == nullptr || out == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "hidden, weight and out must not be null.");
@@ -85,21 +85,22 @@ aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const 
     size_t rank = hidden->GetViewShape().GetDimNum();
     if ((rank != MATRIX_DIM_NUM && rank != BATCH_MATRIX_DIM_NUM) || !CheckTensor(hidden, inputDtype, rank, "hidden") ||
         !CheckTensor(weight, inputDtype, 1, "weight") || !CheckTensor(out, DataType::DT_FLOAT, rank - 1, "out") ||
-        (markovEmb != nullptr && !CheckTensor(markovEmb, inputDtype, rank, "markovEmb")) ||
-        !CheckOptionalScalarTensor(temperature, "temperature") ||
-        (bias != nullptr && !CheckTensor(bias, DataType::DT_FLOAT, 1, "bias")) ||
-        !CheckClampScalar(clampLow, "clampLow") || !CheckClampScalar(clampHigh, "clampHigh")) {
+        (markovEmbOptional != nullptr && !CheckTensor(markovEmbOptional, inputDtype, rank, "markovEmbOptional")) ||
+        !CheckOptionalScalarTensor(temperatureOptional, "temperatureOptional") ||
+        (biasOptional != nullptr && !CheckTensor(biasOptional, DataType::DT_FLOAT, 1, "biasOptional")) ||
+        !CheckClampScalar(clampLowOptional, "clampLowOptional") ||
+        !CheckClampScalar(clampHighOptional, "clampHighOptional")) {
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (bias != nullptr && bias->GetViewShape().GetDim(0) != hidden->GetViewShape().GetDim(rank - 2)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must have shape [N], shared across batches.");
+    if (biasOptional != nullptr && biasOptional->GetViewShape().GetDim(0) != hidden->GetViewShape().GetDim(rank - 2)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "biasOptional must have shape [N], shared across batches.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     int64_t rows = 1;
     for (size_t i = 0; i + 1 < rank; ++i) {
         int64_t dim = hidden->GetViewShape().GetDim(i);
         if (out->GetViewShape().GetDim(i) != dim ||
-            (markovEmb != nullptr && markovEmb->GetViewShape().GetDim(i) != dim) ||
+            (markovEmbOptional != nullptr && markovEmbOptional->GetViewShape().GetDim(i) != dim) ||
             (dim != 0 && rows > MAX_DIM / dim)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Leading dimensions must match and flattened rows must fit UINT32.");
             return ACLNN_ERR_PARAM_INVALID;
@@ -107,7 +108,7 @@ aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const 
         rows *= dim;
     }
     int64_t kEmbed = hidden->GetViewShape().GetDim(rank - 1);
-    int64_t kMarkov = markovEmb == nullptr ? 0 : markovEmb->GetViewShape().GetDim(rank - 1);
+    int64_t kMarkov = markovEmbOptional == nullptr ? 0 : markovEmbOptional->GetViewShape().GetDim(rank - 1);
     if (kEmbed > MAX_DIM - kMarkov || weight->GetViewShape().GetDim(0) != kEmbed + kMarkov) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight length must equal K1+K2 and fit UINT32.");
         return ACLNN_ERR_PARAM_INVALID;
@@ -123,12 +124,15 @@ const aclTensor* MakeContiguous(const aclTensor* input, aclOpExecutor* executor)
 } // namespace
 
 aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(const aclTensor* hidden, const aclTensor* weight,
-                                                     const aclTensor* markovEmb, const aclTensor* temperature,
-                                                     const aclTensor* bias, const aclScalar* clampLow,
-                                                     const aclScalar* clampHigh, const aclTensor* out,
+                                                     const aclTensor* markovEmbOptional,
+                                                     const aclTensor* temperatureOptional,
+                                                     const aclTensor* biasOptional, const aclScalar* clampLowOptional,
+                                                     const aclScalar* clampHighOptional, const aclTensor* out,
                                                      uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnConfidenceHeadFused, DFX_IN(hidden, weight, markovEmb, temperature, bias, clampLow, clampHigh),
+    L2_DFX_PHASE_1(aclnnConfidenceHeadFused,
+                   DFX_IN(hidden, weight, markovEmbOptional, temperatureOptional, biasOptional, clampLowOptional,
+                          clampHighOptional),
                    DFX_OUT(out));
     if (workspaceSize == nullptr || executor == nullptr) {
         return ACLNN_ERR_PARAM_NULLPTR;
@@ -137,28 +141,29 @@ aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(const aclTensor* hidden, co
     if (uniqueExecutor.get() == nullptr) {
         return ACLNN_ERR_INNER_CREATE_EXECUTOR;
     }
-    auto ret = CheckParams(hidden, weight, markovEmb, temperature, bias, clampLow, clampHigh, out);
+    auto ret = CheckParams(hidden, weight, markovEmbOptional, temperatureOptional, biasOptional, clampLowOptional,
+                           clampHighOptional, out);
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }
-    if (out->IsEmpty() && temperature == nullptr) {
+    if (out->IsEmpty() && temperatureOptional == nullptr) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
     auto hiddenContiguous = MakeContiguous(hidden, uniqueExecutor.get());
     auto weightContiguous = MakeContiguous(weight, uniqueExecutor.get());
-    auto markovContiguous = MakeContiguous(markovEmb, uniqueExecutor.get());
-    auto temperatureContiguous = MakeContiguous(temperature, uniqueExecutor.get());
-    auto biasContiguous = MakeContiguous(bias, uniqueExecutor.get());
+    auto markovContiguous = MakeContiguous(markovEmbOptional, uniqueExecutor.get());
+    auto temperatureContiguous = MakeContiguous(temperatureOptional, uniqueExecutor.get());
+    auto biasContiguous = MakeContiguous(biasOptional, uniqueExecutor.get());
     if (hiddenContiguous == nullptr || weightContiguous == nullptr ||
-        (markovEmb != nullptr && markovContiguous == nullptr) ||
-        (temperature != nullptr && temperatureContiguous == nullptr) ||
-        (bias != nullptr && biasContiguous == nullptr)) {
+        (markovEmbOptional != nullptr && markovContiguous == nullptr) ||
+        (temperatureOptional != nullptr && temperatureContiguous == nullptr) ||
+        (biasOptional != nullptr && biasContiguous == nullptr)) {
         return ACLNN_ERR_INNER_NULLPTR;
     }
-    float low = clampLow == nullptr ? -60.0f : clampLow->ToFloat();
-    float high = clampHigh == nullptr ? 60.0f : clampHigh->ToFloat();
+    float low = clampLowOptional == nullptr ? -60.0f : clampLowOptional->ToFloat();
+    float high = clampHighOptional == nullptr ? 60.0f : clampHighOptional->ToFloat();
     auto result = l0op::ConfidenceHeadFused(hiddenContiguous, weightContiguous, markovContiguous, temperatureContiguous,
                                             biasContiguous, low, high, uniqueExecutor.get());
     if (result == nullptr || (!out->IsEmpty() && l0op::ViewCopy(result, out, uniqueExecutor.get()) == nullptr)) {

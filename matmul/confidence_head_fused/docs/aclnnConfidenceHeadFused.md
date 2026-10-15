@@ -26,7 +26,7 @@
 
 ## 功能说明
 
-- 接口功能：将 hidden 与可选的 markovEmb 按最后一维进行逻辑拼接，与 weight 做矩阵向量乘；加上可选 bias，经 temperature 缩放、截断和 Sigmoid 后，输出每行的置信度。计算使用 FP32 累加及激活，输出为 FP32。
+- 接口功能：将 hidden 与可选的 markovEmbOptional 按最后一维进行逻辑拼接，与 weight 做矩阵向量乘；加上可选 biasOptional，经 temperatureOptional 缩放、截断和 Sigmoid 后，输出每行的置信度。计算使用 FP32 累加及激活，输出为 FP32。
 - 计算公式：
 
   $$
@@ -38,7 +38,7 @@
   out_{b,n}=\frac{1}{1+\exp\left(\min\left(\max\left(-\frac{z_{b,n}}{T},L\right),H\right)\right)}
   $$
 
-  二维输入省略下标 b。markovEmb 未传入时，第二项为 0，K2=0；bias 未传入时，bias 项为 0；temperature 未传入时，T=1；clampLow、clampHigh 未传入时，L=-60、H=60。截断作用于指数的输入 `-z/T`，不是概率输出。bias[N] 在不同 batch 之间广播。
+  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr时，按T=1计算；clampLowOptional、clampHighOptional分别为nullptr时，使用L=-60、H=60。截断作用于指数的输入 `-z/T`，不是概率输出。biasOptional[N] 在不同 batch 之间广播。
 
 ## 函数原型
 
@@ -48,11 +48,11 @@
 aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(
   const aclTensor *hidden,
   const aclTensor *weight,
-  const aclTensor *markovEmb,
-  const aclTensor *temperature,
-  const aclTensor *bias,
-  const aclScalar *clampLow,
-  const aclScalar *clampHigh,
+  const aclTensor *markovEmbOptional,
+  const aclTensor *temperatureOptional,
+  const aclTensor *biasOptional,
+  const aclScalar *clampLowOptional,
+  const aclScalar *clampHighOptional,
   const aclTensor *out,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -65,6 +65,8 @@ aclnnStatus aclnnConfidenceHeadFused(
   aclOpExecutor  *executor,
   aclrtStream     stream)
 ```
+
+接口调用时须显式传入全部参数；不使用某个可选输入时，在对应位置传入nullptr。
 
 ## aclnnConfidenceHeadFusedGetWorkspaceSize
 
@@ -113,50 +115,50 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>√</td>
       </tr>
       <tr>
-        <td>markovEmb</td>
+        <td>markovEmbOptional</td>
         <td>输入</td>
         <td>可选的 Markov 特征。</td>
-        <td><li>可传 nullptr；否则 shape 为 [N,K2] 或 [B,N,K2]，rank、前导维度和数据类型与 hidden 一致。</li></td>
+        <td><li>可选参数。传入nullptr时不拼接Markov特征，K2=0；非空时shape为[N,K2]或[B,N,K2]，rank、前导维度和数据类型与hidden一致。</li></td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2、3</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>temperature</td>
+        <td>temperatureOptional</td>
         <td>输入</td>
         <td>温度系数 T。</td>
-        <td><li>可传 nullptr，默认 1；否则为 [1] Tensor，值必须非 0。负值允许。不是 Scalar 属性。</li></td>
+        <td><li>可选参数。传入nullptr时按T=1计算；非空时为[1] Tensor，值必须非0，允许负值。</li></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>bias</td>
+        <td>biasOptional</td>
         <td>输入</td>
         <td>投影后的逐行偏置。</td>
-        <td><li>可传 nullptr；否则 shape 为 [N]，同一 n 在各 batch 使用相同的 bias[n]。N&gt;1 时不接受 [1] 广播。</li></td>
+        <td><li>可选参数。传入nullptr时不加偏置；非空时shape为[N]，同一n在各batch使用相同的biasOptional[n]。N&gt;1时不接受[1]广播。</li></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
         <td>√</td>
       </tr>
       <tr>
-        <td>clampLow</td>
+        <td>clampLowOptional</td>
         <td>输入</td>
         <td>指数输入的截断下限 L。</td>
-        <td><li>可传 nullptr，默认 -60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</li></td>
+        <td><li>可选参数。传入nullptr时使用-60；非空时使用aclScalar，其数据类型须可转换为FLOAT32。</li></td>
         <td>aclScalar</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>clampHigh</td>
+        <td>clampHighOptional</td>
         <td>输入</td>
         <td>指数输入的截断上限 H。</td>
-        <td><li>可传 nullptr，默认 60；否则使用 aclScalar，其数据类型须可转换为 FLOAT32。</li></td>
+        <td><li>可选参数。传入nullptr时使用60；非空时使用aclScalar，其数据类型须可转换为FLOAT32。</li></td>
         <td>aclScalar</td>
         <td>-</td>
         <td>-</td>
@@ -230,7 +232,7 @@ aclnnStatus aclnnConfidenceHeadFused(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td>hidden、markovEmb、weight、bias或out的shape不匹配，或维度、展平行数及K1+K2超出支持范围。</td>
+        <td>hidden、markovEmbOptional、weight、bias或out的shape不匹配，或维度、展平行数及K1+K2超出支持范围。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
@@ -239,7 +241,7 @@ aclnnStatus aclnnConfidenceHeadFused(
       </tr>
   </tbody></table>
 
-  temperature 值为 0，或计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。
+  temperatureOptional 值为 0，或计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。
 
 ## aclnnConfidenceHeadFused
 
@@ -285,13 +287,13 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 约束说明
 
-- hidden、weight、markovEmb 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperature、bias、out 仅支持 FLOAT32。
-- **非连续Tensor**：hidden、weight、markovEmb、temperature和bias支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
+- hidden、weight、markovEmbOptional 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperatureOptional、biasOptional、out 仅支持 FLOAT32。
+- **非连续Tensor**：hidden、weight、markovEmbOptional、temperature和bias支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
-- 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。bias[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
-- K1+K2=0 时仍执行 bias、temperature、clamp 和 Sigmoid。仅在 bias 为空且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；传入 temperature 时仍校验其值。
-- temperature 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。
-- clampLow/clampHigh 各自缺省为 -60/60，按 FP32 计算。执行顺序为先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
+- 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。biasOptional[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
+- K1+K2=0 时仍执行 biasOptional、temperatureOptional、clamp 和 Sigmoid。仅在 biasOptional为nullptr且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；temperatureOptional非空时仍校验其值。
+- temperatureOptional 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。
+- clampLowOptional为nullptr时使用-60，clampHighOptional为nullptr时使用60，按FP32计算。执行顺序为先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
 - 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
   <!-- npu="950,350" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>、Ascend 350：aclnnConfidenceHeadFused默认确定性实现。
@@ -300,7 +302,7 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 调用示例
 
-示例使用 FP16 三维特征、Markov 特征、bias[N] 和非默认 temperature；两个 batch 的预期输出均约为 [0.5621765,0.6791787,0.7772999]。FP16 数据按真实 16 位编码传入。切换为 BF16 时，将特征常数 1 的编码改为 0x3F80，权重常数 0.5 的编码改为 0x3F00，并将对应 Tensor 的 dtype 改为 ACL_BF16。
+示例使用 FP16 三维特征、Markov 特征、biasOptional[N] 和值为2的temperatureOptional；两个 batch 的预期输出均约为 [0.5621765,0.6791787,0.7772999]。FP16 数据按真实 16 位编码传入。切换为 BF16 时，将特征常数 1 的编码改为 0x3F80，权重常数 0.5 的编码改为 0x3F00，并将对应 Tensor 的 dtype 改为 ACL_BF16。
 
 编译与执行过程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
@@ -371,18 +373,18 @@ int main()
     runtime.deviceSet = true;
     CHECK_RET(aclrtCreateStream(&runtime.stream));
 
-    DeviceTensor hidden, weight, markov, temperature, bias, out;
+    DeviceTensor hidden, weight, markov, temperatureOptional, biasOptional, out;
     CHECK_RET(hidden.Create(std::vector<uint16_t>(12, 0x3C00), {2, 3, 2}, ACL_FLOAT16));
     CHECK_RET(weight.Create(std::vector<uint16_t>(3, 0x3800), {3}, ACL_FLOAT16));
     CHECK_RET(markov.Create(std::vector<uint16_t>(6, 0x3C00), {2, 3, 1}, ACL_FLOAT16));
-    CHECK_RET(temperature.Create(std::vector<float>{2.0f}, {1}, ACL_FLOAT));
-    CHECK_RET(bias.Create(std::vector<float>{-1.0f, 0.0f, 1.0f}, {3}, ACL_FLOAT));
+    CHECK_RET(temperatureOptional.Create(std::vector<float>{2.0f}, {1}, ACL_FLOAT));
+    CHECK_RET(biasOptional.Create(std::vector<float>{-1.0f, 0.0f, 1.0f}, {3}, ACL_FLOAT));
     CHECK_RET(out.Create(std::vector<float>(6, 0.0f), {2, 3}, ACL_FLOAT));
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     CHECK_RET(aclnnConfidenceHeadFusedGetWorkspaceSize(hidden.tensor, weight.tensor, markov.tensor,
-                 temperature.tensor, bias.tensor, nullptr, nullptr, out.tensor, &workspaceSize, &executor));
+                 temperatureOptional.tensor, biasOptional.tensor, nullptr, nullptr, out.tensor, &workspaceSize, &executor));
     Workspace workspace;
     if (workspaceSize != 0) {
         CHECK_RET(aclrtMalloc(&workspace.data, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST));

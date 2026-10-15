@@ -44,11 +44,11 @@ class CannOpsNnConfidenceHeadFusedTestSpec:
         return _aclnn.AclnnConfidenceHeadFusedTestSpec.golden(
             hidden,
             weight,
-            markovEmb=markov_emb,
-            temperature=temperature,
-            bias=bias,
-            clampLow=clamp_low,
-            clampHigh=clamp_high,
+            markovEmbOptional=markov_emb,
+            temperatureOptional=temperature,
+            biasOptional=bias,
+            clampLowOptional=clamp_low,
+            clampHighOptional=clamp_high,
         )
 
 
