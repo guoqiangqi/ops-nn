@@ -13,21 +13,39 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "graph/graph.h"
+#include "stub_ops.h"
+#include "nlohmann/json.hpp"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
 
 static const int DEFAULT_AXIS = 0;
+// 对应迁移前 ge::onnx::AttributeProto 的 type 取值
+static const int32_t ATTR_TYPE_INT = 2;
 
-static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
+// 解耦 protobuf 后内联原 onnx_common.h 中的 CreateScalar（ParseParamsGather 构造 axis 标量使用）
+template <typename T>
+inline ge::Tensor CreateScalar(T val, ge::DataType dtype, ge::Format format = ge::FORMAT_ND)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    std::vector<int64_t> dims_scalar = {};
+    ge::Shape shape(dims_scalar);
+    ge::TensorDesc desc(shape, format, dtype);
+    ge::Tensor tensor(desc, reinterpret_cast<uint8_t*>(&val), sizeof(T));
+    return tensor;
+}
+
+static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     int input = 2;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Gather");
@@ -36,15 +54,35 @@ static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
 
     int32_t axis_val = DEFAULT_AXIS;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 迁移前为逐条扫描的顺序 if、无 break：同名属性重复出现时后者生效
+                for (json& attr : attrs["attribute"]) {
+                    const std::string attr_name = attr.value("name", "");
+                    // 迁移前的 attr.type() 校验，属性 type 与声明不符时按缺失处理，保留默认值
+                    const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_name == "axis" && attr_type == ATTR_TYPE_INT) {
+                        // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
+                        axis_val = attr.contains("i") ? static_cast<int32_t>(attr["i"].get<int64_t>()) : 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     ge::Tensor scalar_axis = CreateScalar(axis_val, ge::DT_INT32);
     op_dest.SetAttr("constant_values", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    // 迁移前取 node->name()，解耦后取 op_src 的算子名
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -90,7 +128,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
 
                    ge::AscendString("ai.onnx::16::Gather"), ge::AscendString("ai.onnx::17::Gather"),
                    ge::AscendString("ai.onnx::18::Gather")})
-    .ParseParamsFn(ParseParamsGather)
+    .ParseParamsByOperatorFn(ParseParamsGather)
     .ParseOpToGraphFn(ParseOpToGraphGather)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
