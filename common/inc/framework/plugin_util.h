@@ -16,12 +16,23 @@
 #ifndef FRAMEWORK_PLUGIN_UTIL_H
 #define FRAMEWORK_PLUGIN_UTIL_H
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#include <set>
 #include <string>
-
 #include "log/log.h"
 #include "graph/ascend_string.h"
+
+/* Local declaration of the runtime soc query: the framework plugin translation
+ * units do not see the runtime headers. Redeclarable across TUs; several
+ * plugins also carry their own copy of this block, which coexists safely.
+ * NOTE: no RT_ERROR_NONE constant here -- plugin TUs with their own local
+ * `static const int32_t RT_ERROR_NONE` would collide on redefinition. */
+extern "C" {
+typedef int32_t rtError_t;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
 
 namespace domi {
 
@@ -50,6 +61,25 @@ inline std::string GetOpName(const T& op)
         return op_name;
     }
     return op_ascend_name.GetString();
+}
+
+/**
+ * 检查当前芯片是否为Inplace算子已注册的SoC（按 soc 前缀白名单匹配，当前含
+ * Ascend950系列（950PR/950DT等），后续符合条件的环境向白名单追加。查询失败
+ * 视为否，调用方回退内置算子）
+ */
+inline bool IsInplaceSoc()
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+        return false;
+    }
+    const std::string soc(socVersion);
+    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
+    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(),
+        [&soc](const auto& prefix) {
+            return soc.compare(0, prefix.size(), prefix) == 0;
+        }) != inplaceSocPrefixes.end();
 }
 
 } // namespace domi
