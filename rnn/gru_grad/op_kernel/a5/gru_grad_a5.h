@@ -61,6 +61,37 @@ constexpr int64_t BLOCK_BYTES = 32;                 // DataCopyPad UB 侧 stride
 constexpr int64_t UB_TRANS_BUF_BYTES = 16384;       // 转置 pass 的 UB tile 预算（ubTmp）
 constexpr int64_t TRANS_GROUP = 16;                 // 转置 pass 的 TS 维分组
 
+// ------------------------------------------------------------------------------------------------
+// R40: GateGradsVF —— 门梯度链 VF 寄存器级实现（thnn_fused_gru_cell / bn_training_update 同款
+// __simd_vf__ + asc_vf_call 生产范式；asc_vf_call 仅 __NPU_ARCH__==3510 展开，其他编译目标为空）。
+// 数值与 R30 UB 链逐位一致（同 Sub/Mul 指令序、同操作数配对与舍入点）；
+// UB 访问 42 块/拍（14 条 V 指令 × 3 面）收敛到 11 块/拍（6 载入 + 5 存储），中间量驻留向量寄存器。
+// ------------------------------------------------------------------------------------------------
+template <typename T>
+__simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr,  // dst0: drp = dhn·hn·r·(1−r)
+                                    __ubuf__ T* dzpAddr,  // dst1: dzp = A·(hp−n)·z
+                                    __ubuf__ T* dhnAddr,  // dst2: dhn = A·(1−n²)
+                                    __ubuf__ T* dghnAddr, // dst3: dGh_n = r·dhn
+                                    __ubuf__ T* dhfhAddr, // dst4: dhFromH = gradH·z
+                                    __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
+                                    __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+
+// ------------------------------------------------------------------------------------------------
+// R40b: GateGradsScatterVF —— R40 计算链 + [r|z|n] staging 布局直写（消除 6 次 UB→UB MTE2
+// 装配与 V→M2→M3 双同步，串行链收敛为单 V→M3）。前置条件 hAligned % oneRepeatSize == 0
+//（整拍无尾掩码，StoreAlign 地址恒 32B 对齐）；不满足走 R40 装配路径。
+// dGi/dGh staging 各按行写 [drp|dzp|dhn] / [drp|dzp|dGh_n]（drp/dzp 同值双平面双写）；
+// dhFromH 就地覆写 hp（chunk 内先载后存、跨 chunk 地址带不相交）。
+// ------------------------------------------------------------------------------------------------
+template <typename T>
+__simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,  // dGi staging [bRows, 3hA]
+                                           __ubuf__ T* dGhAddr,  // dGh staging [bRows, 3hA]
+                                           __ubuf__ T* dhfhAddr, // dhFromH 平面（就地覆写 hp）
+                                           __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
+                                           __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                           uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize);
+
 struct GGemmPlan {
     int64_t M{0};
     int64_t N{0};
@@ -1123,5 +1154,108 @@ private:
     int64_t l0BElems_{0};
     int64_t l0CElems_{0};
 };
+
+// R40: GateGradsVF 实现。寄存器调度（与 R30 UB 链逐操作对应）：
+//   aVal = gradH·(1−z)（先算后双消费：dhn / dzp）；t1 = dhn = aVal·(1−n²)；
+//   t2 = dzp = aVal·(hp−n)·z；t3 = drp = dhn·hn·r·(1−r)；aVal 复用持 dGh_n = r·dhn；
+//   t4 = dhFromH = gradH·z。
+// ubHN(hn→dGh_n) / ubHPrev(hp→dhFromH) 就地覆写：repeat 内先载后存、跨 repeat 地址带不相交
+// （thnn HyTailVF ng→hy 同构，生产验证）。UpdateMask 消费 remaining（尾拍掩码，bn 同款）。
+template <typename T>
+__simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __ubuf__ T* dhnAddr,
+                                    __ubuf__ T* dghnAddr, __ubuf__ T* dhfhAddr, __ubuf__ T* gradHAddr,
+                                    __ubuf__ T* zAddr, __ubuf__ T* nAddr, __ubuf__ T* hpAddr,
+                                    __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t count,
+                                    uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
+    AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::AddrReg aReg;
+    uint32_t remaining = count;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        mask = AscendC::Reg::UpdateMask<T>(remaining);
+        AscendC::Reg::LoadAlign(gradHReg, gradHAddr, aReg);
+        AscendC::Reg::LoadAlign(zReg, zAddr, aReg);
+        AscendC::Reg::LoadAlign(nReg, nAddr, aReg);
+        AscendC::Reg::LoadAlign(hpReg, hpAddr, aReg);
+        AscendC::Reg::LoadAlign(hnReg, hnAddr, aReg);
+        AscendC::Reg::LoadAlign(rReg, rAddr, aReg);
+        AscendC::Reg::Duplicate(oneReg, (T)1.0, mask);
+        AscendC::Reg::Sub(aVal, oneReg, zReg, mask);      // 1−z
+        AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);    // A = gradH·(1−z)
+        AscendC::Reg::Mul(t1, nReg, nReg, mask);          // n²
+        AscendC::Reg::Sub(t1, oneReg, t1, mask);          // 1−n²
+        AscendC::Reg::Mul(t1, aVal, t1, mask);            // dhn = A·(1−n²)
+        AscendC::Reg::Sub(t2, hpReg, nReg, mask);         // hp−n
+        AscendC::Reg::Mul(t2, t2, zReg, mask);            // (hp−n)·z
+        AscendC::Reg::Mul(t2, aVal, t2, mask);            // dzp = A·(hp−n)·z
+        AscendC::Reg::Mul(t3, t1, hnReg, mask);           // dhn·hn
+        AscendC::Reg::Mul(t3, t3, rReg, mask);            // ·r
+        AscendC::Reg::Sub(aVal, oneReg, rReg, mask);      // 1−r（A 已消费）
+        AscendC::Reg::Mul(t3, t3, aVal, mask);            // drp = dhn·hn·r·(1−r)
+        AscendC::Reg::Mul(aVal, rReg, t1, mask);          // dGh_n = r·dhn
+        AscendC::Reg::Mul(t4, gradHReg, zReg, mask);      // dhFromH = gradH·z
+        AscendC::Reg::StoreAlign(drpAddr, t3, aReg, mask);
+        AscendC::Reg::StoreAlign(dzpAddr, t2, aReg, mask);
+        AscendC::Reg::StoreAlign(dhnAddr, t1, aReg, mask);
+        AscendC::Reg::StoreAlign(dghnAddr, aVal, aReg, mask);
+        AscendC::Reg::StoreAlign(dhfhAddr, t4, aReg, mask);
+    }
+}
+
+// R40b: GateGradsScatterVF 实现。行外层 × 拍内层（chunks = hAligned/VL）：
+//   输入/dhFromH 按线性偏移 row*hA + c*VL 寻址；staging 按行基 row*3hA + 门偏 g*hA + c*VL。
+//   计算链与 GateGradsVF 逐操作一致（数值逐位等价）；drp/dzp 寄存器双消费双平面直写。
+//   全满拍（hA%VL==0 由分派保证）→ CreateMask 常量全满掩码，无 UpdateMask 尾处理。
+template <typename T>
+__simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr, __ubuf__ T* dhfhAddr,
+                                           __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
+                                           __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                           uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize)
+{
+    AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
+    AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<T>();
+    AscendC::Reg::Duplicate(oneReg, (T)1.0);
+    const uint32_t chunks = hAligned / oneRepeatSize;
+    for (uint32_t row = 0; row < bRows; ++row) {
+        const uint32_t rowOff = row * hAligned;
+        __ubuf__ T* dGiR = dGiAddr + row * 3 * hAligned;
+        __ubuf__ T* dGhR = dGhAddr + row * 3 * hAligned;
+        for (uint32_t c = 0; c < chunks; ++c) {
+            const uint32_t off = rowOff + c * oneRepeatSize;
+            const uint32_t cOff = c * oneRepeatSize;
+            AscendC::Reg::LoadAlign(gradHReg, gradHAddr + off);
+            AscendC::Reg::LoadAlign(zReg, zAddr + off);
+            AscendC::Reg::LoadAlign(nReg, nAddr + off);
+            AscendC::Reg::LoadAlign(hpReg, hpAddr + off);
+            AscendC::Reg::LoadAlign(hnReg, hnAddr + off);
+            AscendC::Reg::LoadAlign(rReg, rAddr + off);
+            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);    // 1−z
+            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);  // A = gradH·(1−z)
+            AscendC::Reg::Mul(t1, nReg, nReg, mask);        // n²
+            AscendC::Reg::Sub(t1, oneReg, t1, mask);        // 1−n²
+            AscendC::Reg::Mul(t1, aVal, t1, mask);          // dhn = A·(1−n²)
+            AscendC::Reg::Sub(t2, hpReg, nReg, mask);       // hp−n
+            AscendC::Reg::Mul(t2, t2, zReg, mask);          // (hp−n)·z
+            AscendC::Reg::Mul(t2, aVal, t2, mask);          // dzp = A·(hp−n)·z
+            AscendC::Reg::Mul(t3, t1, hnReg, mask);         // dhn·hn
+            AscendC::Reg::Mul(t3, t3, rReg, mask);          // ·r
+            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);    // 1−r（A 已消费）
+            AscendC::Reg::Mul(t3, t3, aVal, mask);          // drp = dhn·hn·r·(1−r)
+            AscendC::Reg::Mul(aVal, rReg, t1, mask);        // dGh_n = r·dhn
+            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);    // dhFromH = gradH·z
+            AscendC::Reg::StoreAlign(dGiR + cOff, t3, mask);                  // dGi[r] 门 r
+            AscendC::Reg::StoreAlign(dGiR + hAligned + cOff, t2, mask);       // dGi[r] 门 z
+            AscendC::Reg::StoreAlign(dGiR + 2 * hAligned + cOff, t1, mask);   // dGi[r] 门 n
+            AscendC::Reg::StoreAlign(dGhR + cOff, t3, mask);                  // dGh[r] 门 r
+            AscendC::Reg::StoreAlign(dGhR + hAligned + cOff, t2, mask);       // dGh[r] 门 z
+            AscendC::Reg::StoreAlign(dGhR + 2 * hAligned + cOff, aVal, mask); // dGh[r] 门 n
+            AscendC::Reg::StoreAlign(dhfhAddr + off, t4, mask);
+        }
+    }
+}
 
 #endif // _GRU_GRAD_A5_KERNEL_H_
