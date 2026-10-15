@@ -1,0 +1,278 @@
+# ============================================================
+# fused_cross_entropy_loss_with_max_sum — L0 数学约束 spec
+# FusedCrossEntropyLossWithMaxSum（GE op type，OP_ADD @ op_host/fused_cross_entropy_loss_with_max_sum_def.cpp:126）
+# 词汇表并行（vocab-parallel）交叉熵计算模块的末段（Megatron 融合段，无单一竞品 API）
+# ============================================================
+schema_version: 1
+
+op:
+  name: fused_cross_entropy_loss_with_max_sum  # GE op type: FusedCrossEntropyLossWithMaxSum
+  version: "1.0"
+  description: >-
+    词汇表并行交叉熵计算模块的末段：loss[b] = log(sum_exp_logits[b]) - predicted_logits[b]；
+    提供 vocab_parallel_logits 时同时输出 softmax[b,v] = exp(vocab_parallel_logits[b,v] -
+    logits_max[b]) / sum_exp_logits[b]（乘倒数口径）；缺省时走省显存路径仅产出 loss。
+  category: Broadcast
+  paradigms: [Broadcast, NumericalStable]
+  error_codes:  # 与实际拒绝行为对应：aclnn 空指针(:44-52)→null_input；dtype 白名单(:35-38,54-70)→dtype_not_supported；rank/shape/行配对(:72-89, arch35 tiling:119-132)→shape_mismatch；label_smoothing≠0(:114-117)→attribute_value_out_of_range；coreNum/ubSize≤0、UB 不足(arch35 tiling:66-70,161-162,202-203)→internal_error
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+    - attribute_value_out_of_range
+    - internal_error
+  platform_constraints:
+    # 产品支持全貌 = ops-nn def.cpp 单注册路径（canndev 内置 TBE ini 六个 SoC 目录均无本算子注册，已核对）：
+    #   ascend910b（A2 既有 TBE 二进制交付）/ ascend910_93（A3 既有）/
+    #   ascend950（regbase arch35 单二进制 FusedCrossEntropyLossWithMaxSum_ALL + vocabDtypeId
+    #   运行时分发；def 无 ascend350 注册，亦不适用 350 产品口径——本算子无该注册项）
+    supported_chips: [Ascend910B, Ascend910_93, Ascend950PR, Ascend950DT]
+    requires_hccl: false
+  aclnn:  # 手写 op_api（op_api/aclnn_fused_cross_entropy_loss_with_max_sum.cpp，两段式 + Contiguous + ViewCopy）
+    get_workspace_size: aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize
+    execute: aclnnFusedCrossEntropyLossWithMaxSum
+    param_order: [logitsMax, sumExpLogits, predictedLogits, labelSmoothing, inputOptional, weightOptional, vocabParallelLogitsOptional, lossOut, softMaxOutOptional, workspaceSize, executor]
+    # 注：无 torch_npu eager/aten 绑定（golden.py 已核实【不存在】e2e 通路；aclnn/GE 图内原型注册可用）
+
+inputs:
+  - name: logits_max
+    description: "matmul 计算后各行的最大值（行归约结果作为输入）；rank=1 (bt,)；softmax 计算时沿 V 维广播"
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [1, 1]  # aclnn OP_CHECK_MAX_DIM/MIN_DIM(LOGISTS_MAX=1)（op_api:76-77）
+    layout: ND
+    contiguous: any  # 950 def regbaseConfig.AutoContiguous()（def:83）+ aclnn l0op::Contiguous（op_api:140）
+    optional: false
+    # 折叠维写法是 schema 广播模型（numpy 右对齐）下的表示层妥协：真实 shape 恒 (bt,)，
+    # rank=1 已由 rank_range 锁定；计算语义见 formula 的 reshape(-1,1)（unsqueeze 后沿 V 广播）
+    shape:
+      symbolic: ["...bt"]
+  - name: sum_exp_logits
+    description: "matmul 结果与各行最大值作差后 exp 的行和（恒 > 0 的值域）；rank=1 (bt,)"
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [1, 1]
+    layout: ND
+    contiguous: any
+    optional: false
+    shape:
+      symbolic: ["...bt"]
+  - name: predicted_logits
+    description: "目标列（masked target）对应的 logits 值；rank=1 (bt,)"
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [1, 1]
+    layout: ND
+    contiguous: any
+    optional: false
+    shape:
+      symbolic: ["...bt"]
+  - name: input
+    description: "matmul 输入左矩阵（API 对齐占位，kernel 不读取）；当前仅支持空指针"
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [0, 8]
+    layout: ND
+    contiguous: any
+    optional: true
+    shape:
+      symbolic: ["...in"]
+  - name: weight
+    description: "matmul 输入右矩阵（API 对齐占位，kernel 不读取）；当前仅支持空指针"
+    role: tensor
+    dtype_set: [float32]
+    rank_range: [0, 8]
+    layout: ND
+    contiguous: any
+    optional: true
+    shape:
+      symbolic: ["...w"]
+  - name: vocab_parallel_logits
+    description: "matmul 计算结果（vocab 并行分片）；提供时输出 loss+softmax（完整路径），缺省时仅输出 loss（省显存路径，tilingKey=MEMORY）"
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [2, 2]  # aclnn OP_CHECK_MAX_DIM/MIN_DIM(VOCAB_DIM=2)（op_api:84-85）
+    layout: ND
+    contiguous: any
+    optional: true
+    shape:
+      symbolic: ["Bt", "V"]
+
+attributes:
+  - name: label_smoothing
+    type: float32
+    default: 0.0
+    semantics: "标签平滑系数；当前仅支持 0（aclnn 层显式拒绝非 0，op_api:114-117）"
+    machine_constraint: {kind: float_in_range, lower_inclusive: 0, upper_inclusive: 0}
+
+outputs:
+  - name: loss
+    description: "loss = log(sum_exp_logits) - predicted_logits；shape 与 logits_max 一致（op_api l0op AllocTensor(logitsMax view shape)）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      loss.shape = logits_max.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      loss.dtype = np.float32
+    layout: ND
+    aliasing: none
+  - name: softmax_logits
+    description: "softmax = exp(vocab - logits_max) * (1/sum_exp_logits)；shape 与 vocab_parallel_logits 一致；仅 vocab 提供时输出（缺省时框架分配空 tensor [0]，op_api l0op:33-38）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      softmax_logits.shape = vocab_parallel_logits.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      softmax_logits.dtype = np.float32
+    layout: ND
+    aliasing: none
+
+shape_constraints:
+  symbols:
+    Bt: {kind: dim, range: [1, 9223372036854775807]}  # 行数；bt≤0 tiling 拒绝（arch35 tiling:119-122，不支持空 tensor）
+    V: {kind: dim, range: [1, 9223372036854775807]}   # 词汇表分片列数；v≤0 tiling 拒绝
+  global_constraints:
+    - "rank(logits_max) == 1，shape 与 sum_exp_logits / predicted_logits / loss 一致（aclnn CheckShape:79-81）"
+    - "rank(vocab_parallel_logits) == 2 且 dim[0] == logits_max.dim[0]（行配对约束，aclnn 未校验、arch35 tiling CheckVocabInput 兜底拒绝，EZ0009）"
+    - "softmax_logits.shape == vocab_parallel_logits.shape"
+  notes:
+    - "动态 shape/rank：def 四动态 flag 全开（DynamicCompileStatic/DynamicFormat/DynamicRank/DynamicShape，def:70-73,121），binary.json 全输入输出 [-2]"
+    - "不支持空 tensor：bt=0 / v=0 时 tiling OP_CHECK 返回 GRAPH_FAILED（拒绝不崩）"
+    - "非连续输入：aclnn l0op::Contiguous + 950 AutoContiguous 转连续后执行，kernel 只见连续数据"
+
+dtype_policy:
+  promotion: fixed  # 输出恒 fp32，与 vocab dtype 无关（kernel 内部全链路 fp32 计算）
+  supported_combinations:
+    - {inputs: {logits_max: float32, sum_exp_logits: float32, predicted_logits: float32, vocab_parallel_logits: float32}, outputs: {loss: float32, softmax_logits: float32}}
+    - {inputs: {logits_max: float32, sum_exp_logits: float32, predicted_logits: float32, vocab_parallel_logits: float16}, outputs: {loss: float32, softmax_logits: float32}}
+    - {inputs: {logits_max: float32, sum_exp_logits: float32, predicted_logits: float32, vocab_parallel_logits: bfloat16}, outputs: {loss: float32, softmax_logits: float32}}
+    # 省显存路径：vocab_parallel_logits 缺省（optional），仅产出 loss；softmax_logits 由框架分配空 tensor [0]
+    - {inputs: {logits_max: float32, sum_exp_logits: float32, predicted_logits: float32}, outputs: {loss: float32, softmax_logits: float32}}
+
+broadcast:
+  kind: numpy
+  # softmax 路径的真实广播：logits_max/sum_exp_logits (bt,) 先 unsqueeze(-1) → (bt,1)，
+  # 再沿 V 维 numpy 广播到 (bt,V)（见 formula 的 reshape(-1,1)）；loss 路径无广播（标量三输入
+  # shape 一致）。explicit v1 仅支持 2 输入（matmul 形态），本算子 6 输入下取最接近的 numpy 语义。
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    loss = np.log(sum_exp_logits) - predicted_logits
+    inv_sum = (1.0 / sum_exp_logits).reshape(-1, 1)
+    softmax_logits = np.exp(vocab_parallel_logits - logits_max.reshape(-1, 1)) * inv_sum
+  reference_oracle:
+    framework: torch
+    # torch 竞品小算子拼接（无单一竞品 API）——与 Golden文件/golden.py 同构（乘倒数口径与 kernel 一致）
+    composition:
+      - id: max_col            # (bt,1)：行最大值沿 V 维广播前导
+        api: torch.unsqueeze
+        args: [logits_max]
+        kwargs: {dim: -1}
+      - id: inv_sum            # 1/sum_exp（kernel softmax 采用乘倒数，golden 同口径）
+        api: torch.reciprocal
+        args: [sum_exp_logits]
+      - id: inv_sum_col        # (bt,1)
+        api: torch.unsqueeze
+        args: [inv_sum]
+        kwargs: {dim: -1}
+      - id: vocab_shift        # vocab - max_col（(bt,V) 广播相减）
+        api: torch.sub
+        args: [vocab_parallel_logits, max_col]
+      - id: exp_shift
+        api: torch.exp
+        args: [vocab_shift]
+      - id: softmax_node
+        api: torch.mul
+        args: [exp_shift, inv_sum_col]
+      - id: loss_log
+        api: torch.log
+        args: [sum_exp_logits]
+      - id: loss_node
+        api: torch.sub
+        args: [loss_log, predicted_logits]
+    output: softmax_node
+    available_for_dtype: [float32, float16, bfloat16]
+    absent: false
+  invariants: []
+  # 可执行 invariant 留空的依据：本算子的强恒等式（softmax 分片行和 = 1）依赖输入域自洽
+  # （sum_exp > 0 且 Σ_v exp(vocab−max) = sum_exp），stage 11 随机生成输入下不成立；
+  # loss/softmax 对任意输入无条件值域/代数不变量。机器校验主力 = matches_oracle（composition 拼接标杆）。
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: max_shift_softmax
+      applies_to: "softmax 计算路径（vocab_parallel_logits 提供时）"
+      rationale: "exp(vocab - logits_max)：行最大值平移防止 exp 上溢（稳定 softmax 形式；max 为上游归约输入）"
+    - name: precision_promotion
+      applies_to: "vocab_parallel_logits 的 float16 / bfloat16 输入"
+      rationale: "fp16/bf16 vocab 经 DIST_UNPACK_B16 + Cast 升 fp32 计算（arch35 kernel LoadVocabToFp32），全链路 fp32，输出 fp32"
+    - name: subnormal_compensation
+      applies_to: "loss 计算的 log 与 softmax 乘倒数的 div（fp32 次正规数 < 1.175e-38）"
+      rationale: "regbase 裸 vln/vdiv 对 fp32 次正规下溢为 ±inf，显式 PRECISION_1ULP_FTZ_FALSE 补偿与 torch golden 对齐（arch35 kernel:36-47）"
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "golden TestSpec（Golden文件/golden.py，torch 竞品小算子拼接 → L0）"
+  comparison: cross_check
+  precision_level: L0
+  per_dtype:
+    # 键按 vocab_parallel_logits 输入 dtype 分档（输出恒 fp32；stage 7 以输出 dtype 口径要求
+    # float32 必须覆盖，fp16/bf16 为 vocab 量化噪声分档的补充契约）
+    float32:  {rtol: 0, atol: 0, metric: cross_check, standard: cross_check, level: L0}
+    float16:  {rtol: 0, atol: 0, metric: cross_check, standard: cross_check, level: L0}
+    bfloat16: {rtol: 0, atol: 0, metric: cross_check, standard: cross_check, level: L0}
+  # TTK 用例侧容差：CSV precision_tolerances 统一 (atol=1e-3, rtol=1e-3)——loss 输出存在大量
+  # 近零点，纯相对误差（stat_rel_err）会放大误判（同事论证口径，isclose 判据）；
+  # spec 层记 cross_check 双标杆语义，用例侧数值以 CSV 列为准。
+
+boundary_conditions:
+  - case: "标量三输入 shape 完全一致（loss 元素级路径，无需广播）"
+    synthesize: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]", vocab_parallel_logits: "[4, 8]"}
+    machine_check: {kind: matches_oracle}
+  - case: "行向量沿 V 维广播：logits_max/sum_exp_logits (bt,) 经 unsqueeze(-1) 广播到 (bt,V)（softmax 计算路径）"
+    synthesize: {logits_max: "[1]", sum_exp_logits: "[1]", predicted_logits: "[1]", vocab_parallel_logits: "[1, 8]"}
+    machine_check: {kind: matches_oracle}
+  - case: "bt=1 单行 + V=1 单列（行列同时最小，无尾块，SplitV 不生效）"
+    synthesize: {logits_max: "[1]", sum_exp_logits: "[1]", predicted_logits: "[1]", vocab_parallel_logits: "[1, 1]"}
+    machine_check: {kind: matches_oracle}
+  - case: "省显存路径：vocab_parallel_logits 缺省（tilingKey=MEMORY），仅计算 loss，softmax_logits 不产出"
+    synthesize: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]"}
+    machine_check: {kind: matches_oracle}
+  - case: "vocab_parallel_logits.dim[0] != logits_max.dim[0]（行配对不一致，不可广播配对）→ tiling 拒绝（EZ0009）"
+    synthesize: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]", vocab_parallel_logits: "[8, 2]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "空 tensor（bt=0 或 V=0）→ tiling 拒绝（不支持空 tensor）"
+    synthesize: {logits_max: "[0]", sum_exp_logits: "[0]", predicted_logits: "[0]", vocab_parallel_logits: "[0, 8]"}
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "label_smoothing != 0 → aclnn 拒绝（ACLNN_ERR_PARAM_INVALID）"
+    synthesize: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]", vocab_parallel_logits: "[4, 8]", attr.label_smoothing: 0.1}
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+
+extreme_inputs:
+  - case: "fp16 vocab 上溢边界（65504/60000 附近大值；logits_max 同为行最大 → vocab-max<=0，exp 不上溢，验证 max-shift 稳定形式）"
+    synthesize:
+      shapes: {logits_max: "[2]", sum_exp_logits: "[2]", predicted_logits: "[2]", vocab_parallel_logits: "[2, 4]"}
+      patterns:
+        - {pattern: "all_same(60000.0)", target: vocab_parallel_logits}
+        - {pattern: "all_same(60000.0)", target: logits_max}
+      dtype: {vocab_parallel_logits: float16}
+    machine_check: {kind: matches_oracle}
+  - case: "sum_exp_logits 次正规近零（log/1÷次正规的 FTZ 补偿路径 PRECISION_1ULP_FTZ_FALSE；近零点是本算子已知易错点）"
+    synthesize:
+      shapes: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]", vocab_parallel_logits: "[4, 8]"}
+      patterns:
+        - {pattern: subnormal_only, target: sum_exp_logits}
+    machine_check: {kind: matches_oracle}
+  - case: "输入含 NaN/±inf → IEEE 754 经 Log/Sub/Exp/Mul/Div 自然传播（无特殊判定，与竞品口径一致）"
+    synthesize:
+      shapes: {logits_max: "[4]", sum_exp_logits: "[4]", predicted_logits: "[4]", vocab_parallel_logits: "[4, 8]"}
+      patterns:
+        - {pattern: inject_nan_one_element, target: vocab_parallel_logits}
+        - {pattern: single_pos_inf, target: predicted_logits}
+    machine_check: {kind: matches_oracle}
+
+determinism:
+  required: true  # aclnn 文档「默认确定性实现」；无原子操作，输出分区不相交，loss 仅 vPartIdx==0 核写出
+  accumulation_order: none  # 输出元素级独立计算，无跨元素累加
+  bitwise_reproducible: true

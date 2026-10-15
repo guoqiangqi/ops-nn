@@ -48,6 +48,10 @@ static inline bool CheckNotNull(const aclTensor* logitsMax, const aclTensor* sum
     if (vocabParallelLogitsOptional != nullptr) {
         OP_CHECK_NULL(softMaxOutOptional, return false);
     }
+    if (vocabParallelLogitsOptional == nullptr && softMaxOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "softMaxOutOptional must be null when vocabParallelLogitsOptional is null.");
+        return false;
+    }
     return true;
 }
 
@@ -96,17 +100,17 @@ static aclnnStatus CheckParams(const aclTensor* logitsMax, const aclTensor* sumE
                                aclTensor* softMaxOutOptional)
 {
     // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
-    // 1. 检查参数是否为空指针
+    // 检查参数是否为空指针
     CHECK_RET(CheckNotNull(logitsMax, sumExpLogits, predictedLogits, lossOut, vocabParallelLogitsOptional,
                            softMaxOutOptional),
               ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut,
                               softMaxOutOptional),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查shape是否满足约束
+    // 检查shape是否满足约束
     CHECK_RET(
         CheckShape(logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut, softMaxOutOptional),
         ACLNN_ERR_PARAM_INVALID);

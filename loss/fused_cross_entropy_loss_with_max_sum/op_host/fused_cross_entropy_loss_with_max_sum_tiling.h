@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file fused_cross_entropy_loss_with_max_sum.h
- * \brief
+ * \file fused_cross_entropy_loss_with_max_sum_tiling.h
+ * \brief CompileInfo and TilingData definitions for FusedCrossEntropyLossWithMaxSum
  */
 #ifndef FUSED_CROSS_ENTROPY_LOSS_WITH_MAX_SUM_H
 #define FUSED_CROSS_ENTROPY_LOSS_WITH_MAX_SUM_H

@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file fused_cross_entropy_loss_with_max_sum.cc
- * \brief
+ * \file fused_cross_entropy_loss_with_max_sum_tiling.cpp
+ * \brief FusedCrossEntropyLossWithMaxSum tiling implementation and SoC dispatch
  */
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"

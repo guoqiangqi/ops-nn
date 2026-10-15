@@ -49,8 +49,14 @@ private:
     ge::graphStatus CheckVocabInput(const gert::Tensor* tensor, int64_t& bt, int64_t& v);
     void SplitRows(int64_t bt, int64_t rowCores, int64_t totalCores);
     void SplitV(int64_t bt, int64_t v, int64_t vPerLoop);
-    static int64_t CeilAlign(int64_t a, int64_t b) { return (a + b - 1) / b * b; }
-    static int64_t FloorAlign(int64_t a, int64_t b) { return a / b * b; }
+    static int64_t CeilAlign(int64_t a, int64_t b)
+    {
+        return (a + b - 1) / b * b;
+    }
+    static int64_t FloorAlign(int64_t a, int64_t b)
+    {
+        return a / b * b;
+    }
 
 private:
     gert::TilingContext* context_ = nullptr;
