@@ -1,5 +1,7 @@
 # aclnnConfidenceHeadFused
 
+[查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/confidence_head_fused)
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -70,7 +72,7 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## aclnnConfidenceHeadFusedGetWorkspaceSize
 
-- **参数说明：**
+- **参数说明**：
 
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
     <col style="width: 170px">
@@ -232,12 +234,12 @@ aclnnStatus aclnnConfidenceHeadFused(
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td>hidden、markovEmbOptional、weight、bias或out的shape不匹配，或维度、展平行数及K1+K2超出支持范围。</td>
+        <td>hidden、markovEmbOptional、weight、biasOptional或out的shape不匹配，或维度、展平行数及K1+K2超出支持范围。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-        <td>clampLow或clampHigh的数据类型不能转换为FLOAT32。</td>
+        <td>clampLowOptional或clampHighOptional的数据类型不能转换为FLOAT32。</td>
       </tr>
   </tbody></table>
 
@@ -245,39 +247,69 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## aclnnConfidenceHeadFused
 
-- **参数说明：**
+- **参数说明**：
 
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-    <col style="width: 250px">
-    <col style="width: 130px">
-    <col style="width: 650px">
+  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+    <col style="width: 170px">
+    <col style="width: 120px">
+    <col style="width: 300px">
+    <col style="width: 330px">
+    <col style="width: 212px">
+    <col style="width: 100px">
+    <col style="width: 190px">
+    <col style="width: 145px">
     </colgroup>
     <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
         <th>描述</th>
+        <th>使用说明</th>
+        <th>数据类型</th>
+        <th>数据格式</th>
+        <th>维度</th>
+        <th>非连续</th>
       </tr></thead>
     <tbody>
       <tr>
         <td>workspace</td>
         <td>输入</td>
-        <td>在Device侧申请的workspace内存地址。第一段返回大小为0时可传nullptr。</td>
+        <td>在Device侧申请的workspace内存地址。</td>
+        <td>传入第一段接口返回大小对应的Device内存地址；第一段返回大小为0时可传nullptr。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输入</td>
-        <td>在Device侧申请的workspace大小，由第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize获取。</td>
+        <td>Device侧workspace的字节数。</td>
+        <td>传入第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize返回的workspace大小。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>executor</td>
         <td>输入</td>
-        <td>op执行器，包含了算子计算流程。</td>
+        <td>包含了算子计算流程的执行器。</td>
+        <td>传入第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize返回的执行器。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
         <td>stream</td>
         <td>输入</td>
         <td>指定执行任务的Stream。</td>
+        <td>传入执行算子任务的Stream。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
   </tbody></table>
 
@@ -288,7 +320,7 @@ aclnnStatus aclnnConfidenceHeadFused(
 ## 约束说明
 
 - hidden、weight、markovEmbOptional 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperatureOptional、biasOptional、out 仅支持 FLOAT32。
-- **非连续Tensor**：hidden、weight、markovEmbOptional、temperature和bias支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
+- **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
 - 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。biasOptional[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
 - K1+K2=0 时仍执行 biasOptional、temperatureOptional、clamp 和 Sigmoid。仅在 biasOptional为nullptr且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；temperatureOptional非空时仍校验其值。
