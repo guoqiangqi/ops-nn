@@ -35,7 +35,7 @@ static constexpr int32_t BLOCK_FP32_NUMS = BLOCK_SIZE / sizeof(float);
 template <typename DY_DTYPE, typename WEIGHT_DTYPE>
 class BatchNormGradV3RARSplitCoreR1 {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3RARSplitCoreR1(TPipe* pipeIn,
                                                     const BatchNormGradV3RARSplitCoreR1TilingData* tilingDataIn)
@@ -48,7 +48,7 @@ public:
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace)
     {
         outputMask_ = tilingData_->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         blkIdx_ = GetBlockIdx();
@@ -135,7 +135,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         // stage 0： 核内二分累加dbeta/dgamma
@@ -540,13 +540,13 @@ public:
         copyOutParams.dstStride = 0;
 
         LocalTensor<WEIGHT_DTYPE> dbeta = dbetaOutQue_.DeQue<WEIGHT_DTYPE>();
-        if ((outputMask_ & 4) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
             DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dbetaGm_[offset], dbeta, copyOutParams);
         }
         dbetaOutQue_.FreeTensor(dbeta);
 
         LocalTensor<WEIGHT_DTYPE> dgamma = dgammaOutQue_.DeQue<WEIGHT_DTYPE>();
-        if ((outputMask_ & 2) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
             DataCopyPad<WEIGHT_DTYPE, PaddingMode::Normal>(dgammaGm_[offset], dgamma, copyOutParams);
         }
         dgammaOutQue_.FreeTensor(dgamma);
@@ -734,7 +734,7 @@ public:
         SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
 
         LocalTensor<DY_DTYPE> dxTensor = dxOutQue_.DeQue<DY_DTYPE>();
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             DataCopyPad<DY_DTYPE, PaddingMode::Normal>(dxGm_[offset], dxTensor, copyOutParams);
         }
         dxOutQue_.FreeTensor(dxTensor);

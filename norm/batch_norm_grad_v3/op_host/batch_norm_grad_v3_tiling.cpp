@@ -22,21 +22,21 @@ namespace optiling {
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask)
 {
     constexpr size_t OUTPUT_MASK_ATTR_INDEX = 2;
-    constexpr size_t OUTPUT_NUM = 3;
-    outputMask = 7;
+    outputMask = BNG_V3_OUTPUT_MASK_ALL;
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto mask = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_MASK_ATTR_INDEX);
     if (mask == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
-    OP_CHECK_IF(mask->GetSize() != OUTPUT_NUM,
-                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_mask",
-                                             std::to_string(mask->GetSize()).c_str(), "3"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        mask->GetSize() != BNG_V3_OUTPUT_MASK_NUM,
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_mask", std::to_string(mask->GetSize()).c_str(),
+                                     std::to_string(BNG_V3_OUTPUT_MASK_NUM).c_str()),
+        return ge::GRAPH_FAILED);
     auto values = static_cast<const bool*>(mask->GetData());
-    outputMask = 0;
-    for (size_t i = 0; i < OUTPUT_NUM; i++) {
+    outputMask = BNG_V3_OUTPUT_MASK_NONE;
+    for (size_t i = 0; i < BNG_V3_OUTPUT_MASK_NUM; i++) {
         if (values[i]) {
             outputMask |= int64_t{1} << i;
         }

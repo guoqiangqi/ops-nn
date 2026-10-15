@@ -44,7 +44,7 @@ using BinaryAddParam = struct BNGBinaryAddParam {
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARSplitR1 {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3RARSplitR1(TPipe* pipe) { pipe_ = pipe; }
 
@@ -62,7 +62,7 @@ public:
                                 const BatchNormGradV3RARRecomputeTilingData* tilingData)
     {
         outputMask_ = tilingData->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
@@ -163,14 +163,14 @@ public:
         ReSaveDGammaDBeta(dGammaLocal_, dBetaLocal_);
         dbetaOutQue_.EnQue(dBetaLocal_);
         LocalTensor<WEIGHT_TYPE> dBetaLocal = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-        if ((outputMask_ & 4) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
             CopyOutNormParam(dBetaLocal, dbetaGm_, ni, 1);
         }
         dbetaOutQue_.FreeTensor(dBetaLocal);
 
         dgammaOutQue_.EnQue(dGammaLocal_);
         LocalTensor<WEIGHT_TYPE> dGammaLocal = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-        if ((outputMask_ & 2) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
             CopyOutNormParam(dGammaLocal, dgammaGm_, ni, 1);
         }
         dgammaOutQue_.FreeTensor(dGammaLocal);
@@ -366,7 +366,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         if (GetBlockIdx() >= blockNum_) {
@@ -1041,7 +1041,7 @@ public:
 
     __aicore__ inline void CopyOutDx(LocalTensor<DY_TYPE>& dx, uint64_t offset, uint32_t r1Factor)
     {
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             CopyOutRAR(dx, dxGm_, offset, r1Factor);
         }
     }

@@ -32,6 +32,10 @@
 using namespace std;
 
 namespace optiling {
+constexpr size_t BNG_V3_OUTPUT_MASK_NUM = 3;
+constexpr int64_t BNG_V3_OUTPUT_MASK_NONE = 0;
+constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM) - 1;
+
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
@@ -368,7 +372,7 @@ protected:
     ge::graphStatus GetDtypesAndCheckValid();
     const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape);
 
-    int64_t outputMask_{7};
+    int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
     uint32_t coreNum{0};
     uint64_t ubSize{0};
     uint64_t blockSize{0};

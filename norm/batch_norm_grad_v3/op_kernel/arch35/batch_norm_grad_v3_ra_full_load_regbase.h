@@ -29,7 +29,7 @@ using AscendC::Reg::MemType;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RAFullLoad {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline void ComputeStoreDx(__ubuf__ DY_TYPE* xAddr, __ubuf__ DY_TYPE* dyAddr, __ubuf__ float* dxAddr,
                                           RegTensor<float>& meanReg, RegTensor<float>& rstdReg,
@@ -57,7 +57,7 @@ public:
                                 const BatchNormGradV3RAFullLoadTilingData* tilingData)
     {
         outputMask_ = tilingData->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
@@ -117,7 +117,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         if (aLoopFactor <= 0) {
@@ -585,7 +585,7 @@ public:
         // store dbeta
         dbetaOutQue_.EnQue(dbeta);
         dbeta = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-        if ((outputMask_ & 4) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
             CopyOut(dbetaGm_[gmOffset], dbeta, factor);
         }
         dbetaOutQue_.FreeTensor(dbeta);
@@ -593,7 +593,7 @@ public:
         // store dgamma
         dgammaOutQue_.EnQue(dgamma);
         dgamma = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-        if ((outputMask_ & 2) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
             CopyOut(dgammaGm_[gmOffset], dgamma, factor);
         }
         dgammaOutQue_.FreeTensor(dgamma);
@@ -601,7 +601,7 @@ public:
         // store dx
         dxOutQue_.EnQue(dx);
         dx = dxOutQue_.template DeQue<DY_TYPE>();
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
         }
         dxOutQue_.FreeTensor(dx);

@@ -39,7 +39,7 @@ class BatchNormGradV3InferChannelLast {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3InferChannelLast(){};
 
@@ -51,7 +51,7 @@ public:
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR weight, GM_ADDR runningVar, GM_ADDR dx, TPipe* pipeIn)
     {
         outputMask_ = tilingData_->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         pipe_ = pipeIn;
@@ -71,7 +71,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         int64_t blockIdx = GetBlockIdx();
@@ -202,7 +202,7 @@ private:
         extParams.dstStride = (tilingData_->totalALen - curTileALen) * sizeof(T1);
         extParams.blockCount = curTileBLen;
 
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             DataCopyPad(dxGm_[dxGmOffset], dx, extParams);
         }
 

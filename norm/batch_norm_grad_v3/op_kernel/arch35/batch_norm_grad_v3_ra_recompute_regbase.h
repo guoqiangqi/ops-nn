@@ -28,7 +28,7 @@ using AscendC::Reg::MemType;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARecompute {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3RARecompute(TPipe* pipe) { pipe_ = pipe; }
 
@@ -38,7 +38,7 @@ public:
                                 const BatchNormGradV3RARecomputeTilingData* tilingData)
     {
         outputMask_ = tilingData->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
@@ -93,7 +93,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         if (GetBlockIdx() >= numBlocks) {
@@ -357,7 +357,7 @@ public:
         // Copy Out dxTensor
         dxOutQue_.EnQue(dxTensor);
         dxTensor = dxOutQue_.template DeQue<DY_TYPE>();
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             CopyOut(dxGm_[offset], dxTensor, rLength, aLength, aDim_, aLoopFactorAligned);
         }
         dxOutQue_.FreeTensor(dxTensor);
@@ -430,13 +430,13 @@ public:
         dbetaOutQue_.EnQue(dbetaTensor);
         dbetaTensor = dbetaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dbetaType = dbetaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        if ((outputMask_ & 4) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
             CopyOut(dbetaGm_[gmOffset], dbetaType, aLength);
         }
         dgammaOutQue_.EnQue(dgammaTensor);
         dgammaTensor = dgammaOutQue_.template DeQue<float>();
         LocalTensor<WEIGHT_TYPE> dgammaType = dgammaTensor.template ReinterpretCast<WEIGHT_TYPE>();
-        if ((outputMask_ & 2) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
             CopyOut(dgammaGm_[gmOffset], dgammaType, aLength);
         }
 

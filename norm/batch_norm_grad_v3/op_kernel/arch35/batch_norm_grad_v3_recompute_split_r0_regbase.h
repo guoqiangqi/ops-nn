@@ -29,7 +29,7 @@ static constexpr int64_t UB_ADD_BUF = 3 * UB_ADD_LEN * sizeof(float); // ubé—´äº
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARRecomputeSplitR0 {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3RARRecomputeSplitR0(){};
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
@@ -37,7 +37,7 @@ public:
                                 const BatchNormGradV3RARRecomputeTilingData* tilingData)
     {
         outputMask_ = tilingData->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         const BatchNormGradV3BaseTilingData baseTilingData = tilingData->baseTilingData;
@@ -103,7 +103,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         if (GetBlockIdx() >= blockNum_) {
@@ -397,10 +397,10 @@ public:
         copyOutParams.blockLen = sizeof(WEIGHT_TYPE);
         copyOutParams.srcStride = 0;
         copyOutParams.dstStride = 0;
-        if ((outputMask_ & 4) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
             DataCopyPad<WEIGHT_TYPE, PaddingMode::Compact>(dbetaGm_[offset], dbetaOut, copyOutParams);
         }
-        if ((outputMask_ & 2) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
             DataCopyPad<WEIGHT_TYPE, PaddingMode::Compact>(dgammaGm_[offset], dgammaOut, copyOutParams);
         }
         dbetaOutQue_.FreeTensor(dbetaOut);
@@ -414,7 +414,7 @@ public:
         copyOutParams.blockLen = copyLen * sizeof(DY_TYPE);
         copyOutParams.srcStride = 0;
         copyOutParams.dstStride = 0;
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             DataCopyPad<DY_TYPE, PaddingMode::Compact>(dxGm_[offset], dx, copyOutParams);
         }
     }

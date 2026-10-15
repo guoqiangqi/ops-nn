@@ -26,7 +26,7 @@ using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARFullLoad {
 public:
-    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
 
     __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe) { pipe_ = pipe; }
 
@@ -36,7 +36,7 @@ public:
                                 const BatchNormGradV3RARFullLoadTilingData* tilingData)
     {
         outputMask_ = tilingData->outputMask;
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
@@ -95,7 +95,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (outputMask_ == 0) {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
             return;
         }
         LocalTensor<float> binaryAddTensor = binaryAddBuf_.Get<float>();
@@ -153,13 +153,13 @@ public:
             gammaInQue_.FreeTensor(gamma);
 
             LocalTensor<WEIGHT_TYPE> dbetaOut = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
-            if ((outputMask_ & 4) != 0) {
+            if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
                 CopyOutNormParam(dbetaOut, dbetaGm_, meanOffset, a);
             }
             dbetaOutQue_.FreeTensor(dbetaOut);
 
             LocalTensor<WEIGHT_TYPE> dgammaOut = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
-            if ((outputMask_ & 2) != 0) {
+            if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
                 CopyOutNormParam(dgammaOut, dgammaGm_, meanOffset, a);
             }
             dgammaOutQue_.FreeTensor(dgammaOut);
@@ -522,7 +522,7 @@ public:
 
     __aicore__ inline void CopyOutDx(LocalTensor<DY_TYPE>& dx, uint64_t offset, uint32_t a)
     {
-        if ((outputMask_ & 1) != 0) {
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
             CopyOutRAR(dx, dxGm_, offset, a);
         }
     }
