@@ -859,6 +859,8 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeFusionSuccess)
     TensorDesc outDesc1;
     EXPECT_EQ(extendNode.GetOutputDesc(1, outDesc1), GRAPH_SUCCESS);
     EXPECT_EQ(outDesc1.GetFormat(), FORMAT_NCDHW);
+    EXPECT_EQ(outDesc0.GetDataType(), DT_INT8);
+    EXPECT_EQ(outDesc1.GetDataType(), DT_FLOAT16);
 }
 
 // Test 33: dualFixpipeEquivalentKeepDualSuccess - the equivalent dual outputs (same dtype and
@@ -905,4 +907,31 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualOutputPassthroughSuccess)
     EXPECT_FALSE(GraphChecker::HasNode(graph, "AscendDequant"));
     EXPECT_FALSE(GraphChecker::HasNode(graph, "FixPipe"));
     EXPECT_EQ(GraphChecker::CountNodes(graph, "Squeeze"), 2);
+}
+
+// Keep the quantized FixPipe output on y0 even when the FP16 passthrough consumer was
+// encountered first. The original consumers are mapped by the replacement boundary.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualQuantAndFp16PassthroughQuantPrimary)
+{
+    TestGraph builder("dualQuantAndFp16PassthroughQuantPrimary");
+    SetCubeVectorCombine("fuse");
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT16, DT_FLOAT16, DT_FLOAT16),
+                              {0, 1, 2})
+                     .AddNode(DataConfig::Basic("PassthroughData", DT_FLOAT16, FORMAT_NCHW, {1, 32, 32, 32}), {})
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16))
+                     .Connect("Conv2DTranspose", 0, "PassthroughData", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendQuant", 0)
+                     .SetOutput("PassthroughData")
+                     .SetOutput("AscendQuant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTransposeV2", extendNode));
+    TensorDesc y0Desc;
+    TensorDesc y1Desc;
+    ASSERT_EQ(extendNode.GetOutputDesc(0, y0Desc), GRAPH_SUCCESS);
+    ASSERT_EQ(extendNode.GetOutputDesc(1, y1Desc), GRAPH_SUCCESS);
+    EXPECT_EQ(y0Desc.GetDataType(), DT_INT8);
+    EXPECT_EQ(y1Desc.GetDataType(), DT_FLOAT16);
 }

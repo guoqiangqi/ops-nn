@@ -282,17 +282,14 @@ void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 {
     requantOffset = 0.0f;
     requantOffset1 = 0.0f;
-    if (!hasScale || outputDesc.GetDataType() != ge::DT_INT8) {
-        return;
+    if (hasScale && outputDesc.GetDataType() == ge::DT_INT8) {
+        auto setM1Node = GetScaleSetM1Node(*postCubeNode);
+        if (setM1Node != nullptr) {
+            requantOffset = ResolveRequantZeroPoint(*setM1Node, *postCubeNode);
+        }
     }
-    auto setM1Node = GetScaleSetM1Node(*postCubeNode);
-    if (setM1Node == nullptr) {
-        // quant_scale_0 is not produced by SetM1Dequant, no SetM1Dequant is rebuilt
-        return;
-    }
-    requantOffset = ResolveRequantZeroPoint(*setM1Node, *postCubeNode);
-    // the second output path resolves its own requant zero point from the second FixPipe branch
-    if (outputCase != Conv2DTransposeFixpipeFusion::OutputCase::SINGLE && allPostCubeNodes.size() > 1) {
+    // The second requant path must be checked independently: y0 may be FP16 while y1 is INT8.
+    if (hasScale1 && outputDesc1.GetDataType() == ge::DT_INT8 && allPostCubeNodes.size() > 1) {
         auto setM1Node1 = GetScaleSetM1Node(*allPostCubeNodes[1]);
         if (setM1Node1 != nullptr) {
             requantOffset1 = ResolveRequantZeroPoint(*setM1Node1, *allPostCubeNodes[1]);
@@ -464,8 +461,18 @@ void Conv2DTransposeFixpipeFusionPass::SetOutputCase()
         outputCase = Conv2DTransposeFixpipeFusion::OutputCase::DUAL_FIXPIPE;
         return;
     }
-    // one FixPipe branch + one passthrough consumer, the FixPipe branch takes the first output
-    // when it appears before the passthrough consumer in the conv2dtranspose consumers
+    // The V2 INT8 secondary output is inaccurate on the cube vector fuse SoC when the
+    // primary output is FP16. Place the quantized FixPipe path on y0 for mixed outputs;
+    // ConstructBoundary maps each output back to its original consumers.
+    TensorDesc fixPipeOutputDesc;
+    if (allPostCubeNodes[0]->GetOutputDesc(OUTPUT_INDEX, fixPipeOutputDesc) == GRAPH_SUCCESS &&
+        fixPipeOutputDesc.GetDataType() == ge::DT_INT8 &&
+        (convTransposeOutputDesc.GetDataType() == ge::DT_FLOAT16 ||
+         convTransposeOutputDesc.GetDataType() == ge::DT_FLOAT)) {
+        outputCase = Conv2DTransposeFixpipeFusion::OutputCase::FIXPIPE_CONV2DT;
+        return;
+    }
+    // For other mixed outputs, retain the original consumer order.
     bool isPostCubeFirst = firstOutputNode == allPostCubeNodes[0];
     outputCase = isPostCubeFirst ? Conv2DTransposeFixpipeFusion::OutputCase::FIXPIPE_CONV2DT :
                                    Conv2DTransposeFixpipeFusion::OutputCase::CONV2DT_FIXPIPE;
@@ -515,6 +522,20 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::GetPostCubeNodes(const GN
 
     // the conv2dtranspose original output desc is the passthrough path desc of the mixed cases
     (void)convTransposeNode.GetOutputDesc(OUTPUT_INDEX, convTransposeOutputDesc);
+
+    // Keep INT8 on y0 when the two FixPipe branches have mixed output dtypes. The V2
+    // secondary quantization path saturates for FP16 y0 + INT8 y1; the boundary uses the
+    // original FixPipe nodes, so changing their order does not change graph output order.
+    if (allPostCubeNodes.size() == DUAL_OUTPUT_NUM) {
+        TensorDesc firstOutputDesc;
+        TensorDesc secondOutputDesc;
+        if (allPostCubeNodes[0]->GetOutputDesc(OUTPUT_INDEX, firstOutputDesc) == GRAPH_SUCCESS &&
+            allPostCubeNodes[1]->GetOutputDesc(OUTPUT_INDEX, secondOutputDesc) == GRAPH_SUCCESS &&
+            (firstOutputDesc.GetDataType() == ge::DT_FLOAT16 || firstOutputDesc.GetDataType() == ge::DT_FLOAT) &&
+            secondOutputDesc.GetDataType() == ge::DT_INT8) {
+            std::swap(allPostCubeNodes[0], allPostCubeNodes[1]);
+        }
+    }
 
     // the front members always alias the first FixPipe branch for the existing single path logic
     postCubeNode = allPostCubeNodes.front();
