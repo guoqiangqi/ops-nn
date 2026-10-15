@@ -34,22 +34,17 @@
  * entry) and a parse function cannot retype its dst (no SetType API), so a
  * load-time decision is the only way to keep both sides sub-graph free.
  *
- * rtGetSocVersion is queried through the runtime (see rnn/block_lstm for the
- * parse-time variant): the eager path opens the device before graph parsing,
- * so the query is available when this .so is dlopened; the atc offline path
- * resolves the local driver without a device context as well. On failure the
- * registration conservatively falls back to the A2 target.
+ * rtGetSocVersion is queried through the shared helper in framework/plugin_util.h
+ * (see rnn/block_lstm for the parse-time variant): the eager path opens the
+ * device before graph parsing, so the query is available when this .so is
+ * dlopened; the atc offline path resolves the local driver without a device
+ * context as well. On failure the registration conservatively falls back to
+ * the A2 target.
  */
-#include <string>
 #include <vector>
 
 #include "register/register.h"
-
-extern "C" {
-typedef int32_t rtError_t;
-static const int32_t RT_ERROR_NONE = 0;
-rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
-}
+#include "framework/plugin_util.h"                                   /* IsAscend950Device */
 
 namespace domi {
 
@@ -59,13 +54,7 @@ namespace domi {
  * through the mapped op type in the compiled graph (the TF_PLUGIN submodule's
  * OP_LOGI is module-filtered out of plog/stdout, so no per-node logging here).
  * ------------------------------------------------------------------------- */
-static bool g_isInplaceTarget = []() {
-    char socVersion[256] = {0};
-    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != RT_ERROR_NONE) {
-        return false;
-    }
-    return std::string(socVersion).rfind("Ascend950", 0) == 0;
-}();
+static bool g_isInplaceTarget = IsAscend950Device();
 
 /* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
  * a runtime expression resolved at .so load time. Parameter mapping is the

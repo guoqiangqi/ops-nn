@@ -23,6 +23,16 @@
 #include "log/log.h"
 #include "graph/ascend_string.h"
 
+/* Local declaration of the runtime soc query: the framework plugin translation
+ * units do not see the runtime headers. Redeclarable across TUs; several
+ * plugins also carry their own copy of this block, which coexists safely.
+ * NOTE: no RT_ERROR_NONE constant here -- plugin TUs with their own local
+ * `static const int32_t RT_ERROR_NONE` would collide on redefinition. */
+extern "C" {
+typedef int32_t rtError_t;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
+
 namespace domi {
 
 inline bool StrToFloat(const std::string& str, float& value)
@@ -50,6 +60,26 @@ inline std::string GetOpName(const T& op)
         return op_name;
     }
     return op_ascend_name.GetString();
+}
+
+/* Query the runtime for the actual device soc (e.g. "Ascend950PR_957b") and
+ * check whether it starts with the given prefix (family match, covering all
+ * variants like 950PR/950DT). Query failure (no device context, e.g. offline
+ * cross compilation) counts as no match, so callers fall back to their
+ * legacy target. */
+inline bool SocVersionStartsWith(const char* prefix)
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+        return false;
+    }
+    return std::string(socVersion).rfind(prefix, 0) == 0;
+}
+
+/* Ascend950 family device check (950PR/950DT/...). */
+inline bool IsAscend950Device()
+{
+    return SocVersionStartsWith("Ascend950");
 }
 
 } // namespace domi
