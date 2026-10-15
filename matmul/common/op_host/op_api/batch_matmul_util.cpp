@@ -1089,7 +1089,7 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
     if (!IsTBMMABNonContigBiasSupported(bias, aType)) {
         return nullptr;
     }
-    // x1: (b,m,k)非连续视图 -> (m,b,k)实际shape视图(交换dim0/dim1的shape与stride)
+    // x1: (b,m,k)非连续视图 -> (m,b,k)实际shape视图(交换dim0/dim1的shape与stride), 5参CreateView携带完整描述符
     op::Shape selfShape = self->GetViewShape();
     op::Shape mbkShape = selfShape;
     mbkShape.SetDim(0, selfShape.GetDim(1));
@@ -1099,6 +1099,13 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
     auto x1MbkView = executor->CreateView(self, mbkShape, self->GetStorageShape(), mbkStrides, self->GetViewOffset());
     OP_CHECK(x1MbkView != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "create mbk view for x1 failed in AB non-contiguous TBMM route."),
+             return nullptr);
+    // x2: 复用换轴视图并按5参CreateView重包装(携带storageShape+strides),
+    // 确保view描述符经l0op节点传递到tiling侧(与生产路径ExecBatchMatmulOpWithBiasAndAttrsV2一致)
+    auto x2NbkView = executor->CreateView(mat2SwapView, mat2SwapView->GetViewShape(), mat2SwapView->GetStorageShape(),
+                                          mat2SwapView->GetViewStrides(), mat2SwapView->GetViewOffset());
+    OP_CHECK(x2NbkView != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "re-create nbk view for x2 failed in AB non-contiguous TBMM route."),
              return nullptr);
 
     auto contiguousBias = bias;
@@ -1120,7 +1127,7 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc perm int array failed in AB non-contiguous TBMM route."),
              return nullptr);
 
-    auto tbmmOut = l0op::TransposeBatchMatMul(x1MbkView, mat2SwapView, contiguousBias, nullptr, permX1, permX2, permY,
+    auto tbmmOut = l0op::TransposeBatchMatMul(x1MbkView, x2NbkView, contiguousBias, nullptr, permX1, permX2, permY,
                                               enableHf32, 1, executor);
     OP_CHECK(tbmmOut != nullptr,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "call TransposeBatchMatMul failed in AB non-contiguous route."),
