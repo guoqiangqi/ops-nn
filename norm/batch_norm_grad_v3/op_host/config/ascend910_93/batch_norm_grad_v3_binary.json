@@ -127,11 +127,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -260,11 +255,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -395,11 +385,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -528,11 +513,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -663,11 +643,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -796,11 +771,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -931,11 +901,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -1064,11 +1029,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -1199,11 +1159,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -1332,11 +1287,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -1467,11 +1417,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -1600,11 +1545,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]
@@ -1735,11 +1675,6 @@
                     "name": "epsilon",
                     "dtype": "float",
                     "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
-                    "value": null
                 }
             ]
         },
@@ -1868,11 +1803,6 @@
                 {
                     "name": "epsilon",
                     "dtype": "float",
-                    "value": null
-                },
-                {
-                    "name": "version",
-                    "dtype": "int",
                     "value": null
                 }
             ]

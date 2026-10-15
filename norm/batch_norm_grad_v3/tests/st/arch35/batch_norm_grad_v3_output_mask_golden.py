@@ -25,7 +25,6 @@ def bn_grad_v3_golden(
     save_rstd,
     is_training=True,
     epsilon=1e-5,
-    version=0,
     output_mask=(True, True, True),
     input_formats=None,
     output_dtypes=None,

@@ -151,7 +151,7 @@ const std::array<aclTensor*, BN_GRAD_V3_OUTPUT_NUM> BatchNormGradV3(
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         BatchNormGradV3, OP_INPUT(gradOut, input, weight, runningMean, runningVar, saveMean, saveInvstd),
-        OP_OUTPUT(gradInput, gradWeight, gradBias), OP_ATTR(training, eps, outputMask, int64_t{0}));
+        OP_OUTPUT(gradInput, gradWeight, gradBias), OP_ATTR(training, eps, outputMask));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "BatchNormGradV3 ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr, nullptr};
