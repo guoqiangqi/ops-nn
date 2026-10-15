@@ -74,28 +74,29 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsWithoutBatchTilingData() const
 
 bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
 {
-    // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
-    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-        return inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
-               inputParams_.bFormat == ge::FORMAT_ND;
-    }
-    isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
-                     !compileInfo_.supportMmadS8S4;
-    const auto originADtype = inputParams_.aDtype;
-    const auto originBDtype = inputParams_.bDtype;
-    if (isSupportS4S4_) {
-        inputParams_.aDtype = ge::DT_INT8;
-        inputParams_.bDtype = ge::DT_INT8;
-    }
-    bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
-    bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
-                                             IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
-    if (!capable && isSupportS4S4_) {
-        inputParams_.aDtype = originADtype;
-        inputParams_.bDtype = originBDtype;
-    }
-    return capable;
+    return false;
+    // // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
+    // if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+    //     return inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+    //            inputParams_.bFormat == ge::FORMAT_ND;
+    // }
+    // isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
+    //                  !compileInfo_.supportMmadS8S4;
+    // const auto originADtype = inputParams_.aDtype;
+    // const auto originBDtype = inputParams_.bDtype;
+    // if (isSupportS4S4_) {
+    //     inputParams_.aDtype = ge::DT_INT8;
+    //     inputParams_.bDtype = ge::DT_INT8;
+    // }
+    // bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
+    // bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
+    // bool capable = !isFp8OrHif8TTBiasMix && ((isCubeBasicApiCapable && inputParams_.bFormat == ge::FORMAT_ND) ||
+    //                                          IsWeightNzNonMxCubeBasicApiCapable(inputParams_));
+    // if (!capable && isSupportS4S4_) {
+    //     inputParams_.aDtype = originADtype;
+    //     inputParams_.bDtype = originBDtype;
+    // }
+    // return capable;
 }
 
 ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::GetWorkspaceSize()
