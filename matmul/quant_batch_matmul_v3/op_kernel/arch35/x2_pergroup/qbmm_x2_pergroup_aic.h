@@ -184,14 +184,14 @@ public:
         bL1Elements_ = alignedN_ * Align(mm.kBL1, bC0);
         bL1ByteOffset_ = Align(aL1Elements_ * sizeof(int8_t), DATA_BLOCK_BYTES);
         scaleL1ByteOffset_ = Align(bL1ByteOffset_ + CeilDiv(bL1Elements_, 2UL), DATA_BLOCK_BYTES);
-        // This ring slot only carries the scale row of the group currently being computed.
+        // This L1 slot carries only the scale row of the group currently being computed.
         // scaleKL1 describes how many groups the host's K span covers; it is not a per-slot buffer depth.
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
-                                        const AscendC::GlobalTensor<half>& ringSlot)
+                                        const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
 #if QBMM_X2PG_DEBUG
@@ -254,7 +254,7 @@ public:
             l1BufferId = nextL1BufferId;
         }
         DebugFence<AscendC::HardEvent::M_S>(3U);
-        CopyGroupToRing(tile, groupIndex, groupBufferId, cBufferId, ringSlot);
+        CopyGroupResult(tile, groupIndex, groupBufferId, cBufferId, groupOutput);
     }
 
     __aicore__ inline void End()
@@ -395,8 +395,30 @@ private:
         const uint64_t groupCount = CeilDiv(mm.k, tilingData_->params.groupSizeK);
         const uint64_t gmOffset = (tile.batchB * groupCount + groupIndex) * mm.n + tile.nOffset;
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
+#if QBMM_X2PG_A8W4_DIRECT_UB
+        const uint64_t fixpipeN = Align(tile.actualN, BLOCK_CUBE);
+        if (fixpipeN != tile.actualN) {
+            // UB NZ2ND writes complete 16-half channel groups. Initialize
+            // the expanded scale row, then copy only valid GM channels.
+            auto scaleWords = GetScaleL1(bufferId).template ReinterpretCast<uint16_t>();
+            AscendC::InitConstValueParams<uint16_t> init;
+            init.repeatTimes = 1;
+            init.blockNum = static_cast<uint16_t>(fixpipeN * sizeof(uint64_t) / DATA_BLOCK_BYTES);
+            init.dstGap = 0;
+            init.initValue = 0;
+            AscendC::InitConstValue(scaleWords, init);
+            AscendC::PipeBarrier<PIPE_MTE2>();
+        }
+        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(uint64_t)), 0, 0, 0};
+        // Limit DMA padding to one 32-byte block; the rest of fixpipeN was
+        // cleared above. In particular, N=18 must not request 14*8 B padding.
+        const uint64_t scalePerBlock = DATA_BLOCK_BYTES / sizeof(uint64_t);
+        AscendC::DataCopyPadExtParams<uint64_t> padParams{
+            true, 0, static_cast<uint8_t>(Align(tile.actualN, scalePerBlock) - tile.actualN), 0UL};
+#else
         AscendC::DataCopyPadParams padParams;
         AscendC::DataCopyParams params{1, static_cast<uint16_t>(tile.actualN * sizeof(uint64_t)), 0, 0};
+#endif
         AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
@@ -508,27 +530,40 @@ private:
         AscendC::LoadData(GetB2(l0BufferId), GetB1(l1BufferId), params);
     }
 
-    __aicore__ inline void CopyGroupToRing(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
+    __aicore__ inline void CopyGroupResult(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
                                            uint8_t groupBufferId, uint8_t cBufferId,
-                                           const AscendC::GlobalTensor<half>& ringSlot)
+                                           const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
-        // Compute first, then wait for ownership immediately before FixPipe
-        // touches the GM slot. This preserves Cube/Fix overlap with AIV.
+        // The credit protects the destination UB/GM slot until its last user
+        // has finished; the consumer returns it through the MTE2 control relay.
         QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
+#if QBMM_X2PG_A8W4_DIRECT_UB
+        params.nSize = Align(tile.actualN, BLOCK_CUBE);
+        params.dstStride = params.nSize;
+        // MC62 is 1:1 coupled: one current half-tile, one UB, no dual split-M.
+        params.dualDstCtl = 0;
+        params.subBlockId = false;
+#else
         params.nSize = tile.actualN;
-        params.mSize = tile.actualM;
         params.dstStride = tilingData_->matmulTiling.baseN;
+#endif
+        params.mSize = tile.actualM;
         params.srcStride = Align(tile.actualM, BLOCK_CUBE);
         params.quantPre = QuantMode_t::VDEQF16;
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U :
             Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
-        AscendC::Fixpipe(ringSlot, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+#if QBMM_X2PG_A8W4_DIRECT_UB
+        AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
+            groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+#else
+        AscendC::Fixpipe(groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+#endif
         DebugFence<AscendC::HardEvent::FIX_S>(4U);
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
@@ -578,12 +613,12 @@ private:
  * must provide:
  *
  *   Init(args, tilingData, pipe)
- *   ComputeGroup(tile, groupIndex, groupK, ringSlot)
+ *   ComputeGroup(tile, groupIndex, groupK, groupOutput)
  *   End()
  *
  * ComputeGroup must accumulate all baseK chunks of one group in INT32 L0C,
  * leave bias to AIV after group reduction, and issue one UINT64-scale FixPipe into
- * the selected per-core GM ring slot.
+ * the selected per-block UB slot (or GM slot in the comparison backend).
  */
 template <class GroupMmad>
 class QbmmX2PerGroupAic {
@@ -604,9 +639,6 @@ public:
         mTileCount_ = CeilDiv(mm.m, tileM_);
         nTileCount_ = CeilDiv(mm.n, mm.baseN);
         groupCount_ = CeilDiv(mm.k, tilingData_->params.groupSizeK);
-        ringSlotElements_ = m0_ * mm.baseN;
-        ring_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.workspace) +
-                              blockIdx_ * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
         groupMmad_.Init(args, tilingData, pipe);
     }
 
@@ -642,7 +674,7 @@ public:
                     const uint64_t kOffset = group * groupSizeK;
                     const uint32_t groupK = static_cast<uint32_t>(
                         QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-                    groupMmad_.ComputeGroup(halfTile, group, groupK, ring_[slot * ringSlotElements_]);
+                    groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
                     aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
 #if QBMM_X2PG_DEBUG
                     if (blockIdx_ == 0UL && flatTile == 0UL && m0Index == 0UL && group < 3UL) {
@@ -726,7 +758,6 @@ private:
     const TilingData* tilingData_{nullptr};
     GroupMmad groupMmad_;
     AscendC::TPipe* pipe_{nullptr};
-    AscendC::GlobalTensor<half> ring_;
     uint64_t blockIdx_{0};
     uint64_t blockNum_{0};
     uint64_t mTileCount_{0};
@@ -734,7 +765,6 @@ private:
     uint64_t groupCount_{0};
     uint64_t tileM_{0};
     uint64_t m0_{0};
-    uint64_t ringSlotElements_{0};
 };
 
 using QbmmX2PerGroupA8W4AicNoTrans = QbmmX2PerGroupAic<QbmmX2PerGroupA8W4Mmad<false>>;

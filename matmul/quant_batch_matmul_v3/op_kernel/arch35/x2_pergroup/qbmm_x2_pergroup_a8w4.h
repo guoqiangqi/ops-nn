@@ -17,7 +17,26 @@
 #include "../../quant_batch_matmul_v3_base.h"
 #include "../quant_batch_matmul_v3_tiling_data.h"
 
+// A8W4-only backend switch. The Host keeps the GM-ring workspace reservation
+// so switching to 0 for device A/B comparison requires no tiling/ABI change.
+#ifndef QBMM_X2PG_A8W4_DIRECT_UB
+#define QBMM_X2PG_A8W4_DIRECT_UB 1
+#endif
+#if QBMM_X2PG_A8W4_DIRECT_UB != 0 && QBMM_X2PG_A8W4_DIRECT_UB != 1
+#error "QBMM_X2PG_A8W4_DIRECT_UB must be 0 or 1"
+#endif
+
 namespace QuantBatchMatmulV3 {
+
+#if QBMM_X2PG_A8W4_DIRECT_UB
+// The target 5102 SDK exposes this config and the LocalTensor + L1 scale
+// overload through FixpipeParamsArch3510 (FixpipeParamsC310 derives from it).
+constexpr AscendC::FixpipeConfig QBMM_X2_PERGROUP_ROW_MAJOR_UB = {
+    AscendC::CO2Layout::ROW_MAJOR, true};
+using QbmmX2PerGroupOutputTensor = AscendC::LocalTensor<half>;
+#else
+using QbmmX2PerGroupOutputTensor = AscendC::GlobalTensor<half>;
+#endif
 
 // Explicit integer comparisons avoid SDK-dependent AscendC::Std min/max APIs.
 __aicore__ inline uint64_t QbmmX2PerGroupMin(uint64_t lhs, uint64_t rhs)
@@ -55,7 +74,9 @@ __aicore__ inline void QbmmX2PerGroupDebugFinishFence(AscendC::TPipe* pipe, uint
 #endif
 }
 
-// MC62-only coupled ring: one MIX scalar issues both Cube and Vector work.
+// MC62-only coupled two-slot protocol: one scalar issues Cube and Vector work.
+// MTE2 is also the control relay for direct UB: FIX -> MTE2 -> V for readiness,
+// V -> MTE2 -> FIX for credits. It does not move group data in the UB backend.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
 constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;
 constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 4U;
@@ -80,7 +101,7 @@ __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
 }
 
 /**
- * GM arguments shared by the AIC and AIV halves of the 1:1 mixed kernel.
+ * GM arguments shared by the AIC and AIV modules of the 1:1 mixed kernel.
  *
  * The A8W4 per-group contract is intentionally narrow:
  *   - x1: INT8, ND, transpose_x1=false;
@@ -124,6 +145,8 @@ public:
         aivKernel_.Init(args, tilingData, pipe);
 #if QBMM_X2PG_DEBUG
         if (AscendC::GetBlockIdx() == 0) {
+            AscendC::PRINTF("[A8W4][backend] directUB=%u\n",
+                            static_cast<uint32_t>(QBMM_X2PG_A8W4_DIRECT_UB));
             AscendC::PRINTF("[A8W4][MIX init] M=%u N=%u K=%u G=%u baseM=%u baseN=%u\n",
                             static_cast<uint32_t>(tilingData->matmulTiling.m),
                             static_cast<uint32_t>(tilingData->matmulTiling.n),

@@ -10,7 +10,7 @@
 
 /* !
  * \file qbmm_x2_pergroup_aiv.h
- * \brief AIV-side double-buffered block DMA, FP32 reduction and FP16 bias/output for A8W4.
+ * \brief Direct-UB group consumption, FP32 reduction and FP16 bias/output for A8W4.
  */
 #pragma once
 
@@ -32,20 +32,21 @@ public:
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
         outputToInputEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
-        const uint64_t blockIdx = AscendC::GetBlockIdx();
 
         const auto& mm = tilingData_->matmulTiling;
         m0_ = mm.baseM / QBMM_X2_PERGROUP_M_SPLIT;
         ringSlotElements_ = m0_ * mm.baseN;
 
+#if !QBMM_X2PG_A8W4_DIRECT_UB
         ring_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.workspace) +
-                              blockIdx * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
+                              AscendC::GetBlockIdx() * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
+#endif
         yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
         hasBias_ = args.bias != nullptr;
         if (hasBias_) {
             biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.bias));
         }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if !QBMM_X2PG_A8W4_DIRECT_UB && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         ring_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
 
@@ -79,12 +80,28 @@ public:
         }
     }
 
+    __aicore__ inline QbmmX2PerGroupOutputTensor GetGroupOutput(uint8_t slot)
+    {
+#if QBMM_X2PG_A8W4_DIRECT_UB
+        return groupResult_[slot];
+#else
+        return ring_[slot * ringSlotElements_];
+#endif
+    }
+
     __aicore__ inline void ConsumeGroup(uint64_t m0Index, uint64_t group, uint32_t actualM, uint32_t actualN)
     {
         const uint8_t slot = static_cast<uint8_t>(group & 1UL);
         AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
         WaitRingReady(slot);
+#if QBMM_X2PG_A8W4_DIRECT_UB
+        // No group DMA: FIX has already written groupResult_[slot]. Relay
+        // readiness from FIX -> MTE2 (above) -> V using supported event types.
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+#else
         CopyRingToUb(slot, actualM, actualN);
+#endif
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
 #if QBMM_X2PG_DEBUG
         if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 3U) {
@@ -107,8 +124,7 @@ public:
             ++debugSamples_;
         }
 #endif
-        // Retain the existing completion handshake: the selected GM/UB slot
-        // must be fully consumed before reuse, including across halves/tiles.
+        // V -> MTE2 -> FIX releases the destination only after Vector reads it.
         // Alternating UB slots does not by itself enable cross-group overlap.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
@@ -146,6 +162,7 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
+#if !QBMM_X2PG_A8W4_DIRECT_UB
     __aicore__ inline void CopyRingToUb(uint8_t slot, uint32_t actualM, uint32_t actualN)
     {
         const uint32_t baseN = tilingData_->matmulTiling.baseN;
@@ -161,6 +178,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
     }
+#endif
 
     __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<float>& accumulation,
                                             const AscendC::LocalTensor<half>& groupResult, uint32_t actualM,
@@ -224,8 +242,9 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
         }
-        // The next tile overwrites these output slots through MTE2, not just
-        // Vector. MTE3_V alone cannot order that DMA against the pending stores.
+        // The next tile reuses these slots through MTE2 (GM backend) or FIX
+        // (UB backend). In the UB backend CopyScale's MTE2_FIX wait also makes
+        // FIX wait for this MTE3_MTE2 fence before writing either output slot.
         // One fence after both half-tile stores protects both reused UB slots.
         // This dependency is required even when diagnostic printing is disabled.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
@@ -247,7 +266,9 @@ private:
 private:
     const TilingData* tilingData_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
+#if !QBMM_X2PG_A8W4_DIRECT_UB
     AscendC::GlobalTensor<half> ring_;
+#endif
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
     AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
