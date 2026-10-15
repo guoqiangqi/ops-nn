@@ -1,0 +1,5 @@
+available_interfaces:
+  reg_op: true
+generate_for: reg_op
+csv_mode: kernel
+operator_name: reverse_sequence

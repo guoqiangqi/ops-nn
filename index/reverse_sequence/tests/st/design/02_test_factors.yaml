@@ -1,0 +1,88 @@
+operator_name: reverse_sequence
+
+x:
+  type: aclTensor
+  io_type: input
+  support_empty_tensor: false
+  # 来源: 01_parameter_description.md "空tensor"列 "不支持（2D~8D 且 batch 维长度须 ≥1）"
+  factors:
+    x.exist: [true]
+    x.format: [ND]
+    # 来源: reverse_sequence_def.cpp g_formats {FORMAT_ND}
+    x.dtype: [float16, float32, bfloat16, int8, uint8, int16, uint16, int32, int64, bool, float64, complex64]
+    # 来源: reverse_sequence_def.cpp g_xDtypes 去重（12种，与 arch35 tiling X_DTYPES 一致）
+
+seq_lengths:
+  type: aclTensor
+  io_type: input
+  support_empty_tensor: false
+  # 来源: 01_parameter_description.md "空tensor"列 "不支持（长度须 = batch 维长度 ≥1）"
+  factors:
+    seq_lengths.exist: [true]
+    seq_lengths.format: [ND]
+    # 来源: reverse_sequence_def.cpp g_formats {FORMAT_ND}
+    seq_lengths.dtype: [int32, int64]
+    # 来源: reverse_sequence_def.cpp g_seqLengthsDtypes {DT_INT32, DT_INT64}
+
+y:
+  type: aclTensor
+  io_type: output
+  factors:
+    y.exist: [true]
+    y.format: [ND]
+    # 来源: reverse_sequence_def.cpp g_formats {FORMAT_ND}
+    y.dtype: [float16, float32, bfloat16, int8, uint8, int16, uint16, int32, int64, bool, float64, complex64]
+    # 来源: 01_parameter_description.md "数据类型"列 "同 x"（实际值由 @solves R1 推导）
+
+seq_dim:
+  type: int64_t
+  io_type: input
+  factors:
+    seq_dim.exist: [true]
+    seq_dim.dtype: [int64]
+    # seq_dim.value 不在 YAML 定义，由 @solves 从 _seq_mode/_seq_hi/_rank 推导（R2）
+
+batch_dim:
+  type: int64_t
+  io_type: input
+  factors:
+    batch_dim.exist: [true]
+    batch_dim.dtype: [int64]
+    # batch_dim.value 不在 YAML 定义，由 @solves 推导（R2，默认值路径经 _batch_mode=0 表达）
+
+intermediate:
+  _rank:
+    type: int64_t
+    factors:
+      _rank.value_range: [[2, 8]]
+      # 来源: 01 x "维度/长度"列 2-8维
+  _seq_mode:
+    type: int64_t
+    factors:
+      _seq_mode.value: [0, 1]
+      # 来源: 03_scenario_enumeration.md seq 轴模式选择器（0=首轴 seq_dim=0 1=非首轴）
+  _seq_hi:
+    type: int64_t
+    factors:
+      _seq_hi.value_range: [[1, 7]]
+      # 来源: 01 R2 seq_dim ∈ [1, rank) 当非首轴时（@solves 按 _rank 收窄）
+  _batch_mode:
+    type: int64_t
+    factors:
+      _batch_mode.value: [0, 1]
+      # 来源: 03_scenario_enumeration.md batch 轴模式选择器（0=默认值 batch_dim=0 1=非默认轴）
+  _batch_hi:
+    type: int64_t
+    factors:
+      _batch_hi.value_range: [[1, 7]]
+      # 来源: 01 R2 batch_dim ∈ [1, rank) 当非默认轴时（@solves 按 _rank 收窄）
+  _batch_len:
+    type: int64_t
+    factors:
+      _batch_len.value_range: [[1, 64]]
+      # 来源: 01 R3 batch 维长度 = seq_lengths 长度（上界测试预算）
+  _et_mode:
+    type: int64_t
+    factors:
+      _et_mode.value: [0]
+      # 来源: 03_scenario_enumeration.md 异常模式选择器（0=常规；8=seq_lengths 值越界 9=长度不匹配，仅 EX 锁定，不在正向域）
