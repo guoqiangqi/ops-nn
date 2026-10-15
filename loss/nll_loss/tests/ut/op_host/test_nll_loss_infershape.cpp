@@ -278,6 +278,46 @@ TEST_F(NLLLossProtoTest, nll_loss_infershape_test7)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
 
+TEST_F(NLLLossProtoTest, nll_loss_infershape_rejects_invalid_target_shape)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("NLLLoss")->infer_shape;
+    auto inferShape = [&](gert::Shape& targetShape) {
+        gert::Shape xShape = {3, 4, 5, 6};
+        gert::Shape weightShape = {4};
+        gert::Shape yShape = {};
+        gert::Shape totalWeightShape = {};
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(3, 2)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&xShape, &targetShape, &weightShape})
+                          .OutputShapes({&yShape, &totalWeightShape})
+                          .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("none")},
+                                      {"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)}})
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .Build();
+        return inferShapeFunc(holder.GetContext<gert::InferShapeContext>());
+    };
+
+    gert::Shape invalidTargetRank = {3, 5};
+    EXPECT_EQ(inferShape(invalidTargetRank), ge::GRAPH_FAILED);
+    gert::Shape invalidTargetDims = {3, 4, 6};
+    EXPECT_EQ(inferShape(invalidTargetDims), ge::GRAPH_FAILED);
+    gert::Shape validTarget = {3, 5, 6};
+    EXPECT_EQ(inferShape(validTarget), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(NLLLossProtoTest, success_dtype_infer_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NLLLoss"), nullptr);

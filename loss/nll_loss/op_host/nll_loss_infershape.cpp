@@ -33,6 +33,40 @@ static inline bool IsUnknownRank(const gert::Shape* check_shape)
     return check_shape->GetDimNum() == 1 && check_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE_;
 }
 
+static ge::graphStatus CheckTargetShape(const gert::InferShapeContext* context, const gert::Shape* x_shape,
+                                        const gert::Shape* target_shape)
+{
+    if (IsUnknownRank(x_shape) || IsUnknownRank(target_shape)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    const auto x_dim_num = x_shape->GetDimNum();
+    const auto target_dim_num = target_shape->GetDimNum();
+    const bool target_rank_valid = (x_dim_num == 1 && target_dim_num == 0) ||
+                                   (x_dim_num == INPUT_SIZE_TWO && (target_dim_num == 0 || target_dim_num == 1)) ||
+                                   (x_dim_num == INPUT_SIZE_FOUR && target_dim_num == NUMBER_THREE);
+    OP_CHECK_IF(!target_rank_valid,
+                OP_LOGE(context->GetNodeName(), "target rank %zu is invalid for x rank %zu", target_dim_num, x_dim_num),
+                return ge::GRAPH_FAILED);
+
+    auto is_dim_compatible = [](int64_t x_dim, int64_t target_dim) {
+        return x_dim == -1 || target_dim == -1 || x_dim == target_dim;
+    };
+    bool target_dims_valid = true;
+    if (x_dim_num == INPUT_SIZE_TWO && target_dim_num == 1) {
+        target_dims_valid = is_dim_compatible(x_shape->GetDim(0), target_shape->GetDim(0));
+    } else if (x_dim_num == INPUT_SIZE_FOUR) {
+        target_dims_valid = is_dim_compatible(x_shape->GetDim(0), target_shape->GetDim(0)) &&
+                            is_dim_compatible(x_shape->GetDim(NUMBER_TWO), target_shape->GetDim(1)) &&
+                            is_dim_compatible(x_shape->GetDim(NUMBER_THREE), target_shape->GetDim(NUMBER_TWO));
+    }
+    OP_CHECK_IF(!target_dims_valid,
+                OP_LOGE(context->GetNodeName(), "target shape %s is incompatible with x shape %s",
+                        ToString(*target_shape).c_str(), ToString(*x_shape).c_str()),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static inline ge::graphStatus SetUnknownRank(gert::Shape* output_shape)
 {
     OP_CHECK_IF(output_shape == nullptr, OP_LOGD("SetUnknownRank", "the output_shape is nullptr, return unsuccess"),
@@ -67,6 +101,10 @@ static ge::graphStatus InferShapeForNLLLoss(gert::InferShapeContext* context)
                         (x_shape->GetDimNum() != INPUT_SIZE_FOUR),
                     OP_LOGE(context->GetNodeName(), "x_shape->GetDimNum() only support 1, 2 and 4"),
                     return GRAPH_FAILED);
+    }
+
+    if (CheckTargetShape(context, x_shape, target_shape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
     }
 
     if (strcmp(attr_reduction, "none") == 0) {
