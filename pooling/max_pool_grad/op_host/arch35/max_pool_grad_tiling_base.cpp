@@ -424,4 +424,27 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     SetOtherInputParams();
     return ge::GRAPH_SUCCESS;
 }
+
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
+ge::graphStatus MaxPoolGradTilingBase::GetWorkspaceSize()
+{
+    // Ascend950 的 NCHW 大/小核模板不绑定 workspace、无 SyncAll，故置 0；其余 SoC 及平台信息
+    // 缺失时沿用基类原分配。SIMT 模板另有自己的 override，保留 16MB + argmax 业务区。
+    if (!IsAscend950Soc(context_)) {
+        return MaxPoolGradWithArgmaxTilingCommon::GetWorkspaceSize();
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = 0;
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace optiling

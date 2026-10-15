@@ -67,6 +67,9 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    // 仅 Ascend950 的 NCHW 大/小核模板不预留系统 workspace，其余 SoC 沿用基类原分配；
+    // SIMT 模板另有自己的 override，保留 16MB + argmax 业务区。
+    ge::graphStatus GetWorkspaceSize() override;
 };
 
 class MaxPoolGradNCHWTilingHelper : public MaxPoolGradNCHWTilingCommon {

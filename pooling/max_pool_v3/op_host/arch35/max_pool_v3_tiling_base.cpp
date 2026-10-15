@@ -36,6 +36,16 @@ static const int32_t MP_MAX_2D_DIM_TWO = 2;
 static const int32_t MP_MAX_2D_DIM_THREE = 3;
 static const int32_t DIGIT_TWO = 2;
 
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 // Integer division rounding to -Infinity
 static inline int64_t DivRtn(const int64_t x, const int64_t y)
 {
@@ -537,7 +547,10 @@ uint64_t MaxPoolV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    // Ascend950 的 kernel 入口（max_pool_v3_apt.cpp / max_pool_v2_apt.cpp，V2 复用本 tiling）
+    // 未把 workspace 透传给模板，模板内也无 SyncAll / GetUserWorkspace，故置 0；
+    // 其余 SoC 及平台信息缺失时沿用原 WS_SYS_SIZE。
+    uint32_t sysWorkspace = IsAscend950Soc(context_) ? 0U : WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;

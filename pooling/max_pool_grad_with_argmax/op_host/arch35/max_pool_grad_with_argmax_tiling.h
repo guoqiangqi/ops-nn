@@ -38,6 +38,8 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    // 仅 Ascend950 不预留系统 workspace，其余 SoC 沿用基类原分配。
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 };
 } // namespace optiling
