@@ -66,7 +66,7 @@ public:
         this->AICore().AddConfig("ascend950", config950);
         this->AICore().AddConfig("ascend350", config950);
 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
         OpAICoreConfig config960DT;
         config960DT.Input("x1")
             .ParamType(REQUIRED)
