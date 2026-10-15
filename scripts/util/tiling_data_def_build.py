@@ -19,80 +19,179 @@ Huawei Technologies Co., Ltd. All Rights Reserved © 2020
 
 import sys
 import os
-import stat
 import re
+from pathlib import Path
+from string import Template
+
 import const_var
 
 
+INIT_TILING = Template("""#ifdef __NPU_TILING__
+inline [aicore] void Init${name}(const __gm__ uint8_t* tiling, ${name}* const_data)
+{
+    auto* destination = reinterpret_cast<uint8_t*>(const_data);
+    for (uint64_t byte = 0; byte < sizeof(${name}); ++byte) {
+        destination[byte] = tiling[byte];
+    }
+}
+#else
+inline void Init${name}(uint8_t* tiling, ${name}* const_data)
+{
+    std::memcpy(const_data, tiling, sizeof(${name}));
+}
+#endif
+""")
+
+
+def cpp_code_views(text):
+    """Keep macro text while masking comments and literal tokens for scanning."""
+    non_code = re.compile(
+        r"//(?:\\\r?\n|[^\n])*|/\*.*?\*/"
+        r'|(?<!\w)(?:u8|u|U|L)?R"(?P<delimiter>[^\s()\\]{0,16})\(.*?\)(?P=delimiter)"'
+        r'|(?:u8|u|U|L)?"(?:\\.|[^"\\])*"'
+        r"|(?<!\w)(?:u8|u|U|L)?'(?:\\.|[^'\\])*'",
+        re.S,
+    )
+    macro_text, code = [], []
+    start = 0
+    for token in non_code.finditer(text):
+        prefix = text[start : token.start()]
+        macro_text.append(prefix)
+        code.append(prefix)
+        value = token.group(0)
+        masked = re.sub(r"[^\r\n]", " ", value)
+        macro_text.append(masked if value.startswith(("//", "/*")) else value)
+        code.append(masked)
+        start = token.end()
+    macro_text.append(text[start:])
+    code.append(text[start:])
+    return "".join(macro_text), "".join(code)
+
+
+def iter_tiling_macros(text):
+    """Yield complete tiling macros, including wrapped calls and nested values."""
+    text, code = cpp_code_views(text)
+    pattern = re.compile(
+        r"\b(?:BEGIN_TILING_DATA_DEF|TILING_DATA_FIELD_DEF(?:_ARR|_STRUCT)?|END_TILING_DATA_DEF)\b"
+    )
+    consumed = 0
+    for match in pattern.finditer(code):
+        if match.start() < consumed:
+            continue
+        if match.group(0) == "END_TILING_DATA_DEF":
+            yield match.group(0)
+            continue
+        start = match.end()
+        while start < len(text) and text[start].isspace():
+            start += 1
+        if start == len(text) or text[start] != "(":
+            raise ValueError(f"Missing arguments for {match.group(0)}")
+        depth = 0
+        for end in range(start, len(text)):
+            depth += (code[end] == "(") - (code[end] == ")")
+            if depth == 0:
+                consumed = end + 1
+                yield text[match.start() : consumed]
+                break
+        else:
+            raise ValueError(f"Unclosed arguments for {match.group(0)}")
+
+
+def split_macro_fields(arguments):
+    fields = []
+    start = 0
+    depth = 0
+    _, code = cpp_code_views(arguments)
+    for index, character in enumerate(code):
+        depth += (character == "(") - (character == ")")
+        if character == "," and depth == 0:
+            fields.append(arguments[start:index])
+            start = index + 1
+    fields.append(arguments[start:])
+    return fields
+
+
+def render_field(macro):
+    kind, arguments = macro.split("(", 1)
+    fields = [
+        value.strip() for value in split_macro_fields(arguments.rsplit(")", 1)[0])
+    ]
+    if kind.strip() == "TILING_DATA_FIELD_DEF_ARR":
+        datatype, size, name = fields
+        return f"    {datatype} {name}[{size}] = {{}};"
+    datatype, name = fields
+    initializer = "" if kind.strip() == "TILING_DATA_FIELD_DEF_STRUCT" else " = 0"
+    return f"    {datatype} {name}{initializer};"
+
+
+def render_definitions(text):
+    rendered, fields = [], []
+    current, final_name = None, None
+    for macro in iter_tiling_macros(text):
+        if macro.startswith("BEGIN_TILING_DATA_DEF"):
+            if current is not None:
+                raise ValueError("Nested tiling definition")
+            current = macro.split("(", 1)[1].rsplit(")", 1)[0].strip()
+            fields = []
+        elif macro == "END_TILING_DATA_DEF":
+            if current is None:
+                raise ValueError("END without a tiling definition")
+            rendered.extend(
+                [
+                    "#pragma pack(1)",
+                    f"struct {current} {{",
+                    *fields,
+                    "};",
+                    "#pragma pack()",
+                    "",
+                    INIT_TILING.substitute(name=current),
+                ]
+            )
+            final_name, current = current, None
+        else:
+            if current is None:
+                raise ValueError("Field outside a tiling definition")
+            fields.append(render_field(macro))
+    if current is not None:
+        raise ValueError("Unterminated tiling definition")
+    if final_name is not None:
+        rendered.extend(
+            [
+                "#undef GET_TILING_DATA",
+                "#define GET_TILING_DATA(tiling_data, tiling_arg) \\",
+                f"{final_name} tiling_data; \\",
+                f"Init{final_name}(tiling_arg, &tiling_data)",
+                "",
+            ]
+        )
+    return rendered
+
+
 def gen_tiling(tiling_header_file: str, tiling_file_out: str):
-    if not os.path.exists(tiling_header_file):
+    source = Path(tiling_header_file)
+    if not source.exists():
         print("warning: no userdef tiling header file: ", tiling_header_file)
         return
     print("generate tiling def header file: ", tiling_file_out)
-    tmp_name = os.path.splitext(os.path.basename(tiling_header_file))[0].upper()
-    tiling_source = '#ifndef __{}_H__\n'.format(tmp_name)
-    tiling_source += '#define __{}_H__\n\n'.format(tmp_name)
-    tiling_source += '#include <cstdint>\n'
-    tiling_source += '#include <cstring>\n\n'
-    tiling_source += '#include "kernel_tiling/kernel_tiling.h"\n\n'
-    end_source = ""
-    pattern = re.compile(r'[(](.*)[)]', re.S)
-    with open(tiling_header_file, 'r') as fd:
-        lines = fd.readlines()
-        for line in lines:
-            line = line.strip()
-            if (line.startswith('BEGIN_TILING_DATA_DEF')):
-                tiling_source += '#pragma pack(1)\n'
-                tiling_source += 'struct '
-                struct_def  = re.findall(pattern, line)[0]
-                tiling_source += struct_def + ' {\n'
-            elif (line.startswith('TILING_DATA_FIELD_DEF_ARR')):
-                field_params = re.findall(pattern, line)[0]
-                fds = field_params.split(',')
-                tiling_source += '    {} {}[{}] = {{}};\n'.format(fds[0].strip(), fds[2].strip(), fds[1].strip())
-            elif (line.startswith('TILING_DATA_FIELD_DEF_STRUCT')):
-                field_params = re.findall(pattern, line)[0]
-                fds = field_params.split(',')
-                tiling_source += '    {} {};\n'.format(fds[0].strip(), fds[1].strip())
-            elif (line.startswith('TILING_DATA_FIELD_DEF')):
-                field_params = re.findall(pattern, line)[0]
-                fds = field_params.split(',')
-                tiling_source += '    {} {} = 0;\n'.format(fds[0].strip(), fds[1].strip())
-            elif (line.startswith('END_TILING_DATA_DEF')):
-                tiling_source += '};\n'
-                tiling_source += '#pragma pack()\n\n'
-                tiling_source += '#ifdef __NPU_TILING__\n'
-                tiling_source += \
-                    'inline [aicore] void Init{stru}(const __gm__ uint8_t* tiling, {stru}* const_data)\n'\
-                        .format(stru=struct_def)
-                tiling_source += '{\n'
-                tiling_source += '    const __gm__ uint32_t *src = (const __gm__ uint32_t *)tiling;\n'
-                tiling_source += '    uint32_t *dst = (uint32_t *)const_data;\n'
-                tiling_source += '    for (auto i = 0; i < sizeof({}) / 4; i++) *(dst + i) = *(src + i);\n'\
-                    .format(struct_def)
-                tiling_source += '}\n'
-                tiling_source += '#else\n'
-                tiling_source += 'inline void Init{stru}(uint8_t* tiling, {stru}* const_data)\n'.format(stru=struct_def)
-                tiling_source += '{\n'
-                tiling_source += '    uint64_t *src = (uint64_t *)tiling;\n'
-                tiling_source += '    uint64_t *dst = (uint64_t *)const_data;\n'
-                tiling_source += '    for (auto i = 0; i < sizeof({}) / 8; i++) *(dst + i) = *(src + i);\n'\
-                    .format(struct_def)
-                tiling_source += '}\n'
-                tiling_source += '#endif\n\n'
-                end_source = '''
-#undef GET_TILING_DATA
-#define GET_TILING_DATA(tiling_data, tiling_arg) \\
-{stru} tiling_data; \\
-Init{stru}(tiling_arg, &tiling_data)\n
-'''.format(stru=struct_def)
-    tiling_source += end_source
-    tiling_source += '#endif'
-    with os.fdopen(os.open(tiling_file_out, const_var.WFLAGS, const_var.WMODES), 'w') as ofd:
-        ofd.write(tiling_source)
+    guard = "__" + source.stem.upper() + "_H__"
+    lines = [
+        f"#ifndef {guard}",
+        f"#define {guard}",
+        "",
+        "#include <cstdint>",
+        "#include <cstring>",
+        '#include "kernel_tiling/kernel_tiling.h"',
+        "",
+    ]
+    lines.extend(render_definitions(source.read_text(encoding="utf-8")))
+    lines.append("#endif")
+    with os.fdopen(
+        os.open(tiling_file_out, const_var.WFLAGS, const_var.WMODES), "w"
+    ) as output:
+        output.write("\n".join(lines))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) <= 2:
-        raise RuntimeError('arguments must greater than 2')
+        raise RuntimeError("arguments must greater than 2")
     gen_tiling(sys.argv[1], sys.argv[2])
