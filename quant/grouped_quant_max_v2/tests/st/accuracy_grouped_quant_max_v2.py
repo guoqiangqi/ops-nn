@@ -21,6 +21,8 @@ CASES = [
     ("dynamic_group_bf16", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
     ("static_group_fp32", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
     ("static_group_no_amax", (12, 256), torch.float16, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], False),
+    ("dynamic_tensor_e5m2", (128, 256), torch.bfloat16, None, None, True),
+    ("static_group_e5m2", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
     ("dynamic_tensor_hifloat8", (128, 256), torch.bfloat16, None, None, True),
     ("dynamic_group_hifloat8", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
 ]
@@ -148,7 +150,7 @@ def main():
     args = parser.parse_args()
     results = []
     for case in CASES:
-        dst_type = 34 if case[0].endswith("hifloat8") else 36
+        dst_type = 34 if case[0].endswith("hifloat8") else 35 if case[0].endswith("e5m2") else 36
         result = run_case(case, dst_type)
         print(json.dumps(result, ensure_ascii=False), flush=True)
         results.append(result)
