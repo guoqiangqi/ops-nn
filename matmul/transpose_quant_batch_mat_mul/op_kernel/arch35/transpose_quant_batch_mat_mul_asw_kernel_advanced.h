@@ -91,7 +91,13 @@ public:
                             AscendC::TQBmmCustomMatmulPolicy>>::type;
     MmType mm;
     constexpr static uint32_t BUFFER_NUM = 2;
+    // 960 系列（9201/9202）MIX 为 CV 1:1 松耦合，AIC/AIV 间无紧耦合 intra-block 通路，
+    // 跨核 flag 必须用 ffts 模式（CrossCoreSetFlag<2> + wait_flag_dev）；3510 保持 intra(4)。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr static uint8_t AIC_SYNC_AIV_MODE = 2;
+#else
     constexpr static uint8_t AIC_SYNC_AIV_MODE = 4;
+#endif
     constexpr static uint16_t FLAG_ID_MAX = 16;
     constexpr static uint16_t AIV_SYNC_AIC_FLAG = 6;
     constexpr static uint16_t AIC_SYNC_AIV_FLAG = 8;
