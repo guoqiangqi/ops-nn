@@ -935,3 +935,25 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualQuantAndFp16PassthroughQuantPri
     EXPECT_EQ(y0Desc.GetDataType(), DT_INT8);
     EXPECT_EQ(y1Desc.GetDataType(), DT_FLOAT16);
 }
+
+// When the passthrough output is y0, the sole FixPipe belongs to y1 and its scale
+// must connect to scale1 (input 5), leaving scale0 (input 4) disconnected.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualPassthroughPrimaryUsesScale1)
+{
+    TestGraph builder("dualPassthroughPrimaryUsesScale1");
+    SetCubeVectorCombine("fuse");
+    auto graph = builder.SetSocMC62()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_INT8, DT_INT8, DT_INT32), {0, 1, 2})
+                     .AddNode(DataConfig::Basic("PassthroughData", DT_INT32, FORMAT_NCHW, {1, 32, 32, 32}), {})
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2DTranspose", 0, "PassthroughData", 0)
+                     .Connect("Conv2DTranspose", 0, "AscendDequant", 0)
+                     .SetOutput("PassthroughData")
+                     .SetOutput("AscendDequant")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true, true);
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTransposeV2", extendNode));
+    EXPECT_EQ(extendNode.GetInDataNodesAndPortIndexs(4).first, nullptr);
+    EXPECT_NE(extendNode.GetInDataNodesAndPortIndexs(5).first, nullptr);
+}

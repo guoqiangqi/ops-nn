@@ -289,10 +289,10 @@ void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
         }
     }
     // The second requant path must be checked independently: y0 may be FP16 while y1 is INT8.
-    if (hasScale1 && outputDesc1.GetDataType() == ge::DT_INT8 && allPostCubeNodes.size() > 1) {
-        auto setM1Node1 = GetScaleSetM1Node(*allPostCubeNodes[1]);
+    if (hasScale1 && outputDesc1.GetDataType() == ge::DT_INT8 && !allPostCubeNodes.empty()) {
+        auto setM1Node1 = GetScaleSetM1Node(*allPostCubeNodes.back());
         if (setM1Node1 != nullptr) {
-            requantOffset1 = ResolveRequantZeroPoint(*setM1Node1, *allPostCubeNodes[1]);
+            requantOffset1 = ResolveRequantZeroPoint(*setM1Node1, *allPostCubeNodes.back());
         }
     }
 }
@@ -550,6 +550,10 @@ PostCubeFusionResult Conv2DTransposeFixpipeFusionPass::GetPostCubeNodes(const GN
     hasScale1 = allPostCubeNodes.size() > 1 && IsScaleEnable(allPostCubeFusionOps[1]);
 
     SetOutputCase();
+    if (outputCase == Conv2DTransposeFixpipeFusion::OutputCase::CONV2DT_FIXPIPE) {
+        // The only FixPipe is on y1, so its quant_scale_0 feeds scale1 rather than scale0.
+        hasScale1 = IsScaleEnable(postCubeFusionOps);
+    }
 
     // more than one FixPipe branch is only handled by the dual output cases, the single output
     // path only adopts the first branch and the leftover FixPipe would break the graph; the
@@ -856,10 +860,11 @@ int64_t Conv2DTransposeFixpipeFusionPass::GetScaleGraphInputIndex() const
 
 int64_t Conv2DTransposeFixpipeFusionPass::GetScale1GraphInputIndex() const
 {
-    // the replacement graph input index must be continuous from 0, scale1 takes the scale index
-    // when the optional bias input is absent, it must be consistent between boundary and
-    // Replacement
-    return hasBias ? SCALE1_INDEX : SCALE_INDEX;
+    // The boundary inputs are packed without gaps even if y0 has no scale0.
+    if (hasScale) {
+        return hasBias ? SCALE1_INDEX : SCALE_INDEX;
+    }
+    return hasBias ? SCALE_INDEX : BIAS_INDEX;
 }
 
 bool Conv2DTransposeFixpipeFusionPass::BuildSetM1DequantNode(EsGraphBuilder& builder, EsTensorHolder& iScale,
@@ -1329,7 +1334,7 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
 
         hasPostCube = postCubeResult == PostCubeFusionResult::kFused;
         if (hasPostCube) {
-            hasScale = HasScaleNode();
+            hasScale = outputCase != Conv2DTransposeFixpipeFusion::OutputCase::CONV2DT_FIXPIPE && HasScaleNode();
             // fusion_mode bits (migrated from the updated fixpipe pass): bit0 = relu of the
             // y0 path, bit1 = relu of the y1 path, the passthrough path never carries a relu
             bool relu0 = outputCase != Conv2DTransposeFixpipeFusion::OutputCase::CONV2DT_FIXPIPE &&
