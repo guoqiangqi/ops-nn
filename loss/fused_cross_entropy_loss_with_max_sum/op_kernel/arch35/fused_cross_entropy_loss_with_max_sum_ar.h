@@ -181,7 +181,7 @@ template <typename T, bool fullPath>
 __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ProcessRowTile(int64_t rowBase,
                                                                                            int64_t aRows)
 {
-    // 1. 搬入本行块的 logits_max / sum_exp_logits / predicted_logits 标量行向量
+    // 搬入本行块的 logits_max / sum_exp_logits / predicted_logits 标量行向量
     LocalTensor<float> maxUb = logitsMaxQue_.AllocTensor<float>();
     LocalTensor<float> sumUb = sumExpScalarQue_.AllocTensor<float>();
     LocalTensor<float> predUb = predictedScalarQue_.AllocTensor<float>();
@@ -195,7 +195,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
     sumUb = sumExpScalarQue_.DeQue<float>();
     predUb = predictedScalarQue_.DeQue<float>();
 
-    // 2. 计算本行块的 loss = log(sum_exp) - predicted，以及 softmax 要用的 inv_sum = 1 / sum_exp
+    // 计算本行块的 loss = log(sum_exp) - predicted，以及 softmax 要用的 inv_sum = 1 / sum_exp
     //    v切分时每个v分片核都需要inv_sum（各自独立计算），但loss只由每行vPartIdx==0的核写出，避免重复写
     LocalTensor<float> invSumUb = invSumBuf_.Get<float>();
     LocalTensor<float> lossUb = lossScalarQue_.AllocTensor<float>();
@@ -208,7 +208,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
     }
     lossScalarQue_.FreeTensor(lossUb);
 
-    // 3. v维分块计算 softmax = exp(vocab - max) * inv_sum（v切分时只处理本核的v分片[vBegin, vEnd)）
+    // v维分块计算 softmax = exp(vocab - max) * inv_sum（v切分时只处理本核的v分片[vBegin, vEnd)）
     int64_t vBegin = vPartIdx_ * tl_->vChunk;
     int64_t vEnd = (vBegin + tl_->vChunk) < tl_->vLen ? (vBegin + tl_->vChunk) : tl_->vLen;
     int64_t vLoops = ops::CeilDiv(vEnd - vBegin, tl_->vPerLoop);
@@ -278,13 +278,13 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // GM行距为vLen，UB行距为vPerLoop（32B对齐）
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(T));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
-    copyParams.srcStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(T));
-    copyParams.dstStride = static_cast<uint32_t>((tl_->vPerLoop * static_cast<int64_t>(sizeof(T)) -
-                                                  ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
-                                                 static_cast<int64_t>(UB_BLOCK_SIZE));
+    copyParams.srcStride = (tl_->vLen - vCur) * sizeof(T);
+    copyParams.dstStride = (tl_->vPerLoop * static_cast<int64_t>(sizeof(T)) -
+                            ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
+                           static_cast<int64_t>(UB_BLOCK_SIZE);
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyPad(ub, vocabGm_[rowBase * tl_->vLen + vOff], copyParams, padParams);
 }
@@ -353,13 +353,13 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // UB行距为vPerLoop，GM行距为vLen
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(float));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
-    copyParams.dstStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(float));
-    copyParams.srcStride = static_cast<uint32_t>((tl_->vPerLoop * static_cast<int64_t>(sizeof(float)) -
-                                                  ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
-                                                 static_cast<int64_t>(UB_BLOCK_SIZE));
+    copyParams.dstStride = (tl_->vLen - vCur) * sizeof(float);
+    copyParams.srcStride = (tl_->vPerLoop * static_cast<int64_t>(sizeof(float)) -
+                            ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
+                           static_cast<int64_t>(UB_BLOCK_SIZE);
     DataCopyPad(softmaxGm_[rowBase * tl_->vLen + vOff], ub, copyParams);
 }
 
