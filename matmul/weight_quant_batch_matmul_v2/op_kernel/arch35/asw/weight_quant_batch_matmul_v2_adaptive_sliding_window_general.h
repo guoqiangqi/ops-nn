@@ -155,7 +155,7 @@ private:
     __aicore__ inline void IterateMatmul(uint64_t kOutIdx, uint64_t kInnerIdx, uint64_t kOffset);
     __aicore__ inline void GetTensorC(const GlobalTensor<yType>& outTensor);
     __aicore__ inline void CopyScaleAndOffsetToUB(uint64_t kOutIdx);
-    __aicore__ inline void MatmulCompute(uint64_t roundIndex);
+    __aicore__ inline void MatmulCompute();
     __aicore__ inline void InitEventIds();
     __aicore__ inline void SetAivToAic();
     __aicore__ inline void WaitAivToAic();
@@ -319,28 +319,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_F
         block_.template CalcGMOffset<false, bTrans, wType, weightFormat>();
 
         // 3. set offset and compute
-        MatmulCompute(roundIndex);
+        MatmulCompute();
         roundDbFlag_ ^= 1;
     }
     EndSync();
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_GENERAL
-__aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_FUNC_PARAMS_GENERAL>::MatmulCompute(
-    uint64_t roundIndex)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_FUNC_PARAMS_GENERAL>::MatmulCompute()
 {
     uint64_t kOffset = 0;
-    if constexpr (hasBias) {
-        WaitFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_2[roundDbFlag_]); // bias的反向等待ID和AB矩阵区分开
-        CopyBias2L1();
-        uint64_t nL0Size = Min<uint64_t>(tiling_->matmulTiling.N - block_.offset_.offsetN, block_.params_.singleCoreN);
-        SetFlag<HardEvent::MTE2_MTE1>(MTE_SYNC_FLAG_ID_6);
-        WaitFlag<HardEvent::MTE2_MTE1>(MTE_SYNC_FLAG_ID_6);
-        WeightQuantBatchMatmul::Arch35::CopyBiasL1ToBT(
-            biasBtTensor_[roundDbFlag_ << 9], (roundDbFlag_ == IDX_0) ? biasPingLocalTensor_ : biasPongLocalTensor_,
-            nL0Size); // 左移9位，biastable的一半
-        SetFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_2[roundDbFlag_]);
-    }
     for (uint64_t kOutIdx = 0; kOutIdx < totalKBlocks_; kOutIdx++) {
         if ASCEND_IS_AIV {
             WaitFlag<HardEvent::V_MTE2>(MTE_SYNC_DB_FLAG_IDS_1[l1DbFlag_]);
@@ -360,6 +348,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_F
             WaitFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_1[l1DbFlag_]);
             uint64_t curKSize = Min<uint64_t>(tiling_->matmulTiling.Ka - kOutIdx * kBlockSize_, kBlockSize_);
             uint64_t kInnerBlockCount = CeilDiv<uint64_t>(curKSize, tiling_->matmulTiling.baseK);
+            if (kOutIdx == 0 && hasBias) {
+                CopyBias2L1();
+                SetFlag<HardEvent::MTE2_MTE1>(MTE_SYNC_FLAG_ID_6);
+            }
             GetAToL1(kOutIdx);
             WaitAivToAic();
             SetFlag<HardEvent::MTE2_MTE1>(MTE_SYNC_DB_FLAG_IDS_1[l1DbFlag_]);
@@ -950,6 +942,12 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_F
             bL1Offset = kInnerIdx * tiling_->matmulTiling.baseK * BLOCK_CUBE;
         }
         WaitFlag<HardEvent::M_MTE1>(MTE_SYNC_DB_FLAG_IDS_1[l0DbFlag_]);
+        if (l0CopyAndCalcParams.isFirstKLoop && hasBias) {
+            WaitFlag<HardEvent::MTE2_MTE1>(MTE_SYNC_FLAG_ID_6);
+            WeightQuantBatchMatmul::Arch35::CopyBiasL1ToBT(
+                biasBtTensor_[roundDbFlag_ << 9], (roundDbFlag_ == IDX_0) ? biasPingLocalTensor_ : biasPongLocalTensor_,
+                l0CopyAndCalcParams.nL0Size); // 左移9位，biastable的一半
+        }
         // 14: 根据aType取L0A的一半位置
         LocalTensor<xType> aL0Tensor = aL0Tensor_[l0DbFlag_ << 14];
         WeightQuantBatchMatmul::Arch35::LoadAL1ToL0<xType, xType>(
