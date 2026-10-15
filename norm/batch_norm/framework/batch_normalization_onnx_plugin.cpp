@@ -12,37 +12,75 @@
  * \file batch_normalization_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsBatchNorm(const Message* op_src, ge::Operator& op_dest)
+static const float EPSILON_DEFAULT = 0.00001f;
+static const int32_t ATTR_TYPE_FLOAT = 1;
+static const int32_t ATTR_TYPE_INT = 2;
+
+static Status ParseParamsBatchNorm(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    float epsilon = EPSILON_DEFAULT;
+    int64_t training_mode = 0;
 
-    float epsilon = 0.00001;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
-            break;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") != "epsilon") {
+                        continue;
+                    }
+                    int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_type != ATTR_TYPE_FLOAT) {
+                        continue;
+                    }
+                    if (attr.contains("f")) {
+                        std::string epsilon_str = attr["f"];
+                        if (!StrToFloat(epsilon_str, epsilon)) {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", epsilon_str.c_str());
+                            return FAILED;
+                        }
+                    } else {
+                        // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，
+                        // 此时 epsilon 实际值为 0，不能用默认值 0.00001 兜底。
+                        epsilon = 0.0f;
+                    }
+                    break;
+                }
+                for (json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") != "training_mode") {
+                        continue;
+                    }
+                    int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+                    if (attr_type != ATTR_TYPE_INT) {
+                        continue;
+                    }
+                    training_mode = attr.contains("i") ? attr["i"].get<int64_t>() : 0;
+                    break;
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
+
     op_dest.SetAttr("epsilon", epsilon);
 
     const std::string data_format = "NCHW";
     op_dest.SetAttr("data_format", data_format);
 
-    int64_t training_mode = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "training_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            training_mode = attr.i();
-            break;
-        }
-    }
     bool is_training = training_mode == 1;
     op_dest.SetAttr("is_training", is_training);
     op_dest.SetAttr("onnx", "onnx");
@@ -59,6 +97,6 @@ REGISTER_CUSTOM_OP("BatchNorm")
          ge::AscendString("ai.onnx::14::BatchNormalization"), ge::AscendString("ai.onnx::15::BatchNormalization"),
          ge::AscendString("ai.onnx::16::BatchNormalization"), ge::AscendString("ai.onnx::17::BatchNormalization"),
          ge::AscendString("ai.onnx::18::BatchNormalization")})
-    .ParseParamsFn(ParseParamsBatchNorm)
+    .ParseParamsByOperatorFn(ParseParamsBatchNorm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
