@@ -317,7 +317,7 @@ bool MatMulV3BasicAswtTiling::CheckFp32SplitK() const
 void MatMulV3BasicAswtTiling::CheckApiLevelAndModel()
 {
     bool isMatmul = strcmp(context_->GetNodeType(), "MatMulV3") == 0;
-    apiLevel_ = (isMatmul && !args_.isAvoidTensorApi) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
+    apiLevel_ = isMatmul ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续3D M轴slice单独设置model=slice, 2D slice走BASIC由kernel运行时判断
     auto selfDimNum = context_->GetInputShape(0)->GetOriginShape().GetDimNum();
     if (isSlice_ && selfDimNum == NUM_THREE) {
