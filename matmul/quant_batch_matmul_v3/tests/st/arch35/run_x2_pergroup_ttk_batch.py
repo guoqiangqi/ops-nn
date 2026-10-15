@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run every enabled X2 Per-Group ST case with TTK and summarize the results.
 
-Golden comparison is disabled by default because this series has no validated
-per-group golden. RUN_OK means TTK produced a result CSV with a numeric
-cst_perf_us; it does not mean numerical accuracy passed.
+Golden comparison is opt-in. With --golden-mode=true, RUN_OK requires an
+explicit TTK precision PASS and a non-suppressed CST_GOLD result. With the
+default --golden-mode=false, RUN_OK only confirms execution and timing.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ HOST_NAME = re.compile(r"[A-Za-z0-9.-]+\Z")
 FAILURE = re.compile(r"(?:^|[_\W])(FAIL(?:URE|ED)?|ERROR|TIMEOUT|EXCEPTION)(?:$|[_\W])", re.I)
 SUMMARY_FIELDS = (
     "testcase_name", "status", "return_code", "wall_seconds", "result_rows",
-    "cst_perf_us", "perf_status", "precision_status", "ttk_status", "ttk_metrics",
+    "cst_perf_us", "perf_status", "precision_status", "cst_gold", "ttk_status", "ttk_metrics",
     "result_csv", "log_file", "detail",
 )
 
@@ -55,7 +55,7 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--proc-timeout", type=int, default=0,
                         help="TTK per-case subprocess timeout in seconds (default: 0, disabled)")
     parser.add_argument("--golden-mode", choices=("false", "true"), default="false",
-                        help="true only after a reliable per-group golden is supplied")
+                        help="enable TTK numerical comparison using the X2 per-group golden")
     parser.add_argument("--case", action="append", help="optional case name; omit to run all enabled CSV rows")
     parser.add_argument("--stop-on-failure", action="store_true")
     args = parser.parse_args()
@@ -98,7 +98,7 @@ def load_cases(path: Path, requested: list[str] | None) -> list[str]:
 
 def read_result(path: Path, password: str) -> tuple[int, dict[str, str], str]:
     fields = {name: "" for name in ("cst_perf_us", "perf_status", "precision_status",
-                                    "ttk_status", "ttk_metrics")}
+                                    "cst_gold", "ttk_status", "ttk_metrics")}
     if not path.is_file() or path.stat().st_size == 0:
         return 0, fields, "result CSV is absent or empty"
     try:
@@ -111,7 +111,7 @@ def read_result(path: Path, password: str) -> tuple[int, dict[str, str], str]:
     status_values: list[str] = []
     metrics: dict[str, str] = {}
     named_values: dict[str, list[str]] = {name: [] for name in
-                                           ("cst_perf_us", "perf_status", "precision_status")}
+                                           ("cst_perf_us", "perf_status", "precision_status", "cst_gold")}
     for row in rows:
         for key, raw in row.items():
             value = str(raw or "").replace(password, "[REDACTED]")
@@ -145,7 +145,7 @@ def write_summary(directory: Path, results: list[dict[str, object]], selected: i
         writer.writeheader()
         writer.writerows(results)
     counts = {status: sum(row["status"] == status for row in results)
-              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "INTERRUPTED")}
+              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "NO_PRECISION", "INTERRUPTED")}
     payload = {
         "selected": selected,
         "completed": len(results),
@@ -213,6 +213,8 @@ def main() -> int:
         started = time.monotonic()
         interrupted = False
         log_failure = False
+        log_precision = ""
+        log_gold = ""
         return_code = -1
         try:
             with log_file.open("w", encoding="utf-8") as log:
@@ -226,6 +228,12 @@ def main() -> int:
                         log.write(safe_line)
                         if "CST_" in safe_line and FAILURE.search(safe_line):
                             log_failure = True
+                        precision_match = re.search(r"\bPRECISION_STATUS:\s*(\S+)", safe_line)
+                        gold_match = re.search(r"\bCST_GOLD:\s*(\S+)", safe_line)
+                        if precision_match:
+                            log_precision = precision_match.group(1)
+                        if gold_match:
+                            log_gold = gold_match.group(1)
                     return_code = process.wait()
                 except KeyboardInterrupt:
                     interrupted = True
@@ -239,15 +247,28 @@ def main() -> int:
         except OSError as exc:
             log_file.write_text(f"TTK launcher error: {exc}\n", encoding="utf-8")
         row_count, result_fields, detail = read_result(result_csv, password)
+        if not result_fields["precision_status"]:
+            result_fields["precision_status"] = log_precision
+        if not result_fields["cst_gold"]:
+            result_fields["cst_gold"] = log_gold
+        precision = result_fields["precision_status"].strip().upper()
+        gold = result_fields["cst_gold"].strip().upper()
         if interrupted:
             status = "INTERRUPTED"
-        elif return_code != 0 or log_failure or FAILURE.search(result_fields["ttk_status"]):
+        elif (return_code != 0 or log_failure or FAILURE.search(result_fields["ttk_status"])
+              or FAILURE.search(precision) or FAILURE.search(gold)):
             status = "TTK_FAILED"
         elif detail:
             status = "NO_RESULT"
         elif not has_timing(result_fields):
             status = "NO_TIMING"
             detail = "TTK result has no finite cst_perf_us"
+        elif args.golden_mode == "true" and (
+            precision not in ("PASS", "PASSED", "SUCC", "SUCCESS")
+            or gold in ("", "SUPPRESSED", "NO_OUTPUT", "OFF", "UNKNOWN")
+        ):
+            status = "NO_PRECISION"
+            detail = "TTK did not report a confirmed, non-suppressed golden comparison"
         else:
             status = "RUN_OK"
         results.append({
@@ -266,7 +287,7 @@ def main() -> int:
         if interrupted or (args.stop_on_failure and status != "RUN_OK"):
             break
     counts = {status: sum(row["status"] == status for row in results)
-              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "INTERRUPTED")}
+              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "NO_PRECISION", "INTERRUPTED")}
     print(f"Completed {len(results)}/{len(names)}: {counts}; summary: {output_dir / 'summary.csv'}")
     if args.golden_mode == "false":
         print("Golden was disabled: RUN_OK does not verify numerical accuracy.")

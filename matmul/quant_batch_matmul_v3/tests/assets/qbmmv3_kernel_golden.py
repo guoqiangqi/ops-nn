@@ -358,6 +358,51 @@ def compute_perblock(
     return cast_output_dtype(y, y_dtype)
 
 
+def compute_x2_pergroup(
+    x1, x2, scale, bias, transpose_x1, transpose_x2, group_size_k, y_dtype,
+    offset=None, pertoken_scale=None,
+):
+    """Reference for the MC62 X2 per-group integer path.
+
+    The kernel Fixpipe rounds each group's dequantized INT32 dot to FP16.
+    Vector then converts those group results to FP32, sums them in K order,
+    adds the FP16 [N] bias once, and rounds the final output to FP16.
+    """
+    if offset is not None or pertoken_scale is not None:
+        raise ValueError("X2 per-group uses symmetric quantization without offset or pertoken scale")
+    if y_dtype != "float16":
+        raise ValueError("X2 per-group golden currently supports only FP16 output")
+    if dtype_to_str(x1.dtype) != "int8" or dtype_to_str(x2.dtype) not in ("int8", "int4"):
+        raise ValueError("X2 per-group expects INT8 x1 and INT8/INT4 x2")
+    if group_size_k < 64 or group_size_k % 64:
+        raise ValueError("X2 per-group K group size must be a positive multiple of 64")
+
+    a = np.swapaxes(x1, -1, -2) if transpose_x1 else x1
+    b = np.swapaxes(x2, -1, -2) if transpose_x2 else x2
+    if a.ndim < 2 or b.ndim < 2 or a.shape[-1] != b.shape[-2]:
+        raise ValueError("X2 per-group x1/x2 K dimensions are incompatible")
+    m, k, n = a.shape[-2], a.shape[-1], b.shape[-1]
+    expected_scale = b.shape[:-2] + (ceil_div(k, group_size_k), n)
+    if scale.shape != expected_scale:
+        raise ValueError(f"X2 per-group scale shape must equal {expected_scale}, got {scale.shape}")
+    if bias is not None and (bias.shape != (n,) or dtype_to_str(bias.dtype) != "float16"):
+        raise ValueError("X2 per-group bias must be FP16 [N]")
+
+    batch = np.broadcast_shapes(a.shape[:-2], b.shape[:-2])
+    out = np.zeros(batch + (m, n), dtype=np.float32)
+    for group in range(ceil_div(k, group_size_k)):
+        begin = group * group_size_k
+        end = min(begin + group_size_k, k)
+        # Float64 exactly represents these bounded integer dot products, while
+        # NumPy can use BLAS instead of its slow integer matmul implementation.
+        dot = np.matmul(a[..., :, begin:end].astype(np.float64),
+                        b[..., begin:end, :].astype(np.float64)).astype(np.float32)
+        deq = dot * np.asarray(scale[..., group, :], dtype=np.float32)[..., None, :]
+        out += deq.astype(np.float16).astype(np.float32)
+    if bias is not None:
+        out += bias.astype(np.float32)
+    return out.astype(np.float16)
+
 def compute_pertoken(
     matmul_out, x2_scale, x1_scale, bias, bias_dtype, is_bias_vec, y_dtype, x1_dtype
 ):
@@ -548,6 +593,16 @@ def qbmmv3_kernel_compute(
 
     # 解包 group_size
     group_size_m, group_size_n, group_size_k = unpack_groupsize(group_size)
+
+    # X2 per-group has a K-indexed scale matrix. The generic T-C path does a
+    # whole-K dot followed by one scale and cannot represent this mode.
+    if (x1_dtype == "int8" and x2_dtype in ("int8", "int4")
+            and scale_dtype in ("uint64", "int64")
+            and group_size_m == 1 and group_size_n == 1 and group_size_k >= 64):
+        return [compute_x2_pergroup(
+            x1, x2, x2_scale, bias, transpose_x1, transpose_x2,
+            group_size_k, y_dtype, offset, pertoken_scale,
+        )]
 
     # 判定量化模式
     output_shapes = kwargs.get("output_ori_shapes", kwargs.get("output_shapes", ()))
@@ -747,6 +802,12 @@ class QuantBatchMatmulV3TestSpec:
             ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
             deq_scale = nz_to_nd(deq_scale, ori_shape)
 
+        # Preserve the original UINT64 dtype after decoding to FP32 so dispatch
+        # cannot mistake a [group,N] scale for an ordinary per-channel scale.
+        kernel_kwargs = dict(kwargs)
+        if scale.dtype in (np.uint64, np.int64):
+            kernel_kwargs["scale_dtype"] = dtype_to_str(scale.dtype)
+
         # 调用 kernel compute
         return qbmmv3_kernel_compute(
             x1,
@@ -759,7 +820,7 @@ class QuantBatchMatmulV3TestSpec:
             transpose_x1=transpose_x1,
             transpose_x2=transpose_x2,
             group_size=group_size,
-            **kwargs,
+            **kernel_kwargs,
         )
 
     @staticmethod
@@ -795,8 +856,14 @@ class QuantBatchMatmulV3TestSpec:
             deq_scale_shape = scale.shape
             scale_orig_dtype = scale.dtype
             # 生成随机 scale
+            gs_m, gs_n, gs_k = unpack_groupsize(group_size)
+            per_group = (dtype_to_str(x1.dtype) == "int8"
+                         and dtype_to_str(x2.dtype) in ("int8", "int4")
+                         and gs_m == 1 and gs_n == 1 and gs_k >= 64)
+            # Keep multi-group FP16 sums finite while varying every group/column.
+            low, high = (0.01, 0.05) if per_group else (-5, 5)
             fp32_deq_scale = np.random.uniform(
-                low=-5, high=5, size=deq_scale_shape
+                low=low, high=high, size=deq_scale_shape
             ).astype(np.float32)
             uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(
                 deq_scale_shape
