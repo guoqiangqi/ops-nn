@@ -12,7 +12,7 @@
 # ============================================================================
 
 # matmul/grouped_matmul_situ_quant: fused MoE MXFP8 x MXFP4 grouped matmul +
-# Situ + per-row dynamic INT8 quantization (ascend950/arch35).
+# Situ + MXFP8/E8M0 quantization (ascend950/arch35).
 #
 # Wiring copied from quant_matmul_activation_quant: add_all_modules_sources collects
 # op_api/op_host/op_graph/tests automatically; add_kernel_sources registers the arch35

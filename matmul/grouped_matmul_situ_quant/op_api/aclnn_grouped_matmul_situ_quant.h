@@ -29,18 +29,18 @@ extern "C" {
 /**
  * @brief aclnnGroupedMatmulSituQuant的第一段接口，根据具体的计算流程，计算workspace大小。
  * @domain aclnn_ops_infer
- * 算子功能：MoE MXFP8×MXFP4 grouped matmul + Situ + 逐行动态INT8量化（ascend950）。
+ * 算子功能：MoE MXFP8×MXFP4 grouped matmul + SituMxQuant（ascend950）。
  * @param [in] x: (totalM, K) FLOAT8_E4M3FN ND。
  * @param [in] weight: (E, K, N) FLOAT4_E2M1 FRACTAL_NZ。
- * @param [in] deqScale: (E, N, K/32) FLOAT8_E8M0 scaleB。
- * @param [in] perTokenScale: (totalM, K/32) FLOAT8_E8M0 scaleA。
+ * @param [in] deqScale: (E, N, K/64, 2) FLOAT8_E8M0 scaleB。
+ * @param [in] perTokenScale: (totalM, K/64, 2) FLOAT8_E8M0 scaleA。
  * @param [in] groupList: 专家分组列表，(E,) INT64。
  * @param [in] beta: Situ门控系数，默认4.0。
  * @param [in] linearBeta: Situ线性支路系数，默认25.0。
  * @param [in] activateLeft: true时gate取前半（N/2），up取后半。
  * @param [in] groupListType: 0=offset型，1=length型。
- * @param [out] y: 输出tensor，(totalM, N/2) INT8 ND。
- * @param [out] yScale: 输出scale tensor，(totalM,) FLOAT ND，逐行absmax/127。
+ * @param [out] y: 输出tensor，(totalM, N/2) FLOAT8_E4M3FN ND。
+ * @param [out] yScale: 输出scale tensor，(totalM, ceil((N/2)/64), 2) FLOAT8_E8M0 ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。

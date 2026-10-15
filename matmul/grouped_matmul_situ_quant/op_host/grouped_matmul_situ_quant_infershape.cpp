@@ -37,6 +37,7 @@ constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
 constexpr size_t GMSQ_MIN_X_RANK = 2;
 constexpr size_t GMSQ_WEIGHT_RANK = 3;
+constexpr int64_t MX_QUANT_GROUP_PAIR = 64;
 constexpr const char* OP_NAME = "GroupedMatmulSituQuant";
 
 const char* GetValidOpName(gert::InferShapeContext* context)
@@ -74,8 +75,10 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
         OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
         yShape->SetDimNum(1);
         yShape->SetDim(0, UNKNOWN_DIM);
-        yScaleShape->SetDimNum(1);
+        yScaleShape->SetDimNum(3);
         yScaleShape->SetDim(0, UNKNOWN_DIM);
+        yScaleShape->SetDim(1, UNKNOWN_DIM);
+        yScaleShape->SetDim(2, 2);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -114,7 +117,8 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
                         static_cast<long long>(n)),
                 return ge::GRAPH_FAILED);
 
-    // y shape = (totalM, N / 2), y_scale shape = (totalM,).
+    // Same contract as standalone SituMxQuant:
+    // y=(totalM,H), y_scale=(totalM,ceil(H/64),2), H=N/2.
     auto* yShape = context->GetOutputShape(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     yShape->SetDimNum(GMSQ_MIN_X_RANK);
@@ -123,8 +127,11 @@ static ge::graphStatus InferShape4GroupedMatmulSituQuant(gert::InferShapeContext
 
     auto* yScaleShape = context->GetOutputShape(Y_SCALE_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
-    yScaleShape->SetDimNum(1);
+    const int64_t outputWidth = n / 2;
+    yScaleShape->SetDimNum(3);
     yScaleShape->SetDim(0, totalM);
+    yScaleShape->SetDim(1, (outputWidth + MX_QUANT_GROUP_PAIR - 1) / MX_QUANT_GROUP_PAIR);
+    yScaleShape->SetDim(2, 2);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -133,8 +140,8 @@ static ge::graphStatus InferDataType4GroupedMatmulSituQuant(gert::InferDataTypeC
     OP_CHECK_IF(context == nullptr, OP_LOGE(OP_NAME, "InferDataTypeContext is null!"), return ge::GRAPH_FAILED);
     const char* nodeName = context->GetNodeName();
     const char* opName = (nodeName != nullptr && nodeName[0] != '\0') ? nodeName : OP_NAME;
-    context->SetOutputDataType(Y_INDEX, ge::DT_INT8);
-    context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT);
+    context->SetOutputDataType(Y_INDEX, ge::DT_FLOAT8_E4M3FN);
+    context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT8_E8M0);
     OP_LOGD(opName, "End InferDataType4GroupedMatmulSituQuant");
     return ge::GRAPH_SUCCESS;
 }

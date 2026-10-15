@@ -40,7 +40,8 @@ const std::array<aclTensor*, GROUPED_MATMUL_SITU_QUANT_OUT_NUM> GroupedMatmulSit
     L0_DFX(GroupedMatmulSituQuant, x, weight, deqScale, perTokenScale, groupList, beta, linearBeta, activateLeft,
            groupListType);
 
-    // x: (totalM, K); weight: (E, K, N); y: (totalM, N/2); yScale: (totalM,)
+    // x: (totalM, K); weight: (E, K, N); y: (totalM, H);
+    // yScale: (totalM, ceil(H/64), 2), H=N/2.
     const op::Shape xShape = x->GetViewShape();
     const op::Shape wShape = weight->GetViewShape();
     const int64_t totalM = xShape.GetDim(xShape.GetDimNum() - 2);
@@ -48,10 +49,11 @@ const std::array<aclTensor*, GROUPED_MATMUL_SITU_QUANT_OUT_NUM> GroupedMatmulSit
 
     op::Shape yOutShape = xShape;
     yOutShape.SetDim(xShape.GetDimNum() - 1, n / 2);
-    op::Shape yScaleOutShape= {totalM};
+    const int64_t outputWidth = n / 2;
+    op::Shape yScaleOutShape = {totalM, (outputWidth + 63) / 64, 2};
 
-    auto yOut = executor->AllocTensor(yOutShape, ge::DT_INT8, Format::FORMAT_ND);
-    auto yScaleOut = executor->AllocTensor(yScaleOutShape, ge::DT_FLOAT, Format::FORMAT_ND);
+    auto yOut = executor->AllocTensor(yOutShape, ge::DT_FLOAT8_E4M3FN, Format::FORMAT_ND);
+    auto yScaleOut = executor->AllocTensor(yScaleOutShape, ge::DT_FLOAT8_E8M0, Format::FORMAT_ND);
     if (yOut == nullptr || yScaleOut == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alloc tensor failed.");
         return {yOut, yScaleOut};

@@ -1,5 +1,10 @@
 # GroupedMatmulSituQuant：精度复盘、小 shape 优化解释与 FP4/FP8 路线
 
+> **2026-10-15 第四轮更正：** A5 单算子基线已明确为 MXFP8×MXFP4 GMM
+> 加 SituMxQuant，当前接口、M256/N-resplit tiling、E4M3+E8M0 输出和
+> `1539×3584` 业务 shape 以
+> [a5_baseline_alignment.md](./a5_baseline_alignment.md) 为准。本文其余内容保留为方案演进和失败定位记录。
+
 > **2026-10-14 第三轮更新：** 最新的纯 MX 收口、M-tail 修复、140 us 流水分析和
 > 全业务 shape 验证入口见 [mx_only_pipeline_precision_cleanup.md](./mx_only_pipeline_precision_cleanup.md)。
 > 本文前面的 INT8/INT4 方案仅保留为历史定位记录，已不是当前算子接口。

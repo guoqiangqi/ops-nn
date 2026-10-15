@@ -1,77 +1,86 @@
 # GroupedMatmulSituQuant
 
-Ascend 950 融合算子：`MXFP8(E4M3) × MXFP4(E2M1) Grouped Matmul + Situ + 逐行 INT8 动态量化`。
-
-当前接口只保留 MX 路线；历史 `x=INT8`、packed INT4 和 pre-expanded INT8 weight 路线已删除。
+Ascend 950/arch35 融合算子：`MXFP8(E4M3) × MXFP4(E2M1) Grouped Matmul + SituMxQuant`。当前只保留 A5 MX 路线，不再支持历史 `x=INT8` 或将 FP4 预展开为 INT8 的路线。
 
 ## 输入输出
 
-| 张量 | 逻辑 shape | dtype | 说明 |
+| 张量 | 逻辑 shape | dtype / format | 说明 |
 | --- | --- | --- | --- |
-| `x` | `(totalM, K)` | FLOAT8_E4M3FN | 按 expert 拼接 |
-| `weight` | `(E, K, N)` | FLOAT4_E2M1 | FRACTAL_NZ，物理顺序 `(E,K/32,N/16,16,32)`，每字节两个 FP4 |
-| `deq_scale` | `(E,N,K/32)` | FLOAT8_E8M0 | scaleB；保留参数名以兼容 aclnn ABI |
-| `per_token_scale` | `(totalM,K/32)` | FLOAT8_E8M0 | scaleA；也可用等价 `(M,K/64,2)` 连续存储 |
-| `group_list` | `(E,)` | INT64 | `group_list_type=1` 时为每个 expert 的行数 |
-| `y` | `(totalM,N/2)` | INT8 | Situ 量化结果 |
-| `y_scale` | `(totalM,)` | FLOAT32 | 每行 `absmax / 127` |
+| `x` | `(M,K)` | FLOAT8_E4M3FN / ND | 按 expert 拼接 |
+| `weight` | `(E,K,N)` | FLOAT4_E2M1 / FRACTAL_NZ | 物理 FP4 元素视图 `(E,K/32,N/16,16,32)` |
+| `deq_scale` | `(E,N,K/64,2)` | FLOAT8_E8M0 / NCHW | MX scaleB，最后两维等价于 `K/32` |
+| `per_token_scale` | `(M,K/64,2)` | FLOAT8_E8M0 / ND | MX scaleA，最后两维等价于 `K/32` |
+| `group_list` | `(E,)` | INT64 / ND | `group_list_type=1` 时为每个 expert 的行数 |
+| `y` | `(M,N/2)` | FLOAT8_E4M3FN / ND | Situ 后的 MXFP8 结果 |
+| `y_scale` | `(M,ceil((N/2)/64),2)` | FLOAT8_E8M0 / ND | 每 32 个 `y` 值一个 scale |
 
-约束：K、N 均为 64 的倍数；无 bias；支持 `group_list_type=0/1`。
+`K` 和 `N` 必须是 64 的倍数；无 bias；支持 `group_list_type=0/1`。Torch 扩展为了兼容某些没有暴露 MX `torch.dtype` 的 torch_npu 版本，允许用 `uint8` 携带原始编码；ACL descriptor 仍然使用真实 MX dtype，不是将计算改成 UINT8。
 
-## 执行流与流水
-
-一次 mixed AIC/AIV launch 内包含两阶段：
+A5 业务 shape 对应关系：
 
 ```text
-Stage-1:
-  AIV: FP4 weight GM -> UB -> FP8 -> L1，并搬运 scaleB
-       | CrossCoreSetFlag(tile ready)
-       v
-  AIC: x/scaleA GM -> L1，等待对应 weight/scaleB tile -> MX MMAD -> BF16 GM
-       | completion credit 回给 AIV，复用 ping/pong L1/UB
-
-  AscendC::SyncAll()
-
-Stage-2:
-  AIV: BF16 -> Situ -> absmax -> INT8 + row scale
+x              [1539, 3584]
+weight storage [28, 112, 384, 16, 32]  # 112=3584/32, 384=6144/16
+scaleB         [28, 6144, 56, 2]       # 56=3584/64
+scaleA         [1539, 56, 2]
+GMM BF16       [1539, 6144]
+y              [1539, 3072]
+y_scale        [1539, 48, 2]           # 48=3072/64
 ```
 
-Stage-1 的 AIV weight prologue 与 AIC MMAD 是 producer/consumer 流水，组件使用四个 UB 输入/输出槽、L1
-双缓冲和跨核 flag/credit。GMM 与 Situ 之间仍有全核屏障，因此当前不是端到端两阶段流水；profiler 的
-cube/vector engine 时间可重叠，但总耗时还包括屏障和 Stage-2。
+## 执行流与 tiling
 
-## MX M-tail 修复
+单次 mixed AIC/AIV launch 分两段：
 
-旧 tiling 复用了 S8S4 的 baseM 选择，`mx_m_tail_baseM` (`groups=[256,44], N=256`) 会产生组件样例未覆盖的
-`M256×N256` tile。现在：
+```text
+Stage 1（ops-tensor MX GMM 组件）
+  AIV: FP4 weight + E8M0 scaleB -> tile-local prologue -> L1
+  AIC: FP8 x + E8M0 scaleA -> MX MMAD -> BF16 workspace
+  组件内部用 ready/free flag、4 个 UB slot 和 L1 ping-pong 做 AIV/AIC 流水
 
-- 平均每 expert 不超过 256 行：`baseM=64`（`totalM<=16` 时为 16）；
-- 大 prefill：继续 `baseM=256`。
+AscendC::SyncAll()
 
-因此 M=1024 业务 shape 和 m-tail 都走已上板使用的 M64 几何，而 21k、25k、512k 级 shape 仍保留 M256
-吞吐配置。修改是否最终消除板端误差，必须以 regression suite 的 950 实测为准。
+Stage 2（直接复用 quant/situ_mx_quant 的 arch35 kernel）
+  BF16 -> Situ -> 每 32 值共享指数 -> E4M3 y + E8M0 y_scale
+```
+
+ops-tensor 组件负责设备端 scheduler、weight prologue、MMAD 和同步，但不生成算子的 host tiling DTO。因此本算子的 host tiling 必须显式对齐 A5 单算子：
+
+- GMM 固定 `baseM=256`；
+- N 主块为 256，尾块在可能时保持 128–256，并结合 AIC 数和 expert 数重切分；
+- `N=6144` 且有 32 个 AIC 时，分成 32 个 `N=192` 任务；
+- SituMxQuant 按单算子的 `M×N` AIV 网格和 `1×256` UB 基本块分工。
+
+Stage 1 内部实现了 Cube/Vector 流水掩盖；Stage 1 和 Stage 2 之间仍有全核屏障，因而还不是 GMM 与 SituMxQuant 的 tile 级跨阶段流水。融合版仍需要 `M*N*sizeof(BF16)` 作为两阶段之间的 workspace。
 
 ## 构建和验证
 
 ```bash
 bash build.sh -R matmul/grouped_matmul_situ_quant -cu ascend950
 
-# 边界精度，包括 empty experts、M tail、linear_beta=0
+# empty expert、M tail、linear_beta=0 等边界精度
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
   --suite regression
 
-# 一键验证全部业务 shape（最后两个需要数 GiB 内存）
+# 快速业务集：包含 A5 M=1539/E=28 和历史小 shape
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --suite business
+
+# 一键所有业务 shape，大 shape 需要数 GiB 内存
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
   --suite all-business
 
-# 边界 + 全部业务 shape
+# 所有边界 + 所有业务 shape
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
   --suite all
 
-# 单 case / 性能
+# 单独验证 A5 shape
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
-  --only business_m1024 --benchmark --warmup 20 --repeats 100
+  --only a5_business_m1539_e28
+
+# 性能
+python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
+  --only a5_business_m1539_e28 --benchmark --warmup 20 --repeats 100
 ```
 
-Pytest 可设置 `GMSQ_MX_SUITE=regression|business|all-business|all`。精度门限与既有 Situ 基线一致：
-`y: rtol=0, atol=1`，`y_scale: rtol=5e-3, atol=1e-5`。
+Pytest 可设置 `GMSQ_MX_SUITE=regression|business|all-business|all`。精度判定对齐仓内 SituMxQuant 基线：E4M3 输出不超过 1 ULP（相对误差 0.112），E8M0 scale code 差不超过 1。

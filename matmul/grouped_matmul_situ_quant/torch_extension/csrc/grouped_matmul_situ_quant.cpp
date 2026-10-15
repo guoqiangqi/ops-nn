@@ -136,14 +136,25 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
                 "scaleB must be float8_e8m0fnu or uint8 raw codes.");
     TORCH_CHECK(perTokenScale.scalar_type() == at::kFloat8_e8m0fnu || perTokenScale.scalar_type() == at::kByte,
                 "scaleA must be float8_e8m0fnu or uint8 raw codes.");
+    TORCH_CHECK(deqScale.dim() == 4 && deqScale.size(0) == e && deqScale.size(1) == n &&
+                    deqScale.size(2) == k / 64 && deqScale.size(3) == 2,
+                "scaleB must have shape [E,N,K/64,2].");
+    TORCH_CHECK(perTokenScale.dim() == 3 && perTokenScale.size(0) == totalM &&
+                    perTokenScale.size(1) == k / 64 && perTokenScale.size(2) == 2,
+                "scaleA must have shape [M,K/64,2].");
     TORCH_CHECK(deqScale.numel() == e * n * scaleK, "scaleB numel must equal E*N*(K/32).");
     TORCH_CHECK(perTokenScale.numel() == totalM * scaleK, "scaleA numel must equal M*(K/32).");
 
     TORCH_CHECK(groupList.scalar_type() == at::kLong, "group_list must be int64.");
     TORCH_CHECK(groupList.numel() == e, "group_list numel (", groupList.numel(), ") must equal E (", e, ").");
 
-    auto y = at::empty({totalM, n / 2}, at::TensorOptions().dtype(at::kChar).device(x.device()));
-    auto yScale = at::empty({totalM}, at::TensorOptions().dtype(at::kFloat).device(x.device()));
+    const int64_t outputWidth = n / 2;
+    // Raw byte carriers keep this extension usable on torch_npu versions that
+    // expose E8M0 only as an ACL enum.  The ACL descriptors below carry the
+    // real FP8/E8M0 mathematical dtype without a data copy.
+    auto y = at::empty({totalM, outputWidth}, at::TensorOptions().dtype(at::kByte).device(x.device()));
+    auto yScale = at::empty({totalM, (outputWidth + 63) / 64, 2},
+                            at::TensorOptions().dtype(at::kByte).device(x.device()));
 
     // Keep logical shapes in ACL metadata instead of flattening storage dims;
     // this also makes profiler records match the MX business interface.
@@ -153,10 +164,10 @@ std::tuple<at::Tensor, at::Tensor> grouped_matmul_situ_quant(
     // a contiguous copy in the forward path.
     aclTensor* deqScaleAcl = CreateAclTensorWithTrueStorage(
         deqScale, ACL_FLOAT8_E8M0, false);
-    aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_INT8);
+    aclTensor* yAcl = CreateAclTensorWithTrueStorage(y, ACL_FLOAT8_E4M3FN);
     TensorWrapper perTokenScaleWrapper = {perTokenScale, ACL_FLOAT8_E8M0};
     TensorWrapper groupListWrapper = {groupList, ACL_INT64};
-    TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT};
+    TensorWrapper yScaleWrapper = {yScale, ACL_FLOAT8_E8M0};
     aclTensor* weightAcl = CreateMxWeightTensor(weightCarrier, e, k, n);
 
     ACLNN_CMD(aclnnGroupedMatmulSituQuant, xAcl, weightAcl, deqScaleAcl, perTokenScaleWrapper,

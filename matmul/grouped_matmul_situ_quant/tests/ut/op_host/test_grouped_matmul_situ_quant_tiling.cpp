@@ -3,6 +3,7 @@
  * MX-only host tiling tests for GroupedMatmulSituQuant.
  */
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -75,16 +76,19 @@ static void SetupTilingParse(fe::PlatFormInfos& platformInfo, GMSQ_HOST::GmsqCom
 }
 
 static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t nDim,
-                          uint16_t expectedBaseM)
+                          float linearBeta = 25.0f)
 {
-    const int64_t scaleK = kDim / 32;
     gert::StorageShape xShape = {{totalM, kDim}, {totalM, kDim}};
-    gert::StorageShape wShape = {{experts, kDim, nDim}, {experts, kDim, nDim}};
-    gert::StorageShape sbShape = {{experts, nDim, scaleK}, {experts, nDim, scaleK}};
+    // Logical view is [E,K,N]; the storage shape matches the A5 FRACTAL_NZ
+    // business input, e.g. [28,112,384,16,32] for K=3584,N=6144.
+    gert::StorageShape wShape = {{experts, kDim, nDim},
+                                 {experts, kDim / 32, nDim / 16, 16, 32}};
+    gert::StorageShape sbShape = {{experts, nDim, kDim / 64, 2}, {experts, nDim, kDim / 64, 2}};
     gert::StorageShape saShape = {{totalM, kDim / 64, 2}, {totalM, kDim / 64, 2}};
     gert::StorageShape glShape = {{experts}, {experts}};
     gert::StorageShape yShape = {{totalM, nDim / 2}, {totalM, nDim / 2}};
-    gert::StorageShape ysShape = {{totalM}, {totalM}};
+    gert::StorageShape ysShape = {{totalM, (nDim / 2 + 63) / 64, 2},
+                                  {totalM, (nDim / 2 + 63) / 64, 2}};
 
     fe::PlatFormInfos platformInfo;
     GMSQ_HOST::GmsqCompileInfo compileInfo;
@@ -105,13 +109,13 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT4_E2M1, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ)
-                      .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeInputTd(3, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(4.0f)},
-                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(25.0f)},
+                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(linearBeta)},
                                   {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(true)},
                                   {"group_list_type", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .TilingData(tilingData.get())
@@ -123,6 +127,7 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
     auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupedMatmulSituQuant");
     ASSERT_NE(impl, nullptr);
     ASSERT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetBlockDim(), 32U);
 
     auto* data = reinterpret_cast<const GroupedMatmulSituQuantTilingData*>(
         context->GetRawTilingData()->GetData());
@@ -130,23 +135,70 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
     EXPECT_EQ(data->mxGmm.groupNum, static_cast<uint32_t>(experts));
     EXPECT_EQ(data->mxGmm.kSize, static_cast<uint64_t>(kDim));
     EXPECT_EQ(data->mxGmm.nSize, static_cast<uint64_t>(nDim));
-    EXPECT_EQ(data->mxGmm.baseM, expectedBaseM);
+    EXPECT_EQ(data->mxGmm.baseM, 256U);
+    if (nDim == 6144) {
+        // A5 resplit on 32 AICs: 6144 / 32 = 192 columns per cube core.
+        EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 192U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockCount, 32U);
+        EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
+    } else if (nDim == 256) {
+        // For a small N, A5 prefers two N128 tasks instead of one N256 task
+        // when E*N-blocks alone cannot occupy the 32 cube cores.
+        EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 128U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockCount, 2U);
+        EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
+    } else if (nDim == 64) {
+        EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 64U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockCount, 1U);
+        EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
+    }
+    EXPECT_EQ(data->situMx.inputDim1, totalM);
+    EXPECT_EQ(data->situMx.inputDim2, nDim / 2);
+    const int64_t situNBlocks = (nDim / 2 + 255) / 256;
+    EXPECT_EQ(data->situMx.dimNBlockNum, situNBlocks);
+    // UB=245760: after the standalone 160-byte reserve, one FP8 1x256
+    // SituMxQuant unit costs 3120 bytes, so 78 units fit.
+    EXPECT_EQ(data->situMx.maxBasicNumUbDim2, situNBlocks);
+    EXPECT_EQ(data->situMx.maxBasicNumUbDim1, 78 / situNBlocks);
+    const int64_t expectedMCores = std::min<int64_t>(totalM, 64);
+    const int64_t expectedNCores = std::min<int64_t>(64 / expectedMCores, situNBlocks);
+    EXPECT_EQ(data->situMx.usedCoreNum, expectedMCores * expectedNCores);
+    EXPECT_EQ(data->situMx.mCorePerB, expectedMCores);
+    EXPECT_EQ(data->situMx.nCoreNum, expectedNCores);
+    EXPECT_EQ(data->situMx.hasLinearBeta, linearBeta > 0.0f ? 1 : 0);
     EXPECT_EQ(data->workspace.gmmOutOffsetBytes, 0U);
-    EXPECT_EQ(data->workspace.userWorkspaceSizeBytes,
-              AlignUp(static_cast<uint64_t>(totalM) * nDim * 2U, 512U));
+    const uint64_t userWorkspace = AlignUp(static_cast<uint64_t>(totalM) * nDim * 2U, 512U);
+    EXPECT_EQ(data->workspace.userWorkspaceSizeBytes, userWorkspace);
+    ASSERT_EQ(context->GetWorkspaceNum(), 1U);
+    const auto* workspaceSizes = context->GetWorkspaceSizes(1);
+    ASSERT_NE(workspaceSizes, nullptr);
+    EXPECT_EQ(workspaceSizes[0], 16U * 1024U * 1024U + userWorkspace);
 }
 
-TEST(GroupedMatmulSituQuantTiling, BusinessDecodeUsesValidatedM64)
+TEST(GroupedMatmulSituQuantTiling, HistoricalBusinessUsesA5BaseMAndNResplit)
 {
-    CheckMxTiling(1024, 14, 3584, 6144, 64);
+    CheckMxTiling(1024, 14, 3584, 6144);
 }
 
-TEST(GroupedMatmulSituQuantTiling, MTailAvoidsUnvalidatedM256Tile)
+TEST(GroupedMatmulSituQuantTiling, MTailUsesA5BaseM)
 {
-    CheckMxTiling(300, 2, 512, 256, 64);
+    CheckMxTiling(300, 2, 512, 256);
 }
 
-TEST(GroupedMatmulSituQuantTiling, LargePrefillKeepsM256ThroughputTile)
+TEST(GroupedMatmulSituQuantTiling, A5BusinessShape)
 {
-    CheckMxTiling(21504, 14, 3584, 6144, 256);
+    CheckMxTiling(1539, 28, 3584, 6144);
+}
+
+TEST(GroupedMatmulSituQuantTiling, EmptyExpertShapeUsesA5SmallNResplit)
+{
+    CheckMxTiling(16, 4, 256, 64);
+}
+
+TEST(GroupedMatmulSituQuantTiling, LinearBetaOffSelectsNoLinearBranch)
+{
+    CheckMxTiling(32, 2, 256, 64, 0.0f);
 }

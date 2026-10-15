@@ -18,11 +18,12 @@
  *
  * The only supported matrix pair is MXFP8(E4M3) x MXFP4(E2M1). The ops-tensor
  * component performs tile-local weight prologue in L1, so user workspace is
- * only the BF16 (totalM,N) hand-off to SituQuant.
+ * only the BF16 (totalM,N) hand-off to SituMxQuant.
  * The reported workspace adds the 16MB system area on top (GetUserWorkspace skips it).
  */
 #include "grouped_matmul_situ_quant_tiling.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -54,13 +55,19 @@ constexpr uint32_t GROUP_LIST_TYPE_ATTR_INDEX = 3;
 
 constexpr uint64_t GMSQ_ALIGN_BYTES = 512UL;
 constexpr uint64_t GMSQ_SYS_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // runtime-reserved 16MB
-constexpr uint64_t GMSQ_UB_RESERVED = 1024UL;
-constexpr uint64_t GMSQ_UB_OUT_GUARD = 32UL;
 constexpr uint64_t GMSQ_MX_K_ALIGN = 64UL;
 constexpr uint64_t GMSQ_MX_N_ALIGN = 64UL;
 constexpr uint32_t GMSQ_MX_MAIN_N = 256U;
-constexpr uint16_t GMSQ_MX_TAIL_N_1 = 128U;
-constexpr uint16_t GMSQ_MX_TAIL_N_2 = 64U;
+constexpr uint32_t GMSQ_MX_MIN_N = 128U;
+constexpr uint32_t GMSQ_MX_C0 = 32U;
+constexpr uint16_t GMSQ_MX_BASE_M = 256U;
+
+// Standalone SituMxQuant constants.  Keep these values in lock-step with
+// quant/situ_mx_quant/op_host/arch35/situ_mx_quant_tiling_arch35.cpp.
+constexpr int64_t SITU_BASIC_N = 256;
+constexpr int64_t SITU_BLOCK_SIZE = 32;
+constexpr int64_t SITU_RESERVED_UB = 32 + 128;
+constexpr int64_t SITU_DOUBLE_BUFFER = 2;
 
 const char* GetValidOpName(gert::TilingContext* context)
 {
@@ -79,19 +86,68 @@ uint64_t CeilAlign(uint64_t value, uint64_t align)
     return (value + align - 1UL) / align * align;
 }
 
-// Small/medium groups use the same M64 tile that produced correct M=1024 board
-// results. This avoids the unvalidated M256xN256 tile behind mx_m_tail_baseM.
-// Prefill groups keep M256 so the 21k/512k throughput path is unchanged.
-uint32_t SelectMxBaseM(uint64_t totalM, uint64_t expertCount)
+uint64_t CeilDiv(uint64_t value, uint64_t divisor)
 {
-    if (totalM <= 16UL) {
-        return 16U;
+    return (value + divisor - 1UL) / divisor;
+}
+
+struct MxNResplit {
+    uint8_t cubeNumBlocksN = 0;
+    uint32_t mainBlockSize = GMSQ_MX_MAIN_N;
+    uint64_t mainBlockCount = 0;
+    uint16_t firstTailBlockSize = 0;
+    uint16_t firstTailBlockCount = 0;
+    uint16_t secondTailBlockSize = 0;
+    uint16_t secondTailBlockCount = 0;
+};
+
+// Port of A5 GroupedWeightQuantBatchMatmulTiling::CalcResplitTiling.  The
+// ops-tensor component owns the device scheduler, but deliberately does not
+// own operator/platform tiling, so the operator must provide these fields.
+bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNResplit& out)
+{
+    if (coreNum == 0U) {
+        return false;
     }
-    const uint64_t avgExpertM = (totalM + expertCount - 1UL) / expertCount;
-    if (avgExpertM <= 256UL) {
-        return 64U;
+    out.cubeNumBlocksN = static_cast<uint8_t>(coreNum);
+    const uint64_t coreMainSpan = static_cast<uint64_t>(coreNum) * GMSQ_MX_MAIN_N;
+    if (n % coreMainSpan == 0UL) {
+        out.mainBlockCount = n / GMSQ_MX_MAIN_N;
+        return true;
     }
-    return 256U;
+
+    if (n > static_cast<uint64_t>(coreNum) * GMSQ_MX_MIN_N) {
+        uint64_t mainPerCore = 0UL;
+        if (n / coreMainSpan > 1UL) {
+            mainPerCore = n / coreMainSpan - 1UL;
+        }
+        out.mainBlockCount = mainPerCore * coreNum;
+        const uint64_t tail = n - out.mainBlockCount * GMSQ_MX_MAIN_N;
+        const uint64_t tailBlockNum = tail > coreMainSpan ? static_cast<uint64_t>(coreNum) * 2UL : coreNum;
+        const uint64_t tailInC0 = tail / GMSQ_MX_C0;
+        out.firstTailBlockSize = static_cast<uint16_t>((tailInC0 / tailBlockNum) * GMSQ_MX_C0);
+        out.secondTailBlockSize = static_cast<uint16_t>(out.firstTailBlockSize + GMSQ_MX_C0);
+        out.secondTailBlockCount = static_cast<uint16_t>(tailInC0 % tailBlockNum);
+        out.firstTailBlockCount = static_cast<uint16_t>(tailBlockNum - out.secondTailBlockCount);
+        return true;
+    }
+
+    const uint64_t mainBlockCount = CeilDiv(n, GMSQ_MX_MAIN_N);
+    if (groupNum * mainBlockCount >= coreNum) {
+        out.firstTailBlockSize = static_cast<uint16_t>(CeilAlign(CeilDiv(n, mainBlockCount), GMSQ_MX_C0));
+        out.firstTailBlockCount = static_cast<uint16_t>(mainBlockCount);
+        out.cubeNumBlocksN = static_cast<uint8_t>(mainBlockCount);
+        return true;
+    }
+
+    const uint64_t taskNum = n / GMSQ_MX_MIN_N > 0UL ? n / GMSQ_MX_MIN_N : 1UL;
+    const uint64_t nInC0 = n / GMSQ_MX_C0;
+    out.firstTailBlockSize = static_cast<uint16_t>((nInC0 / taskNum) * GMSQ_MX_C0);
+    out.secondTailBlockSize = static_cast<uint16_t>(out.firstTailBlockSize + GMSQ_MX_C0);
+    out.secondTailBlockCount = static_cast<uint16_t>(nInC0 % taskNum);
+    out.firstTailBlockCount = static_cast<uint16_t>(taskNum - out.secondTailBlockCount);
+    out.cubeNumBlocksN = static_cast<uint8_t>(taskNum);
+    return true;
 }
 
 ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
@@ -154,10 +210,16 @@ ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opNam
     const gert::Shape& groupListOrig = groupListTensor->GetOriginShape();
     const int64_t scaleNumel = scaleOrig.GetShapeSize();
     const int64_t scaleK = k / 32L;
+    OP_CHECK_IF(scaleOrig.GetDimNum() != 4UL || scaleOrig.GetDim(0) != expertNum ||
+                    scaleOrig.GetDim(1) != n || scaleOrig.GetDim(2) != k / 64L || scaleOrig.GetDim(3) != 2L,
+                OP_LOGE(opName, "MX scaleB must be [E,N,K/64,2]."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(scaleNumel != expertNum * n * scaleK,
                 OP_LOGE(opName, "MX scaleB numel (%lld) must equal E*N*(K/32) (%lld).",
                         static_cast<long long>(scaleNumel), static_cast<long long>(expertNum * n * scaleK)),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(perTokenOrig.GetDimNum() != 3UL || perTokenOrig.GetDim(0) != totalM ||
+                    perTokenOrig.GetDim(1) != k / 64L || perTokenOrig.GetDim(2) != 2L,
+                OP_LOGE(opName, "MX scaleA must be [M,K/64,2]."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(perTokenOrig.GetShapeSize() != totalM * scaleK,
                 OP_LOGE(opName, "MX scaleA numel (%lld) must equal M*(K/32) (%lld).",
                         static_cast<long long>(perTokenOrig.GetShapeSize()),
@@ -215,9 +277,8 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(aicNum == 0U || aivNum == 0U,
                 OP_LOGE(opName, "Invalid core counts (aic=%u, aiv=%u).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
-    // Same guard as the swiglu_quant_v2 arch35 tiling: the mixed launch assumes a
-    // 1:2 cube:vector ratio; anything else would silently break the stage-2 AIV
-    // row coverage (usedCoreNum = min(totalM, aivNum)).
+    // Same guard as other arch35 mixed kernels: blockDim counts AICs while the
+    // SituMxQuant MxN grid consumes all 2*aicNum vector task indices.
     OP_CHECK_IF(static_cast<uint64_t>(aicNum) * 2UL != static_cast<uint64_t>(aivNum),
                 OP_LOGE(opName, "Unsupported cube:vector core ratio %u:%u (must be 1:2).", aicNum, aivNum),
                 return ge::GRAPH_FAILED);
@@ -239,74 +300,98 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, linearBeta);
     OP_CHECK_NULL_WITH_CONTEXT(context, activateLeft);
     OP_CHECK_NULL_WITH_CONTEXT(context, groupListType);
-    OP_CHECK_IF(*beta == 0.0f, OP_LOGE(opName, "beta must not be 0."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*beta <= 0.0f, OP_LOGE(opName, "beta must be greater than 0."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(*groupListType != 0LL && *groupListType != 1LL,
                 OP_LOGE(opName, "group_list_type must be 0 (offset) or 1 (length)."), return ge::GRAPH_FAILED);
 
-    // ---- stage-2 UB check (maintained K3 whole-row model): 2H*2 + 2H*4 (dequant) + 2H*4 (tmp) + (H+32) ----
-    const int64_t half = n / 2; // H
-    const uint64_t dsqUbNeed = static_cast<uint64_t>(2 * half) * 2UL +      // BF16 row
-                               static_cast<uint64_t>(2 * half) * 4UL +      // dequantBuf fp32
-                               static_cast<uint64_t>(2 * half) * 4UL +      // tmpBuf fp32 (sigmoid + scratch)
-                               static_cast<uint64_t>(half) + GMSQ_UB_OUT_GUARD + GMSQ_UB_RESERVED;
-    OP_CHECK_IF(ubSize != 0UL && dsqUbNeed > ubSize,
-                OP_LOGE(opName, "stage-2 UB need (%llu B) exceeds UB (%llu B); reduce N.",
-                        static_cast<unsigned long long>(dsqUbNeed), static_cast<unsigned long long>(ubSize)),
-                return ge::GRAPH_FAILED);
-
-    // ---- MX tile policy ----
+    // ---- A5 MX GMM tile policy ----
     const uint64_t uM = static_cast<uint64_t>(totalM);
     const uint64_t uN = static_cast<uint64_t>(n);
     const uint64_t uK = static_cast<uint64_t>(k);
     const uint64_t expertCount = static_cast<uint64_t>(expertNum);
-    const uint32_t baseM = SelectMxBaseM(uM, expertCount);
+    MxNResplit nResplit{};
+    OP_CHECK_IF(!BuildA5MxNResplit(uN, expertCount, aicNum, nResplit),
+                OP_LOGE(opName, "failed to build A5 MX N-resplit tiling."), return ge::GRAPH_FAILED);
+    const uint64_t nBlockCount = nResplit.mainBlockCount + nResplit.firstTailBlockCount +
+                                 nResplit.secondTailBlockCount;
+    OP_CHECK_IF(nBlockCount == 0UL || nBlockCount > 255UL,
+                OP_LOGE(opName, "MX N scheduling needs 1..255 N blocks, got %llu.",
+                        static_cast<unsigned long long>(nBlockCount)),
+                return ge::GRAPH_FAILED);
+
+    // ---- standalone SituMxQuant UB batching and M/N core grid ----
+    const int64_t situN = n / 2;
+    const int64_t dimNBlockNum = static_cast<int64_t>(CeilDiv(static_cast<uint64_t>(situN), SITU_BASIC_N));
+    // One 1x256 unit: BF16 gate/up input + FP8 output + E8M0 scales, all
+    // double-buffered, plus BF16 Situ and two uint16 scale scratch arrays.
+    int64_t bytesPerIteration = SITU_BASIC_N * 2 * static_cast<int64_t>(sizeof(uint16_t));
+    bytesPerIteration += SITU_BASIC_N; // FP8 output
+    const int64_t scaleCount = SITU_BASIC_N / SITU_BLOCK_SIZE;
+    bytesPerIteration += scaleCount; // E8M0 output
+    bytesPerIteration *= SITU_DOUBLE_BUFFER;
+    bytesPerIteration += SITU_BASIC_N * static_cast<int64_t>(sizeof(uint16_t));
+    bytesPerIteration += scaleCount * static_cast<int64_t>(sizeof(uint16_t)) * 2;
+    const int64_t availableUb = static_cast<int64_t>(ubSize) - SITU_RESERVED_UB;
+    OP_CHECK_IF(availableUb <= 0 || bytesPerIteration <= 0,
+                OP_LOGE(opName, "invalid UB capacity for SituMxQuant."), return ge::GRAPH_FAILED);
+    const int64_t ubTotalBasicBlock = availableUb / bytesPerIteration;
+    OP_CHECK_IF(ubTotalBasicBlock <= 0,
+                OP_LOGE(opName, "UB cannot hold one SituMxQuant 1x256 unit."), return ge::GRAPH_FAILED);
+    int64_t maxBasicNumUbDim2 = 1;
+    int64_t maxBasicNumUbDim1 = 1;
+    if (ubTotalBasicBlock >= dimNBlockNum) {
+        maxBasicNumUbDim2 = dimNBlockNum;
+        maxBasicNumUbDim1 = ubTotalBasicBlock / dimNBlockNum;
+    } else {
+        maxBasicNumUbDim2 = ubTotalBasicBlock;
+    }
+    const int64_t mCorePerB = std::min<int64_t>(totalM, static_cast<int64_t>(aivNum));
+    int64_t nCoreNum = 1;
+    if (mCorePerB < static_cast<int64_t>(aivNum)) {
+        nCoreNum = std::min<int64_t>(static_cast<int64_t>(aivNum) / mCorePerB, dimNBlockNum);
+    }
+    const int64_t situUsedCoreNum = mCorePerB * nCoreNum;
 
     // ---- user workspace: BF16 GMM output only ----
     const uint64_t gmmOutSize = CeilAlign(uM * uN * 2UL, GMSQ_ALIGN_BYTES); // BF16
     const uint64_t userWorkspaceSize = gmmOutSize;
 
     GroupedMatmulSituQuantTilingData tilingData{};
-    {
-        const uint64_t mainCount = uN / GMSQ_MX_MAIN_N;
-        const uint64_t remainAfterMain = uN % GMSQ_MX_MAIN_N;
-        const uint16_t firstTailCount = remainAfterMain >= GMSQ_MX_TAIL_N_1 ? 1U : 0U;
-        const uint64_t remainAfterFirst = remainAfterMain -
-                                          static_cast<uint64_t>(firstTailCount) * GMSQ_MX_TAIL_N_1;
-        const uint16_t secondTailCount = remainAfterFirst == GMSQ_MX_TAIL_N_2 ? 1U : 0U;
-        const uint64_t blockCount = mainCount + firstTailCount + secondTailCount;
-        OP_CHECK_IF(blockCount == 0UL || blockCount > 255UL,
-                    OP_LOGE(opName, "MX N scheduling needs 1..255 N blocks, got %llu.",
-                            static_cast<unsigned long long>(blockCount)),
-                    return ge::GRAPH_FAILED);
-        tilingData.mxGmm.groupNum = static_cast<uint32_t>(expertNum);
-        tilingData.mxGmm.coreNum = aicNum;
-        tilingData.mxGmm.kSize = uK;
-        tilingData.mxGmm.nSize = uN;
-        tilingData.mxGmm.cubeNumBlocksN = static_cast<uint8_t>(blockCount);
-        tilingData.mxGmm.mainBlockSize = GMSQ_MX_MAIN_N;
-        tilingData.mxGmm.mainBlockCount = mainCount;
-        tilingData.mxGmm.firstTailBlockSize = GMSQ_MX_TAIL_N_1;
-        tilingData.mxGmm.firstTailBlockCount = firstTailCount;
-        tilingData.mxGmm.secondTailBlockSize = GMSQ_MX_TAIL_N_2;
-        tilingData.mxGmm.secondTailBlockCount = secondTailCount;
-        tilingData.mxGmm.baseM = static_cast<uint16_t>(baseM);
-        tilingData.mxGmm.groupListType = static_cast<uint32_t>(*groupListType);
-        tilingData.mxGmm.hasBias = 0U;
-    }
+    tilingData.mxGmm.groupNum = static_cast<uint32_t>(expertNum);
+    tilingData.mxGmm.coreNum = aicNum;
+    tilingData.mxGmm.kSize = uK;
+    tilingData.mxGmm.nSize = uN;
+    tilingData.mxGmm.cubeNumBlocksN = nResplit.cubeNumBlocksN;
+    tilingData.mxGmm.mainBlockSize = nResplit.mainBlockSize;
+    tilingData.mxGmm.mainBlockCount = nResplit.mainBlockCount;
+    tilingData.mxGmm.firstTailBlockSize = nResplit.firstTailBlockSize;
+    tilingData.mxGmm.firstTailBlockCount = nResplit.firstTailBlockCount;
+    tilingData.mxGmm.secondTailBlockSize = nResplit.secondTailBlockSize;
+    tilingData.mxGmm.secondTailBlockCount = nResplit.secondTailBlockCount;
+    tilingData.mxGmm.baseM = GMSQ_MX_BASE_M;
+    tilingData.mxGmm.groupListType = static_cast<uint32_t>(*groupListType);
+    tilingData.mxGmm.hasBias = 0U;
 
     tilingData.workspace.coreNum = aicNum;
     tilingData.workspace.aivNum = aivNum;
-    tilingData.workspace.usedCoreNum = static_cast<uint32_t>(uM < aivNum ? uM : aivNum);
     tilingData.workspace.gmmOutOffsetBytes = 0UL;
     tilingData.workspace.userWorkspaceSizeBytes = userWorkspaceSize;
 
-    tilingData.dsq.rowLen = static_cast<uint32_t>(uM);
-    tilingData.dsq.inputWidth = static_cast<uint32_t>(uN);   // 2H
-    tilingData.dsq.outputWidth = static_cast<uint32_t>(half); // H
-    tilingData.dsq.activateLeft = *activateLeft ? 1U : 0U;
-    tilingData.dsq.usedCoreNum = tilingData.workspace.usedCoreNum;
-    tilingData.dsq.beta = *beta;
-    tilingData.dsq.linearBeta = *linearBeta;
+    tilingData.situMx.usedCoreNum = situUsedCoreNum;
+    tilingData.situMx.inputDim0 = 1;
+    tilingData.situMx.inputDim1 = totalM;
+    tilingData.situMx.inputDim2 = situN;
+    tilingData.situMx.dimNBlockNum = dimNBlockNum;
+    tilingData.situMx.maxBasicNumUbDim2 = maxBasicNumUbDim2;
+    tilingData.situMx.maxBasicNumUbDim1 = maxBasicNumUbDim1;
+    tilingData.situMx.nCoreNum = nCoreNum;
+    tilingData.situMx.mCorePerB = mCorePerB;
+    tilingData.situMx.frontCoreNum = 0;
+    tilingData.situMx.tailCoreBasicNumDim1 = 0;
+    tilingData.situMx.activateLeft = *activateLeft ? 1 : 0;
+    tilingData.situMx.beta = *beta;
+    tilingData.situMx.linearBeta = *linearBeta;
+    tilingData.situMx.hasLinearBeta = *linearBeta > 0.0f ? 1 : 0;
 
     // Mixed-core resident scheduling: Stage-1 AIC/AIV pipeline, barrier, Stage-2 AIV.
     context->SetBlockDim(aicNum);
@@ -328,9 +413,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     workspaces[0] = GMSQ_SYS_WORKSPACE_SIZE + userWorkspaceSize;
 
     OP_LOGD(opName,
-            "GMSQ MX tiling: m=%lld n=%lld k=%lld e=%lld baseM=%u ws=%llu B (BF16 out %llu)",
+            "GMSQ A5-aligned MX tiling: m=%lld n=%lld k=%lld e=%lld baseM=%u nBlocks=%llu "
+            "situCores=%lld(%lldx%lld) ws=%llu B (BF16 out %llu)",
             static_cast<long long>(totalM), static_cast<long long>(n), static_cast<long long>(k),
-            static_cast<long long>(expertNum), baseM,
+            static_cast<long long>(expertNum), GMSQ_MX_BASE_M,
+            static_cast<unsigned long long>(nBlockCount), static_cast<long long>(situUsedCoreNum),
+            static_cast<long long>(mCorePerB), static_cast<long long>(nCoreNum),
             static_cast<unsigned long long>(workspaces[0]),
             static_cast<unsigned long long>(gmmOutSize));
     return ge::GRAPH_SUCCESS;

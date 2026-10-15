@@ -69,17 +69,41 @@ aclnnStatus CheckDtypeAndShape(const GroupedMatmulSituQuantParams& params)
                ACLNN_ERR_PARAM_INVALID, "scaleB and scaleA must both be FLOAT8_E8M0.");
     CHECK_COND(params.groupList->GetDataType() == ACL_INT64, ACLNN_ERR_PARAM_INVALID,
                "groupList dtype must be INT64.");
-    CHECK_COND(params.y->GetDataType() == ACL_INT8, ACLNN_ERR_PARAM_INVALID, "y dtype must be INT8.");
-    CHECK_COND(params.yScale->GetDataType() == ACL_FLOAT, ACLNN_ERR_PARAM_INVALID, "yScale dtype must be FLOAT.");
+    CHECK_COND(params.y->GetDataType() == ACL_FLOAT8_E4M3FN, ACLNN_ERR_PARAM_INVALID,
+               "y dtype must be FLOAT8_E4M3FN.");
+    CHECK_COND(params.yScale->GetDataType() == ACL_FLOAT8_E8M0, ACLNN_ERR_PARAM_INVALID,
+               "yScale dtype must be FLOAT8_E8M0.");
 
     const op::Shape wShape = params.weight->GetViewShape();
+    const op::Shape xShape = params.x->GetViewShape();
     CHECK_COND(wShape.GetDimNum() == 3, ACLNN_ERR_PARAM_INVALID,
                "weight must be 3D (E, K, N), got dimNum %zu.", wShape.GetDimNum());
+    CHECK_COND(xShape.GetDimNum() == 2, ACLNN_ERR_PARAM_INVALID, "x must be 2D (M,K).");
+    const int64_t e = wShape.GetDim(0);
+    const int64_t k = wShape.GetDim(1);
     const int64_t n = wShape.GetDim(2);
+    const int64_t m = xShape.GetDim(0);
+    CHECK_COND(xShape.GetDim(1) == k, ACLNN_ERR_PARAM_INVALID, "x K must equal weight K.");
     CHECK_COND(n % 2 == 0, ACLNN_ERR_PARAM_INVALID, "weight N (%lld) must be even.",
                static_cast<long long>(n));
     CHECK_COND(wShape.GetDim(1) % 64 == 0 && n % 64 == 0, ACLNN_ERR_PARAM_INVALID,
                "MX path requires K and N multiples of 64.");
+    const op::Shape scaleBShape = params.deqScale->GetViewShape();
+    const op::Shape scaleAShape = params.perTokenScale->GetViewShape();
+    CHECK_COND(scaleBShape.GetDimNum() == 4 && scaleBShape.GetDim(0) == e && scaleBShape.GetDim(1) == n &&
+                   scaleBShape.GetDim(2) == k / 64 && scaleBShape.GetDim(3) == 2,
+               ACLNN_ERR_PARAM_INVALID, "scaleB must be [E,N,K/64,2].");
+    CHECK_COND(scaleAShape.GetDimNum() == 3 && scaleAShape.GetDim(0) == m && scaleAShape.GetDim(1) == k / 64 &&
+                   scaleAShape.GetDim(2) == 2,
+               ACLNN_ERR_PARAM_INVALID, "scaleA must be [M,K/64,2].");
+    const int64_t h = n / 2;
+    const op::Shape yShape = params.y->GetViewShape();
+    const op::Shape yScaleShape = params.yScale->GetViewShape();
+    CHECK_COND(yShape.GetDimNum() == 2 && yShape.GetDim(0) == m && yShape.GetDim(1) == h,
+               ACLNN_ERR_PARAM_INVALID, "y must be [M,N/2].");
+    CHECK_COND(yScaleShape.GetDimNum() == 3 && yScaleShape.GetDim(0) == m &&
+                   yScaleShape.GetDim(1) == (h + 63) / 64 && yScaleShape.GetDim(2) == 2,
+               ACLNN_ERR_PARAM_INVALID, "yScale must be [M,ceil((N/2)/64),2].");
     return ACLNN_SUCCESS;
 }
 

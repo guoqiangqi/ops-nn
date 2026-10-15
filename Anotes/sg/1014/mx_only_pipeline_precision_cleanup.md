@@ -1,5 +1,11 @@
 # GroupedMatmulSituQuant：纯 MX 收口、流水掩盖与 M-tail 精度修复
 
+> **2026-10-15 更正：**本文记录的 `baseM=64` 和 `INT8 + FP32 row scale`
+> 属于对齐 A5 基线之前的阶段性方案，已被
+> [a5_baseline_alignment.md](./a5_baseline_alignment.md) 取代。当前实现固定
+> `baseM=256`，输出为 `E4M3 + E8M0`，并直接复用仓内 SituMxQuant arch35
+> kernel。下文仅用于追溯定位过程，不应再作为当前接口或 tiling 结论。
+
 日期：2026-10-14
 
 ## 1. 本轮结论

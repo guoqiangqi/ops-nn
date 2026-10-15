@@ -18,11 +18,13 @@
  *        grouped_matmul_situ_quant.
  *
  * MX-only layout: stage-1 MXFP8 x MXFP4 GMM, workspace bookkeeping and
- * stage-2 Situ + per-row dynamic quant.
+ * stage-2 SituMxQuant.  The stage-2 DTO is reused from the standalone A5
+ * baseline so its M/N grid and UB batching contract stay identical.
  */
 #pragma once
 
 #include <cstdint>
+#include "quant/situ_mx_quant/op_kernel/arch35/situ_mx_quant_tiling_data.h"
 
 namespace GMSQ {
 
@@ -51,27 +53,14 @@ struct GmsqMxGmmTiling {
 struct GmsqWorkspaceParams {
     uint32_t coreNum = 0;  // AIC count (blockDim of the mixed kernel)
     uint32_t aivNum = 0;   // AIV count (stage-2 worker pool)
-    uint32_t usedCoreNum = 0; // min(totalM, aivNum): stage-2 active cores
     uint64_t gmmOutOffsetBytes = 0;
     uint64_t userWorkspaceSizeBytes = 0;
-};
-
-// Stage-2 (K3 port) fields. inputWidth is the GMM output width N (Situ treats
-// it as 2H), outputWidth is N/2 (H).
-struct GmsqDsqTiling {
-    uint32_t rowLen = 0;       // totalM
-    uint32_t inputWidth = 0;   // N (= 2H)
-    uint32_t outputWidth = 0;  // N/2 (= H)
-    uint32_t activateLeft = 1;
-    uint32_t usedCoreNum = 0;
-    float beta = 4.0f;
-    float linearBeta = 25.0f;
 };
 
 struct GroupedMatmulSituQuantTilingData {
     GmsqMxGmmTiling mxGmm;
     GmsqWorkspaceParams workspace;
-    GmsqDsqTiling dsq;
+    SituMxQuantTilingData situMx;
 };
 #pragma pack(pop)
 

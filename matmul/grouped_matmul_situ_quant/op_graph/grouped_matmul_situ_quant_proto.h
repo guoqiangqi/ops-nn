@@ -24,17 +24,17 @@
 
 namespace ge {
 /*
- * Fused MoE MXFP8 x MXFP4 grouped matmul + Situ + per-row INT8 quantization.
+ * Fused MoE MXFP8 x MXFP4 grouped matmul + SituMxQuant.
  *
  * Inputs:
  *   x             (totalM, K) FLOAT8_E4M3FN ND.
  *   weight        (E, K, N) FLOAT4_E2M1 FRACTAL_NZ.
- *   deq_scale     (E, N, K/32) FLOAT8_E8M0 ND (scaleB).
- *   per_token_scale (totalM, K/32) FLOAT8_E8M0 ND (scaleA).
+ *   deq_scale     (E,N,K/64,2) FLOAT8_E8M0 NCHW (scaleB).
+ *   per_token_scale (totalM,K/64,2) FLOAT8_E8M0 ND (scaleA).
  *   group_list    (E,) INT64 ND - length type when group_list_type=1.
  * Outputs:
- *   y             (totalM, N/2) INT8 ND.
- *   y_scale       (totalM,) FLOAT ND - absmax / 127 per row.
+ *   y             (totalM, N/2) FLOAT8_E4M3FN ND.
+ *   y_scale       (totalM, ceil((N/2)/64), 2) FLOAT8_E8M0 ND.
  * Attributes:
  *   beta (Float, 4.0), linear_beta (Float, 25.0), activate_left (Bool, true),
  *   group_list_type (Int, 1).
@@ -42,9 +42,10 @@ namespace ge {
  * Computation:
  *   gmmOut = bf16(MXGMM(x, weight, scaleA, scaleB))
  *   gate = gmmOut[:, :N/2], up = gmmOut[:, N/2:]   (activate_left = true)
- *   yF32 = beta * tanh(gate / beta) * sigmoid(gate) * linearBeta * tanh(up / linearBeta)
- *   yScale[m] = max_n |yF32[m, n]| / 127 (1.0 when the row is all zero)
- *   y = rint(yF32 / yScale)  (three-hop cast: F32->I32 RINT -> F16 ROUND -> I8 TRUNC)
+ *   upLimited = linearBeta > 0 ? linearBeta * tanh(up / linearBeta) : up
+ *   yF32 = beta * tanh(gate / beta) * sigmoid(gate) * upLimited
+ *   sharedExp[m,g] = floor(log2(max_{32 values}|yF32|)) - emax(E4M3)
+ *   yScale = 2^sharedExp (E8M0); y = cast_E4M3_RINT(yF32 / yScale)
  * There is no bias input.
  */
 REG_OP(GroupedMatmulSituQuant)
@@ -53,8 +54,8 @@ REG_OP(GroupedMatmulSituQuant)
     .INPUT(deq_scale, TensorType({DT_FLOAT8_E8M0}))
     .INPUT(per_token_scale, TensorType({DT_FLOAT8_E8M0}))
     .INPUT(group_list, TensorType({DT_INT64}))
-    .OUTPUT(y, TensorType({DT_INT8}))
-    .OUTPUT(y_scale, TensorType({DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN}))
+    .OUTPUT(y_scale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(beta, Float, 4.0)
     .ATTR(linear_beta, Float, 25.0)
     .ATTR(activate_left, Bool, true)

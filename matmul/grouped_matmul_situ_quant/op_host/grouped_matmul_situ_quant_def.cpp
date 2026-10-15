@@ -16,15 +16,15 @@
  * \file grouped_matmul_situ_quant_def.cpp
  * \brief OpDef registration of GroupedMatmulSituQuant (ascend950/arch35).
  *
- * Fused MoE MXFP8 x MXFP4 grouped matmul + Situ + per-row INT8 quantization.
+ * Fused MoE MXFP8 x MXFP4 grouped matmul + SituMxQuant.
  * Interface contract (business shape):
  *   x              (totalM, K)      FLOAT8_E4M3FN ND
  *   weight         (E, K, N)        FLOAT4_E2M1 FRACTAL_NZ
- *   deq_scale      (E, N, K/32)     FLOAT8_E8M0 ND       MX scaleB
- *   per_token_scale(totalM, K/32)   FLOAT8_E8M0 ND       MX scaleA
+ *   deq_scale      (E,N,K/64,2)     FLOAT8_E8M0 NCHW     MX scaleB
+ *   per_token_scale(totalM,K/64,2)  FLOAT8_E8M0 ND       MX scaleA
  *   group_list     (E,)             INT64   ND          length type (group_list_type=1)
- *   y              (totalM, N/2)    INT8    ND
- *   y_scale        (totalM,)        FLOAT   ND          absmax / 127 per row
+ *   y              (totalM, N/2)    FLOAT8_E4M3FN ND
+ *   y_scale        (totalM,ceil((N/2)/64),2) FLOAT8_E8M0 ND (one scale per 32 y values)
  * Bias is intentionally absent. Historical INT8/INT4 inputs are no longer registered.
  */
 #include "register/op_def_registry.h"
@@ -53,8 +53,8 @@ public:
         this->Input("deq_scale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT8_E8M0})
-            .Format({ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND});
+            .Format({ge::FORMAT_NCHW})
+            .UnknownShapeFormat({ge::FORMAT_NCHW});
         this->Input("per_token_scale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT8_E8M0})
@@ -67,12 +67,12 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_INT8})
+            .DataType({ge::DT_FLOAT8_E4M3FN})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y_scale")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
+            .DataType({ge::DT_FLOAT8_E8M0})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
