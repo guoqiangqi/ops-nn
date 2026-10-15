@@ -29,9 +29,9 @@ TEST_F(gather_elements, gather_elements_test_1)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GatherElements")->infer_shape;
@@ -60,9 +60,9 @@ TEST_F(gather_elements, gather_elements_test_4)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GatherElements")->infer_shape;

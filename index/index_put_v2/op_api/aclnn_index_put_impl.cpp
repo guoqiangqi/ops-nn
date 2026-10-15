@@ -137,7 +137,7 @@ static bool CheckNotNull(const aclTensor* self, const aclTensorList* indices, co
 static bool CheckDtypeValid(const aclTensor* self, const aclTensorList* indices, const aclTensor* value)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_1001) {
+    if (curArch == Ops::Base::DAV_1001) {
         if (self->GetDataType() == op::DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self not implemented for DT_BF16, when NpuArch is DAV_1001.");
             return false;
@@ -269,9 +269,9 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     // 910B/910_93 为 DAV_2201；310B 为 DAV_3002
-    bool is910BSocVersion = (curArch == NpuArch::DAV_2201);
-    bool is310BSocVersion = (curArch == NpuArch::DAV_3002);
-    bool isSupportAtomic = (is910BSocVersion || is310BSocVersion);
+    bool isNpuArch2201 = (curArch == Ops::Base::DAV_2201);
+    bool isNpuArch3002 = (curArch == Ops::Base::DAV_3002);
+    bool isSupportAtomic = (isNpuArch2201 || isNpuArch3002);
     if (IsAiCPUSupportCheckIndices(indices, value)) {
         return true;
     }
@@ -310,9 +310,8 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
     for (size_t i = masks.size(); i < selfRef->GetViewShape().GetDimNum(); i++) {
         tailSize = tailSize * selfRef->GetViewShape().GetDim(i);
     }
-    if (isSupportAtomic == false ||
-        (is310BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_310B_SUPPORT_ATOMIC)) ||
-        (is910BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_910B_SUPPORT_ATOMIC))) {
+    if (isSupportAtomic == false || (isNpuArch3002 && !CheckType(selfRef->GetDataType(), DTYPE_310B_SUPPORT_ATOMIC)) ||
+        (isNpuArch2201 && !CheckType(selfRef->GetDataType(), DTYPE_910B_SUPPORT_ATOMIC))) {
         if ((tailSize <= MAX_RESERVE_NUM && tailSize > MAX_AICORE_TIAL) &&
             indices[0]->GetViewShape().GetShapeSize() <= MAX_RESERVE_NUM) {
             return true;
@@ -349,11 +348,11 @@ static bool IsAiCPUSupport(const aclTensor* selfRef, const FVector<const aclTens
                     "accumulate false when NpuArch is neither DAV_2201 nor DAV_3002.");
             return true;
         }
-        if (is910BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_910B_SUPPORT_ATOMIC)) {
+        if (isNpuArch2201 && !CheckType(selfRef->GetDataType(), DTYPE_910B_SUPPORT_ATOMIC)) {
             OP_LOGD("IndexPutV2 Indices_number > 100 and input_dtype is uint8 or int64, aicore does not support.");
             return true;
         }
-        if (is310BSocVersion && !CheckType(selfRef->GetDataType(), DTYPE_310B_SUPPORT_ATOMIC)) {
+        if (isNpuArch3002 && !CheckType(selfRef->GetDataType(), DTYPE_310B_SUPPORT_ATOMIC)) {
             OP_LOGD(
                 "IndexPutV2 Indices_number > 100 and input_dtype is uint8, int8 or int64, aicore does not support.");
             return true;
@@ -1331,7 +1330,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         return ACLNN_SUCCESS;
     }
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201) {
         int64_t indicesSize = static_cast<int64_t>(indices->Size());
         if (indicesSize <= static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS)) {
             FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;

@@ -158,8 +158,8 @@ bool IndexPutV2FusionPass::CheckPlatform() const
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950" && soc != "MC62") {
-        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950, MC62", soc.c_str());
+    if (soc != "DAV_3510" && soc != "MC62") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only DAV_3510, MC62", soc.c_str());
         return false;
     }
     return true;
