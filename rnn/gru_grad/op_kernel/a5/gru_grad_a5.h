@@ -594,10 +594,15 @@ private:
             // A1-P1: 带 0 提前信号——首带 Fixpipe 落地（WaitFixToM 后 L0C 可复用）即发 B0，
             // 末带仍由 CubeProcess 的 FLAG_C2V 兜底。PIPE_ALL 承重（E2/E4 教训：写缓冲落地
             // + 协议）；此时带 1 的 MTE2/MTE1 尚未发射，屏障无串行化代价。
+            // A1-P3a: 末带追加 B1——早于 FLAG_C2V 一个 PIPE_ALL+set，AIV 预发射 band1 M2。
             if (nt == 0 && this->dgTileCnt_ >= 2) {
                 PipeBarrier<PIPE_ALL>();
                 ggsync::CubeSignalVecBand();
                 this->band0Early_ = true;
+            } else if (nt == this->dgTileCnt_ - 1 && this->dgTileCnt_ >= 2) {
+                PipeBarrier<PIPE_ALL>();
+                ggsync::CubeSignalVecBand1();
+                this->band1Early_ = true;
             }
         }
     }
@@ -958,6 +963,7 @@ private:
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
             this->band0Early_ = false;   // A1-P1: 每步复位（RunDgateResident 带内置位）
+            this->band1Early_ = false;   // A1-P3a
             if (hasRows) {
                 this->DgateStep(tIdx);
             }
@@ -966,6 +972,9 @@ private:
             // 保持轮次静态配对（B0 恒先于 FLAG_C2V 到达，AIV 计算时机不变）。
             if (!this->band0Early_) {
                 ggsync::CubeSignalVecBand();
+            }
+            if (!this->band1Early_) {
+                ggsync::CubeSignalVecBand1();
             }
             // Fixpipe 的 GM 写在指令退休后仍可能在 write buffer 中未落地；C2V 置位（PIPE_FIX）
             // 只等指令退休。置位前全停排空，保证消费者（AIV MTE2 读）看到最终数据。
@@ -1211,6 +1220,7 @@ private:
     bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
     bool vfMte2Dirty_{false};     // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
     bool band0Early_{false};      // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
+    bool band1Early_{false};      // A1-P3a: 本步已发 B1 末带提前信号（同上补发配对）
     bool bandPath_{false};        // A1-P2: 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
