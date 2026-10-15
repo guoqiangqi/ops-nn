@@ -24,6 +24,10 @@ namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTiling, DAV_3510,
                             BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTiling, DAV_9201,
+                            BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTiling, DAV_9202,
+                            BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTiling, DAV_RESV,
                             BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3);
 
