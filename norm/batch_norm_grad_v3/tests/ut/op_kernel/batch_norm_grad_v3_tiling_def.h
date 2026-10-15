@@ -52,7 +52,7 @@ struct BatchNormGradV3RARFullLoadTilingData {
     int64_t ubTailOfFormerBlock = 0;
     int64_t ubLoopOfTailBlock = 0;
     int64_t ubTailOfTailBlock = 0;
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARRecomputeTilingData {
@@ -70,7 +70,7 @@ struct BatchNormGradV3RARRecomputeTilingData {
     int64_t ubRDimTailTailFactor = 0;      // R轴尾块的尾块一次循环处理的R轴个数
     int64_t ubRDimTailTailFactorAlign = 0; // R轴尾块的尾块一次循环对齐到block的R轴大小
     int64_t ubRDimTailTailLoopNum = 0;     // R轴尾块的尾块的循环次数
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RAFullLoadTilingData {
@@ -93,7 +93,7 @@ struct BatchNormGradV3RAFullLoadTilingData {
     int64_t foldLoopOffset3 = 0;
     int64_t reduceRecursionLoop = 0;
     int64_t reduceLoopTimes = 0;
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARecomputeTilingData {
@@ -115,7 +115,7 @@ struct BatchNormGradV3RARecomputeTilingData {
     int64_t cacheBufferCount = 0;
     float reciprocal = 0;
     uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3RARSplitCoreR1TilingData {
@@ -154,7 +154,7 @@ struct BatchNormGradV3RARSplitCoreR1TilingData {
     int64_t aInnerAlignedStg2 = 0;
     int64_t aOuterStg2 = 0;
     int64_t aTailStg2 = 0;
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3InferChannelLastTilingData {
@@ -171,7 +171,7 @@ struct BatchNormGradV3InferChannelLastTilingData {
     int64_t tileBlockBTail = 0;
     float epsilon = 0;
     uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3InferTilingData {
@@ -193,7 +193,7 @@ struct BatchNormGradV3InferTilingData {
     int64_t tileBlockAPaddingNum = 0;
     float epsilon = 0;
     uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    uint64_t outputMask = 7;
+    int64_t outputMask = 7;
 };
 
 struct BatchNormGradV3FullLoadTilingData {

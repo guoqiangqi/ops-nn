@@ -19,7 +19,7 @@
 using namespace AscendC;
 
 namespace optiling {
-ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, uint64_t& outputMask)
+ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask)
 {
     constexpr size_t OUTPUT_MASK_ATTR_INDEX = 2;
     constexpr size_t OUTPUT_NUM = 3;
@@ -38,7 +38,7 @@ ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, uin
     outputMask = 0;
     for (size_t i = 0; i < OUTPUT_NUM; i++) {
         if (values[i]) {
-            outputMask |= uint64_t{1} << i;
+            outputMask |= int64_t{1} << i;
         }
     }
     return ge::GRAPH_SUCCESS;

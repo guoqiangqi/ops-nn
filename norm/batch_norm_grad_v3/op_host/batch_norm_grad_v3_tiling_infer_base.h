@@ -83,7 +83,7 @@ public:
     }
 
 protected:
-    uint64_t outputMask_{7};
+    int64_t outputMask_{7};
     bool IsCapable() override { return true; }
 
     // 1、获取INPUT/OUTPUT/ATTR信息

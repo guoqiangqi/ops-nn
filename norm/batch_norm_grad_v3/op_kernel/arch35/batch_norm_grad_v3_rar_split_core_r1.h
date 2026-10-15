@@ -35,7 +35,7 @@ static constexpr int32_t BLOCK_FP32_NUMS = BLOCK_SIZE / sizeof(float);
 template <typename DY_DTYPE, typename WEIGHT_DTYPE>
 class BatchNormGradV3RARSplitCoreR1 {
 public:
-    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
 
     __aicore__ inline BatchNormGradV3RARSplitCoreR1(TPipe* pipeIn,
                                                     const BatchNormGradV3RARSplitCoreR1TilingData* tilingDataIn)

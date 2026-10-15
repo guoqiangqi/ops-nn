@@ -163,14 +163,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_fp32)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "4 0 2048 0 225 0 904 0 64 0 0 0 32 0 33 0 512 0 0 0 8 0 16 0 2 0 16 0 3 0 1 0 ");
 }
 
@@ -280,14 +280,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_fp16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "4 0 2048 0 225 0 912 0 64 0 0 0 32 0 33 0 512 0 0 0 8 0 22 0 2 0 10 0 2 0 11 0 ");
 }
 
@@ -397,14 +397,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_bf16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "4 0 2048 0 225 0 912 0 64 0 0 0 32 0 33 0 512 0 0 0 8 0 22 0 2 0 10 0 2 0 11 0 ");
 }
 
@@ -514,15 +514,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_fp32)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 31000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "4 0 2048 0 5000 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 10000 0 10000 0 2 0 0 0 5000 0 5000 "
         "0 0 0 0 0 5000 0 5000 0 2 0 ");
 }
@@ -633,15 +633,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_fp16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 31000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "8 0 2048 0 5000 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 10000 0 10000 0 4 0 0 0 5000 0 5000 "
         "0 0 0 0 0 5000 0 5000 0 2 0 ");
 }
@@ -752,15 +752,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_bf16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 31000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "8 0 2048 0 5000 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 10000 0 10000 0 4 0 0 0 5000 0 5000 "
         "0 0 0 0 0 5000 0 5000 0 2 0 ");
 }
@@ -871,15 +871,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_fp32)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 32000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "4 0 2048 0 89280 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 14880 0 14880 0 4 0 29760 0 7440 0 "
         "7440 0 4 0 0 0 7440 0 7440 0 2 0 ");
 }
@@ -990,15 +990,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_fp16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 32000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "4 0 2048 0 89280 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 14880 0 14880 0 4 0 29760 0 7440 0 "
         "7440 0 4 0 0 0 7440 0 7440 0 2 0 ");
 }
@@ -1109,15 +1109,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_bf16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 32000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "4 0 2048 0 89280 0 0 0 64 0 0 0 32 0 33 0 8192 0 1 0 64 0 4096 0 0 0 64 0 14880 0 14880 0 4 0 29760 0 7440 0 "
         "7440 0 4 0 0 0 7440 0 7440 0 2 0 ");
 }
@@ -1228,15 +1228,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_split_core_r1_fp32)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 400 0 4 0 8 0 225000 0 58 0 7 0 1 0 12168 0 19 0 5976 0 5976 0 1 0 7 0 1 0 1 "
         "0 1 0 1 0 8 0 4 0 1 0 8 0 1 0 4 0 10224 0 23 0 72 0 72 0 1 0 7 0 1 0 1 0 1 0 1 0 8 0 4 0 1 0 128 0 5 0 8 0 7 "
         "0 16 0 3 0 4 0 ");
@@ -1348,15 +1348,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_split_core_r1_fp16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 86000 0 2 0 8 0 225 0 64 0 1344 0 1328 0 240 0 1 0 225 0 240 0 63 0 22 0 21 0 "
         "22 0 5 0 1 0 8 0 2 0 1 0 16 0 1 0 2 0 240 0 1 0 225 0 240 0 42 0 32 0 42 0 32 0 26 0 2 0 8 0 1 0 2 0 16 0 6 0 "
         "5 0 4 0 16 0 6 0 4 0 ");
@@ -1465,15 +1465,15 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_split_r1_bf16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 50000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(
-        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+        to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
         "144000 0 68 0 64 0 64 0 2250 0 2250 0 36 0 32 0 10 0 36 0 32 0 10 0 68 0 80 0 68 0 1 0 252 0 234 0 9 0 252 0 "
         "234 0 9 0 6 0 ");
 }
@@ -1581,14 +1581,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_infer_ba)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 900000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "1 0 1 0 1 0 4 0 1 0 1 0 128 0 4 0 124 0 30 0 30 0 925353388 0 ");
 }
 
@@ -1698,14 +1698,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_infer_bab)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 910000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "1 0 1 0 1 0 5 0 2 0 12 0 1 0 1 0 1 0 5 0 5 0 2 0 2 0 128 0 12 0 0 0 925353388 0 ");
 }
 
@@ -1815,14 +1815,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_full_load)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "4 0 1637 0 1 0 0 0 64 0 37 0 25 0 26 0 0 0 0 0 0 0 63 0 26 0 25 0 62 0 1 0 26 0 32 0 25 0 32 0 1 0 2 0 "
               "0 0 2 0 0 0 2 0 0 0 1 0 ");
 }
@@ -1930,14 +1930,14 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_recompute)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 40000000);
     auto tilingData = tiling_context->GetRawTilingData();
-    ASSERT_GE(tilingData->GetDataSize(), sizeof(uint64_t));
-    uint64_t outputMask = 0;
+    ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
+    int64_t outputMask = 0;
     std::memcpy(&outputMask,
                 static_cast<const uint8_t*>(tilingData->GetData()) + tilingData->GetDataSize() - sizeof(outputMask),
                 sizeof(outputMask));
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
-    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(uint64_t)),
+    EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
               "1088 0 2880 0 1 0 0 0 64 0 0 0 45 0 46 0 0 0 0 0 0 0 64 0 45 0 0 0 64 0 0 0 64 0 64 0 64 0 17 0 0 0 16 "
               "0 17 0 0 0 5 0 980480241 0 ");
 }
@@ -2689,15 +2689,15 @@ static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, u
     }
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto raw = tiling_context->GetRawTilingData();
-    uint64_t actualMask = 0;
+    int64_t actualMask = 0;
     ASSERT_GE(raw->GetDataSize(), sizeof(actualMask));
     std::memcpy(&actualMask, static_cast<const uint8_t*>(raw->GetData()) + raw->GetDataSize() - sizeof(actualMask),
                 sizeof(actualMask));
-    uint64_t expectedMask = 7;
+    int64_t expectedMask = 7;
     if (outputMask != nullptr) {
         expectedMask = 0;
         for (size_t i = 0; i < outputMask->size(); ++i) {
-            expectedMask |= uint64_t((*outputMask)[i]) << i;
+            expectedMask |= int64_t((*outputMask)[i]) << i;
         }
     }
     EXPECT_EQ(actualMask, expectedMask);

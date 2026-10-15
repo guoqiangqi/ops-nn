@@ -32,7 +32,7 @@ constexpr uint32_t RA_SPLIT_R_MODE_FUSED_PAIR = 2;
 template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC>
 class BatchNormGradV3RASplitR {
 public:
-    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
 
     static constexpr uint32_t MODE_GENERIC = RA_SPLIT_R_MODE_GENERIC;
     static constexpr uint32_t MODE_FUSED_SINGLE = RA_SPLIT_R_MODE_FUSED_SINGLE;

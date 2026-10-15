@@ -26,7 +26,7 @@ using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARFullLoad {
 public:
-    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
 
     __aicore__ inline BatchNormGradV3RARFullLoad(TPipe* pipe) { pipe_ = pipe; }
 

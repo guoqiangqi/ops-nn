@@ -39,7 +39,7 @@ class BatchNormGradV3InferChannelLast {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
-    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
 
     __aicore__ inline BatchNormGradV3InferChannelLast(){};
 

@@ -44,7 +44,7 @@ using BinaryAddParam = struct BNGBinaryAddParam {
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARSplitR1 {
 public:
-    uint64_t outputMask_ = 7; // bits: dx, dweight, dbias
+    int64_t outputMask_ = 7; // bits: dx, dweight, dbias
 
     __aicore__ inline BatchNormGradV3RARSplitR1(TPipe* pipe) { pipe_ = pipe; }
 
