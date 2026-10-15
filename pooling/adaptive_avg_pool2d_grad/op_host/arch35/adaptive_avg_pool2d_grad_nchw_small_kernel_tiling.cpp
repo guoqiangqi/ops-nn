@@ -570,11 +570,22 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    // Ascend950 的 small kernel 及其依赖无 SyncAll / GetUserWorkspace，无需系统 workspace。
+    workspaces[0] = IsAscend950Soc(context_) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
