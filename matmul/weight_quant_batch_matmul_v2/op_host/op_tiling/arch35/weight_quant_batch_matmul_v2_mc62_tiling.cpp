@@ -46,10 +46,11 @@ constexpr uint64_t MC62_L0C_DTYPE_SIZE = sizeof(float);
 constexpr uint64_t MC62_L1_BUFFER_NUM = 2UL; // L1 双缓冲
 constexpr uint64_t MC62_L0_BUFFER_NUM = 2UL; // L0 双缓冲
 constexpr uint64_t MC62_FP16_SIZE = 2UL;
-// UB 固定开销校核项：W4 输入按 ubMte2K 内轴双包载入，W16 反量化输出按 ubVfK 内轴 4 buf，scale/offset 各占 4KB
+// UB 固定开销校核项：W4 输入按 ubMte2K 内轴双包载入，W16 反量化输出按 ubVfK 内轴 4 buf，
+// antiquant 参数共 16KB（scale fp32 暂存 8KB + scale fp16 4KB + offset fp16 4KB）
 constexpr uint64_t MC62_UB_MTE2_K = 512UL;
 constexpr uint64_t MC62_UB_VF_K = 256UL;
-constexpr uint64_t MC62_UB_ANTIQUANT_PARAMS_SIZE = 2UL * 4UL * 1024UL;
+constexpr uint64_t MC62_UB_ANTIQUANT_PARAMS_SIZE = 4UL * 4UL * 1024UL;
 constexpr uint64_t MC62_UB_LIMIT = 248UL * 1024UL; // 1952 UB 256KB，预留 8KB
 constexpr size_t MC62_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL; // asc 要求 workspace 最低 16MB
 constexpr uint64_t MC62_BIAS_INPUT_INDEX = 6UL; // bias 为第 6 个输入
@@ -106,9 +107,9 @@ bool WeightQuantBatchMatmulV2TilingMc62::IsCapable()
     OP_TILING_CHECK(matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP,
                     OP_LOGI(opName_, "mc62 template only supports per-group antiquant");
                     std::cout << "[MC62_DEBUG] IsCapable reject: not per-group" << std::endl, return false);
-    OP_TILING_CHECK(matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16,
-                    OP_LOGI(opName_, "mc62 template only supports fp16 antiquant scale");
-                    std::cout << "[MC62_DEBUG] IsCapable reject: scale not fp16" << std::endl, return false);
+    OP_TILING_CHECK(matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT,
+                    OP_LOGI(opName_, "mc62 template only supports fp32 antiquant scale");
+                    std::cout << "[MC62_DEBUG] IsCapable reject: scale not fp32" << std::endl, return false);
     OP_TILING_CHECK(matmulInfoPtr_->transA || matmulInfoPtr_->transB,
                     OP_LOGI(opName_, "mc62 template only supports transA=false and transB=false");
                     std::cout << "[MC62_DEBUG] IsCapable reject: transA[" << matmulInfoPtr_->transA << "] transB[" <<
@@ -266,7 +267,7 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
             std::cout << "[MC62_DEBUG] skip baseN[" << baseN << "]: > nAlign[" << nAlign << "]" << std::endl;
             continue;
         }
-        // UB 校核：W4 输入 baseN*ubMte2K/2*2 + W16 输出 baseN*ubVfK*2*4buf + scale/offset 各 4KB <= 248KB
+        // UB 校核：W4 输入 baseN*ubMte2K/2*2 + W16 输出 baseN*ubVfK*2*4buf + antiquant 参数 16KB <= 248KB
         uint64_t ubUsed = baseN * MC62_UB_MTE2_K / NUM_TWO * NUM_TWO +
                           baseN * MC62_UB_VF_K * MC62_FP16_SIZE * 4UL + MC62_UB_ANTIQUANT_PARAMS_SIZE;
         if (ubUsed > MC62_UB_LIMIT) {

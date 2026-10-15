@@ -43,10 +43,10 @@
                 {
                     "name": "antiquant_scale",
                     "index": 2,
-                    "dtype": "float16",
+                    "dtype": "float32",
                     "dtypeForBinQuery": [
-                        "float16",
-                        "float16"
+                        "float32",
+                        "float32"
                     ],
                     "format": "ND",
                     "formatForBinQuery": [

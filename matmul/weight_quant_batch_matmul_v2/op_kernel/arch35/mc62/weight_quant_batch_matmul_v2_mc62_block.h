@@ -13,7 +13,8 @@
  * \brief WeightQuantBatchMatmulV2 A16W4 pergroup NZ kernel, 面向 1952(编译单元 mc62cm12aa, 8AIC:8AIV=1:1)
  *
  * 数据流(每个 (batch, mBlock, nBlock) 任务):
- *  AIV: GM(W4 NZ 包 + pergroup scale/offset) --MTE2(DataCopyPad2D)--> UB
+ *  AIV: GM(W4 NZ 包 + pergroup scale(fp32)/offset(fp16)) --MTE2(DataCopyPad2D)--> UB
+ *       --Cast(scale fp32 暂存 -> fp16 ring)--> UB
  *       --VF(Mc62AntiQuantInt4NzGroupVf, (w+offset)*scale, FP16)--> UB W16(4 buffer 交错)
  *       --MTE3(DataCopy, 标准 NZ 散射)--> L1 W16 双槽 --CrossCoreSetFlag(9, MTE3)--> 通知 AIC
  *  AIC: GM(x) --MTE2(Nd2Nz)--> L1 A 双槽; GM(bias) --> L1 bias 双槽(仅任务首 K 窗)
@@ -98,8 +99,10 @@ private:
     MMImpl mmObj_;
 
     static constexpr uint64_t MTE2_BUF_NUM = vecConfig.ubMte2BufferNum; // W4/scale/offset UB ring 深度(4)
-    static constexpr uint64_t W4_SINGLE_BUFFER_SIZE = MC62_UB_W4_TOTAL_SIZE / MTE2_BUF_NUM;       // 28KB
+    static constexpr uint64_t W4_SINGLE_BUFFER_SIZE = MC62_UB_W4_TOTAL_SIZE / MTE2_BUF_NUM;       // 16KB
     static constexpr uint64_t SCALE_SINGLE_BUFFER_SIZE = MC62_UB_SCALE_TOTAL_SIZE / MTE2_BUF_NUM; // 1KB
+    // fp32 scale 暂存单 buffer 2KB, 经 Cast 转 fp16 后供 VF 读取
+    static constexpr uint64_t SCALE_F32_SINGLE_BUFFER_SIZE = MC62_UB_SCALE_F32_TOTAL_SIZE / MTE2_BUF_NUM;
     static constexpr uint64_t W4_PACKET_N1_STRIDE = vecConfig.ubMte2InnerSize * MC62_C0_SIZE;     // n1 行距(元素)
 
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tiling_;
@@ -114,7 +117,8 @@ private:
     // AIV UB buffer
     LocalTensor<int8_t> ubW4Total_;
     LocalTensor<xType> ubW16Total_;
-    LocalTensor<antiQuantScaleType> ubScaleTotal_;
+    LocalTensor<xType> ubScaleTotal_;
+    LocalTensor<antiQuantScaleType> ubScaleF32Total_;
     LocalTensor<xType> ubOffsetTotal_;
 
     // L1 buffer (AIC/AIV 共享 TSCM 视图)
@@ -179,7 +183,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuan
                    { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel requires baseK in {128, 256, 512}"); });
     ASCENDC_ASSERT(CeilDiv(baseN_, static_cast<uint64_t>(BLOCK_CUBE)) * W4_PACKET_N1_STRIDE / 2 <=
                        W4_SINGLE_BUFFER_SIZE,
-                   { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel requires baseN <= 112"); });
+                   { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel requires baseN <= 64"); });
 
     Mc62L1Layout l1Layout = GetMc62L1Layout(baseM_, baseN_, baseK_);
     wL1SlotSize_ = l1Layout.wSlotSize;
@@ -223,8 +227,10 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
 {
     ubW4Total_ = LocalTensor<int8_t>(TPosition::LCM, MC62_UB_W4_OFFSET, MC62_UB_W4_TOTAL_SIZE);
     ubW16Total_ = LocalTensor<xType>(TPosition::LCM, MC62_UB_W16_OFFSET, MC62_UB_W16_TOTAL_SIZE / sizeof(xType));
-    ubScaleTotal_ = LocalTensor<antiQuantScaleType>(TPosition::LCM, MC62_UB_SCALE_OFFSET,
-                                                    MC62_UB_SCALE_TOTAL_SIZE / sizeof(antiQuantScaleType));
+    ubScaleTotal_ = LocalTensor<xType>(TPosition::LCM, MC62_UB_SCALE_OFFSET,
+                                       MC62_UB_SCALE_TOTAL_SIZE / sizeof(xType));
+    ubScaleF32Total_ = LocalTensor<antiQuantScaleType>(TPosition::LCM, MC62_UB_SCALE_F32_OFFSET,
+                                                       MC62_UB_SCALE_F32_TOTAL_SIZE / sizeof(antiQuantScaleType));
     ubOffsetTotal_ =
         LocalTensor<xType>(TPosition::LCM, MC62_UB_OFFSET_OFFSET, MC62_UB_OFFSET_TOTAL_SIZE / sizeof(xType));
 
@@ -334,16 +340,18 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
                                                                          uint64_t nOffset, uint64_t nReal,
                                                                          uint64_t kOffset, uint64_t kReal)
 {
-    // pergroup scale: GM 布局 (K/groupSize, N), UB 内每行 128 元素对齐, 行数为窗口触组数
+    // pergroup scale: GM 布局 (K/groupSize, N) 的 fp32 原值先载入 fp32 暂存区, UB 内每行 128 元素对齐,
+    // 行数为窗口触组数; fp16 转换在 AntiQuantWindowToL1 中经 Cast 完成
     uint64_t rowNum = CeilDiv(kOffset % groupSize_ + kReal, groupSize_);
-    uint64_t scaleSingleHalfNum = SCALE_SINGLE_BUFFER_SIZE / sizeof(antiQuantScaleType);
-    ASCENDC_ASSERT(rowNum * MC62_ANTIQUANT_PARAM_ROW_LEN <= scaleSingleHalfNum,
+    uint64_t scaleF32SingleNum = SCALE_F32_SINGLE_BUFFER_SIZE / sizeof(antiQuantScaleType);
+    ASCENDC_ASSERT(rowNum * MC62_ANTIQUANT_PARAM_ROW_LEN <= scaleF32SingleNum,
                    { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel antiquant param rows exceed single buffer"); });
-    DataCopyPad2D(ubScaleTotal_[ringIdx * scaleSingleHalfNum],
+    DataCopyPad2D(ubScaleF32Total_[ringIdx * scaleF32SingleNum],
                   scaleGlobal_[paramBatchBase + kOffset / groupSize_ * nSize_ + nOffset], rowNum, nReal,
                   MC62_ANTIQUANT_PARAM_ROW_LEN, nSize_);
     if constexpr (wqmmConfig.hasAntiQuantOffset) {
-        DataCopyPad2D(ubOffsetTotal_[ringIdx * scaleSingleHalfNum],
+        uint64_t offsetSingleHalfNum = SCALE_SINGLE_BUFFER_SIZE / sizeof(xType);
+        DataCopyPad2D(ubOffsetTotal_[ringIdx * offsetSingleHalfNum],
                       offsetGlobal_[paramBatchBase + kOffset / groupSize_ * nSize_ + nOffset], rowNum, nReal,
                       MC62_ANTIQUANT_PARAM_ROW_LEN, nSize_);
     }
@@ -356,6 +364,12 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
                                    vecConfig>::AntiQuantWindowToL1(uint64_t ringIdx, uint64_t nReal, uint64_t kReal,
                                                                    uint64_t kOffset)
 {
+    // fp32 scale 暂存 -> fp16 ring, Cast 与后续 VF 同属 V 流水线按序执行(调用点已等待 MTE2_V)
+    uint64_t rowNum = CeilDiv(kOffset % groupSize_ + kReal, groupSize_);
+    AscendC::Cast<xType, antiQuantScaleType>(
+        ubScaleTotal_[ringIdx * (SCALE_SINGLE_BUFFER_SIZE / sizeof(xType))],
+        ubScaleF32Total_[ringIdx * (SCALE_F32_SINGLE_BUFFER_SIZE / sizeof(antiQuantScaleType))],
+        RoundMode::CAST_NONE, static_cast<uint32_t>(rowNum * MC62_ANTIQUANT_PARAM_ROW_LEN));
     uint64_t kWinAlign = CeilAlign(kReal, static_cast<uint64_t>(BLOCK_CUBE));
     uint64_t l1SlotBase = (cvLoopIdx_ & 1) * wL1SlotSize_;
     for (uint64_t kU = 0; kU < kReal; kU += MC62_VF_K_LEN) {
@@ -387,7 +401,8 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
 {
     // 单元 (64n, kULen) 内按 group 边界切段, 每段调用一次 VF, 段长为 64 的倍数
     uint64_t bufIdx = ubComputeLoopIdx_ & (MC62_W16_UB_BUF_NUM - 1);
-    uint64_t scaleSingleHalfNum = SCALE_SINGLE_BUFFER_SIZE / sizeof(antiQuantScaleType);
+    // scale 已在 AntiQuantWindowToL1 中 Cast 为 fp16, VF 仍按 fp16 scale 读取
+    uint64_t scaleSingleHalfNum = SCALE_SINGLE_BUFFER_SIZE / sizeof(xType);
     uint64_t windowFirstGroup = kAbsOffset / groupSize_;
     uint64_t kSeg = 0;
     while (kSeg < kULen) {
@@ -395,14 +410,14 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
         uint64_t gRemain = (gAbs + 1) * groupSize_ - (kAbsOffset + kSeg);
         uint64_t segLen = gRemain < (kULen - kSeg) ? gRemain : kULen - kSeg;
 
-        Mc62Int4NzGroupVfParams<xType, antiQuantScaleType> vfParams;
+        Mc62Int4NzGroupVfParams<xType, xType> vfParams;
         vfParams.loopN1 = CeilDiv(nULen, static_cast<uint64_t>(BLOCK_CUBE));
         vfParams.loopInner = segLen >> 3; // 每次迭代 8k x 16n = 128 元素
         vfParams.loopN1DstStride = (kULen >> 3) * VEC_MAX_ELEM_B16 * MC62_W16_UB_BUF_NUM;
         vfParams.innerDstStride = VEC_MAX_ELEM_B16 * MC62_W16_UB_BUF_NUM;
         vfParams.weightN1Stride = W4_PACKET_N1_STRIDE >> 1; // 元素数转 int4b_t 单位
         vfParams.antiQuantScalePhyAddr =
-            (__local_mem__ antiQuantScaleType*)
+            (__local_mem__ xType*)
                 ubScaleTotal_[ringIdx * scaleSingleHalfNum + (gAbs - windowFirstGroup) * MC62_ANTIQUANT_PARAM_ROW_LEN +
                               nU]
                     .GetPhyAddr();
@@ -421,7 +436,7 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
         // W16 输出: 交错槽基址 + 已消费 k 段对应的块偏移
         vfParams.weightHighBitPhyAddr = (__local_mem__ xType*)ubW16Total_[bufIdx * VEC_MAX_ELEM_B16].GetPhyAddr() +
                                         (kSeg >> 3) * VEC_MAX_ELEM_B16 * MC62_W16_UB_BUF_NUM;
-        AscendC::VF_CALL<Mc62AntiQuantInt4NzGroupVf<xType, antiQuantScaleType, wqmmConfig.hasAntiQuantOffset>>(
+        AscendC::VF_CALL<Mc62AntiQuantInt4NzGroupVf<xType, xType, wqmmConfig.hasAntiQuantOffset>>(
             vfParams);
         kSeg += segLen;
     }

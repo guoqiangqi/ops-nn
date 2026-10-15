@@ -144,7 +144,7 @@ ge::graphStatus RunMc62Tiling(const Mc62TilingTestParam& param, gert::TilingCont
             .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
             .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(1, weightDtype, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
-            .NodeInputTd(2, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(3, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(4, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(5, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
