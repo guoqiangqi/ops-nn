@@ -375,8 +375,11 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
     this->LoadGatesAndHPrev(tIdx, ghOff, mStart, bOff, bRows, hOff, hLen, hAligned);
     const bool mergedGrads = this->GateGradsMergedOk(bRows, hLen, hAligned);
     this->dhFromHInHp_ = mergedGrads;   // R28: dhFromH 常驻缓冲按路径记录（供 Accumulate 快路径）
-    if (mergedGrads) {
-        // R28: 合并路径——单 tile hOff==0，gmOffGi 即整行 [0,3H) 起点
+    if (this->GateGradsScatterOk(bRows, hLen, hAligned)) {
+        // R40b: VF scatter 直写 staging（hA%VL==0 整拍域）——装配 MTE2 与双同步出链
+        this->ComputeGateGradsScatter(gmOffGi, batchHOff, bRows, hLen, hAligned);
+    } else if (mergedGrads) {
+        // R28/R40: 合并路径——单 tile hOff==0，gmOffGi 即整行 [0,3H) 起点
         this->ComputeGateGradsMerged(gmOffGi, batchHOff, bRows, hLen, hAligned);
     } else {
         this->ComputeDINew(gmOffGi, bRows, hLen, gmGateStride, hAligned);
@@ -596,22 +599,30 @@ __aicore__ inline void ComputeGateGradsMerged(int64_t gmOffGi, int64_t batchHOff
 {
     const int64_t cnt = bRows * hAligned;
     SyncM2toV();   // 门/梯度 MTE2 装载完成
-    // R30: 公共子表达式融合——A = gradH·(1−z) 复用到 dhn 与 dzp（原链 (1−z) 双算、dzp 重乘 gradH），
-    // 17 条 V 指令收敛到 14 条；ubGate 常驻 1.0（VecProcess 入口一次 Duplicate），免逐步重填。
-    Sub(this->ubTmp, this->ubGate, this->ubUpdate, cnt);               // 1−z
-    Mul(this->ubTmp2, this->ubGradH, this->ubTmp, cnt);                // A = gradH·(1−z) -> ubTmp2
-    Mul(this->ubTmp, this->ubNew, this->ubNew, cnt);                   // n²
-    Sub(this->ubTmp, this->ubGate, this->ubTmp, cnt);                  // 1−n²
-    Mul(this->ubDHPrevFromH, this->ubTmp2, this->ubTmp, cnt);          // dhn = A·(1−n²) -> ubDHPrevFromH
-    Sub(this->ubTmp, this->ubHPrev, this->ubNew, cnt);                 // hp−n
-    Mul(this->ubTmp, this->ubTmp, this->ubUpdate, cnt);                // (hp−n)·z
-    Mul(this->ubTmp3, this->ubTmp2, this->ubTmp, cnt);                 // dzp = A·(hp−n)·z -> ubTmp3（A 末次消费）
-    Mul(this->ubTmp, this->ubDHPrevFromH, this->ubHN, cnt);            // dhn·hn
-    Mul(this->ubTmp, this->ubTmp, this->ubReset, cnt);                 // ·r
-    Sub(this->ubTmp2, this->ubGate, this->ubReset, cnt);               // 1−r（ubTmp2 已空闲）
-    Mul(this->ubTmp2, this->ubTmp, this->ubTmp2, cnt);                 // drp = dhn·hn·r·(1−r) -> ubTmp2
-    Mul(this->ubHN, this->ubReset, this->ubDHPrevFromH, cnt);          // dGh_n = r·dhn -> ubHN（hn 已消费）
-    Mul(this->ubHPrev, this->ubGradH, this->ubUpdate, cnt);            // dhFromH = gradH·z -> ubHPrev（hp 已消费）
+    // R40: VF 寄存器级重写——R30 的 14 条 UB 往返 V 指令收敛为 6 载入 + 15 寄存器算子 + 5 存储
+    // （UB 访问 42→11 块/拍，A/1−n²/dhn 等中间量全程驻留向量寄存器不落 UB）。
+    // 数值与 R30 链逐位一致（GateGradsVF 内同指令序同操作数配对）；ubHN(hn→dGh_n)与
+    // ubHPrev(hp→dhFromH) 就地覆写，下游 staging/快路径消费契约不变。
+    // 可用性判据：asc_vf_call 若在本编译目标未展开（非 3510），输出缓冲持旧值 → grad_check 立败。
+    {
+        const uint32_t vfCnt = static_cast<uint32_t>(cnt);
+        const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
+        const uint16_t vfRep = static_cast<uint16_t>(AscendC::CeilDivision(static_cast<int32_t>(vfCnt),
+                                                                           static_cast<int32_t>(vfVL)));
+        asc_vf_call<GateGradsVF<float>>(
+            (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),         // drp = dhn·hn·r·(1−r)
+            (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),         // dzp = A·(hp−n)·z
+            (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),  // dhn = A·(1−n²)
+            (__ubuf__ float*)this->ubHN.GetPhyAddr(),           // dGh_n = r·dhn（就地覆写 hn）
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // dhFromH = gradH·z（就地覆写 hp）
+            (__ubuf__ float*)this->ubGradH.GetPhyAddr(),        // gradH
+            (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),       // z
+            (__ubuf__ float*)this->ubNew.GetPhyAddr(),          // n
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // hp
+            (__ubuf__ float*)this->ubHN.GetPhyAddr(),           // hn
+            (__ubuf__ float*)this->ubReset.GetPhyAddr(),        // r
+            vfCnt, vfVL, vfRep);
+    }
     SyncVtoM2();
     // UB 装配: staging_dGi(ubTmp) = [drp|dzp|dhn], staging_dGh(ubReset) = [drp|dzp|dGh_n]
     // （staging_dGh 由 ubGate 迁至 ubReset：ubGate 现专持 1.0 常量不被覆写）
@@ -632,6 +643,55 @@ __aicore__ inline void ComputeGateGradsMerged(int64_t gmOffGi, int64_t batchHOff
     CopyOutRow(this->workGm.dGhGm, this->ubReset, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
                3 * hAligned);
     CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned);
+    SyncM3toV();
+}
+
+// ------------------------------------------------------------------------------------------------
+// R40b: VF scatter 直写路径——GateGradsScatterVF 计算链 + [r|z|n] staging 布局直写一体完成。
+// 相对 R40 装配路径：6 次 UB→UB MTE2 DataCopy 与 SyncVtoM2/SyncM2toM3 双事件对出链，
+// 串行链收敛为 MTE2 装载 → VF(scatter) → 单 SyncVtoM3 → 3 次 MTE3。
+// dGh staging 自 ubReset 迁至 ubTmp2（ubReset 持输入 r 至 VF 消费完毕，散写同缓冲会踩
+// 未消费行——首行散写范围 [0,3hA) 覆盖次行 r 输入区 [hA,2hA) 的行序冲突）。
+// 数值与 R40/逐门路径逐位一致（同指令序）；dhFromH 仍落 ubHPrev（快路径契约保持）。
+// ------------------------------------------------------------------------------------------------
+__aicore__ inline bool GateGradsScatterOk(int64_t bRows, int64_t hLen, int64_t hAligned)
+{
+    if constexpr (sizeof(DTYPE) != 4) {
+        return false;
+    } else {
+        // R40 前置（单 hTile + H%8==0 + staging 容量）之上加整拍约束 hA%VL==0：
+        // scatter 循环无尾拍掩码（CreateMask 全满），StoreAlign 地址恒 32B 对齐。
+        // H=88（hA=88）等非 64 整除域回退 R40 装配路径。
+        const int64_t vfVL = static_cast<int64_t>(AscendC::GetVecLen() / sizeof(float));
+        return GateGradsMergedOk(bRows, hLen, hAligned) && (hAligned % vfVL) == 0;
+    }
+}
+
+__aicore__ inline void ComputeGateGradsScatter(int64_t gmOffGi, int64_t batchHOff, int64_t bRows, int64_t hLen,
+                                               int64_t hAligned)
+{
+    SyncM2toV();   // 门/梯度 MTE2 装载完成
+    {
+        const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
+        asc_vf_call<GateGradsScatterVF<float>>(
+            (__ubuf__ float*)this->ubTmp.GetPhyAddr(),    // dGi staging [drp|dzp|dhn]
+            (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),   // dGh staging [drp|dzp|dGh_n]
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),  // dhFromH（就地覆写 hp）
+            (__ubuf__ float*)this->ubGradH.GetPhyAddr(),  // gradH
+            (__ubuf__ float*)this->ubUpdate.GetPhyAddr(), // z
+            (__ubuf__ float*)this->ubNew.GetPhyAddr(),    // n
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),  // hp
+            (__ubuf__ float*)this->ubHN.GetPhyAddr(),     // hn
+            (__ubuf__ float*)this->ubReset.GetPhyAddr(),  // r
+            static_cast<uint32_t>(bRows), static_cast<uint32_t>(hAligned), vfVL);
+    }
+    SyncVtoM3();   // VF scatter → MTE3（替代 V→M2→M3 传递链）
+    // 整行连续写出: [rows, 3H] 平面一次 MTE3；vSyncPreDone——上方已建立 V→M3 序。
+    CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+               3 * hAligned, true);
+    CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
+               3 * hAligned, true);
+    CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned, true);
     SyncM3toV();
 }
 
