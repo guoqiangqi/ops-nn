@@ -31,6 +31,7 @@ public:
         inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
+        outputToInputEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
         const uint64_t blockIdx = AscendC::GetBlockIdx();
 
         const auto& mm = tilingData_->matmulTiling;
@@ -223,6 +224,12 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
         }
+        // The next tile overwrites these output slots through MTE2, not just
+        // Vector. MTE3_V alone cannot order that DMA against the pending stores.
+        // One fence after both half-tile stores protects both reused UB slots.
+        // This dependency is required even when diagnostic printing is disabled.
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
     }
 
     __aicore__ inline void WaitRingReady(uint8_t slot)
@@ -255,6 +262,7 @@ private:
     AscendC::TEventID inputReleasedEvent_{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
+    AscendC::TEventID outputToInputEvent_{};
 #if QBMM_X2PG_DEBUG
     uint8_t debugSamples_{0};
 #endif
