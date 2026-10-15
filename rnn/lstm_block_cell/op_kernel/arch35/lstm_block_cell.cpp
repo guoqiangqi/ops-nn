@@ -196,17 +196,28 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
          * 不再需要全量 barrier。 */
     }
 
-    /* ── K-split ROUND-MAJOR 流水（flash_attn per-slot flag 思想）：
+    /* ── K-split ROUND-BATCHED 流水（flash_attn per-slot flag 思想）：
      * AIC 每个 round 的 partial drain 完成即 set mode-4 flag（计数器语义，
-     * PIPE_FIX 队列保序在 drain 之后）；AIV round-major 消费——每 round
-     * 先等本 block AIC 的 round flag，再进 grid SyncAll（所有 AIV 都过
-     * ⇒ 所有 AIC 的该 round 完成），然后处理该 round 的全网格 units。
-     * AIC 的 round r+1 drain 与 AIV 的 round r epilogue 重叠。
-     * ⚠ 计数平衡：AIC 空转 round（tail strip 轮数少）也必须 set 到
-     * roundsMax 次，AIV 同样 wait roundsMax 次，否则尾轮死等。 */
+     * PIPE_FIX 队列保序在 drain 之后）；AIV 逐轮 wait（计数平衡），按批
+     * 聚合 SyncAll——批大小自适应（每批 unit 数 ~ totalAIVs*4），小 H
+     * 多轮 case 的 SyncAll 次数骤减（每轮仅 2 unit 时逐轮 SyncAll 的栅栏
+     * 开销 >> 重叠收益，实测 RND_357 +70% 回归），大 H case 批=1 轮保持
+     * 逐轮流水的重叠收益（ANC_094 -16%）。
+     * ⚠ maxRounds 按各 strip 实际行数取最大（不含 span 对齐空转轮），
+     * AIC/AIV 统一计算；AIC 空转 round（本 strip 轮数少）也必须 set 到
+     * maxRounds 次——计数平衡，否则尾轮死等。 */
+    uint32_t maxRounds = 0;
+    for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
+        const uint32_t sb = m * clusterSpan;
+        const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+        if (sb < se) {
+            const uint32_t rm = ch::CeilDiv(se - sb, burst);
+            maxRounds = (rm > maxRounds) ? rm : maxRounds;
+        }
+    }
     if ASCEND_IS_AIC {
         sh::CubeWaitPrepass();
-        for (uint32_t r = 0; r < roundsMax; ++r) {
+        for (uint32_t r = 0; r < maxRounds; ++r) {
             if (r < rounds) {
                 const uint32_t base = spanBase + r * burst;
                 const uint32_t mThis = (burst < spanEnd - base) ? burst : (spanEnd - base);
@@ -228,46 +239,71 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
         AscendC::PipeBarrier<PIPE_FIX>();
         return;
     }
-    /* AIV side: round-major phase-B. */
+    /* AIV side: round-batched phase-B. */
     {
         const uint32_t totalAIVs = tdp->blockDim * 2;   // MIX_AIC_1_2: 2 AIVs per block
         const uint32_t aivId = AscendC::GetBlockIdx();  // unique per AIV in [0, 2*blockDim)
         const uint32_t nTiles = L.nTiles;
         const uint32_t unitsPerRound = nTiles * 2; // (nTile, rowHalf) units per (strip, round)
-        for (uint32_t r = 0; r < roundsMax; ++r) {
+        /* 批大小：每批 unit 总数 ~ totalAIVs*4（各 strip 本轮 unit 数之和
+         * 至少 2）；单轮即一批时保持逐轮流水。 */
+        uint32_t unitsPerStripRound = 0;
+        for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
+            const uint32_t sb = m * clusterSpan;
+            const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+            if (sb < se) {
+                ++unitsPerStripRound;
+            }
+        }
+        const uint32_t unitsPerBatchRound = unitsPerStripRound * unitsPerRound;
+        const uint32_t batchR = (unitsPerBatchRound > 0)
+                                    ? ch::CeilDiv(totalAIVs * 4u, unitsPerBatchRound)
+                                    : 1u;
+        for (uint32_t r = 0; r < maxRounds; ++r) {
             sh::VecWaitRoundDone();
+            const bool batchTail = ((r + 1) % batchR == 0) || (r + 1 == maxRounds);
+            if (!batchTail) {
+                continue;
+            }
             AscendC::SyncAll();
-            /* SyncAll 的 ffts arrive 走 MTE3 队列；本 round 的 merge load 是
-             * MTE2——两队列无隐式序，用 MTE3_MTE2 单点对（每 round 一次）。 */
+            /* SyncAll 的 ffts arrive 走 MTE3 队列；本批的 merge load 是
+             * MTE2——两队列无隐式序，用 MTE3_MTE2 单点对。 */
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
-            /* ── round r 的 units：全网格矩形 round-robin（原 phase-B 语义，
-             * 只是分发粒度从「全部 unit 混合」改为「按 round 分批」）。rounds
-             * 不足的 tail strip 本轮不贡献 unit。 */
-            uint32_t unitsThisRound = 0;
-            for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
-                const uint32_t sb = m * clusterSpan;
-                const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
-                if (sb < se && r < ch::CeilDiv(se - sb, burst)) {
-                    unitsThisRound += unitsPerRound;
+            /* ── 本批 rounds [r+1-batchR, r] 的 units：全网格矩形
+             * round-robin（原 phase-B 语义，分发粒度=批）。 */
+            const uint32_t r0 = (r + 1 >= batchR) ? (r + 1 - batchR) : 0;
+            uint32_t unitsThisBatch = 0;
+            for (uint32_t rr = r0; rr <= r; ++rr) {
+                for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
+                    const uint32_t sb = m * clusterSpan;
+                    const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
+                    if (sb < se && rr < ch::CeilDiv(se - sb, burst)) {
+                        unitsThisBatch += unitsPerRound;
+                    }
                 }
             }
-            for (uint32_t u = aivId; u < unitsThisRound; u += totalAIVs) {
+            for (uint32_t u = aivId; u < unitsThisBatch; u += totalAIVs) {
                 uint32_t rem = u;
                 uint32_t um = 0;
-                while (um + 1 < tdp->ksStrips) {
+                uint32_t rr = r0;
+                while (true) {
                     const uint32_t sb = um * clusterSpan;
                     const uint32_t se = (sb + clusterSpan < B) ? (sb + clusterSpan) : B;
-                    const bool has = (sb < se && r < ch::CeilDiv(se - sb, burst));
+                    const bool has = (sb < se && rr < ch::CeilDiv(se - sb, burst));
                     if (!has || rem < unitsPerRound) {
                         break;
                     }
                     rem -= unitsPerRound;
                     ++um;
+                    if (um >= tdp->ksStrips) {
+                        um = 0;
+                        ++rr;
+                    }
                 }
                 const uint32_t j = rem / 2;
                 const uint32_t sub2 = rem % 2;
-                lstm_vf::VectorCellUnit<T>(um, r, j, sub2, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
+                lstm_vf::VectorCellUnit<T>(um, rr, j, sub2, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
                                            oCi, oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip,
                                            usePeephole, tdp->mergeMode);
             }
