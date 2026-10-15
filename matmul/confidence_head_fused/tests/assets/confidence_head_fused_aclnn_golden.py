@@ -29,11 +29,11 @@ class AclnnConfidenceHeadFusedTestSpec:
     def golden(
         hidden,
         weight,
-        markovEmb=None,
-        temperature=None,
-        bias=None,
-        clampLow=None,
-        clampHigh=None,
+        markovEmbOptional=None,
+        temperatureOptional=None,
+        biasOptional=None,
+        clampLowOptional=None,
+        clampHighOptional=None,
         out=None,
         **kwargs,
     ):
@@ -44,10 +44,16 @@ class AclnnConfidenceHeadFusedTestSpec:
                 if tensor is None or isinstance(tensor, np.ndarray)
                 else _util.torch_to_numpy(tensor)
             )
-            for tensor in (hidden, weight, markovEmb, temperature, bias)
+            for tensor in (
+                hidden,
+                weight,
+                markovEmbOptional,
+                temperatureOptional,
+                biasOptional,
+            )
         )
         return _kernel._confidence_head_compute(
-            *tensors, clamp_low=clampLow, clamp_high=clampHigh
+            *tensors, clamp_low=clampLowOptional, clamp_high=clampHighOptional
         )
 
 
