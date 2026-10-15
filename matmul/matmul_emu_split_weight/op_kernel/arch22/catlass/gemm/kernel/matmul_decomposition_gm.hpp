@@ -30,12 +30,14 @@
 #define CATLASS_GEMM_KERNEL_MATMUL_DECOMPOSITION_GM_HPP
 
 #include "catlass/catlass.hpp"
+#include "catlass/arch/resource.hpp"
 #include "catlass/arch/arch.hpp"
 #include "catlass/gemm/block/block_swizzle.hpp"
 #include "../tile/matmul_emu_tile_copy.hpp"
 #include "catlass/gemm_coord.hpp"
 #include "catlass/layout/layout.hpp"
 #include "tla/layout.hpp"
+#include "tla/tensor.hpp"
 
 namespace Catlass::Gemm::Kernel {
 

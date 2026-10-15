@@ -12,10 +12,12 @@
 #define CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_DECOMPOSITION_GM_HPP
 
 #include "catlass/catlass.hpp"
+#include "catlass/arch/resource.hpp"
 #include "catlass/arch/arch.hpp"
 #include "catlass/gemm/gemm_type.hpp"
 #include "catlass/gemm_coord.hpp"
 #include "tla/layout.hpp"
+#include "tla/tensor.hpp"
 
 namespace Catlass::Epilogue::Tile {
 
