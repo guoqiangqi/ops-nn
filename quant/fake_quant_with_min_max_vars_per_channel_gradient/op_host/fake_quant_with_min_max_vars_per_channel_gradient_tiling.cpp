@@ -10,13 +10,23 @@
 
 /*!
  * \file fake_quant_with_min_max_vars_per_channel_gradient_tiling.cpp
- * \brief
+ * \brief Host tiling（arch35，新写法）：
+ *        - TilingData 为 POD 结构体（op_kernel/arch35/..._tilingdata.h），memcpy 直写 raw tiling；
+ *        - 模板参数（ASCENDC_TPL）取代旧 SetTilingKey(1001)/TILING_KEY_IS 机制：
+ *          MODE=NORMAL（常规模板）/ MODE=EMPTY（空 tensor 专用模板）；
+ *        - 空 tensor（numel==0）走退化分支：填安全 tiling 值 + MODE=EMPTY，无需新增运行时 tilingkey。
  */
 
 #include "fake_quant_with_min_max_vars_per_channel_gradient_tiling.h"
 
+#include <cstring>
+
+#include "../op_kernel/arch35/fake_quant_with_min_max_vars_per_channel_gradient_tilingdata.h"
+#include "../op_kernel/arch35/fake_quant_with_min_max_vars_per_channel_gradient_tiling_key.h"
+
+using namespace FakeQuantWMMVPCG;
+
 namespace optiling {
-constexpr uint64_t TILING_KEY_FP32 = 1001;
 constexpr uint32_t VL_FP32 = 64;
 constexpr uint32_t RESERVED_UB = 8 * 1024; // 8 KB scratchpad
 // 9 FP32 buffers all sized by dTileLen: nudgedMin/Max + bpMinAcc/Max + bpMinComp/MaxComp + g + x + bpx = 9 * 4 bytes.
@@ -24,6 +34,7 @@ constexpr uint32_t BYTES_PER_DTILE_ELEM = 36;
 constexpr size_t SYS_WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint32_t SPLIT_MODE_ROWS = 0;
 constexpr uint32_t SPLIT_MODE_DCHUNKS = 1;
+constexpr uint32_t EMPTY_DTILE_LEN = VL_FP32; // 空 tensor 模板占位 dTileLen（空模板不使用分块）
 constexpr size_t ATTR_IDX_NUM_BITS = 0;
 constexpr size_t ATTR_IDX_NARROW_RANGE = 1;
 constexpr size_t INPUT_IDX_X = 1;
@@ -53,6 +64,8 @@ private:
     uint32_t tailChunks_ = 0;
     uint64_t ubSizePlatForm_ = 0;
     uint32_t coreNumPlatform_ = 0;
+    bool isEmpty_ = false;   // true: 空 tensor（numel==0），下发 MODE=EMPTY
+    uint64_t tilingKey_ = 0; // 由 GET_TPL_TILING_KEY 生成的模板参数 key
 };
 
 ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
@@ -78,23 +91,8 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     }
     int64_t numel = xShape.GetShapeSize();
     int64_t channelNum = xShape.GetDim(static_cast<int64_t>(dimNum) - 1);
-    if (channelNum <= 0) {
-        OP_LOGE(tilingContext, "channelNum <= 0");
-        return ge::GRAPH_FAILED;
-    }
-    if (numel <= 0 || (numel % channelNum) != 0) {
-        OP_LOGE(tilingContext, "x numel %ld not divisible by channelNum %ld", numel, channelNum);
-        return ge::GRAPH_FAILED;
-    }
-    int64_t totalRows = numel / channelNum;
-    if (totalRows <= 0) {
-        OP_LOGE(tilingContext, "totalRows <= 0");
-        return ge::GRAPH_FAILED;
-    }
-    totalRows_ = static_cast<uint32_t>(totalRows);
-    channelNum_ = static_cast<uint32_t>(channelNum);
 
-    // Attrs
+    // Attrs（空 tensor 分支也需要 quantMin/quantMax，故提前解析）
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_IF((attrs == nullptr), OP_LOGE(tilingContext, "attrs is nullptr"), return ge::GRAPH_FAILED);
     int32_t numBits = 8;
@@ -113,6 +111,46 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     }
     quantMin_ = narrowRange ? 1 : 0;
     quantMax_ = (1 << numBits) - 1;
+
+    // ---- 空 tensor 退化：走 MODE=EMPTY 专用模板（kernel 侧 EmptyKernel 输出 bp_min/bp_max=0）----
+    if (numel == 0) {
+        isEmpty_ = true;
+        usedCoreNum_ = 1;
+        rowsPerCore_ = 0;
+        tailRows_ = 0;
+        totalRows_ = 0;
+        channelNum_ = (channelNum > 0) ? static_cast<uint32_t>(channelNum) : 0;
+        dTileLen_ = EMPTY_DTILE_LEN;
+        tileLen_ = EMPTY_DTILE_LEN;
+        numDChunks_ = (channelNum_ + EMPTY_DTILE_LEN - 1) / EMPTY_DTILE_LEN;
+        splitMode_ = SPLIT_MODE_ROWS;
+        chunksPerCore_ = 0;
+        tailChunks_ = 0;
+
+        size_t* emptyWorkSpace = tilingContext->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, emptyWorkSpace);
+        emptyWorkSpace[0] = SYS_WORKSPACE_SIZE; // 空模板无跨核归约，仅系统 workspace
+        tilingContext->SetScheduleMode(1);
+        OP_LOGI(tilingContext->GetNodeName(),
+                "empty tensor detected: channelNum=%u, use MODE=EMPTY template (single core).", channelNum_);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    if (channelNum <= 0) {
+        OP_LOGE(tilingContext, "channelNum <= 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (numel <= 0 || (numel % channelNum) != 0) {
+        OP_LOGE(tilingContext, "x numel %ld not divisible by channelNum %ld", numel, channelNum);
+        return ge::GRAPH_FAILED;
+    }
+    int64_t totalRows = numel / channelNum;
+    if (totalRows <= 0) {
+        OP_LOGE(tilingContext, "totalRows <= 0");
+        return ge::GRAPH_FAILED;
+    }
+    totalRows_ = static_cast<uint32_t>(totalRows);
+    channelNum_ = static_cast<uint32_t>(channelNum);
 
     // D-chunk size: every UB-resident buffer is sized by dTileLen, no longer by D.
     // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / 28), align down to VL=64.
@@ -175,9 +213,9 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         userWorkspaceBytes = static_cast<size_t>(2) * usedCoreNum_ * wsStride * sizeof(float);
     }
     size_t* currentWorkSpace = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkSpace);
     currentWorkSpace[0] = SYS_WORKSPACE_SIZE + userWorkspaceBytes;
     tilingContext->SetScheduleMode(1);
-    tilingContext->SetTilingKey(TILING_KEY_FP32);
     OP_LOGD(tilingContext->GetNodeName(),
             "Tiling init done. totalRows=%u channelNum=%u usedCore=%u splitMode=%u "
             "rowsPerCore=%u tailRows=%u dTileLen=%u numDChunks=%u chunksPerCore=%u tailChunks=%u "
@@ -190,25 +228,38 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
 ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::RunKernelTiling()
 {
     OP_LOGD(tilingContext->GetNodeName(), "RunKernelTiling start.");
-    tilingContext->SetBlockDim(usedCoreNum_);
-    tilingData.set_usedCoreNum(usedCoreNum_);
-    tilingData.set_rowsPerCore(rowsPerCore_);
-    tilingData.set_tailRows(tailRows_);
-    tilingData.set_totalRows(totalRows_);
-    tilingData.set_channelNum(channelNum_);
-    tilingData.set_tileLen(tileLen_);
-    tilingData.set_quantMin(quantMin_);
-    tilingData.set_quantMax(quantMax_);
-    tilingData.set_dTileLen(dTileLen_);
-    tilingData.set_numDChunks(numDChunks_);
-    tilingData.set_splitMode(splitMode_);
-    tilingData.set_chunksPerCore(chunksPerCore_);
-    tilingData.set_tailChunks(tailChunks_);
-    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
-                            tilingContext->GetRawTilingData()->GetCapacity());
-    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    tilingContext->SetBlockDim(usedCoreNum_ > 0 ? usedCoreNum_ : 1);
+    // 模板参数下发（新写法）：MODE=EMPTY 走空 tensor 专用模板；MODE=NORMAL 走 regbase 常规模板。
+    tilingKey_ = GET_TPL_TILING_KEY(isEmpty_ ? FQPCG_TPL_MODE_EMPTY : FQPCG_TPL_MODE_NORMAL);
+    tilingContext->SetTilingKey(tilingKey_);
+
+    tilingData.usedCoreNum = usedCoreNum_;
+    tilingData.rowsPerCore = rowsPerCore_;
+    tilingData.tailRows = tailRows_;
+    tilingData.totalRows = totalRows_;
+    tilingData.channelNum = channelNum_;
+    tilingData.tileLen = tileLen_;
+    tilingData.quantMin = quantMin_;
+    tilingData.quantMax = quantMax_;
+    tilingData.dTileLen = dTileLen_;
+    tilingData.numDChunks = numDChunks_;
+    tilingData.splitMode = splitMode_;
+    tilingData.chunksPerCore = chunksPerCore_;
+    tilingData.tailChunks = tailChunks_;
+
+    auto rawTiling = tilingContext->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, rawTiling);
+    const size_t dataSize = sizeof(tilingData);
+    errno_t ret = memcpy_s(rawTiling->GetData(), rawTiling->GetCapacity(), reinterpret_cast<void*>(&tilingData),
+                           dataSize);
+    if (ret != EOK) {
+        OP_LOGE(tilingContext->GetNodeName(), "memcpy_s tiling failed, ret=%d", ret);
+        return ge::GRAPH_FAILED;
+    }
+    rawTiling->SetDataSize(dataSize);
     TilingDataPrint();
-    OP_LOGD(tilingContext->GetNodeName(), "RunKernelTiling end.");
+    OP_LOGD(tilingContext->GetNodeName(), "RunKernelTiling end. tilingKey=%lu empty=%d", tilingKey_,
+            static_cast<int32_t>(isEmpty_));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -258,11 +309,11 @@ static ge::graphStatus TilingPrepareForFakeQuantWithMinMaxVarsPerChannelGradient
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = ubSizePlatForm;
-    OP_CHECK_IF((compileInfo->ubSizePlatForm == 0), OP_LOGE(context, "Failed to get ub size."),
+    OP_CHECK_IF((compileInfo->totalCoreNum <= 0 || compileInfo->ubSizePlatForm <= 0),
+                OP_LOGE(context->GetNodeName(), "GetHardwareInfo failed, totalCoreNum:%d, ubSize:%lu.",
+                        compileInfo->totalCoreNum, compileInfo->ubSizePlatForm),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
-    OP_LOGD(context, "TilingPrepareForFakeQuantWithMinMaxVarsPerChannelGradient end. core=%d ub=%lu",
-            compileInfo->totalCoreNum, compileInfo->ubSizePlatForm);
+    OP_LOGD(context->GetNodeName(), "TilingPrepareForFakeQuantWithMinMaxVarsPerChannelGradient end.");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -270,4 +321,5 @@ IMPL_OP_OPTILING(FakeQuantWithMinMaxVarsPerChannelGradient)
     .Tiling(TilingFakeQuantWithMinMaxVarsPerChannelGradient)
     .TilingParse<FakeQuantWithMinMaxVarsPerChannelGradientCompileInfo>(
         TilingPrepareForFakeQuantWithMinMaxVarsPerChannelGradient);
+
 } // namespace optiling
