@@ -256,23 +256,43 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
             }
         }
         const uint32_t unitsPerBatchRound = unitsPerStripRound * unitsPerRound;
-        const uint32_t batchR = (unitsPerBatchRound > 0)
-                                    ? ch::CeilDiv(totalAIVs * 4u, unitsPerBatchRound)
-                                    : 1u;
+        uint32_t batchR = (unitsPerBatchRound > 0)
+                              ? ch::CeilDiv(totalAIVs * 4u, unitsPerBatchRound)
+                              : 1u;
+        /* 自适应流水判据（v3 实测锚点标定）：round 流水的收益上限 = AIV
+         * epilogue 被 AIC drain 掩盖的时间；成本 = 批数 x 栅栏 + wait 对
+         * AIV MTE3 store 队列的切段。AIC 主导的小 H 大 B case（ANC_100:
+         * epOps 1.6e8）流水是纯损失（实测 +38~45%），退化为两阶段
+         * （batchR = maxRounds：一次 burst-wait + 一次 SyncAll，等价 v3
+         * 结构）；AIV 主导的大 H case（ANC_094: epOps 3.4e10 >> 2e9）
+         * 保持逐轮流水的重叠收益（-16%）。阈值 2e9 取两锚点（对数轴）
+         * 的几何中点，中间带两策略差异 < 栅栏成本，容错大。 */
+        const uint64_t epOps = static_cast<uint64_t>(B) * H * 80ull;
+        if (epOps <= 2000000000ull) {
+            batchR = (maxRounds > 0) ? maxRounds : 1u;
+        }
         for (uint32_t r = 0; r < maxRounds; ++r) {
-            sh::VecWaitRoundDone();
             const bool batchTail = ((r + 1) % batchR == 0) || (r + 1 == maxRounds);
             if (!batchTail) {
-                continue;
+                continue; /* 非批末不 wait——mode-4 计数由批末一次 burst
+                           * 消耗；wait 不逐轮挂 MTE3（AIC 的 drain 串行
+                           * 性不得注入 AIV 的 store 队列）。 */
+            }
+            /* 批末 burst-wait：连续消耗本批各轮的 round 计数（AIC 已
+             * set 的立即通过；未 set 的在此阻塞——正确的等待点）。计数
+             * 平衡：总 wait == 总 set == maxRounds（尾批不满时只 wait
+             * 本批实际轮数，多 wait 会死等）。 */
+            const uint32_t r0 = (r + 1 >= batchR) ? (r + 1 - batchR) : 0;
+            for (uint32_t k = r0; k <= r; ++k) {
+                sh::VecWaitRoundDone();
             }
             AscendC::SyncAll();
             /* SyncAll 的 ffts arrive 走 MTE3 队列；本批的 merge load 是
              * MTE2——两队列无隐式序，用 MTE3_MTE2 单点对。 */
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(static_cast<event_t>(2));
-            /* ── 本批 rounds [r+1-batchR, r] 的 units：全网格矩形
+            /* ── 本批 rounds [r0, r] 的 units：全网格矩形
              * round-robin（原 phase-B 语义，分发粒度=批）。 */
-            const uint32_t r0 = (r + 1 >= batchR) ? (r + 1 - batchR) : 0;
             uint32_t unitsThisBatch = 0;
             for (uint32_t rr = r0; rr <= r; ++rr) {
                 for (uint32_t m = 0; m < tdp->ksStrips; ++m) {
