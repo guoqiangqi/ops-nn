@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!\file rms_norm_hi_f4_quant_tiling_r_full_load_arch35.cpp
+/*!\file add_rms_norm_hi_f4_quant_tiling_r_full_load.cpp
  * \brief
  */
-#include "rms_norm_hi_f4_quant_tiling.h"
+#include "../add_rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 
 namespace optiling {
@@ -19,32 +19,9 @@ using namespace NormCheck;
 
 constexpr uint64_t TILING_KEY_HIF4_R_FULL_LOAD = 101;
 
-constexpr int64_t HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM = 8;
-constexpr int64_t HIFP4_MAXPER8_REG_ONELOOP = 16;
-constexpr int64_t HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM = 256;
-constexpr int64_t HIFP4_OUTPUT_REG_ONELOOP = 2;
-constexpr int64_t HIFP4_PER_CORE_MIN_GROUP_NUM = 32;
-constexpr int64_t HIFP4_DB_NUM = 2;
-constexpr int64_t HIFP4_ONE_GROUP_INPUT_BYTES = 64 * 2;
-constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_BYTES = 32;
-constexpr int64_t HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES = 4;
-constexpr int64_t HIFP4_ONE_GROUP_MID_UB_RES_BYTES = 119;
-constexpr int64_t HIFP4_MID_UB_RES_NUM = 6;
-constexpr int64_t HIFP4_UB_BLOCK_SIZE = 32;
-constexpr int64_t HIFP4_DIGIT_FOUR = 4;
-constexpr int64_t HIFP4_RESERVED_UB_SIZE = 4096;
+uint64_t AddRmsNormHiF4QuantRFullLoadTiling::CalUBTotalSize() { return CalUBTotalSizeWithRowFactor(1); }
 
-constexpr int64_t DQ_HIFP4_BLOCK_BYTE = 32;
-constexpr int64_t DQ_HIFP4_MAXPER4_ALIGN = 128;
-constexpr int64_t DQ_HIFP4_MAXPER8_ALIGN = 128;
-constexpr int64_t DQ_HIFP4_SCALETMP_ALIGN = 256;
-constexpr int64_t DQ_HIFP4_SCALE_ALIGN = 256;
-constexpr int64_t MX_STEP_PROCESS_NUM = 256;
-constexpr int64_t HIF4_DB_BUFFER = 2;
-
-uint64_t RmsNormHiF4QuantRFullLoadTiling::CalUBTotalSize() { return CalUBTotalSizeWithRowFactor(1); }
-
-uint64_t RmsNormHiF4QuantRFullLoadTiling::CalUBTotalSizeWithRowFactor(uint64_t rowFactor)
+uint64_t AddRmsNormHiF4QuantRFullLoadTiling::CalUBTotalSizeWithRowFactor(uint64_t rowFactor)
 {
     uint64_t R_Align = numColAlign_;
 
@@ -53,14 +30,16 @@ uint64_t RmsNormHiF4QuantRFullLoadTiling::CalUBTotalSizeWithRowFactor(uint64_t r
     uint64_t binAddBufPerRow = Ops::Base::CeilAlign(Ops::Base::CeilDiv(binAddQuotient_, vlfp32), ubfp32) * FP32_SIZE;
 
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) * rowFactor;
+    uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) * rowFactor;
 
+    uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) * rowFactor;
     uint64_t rstdBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(rowFactor, vlfp32) * FP32_SIZE;
 
     uint64_t xTmpBuf = Ops::Base::CeilAlign(R_Align * FP32_SIZE, ubBlockSize_) * rowFactor;
     uint64_t binAddBuf = Ops::Base::CeilAlign(binAddBufPerRow, ubBlockSize_) * rowFactor;
     uint64_t xReduceBuff = Ops::Base::CeilAlign(rowFactor, vlfp32) * FP32_SIZE;
 
-    uint64_t normTotal = x1Buf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff;
+    uint64_t normTotal = x1Buf + x2Buf + xOutBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff;
 
     int64_t totalGroups = static_cast<int64_t>(rowFactor * blockNumInColAxis_);
     int64_t alignTotalGroups = Ops::Base::CeilAlign(totalGroups, DQ_HIFP4_BLOCK_BYTE);
@@ -79,13 +58,13 @@ uint64_t RmsNormHiF4QuantRFullLoadTiling::CalUBTotalSizeWithRowFactor(uint64_t r
                                                   static_cast<uint64_t>(HIFP4_DIGIT_FOUR)) *
                              static_cast<uint64_t>(MX_STEP_PROCESS_NUM);
     int64_t alignTo256UbFormer = Ops::Base::CeilAlign(alignTotalGroups, DQ_HIFP4_SCALE_ALIGN);
-    uint64_t quantOutBuf = static_cast<uint64_t>(HIF4_DB_BUFFER) * quantYBufSize +
-                           static_cast<uint64_t>(HIF4_DB_BUFFER) * alignTo256UbFormer * sizeof(float);
+    uint64_t quantOutBuf = static_cast<uint64_t>(DOUBLE_BUFFER) * quantYBufSize +
+                           static_cast<uint64_t>(DOUBLE_BUFFER) * alignTo256UbFormer * sizeof(float);
 
     return normTotal + static_cast<uint64_t>(quantBufTotal) + quantOutBuf;
 }
 
-bool RmsNormHiF4QuantRFullLoadTiling::IsCapable()
+bool AddRmsNormHiF4QuantRFullLoadTiling::IsCapable()
 {
     if (numCol_ > FULL_LOAD_R_MAX) {
         OP_LOGI(context_->GetNodeName(), "R-full-load not capable: numCol %lu > FULL_LOAD_R_MAX %lu.", numCol_,
@@ -123,7 +102,7 @@ bool RmsNormHiF4QuantRFullLoadTiling::IsCapable()
     return true;
 }
 
-ge::graphStatus RmsNormHiF4QuantRFullLoadTiling::DoOpTiling()
+ge::graphStatus AddRmsNormHiF4QuantRFullLoadTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Enter DoOpTiling.");
 
@@ -179,7 +158,7 @@ ge::graphStatus RmsNormHiF4QuantRFullLoadTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void RmsNormHiF4QuantRFullLoadTiling::SetTilingData()
+void AddRmsNormHiF4QuantRFullLoadTiling::SetTilingData()
 {
     tilingData.numRow = numRow_;
     tilingData.numCol = numCol_;
@@ -200,9 +179,9 @@ void RmsNormHiF4QuantRFullLoadTiling::SetTilingData()
     int64_t ubFormer = totalGroupsPerUbRow;
 
     int64_t vlByteSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
-    int64_t ubReserveAlignBuf = HIFP4_MID_UB_RES_NUM * HIFP4_UB_BLOCK_SIZE * HIFP4_DB_NUM +
-                                HIFP4_DB_NUM * vlByteSize * HIFP4_DIGIT_FOUR + HIFP4_RESERVED_UB_SIZE * 4;
-    int64_t ubCap = (static_cast<int64_t>(maxUbSize_) - ubReserveAlignBuf) / HIFP4_DB_NUM /
+    int64_t ubReserveAlignBuf = HIFP4_MID_UB_RES_NUM * HIFP4_UB_BLOCK_SIZE * DOUBLE_BUFFER +
+                                DOUBLE_BUFFER * vlByteSize * HIFP4_DIGIT_FOUR + HIFP4_RESERVED_UB_SIZE * 4;
+    int64_t ubCap = (static_cast<int64_t>(maxUbSize_) - ubReserveAlignBuf) / DOUBLE_BUFFER /
                     (HIFP4_ONE_GROUP_MID_UB_RES_BYTES + HIFP4_ONE_GROUP_INPUT_BYTES + HIFP4_ONE_GROUP_OUTPUT_BYTES +
                      HIFP4_ONE_GROUP_OUTPUT_SCALE_BYTES);
     ubFormer = ubCap / HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM * HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM;
@@ -210,26 +189,13 @@ void RmsNormHiF4QuantRFullLoadTiling::SetTilingData()
         ubFormer = HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM;
     ubFormer = std::min(ubFormer, totalGroupsPerUbRow);
 
-    tilingData.alignGroupNum = ubFormer;
     tilingData.innerLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM);
     tilingData.max8LoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_MAXPER8_REG_ONELOOP);
     tilingData.scaleLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM);
     tilingData.outLoopEle = Ops::Base::CeilDiv(ubFormer, HIFP4_OUTPUT_REG_ONELOOP);
-
-    int64_t tailRows = mLastCore_;
-    int64_t tailGroups = tailRows * blockNumInColAxis_;
-    int64_t tailFormer = std::min(tailGroups, ubFormer);
-    tilingData.innerLoopTimes = tilingData.innerLoopEle;
-    tilingData.innerLoopTail = Ops::Base::CeilDiv(tailFormer, HIFP4_OUTPUT_REG_ONELOOP_GROUP_NUM);
-    tilingData.max8LoopTimes = tilingData.max8LoopEle;
-    tilingData.max8LoopTail = Ops::Base::CeilDiv(tailFormer, HIFP4_MAXPER8_REG_ONELOOP);
-    tilingData.scaleLoopTimes = tilingData.scaleLoopEle;
-    tilingData.scaleLoopTail = Ops::Base::CeilDiv(tailFormer, HIFP4_OUTPUT_SCALE_REG_ONELOOP_GROUP_NUM);
-    tilingData.outLoopTimes = tilingData.outLoopEle;
-    tilingData.outLoopTail = Ops::Base::CeilDiv(tailFormer, HIFP4_OUTPUT_REG_ONELOOP);
 }
 
-void RmsNormHiF4QuantRFullLoadTiling::PrintTilingData()
+void AddRmsNormHiF4QuantRFullLoadTiling::PrintTilingData()
 {
     OP_LOGI(context_->GetNodeName(),
             "TilingData numRow: %lu, numCol: %lu, numColAlign: %lu, "
@@ -240,16 +206,16 @@ void RmsNormHiF4QuantRFullLoadTiling::PrintTilingData()
     OP_LOGI(context_->GetNodeName(),
             "TilingData mxBlockSize: %ld, blockNumInColAxis: %ld, "
             "mxScaleSize: %ld, betaFlag: %u, rstdFlag: %u, "
-            "alignGroupNum: %ld, innerLoopEle: %ld, max8LoopEle: %ld, "
+            "innerLoopEle: %ld, max8LoopEle: %ld, "
             "scaleLoopEle: %ld, outLoopEle: %ld.",
             tilingData.mxBlockSize, tilingData.blockNumInColAxis, tilingData.mxScaleSize, tilingData.betaFlag,
-            tilingData.rstdFlag, tilingData.alignGroupNum, tilingData.innerLoopEle, tilingData.max8LoopEle,
-            tilingData.scaleLoopEle, tilingData.outLoopEle);
+            tilingData.rstdFlag, tilingData.innerLoopEle, tilingData.max8LoopEle, tilingData.scaleLoopEle,
+            tilingData.outLoopEle);
 }
 
-ge::graphStatus RmsNormHiF4QuantRFullLoadTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus AddRmsNormHiF4QuantRFullLoadTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus RmsNormHiF4QuantRFullLoadTiling::PostTiling()
+ge::graphStatus AddRmsNormHiF4QuantRFullLoadTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", usedCoreNum_);
     context_->SetBlockDim(usedCoreNum_);
@@ -274,12 +240,12 @@ ge::graphStatus RmsNormHiF4QuantRFullLoadTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t RmsNormHiF4QuantRFullLoadTiling::GetTilingKey() const
+uint64_t AddRmsNormHiF4QuantRFullLoadTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TILING_KEY_HIF4_R_FULL_LOAD;
     OP_LOGD(context_->GetNodeName(), "TilingKey is %lu.", TILING_KEY_HIF4_R_FULL_LOAD);
     return tilingKey;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(RmsNormHiF4Quant, RmsNormHiF4QuantRFullLoadTiling, ARND_R_FULL_LOAD_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(AddRmsNormHiF4Quant, AddRmsNormHiF4QuantRFullLoadTiling, ARND_R_FULL_LOAD_PRIORITY);
 } // namespace optiling
