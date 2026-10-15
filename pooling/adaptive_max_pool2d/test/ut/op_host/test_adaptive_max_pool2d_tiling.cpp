@@ -256,6 +256,10 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_invalid_shape_zero_n)
 }
 
 // OP_LOGE_FOR_INVALID_VALUE_WITH_REASON: the size of output_size only support 2
+
+
+
+
 TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_output_size_len_not_2)
 {
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};

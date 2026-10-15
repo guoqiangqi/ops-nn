@@ -106,6 +106,11 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
     input_.Ho = outputSize[0];
     input_.Wo = outputSize[1];
     return ge::GRAPH_SUCCESS;
+
+
+
+
+    
 }
 
 ge::graphStatus AdaMaxPool2dBaseTiling::GetWorkspaceSize()
