@@ -324,7 +324,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDsumDb(const LocalTensor
     __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
     __ubuf__ float* ubDs = (__ubuf__ float*)dsTensor.GetPhyAddr();
     __ubuf__ float* ubDb = (__ubuf__ float*)dbTensor.GetPhyAddr();
-    uint32_t chunkCnt = (hw + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((hw + VecLen_ - 1) / VecLen_);
 
     __VEC_SCOPE__
     {
@@ -335,13 +335,13 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDsumDb(const LocalTensor
         RegTensor<float> tempReg;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        for (uint32_t r = 0; r < rows; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             __ubuf__ T* rowDy = ubDy + r * pitch;
             __ubuf__ T* rowX = ubX + r * pitch;
             uint32_t sreg = hw;
             Duplicate(vregDs, 0, pregAll);
             Duplicate(vregDb, 0, pregAll);
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg); // sreg随UpdateMask自动递减
                 LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
                 LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
@@ -394,7 +394,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Stage1Process()
             dsTensor = outQueDs_.DeQue<float>();
             dbTensor = outQueDb_.DeQue<float>();
             int64_t outOffset = start + static_cast<int64_t>(it) * stage1Factor_;
-            DataCopyExtParams copyParams{1, curRows * sizeof(float), 0, 0, 0};
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(curRows * sizeof(float)), 0, 0, 0};
             DataCopyPad(wsDsGm_[outOffset], dsTensor, copyParams);
             DataCopyPad(wsDbGm_[outOffset], dbTensor, copyParams);
             outQueDs_.FreeTensor(dsTensor);
@@ -432,7 +432,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::InitStage2Buffer()
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradCPerG<T, U>::LoadMeanRstdCast()
 {
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(NG_) * sizeof(U), 0, 0, 0};
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(NG_ * sizeof(U)), 0, 0, 0};
     DataCopyPadExtParams<U> padParams;
     padParams.isPad = false;
     if constexpr (IsSameType<U, float>::value) {
@@ -461,14 +461,14 @@ template <typename T, typename U>
 __aicore__ inline void GroupNormGradCPerG<T, U>::ZeroBuffer(const LocalTensor<float>& buf, uint32_t count)
 {
     __ubuf__ float* ptr = (__ubuf__ float*)buf.GetPhyAddr();
-    uint32_t chunkCnt = (count + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((count + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> zeroReg;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         Duplicate(zeroReg, 0, pregAll);
         uint32_t sreg = count;
-        for (uint32_t i = 0; i < chunkCnt; i++) {
+        for (uint16_t i = 0; i < chunkCnt; i++) {
             MaskReg preg = UpdateMask<float>(sreg);
             StoreAlign(ptr + i * VecLen_, zeroReg, preg);
         }
@@ -520,12 +520,12 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDgammaPartial(const Loca
     __ubuf__ float* ubOut = (__ubuf__ float*)outBlk.GetPhyAddr();
     LocalTensor<float> meanF32 = meanBuf_.Get<float>();
     LocalTensor<float> rstdF32 = rstdBuf_.Get<float>();
-    uint32_t chunkCnt = (cols + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((cols + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> vregDs;
         RegTensor<float> vregDb;
-        for (uint32_t r = 0; r < rows; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             float meanScalar = meanF32.GetValue(r);
             float rstdScalar = rstdF32.GetValue(r);
             float negMean = 0.0f - meanScalar;
@@ -533,7 +533,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDgammaPartial(const Loca
             __ubuf__ float* rowDb = ubDb + r * rowPitch;
             __ubuf__ float* rowOut = ubOut + r * rowPitch;
             uint32_t sreg = cols;
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadAlign(vregDs, rowDs + i * VecLen_);
                 LoadAlign(vregDb, rowDb + i * VecLen_);
@@ -551,7 +551,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::CopyOutDgammaPartial(const Loca
                                                                       uint32_t curC, uint32_t rowPitch)
 {
     for (int64_t r = 0; r < NG_; r++) {
-        DataCopyExtParams copyParams{1, curC * sizeof(float), (rowPitch - curC) * sizeof(float), 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curC * sizeof(float)),
+                                     static_cast<uint32_t>((rowPitch - curC) * sizeof(float)), 0, 0};
         DataCopyPad(wsDgammaGm_[r * CPerG_ + cOff], outBlk[r * rowPitch], copyParams);
     }
 }
@@ -564,16 +565,16 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::MulRowsByGamma(const LocalTenso
 {
     __ubuf__ float* ubBlk = (__ubuf__ float*)block.GetPhyAddr();
     __ubuf__ U* ubGamma = (__ubuf__ U*)gammaBlk.GetPhyAddr();
-    uint32_t chunkCnt = (cols + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((cols + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> vreg;
         RegTensor<float> gammaReg;
-        for (uint32_t r = 0; r < rows; r++) {
-            __ubuf__ U* rowGamma = ubGamma + (r % static_cast<uint32_t>(G_)) * rowPitch;
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
+            __ubuf__ U* rowGamma = ubGamma + (r % static_cast<uint16_t>(G_)) * rowPitch;
             __ubuf__ float* rowBlk = ubBlk + r * rowPitch;
             uint32_t sreg = cols;
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadOneTensorForDtypeT<U>(rowGamma, gammaReg, preg, i * VecLen_);
                 LoadAlign(vreg, rowBlk + i * VecLen_);
@@ -592,16 +593,16 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::AddRows(const LocalTensor<float
 {
     __ubuf__ float* ubMain = (__ubuf__ float*)mainBlk.GetPhyAddr();
     __ubuf__ float* ubFold = (__ubuf__ float*)foldBlk.GetPhyAddr();
-    uint32_t chunkCnt = (cols + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((cols + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> vregMain;
         RegTensor<float> vregFold;
-        for (uint32_t r = 0; r < rows; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             __ubuf__ float* rowMain = ubMain + r * rowPitch;
             __ubuf__ float* rowFold = ubFold + r * rowPitch;
             uint32_t sreg = cols;
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadAlign(vregMain, rowMain + i * VecLen_);
                 LoadAlign(vregFold, rowFold + i * VecLen_);
@@ -620,7 +621,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ReduceRowsFirst(const LocalTens
 {
     __ubuf__ float* ubSrc = (__ubuf__ float*)src.GetPhyAddr();
     __ubuf__ float* ubDst = (__ubuf__ float*)dst.GetPhyAddr();
-    uint32_t chunkCnt = (count + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((count + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> accReg;
@@ -628,11 +629,11 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ReduceRowsFirst(const LocalTens
         RegTensor<float> tmpReg;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        for (uint32_t r = 0; r < rows; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             __ubuf__ float* rowSrc = ubSrc + r * rowPitch;
             uint32_t sreg = count;
             Duplicate(accReg, 0, pregAll);
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadAlign(vReg, rowSrc + i * VecLen_);
                 Add(tmpReg, accReg, vReg, preg);
@@ -776,7 +777,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Stage2Phase1()
     if (dxIsRequire_) {
         // 搬出UpdataCache更新最新累加值到GM上
         WaitVToMte3();
-        DataCopyExtParams copyParams{1, stage2NGAlign_ * sizeof(float), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(stage2NGAlign_ * sizeof(float)), 0, 0, 0};
         DataCopyPad(wsSum1PartialGm_[static_cast<int64_t>(curBlockIdx_) * stage2NGAlign_],
                     cache1[resultCacheId * stage2NGAlign_], copyParams);
         DataCopyPad(wsSum2PartialGm_[static_cast<int64_t>(curBlockIdx_) * stage2NGAlign_],
@@ -799,7 +800,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Phase2ReduceOne(const GlobalTen
                                                                  const GlobalTensor<float>& dstGm)
 {
     LocalTensor<float> inT = inQueP2_.AllocTensor<float>();
-    DataCopyExtParams copyParams{1, stage2UsedCoreNum_ * stage2NGAlign_ * sizeof(float), 0, 0, 0};
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(stage2UsedCoreNum_ * stage2NGAlign_ * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> padParams;
     padParams.isPad = false;
     DataCopyPad(inT, srcGm, copyParams, padParams);
@@ -812,7 +813,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::Phase2ReduceOne(const GlobalTen
         dstT, inT, tmpT, srcShape, false);
     inQueP2_.FreeTensor(inT);
     WaitVToMte3();
-    DataCopyExtParams outParams{1, stage2NGAlign_ * sizeof(float), 0, 0, 0};
+    DataCopyExtParams outParams{1, static_cast<uint32_t>(stage2NGAlign_ * sizeof(float)), 0, 0, 0};
     DataCopyPad(dstGm, dstT, outParams);
 }
 
@@ -901,21 +902,21 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDxRows(const LocalTensor
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
     __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
     __ubuf__ float* ubGamma = (__ubuf__ float*)gammaF32.GetPhyAddr();
-    uint32_t chunkCnt = (hw + VecLen_ - 1) / VecLen_;
+    uint16_t chunkCnt = static_cast<uint16_t>((hw + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
         RegTensor<float> vregX;
         RegTensor<float> vregDy;
         RegTensor<float> gammaReg;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-        for (uint32_t r = 0; r < rows; r++) {
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             __ubuf__ T* rowDy = ubDy + r * pitch;
             __ubuf__ T* rowX = ubX + r * pitch;
             __ubuf__ T* rowDx = ubDx + r * pitch;
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + r);
             Muls(gammaReg, gammaReg, rstdScalar, pregAll);
             uint32_t sreg = hw;
-            for (uint32_t i = 0; i < chunkCnt; i++) {
+            for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
                 LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
                 LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
@@ -938,7 +939,7 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ProcessStage3Tile(int64_t ng, i
     int64_t gmBase = (n * C_ + c0) * HW_;
     // 搬入gamma切片并cast到fp32
     LocalTensor<U> gammaU = inQueGamma3_.AllocTensor<U>();
-    DataCopyExtParams gammaParams{1, static_cast<uint32_t>(curC) * sizeof(U), 0, 0, 0};
+    DataCopyExtParams gammaParams{1, static_cast<uint32_t>(curC * sizeof(U)), 0, 0, 0};
     DataCopyPadExtParams<U> gammaPadParams;
     gammaPadParams.isPad = false;
     DataCopyPad(gammaU, gammaGm_[c0], gammaParams, gammaPadParams);
@@ -971,8 +972,8 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ProcessStage3Tile(int64_t ng, i
     dxTensor = outQueDx_.DeQue<T>();
     // 按行搬出 stage3_factor x HW 到gm
     for (int64_t r = 0; r < curC; r++) {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(HW_) * sizeof(T),
-                                     (stage3HwAlign_ - static_cast<uint32_t>(HW_)) * sizeof(T), 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(HW_ * sizeof(T)),
+                                     static_cast<uint32_t>((stage3HwAlign_ - HW_) * sizeof(T)), 0, 0};
         DataCopyPad(dxGm_[gmBase + r * HW_], dxTensor[r * stage3HwAlign_], copyParams);
     }
     outQueDx_.FreeTensor(dxTensor);

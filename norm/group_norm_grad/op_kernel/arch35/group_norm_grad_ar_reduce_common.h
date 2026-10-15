@@ -79,8 +79,8 @@ private:
     __aicore__ inline void InitBuffer()
     {
         uint32_t cFactorAlign = (((cFactor_ * sizeof(U) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(U);
-        uint32_t tempSize = CeilDiv(static_cast<uint32_t>(reduceNCnt_), SCALE_COEF_EIGHT) * cFactorAlign *
-                            sizeof(float);
+        uint32_t tempSize = static_cast<uint32_t>(CeilDiv(static_cast<int64_t>(reduceNCnt_), SCALE_COEF_EIGHT)) *
+                            cFactorAlign * sizeof(float);
         pipe->InitBuffer(calQueReduce_, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
         pipe->InitBuffer(inQueChannel_, DOUBLE_BUFFER, (reduceNCnt_ + 1) * cFactorAlign * sizeof(float));
         if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
