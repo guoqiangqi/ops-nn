@@ -37,6 +37,8 @@ constexpr uint16_t FLAG_C2V = 8;  // cube -> vector：dhPrevF32 就绪
 constexpr uint16_t FLAG_V2C = 9;  // vector -> cube：dGi/dGh/hPrevWs 步切片就绪（栅栏）
 constexpr uint16_t FLAG_V2C2 = 10; // vector -> cube 终轮第二栅栏：本簇转置完成(与 V2C 分离,
                                    // 同 flag 双 set 双 wait 实证误配对——wait#2 吃旧信号致 dW GEMM 抢跑)
+constexpr uint16_t FLAG_C2V_B0 = 5; // A1-P1: 带提前信号——band0 Fixpipe 落地即发（早于 FLAG_C2V）;
+                                    // 槽位 5/21 与 8-10(24-26) 及保留 11-14(27-30) 无冲突
 
 // ---- 核内：pipe 间全停（功能优先，成对 Set/Wait）--------------------------------------------
 template <AscendC::HardEvent E>
@@ -70,6 +72,16 @@ __aicore__ inline void CubeSignalVec()
     AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V + 16);
 }
 __aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V); }
+
+// A1-P1: 带提前信号（band0 Fixpipe+PIPE_ALL 后发射；末带仍走 FLAG_C2V）。
+// 语义：仅提前，不改变 FLAG_C2V 的数据完备门——AIV 先 Wait(B0) 再 Wait(C2V)，
+// B0 恒先于 C2V 到达（AIC 程序序），计算时机不变。每步每块恰好 1 set / 2 AIV 各 1 wait。
+__aicore__ inline void CubeSignalVecBand()
+{
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B0);
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B0 + 16);
+}
+__aicore__ inline void VecWaitCubeBand() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V_B0); }
 
 // ---- 跨核：VECTOR -> CUBE（栅栏：双 AIV set，AIC 消费一次）---------------------------------
 __aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<4, PIPE_MTE3>(FLAG_V2C); }
