@@ -310,7 +310,7 @@ TEST_F(l2_index_test, l2_test_success_single_indices_int_aicore)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_index_test, ascend910B2_l2_test_success_bf16_aicore)
+TEST_F(l2_index_test, DAV_2201_l2_test_success_bf16_aicore)
 {
     vector<int64_t> self_shape = {600000, 80};
     vector<int64_t> indices_shape = {5000};
@@ -331,7 +331,7 @@ TEST_F(l2_index_test, ascend910B2_l2_test_success_bf16_aicore)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_index_test, ascend910B2_l2_test_partial_continous)
+TEST_F(l2_index_test, DAV_2201_l2_test_partial_continous)
 {
     vector<int64_t> self_shape = {120, 196, 7};
     vector<int64_t> indices_shape = {9000};
@@ -350,7 +350,7 @@ TEST_F(l2_index_test, ascend910B2_l2_test_partial_continous)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_index_test, ascend910B2_l2_test_non_first_axis)
+TEST_F(l2_index_test, DAV_2201_l2_test_non_first_axis)
 {
     vector<int64_t> self_shape = {120, 197, 4096};
     vector<int64_t> indices_shape = {1};
@@ -371,7 +371,7 @@ TEST_F(l2_index_test, ascend910B2_l2_test_non_first_axis)
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_index_test, ascend910B2_l2_test_non_first_axis_small_tail)
+TEST_F(l2_index_test, DAV_2201_l2_test_non_first_axis_small_tail)
 {
     vector<int64_t> self_shape = {512, 26, 16};
     vector<int64_t> indices_shape = {2496};
@@ -413,7 +413,7 @@ TEST_F(l2_index_test, l2_test_failed_unsupport_format)
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_index_test, ascend950_l2_test_success_fp32)
+TEST_F(l2_index_test, DAV_3510_l2_test_success_fp32)
 {
     vector<int64_t> self_shape = {30, 10};
     vector<int64_t> indices_shape = {5};

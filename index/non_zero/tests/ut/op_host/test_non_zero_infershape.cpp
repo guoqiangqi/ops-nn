@@ -27,9 +27,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_1)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -62,9 +62,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_2)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -97,9 +97,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_3)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -132,9 +132,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_4)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -167,9 +167,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_5_1d_tensor)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -202,9 +202,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_6_multidim)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
@@ -237,9 +237,9 @@ TEST_F(NonZeroProtoTest, nonzero_test_7_multidim_transpose)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "DAV_3510";
+    optiCompilationInfo.soc_version = "DAV_3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["DAV_3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("NonZero"), nullptr);
