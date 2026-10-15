@@ -14,10 +14,12 @@
 #include <type_traits>
 
 #include "catlass/catlass.hpp"
+#include "catlass/arch/resource.hpp"
 #include "catlass/arch/arch.hpp"
 #include "catlass/gemm/gemm_type.hpp"
 #include "catlass/layout/layout.hpp"
 #include "tla/layout.hpp"
+#include "tla/tensor.hpp"
 
 namespace Catlass::detail {
 
