@@ -59,7 +59,26 @@ public:
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / BUFFER_NUM / sizeof(L0cType);
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<typename AType::T>();
 
-    // v121(9201/9202, AIC:AIV=1:1)单缓冲流水仅需单flag; v100(3510)为ping-pong双flag预置
+    // v121(9201/9202)回退cann_out原版单缓冲(仅单flag); v100(3510)保持ping-pong双flag预置
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    __aicore__ inline BlockMmad()
+    {
+        if ASCEND_IS_AIC {
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        }
+    }
+
+    __aicore__ inline ~BlockMmad()
+    {
+        if ASCEND_IS_AIC {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        }
+    }
+#else
     __aicore__ inline BlockMmad()
     {
         if ASCEND_IS_AIC {
@@ -83,6 +102,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SEVENTH_FLAG);
         }
     }
+#endif
 
 public:
     template <uint64_t FULL_LOAD_MODE_ = B_FULL_LOAD_MODE>
@@ -207,6 +227,45 @@ public:
 
         aL1OneBuffer_ = Cmct::Gemm::Align(mL1, AscendC::BLOCK_CUBE) * Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE);
 
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121: 回退cann_out原版单缓冲流水(无L0 ping-pong偏移, 单flag), 机器验证的正确基线
+        AscendC::LocalTensor<L0cType> c1Local = c1Local_;
+        uint64_t bl1Offset = aL1OneBuffer_ * NUM_TWO;
+        if (b_ > 1) {
+            bL1OneBuffer_ = Cmct::Gemm::Align(curKL1, AscendC::BLOCK_CUBE) *
+                            Cmct::Gemm::Align(curNL1, AscendC::BLOCK_CUBE);
+        }
+
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+        CopyInA1(aGlobal, l1Local_, curML1, curKL1, orgKa_);
+        if (isFirstRound || b_ > 1) {
+            CopyInB1(rotGlobal, l1Local_[bl1Offset], curNL1, curKL1);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        CopyInA2(l0aLocal_, l1Local_, curML1, curML1, curKL1, 0);
+        CopyInB2(l0bLocal_, l1Local_[bl1Offset], curKL1, curNL0, curKL1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(ZERO_FLAG);
+
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(SIXTH_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        AscendC::MmadParams mmadParams;
+        mmadParams.m = curML1;
+        mmadParams.n = curNL0;
+        mmadParams.k = curKL1;
+        mmadParams.disableGemv = true;
+        mmadParams.unitFlag = 0;
+        mmadParams.cmatrixInitVal = true;
+        Mmad(mmadParams, 0, 0);
+
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
+        CopyOut(cTensor, c1Local_, curML1, curNL0, 0, subBlockId);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
+#else
         uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
         uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
         uint64_t l0cOffset = (l0PingPong_ & 0x1) * HALF_L0C_SIZE;
@@ -249,6 +308,7 @@ public:
         CopyOut(cTensor, c1Local_[l0cOffset], curML1, curNL0, 0, subBlockId);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0PingPong_ & 0x1);
         l0PingPong_++;
+#endif
     }
 
 private:
