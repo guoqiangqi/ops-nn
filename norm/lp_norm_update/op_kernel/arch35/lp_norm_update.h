@@ -33,7 +33,7 @@
 namespace NsLpNormUpdate {
 
 using namespace AscendC;
-static constexpr PowerConfig kPowerHighPrecisionConfig = {PowerAlgo::DOUBLE_FLOAT_TECH};
+static constexpr float INV_P_NEG_TWO = -0.5f;
 
 template <typename T, int TILING_KEY>
 class LpNormUpdate {
@@ -62,8 +62,6 @@ private:
     TBuf<TPosition::VECCALC> xFp32Buf;
     TBuf<TPosition::VECCALC> tFp32Buf;
     TBuf<TPosition::VECCALC> yFp32Buf;
-    // Power 路径 sharedTmpBuffer（仅 TilingKey=2）
-    TBuf<TPosition::VECCALC> sharedTmpBuf;
 
     GlobalTensor<T> inputGMX;
     GlobalTensor<T> outputGMY;
@@ -111,11 +109,6 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Init(GM_ADDR x, GM_ADDR y, c
             pipe.InitBuffer(tBuf, ubLength_ * sizeof(float));
         }
     }
-
-    // Power 路径 sharedTmpBuffer
-    if constexpr (TILING_KEY == TILING_KEY_POWER) {
-        pipe.InitBuffer(sharedTmpBuf, tilingData->powerTmpBufferSize);
-    }
 }
 
 template <typename T, int TILING_KEY>
@@ -156,12 +149,16 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             Sqrt(tFp32, tFp32, currentNum);
             Maxs(yFp32, tFp32, epsEff_, currentNum);
         } else {
-            // Power 路径：先防御性兜底，再 Power，再 Maxs(., eps_eff)
-            // Power 不支持 src/dst 地址重叠，使用 yFp32 作为 Power 输出
+            // Power 路径：复用 V2 已验证的逐元素链，避免高开销通用 Power。
             Maxs(tFp32, xFp32, ZERO_F, currentNum);
-            auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
-            Power<float, false, kPowerHighPrecisionConfig>(yFp32, tFp32, invP_, sharedTmp,
-                                                           static_cast<uint32_t>(currentNum));
+            if (invP_ == INV_P_NEG_TWO) {
+                Sqrt(yFp32, tFp32, currentNum);
+                Reciprocal(yFp32, yFp32, currentNum);
+            } else {
+                Ln(yFp32, tFp32, currentNum);
+                Muls(yFp32, yFp32, invP_, currentNum);
+                Exp(yFp32, yFp32, currentNum);
+            }
             Maxs(yFp32, yFp32, epsEff_, currentNum);
         }
 
@@ -179,12 +176,17 @@ __aicore__ inline void LpNormUpdate<T, TILING_KEY>::Compute(int64_t currentNum)
             Sqrt(tLocal, tLocal, currentNum);
             Maxs(yLocal, tLocal, epsEff_, currentNum);
         } else {
-            // Power 路径（Power 不支持 src/dst 重叠，用 yLocal 作为输出）
+            // Power 路径：复用 V2 已验证的逐元素链，避免高开销通用 Power。
             auto tLocal = tBuf.template Get<float>();
             Maxs(tLocal, xLocal, ZERO_F, currentNum);
-            auto sharedTmp = sharedTmpBuf.template Get<uint8_t>();
-            Power<float, false, kPowerHighPrecisionConfig>(yLocal, tLocal, invP_, sharedTmp,
-                                                           static_cast<uint32_t>(currentNum));
+            if (invP_ == INV_P_NEG_TWO) {
+                Sqrt(yLocal, tLocal, currentNum);
+                Reciprocal(yLocal, yLocal, currentNum);
+            } else {
+                Ln(yLocal, tLocal, currentNum);
+                Muls(yLocal, yLocal, invP_, currentNum);
+                Exp(yLocal, yLocal, currentNum);
+            }
             Maxs(yLocal, yLocal, epsEff_, currentNum);
         }
     }
