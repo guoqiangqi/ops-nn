@@ -137,8 +137,7 @@ static Status SetAttrToInt8Op(const ge::Operator& op_src, ge::Operator& op)
                         op.SetAttr("kernels", kernel_list);
                     } else if (attr_name == "order" && attr_type == ATTR_TYPE_STRING) {
                         // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串
-                        op.SetAttr("data_format",
-                                   attr.contains("s") ? attr["s"].get<std::string>() : std::string(""));
+                        op.SetAttr("data_format", attr.contains("s") ? attr["s"].get<std::string>() : std::string(""));
                     } else if (attr_name.find("scale") != std::string::npos && attr_type == ATTR_TYPE_FLOAT) {
                         // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时取值为 0，不回落默认值
                         float scale_value = 0.0f;
@@ -150,11 +149,9 @@ static Status SetAttrToInt8Op(const ge::Operator& op_src, ge::Operator& op)
                             }
                         }
                         scale_map[attr_name] = scale_value;
-                    } else if (attr_name.find("zero_point") != std::string::npos &&
-                               attr_type == ATTR_TYPE_INT) {
+                    } else if (attr_name.find("zero_point") != std::string::npos && attr_type == ATTR_TYPE_INT) {
                         // 同 scale：属性在而 "i" 键缺省时取值为 0
-                        offset_map[attr_name] =
-                            static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        offset_map[attr_name] = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
                     }
                 }
             }

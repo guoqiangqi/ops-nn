@@ -131,8 +131,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicGRUInplaceFillWind
             if (attr.contains("f")) {
                 std::string quant_offset_x_str = attr["f"];
                 if (!StrToFloat(quant_offset_x_str, quant_offset_x)) {
-                    OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_x value: %s",
-                            quant_offset_x_str.c_str());
+                    OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_x value: %s", quant_offset_x_str.c_str());
                     return FAILED;
                 }
             } else {
@@ -159,8 +158,7 @@ static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicGRUInplaceFillWind
             if (attr.contains("f")) {
                 std::string quant_offset_h_str = attr["f"];
                 if (!StrToFloat(quant_offset_h_str, quant_offset_h)) {
-                    OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_h value: %s",
-                            quant_offset_h_str.c_str());
+                    OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_h value: %s", quant_offset_h_str.c_str());
                     return FAILED;
                 }
             } else {

@@ -144,15 +144,17 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
                     if (attr.value("name", "") != "value") {
                         continue;
                     }
-                    const int32_t attr_type =
-                        (attr.contains("type") && attr["type"].is_number()) ? attr["type"].get<int32_t>() : 0;
+                    const int32_t attr_type = (attr.contains("type") && attr["type"].is_number()) ?
+                                                  attr["type"].get<int32_t>() :
+                                                  0;
                     // 属性 type 与声明不符（非 TENSOR）时按缺失处理，保留初始 TensorDesc
                     if (attr_type != ATTR_TYPE_TENSOR) {
                         continue;
                     }
                     // "t" 键缺省时等价于空 TensorProto：data_type=0（DT_UNDEFINED）
                     const json tp = (attr.contains("t") && attr["t"].is_object()) ? attr["t"] : json::object();
-                    if (tp.contains("raw_data") && tp["raw_data"].is_string() && (tp["raw_data"].get<std::string>().size() > 0U)) {
+                    if (tp.contains("raw_data") && tp["raw_data"].is_string() &&
+                        (tp["raw_data"].get<std::string>().size() > 0U)) {
                         raw_data = tp["raw_data"].get<std::string>();
                         data = reinterpret_cast<uint8_t*>(const_cast<char*>(raw_data.data()));
                     } else {
@@ -205,7 +207,7 @@ static Status ParseOpToGraphConstantOfShape(const Operator& op, Graph& graph)
     auto fill = op::Fill((ori_name + "_Fill").c_str()).set_input_dims(data0).set_input_value(data1);
 
     std::vector<Operator> inputs{data0};
-    std::vector<std::pair<Operator, std::vector<size_t> > > output_indexs;
+    std::vector<std::pair<Operator, std::vector<size_t>>> output_indexs;
     output_indexs.emplace_back(fill, vector<std::size_t>{0});
     graph.SetInputs(inputs).SetOutputs(output_indexs);
     return SUCCESS;

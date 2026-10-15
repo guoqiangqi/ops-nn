@@ -62,11 +62,10 @@ ge::Operator CreateSourceOperator(const std::string& attrs, size_t inputs_size =
 // 场景1：4D 正常解析——strides/dilations 扩成 4 元、pads 重排、kernel_shape 决定 dim_size/trans_2d
 TEST(OnnxConvTransposePluginTest, Parse4DListAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
-        R"({"name":"dilations","type":7,"ints":[1,1]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
-        R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
+                                               R"({"name":"dilations","type":7,"ints":[1,1]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> strides;
     std::vector<int32_t> dilations;
@@ -103,12 +102,11 @@ TEST(OnnxConvTransposePluginTest, Parse4DListAttributes)
 // output_padding 一元前补 0 后按 out_len 扩展；kernel_shape 一元 → trans_2d=true
 TEST(OnnxConvTransposePluginTest, ParseSingleElementLists)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2]},)"
-        R"({"name":"dilations","type":7,"ints":[2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2]},)"
-        R"({"name":"output_padding","type":7,"ints":[1]},)"
-        R"({"name":"kernel_shape","type":7,"ints":[3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2]},)"
+                                               R"({"name":"dilations","type":7,"ints":[2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2]},)"
+                                               R"({"name":"output_padding","type":7,"ints":[1]},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[3]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> strides;
     std::vector<int32_t> dilations;
@@ -135,12 +133,11 @@ TEST(OnnxConvTransposePluginTest, ParseSingleElementLists)
 // 场景1：5D 正常解析——kernel_shape 三元 → dim_size=5，out_len=3，output_padding 扩成 5 元
 TEST(OnnxConvTransposePluginTest, Parse5DListAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
-        R"({"name":"strides","type":7,"ints":[2,2,2]},)"
-        R"({"name":"dilations","type":7,"ints":[2,2,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]},)"
-        R"({"name":"output_padding","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
+                                               R"({"name":"strides","type":7,"ints":[2,2,2]},)"
+                                               R"({"name":"dilations","type":7,"ints":[2,2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]},)"
+                                               R"({"name":"output_padding","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> strides;
     std::vector<int32_t> dilations;
@@ -168,9 +165,8 @@ TEST(OnnxConvTransposePluginTest, Parse5DListAttributes)
 // auto_pad="SAME_LOWER"（该用例必须先于任何带 auto_pad 属性的用例执行）
 TEST(OnnxConvTransposePluginTest, OutputShapeWithoutAutoPadWritesSameLower)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"output_shape","type":7,"ints":[5,7]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"output_shape","type":7,"ints":[5,7]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> output_shape;
     std::string auto_pad;
@@ -185,9 +181,8 @@ TEST(OnnxConvTransposePluginTest, OutputShapeWithoutAutoPadWritesSameLower)
 // 场景4：output_shape 长于 dim_size 时取末尾 out_len 个元素（多余前缀被丢弃）
 TEST(OnnxConvTransposePluginTest, OutputShapeKeepsLastOutLenElements)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"output_shape","type":7,"ints":[1,1,9,11]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"output_shape","type":7,"ints":[1,1,9,11]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> output_shape;
 
@@ -200,11 +195,10 @@ TEST(OnnxConvTransposePluginTest, OutputShapeKeepsLastOutLenElements)
 // 该用例写入 auto_pad 字符串属性，使文件级标志 is_set_auto_pad 置位（粘滞）
 TEST(OnnxConvTransposePluginTest, ParseGroupAutoPadFixedShiftValue)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"group","type":2,"i":2},)"
-        R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"},)"
-        R"({"name":"fixed_shift_value","type":2,"i":35}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"group","type":2,"i":2},)"
+                                               R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"},)"
+                                               R"({"name":"fixed_shift_value","type":2,"i":35}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     int64_t groups = 0;
     std::string auto_pad;
@@ -223,9 +217,8 @@ TEST(OnnxConvTransposePluginTest, ParseGroupAutoPadFixedShiftValue)
 // 仅带 output_shape 的调用不再覆盖 auto_pad（迁移前即为该行为）
 TEST(OnnxConvTransposePluginTest, OutputShapeAfterAutoPadSeenDoesNotOverride)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"output_shape","type":7,"ints":[5,7]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"output_shape","type":7,"ints":[5,7]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> output_shape;
     std::string auto_pad;
@@ -239,10 +232,9 @@ TEST(OnnxConvTransposePluginTest, OutputShapeAfterAutoPadSeenDoesNotOverride)
 // 场景3：缺 kernel_shape（题述"必须有的属性"）——即使 strides/dilations/pads 齐全也 FAILED
 TEST(OnnxConvTransposePluginTest, ReturnFailedWhenKernelShapeMissing)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
-        R"({"name":"dilations","type":7,"ints":[1,1]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
+                                               R"({"name":"dilations","type":7,"ints":[1,1]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
 
     EXPECT_EQ(domi::ParseParamsConvTranspose(op_src, op_dest), domi::FAILED);
@@ -261,9 +253,8 @@ TEST(OnnxConvTransposePluginTest, ReturnFailedWhenNoAttributeKey)
 // 场景3：pads 长度为奇数 → FAILED
 TEST(OnnxConvTransposePluginTest, ReturnFailedWhenPadsLengthOdd)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
 
     EXPECT_EQ(domi::ParseParamsConvTranspose(op_src, op_dest), domi::FAILED);
@@ -272,9 +263,8 @@ TEST(OnnxConvTransposePluginTest, ReturnFailedWhenPadsLengthOdd)
 // 场景3：5D 下 output_padding 源长度小于 out_len(=3) → FAILED
 TEST(OnnxConvTransposePluginTest, ReturnFailedWhenOutputPaddingTooShortFor5D)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
-        R"({"name":"output_padding","type":7,"ints":[1,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
+                                               R"({"name":"output_padding","type":7,"ints":[1,2]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
 
     EXPECT_EQ(domi::ParseParamsConvTranspose(op_src, op_dest), domi::FAILED);
@@ -283,9 +273,8 @@ TEST(OnnxConvTransposePluginTest, ReturnFailedWhenOutputPaddingTooShortFor5D)
 // 场景3：5D 下 output_shape 长度小于 out_len(=3) → FAILED
 TEST(OnnxConvTransposePluginTest, ReturnFailedWhenOutputShapeTooShortFor5D)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
-        R"({"name":"output_shape","type":7,"ints":[8,9]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3,3]},)"
+                                               R"({"name":"output_shape","type":7,"ints":[8,9]}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
 
     EXPECT_EQ(domi::ParseParamsConvTranspose(op_src, op_dest), domi::FAILED);
@@ -294,9 +283,8 @@ TEST(OnnxConvTransposePluginTest, ReturnFailedWhenOutputShapeTooShortFor5D)
 // 场景4：type 不符的 INTS 属性（strides 误标 INT）——迁移前走非 INTS 分支，不写 strides 属性
 TEST(OnnxConvTransposePluginTest, IgnoreStridesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"strides","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"strides","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     std::vector<int32_t> strides;
     int32_t dim_size = 0;
@@ -310,9 +298,8 @@ TEST(OnnxConvTransposePluginTest, IgnoreStridesWithMismatchedType)
 // 场景4：proto3 零值缺键——i 键缺省的 group / fixed_shift_value 按 0 写出（不落回默认）
 TEST(OnnxConvTransposePluginTest, ZeroValueWithoutIKey)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
-        R"({"name":"group","type":2},{"name":"fixed_shift_value","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]},)"
+                                               R"({"name":"group","type":2},{"name":"fixed_shift_value","type":2}]})");
     ge::Operator op_dest = CreateOperator("conv_transpose");
     int64_t groups = -1;
     int64_t fixed_shift_value = -1;
@@ -327,8 +314,7 @@ TEST(OnnxConvTransposePluginTest, ZeroValueWithoutIKey)
 // 场景1/2：input_num 来自 op_src 挂载的输入个数（迁移前 node->input_size()）
 TEST(OnnxConvTransposePluginTest, InputNumFollowsSourceInputsSize)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]}]})", 3);
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3,3]}]})", 3);
     ge::Operator op_dest = CreateOperator("conv_transpose");
     int32_t input_num = 0;
 

@@ -115,10 +115,9 @@ TEST(OnnxScatterNDPluginTest, IgnoreReductionWithMismatchedType)
 // 无关属性（名不匹配）被忽略
 TEST(OnnxScatterNDPluginTest, LastReductionWinsWhenDuplicated)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"reduction","type":3,"s":"add"},)"
-        R"({"name":"axis","type":2,"i":0},)"
-        R"({"name":"reduction","type":3,"s":"min"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"reduction","type":3,"s":"add"},)"
+                                               R"({"name":"axis","type":2,"i":0},)"
+                                               R"({"name":"reduction","type":3,"s":"min"}]})");
     ge::Operator op_dest = CreateOperator("scatter_nd");
 
     EXPECT_EQ(domi::ParseParamsScatterND(op_src, op_dest), domi::SUCCESS);

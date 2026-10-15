@@ -26,8 +26,7 @@ static Status ParseParamsAscendDequantS16(const ge::Operator& op_src, ge::Operat
             if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
                     // 迁移前无 type 校验，只按属性名命中且 i 非 0 置位，命中即结束扫描
-                    if (attr.value("name", "") == "relu_flag" && attr.contains("i") &&
-                        attr["i"].get<int64_t>() != 0) {
+                    if (attr.value("name", "") == "relu_flag" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         relu_flag = true;
                         break;
                     }

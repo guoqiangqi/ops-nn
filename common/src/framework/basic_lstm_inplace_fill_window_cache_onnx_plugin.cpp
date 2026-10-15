@@ -42,10 +42,7 @@ struct BasicLSTMInplaceFillWindowCacheAttr {
 };
 
 // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不落回默认值
-static int64_t GetIntAttrValue(const json& attr)
-{
-    return attr.contains("i") ? attr["i"].get<int64_t>() : 0;
-}
+static int64_t GetIntAttrValue(const json& attr) { return attr.contains("i") ? attr["i"].get<int64_t>() : 0; }
 
 // FLOAT 属性以字符串承载：GE 序列化会省略值为 0 的 "f" 字段，键缺省时属性实际值为 0；
 // 字符串非法时返回 FAILED

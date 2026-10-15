@@ -34,8 +34,7 @@ static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operat
                     }
                 }
                 for (json& attr : attrs["attribute"]) {
-                    if (attr.value("name", "") == "relu_flag" && attr.contains("i") &&
-                        attr["i"].get<int64_t>() != 0) {
+                    if (attr.value("name", "") == "relu_flag" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
                         relu_flag = true;
                         break;
                     }

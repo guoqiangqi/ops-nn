@@ -92,15 +92,12 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& op_src, ge::Oper
 // register npu_fused_add_rms_norm op info to GE
 REGISTER_CUSTOM_OP("FusedAddRmsNorm")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("npu::1::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
+    .OriginOpType(
+        {ge::AscendString("npu::1::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
     .ParseParamsByOperatorFn(ParseParamsNpuFusedAddRmsNorm)
     .ImplyType(ImplyType::TVM);
-}  // namespace domi
+} // namespace domi

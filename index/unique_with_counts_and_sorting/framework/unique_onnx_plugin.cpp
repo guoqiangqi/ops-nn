@@ -74,7 +74,8 @@ static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_des
     op_dest.SetAttr("sorted", sorted);
     op_dest.SetAttr("original_type", "ai.onnx::11::Unique");
 
-    // 迁移前取 node->input_size()/output_size()，解耦后优先读 ONNX 声明的输入/输出个数（input/output 属性列表），取不到时回退描述符计数
+    // 迁移前取 node->input_size()/output_size()，解耦后优先读 ONNX 声明的输入/输出个数（input/output
+    // 属性列表），取不到时回退描述符计数
     const int input_size = static_cast<int>(GetOnnxInputCount(op_src));
     const int output_size = static_cast<int>(GetOnnxOutputCount(op_src));
     op_dest.DynamicInputRegister("x", input_size);

@@ -63,9 +63,8 @@ void ExpectValueTensor(ge::Operator& op_dest, const std::vector<int64_t>& expect
 // 场景1：正常解析——values [1..6] + shape [2,3] → int32 张量 6 元素（24 字节）
 TEST(OnnxInt8GivenIntTensorFillPluginTest, ParseValuesAndShape)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"values","type":7,"ints":[1,2,3,4,5,6]},)"
-        R"({"name":"shape","type":7,"ints":[2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"values","type":7,"ints":[1,2,3,4,5,6]},)"
+                                               R"({"name":"shape","type":7,"ints":[2,3]}]})");
     ge::Operator op_dest = CreateOperator("fill");
 
     EXPECT_EQ(domi::ParseParamsInt8GivenIntTensorFill(op_src, op_dest), domi::SUCCESS);
@@ -119,9 +118,8 @@ TEST(OnnxInt8GivenIntTensorFillPluginTest, ReturnFailedWhenAttributesEmpty)
 // 场景4：values 属性 type 不符（FLOATS）→ 无 type 校验但 ints 为空 → vals 为空 → FAILED
 TEST(OnnxInt8GivenIntTensorFillPluginTest, ReturnFailedWhenValuesTypeMismatched)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"values","type":6,"floats":[1.0,2.0]},)"
-        R"({"name":"shape","type":7,"ints":[1,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"values","type":6,"floats":[1.0,2.0]},)"
+                                               R"({"name":"shape","type":7,"ints":[1,2]}]})");
     ge::Operator op_dest = CreateOperator("fill");
 
     EXPECT_EQ(domi::ParseParamsInt8GivenIntTensorFill(op_src, op_dest), domi::FAILED);

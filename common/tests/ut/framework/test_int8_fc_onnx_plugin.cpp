@@ -35,8 +35,7 @@
 namespace {
 ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name, "TestOp"); }
 
-ge::Operator CreateSourceOperator(const std::string& attrs, size_t input_num = 0,
-                                 size_t output_num = 1)
+ge::Operator CreateSourceOperator(const std::string& attrs, size_t input_num = 0, size_t output_num = 1)
 {
     ge::Operator op_src = CreateOperator("src");
     op_src.SetAttr("attribute", ge::AscendString(attrs.c_str()));
@@ -50,19 +49,17 @@ ge::Operator CreateSourceOperator(const std::string& attrs, size_t input_num = 0
 
 // 4 个含 "scale" 的 FLOAT 属性：字典序 ascend_quant_scale < b_scale < c_scale < dequant_scale，
 // 故排序第 1（ascend_quant_scale）→ ascend_quant_scale，第 4（dequant_scale）→ ascend_dequant_scale
-const char* const kFourScales =
-    R"({"name":"ascend_quant_scale","type":1,"f":"0.5"},{"name":"b_scale","type":1,"f":"1.0"},)"
-    R"({"name":"c_scale","type":1,"f":"2.0"},{"name":"dequant_scale","type":1,"f":"0.125"})";
+const char* const
+    kFourScales = R"({"name":"ascend_quant_scale","type":1,"f":"0.5"},{"name":"b_scale","type":1,"f":"1.0"},)"
+                  R"({"name":"c_scale","type":1,"f":"2.0"},{"name":"dequant_scale","type":1,"f":"0.125"})";
 } // namespace
 
 // 场景1：正常解析——4 scale + 1 zero_point（int64 截断为 int 后显式 cast 成 float）
 // + num_input/num_output/name/original_type
 TEST(OnnxInt8FCPluginTest, ParseAllAttributes)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(std::string(R"({"attribute":[)") + kFourScales +
-                                 R"(,{"name":"y_zero_point","type":2,"i":3}]})",
-                             3);
+    ge::Operator op_src = CreateSourceOperator(
+        std::string(R"({"attribute":[)") + kFourScales + R"(,{"name":"y_zero_point","type":2,"i":3}]})", 3);
     ge::Operator op_dest = CreateOperator("int8_fc");
     std::string name;
     std::string original_type;
@@ -114,12 +111,11 @@ TEST(OnnxInt8FCPluginTest, SortOrderDeterminesQuantAndDequantScale)
 // 第 4 个值非 0 仅告警，ascend_dequant_offset 恒为 0（int32）
 TEST(OnnxInt8FCPluginTest, DequantOffsetForcedZeroWhenFourthZeroPointNonZero)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(std::string(R"({"attribute":[)") + kFourScales +
-                                 R"(,{"name":"a_zero_point","type":2,"i":2},)"
-                                 R"({"name":"b_zero_point","type":2,"i":0},)"
-                                 R"({"name":"c_zero_point","type":2,"i":0},)"
-                                 R"({"name":"d_zero_point","type":2,"i":9}]})");
+    ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kFourScales +
+                                               R"(,{"name":"a_zero_point","type":2,"i":2},)"
+                                               R"({"name":"b_zero_point","type":2,"i":0},)"
+                                               R"({"name":"c_zero_point","type":2,"i":0},)"
+                                               R"({"name":"d_zero_point","type":2,"i":9}]})");
     ge::Operator op_dest = CreateOperator("int8_fc");
     float quant_offset = 9.0f;
     int32_t dequant_offset = 9;

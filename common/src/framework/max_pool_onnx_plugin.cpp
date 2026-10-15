@@ -137,8 +137,9 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
                         }
                         const size_t len = attr_ints.size();
                         if (len & 1U) {
-                            OP_LOGE("MaxPool",
-                                    "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                            OP_LOGE(
+                                "MaxPool",
+                                "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                             return FAILED;
                         }
                         for (size_t i = 0; i < len / 2U; i++) {

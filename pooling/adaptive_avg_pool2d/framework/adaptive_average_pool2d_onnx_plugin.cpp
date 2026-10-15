@@ -39,8 +39,7 @@ static Status ParseParamsAdaptiveAvgPool2d(const ge::Operator& op_src, ge::Opera
                     const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
                     if (attr_name == "output_size" && attr_type == ATTR_TYPE_INTS) {
                         // GE 序列化空 repeated 字段时会省略 "ints" 键，键缺省等价于空列表
-                        if (attr.contains("ints") && attr["ints"].is_array() &&
-                            attr["ints"].size() == ATTR_LOOP_SIZE) {
+                        if (attr.contains("ints") && attr["ints"].is_array() && attr["ints"].size() == ATTR_LOOP_SIZE) {
                             for (json& value : attr["ints"]) {
                                 v_output_size.push_back(static_cast<int>(value.get<int64_t>()));
                             }

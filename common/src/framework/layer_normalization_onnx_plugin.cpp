@@ -58,7 +58,8 @@ static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Oper
 
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
 
-    // 迁移前 no_beta 由 NodeProto::input_size() 判定，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
+    // 迁移前 no_beta 由 NodeProto::input_size() 判定，解耦后优先读 ONNX 声明的输入个数（input
+    // 属性列表），取不到时回退描述符计数
     bool no_beta = (GetOnnxInputCount(op_src) == REQUIRED_INPUT_NUM);
 
     int begin_norm_axis = -1;
@@ -84,8 +85,7 @@ static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Oper
                         if (attr.contains("f")) {
                             std::string epsilon_str = attr["f"];
                             if (!StrToFloat(epsilon_str, epsilon)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s",
-                                        epsilon_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", epsilon_str.c_str());
                                 return FAILED;
                             }
                         } else {

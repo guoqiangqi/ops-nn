@@ -101,8 +101,7 @@ static Status GetFloatFromAttr(const json& attr, const std::string& attr_name, g
     }
     const std::string value_str = attr["f"];
     if (!StrToFloat(value_str, value)) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "invalid float value of attr %s: %s", attr_name.c_str(),
-                value_str.c_str());
+        OP_LOGE(GetOpName(op_dest).c_str(), "invalid float value of attr %s: %s", attr_name.c_str(), value_str.c_str());
         return FAILED;
     }
     return SUCCESS;
@@ -142,8 +141,7 @@ static Status SetInt8ConvInfo(const ge::Operator& op_src, ge::Operator& op_dest,
                         AppendIntsFromAttr(attr, tbeAttr.dilations);
                     } else if (attr_name == "groups" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
-                        tbeAttr.groups =
-                            static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        tbeAttr.groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
                     } else if (attr_name == "Y_scale" && attr_type == ATTR_TYPE_FLOAT) {
                         if (GetFloatFromAttr(attr, attr_name, op_dest, tbeAttr.Y_scale) != SUCCESS) {
                             return FAILED;

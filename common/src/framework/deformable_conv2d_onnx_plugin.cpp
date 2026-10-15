@@ -158,8 +158,7 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                     }
                     if (attr_name == "deformable_groups" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值
-                        deformable_groups =
-                            static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        deformable_groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
                     }
                     if (attr_name == "groups" && attr_type == ATTR_TYPE_INT) {
                         groups = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);

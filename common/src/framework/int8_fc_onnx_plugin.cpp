@@ -66,17 +66,14 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
                         if (attr.contains("f")) {
                             std::string scale_str = attr["f"];
                             if (!StrToFloat(scale_str, scale_value)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s",
-                                        scale_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
                                 return FAILED;
                             }
                         }
                         scale_map[attr_name] = scale_value;
-                    } else if (attr_name.find("zero_point") != std::string::npos &&
-                               attr_type == ATTR_TYPE_INT) {
+                    } else if (attr_name.find("zero_point") != std::string::npos && attr_type == ATTR_TYPE_INT) {
                         // 同 scale：属性在而 "i" 键缺省时取值为 0
-                        offset_map[attr_name] =
-                            static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        offset_map[attr_name] = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
                     }
                 }
             }

@@ -311,8 +311,7 @@ static Status AvgLpPoolUpdateFormat(Operator& op, Format format)
             OP_LOGE(GetOpName(op).c_str(), "update output y format failed.");
             return FAILED;
         }
-        OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d",
-                op.GetOutputDesc("y").GetFormat());
+        OP_LOGD(GetOpName(op).c_str(), "update output y format success, now is %d", op.GetOutputDesc("y").GetFormat());
     }
     return SUCCESS;
 }

@@ -97,13 +97,12 @@ void ExpectBoolAttr(const ge::Operator& op_dest, const char* name, bool expect)
 // 原名写为 "exclusive"，name 取 op_src 名
 TEST(OnnxAveragePoolPluginTest, Parse2DAttributesAllSet)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,3]},)"
-        R"({"name":"strides","type":7,"ints":[1,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
-        R"({"name":"ceil_mode","type":2,"i":1},)"
-        R"({"name":"count_include_pad","type":2,"i":1},)"
-        R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,3]},)"
+                                               R"({"name":"strides","type":7,"ints":[1,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
+                                               R"({"name":"ceil_mode","type":2,"i":1},)"
+                                               R"({"name":"count_include_pad","type":2,"i":1},)"
+                                               R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -143,9 +142,8 @@ TEST(OnnxAveragePoolPluginTest, UseDefaultsWhenOptionalAttributesMissing)
 // dims 提升为 2 且 trans_2d=true；strides 缺失时仍按 dims 补 {1,1,1,1}
 TEST(OnnxAveragePoolPluginTest, Parse1DAttributesSetTrans2d)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
-        R"({"name":"strides","type":7,"ints":[2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
+                                               R"({"name":"strides","type":7,"ints":[2]}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -160,11 +158,10 @@ TEST(OnnxAveragePoolPluginTest, Parse1DAttributesSetTrans2d)
 // pads 仍按 [begin..., end...] 逐元素交错重排（迁移前对任意偶数长度都如此处理）
 TEST(OnnxAveragePoolPluginTest, Parse3DAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
-        R"({"name":"strides","type":7,"ints":[1,1,1]},)"
-        R"({"name":"pads","type":7,"ints":[1,1,1,2,2,2]},)"
-        R"({"name":"ceil_mode","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
+                                               R"({"name":"strides","type":7,"ints":[1,1,1]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,1,1,2,2,2]},)"
+                                               R"({"name":"ceil_mode","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -180,9 +177,8 @@ TEST(OnnxAveragePoolPluginTest, Parse3DAttributes)
 // 前两个元素（value[2]/value[3] 置 0）→ [1,2,0,0]
 TEST(OnnxAveragePoolPluginTest, Parse1DPadsKeepsBeginEndOnly)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
-        R"({"name":"pads","type":7,"ints":[1,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2]}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -198,29 +194,29 @@ TEST(OnnxAveragePoolPluginTest, ParseAutoPadMapping)
     const char* kKernelShape = R"({"name":"kernel_shape","type":7,"ints":[2,2]})";
 
     {
-        ge::Operator op_src = CreateSourceOperator(
-            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"SAME_LOWER"}]})");
+        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
+                                                   R"(,{"name":"auto_pad","type":3,"s":"SAME_LOWER"}]})");
         ge::Operator op_dest = CreateOperator("avgpool");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "SAME");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"VALID"}]})");
+        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
+                                                   R"(,{"name":"auto_pad","type":3,"s":"VALID"}]})");
         ge::Operator op_dest = CreateOperator("avgpool");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "VALID");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"PICK_UNKNOWN"}]})");
+        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
+                                                   R"(,{"name":"auto_pad","type":3,"s":"PICK_UNKNOWN"}]})");
         ge::Operator op_dest = CreateOperator("avgpool");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3}]})");
+        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
+                                                   R"(,{"name":"auto_pad","type":3}]})");
         ge::Operator op_dest = CreateOperator("avgpool");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "");
@@ -231,12 +227,11 @@ TEST(OnnxAveragePoolPluginTest, ParseAutoPadMapping)
 // strides/pads 有 type 无 ints（空列表）→ 按缺失补默认值
 TEST(OnnxAveragePoolPluginTest, ParseZeroIntKeysAndEmptyIntsLists)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"ceil_mode","type":2},)"
-        R"({"name":"count_include_pad","type":2},)"
-        R"({"name":"strides","type":7},)"
-        R"({"name":"pads","type":7}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"ceil_mode","type":2},)"
+                                               R"({"name":"count_include_pad","type":2},)"
+                                               R"({"name":"strides","type":7},)"
+                                               R"({"name":"pads","type":7}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -251,13 +246,12 @@ TEST(OnnxAveragePoolPluginTest, ParseZeroIntKeysAndEmptyIntsLists)
 // ceil_mode 误标 INTS、count_include_pad 误标 STRING，均不参与解析（保默认值）
 TEST(OnnxAveragePoolPluginTest, IgnoreAttributesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"strides","type":2,"i":5},)"
-        R"({"name":"pads","type":1,"f":"1"},)"
-        R"({"name":"auto_pad","type":2,"s":"SAME_UPPER"},)"
-        R"({"name":"ceil_mode","type":7,"ints":[1]},)"
-        R"({"name":"count_include_pad","type":3,"s":"1"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"strides","type":2,"i":5},)"
+                                               R"({"name":"pads","type":1,"f":"1"},)"
+                                               R"({"name":"auto_pad","type":2,"s":"SAME_UPPER"},)"
+                                               R"({"name":"ceil_mode","type":7,"ints":[1]},)"
+                                               R"({"name":"count_include_pad","type":3,"s":"1"}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -271,10 +265,9 @@ TEST(OnnxAveragePoolPluginTest, IgnoreAttributesWithMismatchedType)
 // 场景4：负值边界——迁移前对 kernel_shape/strides/pads/ceil_mode 无任何范围校验，原值透传
 TEST(OnnxAveragePoolPluginTest, ParseNegativeValuesWithoutValidation)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[-2,-2]},)"
-        R"({"name":"pads","type":7,"ints":[-1,-2,-3,-4]},)"
-        R"({"name":"ceil_mode","type":2,"i":-1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[-2,-2]},)"
+                                               R"({"name":"pads","type":7,"ints":[-1,-2,-3,-4]},)"
+                                               R"({"name":"ceil_mode","type":2,"i":-1}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::SUCCESS);
@@ -302,18 +295,15 @@ TEST(OnnxAveragePoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalid)
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"strides","type":7,"ints":[1,1]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1]}]})");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[]}]})");
         EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::FAILED);
     }
     {
@@ -326,9 +316,8 @@ TEST(OnnxAveragePoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalid)
 // 场景3：pads 奇数长度 → FAILED（迁移前 OP_LOGE 后返回 FAILED，与 kernel_shape 是否合法无关）
 TEST(OnnxAveragePoolPluginTest, ReturnFailedWhenPadsOddLength)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("avgpool");
 
     EXPECT_EQ(domi::ParseParamsAveragePool(op_src, op_dest), domi::FAILED);

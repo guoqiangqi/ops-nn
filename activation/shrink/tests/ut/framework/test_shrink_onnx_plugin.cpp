@@ -46,8 +46,8 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——bias/lambd 均存在时按实际值写入（均取非默认值，可区分默认值兜底）
 TEST(OnnxShrinkPluginTest, ParseBiasAndLambd)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(R"({"attribute":[{"name":"bias","type":1,"f":"0.7"},{"name":"lambd","type":1,"f":"0.3"}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"bias","type":1,"f":"0.7"},{"name":"lambd","type":1,"f":"0.3"}]})");
     ge::Operator op_dest = CreateOperator("shrink");
     float bias = -1.0f;
     float lambd = -1.0f;

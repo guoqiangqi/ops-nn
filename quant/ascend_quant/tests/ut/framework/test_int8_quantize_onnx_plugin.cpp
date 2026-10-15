@@ -82,8 +82,8 @@ TEST(OnnxInt8QuantizePluginTest, InvalidScaleValueFails)
 {
     const char* invalid_values[] = {"", "abc", "1e999"};
     for (const char* value : invalid_values) {
-        ge::Operator op_src = CreateSourceOperator(
-            std::string(R"({"attribute":[{"name":"Y_scale","type":1,"f":")") + value + R"("}]})");
+        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[{"name":"Y_scale","type":1,"f":")") +
+                                                   value + R"("}]})");
         ge::Operator op_dest = CreateOperator("int8_quantize");
         float scale = 0.0f;
 
