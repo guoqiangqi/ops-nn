@@ -150,9 +150,8 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     const int64_t* vocabStartPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_INDEX);
     const int64_t* vocabEndPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_INDEX);
     if (vocabStartPtr == nullptr || vocabEndPtr == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(tilingContext->GetNodeName(),
-                                               "vocab_start_index, vocab_end_index", "nullptr",
-                                               "vocab_start_index and vocab_end_index must not be nullptr");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(tilingContext->GetNodeName(), "vocab_start_index, vocab_end_index",
+                                               "nullptr", "vocab_start_index and vocab_end_index must not be nullptr");
         return false;
     }
     vocabStart_ = *vocabStartPtr;
