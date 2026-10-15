@@ -86,7 +86,7 @@ __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
  *   - x1: INT8, ND, transpose_x1=false;
  *   - x2: packed INT4, FRACTAL_NZ, transpose_x2=false/true;
  *   - scale: UINT64, ND, [x2Batch, ceilDiv(K, groupSizeK), N];
- *   - bias: optional INT32, converted to FP32 and added on AIV after all groups;
+ *   - bias: optional INT32, converted to FP16 and added on AIV after all groups;
  *   - y: FP16, ND.
  * offset and pertokenScale remain in the public operator signature but must be
  * rejected by host checking and are therefore not carried by this structure.
