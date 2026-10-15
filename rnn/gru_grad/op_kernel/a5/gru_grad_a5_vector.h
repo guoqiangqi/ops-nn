@@ -670,6 +670,9 @@ __aicore__ inline void VecProcessBand()
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t hAb = this->H / 2;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
+    // A1-P3a: 全宽 M3 的 cp 跨迭代恒定——外提（逐步免 ~10 条标量装配）
+    DataCopyExtParams cpBand(static_cast<uint16_t>(mCnt), static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0,
+                             0);
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
     this->DcciStepSlices(this->T - 1);
@@ -701,10 +704,14 @@ __aicore__ inline void VecProcessBand()
                 static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
             SyncVtoM2();   // 带0 VF 的 ubTmp3 读 → 带1 M2 写 WAR（V→M2 定向）
         }
+        ggsync::VecWaitCubeBand1();     // A1-P3a: B1——末带 Fixpipe 落地（早于 C2V）
+        if (mCnt > 0) {
+            // 带 1 gemmRes M2 预发射：装载延迟藏进 B1→C2V 间隔（band1 关键段缩短）
+            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
+        }
         ggsync::VecWaitCube();       // C2V: GEMM(t+1) 全就绪
         if (mCnt > 0) {
-            // 带 1: gemmRes M2 + 折叠 VF + 全宽 M3（staging 两带列区均已写齐）
-            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
+            // 带 1: 折叠 VF + 全宽 M3（staging 两带列区均已写齐）
             SyncM2toV();
             asc_vf_call<GateGradsBandVF<float>>(
                 (__ubuf__ float*)this->ubTmp.GetPhyAddr(),          (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),
@@ -719,10 +726,8 @@ __aicore__ inline void VecProcessBand()
             SyncVtoM3();
             if constexpr (sizeof(DTYPE) == 4) {
                 // 全宽 staging 单 M3（P1c 同参共享；H%8==0 ⟹ hA==H，块长=3H 连续）
-                DataCopyExtParams cp(static_cast<uint16_t>(mCnt),
-                                     static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0, 0);
-                DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cp);
-                DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cp);
+                DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cpBand);
+                DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
             }
             SyncM3toV();
         }
@@ -730,9 +735,10 @@ __aicore__ inline void VecProcessBand()
         ggsync::VecSignalCube();
         this->ProcessVectorTail(tIdx);
     }
-    // 尾步 epilogue: 消费 GEMM(0) 的 B0/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
+    // 尾步 epilogue: 消费 GEMM(0) 的 B0/B1/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
     // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
     ggsync::VecWaitCubeBand();
+    ggsync::VecWaitCubeBand1();
     ggsync::VecWaitCube();
     this->AccumulateDhPrev(0);
     this->VecProcessFinalize();
