@@ -570,11 +570,26 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+// PlatformInfo 缺失时无法判定 SoC（此时基类走 CompileInfo 取 coreNum/ubSize，其中不含 SoC 版本），
+// 按非 950 处理，不把平台信息缺失当成 950。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::GetWorkspaceSize()
 {
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    // Ascend950 置 0 的依据：kernel 入口未把 workspace 透传给 small kernel 模板，模板及其
+    // 公共依赖（pool_utils/arch35 data_move）也无 SyncAll / GetUserWorkspace / GetSysWorkspace
+    // 等系统 workspace 消费点。其余 SoC（含 Ascend350）沿用原有 WORKSPACE_SIZE；
+    // PlatformInfo 缺失时按非 950 同样保留该常量。
+    workspaces[0] = IsAscend950Soc(context_) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
