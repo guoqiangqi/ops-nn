@@ -39,10 +39,11 @@ def main():
         ends = [shape[0]] if boundaries is None else boundaries
         for g, (start, end) in enumerate(zip(starts, ends)):
             part = x[start:end].float()
-            amax = part.abs().amax()
+            amax = part.abs().amax() if scale is None or output_amax else None
             q = scale[g] if scale is not None else 15.0 / torch.clamp_min(amax, 1e-30)
             result.append((part * q).to(torch.float8_e4m3fn))
-            maxima.append(amax.to(dtype))
+            if output_amax:
+                maxima.append(amax.to(dtype))
         y = torch.cat(result, dim=0)
         return y, torch.stack(maxima) if output_amax else None
 

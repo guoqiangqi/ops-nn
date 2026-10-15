@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 
-NAME_COLUMNS = ("OP Name", "Op Name", "OpName", "Task Name", "Name")
-DURATION_COLUMNS = ("Duration(us)", "Duration (us)", "Duration", "Task Duration(us)")
+NAME_COLUMNS = ("OP Type", "Op Name")
+DURATION_COLUMNS = ("Task Duration(us)",)
 
 
 def first_present(row, candidates):
@@ -20,13 +20,13 @@ def first_present(row, candidates):
 
 def collect(profile_dir):
     matches = []
-    for path in profile_dir.rglob("*.csv"):
+    for path in profile_dir.rglob("op_summary_*.csv"):
         try:
             with path.open(encoding="utf-8-sig", newline="") as handle:
                 for row in csv.DictReader(handle):
                     name = first_present(row, NAME_COLUMNS)
                     duration = first_present(row, DURATION_COLUMNS)
-                    if name and duration and "grouped_quant_max_v2" in name.lower():
+                    if name and duration and "groupedquantmaxv2" in name.lower().replace("_", ""):
                         matches.append((float(duration), str(path)))
         except (UnicodeError, ValueError, OSError):
             continue
