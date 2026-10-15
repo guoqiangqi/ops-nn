@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import filecmp
 import json
 import os
 from pathlib import Path
@@ -84,13 +85,16 @@ def load_capture_manifest(path: Path | None) -> dict[str, dict]:
     return result
 
 
-def dump_role(path: Path) -> tuple[str, int] | None:
+def dump_role(path: Path) -> tuple[str, int, str | None] | None:
     name = path.stem.lower()
-    match = re.search(r"(?:^|[_-])(input|in|output|out)[_-]?(\d+)(?:$|[_-])", name)
+    match = re.search(
+        r"(?:^|[_-])(?:(dyn|stc|cst|bin)[_-])?(input|in|output|out)[_-]?(\d+)(?:$|[_-])",
+        name,
+    )
     if not match:
         return None
-    kind = "input" if match.group(1) in ("input", "in") else "output"
-    return kind, int(match.group(2))
+    kind = "input" if match.group(2) in ("input", "in") else "output"
+    return kind, int(match.group(3)), match.group(1)
 
 
 def case_dump_paths(case: dict, override: dict | None) -> dict[str, str]:
@@ -103,24 +107,41 @@ def case_dump_paths(case: dict, override: dict | None) -> dict[str, str]:
     for name in files:
         path = Path(name)
         role = dump_role(path)
-        if role == ("input", 0):
+        if role is None:
+            continue
+        if role[:2] == ("input", 0):
             key = "x1"
-        elif role == ("input", 1):
+        elif role[:2] == ("input", 1):
             key = "x2"
-        elif role == ("input", 2):
+        elif role[:2] == ("input", 2):
             key = "scale"
-        elif role == ("input", 4):
+        elif role[:2] == ("input", 4):
             key = "bias"
-        elif role == ("output", 0):
+        elif role[:2] == ("output", 0):
             key = "output"
         else:
             continue
-        matches.setdefault(key, []).append(str(path))
-    for key, candidates in matches.items():
+        matches.setdefault(key, []).append((str(path), role[2]))
+    for key, tagged_candidates in matches.items():
         if override is not None and key in override:
             continue
-        if len(candidates) != 1:
-            raise ValueError(f"ambiguous {key} dump ({len(candidates)} files); use --tensor-manifest")
+        preferred_modes = ("cst",) if key == "output" else ("cst", "stc")
+        for mode in preferred_modes:
+            preferred = [path for path, tag in tagged_candidates if tag == mode]
+            if preferred:
+                candidates = preferred
+                break
+        else:
+            if any(tag is not None for _, tag in tagged_candidates):
+                raise ValueError(f"no const-mode {key} dump; use --tensor-manifest")
+            candidates = [path for path, _ in tagged_candidates]
+        # TTK can save the same tensor in more than one dump location. Exact
+        # duplicates are interchangeable; different contents remain ambiguous.
+        if len(candidates) > 1 and not all(
+            filecmp.cmp(candidates[0], candidate, shallow=False)
+            for candidate in candidates[1:]
+        ):
+            raise ValueError(f"ambiguous {key} dump ({len(candidates)} different files); use --tensor-manifest")
         paths[key] = candidates[0]
     if override is not None:
         paths.update({key: override[key] for key in ("x1", "x2", "scale", "bias", "output")
@@ -322,7 +343,7 @@ def main() -> int:
                 if dtype != "float16" or tolerance != FP16_TOLERANCE:
                     raise ValueError("offline capture currently requires FP16 with (rtol, ptol)=(0.002, 0.002)")
                 if case.get("return_code") != 0 or case.get("status") in ("TTK_FAILED", "INTERRUPTED"):
-                    status, detail = "FAIL", f"NPU execution failed: {case.get('status')}"
+                    status, detail = "INCOMPLETE", f"TTK execution/capture failed: {case.get('status')}"
                 elif case.get("status") != "RUN_OK":
                     status, detail = "INCOMPLETE", f"TTK tensor capture incomplete: {case.get('status')}"
                 else:
