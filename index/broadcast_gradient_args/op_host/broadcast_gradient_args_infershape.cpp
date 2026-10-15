@@ -69,6 +69,30 @@ static void ComputeOutputDims(const gert::Tensor* x1_tensor, const gert::Tensor*
 }
 
 template <typename T>
+static std::string DimsToString(const gert::Tensor* tensor, size_t len)
+{
+    std::string res = "[";
+    const T* data = tensor->GetData<T>();
+    for (size_t i = 0; i < len; i++) {
+        if (i != 0) {
+            res += ", ";
+        }
+        res += std::to_string(data[i]);
+    }
+    res += "]";
+    return res;
+}
+
+template <typename T>
+static void LogBroadcastRulesViolation(const gert::InferShapeContext* context, const gert::Tensor* x1_tensor,
+                                       const gert::Tensor* x2_tensor, size_t x1_len, size_t x2_len)
+{
+    std::string shapesMsg = DimsToString<T>(x1_tensor, x1_len) + " and " + DimsToString<T>(x2_tensor, x2_len);
+    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1, x2", shapesMsg.c_str(),
+                                           "x1 and x2 do not satisfy broadcasting rules");
+}
+
+template <typename T>
 static ge::graphStatus InferShape4BroadcastGradientArgsImpl(const gert::InferShapeContext* context,
                                                             const gert::Tensor* x1_tensor,
                                                             const gert::Tensor* x2_tensor, const gert::Shape* x1_shape,
@@ -98,12 +122,12 @@ static ge::graphStatus InferShape4BroadcastGradientArgsImpl(const gert::InferSha
     bool shape_equal_flag = true;
     if (x1_shape_len < max_shape_len) {
         if (!BroadcastGradientArgsTensorCheck<T>(x1_tensor, x2_tensor, x1_shape_len, x2_shape_len, shape_equal_flag)) {
-            OP_LOGE(context->GetNodeName(), "Inputs x1 and x2 do not satisfy broadcasting rules");
+            LogBroadcastRulesViolation<T>(context, x1_tensor, x2_tensor, x1_shape_len, x2_shape_len);
             return ge::GRAPH_FAILED;
         }
     } else {
         if (!BroadcastGradientArgsTensorCheck<T>(x2_tensor, x1_tensor, x2_shape_len, x1_shape_len, shape_equal_flag)) {
-            OP_LOGE(context->GetNodeName(), "Inputs x1 and x2 do not satisfy broadcasting rules");
+            LogBroadcastRulesViolation<T>(context, x1_tensor, x2_tensor, x1_shape_len, x2_shape_len);
             return ge::GRAPH_FAILED;
         }
     }
@@ -150,7 +174,9 @@ graphStatus InferShape4BroadcastGradientArgs(gert::InferShapeContext* context)
     ge::DataType x1_dtype = x1_tensor->GetDataType();
     ge::DataType x2_dtype = x2_tensor->GetDataType();
     if (x1_dtype != x2_dtype) {
-        OP_LOGE(context->GetNodeName(), "x1 and x2 must have same data type!");
+        std::string dtypeMsg = Ops::Base::ToString(x1_dtype) + " and " + Ops::Base::ToString(x2_dtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x1, x2", dtypeMsg.c_str(),
+                                               "x1 and x2 should have the same dtype");
         return ge::GRAPH_FAILED;
     }
     // 设置输出shape为-1
@@ -169,7 +195,8 @@ graphStatus InferShape4BroadcastGradientArgs(gert::InferShapeContext* context)
                                                                  y1_shape, y2_shape);
         }
         default: {
-            OP_LOGE(context->GetNodeName(), "x1 and x2 only support INT_32 or INT_64!");
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x1", Ops::Base::ToString(x1_dtype).c_str(),
+                                      "int32 or int64");
             return ge::GRAPH_FAILED;
         }
     }
