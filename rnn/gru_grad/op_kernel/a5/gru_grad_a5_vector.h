@@ -219,6 +219,11 @@ __aicore__ inline void InitFastPathCache()
         const int64_t pfRows = (mCnt < this->vecBTile_) ? mCnt : this->vecBTile_;
         this->dhPrevUbPath_ = !this->tiling->isSeqLength && hTiles == 1 && bTiles == 1;
         this->pfCapOk_ = bTiles == 1 && pfRows * hAFull <= this->allocLength;
+        // A1-P2: 带化分派——scatter 域之上加 T>=2（首步无 GEMM 前驱走全 H 路径）与 H%128==0
+        // （带宽 hAb=H/2 需 %VL==0 且 >=VL）。预取命中由 pfCapOk_ && mCnt>0 && !seq && T>=2
+        // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。
+        this->bandPath_ = this->dhPrevUbPath_ && this->pfCapOk_ && this->mergedShapeOk_ && this->scatterVOk_ &&
+                          this->T >= 2 && (this->H % 128) == 0 && mCnt > 0 && mCnt <= this->stagingCapRows_;
     }
     this->fastPathInit_ = true;
 }
@@ -635,6 +640,102 @@ __aicore__ inline void PrefetchFallback(int64_t tIdx, bool isReverse, int64_t ne
         }
         this->hpPrefetched = true;
     }
+}
+
+// A1-P2: 预取视图乒乓消费（门控 ×4 + hp）——带路径每迭代一次。
+// ⚠ hp 换出缓冲（ubGate）恰持 dhFromH(t+1)（上步 VF 就地写入），本迭代带折叠消费，
+// Tail 预取在其后覆写——乒乓自洽，无需新缓冲。预取命中为构造性保证（bandPath_ 谓词）。
+__aicore__ inline void ConsumePrefetchSwaps()
+{
+    LocalTensor<float> tv;
+    tv = this->ubUpdate; this->ubUpdate = this->ubNUpdate; this->ubNUpdate = tv;
+    tv = this->ubNew; this->ubNew = this->ubNNew; this->ubNNew = tv;
+    tv = this->ubReset; this->ubReset = this->ubNReset; this->ubNReset = tv;
+    tv = this->ubHN; this->ubHN = this->ubNHN; this->ubNHN = tv;
+    this->gatesPrefetched = false;
+    LocalTensor<float> th = this->ubHPrev;
+    this->ubHPrev = this->ubGate;
+    this->ubGate = th;
+    this->hpPrefetched = false;
+}
+
+// A1-P2: 带化主循环——步周期 = G' + 2L + A'/2 的收益兑现段。
+// 时间线: [Wait B0 → 带0 (与 AIC 带1 GEMM 重叠) → Wait C2V → 带1 → M3/DCCI/V2C → Tail]
+// 首步 (T-1) 无 GEMM 前驱 → 现行全 H 路径；尾步 epilogue 消费 GEMM(0) 的 B0/C2V 并以
+// 现行 AccumulateDhPrev(0) 物化 dhPrev(0)（flag 平衡: 每步 B0/C2V 各 1 set 1 wait×2AIV）。
+__aicore__ inline void VecProcessBand()
+{
+    this->dhFromHInHp_ = true;
+    const int64_t mStart = this->mStart_, mCnt = this->mCnt_;
+    const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
+    const int64_t hAb = this->H / 2;
+    const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
+    // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
+    this->ProcessVector(this->T - 1);
+    this->DcciStepSlices(this->T - 1);
+    ggsync::VecSignalCube();
+    this->ProcessVectorTail(this->T - 1);
+    for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) {
+        const bool isReverse = (this->tiling->direction != 0);
+        const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
+        const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
+        ggsync::VecWaitCubeBand();   // B0: GEMM(t+1) 带0 就绪
+        if (mCnt > 0) {
+            this->ConsumePrefetchSwaps();
+            // 带 0: gemmRes M2 + 折叠 VF（与 AIC 带1 GEMM 重叠窗口）
+            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAb, this->H - hAb);
+            SyncM2toV();
+            asc_vf_call<GateGradsBandVF<float>>(
+                (__ubuf__ float*)this->ubTmp.GetPhyAddr(),          // dGi staging 全宽
+                (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),         // dGh staging 全宽
+                (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // dhFromH(t) 带写出（就地）
+                (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),  // hp 保留带写
+                (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),         // gemmRes 带紧凑
+                (__ubuf__ float*)this->ubNDy.GetPhyAddr(),          // dy(t) 带
+                (__ubuf__ float*)this->ubGate.GetPhyAddr(),         // dhFromH(t+1) 带（换出缓冲）
+                (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),       // z
+                (__ubuf__ float*)this->ubNew.GetPhyAddr(),          // n
+                (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // hp(t)
+                (__ubuf__ float*)this->ubHN.GetPhyAddr(),           // hn
+                (__ubuf__ float*)this->ubReset.GetPhyAddr(),        // r
+                static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
+            SyncVtoM2();   // 带0 VF 的 ubTmp3 读 → 带1 M2 写 WAR（V→M2 定向）
+        }
+        ggsync::VecWaitCube();       // C2V: GEMM(t+1) 全就绪
+        if (mCnt > 0) {
+            // 带 1: gemmRes M2 + 折叠 VF + 全宽 M3（staging 两带列区均已写齐）
+            CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
+            SyncM2toV();
+            asc_vf_call<GateGradsBandVF<float>>(
+                (__ubuf__ float*)this->ubTmp.GetPhyAddr(),          (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),
+                (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),
+                (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),         (__ubuf__ float*)this->ubNDy.GetPhyAddr(),
+                (__ubuf__ float*)this->ubGate.GetPhyAddr(),         (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),
+                (__ubuf__ float*)this->ubNew.GetPhyAddr(),          (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),
+                (__ubuf__ float*)this->ubHN.GetPhyAddr(),           (__ubuf__ float*)this->ubReset.GetPhyAddr(),
+                static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb),
+                static_cast<uint32_t>(hAb), vfVL);
+            this->hpPreserved_ = true;
+            SyncVtoM3();
+            if constexpr (sizeof(DTYPE) == 4) {
+                // 全宽 staging 单 M3（P1c 同参共享；H%8==0 ⟹ hA==H，块长=3H 连续）
+                DataCopyExtParams cp(static_cast<uint16_t>(mCnt),
+                                     static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0, 0);
+                DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cp);
+                DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cp);
+            }
+            SyncM3toV();
+        }
+        this->DcciStepSlices(tIdx);
+        ggsync::VecSignalCube();
+        this->ProcessVectorTail(tIdx);
+    }
+    // 尾步 epilogue: 消费 GEMM(0) 的 B0/C2V（flag 平衡）+ dhPrev(0) 物化（现行 Accumulate 复用，
+    // 读 ubHPrev 的 dhFromH(0) + dhPrevF32(0) 全量 M2）
+    ggsync::VecWaitCubeBand();
+    ggsync::VecWaitCube();
+    this->AccumulateDhPrev(0);
+    this->VecProcessFinalize();
 }
 
 __aicore__ inline void InitDhPrev()
