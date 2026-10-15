@@ -12,19 +12,14 @@
  * \file npu_ge_glu_v2_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuGeglu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGeglu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.SetAttr("dim", -1);
     op_dest.SetAttr("approximate", 1);
     return SUCCESS;
@@ -40,6 +35,6 @@ REGISTER_CUSTOM_OP("GeGluV2")
                    ge::AscendString("ai.onnx::16::NPUGeglu"), ge::AscendString("ai.onnx::17::NPUGeglu"),
 
                    ge::AscendString("ai.onnx::18::NPUGeglu")})
-    .ParseParamsFn(ParseParamsNpuGeglu)
+    .ParseParamsByOperatorFn(ParseParamsNpuGeglu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

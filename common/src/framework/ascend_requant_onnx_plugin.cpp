@@ -8,23 +8,36 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsAscendRequant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendRequant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
-            relu_flag = true;
-            break;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前无 type 校验，只按属性名命中且 i 非 0 置位，命中即结束扫描
+                    if (attr.value("name", "") == "relu_flag" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
+                        relu_flag = true;
+                        break;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -44,6 +57,6 @@ REGISTER_CUSTOM_OP("AscendRequant")
                    ge::AscendString("ai.onnx::18::AscendRequant"), ge::AscendString("ai.onnx::19::AscendRequant"),
                    ge::AscendString("ai.onnx::20::AscendRequant"), ge::AscendString("ai.onnx::21::AscendRequant"),
                    ge::AscendString("ai.onnx::22::AscendRequant")})
-    .ParseParamsFn(ParseParamsAscendRequant)
+    .ParseParamsByOperatorFn(ParseParamsAscendRequant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

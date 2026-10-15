@@ -12,10 +12,17 @@
  * \file mean_variance_normalization_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
+using json = nlohmann::json;
 static const int OUTPUT_SIZE = 1;
+static const int32_t ATTR_TYPE_INTS = 7;
+
 struct MeanVarianceNormalizationAttr {
     std::vector<int> v_axes = {};
     std::vector<int> DefaultAxes = {0, 2, 3};
@@ -23,13 +30,24 @@ struct MeanVarianceNormalizationAttr {
     bool set_axes_flag = false;
 };
 
-static Status UpdateAttrFromOnnx(const ge::onnx::NodeProto* node, MeanVarianceNormalizationAttr& node_attr)
+static Status UpdateAttrFromOnnx(const json& attrs, MeanVarianceNormalizationAttr& node_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axes" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            node_attr.set_axes_flag = true;
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.v_axes.push_back(attr.ints(i));
+    if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
+        return SUCCESS;
+    }
+    for (const json& attr : attrs["attribute"]) {
+        std::string attr_name = attr.value("name", "");
+        // 属性 type 与声明不符（非 INTS）时按缺失处理，保留默认值
+        const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+        if (attr_name != "axes" || attr_type != ATTR_TYPE_INTS) {
+            continue;
+        }
+        // GE 序列化 ints 属性时会省略空列表的 "ints" 字段，此时等价于空列表；
+        // 属性命中即置位 flag，空列表也写出空向量，不落回默认值；同名属性重复出现时累计追加
+        node_attr.set_axes_flag = true;
+        if (attr.contains("ints") && attr["ints"].is_array()) {
+            for (const json& value : attr["ints"]) {
+                node_attr.v_axes.push_back(static_cast<int>(value.get<int64_t>()));
             }
         }
     }
@@ -48,21 +66,27 @@ static Status SetAttrToDesc(ge::Operator& op_dest, MeanVarianceNormalizationAttr
     return SUCCESS;
 }
 
-static Status ParseParamsMeanVarianceNormalization(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMeanVarianceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    int op_output_size = node->output_size();
-    if (op_output_size != OUTPUT_SIZE) {
+    if (GetOnnxOutputCount(op_src) != OUTPUT_SIZE) {
         OP_LOGE(GetOpName(op_dest).c_str(), "The output of Indices is not support, transforming failed.");
         return FAILED;
     }
     MeanVarianceNormalizationAttr node_attr;
-    if (UpdateAttrFromOnnx(node, node_attr) != SUCCESS) {
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (UpdateAttrFromOnnx(attrs, node_attr) != SUCCESS) {
+                return FAILED;
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
 
     if (SetAttrToDesc(op_dest, node_attr) != SUCCESS) {
@@ -84,6 +108,6 @@ REGISTER_CUSTOM_OP("MVNV2")
                    ge::AscendString("ai.onnx::16::MeanVarianceNormalization"),
                    ge::AscendString("ai.onnx::17::MeanVarianceNormalization"),
                    ge::AscendString("ai.onnx::18::MeanVarianceNormalization")})
-    .ParseParamsFn(ParseParamsMeanVarianceNormalization)
+    .ParseParamsByOperatorFn(ParseParamsMeanVarianceNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

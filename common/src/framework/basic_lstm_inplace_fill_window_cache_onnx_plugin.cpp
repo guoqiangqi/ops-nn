@@ -13,10 +13,25 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
+// 对应迁移前 ge::onnx::AttributeProto 的属性类型枚举值
+static constexpr int32_t ATTR_TYPE_FLOAT = 1;
+static constexpr int32_t ATTR_TYPE_INT = 2;
+static constexpr int32_t ATTR_TYPE_STRING = 3;
+static constexpr int32_t ATTR_TYPE_FLOATS = 6;
+static constexpr int32_t ATTR_TYPE_STRINGS = 8;
+
 struct BasicLSTMInplaceFillWindowCacheAttr {
     bool quant_sqrt_mode_x = false;
     bool quant_sqrt_mode_h = false;
@@ -26,90 +41,145 @@ struct BasicLSTMInplaceFillWindowCacheAttr {
     std::string direction = "forward";
 };
 
-static Status BasicLSTMInplaceFillWindowCacheAttrFromOnnx(const NodeProto* node,
+// proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不落回默认值
+static int64_t GetIntAttrValue(const json& attr) { return attr.contains("i") ? attr["i"].get<int64_t>() : 0; }
+
+// FLOAT 属性以字符串承载：GE 序列化会省略值为 0 的 "f" 字段，键缺省时属性实际值为 0；
+// 字符串非法时返回 FAILED
+static Status SetFloatAttrFromOnnx(const json& attr, const std::string& attr_name, ge::Operator& op_dest)
+{
+    float attr_value = 0.0f;
+    if (attr.contains("f")) {
+        std::string attr_value_str = attr["f"];
+        if (!StrToFloat(attr_value_str, attr_value)) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "invalid %s value: %s", attr_name.c_str(), attr_value_str.c_str());
+            return FAILED;
+        }
+    }
+    op_dest.SetAttr(attr_name.c_str(), attr_value);
+    return SUCCESS;
+}
+
+static Status BasicLSTMInplaceFillWindowCacheAttrFromOnnx(const json& attrs,
                                                           BasicLSTMInplaceFillWindowCacheAttr& node_attr,
                                                           ge::Operator& op_dest)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("hidden_size", attr.i());
+    for (const json& attr : attrs) {
+        const std::string attr_name = attr.value("name", "");
+        // 属性 type 与声明不符时按缺失处理，该属性不写出
+        const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+        if (attr_name == "hidden_size" && attr_type == ATTR_TYPE_INT) {
+            op_dest.SetAttr("hidden_size", GetIntAttrValue(attr));
         }
-        if (attr.name() == "activation_alpha" && attr.type() == ge::onnx::AttributeProto::FLOATS) {
-            for (auto s : attr.floats()) {
-                node_attr.activation_alpha.push_back(s);
+        if (attr_name == "activation_alpha" && attr_type == ATTR_TYPE_FLOATS) {
+            // GE 序列化空 repeated 字段时会省略 "floats" 键，键缺省等价于空列表，仍写出空向量；
+            // 同名属性重复出现时累计追加
+            if (attr.contains("floats") && attr["floats"].is_array()) {
+                for (const json& value : attr["floats"]) {
+                    node_attr.activation_alpha.push_back(value.get<float>());
+                }
             }
             op_dest.SetAttr("activation_alpha", node_attr.activation_alpha);
         }
-        if (attr.name() == "activation_beta" && attr.type() == ge::onnx::AttributeProto::FLOATS) {
-            for (auto s : attr.floats()) {
-                node_attr.activation_beta.push_back(s);
+        if (attr_name == "activation_beta" && attr_type == ATTR_TYPE_FLOATS) {
+            if (attr.contains("floats") && attr["floats"].is_array()) {
+                for (const json& value : attr["floats"]) {
+                    node_attr.activation_beta.push_back(value.get<float>());
+                }
             }
             op_dest.SetAttr("activation_beta", node_attr.activation_beta);
         }
-        if (attr.name() == "activations" && attr.type() == ge::onnx::AttributeProto::STRINGS) {
-            for (auto s : attr.strings()) {
-                node_attr.activations.push_back(s);
+        if (attr_name == "activations" && attr_type == ATTR_TYPE_STRINGS) {
+            if (attr.contains("strings") && attr["strings"].is_array()) {
+                for (const json& value : attr["strings"]) {
+                    node_attr.activations.push_back(value.get<std::string>());
+                }
             }
             op_dest.SetAttr("activations", node_attr.activations);
         }
-        if (attr.name() == "clip" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("clip", attr.f());
+        if (attr_name == "clip" && attr_type == ATTR_TYPE_FLOAT) {
+            if (SetFloatAttrFromOnnx(attr, attr_name, op_dest) != SUCCESS) {
+                return FAILED;
+            }
         }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            node_attr.direction = attr.s();
+        if (attr_name == "direction" && attr_type == ATTR_TYPE_STRING) {
+            node_attr.direction = attr.contains("s") ? attr["s"].get<std::string>() : "";
             op_dest.SetAttr("direction", node_attr.direction);
         }
-        if (attr.name() == "input_forget" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("input_forget", attr.i());
+        if (attr_name == "input_forget" && attr_type == ATTR_TYPE_INT) {
+            op_dest.SetAttr("input_forget", GetIntAttrValue(attr));
         }
     }
     return SUCCESS;
 }
 
-static Status QuantUpdateAttrFromOnnx(const NodeProto* node, BasicLSTMInplaceFillWindowCacheAttr& node_attr,
+static Status QuantUpdateAttrFromOnnx(const json& attrs, BasicLSTMInplaceFillWindowCacheAttr& node_attr,
                                       ge::Operator& op_dest)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "quant_scale_x" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_scale_x", attr.f());
+    for (const json& attr : attrs) {
+        const std::string attr_name = attr.value("name", "");
+        // 属性 type 与声明不符时按缺失处理，该属性不写出
+        const int32_t attr_type = attr.contains("type") ? attr["type"].get<int32_t>() : 0;
+        if (attr_name == "quant_scale_x" && attr_type == ATTR_TYPE_FLOAT) {
+            if (SetFloatAttrFromOnnx(attr, attr_name, op_dest) != SUCCESS) {
+                return FAILED;
+            }
         }
-        if (attr.name() == "quant_offset_x" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_offset_x", attr.f());
+        if (attr_name == "quant_offset_x" && attr_type == ATTR_TYPE_FLOAT) {
+            if (SetFloatAttrFromOnnx(attr, attr_name, op_dest) != SUCCESS) {
+                return FAILED;
+            }
         }
-        if (attr.name() == "quant_sqrt_mode_x" && attr.i() != 0) {
+        // 迁移前该属性不校验 type，只看 i 是否为 0；置 true 后不再回置 false
+        if (attr_name == "quant_sqrt_mode_x" && GetIntAttrValue(attr) != 0) {
             node_attr.quant_sqrt_mode_x = true;
         }
-        if (attr.name() == "quant_scale_h" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_scale_h", attr.f());
+        if (attr_name == "quant_scale_h" && attr_type == ATTR_TYPE_FLOAT) {
+            if (SetFloatAttrFromOnnx(attr, attr_name, op_dest) != SUCCESS) {
+                return FAILED;
+            }
         }
-        if (attr.name() == "quant_offset_h" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_offset_h", attr.f());
+        if (attr_name == "quant_offset_h" && attr_type == ATTR_TYPE_FLOAT) {
+            if (SetFloatAttrFromOnnx(attr, attr_name, op_dest) != SUCCESS) {
+                return FAILED;
+            }
         }
-        if (attr.name() == "quant_sqrt_mode_h" && attr.i() != 0) {
+        if (attr_name == "quant_sqrt_mode_h" && GetIntAttrValue(attr) != 0) {
             node_attr.quant_sqrt_mode_h = true;
         }
-        if (attr.name() == "quant_dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("quant_dtype", attr.i());
+        if (attr_name == "quant_dtype" && attr_type == ATTR_TYPE_INT) {
+            op_dest.SetAttr("quant_dtype", GetIntAttrValue(attr));
         }
+        // 迁移前这两个写入位于循环内、无条件执行：属性列表非空时必然写出，
+        // 属性列表为空或无 "attribute" 键时不写出
         op_dest.SetAttr("quant_sqrt_mode_x", node_attr.quant_sqrt_mode_x);
         op_dest.SetAttr("quant_sqrt_mode_h", node_attr.quant_sqrt_mode_h);
     }
     return SUCCESS;
 }
 
-static Status ParseParamBasicLSTMInplaceFillWindowCache(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamBasicLSTMInplaceFillWindowCache(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     BasicLSTMInplaceFillWindowCacheAttr node_attr;
-    if (BasicLSTMInplaceFillWindowCacheAttrFromOnnx(node, node_attr, op_dest) != SUCCESS) {
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) != ge::GRAPH_SUCCESS) {
+        return SUCCESS;
     }
-    if (QuantUpdateAttrFromOnnx(node, node_attr, op_dest) != SUCCESS) {
+    try {
+        json attrs = json::parse(attrs_string.GetString());
+        if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+            if (BasicLSTMInplaceFillWindowCacheAttrFromOnnx(attrs["attribute"], node_attr, op_dest) != SUCCESS) {
+                return FAILED;
+            }
+            if (QuantUpdateAttrFromOnnx(attrs["attribute"], node_attr, op_dest) != SUCCESS) {
+                return FAILED;
+            }
+        }
+    } catch (const nlohmann::json::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
         return FAILED;
     }
     return SUCCESS;
@@ -128,6 +198,6 @@ REGISTER_CUSTOM_OP("BasicLSTMInplaceFillWindowCache")
                    ge::AscendString("ai.onnx::16::BasicLSTMInplaceFillWindowCache"),
                    ge::AscendString("ai.onnx::17::BasicLSTMInplaceFillWindowCache"),
                    ge::AscendString("ai.onnx::18::BasicLSTMInplaceFillWindowCache")})
-    .ParseParamsFn(ParseParamBasicLSTMInplaceFillWindowCache)
+    .ParseParamsByOperatorFn(ParseParamBasicLSTMInplaceFillWindowCache)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
