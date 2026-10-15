@@ -65,12 +65,15 @@ main() {
     python_arg="python3"
   fi
   local cann_pkg_json_file=${ASCEND_OPP_PATH}/built-in/op_impl/ai_core/tbe/config/${soc_version_lower}/aic-${soc_version_lower}-ops-info.json
-  if ! test -f ${cann_pkg_json_file}; then
+  if ! test -f "${cann_pkg_json_file}"; then
     cann_pkg_json_file=""
   fi
-  local parer_cmd="${python_arg} ${script_file1} ${workspace_json_file} ${cann_pkg_json_file} ${out_opcinfo_csv_file}"
-  echo "[INFO] parser cmd: ${parer_cmd}"
-  ${parer_cmd}
+  local parser_args=("${script_file1}" "${workspace_json_file}")
+  if [ -n "${cann_pkg_json_file}" ]; then
+    parser_args+=(--external-json "${cann_pkg_json_file}")
+  fi
+  parser_args+=("${out_opcinfo_csv_file}")
+  "${python_arg}" "${parser_args[@]}"
 }
 set -o pipefail
 main "$@"
