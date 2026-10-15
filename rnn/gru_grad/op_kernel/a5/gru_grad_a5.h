@@ -978,6 +978,7 @@ private:
     {
         // R30: ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
         Duplicate(this->ubGate, 1.0f, this->allocLength);
+        this->InitFastPathCache();   // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
         if (this->tiling->isSeqLength) {
             this->InitDhPrev();
         }
@@ -1051,21 +1052,26 @@ private:
 
     __aicore__ inline bool GetCoreRows(int64_t& mStart, int64_t& mCnt)
     {
-        int64_t blockDim = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
-        int64_t B_per_core = (this->B + blockDim - 1) / blockDim;
-        int64_t rem = this->B % blockDim;
-        int64_t blockIdx = GetBlockIdx();
-        if (rem == 0) {
-            mCnt = B_per_core;
-            mStart = blockIdx * B_per_core;
-        } else if (blockIdx < rem) {
-            mCnt = B_per_core;
-            mStart = blockIdx * B_per_core;
-        } else {
-            mCnt = B_per_core - 1;
-            mStart = rem * B_per_core + (blockIdx - rem) * (B_per_core - 1);
+        // P1a: 行带划分每核恒定（B/blockDim/块序 kernel 内不变）——首调缓存，消逐步
+        // 4-5 处重复的整除/取模/分支（ESL: AIV 段标量风暴成分之一）。
+        if (!this->coreRowsInit_) {
+            int64_t blockDim = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
+            int64_t B_per_core = (this->B + blockDim - 1) / blockDim;
+            int64_t rem = this->B % blockDim;
+            int64_t blockIdx = GetBlockIdx();
+            if (rem == 0 || blockIdx < rem) {
+                this->mCnt_ = B_per_core;
+                this->mStart_ = blockIdx * B_per_core;
+            } else {
+                this->mCnt_ = B_per_core - 1;
+                this->mStart_ = rem * B_per_core + (blockIdx - rem) * (B_per_core - 1);
+            }
+            this->coreRowsOk_ = (this->mCnt_ > 0 && this->mStart_ < this->B);
+            this->coreRowsInit_ = true;
         }
-        return (mCnt > 0 && mStart < this->B);
+        mStart = this->mStart_;
+        mCnt = this->mCnt_;
+        return this->coreRowsOk_;
     }
 
 #include "gru_grad_a5_vector.h"
@@ -1127,6 +1133,18 @@ private:
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
+    // P1: 快路径判定缓存（形状派生量 kernel 内恒定，VecProcess 入口一次算齐）
+    bool coreRowsInit_{false};    // P1a: GetCoreRows 缓存有效位
+    bool coreRowsOk_{false};
+    int64_t mStart_{0};
+    int64_t mCnt_{0};
+    bool fastPathInit_{false};    // P1b: 谓词缓存有效位
+    bool mergedShapeOk_{false};   // H%alignPara==0（merged/scatter 共同前置）
+    bool scatterVOk_{false};      // hiddenSizeAligned % VL == 0（整拍约束）
+    int64_t stagingCapRows_{0};   // allocLength / (3*hiddenSizeAligned)
+    bool dhPrevUbPath_{false};    // DhPrevUbPath 全判定
+    bool pfCapOk_{false};         // 预取容量/单tile判定
+    bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
