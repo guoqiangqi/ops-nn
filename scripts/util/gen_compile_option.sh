@@ -172,11 +172,13 @@ main() {
       IFS=',' read -ra options_array <<< "$compile_options"
       array=""
       for opt in "${options_array[@]}"; do
-        opt=$(echo "$opt" | xargs)
+        opt="${opt#"${opt%%[![:space:]]*}"}"
+        opt="${opt%"${opt##*[![:space:]]}"}"
+        opt_json=$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$opt")
         if [[ -n "$array" ]]; then
-          array="$array, \"$opt\""
+          array="$array, $opt_json"
         else
-          array="\"$opt\""
+          array="$opt_json"
         fi
       done
       printf -v compile_options '{"%s": [%s]}' "${soc_version_lower}" "${array}"

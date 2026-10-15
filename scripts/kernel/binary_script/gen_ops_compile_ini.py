@@ -14,6 +14,27 @@ import sys
 from pathlib import Path
 
 
+def split_entries(raw):
+    """Split packed entries while preserving escaped separators in values."""
+    entries = []
+    current = []
+    position = 0
+    while position < len(raw):
+        character = raw[position]
+        if character == "\\" and position + 1 < len(raw) and raw[position + 1] in "\\/":
+            current.append(raw[position + 1])
+            position += 2
+            continue
+        if character == "/":
+            entries.append("".join(current))
+            current = []
+        else:
+            current.append(character)
+        position += 1
+    entries.append("".join(current))
+    return entries
+
+
 def parse_list(raw):
     entries = []
     for item in raw:
@@ -30,6 +51,7 @@ def parse_list(raw):
         rest = " ".join(parts[2:])
         entries.append((op_name, unit_name, rest))
     return entries
+
 
 config_dict = {}
 
@@ -53,10 +75,12 @@ def main():
     auto_sync_str = sys.argv[4]
     options_str = sys.argv[5]
 
-    simplified_key_list = simplified_key_str.split("/") if simplified_key_str else []
-    impl_mode_list = impl_mode_str.split("/") if impl_mode_str else []
-    auto_sync_list = auto_sync_str.split("/") if auto_sync_str else []
-    options_list = options_str.split("/") if options_str else []
+    simplified_key_list = (
+        split_entries(simplified_key_str) if simplified_key_str else []
+    )
+    impl_mode_list = split_entries(impl_mode_str) if impl_mode_str else []
+    auto_sync_list = split_entries(auto_sync_str) if auto_sync_str else []
+    options_list = split_entries(options_str) if options_str else []
     output_dir.mkdir(exist_ok=True)
 
     simplified_keys = parse_list(simplified_key_list)

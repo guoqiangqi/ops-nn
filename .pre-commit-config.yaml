@@ -103,4 +103,12 @@ repos:
         language: python
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
-        files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+        files: >-
+          (?x)^(
+            scripts/.*\.py|
+            tests/host/.*\.py|
+            \.pre-commit-config\.yaml|
+            cmake/(gen_ops_info|func|query|soc_arch_variables)\.cmake|
+            scripts/util/gen_compile_option\.sh|
+            scripts/kernel/binary_config/ascendc_config\.json
+          )$

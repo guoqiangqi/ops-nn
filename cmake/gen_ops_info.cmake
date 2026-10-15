@@ -11,6 +11,24 @@
 ###################################################################################################
 # copy kernel src to tbe/ascendc path
 ###################################################################################################
+# Preserve literal slash/backslash characters in packed option values.
+function(_join_kernel_option_entries output_var)
+  set(packed_entries "")
+  if(ARGC GREATER 1)
+    math(EXPR last_entry "${ARGC} - 1")
+    foreach(entry_index RANGE 1 ${last_entry})
+      set(entry "${ARGV${entry_index}}")
+      string(REPLACE "\\" "\\\\" escaped_entry "${entry}")
+      string(REPLACE "/" "\\/" escaped_entry "${escaped_entry}")
+      if(entry_index GREATER 1)
+        string(APPEND packed_entries "/")
+      endif()
+      string(APPEND packed_entries "${escaped_entry}")
+    endforeach()
+  endif()
+  set(${output_var} "${packed_entries}" PARENT_SCOPE)
+endfunction()
+
 function(kernel_src_copy)
   set(oneValueArgs TARGET DST_DIR)
   set(multiValueArgs IMPL_DIR)
@@ -651,10 +669,10 @@ function(gen_ops_info_and_python)
     )
   endif()
 
-  string(JOIN "/" simplified_key_str ${simplified_key_list})
-  string(JOIN "/" impl_mode_str ${impl_mode_list})
-  string(JOIN "/" auto_sync_str ${auto_sync_list})
-  string(JOIN "/" options_str ${option_list})
+  _join_kernel_option_entries(simplified_key_str ${simplified_key_list})
+  _join_kernel_option_entries(impl_mode_str ${impl_mode_list})
+  _join_kernel_option_entries(auto_sync_str ${auto_sync_list})
+  _join_kernel_option_entries(options_str ${option_list})
   if(NOT auto_sync_str)
     set(auto_sync_str "auto_sync")
   endif()
@@ -665,6 +683,7 @@ function(gen_ops_info_and_python)
   add_custom_target(gen_kernel_options
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${OPS_KERNEL_BINARY_SCRIPT}/gen_ops_compile_ini.py ${CMAKE_BINARY_DIR}/tbe/config
             ${simplified_key_str} ${impl_mode_str} ${auto_sync_str} ${options_str}
+    VERBATIM
   )
 
   set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy gen_kernel_options)

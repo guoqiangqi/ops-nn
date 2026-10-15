@@ -10,6 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+# Upstream CANN origin before this PR: bb82f191268c90568b7a2e0b9bb9d1cc7de9b241
+# https://gitcode.com/cann/ops-nn/blob/bb82f191268c90568b7a2e0b9bb9d1cc7de9b241/scripts/util/ascendc_impl_build.py
+
 import argparse
 import glob
 import sys
@@ -241,7 +244,7 @@ REPLAY_OP_API = """
     res, msg = replay_op(op_info, entry_obj, code_channel, src, options)
     if not res:
         print("call replay op failed for %s and get into call compile op" %(msg))
-        compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+        compile_op(src, origin_func_name, op_info, options, code_channel, {!r})
 """
 
 COMPILE_OP_API = """
@@ -252,7 +255,7 @@ COMPILE_OP_API = """
         attrs = __attrs__, impl_mode = impl_mode, origin_inputs=[{}], origin_outputs = [{}],\\
                 param_type_dynamic = {}, mc2_ctx = {}, param_type_list = {}, init_value_list = {},\\
                 output_shape_depend_on_compute = {})
-    compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+    compile_op(src, origin_func_name, op_info, options, code_channel, {!r})
 """
 
 COMPILE_OP_API_BUILT_IN = """
@@ -264,7 +267,7 @@ COMPILE_OP_API_BUILT_IN = """
                 param_type_dynamic = {}, mc2_ctx = {}, param_type_list = {}, init_value_list = {},\\
                 output_shape_depend_on_compute = {})
 
-    op_compile_option = '{}'
+    op_compile_option = {!r}
     dat_path = os.path.realpath(os.path.join(PYF_PATH, "..", "..", "ascendc_impl.dat"))
     if os.path.exists(dat_path):
         # dat file exists: built in hidden src file online compiling process. append vfs compile option in compile_op
@@ -289,7 +292,7 @@ PYPTO_COMPILE_OP_API = """
         attrs = __attrs__, impl_mode = impl_mode, origin_inputs=[{}], origin_outputs = [{}],\\
                 param_type_dynamic = {}, mc2_ctx = {}, param_type_list = {}, init_value_list = {},\\
                 output_shape_depend_on_compute = {})
-    pypto_compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+    pypto_compile_op(src, origin_func_name, op_info, options, code_channel, {!r})
 """
 
 PYPTO_IMPORT_HEADER = """
