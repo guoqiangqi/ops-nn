@@ -518,16 +518,16 @@ __aicore__ inline void GroupNormGradCPerG<T, U>::ComputeDgammaPartial(const Loca
     __ubuf__ float* ubDs = (__ubuf__ float*)dsBlk.GetPhyAddr();
     __ubuf__ float* ubDb = (__ubuf__ float*)dbBlk.GetPhyAddr();
     __ubuf__ float* ubOut = (__ubuf__ float*)outBlk.GetPhyAddr();
-    __ubuf__ float* ubMean = (__ubuf__ float*)meanBuf_.Get<float>().GetPhyAddr();
-    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdBuf_.Get<float>().GetPhyAddr();
+    LocalTensor<float> meanF32 = meanBuf_.Get<float>();
+    LocalTensor<float> rstdF32 = rstdBuf_.Get<float>();
     uint32_t chunkCnt = (cols + VecLen_ - 1) / VecLen_;
     __VEC_SCOPE__
     {
         RegTensor<float> vregDs;
         RegTensor<float> vregDb;
         for (uint32_t r = 0; r < rows; r++) {
-            float meanScalar = ubMean[r];
-            float rstdScalar = ubRstd[r];
+            float meanScalar = meanF32.GetValue(r);
+            float rstdScalar = rstdF32.GetValue(r);
             float negMean = 0.0f - meanScalar;
             __ubuf__ float* rowDs = ubDs + r * rowPitch;
             __ubuf__ float* rowDb = ubDb + r * rowPitch;
