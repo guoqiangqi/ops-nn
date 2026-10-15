@@ -575,8 +575,8 @@ aclnnStatus aclnnDynamicBlockQuantV2(
     aclTensor* y = nullptr;
     aclTensor* scale = nullptr;
 
-    std::vector<float> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
-    std::vector<float> yHostData(8, 0);
+    std::vector<aclFloat16> xHostData = {1, 2, 3, 4, 5, 6, 7, 8};
+    std::vector<aclFloat16> yHostData(8, aclFloat16(0));
     std::vector<float> scaleHostData = {0, 0, 0, 0};
 
     // 创建x aclTensor

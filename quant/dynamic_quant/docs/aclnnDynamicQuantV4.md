@@ -518,6 +518,7 @@ int main() {
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
   aclDestroyTensor(smooth);
+  aclDestroyTensor(group);
   aclDestroyTensor(y);
   aclDestroyTensor(scale);
   aclDestroyTensor(offset);
@@ -525,6 +526,7 @@ int main() {
   // 7. 释放device资源
   aclrtFree(xDeviceAddr);
   aclrtFree(smoothDeviceAddr);
+  aclrtFree(groupDeviceAddr);
   aclrtFree(yDeviceAddr);
   aclrtFree(scaleDeviceAddr);
   aclrtFree(offsetDeviceAddr);
