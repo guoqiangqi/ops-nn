@@ -536,11 +536,7 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                          "the shape dim of [stride], [dilation] and [outputPadding] must be 2 less than the shape "
                          "dim of input"),
                      return false);
-            OP_LOGD("outputPadding check: inputDim=%zu, outputPaddingSize=%zu, strideSize=%zu, dilationSize=%zu",
-                    inputDim, params_.outputPadding->Size(), params_.stride->Size(), params_.dilation->Size());
             for (uint64_t i = 0; i < params_.outputPadding->Size(); ++i) {
-                OP_LOGD("outputPadding check: i=%lu, outputPadding=%ld, stride=%ld, dilation=%ld", i,
-                        (*params_.outputPadding)[i], (*params_.stride)[i], (*params_.dilation)[i]);
                 OP_CHECK((*params_.outputPadding)[i] < (*params_.stride)[i] ||
                              (*params_.outputPadding)[i] < (*params_.dilation)[i],
                          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
