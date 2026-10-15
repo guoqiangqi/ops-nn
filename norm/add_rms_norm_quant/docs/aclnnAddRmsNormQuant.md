@@ -1,6 +1,5 @@
 # aclnnAddRmsNormQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm_quant)
 
 ## 产品支持情况
 
