@@ -238,6 +238,11 @@ public:
             }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        for (int64_t s = 0; s < STAGES; ++s) {
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_V>(static_cast<AscendC::TEventID>(evIn[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(static_cast<AscendC::TEventID>(evOut[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(static_cast<AscendC::TEventID>(evFree[s]));
+        }
         AscendC::SyncAll();
     }
 
@@ -509,6 +514,11 @@ public:
             }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        for (int64_t s = 0; s < STAGES; ++s) {
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_V>(static_cast<AscendC::TEventID>(evIn[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(static_cast<AscendC::TEventID>(evOut[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(static_cast<AscendC::TEventID>(evFree[s]));
+        }
         AscendC::SyncAll();
     }
 

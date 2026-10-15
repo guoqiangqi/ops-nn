@@ -41,6 +41,8 @@ constexpr int64_t ALIGN_ELEM_FP32 = 8;
 constexpr int64_t ALIGN_ELEM_FP16 = 16;
 constexpr int32_t IDX_M = 1;
 constexpr int32_t IDX_V = 2;
+constexpr int32_t IDX_BETA1_POWER = 3;
+constexpr int32_t IDX_EPSILON = 7;
 constexpr int32_t IDX_GRAD = 8;
 constexpr int64_t PAD_IDX_0 = 0;
 constexpr int64_t PAD_IDX_1 = 1;
@@ -108,6 +110,19 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, const gert::Storage
             OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, INPUT_NAMES[idx],
                                              ge::TypeUtils::DataTypeToAscendString(t->GetDataType()).GetString(),
                                              "same as var");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    for (int32_t idx = IDX_BETA1_POWER; idx <= IDX_EPSILON; ++idx) {
+        const gert::StorageShape* s = context->GetInputShape(static_cast<size_t>(idx));
+        if (s == nullptr) {
+            OP_LOGE(context, "Input[%s] shape is null", INPUT_NAMES[idx]);
+            return ge::GRAPH_FAILED;
+        }
+        const auto& scalarShape = s->GetStorageShape();
+        if (!scalarShape.IsScalar() && scalarShape.GetShapeSize() != 1) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, INPUT_NAMES[idx], "not scalar",
+                                                   "Input must be a scalar Tensor of shape [1]");
             return ge::GRAPH_FAILED;
         }
     }
