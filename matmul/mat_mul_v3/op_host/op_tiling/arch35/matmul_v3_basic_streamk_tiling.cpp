@@ -65,46 +65,110 @@ bool CheckStreamKSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, c
     return false;
 }
 
+// 纯FP32或非ND格式保留原硬边界准入语义，不走性能模型：
+// 1. 纯FP32(ND)场景SK切K承担保精度职责(MN小K大强制走SK模板提升精度)，性能模型无法评估精度收益；
+// 2. 非ND(NZ)格式未经性能模型验证。两类场景维持原准入，tiling配置由DoSkOpTilingDefault启发式生成。
+// ND且非纯FP32(fp16/bf16/hf32)场景使用性能模型准入。
 bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                 MatMulV3RunInfo& runInfo, const gert::TilingContext* /* context */)
+                                 MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
-    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
-    if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
-        std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
-        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
-        return false;
-    }
-
-    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
-    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
-    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
-    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
-    uint64_t alignValue = runInfo.baseN;
-
-    if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
-        if (kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum) {
-            alignValue = FP32_MIN_BASE_BLOCK;
-        } else {
-            alignValue = BLOCK_BYTE_SIZE;
-        }
-    }
-    // FP32场景MN小K大走SK模板提升精度
     bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
-    bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
-                       kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
-                       isNdFormat;
-    // 判断mn是否需要已经能切32份及以上
-    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
-    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
-    if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO && !isSKSupport) {
-        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
+    if (isFp32 || !isNdFormat) {
+        constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+        if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
+            std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
+            OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
+            return false;
+        }
+
+        uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
+        uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
+        uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
+        MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
+        uint64_t alignValue = runInfo.baseN;
+
+        if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
+            if (kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum) {
+                alignValue = FP32_MIN_BASE_BLOCK;
+            } else {
+                alignValue = BLOCK_BYTE_SIZE;
+            }
+        }
+        // FP32场景MN小K大走SK模板提升精度
+        bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
+                           kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
+                           isNdFormat;
+        // 判断mn是否需要已经能切32份及以上
+        uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
+        uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
+        if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO && !isSKSupport) {
+            OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
+            return false;
+        }
+        OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
+        return true;
+    }
+    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
+    MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfo, context);
+    if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge) {
+        OP_LOGD(args.opName, "Already CubeBound, no need streamK.");
         return false;
     }
-    OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
-    return true;
+    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
+    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
+    uint64_t singleCoreMaxRound = MathUtil::CeilDivision(mCnt * nCnt, compileInfo.aicNum);
+    if (singleCoreMaxRound > 1) {
+        OP_LOGD(args.opName, "SingleCore run multi round, no need streamK.");
+        return false;
+    }
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        OP_LOGE(args.opName, "platformInfo is null");
+        return false;
+    }
+    MatMulV3RunInfo runInfoTmp;
+    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfoTmp);
+    runInfo.usedCoreNum = mCnt * nCnt;
+    double bestPerf = GetMte2Perf(compileInfo, args, runInfo.usedCoreNum, runInfo, platformInfo);
+    for (uint64_t kCnt = 2; kCnt <= compileInfo.aicNum; kCnt++) {
+        runInfoTmp.usedCoreNum = compileInfo.aicNum / kCnt;
+        MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfoTmp, context);
+        uint64_t mCntTmp = MathUtil::CeilDivision(args.mValue, runInfoTmp.baseM);
+        uint64_t nCntTmp = MathUtil::CeilDivision(args.nValue, runInfoTmp.baseN);
+        uint64_t singleCoreMaxRoundTmp = MathUtil::CeilDivision(mCntTmp * nCntTmp, runInfoTmp.usedCoreNum);
+        if (singleCoreMaxRoundTmp > 1) {
+            continue;
+        }
+        double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
+        double negPerf = GetNegPerf(compileInfo, args, kCnt, mCntTmp * nCntTmp * kCnt, platformInfo);
+        double curCubePerf = runInfoTmp.baseM * runInfoTmp.baseN *
+                             ops::CeilAlign(MathUtil::CeilDivision(args.kValue, kCnt), BASIC_BLOCK_SIZE_16) /
+                             (BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 * (BLOCK_BYTE_SIZE / args.aDtypeSize) *
+                              MatMulV3TilingHelper::GetCoreFreq(platformInfo) *
+                              TIME_CONVERT_UNIT); // 单核算力及单位换算
+        bool isCubeBoundBetter = runInfoTmp.cubeBoundParam <= runInfoTmp.cubeBoundEdge &&
+                                 (curCubePerf + negPerf) < bestPerf;
+        bool isMemBoundBetter = runInfoTmp.cubeBoundParam > runInfoTmp.cubeBoundEdge &&
+                                (curMte2Perf + negPerf) < bestPerf;
+        if (isCubeBoundBetter || isMemBoundBetter) {
+            runInfo.baseM = runInfoTmp.baseM;
+            runInfo.baseN = runInfoTmp.baseN;
+            runInfo.baseK = runInfoTmp.baseK;
+            runInfo.tailInfo.kCnt = kCnt;
+            runInfo.usedCoreNum = runInfoTmp.usedCoreNum * kCnt;
+            if (isCubeBoundBetter) {
+                bestPerf = curCubePerf + negPerf;
+                if (mCntTmp * nCntTmp * kCnt == compileInfo.aicNum) {
+                    break;
+                }
+            } else {
+                bestPerf = curMte2Perf + negPerf;
+            }
+        }
+    }
+    return runInfo.tailInfo.kCnt > 1;
 }
-
 double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t usedCoreNum,
                    MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
 {
@@ -329,6 +393,7 @@ void DoSkOpTilingDav9201(const MatmulV3CompileInfo& /* compileInfo */, const Mat
 using DoSkOpTilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, DoSkOpTilingFunc> DoSkOpTilingFuncMap = {
+    {NpuArch::DAV_3510, DoSkOpTilingDav9201}, // 3510性能模型准入与9201同构，复用薄实现
     {NpuArch::DAV_9201, DoSkOpTilingDav9201},
     {NpuArch::DAV_9202, DoSkOpTilingDav9201},
 };
@@ -369,9 +434,12 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 void MatMulV3BasicStreamKTiling::DoSkOpTiling()
 {
     OP_LOGI(args_.opName, "MatMulV3 tiling enable state is DoStreamK.");
-    auto iter = (DoSkOpTilingFuncMap.find(compileInfo_.npuArch) == DoSkOpTilingFuncMap.end()) ?
-                    DoSkOpTilingDefault :
-                    DoSkOpTilingFuncMap.at(compileInfo_.npuArch);
+    // 性能模型准入已选定配置(tailInfo.kCnt>=2)走薄实现；
+    // 纯FP32保精度/非ND等保留路径准入(kCnt未定)走Default启发式生成配置
+    auto iter = (runInfo_.tailInfo.kCnt > 1UL &&
+                 DoSkOpTilingFuncMap.find(compileInfo_.npuArch) != DoSkOpTilingFuncMap.end()) ?
+                    DoSkOpTilingFuncMap.at(compileInfo_.npuArch) :
+                    DoSkOpTilingDefault;
     return iter(compileInfo_, args_, runInfo_);
 }
 
