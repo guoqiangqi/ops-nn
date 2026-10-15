@@ -74,7 +74,10 @@ done
 experimental_ops_name=()
 ops_name=()
 found_mirror_update=false
-mapfile -t lines < ${pr_file}
+if [[ ! -f "$pr_file" ]] || ! mapfile -t lines < "$pr_file"; then
+    echo "[ERROR] Failed to read pr_filelist: $pr_file" >&2
+    exit 1
+fi
 for file_path in "${lines[@]}"
 do
     # 去除前后空格
