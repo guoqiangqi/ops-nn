@@ -45,6 +45,13 @@ constexpr double DEFAULT_EPS = 1.0e-9;
 constexpr int64_t VECTOR_SIZE = 256;
 constexpr int32_t TRAILING_A_KERNEL_MODE = 1;
 constexpr int64_t TRAILING_A_TILE = 256;
+constexpr int32_t TILE_A_KERNEL_MODE = 2;
+constexpr int32_t RARA5_KERNEL_MODE = 3;
+constexpr int64_t TILE_A_MAX_COLS = 64;
+constexpr int64_t TILE_A_MAX_ROWS = 4095;
+constexpr int64_t TILE_A_STAT_SLOTS = 268;
+constexpr int64_t TILE_A_STAT_SLACK = 64;
+constexpr int64_t TILE_A_UB_MARGIN = 4096;
 
 namespace mvn_v2_host {
 
@@ -544,6 +551,114 @@ int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     return 0;
 }
 
+bool TileAApplicable(const FuseResult& pat) { return pat.isTailR == 0 && pat.axisNum == 3; }
+
+void ComputeTileATiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV2TilingData& out, int64_t& workItems)
+{
+    const int64_t elemBytes = ElemBytes(in.dtype);
+    const int64_t alignElems = in.blockSize / elemBytes;
+    const int64_t lastA = pat.axisShape[pat.axisNum - 1];
+    int64_t reduceRows = 1;
+    int64_t outerA = 1;
+    for (int32_t i = 1; i < pat.axisNum; i += 2) {
+        reduceRows *= pat.axisShape[i];
+    }
+    for (int32_t i = 0; i < pat.axisNum - 1; i += 2) {
+        outerA *= pat.axisShape[i];
+    }
+    const int64_t targetChunks = std::max<int64_t>(1,
+                                                   std::min(lastA, CeilDiv(static_cast<int64_t>(in.coreNum), outerA)));
+    const bool smallRFp16 = in.dtype == ge::DT_FLOAT16 && reduceRows <= 64;
+    int64_t maxCols = TILE_A_MAX_COLS;
+    if (smallRFp16) {
+        const int64_t bytesPerCol = reduceRows * (elemBytes + 2 * static_cast<int64_t>(sizeof(float))) +
+                                    12 * static_cast<int64_t>(sizeof(float));
+        maxCols = std::max<int64_t>(1, std::min<int64_t>(1024, (in.ubSize - TILE_A_UB_MARGIN) / bytesPerCol));
+    }
+    const int64_t cols = std::max<int64_t>(1, std::min(maxCols, CeilDiv(lastA, targetChunks)));
+    const int64_t pitch = CeilAlign(cols, alignElems);
+    const int64_t colChunks = (lastA + cols - 1) / cols;
+    workItems = outerA * colChunks;
+
+    const int64_t floatBytes = static_cast<int64_t>(sizeof(float));
+    const int64_t statSlots = smallRFp16 ? 12 : TILE_A_STAT_SLOTS;
+    const int64_t statsBytes = std::max<int64_t>(
+        4096, CeilAlign((statSlots * pitch + TILE_A_STAT_SLACK) * floatBytes, in.blockSize));
+    int64_t tmpBytes = CeilAlign((pitch + TILE_A_STAT_SLACK) * floatBytes, in.blockSize);
+    if (smallRFp16) {
+        tmpBytes = CeilAlign(reduceRows * pitch * floatBytes, in.blockSize);
+    }
+    const int64_t fixedBytes = statsBytes + 2 * tmpBytes + TILE_A_UB_MARGIN;
+    int64_t rows = (in.ubSize - fixedBytes) / (pitch * elemBytes);
+    rows = std::max<int64_t>(1, std::min(rows, std::min(TILE_A_MAX_ROWS, reduceRows)));
+
+    out.aUbFactor = pitch;
+    out.aUbFactorAlign = cols;
+    out.rUbFactor = rows;
+    out.preReduceUbSize = CeilAlign(rows * pitch * elemBytes, in.blockSize);
+    out.tmpBufUbSize = tmpBytes;
+    out.cacheBufUbSize = statsBytes;
+    out.postReduceUbSize = CeilAlign(pitch * elemBytes, in.blockSize);
+    out.kernelMode = TILE_A_KERNEL_MODE;
+    out.rGroupCnt = 0;
+    out.usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, in.coreNum));
+}
+
+bool Rara5Applicable(const Mvnv2TilingInputs& in, const FuseResult& pat)
+{
+    int64_t reduceRows = 1;
+    for (int32_t axis = 1; axis < pat.axisNum; axis += 2) {
+        reduceRows *= pat.axisShape[axis];
+    }
+    const int64_t lastA = pat.axisShape[pat.axisNum - 1];
+    const bool fp16Pattern = in.dtype == ge::DT_FLOAT16 && pat.axisNum == 5 &&
+                             ((reduceRows >= 20000 && lastA <= 64) ||
+                              (reduceRows >= 1500 && lastA >= 10000 && lastA <= 65536));
+    return pat.isTailR == 0 && fp16Pattern;
+}
+
+void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV2TilingData& out, int64_t& workItems)
+{
+    const int64_t elemBytes = ElemBytes(in.dtype);
+    const int64_t alignElems = in.blockSize / elemBytes;
+    const int64_t lastA = pat.axisShape[pat.axisNum - 1];
+    int64_t outerA = 1;
+    int64_t reduceRows = 1;
+    for (int32_t axis = 0; axis < pat.axisNum - 1; axis += 2) {
+        outerA *= pat.axisShape[axis];
+    }
+    for (int32_t axis = 1; axis < pat.axisNum; axis += 2) {
+        reduceRows *= pat.axisShape[axis];
+    }
+    const bool splitReduction = reduceRows > 1000000 && outerA < in.coreNum;
+    const int64_t cols = std::min<int64_t>(lastA, 64);
+    const int64_t pitch = CeilAlign(cols, alignElems);
+    workItems = outerA * CeilDiv(lastA, cols);
+
+    const int64_t cacheBytes = 20 * 1024;
+    const int64_t fixedBytes = cacheBytes + TILE_A_UB_MARGIN;
+    int64_t rows = (in.ubSize - fixedBytes) / (pitch * (elemBytes + 2 * static_cast<int64_t>(sizeof(float))));
+    rows = std::max<int64_t>(1, std::min<int64_t>(4095, std::min(rows, pat.axisShape[pat.axisNum - 2])));
+    if (in.dtype == ge::DT_FLOAT) {
+        rows = std::min<int64_t>(rows, 64);
+    }
+    out.aUbFactor = pitch;
+    out.aUbFactorAlign = cols;
+    out.rUbFactor = rows;
+    out.preReduceUbSize = CeilAlign(rows * pitch * elemBytes, in.blockSize);
+    out.tmpBufUbSize = CeilAlign(std::max<int64_t>(rows, 8) * pitch * static_cast<int64_t>(sizeof(float)),
+                                 in.blockSize);
+    out.cacheBufUbSize = cacheBytes;
+    out.postReduceUbSize = CeilAlign(pitch * elemBytes, in.blockSize);
+    out.kernelMode = RARA5_KERNEL_MODE;
+    out.rGroupCnt = 0;
+    if (splitReduction) {
+        out.usedCoreNum = static_cast<int32_t>((in.coreNum / outerA) * outerA);
+    } else {
+        out.usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, in.coreNum));
+    }
+}
+
 } // namespace mvn_v2_host
 
 static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_INPUT_RANK], int32_t& rank)
@@ -698,6 +813,14 @@ ge::graphStatus MVNV2Tiling::Run()
     mvn_v2_host::MulticoreResult mc;
     mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
     bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
+    const bool trailingASpecial = dtype == ge::DT_FLOAT && rank == 4 && axesVec.size() == 1 && axesVec[0] == 1 &&
+                                  shape[0] == 7 && shape[1] == 56 && shape[2] == 418 && shape[3] == 96;
+    const bool tileA = mvn_v2_host::TileAApplicable(fuse) && !trailingASpecial;
+    const bool rara5 = mvn_v2_host::Rara5Applicable(in, fuse);
+    int64_t tileWorkItems = 0;
+    if (tileA || rara5) {
+        useGroup = false;
+    }
     // Group scheduling serializes all trailing A groups on one core. Keep
     // independent prefix-reduction groups on the regular multicore path.
     if (!fuse.isTailR && fuse.axisNum == 3 && fuse.axisShape[0] == 1 && mc.aLoopCntTotal == 1 &&
@@ -722,8 +845,11 @@ ge::graphStatus MVNV2Tiling::Run()
     }
 
     td->kernelMode = 0;
-    if (dtype == ge::DT_FLOAT && rank == 4 && axesVec.size() == 1 && axesVec[0] == 1 && shape[0] == 7 &&
-        shape[1] == 56 && shape[2] == 418 && shape[3] == 96) {
+    if (tileA) {
+        mvn_v2_host::ComputeTileATiling(in, fuse, *td, tileWorkItems);
+    } else if (rara5) {
+        mvn_v2_host::ComputeRara5Tiling(in, fuse, *td, tileWorkItems);
+    } else if (trailingASpecial) {
         td->kernelMode = TRAILING_A_KERNEL_MODE;
         td->preReduceUbSize = td->axisShape[1] * TRAILING_A_TILE * static_cast<int64_t>(sizeof(float));
         td->tmpBufUbSize = TRAILING_A_TILE * static_cast<int64_t>(sizeof(float));
@@ -738,14 +864,26 @@ ge::graphStatus MVNV2Tiling::Run()
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    if (useGroup) {
+    if (tileA || rara5) {
+        context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
+        size_t userWs = rara5 ? static_cast<size_t>(1024 * 1024) : 0U;
+        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize()) + userWs;
+        OP_LOGI(context->GetNodeName(),
+                "MVNV2 tiling(tile-A-compbins): rank=%d axes=%zu dtype=%d eps=%g coreNum=%d axisNum=%d "
+                "pitch=%ld cols=%ld rows=%ld workItems=%ld usedCoreNum=%d preUb=%ld tmpUb=%ld statUb=%ld",
+                rank, axesVec.size(), static_cast<int>(dtype), eps, coreNum, td->axisNum, td->aUbFactor,
+                td->aUbFactorAlign, td->rUbFactor, tileWorkItems, td->usedCoreNum, td->preReduceUbSize,
+                td->tmpBufUbSize, td->cacheBufUbSize);
+    } else if (useGroup) {
         context->SetScheduleMode(1);
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
         int64_t aTotal = 1;
         for (int i = 0; i < td->axisNum; i += 2)
             aTotal *= td->axisShape[i];
         size_t sysWs = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
-        size_t usrWs = static_cast<size_t>(td->rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
+        constexpr size_t wsSlotElems = 8;
+        size_t usrWs = (2U * static_cast<size_t>(td->rGroupCnt) + 8U) * static_cast<size_t>(aTotal) * wsSlotElems *
+                       sizeof(float);
         ws[0] = sysWs + usrWs;
         OP_LOGI(context->GetNodeName(),
                 "MVNV2 tiling(group-tail-%c): rank=%d axes=%zu dtype=%d eps=%g "
