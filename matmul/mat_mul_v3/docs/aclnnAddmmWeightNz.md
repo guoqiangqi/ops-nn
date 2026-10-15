@@ -143,6 +143,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>-</td>
       <td>-</td>
     </tr>
+    <tr>
       <td>out</td>
       <td>输出</td>
       <td>表示矩阵乘的输出矩阵，公式中的out。</td>
