@@ -18,8 +18,8 @@
 
 #include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <string>
-
 #include "log/log.h"
 #include "graph/ascend_string.h"
 
@@ -76,10 +76,36 @@ inline bool SocVersionStartsWith(const char* prefix)
     return std::string(socVersion).rfind(prefix, 0) == 0;
 }
 
-/* Ascend950 family device check (950PR/950DT/...). */
-inline bool IsAscend950Device()
+/* Pure string form of the numeric soc check: extract the version number after
+ * the "Ascend" prefix ("Ascend950PR_957b" -> 950, "Ascend960PR" -> 960,
+ * "Ascend910B1" -> 910) and compare it against the threshold. Soc strings
+ * without an "Ascend<number>" shape (MC62 / Kirin variants / garbage) carry
+ * no product version and never match. */
+inline bool SocVersionStringAtLeast(const char* socVersion, int32_t threshold)
 {
-    return SocVersionStartsWith("Ascend950");
+    if (socVersion == nullptr || strncmp(socVersion, "Ascend", 6) != 0) {
+        return false;
+    }
+    char* end = nullptr;
+    const long version = strtol(socVersion + 6, &end, 10);
+    if (end == socVersion + 6) {
+        return false; /* no digits after the prefix */
+    }
+    return version >= static_cast<long>(threshold);
+}
+
+/* Numeric soc check against the runtime device: "Ascend950PR_957b" and any
+ * later Ascend version (960, ...) satisfy threshold 950, while older lines
+ * (910B/310P/350) and non-Ascend socs do not. Query failure (no device
+ * context, e.g. offline cross compilation) counts as no match, so callers
+ * fall back to their legacy target. */
+inline bool IsSocVersionAtLeast(int32_t threshold)
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+        return false;
+    }
+    return SocVersionStringAtLeast(socVersion, threshold);
 }
 
 } // namespace domi

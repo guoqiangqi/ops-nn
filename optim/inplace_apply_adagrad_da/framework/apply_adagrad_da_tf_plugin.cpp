@@ -15,17 +15,18 @@
  * \brief TF adapter for tf.raw_ops.ApplyAdagradDA / ResourceApplyAdagradDA.
  *
  * Load-time SoC routing ("version isolation"), direct mapping on BOTH sides:
- *   - Ascend950 device: the registration target is InplaceApplyAdagradDA (the
- *     kernel of this repository). TF nodes map DIRECTLY onto it -- no sub-graph,
- *     no original_type, no manual parameter wiring; AutoMappingByOpFn (the
- *     framework helper) carries the same-named inputs/attrs. The eager path
- *     hands dense ND descs to the tiling, so no parse-time format
- *     normalisation is needed; atc offline compiles of NHWC-stamped graphs
- *     require --input_format=ND (the stamping happens at graph-input side,
- *     beyond any parse-time reach).
- *   - other devices / soc query failure (e.g. cross compilation without a
- *     device): the registration target is the built-in ApplyAdagradDA --
- *     exactly what the legacy registration did (plain direct mapping).
+ *   - Ascend950 or any later Ascend version (960, ...): the registration
+ *     target is InplaceApplyAdagradDA (the kernel of this repository). TF
+ *     nodes map DIRECTLY onto it -- no sub-graph, no original_type, no manual
+ *     parameter wiring; AutoMappingByOpFn (the framework helper) carries the
+ *     same-named inputs/attrs. The eager path hands dense ND descs to the
+ *     tiling, so no parse-time format normalisation is needed; atc offline
+ *     compiles of NHWC-stamped graphs require --input_format=ND (the stamping
+ *     happens at graph-input side, beyond any parse-time reach).
+ *   - older socs (910B/310P/...), non-Ascend socs and query failure (e.g.
+ *     cross compilation without a device): the registration target is the
+ *     built-in ApplyAdagradDA -- exactly what the legacy registration did
+ *     (plain direct mapping).
  *
  * The target name is resolved ONCE at .so load time (static initialiser):
  * REGISTER_CUSTOM_OP(name) is just `static OpReceiver r = OpRegistrationData(name)...`,
@@ -44,17 +45,20 @@
 #include <vector>
 
 #include "register/register.h"
-#include "framework/plugin_util.h"                                   /* IsAscend950Device */
+#include "framework/plugin_util.h"                                  /* IsSocVersionAtLeast */
 
 namespace domi {
 
 /* ---------------------------------------------------------------------------
  * One-shot SoC probe at .so load time (dlopen static initialiser). The result
- * decides the registration target below; the load-time decision is observable
- * through the mapped op type in the compiled graph (the TF_PLUGIN submodule's
- * OP_LOGI is module-filtered out of plog/stdout, so no per-node logging here).
+ * decides the registration target below: Ascend950 and any LATER Ascend
+ * version route to the Inplace kernel, older lines (910B/310P/...) and
+ * non-Ascend socs fall back to the built-in A2 target. The load-time decision
+ * is observable through the mapped op type in the compiled graph (the
+ * TF_PLUGIN submodule's OP_LOGI is module-filtered out of plog/stdout, so no
+ * per-node logging here).
  * ------------------------------------------------------------------------- */
-static bool g_isInplaceTarget = IsAscend950Device();
+static bool g_isInplaceTarget = IsSocVersionAtLeast(950);
 
 /* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
  * a runtime expression resolved at .so load time. Parameter mapping is the
