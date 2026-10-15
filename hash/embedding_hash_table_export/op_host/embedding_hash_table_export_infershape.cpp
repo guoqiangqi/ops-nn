@@ -132,6 +132,12 @@ graphStatus InferShape4EmbeddingHashTableExport(gert::InferShapeContext* context
     OP_CHECK_IF(CheckEmbeddingHashTableExportParams(context, numTable, numEmbeddingDim) == GRAPH_FAILED,
                 OP_LOGE(context->GetNodeName(), "check split params failed."), return GRAPH_FAILED);
     for (int64_t i = 0; i < numTable; i++) {
+        if (tableSizeValue[i] < 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "table_sizes",
+                                                  std::to_string(tableSizeValue[i]).c_str(),
+                                                  "Each table size must be greater than or equal to 0");
+            return GRAPH_FAILED;
+        }
         gert::Shape* outKeyShape = context->GetOutputShape(OUPUT_KEYS_IDX * numTable + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outKeyShape);
         outKeyShape->SetDimNum(0);
