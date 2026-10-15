@@ -2142,6 +2142,10 @@ private:
             }
             if (scale > 1.0e18f && scale <= 3.4028235e38f) {
                 invScale = 1.0f / scale;
+                constexpr F MIN_NORMAL_F32 = 1.1754943508222875e-38f;
+                if (invScale < MIN_NORMAL_F32) {
+                    invScale = MIN_NORMAL_F32;
+                }
             }
         }
 

@@ -15,6 +15,31 @@ import tensorflow as tf
 
 __spec__ = {"mvnv2": "MvnV2TestSpec"}
 
+_DEFAULT_AXES = (0, 2, 3)
+
+
+def _normalize_axes(axes, ndim):
+    """Resolve reduction axes to a sorted, de-duplicated, in-range list."""
+    if axes is None:
+        axes = _DEFAULT_AXES
+    elif not isinstance(axes, (list, tuple)):
+        try:
+            axes = _DEFAULT_AXES if np.isnan(axes) else [int(axes)]
+        except (TypeError, ValueError):
+            axes = _DEFAULT_AXES
+
+    resolved = set()
+    for axis in axes:
+        try:
+            axis = int(axis)
+        except (TypeError, ValueError):
+            continue
+        if axis < 0:
+            axis += ndim
+        if 0 <= axis < ndim:
+            resolved.add(axis)
+    return sorted(resolved)
+
 
 def mvn_v2_golden(x, eps, axes):
     """MVNV2 golden: y = (x - mean) / (sqrt(var) + eps)
@@ -31,23 +56,43 @@ def mvn_v2_golden(x, eps, axes):
     x_tensor = tf.convert_to_tensor(x)
     orig_dtype = x_tensor.dtype
 
-    if axes is None:
-        axes = [0, 2, 3]
+    axes = _normalize_axes(axes, len(x_tensor.shape))
 
-    compute_dtype = tf.float64 if orig_dtype == tf.float32 else tf.float32
+    if not axes:
+        y = tf.zeros_like(x_tensor)
+        return y.numpy() if return_numpy else y
+
+    compute_dtype = tf.float64
     x_compute = tf.cast(x_tensor, compute_dtype)
-    mean = tf.reduce_mean(x_compute, axis=axes, keepdims=True)
-    var = tf.reduce_mean(tf.square(x_compute - mean), axis=axes, keepdims=True)
-    y_compute = (x_compute - mean) / (tf.sqrt(var) + tf.cast(eps, compute_dtype))
+    try:
+        mean = tf.reduce_mean(x_compute, axis=axes, keepdims=True)
+        var = tf.reduce_mean(tf.square(x_compute - mean), axis=axes, keepdims=True)
+        y_compute = (x_compute - mean) / (tf.sqrt(var) + tf.cast(eps, compute_dtype))
+        y = tf.cast(y_compute, orig_dtype)
+    except tf.errors.UnimplementedError:
+        y = tf.convert_to_tensor(
+            _mvn_v2_numpy(
+                x_tensor.numpy(),
+                eps,
+                tuple(axes),
+                orig_dtype.as_numpy_dtype,
+                compute_dtype.as_numpy_dtype,
+            )
+        )
 
-    y = tf.cast(y_compute, orig_dtype)
     return y.numpy() if return_numpy else y
+
+
+def _mvn_v2_numpy(x_np, eps, axes, orig_np_dtype, compute_np_dtype):
+    x_compute = x_np.astype(compute_np_dtype)
+    mean = x_compute.mean(axis=axes, keepdims=True)
+    var = ((x_compute - mean) ** 2).mean(axis=axes, keepdims=True)
+    y_compute = (x_compute - mean) / (np.sqrt(var) + compute_np_dtype(eps))
+    return y_compute.astype(orig_np_dtype)
 
 
 def mvn_v2_tensorflow(x, eps=1.0e-9, axes=None, **kwargs):
     del kwargs
-    if axes is None:
-        axes = [axis for axis in (0, 2, 3) if axis < len(x.shape)]
     return [mvn_v2_golden(x, eps, axes)]
 
 
@@ -55,8 +100,6 @@ class MvnV2TestSpec:
     @staticmethod
     def golden(x, eps=1.0e-9, axes=None, **kwargs):
         del kwargs
-        if axes is None:
-            axes = [axis for axis in (0, 2, 3) if axis < x.ndim]
         return [mvn_v2_golden(x, eps, axes)]
 
     third_party = {"tf": mvn_v2_tensorflow}
