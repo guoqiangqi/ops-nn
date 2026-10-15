@@ -152,8 +152,10 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         OP_LOGW(args_.opName, "permY=[0,1,2] is exclusive with batchSplitFactor>1, fallback to permY=[1,0,2].");
         permY_ = TBMMPermY::PERM_Y_1_0_2;
     }
-    // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合
-    bool isBTransNonContiguous = matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
+    // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合;
+    // InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
+    bool isBTransNonContiguous = context_->InputIsView(1UL) &&
+                                 matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
     transBatchB_ = isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1;
     transBatchC_ = permY_ == TBMMPermY::PERM_Y_0_1_2;
 }
