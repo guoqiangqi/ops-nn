@@ -129,9 +129,8 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
     OP_CHECK_IF(outputSizePtr->GetSize() != DOUB,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "output_size",
-                                                      std::to_string(outputSizePtr->GetSize()).c_str(),
-                                                      "output_size must have exactly 2 elements (output H and W)"),
+                OP_LOGE_FOR_INVALID_LISTSIZE(context_->GetNodeName(), "output_size",
+                                             std::to_string(outputSizePtr->GetSize()).c_str(), "2"),
                 return ge::GRAPH_FAILED);
     const int64_t* outputSize = static_cast<const int64_t*>(outputSizePtr->GetData());
     OP_CHECK_IF(outputSize[0] <= 0 || outputSize[1] <= 0,
@@ -142,10 +141,6 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::CheckDataTypeAndAttrs()
                 return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
-
-
-
-    
 }
 
 ge::graphStatus AdaMaxPool2dTilingSIMT::GetShapeAttrsInfo()
