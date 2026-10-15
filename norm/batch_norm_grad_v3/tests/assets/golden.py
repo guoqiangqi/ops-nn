@@ -6,16 +6,16 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""BatchNormGradV3 CPU Torch fp64 reference and TTK output-mask sentinel checks.
+"""CPU PyTorch BatchNorm forward/backward reference for TTK ACLNN cases.
 
-Run TTK kernel cases with --plugin <operator>/tests/assets/golden.py.
-
-TTK initializes output buffers to ones. Disabled outputs must keep that value.
-Inference dweight/dbias follow the operator's existing invalid-output contract.
+Run with --plugin <operator>/tests/assets/golden.py --compare close.
+Training saved statistics come from a matching PyTorch BatchNorm forward.
+Disabled outputs must retain the sentinel value 13 supplied by the input hook.
 """
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 
 
 def _as_cpu_tensor(value):
@@ -24,8 +24,7 @@ def _as_cpu_tensor(value):
     array = np.asarray(value)
     # torch.from_numpy does not accept ml_dtypes.bfloat16; fp32 is lossless here.
     if array.dtype.name == "bfloat16":
-        array = array.astype(np.float32)
-        return torch.from_numpy(array).to(torch.bfloat16)
+        return torch.from_numpy(array.astype(np.float32)).to(torch.bfloat16)
     return torch.from_numpy(array)
 
 
@@ -45,74 +44,116 @@ def _as_numpy(value):
     return value.numpy()
 
 
+def _channel_first(value, data_format):
+    value = _as_cpu_tensor(value).to(torch.float64)
+    return (
+        value.movedim(-1, 1).contiguous() if data_format in ("NHWC", "NDHWC") else value
+    )
+
+
+@torch.enable_grad()
 def golden_batch_norm_grad_v3(
-    dy,
-    x,
+    grad_out,
+    input,
     weight,
     running_mean,
     running_var,
-    save_mean,
-    save_rstd,
-    is_training=True,
-    epsilon=1e-5,
-    output_mask=(True, True, True),
-    input_formats=None,
-    output_dtypes=None,
+    training=True,
+    eps=1e-5,
+    data_format="NCHW",
 ):
-    dy, x, weight, running_mean, running_var, save_mean, save_rstd = (
-        _as_cpu_tensor(value)
-        for value in (dy, x, weight, running_mean, running_var, save_mean, save_rstd)
-    )
-    c = weight.shape[0]
-    if input_formats and input_formats[0] in ("NCHW", "NCDHW", "NHWC", "NDHWC"):
-        last = input_formats[0] in ("NHWC", "NDHWC")
-    else:
-        last, first = dy.shape[-1] == c, dy.ndim > 1 and dy.shape[1] == c
-        assert (last != first) or (c == 1 and last and first), "Ambiguous channel axis"
-    dtypes = (
-        [_torch_dtype(dtype) for dtype in output_dtypes]
-        if output_dtypes
-        else [dy.dtype, weight.dtype, weight.dtype]
-    )
-
-    def view(a):
-        return a.reshape(-1, c) if last else a.movedim(1, -1).reshape(-1, c)
-
-    dy2, x2 = view(dy), view(x)
-    n = dy2.shape[0]
-    mean = (save_mean if is_training else running_mean).to(torch.float64)
-    rstd = (
-        save_rstd.to(torch.float64)
-        if is_training
-        else torch.rsqrt(running_var.to(torch.float64) + epsilon)
-    )
-    gamma = weight.to(torch.float64)
-    dbeta = torch.zeros(c, dtype=torch.float64)
-    dgamma = torch.zeros(c, dtype=torch.float64)
-    block = 16384
-    for start in range(0, n, block):
-        d = dy2[start : start + block].to(torch.float64)
-        xhat = (x2[start : start + block].to(torch.float64) - mean) * rstd
-        dbeta += d.sum(dim=0)
-        dgamma += (d * xhat).sum(dim=0)
-    dx = torch.empty(dy2.shape, dtype=dtypes[0])
-    for start in range(0, n, block):
-        d = dy2[start : start + block].to(torch.float64)
-        if is_training:
-            xhat = (x2[start : start + block].to(torch.float64) - mean) * rstd
-            d = d - (dbeta + xhat * dgamma) / n
-        dx[start : start + block] = gamma * rstd * d
-    if last:
-        dx = dx.reshape(dy.shape)
-    else:
-        shape = list(dy.shape[:1]) + list(dy.shape[2:]) + [c]
-        dx = dx.reshape(shape).movedim(-1, 1)
-    outputs = [dx, dgamma.to(dtypes[1]), dbeta.to(dtypes[2])]
-    # TTK initializes output buffers to ones. Masked buffers must stay unchanged.
-    for i, enabled in enumerate(output_mask):
-        if not enabled or (not is_training and i > 0):
-            outputs[i] = torch.ones_like(outputs[i])
-    return tuple(_as_numpy(value) for value in outputs)
+    """Use the PyTorch BatchNorm forward graph to obtain dx/dgamma/dbeta."""
+    x = _channel_first(input, data_format).requires_grad_(True)
+    dy = _channel_first(grad_out, data_format)
+    gamma = _as_cpu_tensor(weight).to(torch.float64).requires_grad_(True)
+    beta = torch.zeros_like(gamma, requires_grad=True)
+    mean = None if training else _as_cpu_tensor(running_mean).to(torch.float64)
+    var = None if training else _as_cpu_tensor(running_var).to(torch.float64)
+    y = F.batch_norm(x, mean, var, gamma, beta, training=training, eps=eps)
+    dx, dgamma, dbeta = torch.autograd.grad(y, (x, gamma, beta), grad_outputs=dy)
+    if data_format in ("NHWC", "NDHWC"):
+        dx = dx.movedim(1, -1)
+    return dx, dgamma, dbeta
 
 
-__golden__ = {"kernel": {"batch_norm_grad_v3": "golden_batch_norm_grad_v3"}}
+class AclnnBatchNormBackwardTestSpec:
+    """ACLNN arguments follow the header; tensor output indexes are (7, 8, 9)."""
+
+    def customize_inputs(
+        grad_out,
+        input,
+        weight,
+        running_mean,
+        running_var,
+        save_mean,
+        save_invstd,
+        training,
+        eps,
+        output_mask,
+        grad_input,
+        grad_weight,
+        grad_bias,
+        **kwargs,
+    ):
+        if training:
+            data_format = kwargs.get("tensor_formats", ["NCHW"])[0]
+            x = _channel_first(input, data_format)
+            # Native forward exposes the same saved statistics used by F.batch_norm.
+            _, mean, invstd = torch.native_batch_norm(
+                x, None, None, None, None, True, 0.0, eps
+            )
+            for dst, value in ((save_mean, mean), (save_invstd, invstd)):
+                if isinstance(dst, torch.Tensor):
+                    dst.copy_(value.to(dst.dtype))
+                else:
+                    dst[...] = value.numpy().astype(dst.dtype)
+        for output in (grad_input, grad_weight, grad_bias):
+            if isinstance(output, torch.Tensor):
+                output.fill_(13)
+            else:
+                output[...] = 13
+
+    def golden(
+        grad_out,
+        input,
+        weight,
+        running_mean,
+        running_var,
+        save_mean,
+        save_invstd,
+        training,
+        eps,
+        output_mask,
+        grad_input,
+        grad_weight,
+        grad_bias,
+        **kwargs,
+    ):
+        initial_outputs = (grad_input, grad_weight, grad_bias)
+        dtypes = kwargs.get("tensor_dtypes")
+        output_dtypes = dtypes[7:10] if dtypes else [x.dtype for x in initial_outputs]
+        data_format = kwargs.get("tensor_formats", ["NCHW"])[0]
+        outputs = golden_batch_norm_grad_v3(
+            grad_out,
+            input,
+            weight,
+            running_mean,
+            running_var,
+            training,
+            eps,
+            data_format,
+        )
+        outputs = tuple(
+            (value if enabled else _as_cpu_tensor(initial).clone()).to(
+                _torch_dtype(dtype)
+            )
+            for value, enabled, initial, dtype in zip(
+                outputs, output_mask, initial_outputs, output_dtypes
+            )
+        )
+        if kwargs.get("use_numpy", False):
+            return tuple(_as_numpy(value) for value in outputs)
+        return outputs
+
+
+__spec__ = {"aclnnBatchNormBackward": "AclnnBatchNormBackwardTestSpec"}
