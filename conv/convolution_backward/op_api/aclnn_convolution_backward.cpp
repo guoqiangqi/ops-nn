@@ -2487,6 +2487,13 @@ static bool Is3DPaddingAllZero(const aclIntArray* padding)
     return true;
 }
 
+// dx batch>1的1x1卷积转matmul(bmm广播)路径仅V121/V122(Ascend960, DAV_9201/DAV_9202)平台可进入
+static bool IsSupportBatchNTransToMm()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202;
+}
+
 static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
                                const ConvolutionBackwardParams& params)
 {
@@ -2541,6 +2548,11 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     // 3. K>M(Cout>Cin)且空间维较小: W^T转置读的K维跨stride访问开销需更大的N摊薄
     // 4. batch小且空间维小: bmm缺少batch并行度补偿, W按batch重复读取开销占比大
     if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
+        // batch>1的bmm广播路径仅V121/V122平台支持
+        if (!IsSupportBatchNTransToMm()) {
+            OP_LOGD("batch>1 case only support V121/V122 platform, fallback to conv.");
+            return false;
+        }
         constexpr int64_t BMM_MIN_BATCH_WHEN_K_EQUAL_1 = 16;   // K=1场景batch下限, 之上劣化
         constexpr int64_t BMM_MIN_BATCH = 8;                   // batch之下缺少并行度补偿
         constexpr int64_t BMM_MIN_DHW = 2048;                  // 空间维之下N碎片化开销占比大

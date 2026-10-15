@@ -2750,16 +2750,18 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1B1FmNDxByMm)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-// cover aclnn_convolution_backward.cpp IsW1FmNDxTransToMm batch>1:
-// 950 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul
-TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1FmNDxByMmBatchN)
+// cover aclnn_convolution_backward.cpp IsW1FmNDxTransToMm batch>1(V121/V122准入判断):
+// 3D 1x1x1 kernel + batch>1 dx broadcast bmm / dw batchN matmul,
+// dx的batch>1 bmm路径仅V121/V122(Ascend960, DAV_9201/DAV_9202)平台准入, shape需通过劣化拦截:
+// batch=16>8且Cout(16)<=Cin(32)且Cout 16对齐
+TEST_F(convolution_backward_test, v121_test_Conv3DBackwardW1FmNDxByMmBatchN)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto input_tensor_desc = TensorDesc({4, 4, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
-    auto weight_tensor_desc = TensorDesc({6, 4, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
-    auto grad_output_tensor_desc = TensorDesc({4, 6, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    op::NpuArchManager archManager(NpuArch::DAV_9201);
+    auto input_tensor_desc = TensorDesc({16, 32, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 32, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({16, 16, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
 
-    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{6});
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
     auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
     auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
@@ -2767,9 +2769,40 @@ TEST_F(convolution_backward_test, ascend950_test_Conv3DBackwardW1FmNDxByMmBatchN
     auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
     int groups = 1;
     auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
-    auto gradInput = TensorDesc({4, 4, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
-    auto gradWeight = TensorDesc({6, 4, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
-    auto gradBias = TensorDesc({6}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gradInput = TensorDesc({16, 32, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 32, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+TEST_F(convolution_backward_test, v122_test_Conv3DBackwardW1FmNDxByMmBatchN)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_9202);
+    auto input_tensor_desc = TensorDesc({16, 32, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto weight_tensor_desc = TensorDesc({16, 32, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto grad_output_tensor_desc = TensorDesc({16, 16, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1, 1, 1});
+    bool transposed = false;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, false});
+    auto gradInput = TensorDesc({16, 32, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradWeight = TensorDesc({16, 32, 1, 1, 1}, ACL_FLOAT16, ACL_FORMAT_NCDHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
 
     int8_t cubeMathType = 0;
     auto ut = OP_API_UT(
