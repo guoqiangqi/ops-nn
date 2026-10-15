@@ -144,44 +144,59 @@ extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, 
         opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
         opBF16FP32Det.Process();
     } else if (TILING_KEY_IS(C_PER_G_FLOAT_FLOAT)) {
-        GM_ADDR usrWorkspaceCPerG = AscendC::GetUserWorkspace(workspace);
-        GET_TILING_DATA_WITH_STRUCT(GroupNormGradCPerGTilingData, cPerGDataIn, tilingdata);
-        const GroupNormGradCPerGTilingData* __restrict cPerGData = &cPerGDataIn;
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGBase, cPerGBaseTd, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage1, cPerGStage1Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage2, cPerGStage2Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage3, cPerGStage3Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, raReduceCommon, cPerGStage4Td, tilingdata);
         TPipe pipeCPerG;
-        GroupNormGrad::GroupNormGradCPerG<float, float> opCPerGFp32;
-        opCPerGFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspaceCPerG, cPerGData, &pipeCPerG);
+        GroupNormGrad::GroupNormGradSplitCPerG<float, float> opCPerGFp32;
+        opCPerGFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, cPerGBaseTd, cPerGStage1Td,
+                         cPerGStage2Td, cPerGStage3Td, cPerGStage4Td, &pipeCPerG);
         opCPerGFp32.Process();
     } else if (TILING_KEY_IS(C_PER_G_HALF_HALF)) {
-        GM_ADDR usrWorkspaceCPerG = AscendC::GetUserWorkspace(workspace);
-        GET_TILING_DATA_WITH_STRUCT(GroupNormGradCPerGTilingData, cPerGDataIn, tilingdata);
-        const GroupNormGradCPerGTilingData* __restrict cPerGData = &cPerGDataIn;
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGBase, cPerGBaseTd, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage1, cPerGStage1Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage2, cPerGStage2Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage3, cPerGStage3Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, raReduceCommon, cPerGStage4Td, tilingdata);
         TPipe pipeCPerG;
-        GroupNormGrad::GroupNormGradCPerG<half, half> opCPerGFp16;
-        opCPerGFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspaceCPerG, cPerGData, &pipeCPerG);
+        GroupNormGrad::GroupNormGradSplitCPerG<half, half> opCPerGFp16;
+        opCPerGFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, cPerGBaseTd, cPerGStage1Td,
+                         cPerGStage2Td, cPerGStage3Td, cPerGStage4Td, &pipeCPerG);
         opCPerGFp16.Process();
     } else if (TILING_KEY_IS(C_PER_G_BF16_BF16)) {
-        GM_ADDR usrWorkspaceCPerG = AscendC::GetUserWorkspace(workspace);
-        GET_TILING_DATA_WITH_STRUCT(GroupNormGradCPerGTilingData, cPerGDataIn, tilingdata);
-        const GroupNormGradCPerGTilingData* __restrict cPerGData = &cPerGDataIn;
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGBase, cPerGBaseTd, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage1, cPerGStage1Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage2, cPerGStage2Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage3, cPerGStage3Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, raReduceCommon, cPerGStage4Td, tilingdata);
         TPipe pipeCPerG;
-        GroupNormGrad::GroupNormGradCPerG<bfloat16_t, bfloat16_t> opCPerGBf16;
-        opCPerGBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspaceCPerG, cPerGData, &pipeCPerG);
+        GroupNormGrad::GroupNormGradSplitCPerG<bfloat16_t, bfloat16_t> opCPerGBf16;
+        opCPerGBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, cPerGBaseTd, cPerGStage1Td,
+                         cPerGStage2Td, cPerGStage3Td, cPerGStage4Td, &pipeCPerG);
         opCPerGBf16.Process();
     } else if (TILING_KEY_IS(C_PER_G_HALF_FLOAT)) {
-        GM_ADDR usrWorkspaceCPerG = AscendC::GetUserWorkspace(workspace);
-        GET_TILING_DATA_WITH_STRUCT(GroupNormGradCPerGTilingData, cPerGDataIn, tilingdata);
-        const GroupNormGradCPerGTilingData* __restrict cPerGData = &cPerGDataIn;
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGBase, cPerGBaseTd, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage1, cPerGStage1Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage2, cPerGStage2Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage3, cPerGStage3Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, raReduceCommon, cPerGStage4Td, tilingdata);
         TPipe pipeCPerG;
-        GroupNormGrad::GroupNormGradCPerG<half, float> opCPerGF16Fp32;
-        opCPerGF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspaceCPerG, cPerGData, &pipeCPerG);
+        GroupNormGrad::GroupNormGradSplitCPerG<half, float> opCPerGF16Fp32;
+        opCPerGF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, cPerGBaseTd, cPerGStage1Td,
+                            cPerGStage2Td, cPerGStage3Td, cPerGStage4Td, &pipeCPerG);
         opCPerGF16Fp32.Process();
     } else if (TILING_KEY_IS(C_PER_G_BF16_FLOAT)) {
-        GM_ADDR usrWorkspaceCPerG = AscendC::GetUserWorkspace(workspace);
-        GET_TILING_DATA_WITH_STRUCT(GroupNormGradCPerGTilingData, cPerGDataIn, tilingdata);
-        const GroupNormGradCPerGTilingData* __restrict cPerGData = &cPerGDataIn;
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGBase, cPerGBaseTd, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage1, cPerGStage1Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage2, cPerGStage2Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, cPerGStage3, cPerGStage3Td, tilingdata);
+        GET_TILING_DATA_MEMBER(GroupNormGradCPerGTilingData, raReduceCommon, cPerGStage4Td, tilingdata);
         TPipe pipeCPerG;
-        GroupNormGrad::GroupNormGradCPerG<bfloat16_t, float> opCPerGBf16Fp32;
-        opCPerGBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspaceCPerG, cPerGData, &pipeCPerG);
+        GroupNormGrad::GroupNormGradSplitCPerG<bfloat16_t, float> opCPerGBf16Fp32;
+        opCPerGBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, cPerGBaseTd, cPerGStage1Td,
+                             cPerGStage2Td, cPerGStage3Td, cPerGStage4Td, &pipeCPerG);
         opCPerGBf16Fp32.Process();
     } else if (TILING_KEY_IS(GROUP_NORM_GRAD_EMPTY_TENSOR_KEY)) {
         GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);

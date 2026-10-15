@@ -32,10 +32,13 @@ constexpr int64_t C_PER_G_MAX_NG = 64;
 constexpr int64_t STAGE2_FACTOR_MAX = 2048;
 // stage2 [NG][factor]块行pitch对齐粒度（元素），同时满足fp32(8)与b16(16)的32B对齐
 constexpr int64_t STAGE2_ROW_PITCH_ALIGN = 16;
+// stage2 LastReduceSum折叠临时空间行宽上界（元素）
+constexpr int64_t STAGE2_REDUCE_TMP_ALIGN = 32;
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
 constexpr uint32_t SMALL_UB_COPIES_3 = 3; // x/dy/dx三份
 constexpr uint32_t UB_COPIES_4 = 4;       // 输入双buffer×2
 constexpr uint32_t STAGE2_BUF_COPIES = 8; // ds(3)+db(3)+dgammaOut(2)
+constexpr uint32_t BINARY_ADD_COEF = 2;
 constexpr int64_t CONST_ZERO = 0;
 constexpr int64_t CONST_ONE = 1;
 constexpr int64_t CONST_TWO = 2;
@@ -124,7 +127,7 @@ bool GroupNormGradCPerGTiling::IsCapable()
     if (mode0UbCapGNum > 0) {
         return false;
     }
-    // HW全载可行（单通道HW可入UB，且stage3的6份HW缓冲+gamma可容纳）
+    // HW全载可行（UB至少完整放下一行的HW，UB内部计算可迭代）
     int64_t hwAlign = Ops::Base::CeilAlign(commonParams.HxW, tAlignFactor);
     int64_t mode1UbCapCNum = canUseUbSize / (hwAlign * tTypeBytes * SMALL_UB_COPIES_3);
     if (mode1UbCapCNum <= 0) {
@@ -135,6 +138,23 @@ bool GroupNormGradCPerGTiling::IsCapable()
         return false;
     }
     return true;
+}
+
+uint32_t GroupNormGradCPerGTiling::GetTypeSize(ge::DataType dtypeStr) const
+{
+    switch (dtypeStr) {
+        case ge::DT_FLOAT:
+            return FLOAT_DTYPE_BYTES;
+        case ge::DT_BF16:
+            return BFLOAT16_DTYPE_BYTES;
+        case ge::DT_FLOAT16:
+            return FLOAT16_DTYPE_BYTES;
+        default:
+            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
+                                      ge::TypeUtils::DataTypeToSerialString(dtypeStr).c_str(),
+                                      "float32, float16 or bfloat16");
+            return 0;
+    }
 }
 
 int64_t GroupNormGradCPerGTiling::FindNearestPower2(const int64_t value) const
@@ -157,6 +177,26 @@ int64_t GroupNormGradCPerGTiling::GetCacheID(const int64_t idx) const
     return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
 }
 
+void GroupNormGradCPerGTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
+                                               uint32_t& binaryLastNum) const
+{
+    // 与GroupNormGradRegBaseMixTiling::CalBinaryParams一致（供stage1二分折叠VF使用）
+    binaryQuotient = commonParams.vectorLen;
+    while (binaryQuotient < reduceNum) {
+        binaryQuotient *= BINARY_ADD_COEF;
+    }
+    binaryQuotient /= BINARY_ADD_COEF;                                  // 二分折叠之后的长度
+    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLen; // 预留空间大小，存放二分折叠临时变量
+    if (quotientVcaddNum <= commonParams.vectorLen) {
+        binaryLastNum = static_cast<uint32_t>(quotientVcaddNum);
+        binaryK = 0;
+    } else {
+        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLen;
+        binaryK = __builtin_ctzl(binaryAddNum);
+        binaryLastNum = commonParams.vectorLen;
+    }
+}
+
 bool GroupNormGradCPerGTiling::Stage2FactorFeasible(const int64_t factor) const
 {
     int64_t rowPitch = Ops::Base::CeilAlign(factor, STAGE2_ROW_PITCH_ALIGN);
@@ -173,31 +213,15 @@ bool GroupNormGradCPerGTiling::Stage2FactorFeasible(const int64_t factor) const
         bytes += CONST_TWO * ng * uTypeBytes;
     }
     if (commonParams.dxIsRequire) {
-        // UpdataCache cache两份(count x NGAlign) + 每轮reduce结果两份NGAlign
+        // UpdataCache cache两份(count x NGAlign) + 每轮AR reduce结果一份NGAlign + LastReduceSum折叠临时
         int64_t maxSlice = (stage2UsedCoreNum_ == 1) ? stage2TailCore_ : stage2PerCore_;
         int64_t rounds = Ops::Base::CeilDiv(maxSlice, factor);
         int64_t basicBlock = FindNearestPower2(rounds);
         int64_t cacheCount = (basicBlock != 0) ? CONST_SIXTY_FOUR - __builtin_clzl(basicBlock) : CONST_ONE;
-        bytes += (CONST_TWO * cacheCount + CONST_TWO) * ngAlign * FLOAT_DTYPE_BYTES;
+        bytes += (CONST_TWO * cacheCount + CONST_ONE) * ngAlign * FLOAT_DTYPE_BYTES;
+        bytes += ng * STAGE2_REDUCE_TMP_ALIGN * FLOAT_DTYPE_BYTES;
     }
     return bytes + UB_RESERVE_SIZE <= static_cast<int64_t>(commonParams.ubSizePlatForm);
-}
-
-uint32_t GroupNormGradCPerGTiling::GetTypeSize(ge::DataType dtypeStr) const
-{
-    switch (dtypeStr) {
-        case ge::DT_FLOAT:
-            return FLOAT_DTYPE_BYTES;
-        case ge::DT_BF16:
-            return BFLOAT16_DTYPE_BYTES;
-        case ge::DT_FLOAT16:
-            return FLOAT16_DTYPE_BYTES;
-        default:
-            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                                      ge::TypeUtils::DataTypeToSerialString(dtypeStr).c_str(),
-                                      "float32, float16 or bfloat16");
-            return 0;
-    }
 }
 
 ge::graphStatus GroupNormGradCPerGTiling::Stage1Tiling()
@@ -207,9 +231,22 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage1Tiling()
                     return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
     stage1HwAlign_ = static_cast<uint32_t>(Ops::Base::CeilAlign(commonParams.HxW, tPerBlock));
+    // HW>VLen时的二分折叠参数（VFDbetaDgammaBinaryFoldCommon使用）
+    int64_t binaryQuotient = 0;
+    uint32_t binaryK = 0;
+    uint32_t binaryLastNum = 0;
+    CalBinaryParams(commonParams.HxW, binaryQuotient, binaryK, binaryLastNum);
+    stage1BinaryAddQuotient_ = static_cast<uint32_t>(binaryQuotient);
+    stage1BinaryAddK_ = binaryK;
+    stage1BinaryAddLastNum_ = binaryLastNum;
+    // 二分折叠临时空间：2 x CeilAlign(HW/4, fp32块对齐)
+    int64_t binaryTmpBytes = CONST_TWO *
+                             Ops::Base::CeilAlign(commonParams.HxW / CONST_TWO / CONST_TWO,
+                                                  static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES)) *
+                             FLOAT_DTYPE_BYTES;
     // 每个factor行的UB占用：dy(2)+x(2)行缓冲 + ds(2)+db(2)输出
     int64_t perFactorBytes = UB_COPIES_4 * stage1HwAlign_ * tTypeBytes + UB_COPIES_4 * FLOAT_DTYPE_BYTES;
-    int64_t availUb = static_cast<int64_t>(commonParams.ubSizePlatForm) - UB_RESERVE_SIZE;
+    int64_t availUb = static_cast<int64_t>(commonParams.ubSizePlatForm) - UB_RESERVE_SIZE - binaryTmpBytes;
     int64_t factor = availUb / perFactorBytes;
     stage1Factor_ = static_cast<uint32_t>(std::max<int64_t>(factor, CONST_ONE));
     // NC分核，优先开多核
@@ -280,8 +317,9 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage3Tiling()
                     OP_LOGE(context_->GetNodeName(), "Calculated dtype bytes is zero"), return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
     stage3HwAlign_ = static_cast<uint32_t>(Ops::Base::CeilAlign(commonParams.HxW, tPerBlock));
-    // 全载HW后最大载入量：dy(2)+x(2)+dx(2)行缓冲 + gamma一份
-    int64_t perFactorBytes = SMALL_UB_COPIES_3 * CONST_TWO * stage3HwAlign_ * tTypeBytes + uTypeBytes;
+    // 全载HW后最大载入量：dy(2)+x(2)+dx(2)行缓冲 + gammaU一份 + gammaF32一份(fp32)
+    int64_t perFactorBytes = SMALL_UB_COPIES_3 * CONST_TWO * stage3HwAlign_ * tTypeBytes + uTypeBytes +
+                             FLOAT_DTYPE_BYTES;
     int64_t availUb = static_cast<int64_t>(commonParams.ubSizePlatForm) - UB_RESERVE_SIZE;
     int64_t factor = availUb / perFactorBytes;
     stage3Factor_ = static_cast<uint32_t>(std::max<int64_t>(factor, CONST_ONE));
@@ -297,6 +335,7 @@ ge::graphStatus GroupNormGradCPerGTiling::Stage3Tiling()
 
 ge::graphStatus GroupNormGradCPerGTiling::DoOpTiling()
 {
+    ubSize_ = static_cast<uint32_t>(commonParams.ubSizePlatForm);
     OP_TILING_CHECK(Stage1Tiling() != ge::GRAPH_SUCCESS,
                     OP_LOGE(context_->GetNodeName(), "fail to calculate c_per_g stage1 tiling"),
                     return ge::GRAPH_FAILED);
@@ -306,18 +345,19 @@ ge::graphStatus GroupNormGradCPerGTiling::DoOpTiling()
     OP_TILING_CHECK(Stage3Tiling() != ge::GRAPH_SUCCESS,
                     OP_LOGE(context_->GetNodeName(), "fail to calculate c_per_g stage3 tiling"),
                     return ge::GRAPH_FAILED);
-    // stage4：NC reduce成C，复用ar_reduce_common
-    ArReduceCommonParam arParam;
-    arParam.c = commonParams.C;
-    arParam.reduceNCnt = commonParams.N;
-    arParam.elemSize = GetTypeSize(commonParams.uTypeStr);
-    arParam.ubSizePlatForm = static_cast<uint32_t>(commonParams.ubSizePlatForm);
-    arParam.coreNum = commonParams.coreNum;
-    arParam.blockSize = commonParams.blockSize;
-    OP_TILING_CHECK(NCreduceTiling(arParam, arReduce_) != ge::GRAPH_SUCCESS,
+    // stage4：NC reduce成C，复用ra_reduce_common（mode1/mode2）
+    RaReduceCommonParam raParam;
+    raParam.c = commonParams.C;
+    raParam.reduceNCnt = commonParams.N;
+    raParam.elemSize = GetTypeSize(commonParams.uTypeStr);
+    raParam.ubSizePlatForm = static_cast<uint32_t>(commonParams.ubSizePlatForm);
+    raParam.coreNum = commonParams.coreNum;
+    raParam.blockSize = commonParams.blockSize;
+    OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "c_per_g stage4 not capable, fall to mix"),
                     return ge::GRAPH_PARAM_INVALID);
-    stage4CoreUsed_ = arReduce_.get_stage4_core_used();
+    stage4CoreUsed_ = raReduce_.get_stage4_core_used();
+    stage4Mode_ = raReduce_.get_stage4_mode();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -373,20 +413,24 @@ ge::graphStatus GroupNormGradCPerGTiling::PostTiling()
 
 void GroupNormGradCPerGTiling::SetTilingData()
 {
-    tilingData.cPerGCommon.set_N(commonParams.N);
-    tilingData.cPerGCommon.set_C(commonParams.C);
-    tilingData.cPerGCommon.set_G(commonParams.G);
-    tilingData.cPerGCommon.set_C_per_g(commonParams.CPerG);
-    tilingData.cPerGCommon.set_HW(commonParams.HxW);
-    tilingData.cPerGCommon.set_dx_is_require(commonParams.dxIsRequire ? 1 : 0);
-    tilingData.cPerGCommon.set_dgamma_is_require(commonParams.dgammaIsRequire ? 1 : 0);
-    tilingData.cPerGCommon.set_dbeta_is_require(commonParams.dbetaIsRequire ? 1 : 0);
+    tilingData.cPerGBase.set_N(commonParams.N);
+    tilingData.cPerGBase.set_C(commonParams.C);
+    tilingData.cPerGBase.set_G(commonParams.G);
+    tilingData.cPerGBase.set_C_per_g(commonParams.CPerG);
+    tilingData.cPerGBase.set_HW(commonParams.HxW);
+    tilingData.cPerGBase.set_ub_size(static_cast<int32_t>(commonParams.ubSizePlatForm));
+    tilingData.cPerGBase.set_dx_is_require(commonParams.dxIsRequire ? 1 : 0);
+    tilingData.cPerGBase.set_dgamma_is_require(commonParams.dgammaIsRequire ? 1 : 0);
+    tilingData.cPerGBase.set_dbeta_is_require(commonParams.dbetaIsRequire ? 1 : 0);
 
     tilingData.cPerGStage1.set_stage1_used_core_num(stage1UsedCoreNum_);
     tilingData.cPerGStage1.set_stage1_per_core(stage1PerCore_);
     tilingData.cPerGStage1.set_stage1_tail_core(stage1TailCore_);
     tilingData.cPerGStage1.set_stage1_factor(stage1Factor_);
     tilingData.cPerGStage1.set_stage1_HW_align(stage1HwAlign_);
+    tilingData.cPerGStage1.set_stage1_binary_add_quotient(stage1BinaryAddQuotient_);
+    tilingData.cPerGStage1.set_stage1_binary_add_k(stage1BinaryAddK_);
+    tilingData.cPerGStage1.set_stage1_binary_add_last_num(stage1BinaryAddLastNum_);
 
     tilingData.cPerGStage2.set_stage2_used_core_num(stage2UsedCoreNum_);
     tilingData.cPerGStage2.set_stage2_per_core(stage2PerCore_);
@@ -405,13 +449,29 @@ void GroupNormGradCPerGTiling::SetTilingData()
     tilingData.cPerGStage3.set_stage3_factor(stage3Factor_);
     tilingData.cPerGStage3.set_stage3_HW_align(stage3HwAlign_);
 
-    tilingData.arReduceCommon.set_stage4_c_factor(arReduce_.get_stage4_c_factor());
-    tilingData.arReduceCommon.set_stage4_c_block_factor(arReduce_.get_stage4_c_block_factor());
-    tilingData.arReduceCommon.set_stage4_c_tail_block_factor(arReduce_.get_stage4_c_tail_block_factor());
-    tilingData.arReduceCommon.set_stage4_core_used(arReduce_.get_stage4_core_used());
-    tilingData.arReduceCommon.set_stage4_reduce_n_cnt(arReduce_.get_stage4_reduce_n_cnt());
-    tilingData.arReduceCommon.set_stage4_binary_add_quotient(arReduce_.get_stage4_binary_add_quotient());
-    tilingData.arReduceCommon.set_stage4_binary_add_k(arReduce_.get_stage4_binary_add_k());
+    tilingData.raReduceCommon.set_stage4_mode(raReduce_.get_stage4_mode());
+    tilingData.raReduceCommon.set_stage4_c_factor(raReduce_.get_stage4_c_factor());
+    tilingData.raReduceCommon.set_stage4_c_block_factor(raReduce_.get_stage4_c_block_factor());
+    tilingData.raReduceCommon.set_stage4_c_tail_block_factor(raReduce_.get_stage4_c_tail_block_factor());
+    tilingData.raReduceCommon.set_stage4_core_used(raReduce_.get_stage4_core_used());
+    tilingData.raReduceCommon.set_stage4_binary_add_quotient(raReduce_.get_stage4_binary_add_quotient());
+    tilingData.raReduceCommon.set_stage4_binary_add_k(raReduce_.get_stage4_binary_add_k());
+    tilingData.raReduceCommon.set_stage4_c_num_mode2_per_core(raReduce_.get_stage4_c_num_mode2_per_core());
+    tilingData.raReduceCommon.set_stage4_tail_c_num_mode2_per_core(raReduce_.get_stage4_tail_c_num_mode2_per_core());
+    tilingData.raReduceCommon.set_stage4_reduce_n_cnt(raReduce_.get_stage4_reduce_n_cnt());
+    tilingData.raReduceCommon.set_stage4_loop_cnt(raReduce_.get_stage4_loop_cnt());
+    tilingData.raReduceCommon.set_stage4_factor_n(raReduce_.get_stage4_factor_n());
+    tilingData.raReduceCommon.set_stage4_c_factor_mode2(raReduce_.get_stage4_c_factor_mode2());
+    tilingData.raReduceCommon.set_stage4_c_loop_main_block(raReduce_.get_stage4_c_loop_main_block());
+    tilingData.raReduceCommon.set_stage4_c_tail_main_block(raReduce_.get_stage4_c_tail_main_block());
+    tilingData.raReduceCommon.set_stage4_c_loop_tail_block(raReduce_.get_stage4_c_loop_tail_block());
+    tilingData.raReduceCommon.set_stage4_c_tail_tail_block(raReduce_.get_stage4_c_tail_tail_block());
+    tilingData.raReduceCommon.set_stage4_n_factor_mode2(raReduce_.get_stage4_n_factor_mode2());
+    tilingData.raReduceCommon.set_stage4_n_loop(raReduce_.get_stage4_n_loop());
+    tilingData.raReduceCommon.set_stage4_n_main_fold_count(raReduce_.get_stage4_n_main_fold_count());
+    tilingData.raReduceCommon.set_stage4_n_tail(raReduce_.get_stage4_n_tail());
+    tilingData.raReduceCommon.set_stage4_cache_buffer_count(raReduce_.get_stage4_cache_buffer_count());
+    tilingData.raReduceCommon.set_stage4_result_cache_id(raReduce_.get_stage4_result_cache_id());
 }
 
 void GroupNormGradCPerGTiling::PrintTilingData() const
@@ -430,6 +490,9 @@ void GroupNormGradCPerGTiling::PrintTilingData() const
     OP_LOGD(opName, "stage1TailCore:          %d.", stage1TailCore_);
     OP_LOGD(opName, "stage1Factor:            %d.", stage1Factor_);
     OP_LOGD(opName, "stage1HwAlign:           %d.", stage1HwAlign_);
+    OP_LOGD(opName, "stage1BinaryAddQuotient: %d.", stage1BinaryAddQuotient_);
+    OP_LOGD(opName, "stage1BinaryAddK:        %d.", stage1BinaryAddK_);
+    OP_LOGD(opName, "stage1BinaryAddLastNum:  %d.", stage1BinaryAddLastNum_);
     OP_LOGD(opName, "stage2UsedCoreNum:       %d.", stage2UsedCoreNum_);
     OP_LOGD(opName, "stage2PerCore:           %d.", stage2PerCore_);
     OP_LOGD(opName, "stage2TailCore:          %d.", stage2TailCore_);
@@ -445,6 +508,7 @@ void GroupNormGradCPerGTiling::PrintTilingData() const
     OP_LOGD(opName, "stage3TailCore:          %d.", stage3TailCore_);
     OP_LOGD(opName, "stage3Factor:            %d.", stage3Factor_);
     OP_LOGD(opName, "stage3HwAlign:           %d.", stage3HwAlign_);
+    OP_LOGD(opName, "stage4Mode:              %d.", stage4Mode_);
     OP_LOGD(opName, "stage4CoreUsed:          %d.", stage4CoreUsed_);
     OP_LOGD(opName, "workSpaceSize:           %ld.", workSpaceSize_);
 }

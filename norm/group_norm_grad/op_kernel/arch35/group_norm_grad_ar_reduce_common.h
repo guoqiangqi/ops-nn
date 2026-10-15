@@ -4,16 +4,17 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
  * \file group_norm_grad_ar_reduce_common.h
- * \brief group_norm_grad NC->C AR reduce 公共kernel（stage4 提取件）
- * 从 GroupNormGradMixBase 的 stage2Mode1 路径完整复制提取，仅作为新增件
- * 供 c_per_g 模板使用，不改变原有模板代码。
- * 输入workspace为 [reduceNCnt][C] 的fp32数据，沿N轴AR reduce得到 [C] 输出。
+ * \brief group_norm_grad NC->C RA reduce 公共kernel（stage4 提取件）
+ * 从 GroupNormGradMixBase 的 stage2Mode1/stage2Mode2 路径完整复制提取（含两个mode），
+ * 仅作为新增件供 c_per_g 模板使用，不改变原有模板代码。
+ * 输入workspace为 [reduceNCnt][C] 的fp32数据，沿N轴RA reduce得到 [C] 输出。
+ * mode=1：cFactor切C轴 + 核内二分折叠；mode=2：N轴nFactor分块 + 主块折叠块 + UpdataCache。
  */
 #ifndef GROUP_NORM_GRAD_AR_REDUCE_COMMON_H
 #define GROUP_NORM_GRAD_AR_REDUCE_COMMON_H
@@ -28,18 +29,29 @@
 namespace GroupNormGrad {
 using namespace AscendC;
 
-// stage4：NC reduce成C 的AR reduce公共kernel，按ar_reduce_common tiling切分
+// stage4 buffer pool 类型：与 c_per_g 主kernel共用同一pool类型共享UB区域
+static constexpr uint32_t AR_REDUCE_BUF_POOL_SIZE = 32;
+using ArReduceBufPool = TBufPool<TPosition::VECCALC, AR_REDUCE_BUF_POOL_SIZE>;
+
+// stage4：NC reduce成C 的RA reduce公共kernel，按ra_reduce_common tiling切分
 template <typename U>
 class GroupNormGradArReduceCommon : public GroupNormGradBase {
 public:
     __aicore__ inline GroupNormGradArReduceCommon() : GroupNormGradBase(){};
     __aicore__ inline ~GroupNormGradArReduceCommon(){};
 
-    // 解析tiling并初始化buffer（每stage调用一次，调用前需保证pipe已Reset）
+    // 供调用方分配buffer使用的tiling访问器
+    __aicore__ inline uint32_t GetStage4Mode() const { return stage4Mode_; }
+    __aicore__ inline uint32_t GetCFactor() const { return cFactor_; }
+    __aicore__ inline int32_t GetReduceNCnt() const { return reduceNCnt_; }
+    __aicore__ inline int64_t GetCFactorMode2() const { return cFactorMode2; }
+    __aicore__ inline int64_t GetNFactorMode2() const { return nFactorMode2; }
+    __aicore__ inline int64_t GetCacheBufferCount() const { return cacheBufferCount; }
+
+    // 解析tiling（buffer由调用方从其stage pool分配后经Process参数传入）
     // cTotal: workspace的行宽（即输出C总长）
-    __aicore__ inline void Init(TPipe* pipeIn, const ar_reduce_common* __restrict tilingData, int64_t cTotal)
+    __aicore__ inline void Init(const ra_reduce_common* __restrict tilingData, int64_t cTotal)
     {
-        pipe = pipeIn;
         curBlockIdx = GetBlockIdx();
         cTotal_ = static_cast<uint32_t>(cTotal);
         cFactor_ = tilingData->stage4_c_factor;
@@ -49,13 +61,28 @@ public:
         reduceNCnt_ = tilingData->stage4_reduce_n_cnt;
         binaryAddQuotient_ = tilingData->stage4_binary_add_quotient;
         binaryAddK_ = tilingData->stage4_binary_add_k;
-        InitBuffer();
+        stage4Mode_ = tilingData->stage4_mode;
+        GetStage4Mode2TilingData(tilingData);
     }
 
-    // workspace: [reduceNCnt][C] fp32；gmOut: [C] U类型输出
-    __aicore__ inline void Process(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut)
+    // buffer集合（由调用方从其stage pool分配）
+    struct Stage4Mode1Buffer {
+        TQue<QuePosition::VECIN, 2>& inQueChannel;
+        TQue<QuePosition::VECOUT, 2>& calQueReduce;
+        TBuf<TPosition::VECCALC>& outTbufChannel;
+        TBuf<TPosition::VECCALC>& tempBuf;
+    };
+    struct Stage4Mode2Buffer {
+        TQue<QuePosition::VECIN, 3>& inQueChannel;
+        TQue<QuePosition::VECOUT, 2>& outQueReduce;
+        TBuf<TPosition::VECCALC>& allCacheBuf;
+    };
+
+    // workspace: [reduceNCnt][C] fp32；gmOut: [C] U类型输出（mode1）
+    __aicore__ inline void Process(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                   Stage4Mode1Buffer& buf1)
     {
-        if (curBlockIdx >= coreUsed_) {
+        if (curBlockIdx >= coreUsed_ || stage4Mode_ != STAGE4_MODE_1) {
             return;
         }
         uint32_t stage4CurCoreCNum = (curBlockIdx == (coreUsed_ - 1)) ? cTailBlockFactor_ : cBlockFactor_;
@@ -65,32 +92,48 @@ public:
             uint32_t currentC = (ubLoopIdx == (quotient - 1)) ? (stage4CurCoreCNum - (quotient - 1) * cFactor_) :
                                                                 cFactor_;
             if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-                stage4Mode1B16Compute(inQueChannel_, calQueReduce_, outTbufChannel_, tempBuf_, workspace, gmOut,
-                                      cOffset, currentC);
+                Stage4Mode1B16Compute(buf1.inQueChannel, buf1.calQueReduce, buf1.outTbufChannel, buf1.tempBuf,
+                                      workspace, gmOut, cOffset, currentC);
             } else {
-                stage4Mode1B32Compute(inQueChannel_, calQueReduce_, outTbufChannel_, tempBuf_, workspace, gmOut,
-                                      cOffset, currentC);
+                Stage4Mode1B32Compute(buf1.inQueChannel, buf1.calQueReduce, buf1.outTbufChannel, buf1.tempBuf,
+                                      workspace, gmOut, cOffset, currentC);
             }
         }
     }
 
-private:
-    __aicore__ inline void InitBuffer()
+    // workspace: [reduceNCnt][C] fp32；gmOut: [C] U类型输出（mode2）
+    __aicore__ inline void Process(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                   Stage4Mode2Buffer& buf2)
     {
-        uint32_t cFactorAlign = (((cFactor_ * sizeof(U) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) / sizeof(U);
-        uint32_t tempSize = static_cast<uint32_t>(CeilDiv(static_cast<int64_t>(reduceNCnt_), SCALE_COEF_EIGHT)) *
-                            cFactorAlign * sizeof(float);
-        pipe->InitBuffer(calQueReduce_, DOUBLE_BUFFER, cFactorAlign * sizeof(U));
-        pipe->InitBuffer(inQueChannel_, DOUBLE_BUFFER, (reduceNCnt_ + 1) * cFactorAlign * sizeof(float));
-        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-            pipe->InitBuffer(outTbufChannel_, cFactorAlign * sizeof(float));
+        if (curBlockIdx >= coreUsed_ || stage4Mode_ != STAGE4_MODE_2) {
+            return;
         }
-        if (reduceNCnt_ > SCALE_COEF_EIGHT) {
-            pipe->InitBuffer(tempBuf_, tempSize);
+        Stage4Mode2Compute(workspace, gmOut, buf2.inQueChannel, buf2.outQueReduce, buf2.allCacheBuf);
+    }
+
+private:
+    __aicore__ inline void GetStage4Mode2TilingData(const ra_reduce_common* __restrict tilingData)
+    {
+        cFactorMode2 = tilingData->stage4_c_factor_mode2;
+        nFactorMode2 = tilingData->stage4_n_factor_mode2;
+        nLoop = tilingData->stage4_n_loop;
+        nMainFlodCount = tilingData->stage4_n_main_fold_count;
+        nTail = tilingData->stage4_n_tail;
+        cacheBufferCount = tilingData->stage4_cache_buffer_count;
+        resultCacheId = tilingData->stage4_result_cache_id;
+        cLoopMainBlock = tilingData->stage4_c_loop_main_block;
+        cTailMainBlock = tilingData->stage4_c_tail_main_block;
+        if (curBlockIdx == (coreUsed_ - 1)) {
+            cBlockLoop = tilingData->stage4_c_loop_tail_block;
+            cTail = tilingData->stage4_c_tail_tail_block;
+        } else {
+            cBlockLoop = tilingData->stage4_c_loop_main_block;
+            cTail = tilingData->stage4_c_tail_main_block;
         }
     }
 
-    __aicore__ inline void reduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 1>& vecInQue,
+    // ---------------- mode1：提取自 stage2Mode1Process ----------------
+    __aicore__ inline void ReduceNMode1Wsp2Ub(TQue<QuePosition::VECIN, 2>& vecInQue,
                                               const GlobalTensor<float>& workspaceIn, int64_t gmOffset,
                                               uint32_t currentCNum)
     {
@@ -105,33 +148,33 @@ private:
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = reduceNCnt_;
         copyInParams.blockLen = currentCNum * sizeof(float);
-        copyInParams.srcStride = (static_cast<int64_t>(cTotal_) - currentCNum) * sizeof(float);
+        copyInParams.srcStride = static_cast<uint32_t>((static_cast<int64_t>(cTotal_) - currentCNum) * sizeof(float));
         copyInParams.dstStride = 0;
         DataCopyPad(vecInTensor, workspaceIn[gmOffset], copyInParams, dataCopyPadExtParams);
         vecInQue.EnQue(vecInTensor);
     }
 
-    __aicore__ inline void stage4Mode1B32Compute(TQue<QuePosition::VECIN, 1>& inQue,
-                                                 TQue<QuePosition::VECOUT, 1>& calQue,
+    __aicore__ inline void Stage4Mode1B32Compute(TQue<QuePosition::VECIN, 2>& inQue,
+                                                 TQue<QuePosition::VECOUT, 2>& calQue,
                                                  TBuf<TPosition::VECCALC>& outTbuf, TBuf<TPosition::VECCALC>& tempTbuf,
                                                  const GlobalTensor<float>& workspaceIn, GlobalTensor<U>& gmOut,
                                                  int64_t cOffset, uint32_t currentCNum)
     {
-        reduceNMode1Wsp2Ub(inQue, workspaceIn, cOffset, currentCNum);
+        ReduceNMode1Wsp2Ub(inQue, workspaceIn, cOffset, currentCNum);
         LocalTensor<float> inUb = inQue.template DeQue<float>();
         LocalTensor<float> calUb = calQue.AllocTensor<float>();
         __ubuf__ float* inUbAddr = (__ubuf__ float*)inUb.GetPhyAddr();
         __ubuf__ float* calUbAddr = (__ubuf__ float*)calUb.GetPhyAddr();
         if (reduceNCnt_ <= SCALE_COEF_TWO) {
-            reduceNMode1LessThan2(inUbAddr, calUbAddr, currentCNum);
+            ReduceNMode1LessThan2(inUbAddr, calUbAddr, currentCNum);
         } else if (reduceNCnt_ <= SCALE_COEF_FOUR) {
-            reduceNMode1LessThan4(inUbAddr, calUbAddr, currentCNum);
+            ReduceNMode1LessThan4(inUbAddr, calUbAddr, currentCNum);
         } else if (reduceNCnt_ <= SCALE_COEF_EIGHT) {
-            reduceNMode1LessThan8(inUbAddr, calUbAddr, currentCNum);
+            ReduceNMode1LessThan8(inUbAddr, calUbAddr, currentCNum);
         } else {
             LocalTensor<float> tempUb = tempTbuf.AllocTensor<float>();
             __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
-            reduceNMode1MoreThan8(inUbAddr, tempUbAddr, calUbAddr, currentCNum);
+            ReduceNMode1MoreThan8(inUbAddr, tempUbAddr, calUbAddr, currentCNum);
         }
         inQue.FreeTensor(inUb);
         calQue.EnQue(calUb);
@@ -141,13 +184,13 @@ private:
         calQue.FreeTensor(calOutUb);
     }
 
-    __aicore__ inline void stage4Mode1B16Compute(TQue<QuePosition::VECIN, 1>& inQue,
-                                                 TQue<QuePosition::VECOUT, 1>& calQue,
+    __aicore__ inline void Stage4Mode1B16Compute(TQue<QuePosition::VECIN, 2>& inQue,
+                                                 TQue<QuePosition::VECOUT, 2>& calQue,
                                                  TBuf<TPosition::VECCALC>& outTbuf, TBuf<TPosition::VECCALC>& tempTbuf,
                                                  const GlobalTensor<float>& workspaceIn, GlobalTensor<U>& gmOut,
                                                  int64_t cOffset, uint32_t currentCNum)
     {
-        reduceNMode1Wsp2Ub(inQue, workspaceIn, cOffset, currentCNum);
+        ReduceNMode1Wsp2Ub(inQue, workspaceIn, cOffset, currentCNum);
         LocalTensor<float> inUb = inQue.template DeQue<float>();
         LocalTensor<U> calUb = calQue.AllocTensor<U>();
         __ubuf__ float* inUbAddr = (__ubuf__ float*)inUb.GetPhyAddr();
@@ -155,15 +198,15 @@ private:
         LocalTensor<float> outTbufUb = outTbuf.Get<float>();
         __ubuf__ float* outTbufUbAddr = (__ubuf__ float*)outTbufUb.GetPhyAddr();
         if (reduceNCnt_ <= SCALE_COEF_TWO) {
-            reduceNMode1LessThan2(inUbAddr, outTbufUbAddr, currentCNum);
+            ReduceNMode1LessThan2(inUbAddr, outTbufUbAddr, currentCNum);
         } else if (reduceNCnt_ <= SCALE_COEF_FOUR) {
-            reduceNMode1LessThan4(inUbAddr, outTbufUbAddr, currentCNum);
+            ReduceNMode1LessThan4(inUbAddr, outTbufUbAddr, currentCNum);
         } else if (reduceNCnt_ <= SCALE_COEF_EIGHT) {
-            reduceNMode1LessThan8(inUbAddr, outTbufUbAddr, currentCNum);
+            ReduceNMode1LessThan8(inUbAddr, outTbufUbAddr, currentCNum);
         } else {
             LocalTensor<float> tempUb = tempTbuf.AllocTensor<float>();
             __ubuf__ float* tempUbAddr = (__ubuf__ float*)tempUb.GetPhyAddr();
-            reduceNMode1MoreThan8(inUbAddr, tempUbAddr, outTbufUbAddr, currentCNum);
+            ReduceNMode1MoreThan8(inUbAddr, tempUbAddr, outTbufUbAddr, currentCNum);
         }
         VFCastFloat2T<U>((__ubuf__ U*)calUbAddr, (__ubuf__ float*)outTbufUbAddr, currentCNum, VecLen_);
         inQue.FreeTensor(inUb);
@@ -174,7 +217,7 @@ private:
         calQue.FreeTensor(calOutUb);
     }
 
-    __aicore__ inline void reduceNMode1LessThan2(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
+    __aicore__ inline void ReduceNMode1LessThan2(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
                                                  uint32_t currentCNum)
     {
         uint32_t rStride = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -201,7 +244,7 @@ private:
         }
     }
 
-    __aicore__ inline void reduceNMode1LessThan4(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
+    __aicore__ inline void ReduceNMode1LessThan4(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
                                                  uint32_t currentCNum)
     {
         uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -239,7 +282,7 @@ private:
         }
     }
 
-    __aicore__ inline void reduceNMode1LessThan8(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
+    __aicore__ inline void ReduceNMode1LessThan8(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
                                                  uint32_t currentCNum)
     {
         uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -286,7 +329,7 @@ private:
         }
     }
 
-    __aicore__ inline void reduceNMode1MoreThan8(__ubuf__ float* inUbAddr, __ubuf__ float* tempUbAddr,
+    __aicore__ inline void ReduceNMode1MoreThan8(__ubuf__ float* inUbAddr, __ubuf__ float* tempUbAddr,
                                                  __ubuf__ float* calUbAddr, uint32_t currentCNum)
     {
         uint32_t currentANumAlign = (((currentCNum * sizeof(float) + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES) /
@@ -453,13 +496,121 @@ private:
         Add(dst, dst, nextRow, preg);
     }
 
+    // ---------------- mode2：提取自 ProcessStage2Mode2 ----------------
+    __aicore__ inline void Stage4Mode2Compute(const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                              TQue<QuePosition::VECIN, 3>& inQueChannel,
+                                              TQue<QuePosition::VECOUT, 2>& outQueReduce,
+                                              TBuf<TPosition::VECCALC>& allCacheBuf)
+    {
+        for (int64_t i = 0; i < cBlockLoop - 1; i++) {
+            Stage4Mode2ComputeOnce(i, cFactorMode2, workspace, gmOut, inQueChannel, outQueReduce, allCacheBuf);
+        }
+        Stage4Mode2ComputeOnce(cBlockLoop - 1, cTail, workspace, gmOut, inQueChannel, outQueReduce, allCacheBuf);
+    }
+
+    __aicore__ inline void Stage4Mode2ComputeOnce(int64_t ubTimes, int64_t currentCNum,
+                                                  const GlobalTensor<float>& workspace, GlobalTensor<U>& gmOut,
+                                                  TQue<QuePosition::VECIN, 3>& inQueChannel,
+                                                  TQue<QuePosition::VECOUT, 2>& outQueReduce,
+                                                  TBuf<TPosition::VECCALC>& allCacheBuf)
+    {
+        int64_t baseOffset = ((cLoopMainBlock - 1) * cFactorMode2 + cTailMainBlock) * curBlockIdx;
+        int64_t resultOffset = baseOffset + ubTimes * cFactorMode2;
+        int64_t currentCAlignNum = (currentCNum + (BLOCK_BYTES / sizeof(float)) - 1) / (BLOCK_BYTES / sizeof(float)) *
+                                   (BLOCK_BYTES / sizeof(float));
+        LocalTensor<float> sumAllCacheUb = allCacheBuf.Get<float>();
+
+        for (int64_t basicBlockIdx = 0; basicBlockIdx < nLoop; basicBlockIdx++) {
+            int64_t sum1Offset = ubTimes * cFactorMode2 + basicBlockIdx * nFactorMode2 * cTotal_;
+            CopyInMode2(inQueChannel, workspace[baseOffset], sum1Offset, nFactorMode2, currentCNum);
+            LocalTensor<float> sum1Ub = inQueChannel.DeQue<float>();
+            __ubuf__ float* sum1Local = (__ubuf__ float*)sum1Ub.GetPhyAddr();
+
+            int64_t sum2Offset = ubTimes * cFactorMode2 + (basicBlockIdx + nLoop) * nFactorMode2 * cTotal_;
+            if (basicBlockIdx < nMainFlodCount) {
+                CopyInMode2(inQueChannel, workspace[baseOffset], sum2Offset, nFactorMode2, currentCNum);
+                LocalTensor<float> sum2Ub = inQueChannel.DeQue<float>();
+                __ubuf__ float* sum2Local = (__ubuf__ float*)sum2Ub.GetPhyAddr();
+                FlodSumVF(sum1Local, sum2Local, nFactorMode2 * currentCAlignNum);
+                inQueChannel.FreeTensor(sum2Ub);
+            } else if ((basicBlockIdx == nMainFlodCount) && (nTail > 0)) {
+                CopyInMode2(inQueChannel, workspace[baseOffset], sum2Offset, nTail, currentCNum);
+                LocalTensor<float> sum2Ub = inQueChannel.DeQue<float>();
+                __ubuf__ float* sum2Local = (__ubuf__ float*)sum2Ub.GetPhyAddr();
+                FlodSumVF(sum1Local, sum2Local, nTail * currentCAlignNum);
+                inQueChannel.FreeTensor(sum2Ub);
+            }
+            int64_t cacheId = GetCacheId(basicBlockIdx);
+            int64_t tempIndex = cacheBufferCount * cFactorMode2;
+            uint32_t shape[] = {static_cast<uint32_t>(nFactorMode2), static_cast<uint32_t>(currentCAlignNum)};
+            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumAllCacheUb[tempIndex], sum1Ub, shape, false);
+            inQueChannel.FreeTensor(sum1Ub);
+            UpdateCacheStage2Mode2<float>(sumAllCacheUb, sumAllCacheUb[tempIndex], cacheId, cFactorMode2, currentCNum);
+        }
+
+        LocalTensor<U> outTensor = outQueReduce.template AllocTensor<U>();
+        if constexpr (IsSameType<U, float>::value) {
+            DataCopy(
+                outTensor, sumAllCacheUb[resultCacheId * cFactorMode2],
+                Aligned(static_cast<int64_t>(cFactorMode2), static_cast<int64_t>(GetUbBlockSize() / sizeof(float))));
+        } else {
+            __ubuf__ U* outLocal = (__ubuf__ U*)outTensor.GetPhyAddr();
+            __ubuf__ float* sumResultCacheLocal = (__ubuf__ float*)sumAllCacheUb[resultCacheId * cFactorMode2]
+                                                      .GetPhyAddr();
+            VFCastFloat2T<U>(outLocal, sumResultCacheLocal, cFactorMode2, GetVRegSize());
+        }
+        DataCopyExtParams copyOutParams;
+        copyOutParams.blockCount = 1;
+        copyOutParams.blockLen = static_cast<uint32_t>(currentCNum * sizeof(U));
+        copyOutParams.srcStride = 0;
+        copyOutParams.dstStride = 0;
+        outQueReduce.EnQue(outTensor);
+        outTensor = outQueReduce.template DeQue<U>();
+        DataCopyPad(gmOut[resultOffset], outTensor, copyOutParams);
+        outQueReduce.FreeTensor(outTensor);
+    }
+
+    __aicore__ inline void CopyInMode2(TQue<QuePosition::VECIN, 3>& inQueue, const GlobalTensor<float>& inGm,
+                                       int64_t offset, int64_t currentNNum, int64_t currentCNum)
+    {
+        DataCopyExtParams dataCopyExtParams;
+        dataCopyExtParams.blockCount = currentNNum;
+        dataCopyExtParams.blockLen = static_cast<uint32_t>(currentCNum * sizeof(float));
+        dataCopyExtParams.srcStride = static_cast<uint32_t>((static_cast<int64_t>(cTotal_) - currentCNum) *
+                                                            sizeof(float));
+        dataCopyExtParams.dstStride = 0;
+        DataCopyPadExtParams<float> dataCopyPadExtParams{false, 0, 0, 0};
+        LocalTensor<float> sumUb = inQueue.AllocTensor<float>();
+        DataCopyPad(sumUb, inGm[offset], dataCopyExtParams, dataCopyPadExtParams);
+        inQueue.EnQue(sumUb);
+    }
+
+    __aicore__ inline void FlodSumVF(__ubuf__ float* src1, __ubuf__ float* src2, int32_t num)
+    {
+        uint16_t vlFp32 = GetVRegSize() / sizeof(float);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> src1Reg;
+            RegTensor<float> src2Reg;
+            MaskReg mask;
+            uint16_t flodTimes = CeilDivision(num, vlFp32);
+            uint32_t width = num;
+
+            for (uint16_t i = 0; i < flodTimes; i++) {
+                mask = UpdateMask<float>(width);
+                auto src1Addr = src1 + i * vlFp32;
+                auto src2Addr = src2 + i * vlFp32;
+                LoadAlign<float, LoadDist::DIST_NORM>(src1Reg, src1Addr);
+                LoadAlign<float, LoadDist::DIST_NORM>(src2Reg, src2Addr);
+                Add(src1Reg, src1Reg, src2Reg, mask);
+                StoreAlign<float, StoreDist::DIST_NORM>(src1Addr, src1Reg, mask);
+            }
+        }
+    }
+
 private:
-    TPipe* pipe = nullptr;
-    TQue<QuePosition::VECIN, 1> inQueChannel_;
-    TQue<QuePosition::VECOUT, 1> calQueReduce_;
-    TBuf<TPosition::VECCALC> outTbufChannel_;
-    TBuf<TPosition::VECCALC> tempBuf_;
     int32_t curBlockIdx = 0;
+    uint32_t stage4Mode_ = 1;
     uint32_t cTotal_ = 0; // 输出C总长（workspace行宽）
     uint32_t cFactor_ = 0;
     uint32_t cBlockFactor_ = 0;
@@ -468,7 +619,21 @@ private:
     int32_t reduceNCnt_ = 0;
     int32_t binaryAddQuotient_ = 0;
     int32_t binaryAddK_ = 0;
+    // mode2
+    int64_t cFactorMode2 = 0;
+    int64_t cBlockLoop = 0;
+    int64_t cTail = 0;
+    int64_t nFactorMode2 = 0;
+    int64_t nLoop = 0;
+    int64_t nMainFlodCount = 0;
+    int64_t nTail = 0;
+    int64_t cacheBufferCount = 0;
+    int64_t cLoopMainBlock = 0;
+    int64_t cTailMainBlock = 0;
+    int64_t resultCacheId = 0;
 
+    const int32_t STAGE4_MODE_1 = 1;
+    const int32_t STAGE4_MODE_2 = 2;
     const int64_t SCALE_COEF_TWO = 2;
     const int64_t SCALE_COEF_FOUR = 4;
     const int64_t SCALE_COEF_EIGHT = 8;

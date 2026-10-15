@@ -28,7 +28,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "ar_reduce_common_tiling.h"
+#include "ra_reduce_common_tiling.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(GroupNormGradTilingData)
@@ -176,26 +176,30 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 
 // ---------------- c_per_g 模板（NG全载、CperG分核）tilingdata 组装 ----------------
-// c_per_g_common：shape与require开关等公共量
-BEGIN_TILING_DATA_DEF(c_per_g_common)
+// c_per_g_base：shape与require开关等公共量
+BEGIN_TILING_DATA_DEF(c_per_g_base)
 TILING_DATA_FIELD_DEF(int64_t, N);                 // N
 TILING_DATA_FIELD_DEF(int64_t, C);                 // C
 TILING_DATA_FIELD_DEF(int64_t, G);                 // G
 TILING_DATA_FIELD_DEF(int64_t, C_per_g);           // CperG = C/G
 TILING_DATA_FIELD_DEF(int64_t, HW);                // H*W
+TILING_DATA_FIELD_DEF(int32_t, ub_size);           // 平台UB大小（TBufPool预算）
 TILING_DATA_FIELD_DEF(int32_t, dx_is_require);     // dx是否需要计算
 TILING_DATA_FIELD_DEF(int32_t, dgamma_is_require); // dgamma是否需要计算
 TILING_DATA_FIELD_DEF(int32_t, dbeta_is_require);  // dbeta是否需要计算
 END_TILING_DATA_DEF;
-REGISTER_TILING_DATA_CLASS(c_per_g_commonOp, c_per_g_common)
+REGISTER_TILING_DATA_CLASS(c_per_g_baseOp, c_per_g_base)
 
 // c_per_g_stage1：reduce HW得到NC中间数据（ds/db），NC分核、HW全载
 BEGIN_TILING_DATA_DEF(c_per_g_stage1)
-TILING_DATA_FIELD_DEF(uint32_t, stage1_used_core_num); // stage1使用的核数
-TILING_DATA_FIELD_DEF(uint32_t, stage1_per_core);      // stage1主核处理NC数量
-TILING_DATA_FIELD_DEF(uint32_t, stage1_tail_core);     // stage1尾核处理NC数量
-TILING_DATA_FIELD_DEF(uint32_t, stage1_factor);        // stage1单次处理NC数量
-TILING_DATA_FIELD_DEF(uint32_t, stage1_HW_align);      // stage1 HW轴对齐的大小
+TILING_DATA_FIELD_DEF(uint32_t, stage1_used_core_num);       // stage1使用的核数
+TILING_DATA_FIELD_DEF(uint32_t, stage1_per_core);            // stage1主核处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1_tail_core);           // stage1尾核处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1_factor);              // stage1单次处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1_HW_align);            // stage1 HW轴对齐的大小
+TILING_DATA_FIELD_DEF(uint32_t, stage1_binary_add_quotient); // HW>VLen时二分折叠长度
+TILING_DATA_FIELD_DEF(uint32_t, stage1_binary_add_k);        // HW>VLen时二分折叠层数
+TILING_DATA_FIELD_DEF(uint32_t, stage1_binary_add_last_num); // HW>VLen时二分折叠尾长
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(c_per_g_stage1Op, c_per_g_stage1)
 
@@ -224,13 +228,13 @@ TILING_DATA_FIELD_DEF(uint32_t, stage3_HW_align);      // stage3 HW轴对齐的�
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(c_per_g_stage3Op, c_per_g_stage3)
 
-// c_per_g 模板tilingdata组装（stage4复用ar_reduce_common）
+// c_per_g 模板tilingdata组装（stage4复用ra_reduce_common）
 BEGIN_TILING_DATA_DEF(GroupNormGradCPerGTilingData)
-TILING_DATA_FIELD_DEF_STRUCT(c_per_g_common, cPerGCommon);
+TILING_DATA_FIELD_DEF_STRUCT(c_per_g_base, cPerGBase);
 TILING_DATA_FIELD_DEF_STRUCT(c_per_g_stage1, cPerGStage1);
 TILING_DATA_FIELD_DEF_STRUCT(c_per_g_stage2, cPerGStage2);
 TILING_DATA_FIELD_DEF_STRUCT(c_per_g_stage3, cPerGStage3);
-TILING_DATA_FIELD_DEF_STRUCT(ar_reduce_common, arReduceCommon);
+TILING_DATA_FIELD_DEF_STRUCT(ra_reduce_common, raReduceCommon);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_601, GroupNormGradCPerGTilingData)
@@ -339,7 +343,7 @@ protected:
 // 覆盖范围：HW全载（单通道HW可入UB）；单核几乎不可能持有 CperG*HW（g_full_load不可行）；
 //           NG<=64（否则CperG分核无意义，走mix模板）
 // 计算划分4个stage：stage1 reduce HW得ds/db；stage2 NC reduce成NG + dgamma中间量；
-//                   stage3 计算dx；stage4 NC reduce成C（复用ar_reduce_common）
+//                   stage3 计算dx；stage4 NC reduce成C（复用ra_reduce_common）
 class GroupNormGradCPerGTiling : public GroupNormGradTilingBase {
 public:
     explicit GroupNormGradCPerGTiling(gert::TilingContext* context) : GroupNormGradTilingBase(context) {}
@@ -360,6 +364,7 @@ protected:
 
 private:
     uint32_t GetTypeSize(ge::DataType dtypeStr) const;
+    void CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK, uint32_t& binaryLastNum) const;
     ge::graphStatus Stage1Tiling();
     ge::graphStatus Stage2Tiling();
     ge::graphStatus Stage3Tiling();
@@ -381,6 +386,11 @@ private:
     uint32_t stage1TailCore_ = 0; // 尾核处理的NC数量
     uint32_t stage1Factor_ = 0;
     uint32_t stage1HwAlign_ = 0;
+    uint32_t stage1BinaryAddQuotient_ = 0;
+    uint32_t stage1BinaryAddK_ = 0;
+    uint32_t stage1BinaryAddLastNum_ = 0;
+    // 公共
+    uint32_t ubSize_ = 0;
     // stage2
     uint32_t stage2UsedCoreNum_ = 0;
     uint32_t stage2PerCore_ = 0;
@@ -398,9 +408,10 @@ private:
     uint32_t stage3TailCore_ = 0; // 尾核处理的数据块数量
     uint32_t stage3Factor_ = 0;
     uint32_t stage3HwAlign_ = 0;
-    // stage4（ar_reduce_common）
-    ar_reduce_common arReduce_;
+    // stage4（ra_reduce_common）
+    ra_reduce_common raReduce_;
     uint32_t stage4CoreUsed_ = 0;
+    uint32_t stage4Mode_ = 1;
     // workspace（float元素数）
     int64_t workSpaceSize_ = 0;
     uint32_t modeKey_ = 600;
