@@ -47,6 +47,9 @@ static ge::graphStatus InferShapeForEmbeddingDenseGrad(gert::InferShapeContext* 
 
     int64_t output_shape_len = 2;
     int64_t input_shape_len = grad_shape->GetDimNum();
+    OP_CHECK_IF(input_shape_len <= 0,
+                OP_LOGE(context->GetNodeName(), "grad rank must be greater than 0, but got %ld.", input_shape_len),
+                return ge::GRAPH_FAILED);
     out_shape->SetDimNum(output_shape_len);
     out_shape->SetDim(0, *num_weights);
     out_shape->SetDim(1, grad_shape->GetDim(input_shape_len - 1));
