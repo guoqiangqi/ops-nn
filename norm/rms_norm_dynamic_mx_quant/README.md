@@ -4,14 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     ×    |
-|  <term>Atlas A2系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>    |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
-|  <term>Kirin X90处理器系列产品</term> | × |
-|  <term>Kirin 9030处理器系列产品</term> | × |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -73,12 +71,12 @@
 
 ## 参数说明
 
-<table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
+<table style="undefined;table-layout: fixed; width: 910px"><colgroup>
   <col style="width: 170px">
   <col style="width: 170px">
-  <col style="width: 352px">
-  <col style="width: 213px">
-  <col style="width: 100px">
+  <col style="width: 200px">
+  <col style="width: 200px">
+  <col style="width: 170px">
   </colgroup>
   <thead>
     <tr>
@@ -162,7 +160,7 @@
     <tr>
       <td>rstd</td>
       <td>输出</td>
-      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>shape为与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度。</li></ul></td>
+      <td><ul><li>表示归一化后的标准差的倒数，对应公式中Rms(x)的倒数。</li><li>当output_rstd为True时，rank与x相同，shape为x.shape[:-1] + (1,)。例如x为(2,3,4,8)时，rstd为(2,3,4,1)。当output_rstd为False时，rstd为无效占位输出。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -170,7 +168,12 @@
 
 ## 约束说明
 
-- <term>Ascend 950PR&950DT系列产品</term>：
+- x和y的rank为1–7；gamma和可选beta为一维，长度等于x的尾轴长度，beta的shape及数据类型与gamma相同。
+- 有效rstd的rank与x相同，仅最后一维为1；mxscale的rank为rank(x)+1。
+- 支持空Tensor。x尾轴之外存在空维时不产生有效数据；尾轴为空时，y和mxscale为空，启用的rstd为NaN。
+- 图推导支持未知维（-1）和未知rank（-2）；执行前须具体化为满足上述rank、轴长及数据类型约束的Tensor。
+
+- <term>Ascend 950PR/Ascend 950DT</term>：
 
   mxscale的shape约束说明如下：
   - rank(mxscale) = rank(x) + 1。
@@ -186,5 +189,5 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_rms_norm_dynamic_mx_quant](examples/test_aclnn_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnRmsNormDynamicMxQuant](docs/aclnnRmsNormDynamicMxQuant.md)接口方式调用RmsNormDynamicMxQuant算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/rms_norm_dynamic_mx_quant_proto.h)构图方式调用RmsNormDynamicMxQuant算子。         |
+| aclnn API  | [test_aclnn_rms_norm_dynamic_mx_quant](examples/test_aclnn_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnRmsNormDynamicMxQuant](docs/aclnnRmsNormDynamicMxQuant.md)接口方式调用RmsNormDynamicMxQuant算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/rms_norm_dynamic_mx_quant_proto.h)构图方式调用RmsNormDynamicMxQuant算子。         |
