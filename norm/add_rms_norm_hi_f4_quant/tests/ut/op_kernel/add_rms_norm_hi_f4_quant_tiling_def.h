@@ -24,7 +24,7 @@
 #define __CCE_UT_TEST__
 
 #pragma pack(1)
-#include "../../../op_kernel/arch35/add_rms_norm_hi_f4_quant_tiling_data.h"
+#include "../../../op_kernel/arch92/add_rms_norm_hi_f4_quant_tiling_data.h"
 #pragma pack()
 
 template <typename T>
