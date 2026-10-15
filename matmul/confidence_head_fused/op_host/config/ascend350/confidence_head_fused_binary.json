@@ -72,12 +72,12 @@
         {
           "name": "clamp_low",
           "dtype": "float",
-          "value": -60.0
+          "value": -2147483648.0
         },
         {
           "name": "clamp_high",
           "dtype": "float",
-          "value": 60.0
+          "value": 2147483648.0
         }
       ]
     },
@@ -151,12 +151,12 @@
         {
           "name": "clamp_low",
           "dtype": "float",
-          "value": -60.0
+          "value": -2147483648.0
         },
         {
           "name": "clamp_high",
           "dtype": "float",
-          "value": 60.0
+          "value": 2147483648.0
         }
       ]
     }

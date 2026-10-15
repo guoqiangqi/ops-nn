@@ -11,6 +11,8 @@
 #ifndef OPS_MATMUL_CONFIDENCE_HEAD_FUSED_PROTO_H_
 #define OPS_MATMUL_CONFIDENCE_HEAD_FUSED_PROTO_H_
 
+#include <cstdint>
+#include <limits>
 #include "graph/operator_reg.h"
 
 namespace ge {
@@ -21,8 +23,8 @@ REG_OP(ConfidenceHeadFused)
     .OPTIONAL_INPUT(markov_emb, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(temperature, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))
-    .ATTR(clamp_low, Float, -60.0f)
-    .ATTR(clamp_high, Float, 60.0f)
+    .ATTR(clamp_low, Float, -static_cast<float>(std::numeric_limits<int32_t>::max()))
+    .ATTR(clamp_high, Float, static_cast<float>(std::numeric_limits<int32_t>::max()))
     .OUTPUT(out, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(ConfidenceHeadFused)
 

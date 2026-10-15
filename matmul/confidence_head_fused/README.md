@@ -19,9 +19,15 @@
 ```text
 features = cat([hidden, markov_emb], dim=-1)  # markov_emb 缺省时 features=hidden
 z = features @ weight + bias                # bias 缺省时为 0，按 N 在 batch 间广播
-out = 1 / (1 + exp(min(max(-z / T, L), H)))
-# T、L、H 的缺省值分别为 1、-60、60
+u = -z / T                                 # temperature 缺省时 T=1
+L = FP32(clamp_low) if clamp_low is not None else -CLAMP_LIMIT
+H = FP32(clamp_high) if clamp_high is not None else CLAMP_LIMIT
+if L != -CLAMP_LIMIT: u = max(u, L)
+if H != CLAMP_LIMIT: u = min(u, H)
+out = 1 / (1 + exp(u))
 ```
+
+`CLAMP_LIMIT = FP32(INT32_MAX) = 2147483648.0`。未传入的上下限分别用 `-CLAMP_LIMIT`、`CLAMP_LIMIT` 表示，跳过对应截断；显式传入相同约定值也跳过该侧，显式传入 0 则正常截断。
 
 ## 参数说明
 
@@ -32,8 +38,8 @@ out = 1 / (1 + exp(min(max(-z / T, L), H)))
 | markov_emb | 可选输入 | [N,K2] 或 [B,N,K2]；rank、前导维和类型与 hidden 一致。 | FLOAT16、BFLOAT16 | ND |
 | temperature | 可选输入 | [1] Tensor；值非 0，缺省为 1。 | FLOAT32 | ND |
 | bias | 可选输入 | [N]，在所有 batch 之间广播。 | FLOAT32 | ND |
-| clamp_low | 可选属性 | 指数输入下限，缺省 -60；ACLNN/Torch 传 Scalar。 | Float | - |
-| clamp_high | 可选属性 | 指数输入上限，缺省 60；ACLNN/Torch 传 Scalar。 | Float | - |
+| clamp_low | 可选属性 | 指数输入下限；未传入时不做下限截断，ACLNN/Torch 传 Scalar。 | Float | - |
+| clamp_high | 可选属性 | 指数输入上限；未传入时不做上限截断，ACLNN/Torch 传 Scalar。 | Float | - |
 | out | 输出 | [N] 或 [B,N]。 | FLOAT32 | ND |
 
 ## 约束说明
