@@ -1145,6 +1145,7 @@ private:
     bool dhPrevUbPath_{false};    // DhPrevUbPath 全判定
     bool pfCapOk_{false};         // 预取容量/单tile判定
     bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
+    bool vfMte2Dirty_{false};     // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）

@@ -168,6 +168,8 @@ __aicore__ inline void CopyOutRow(GlobalTensor<T>& gm, const LocalTensor<float>&
 __aicore__ inline void ReadHPrev(int64_t tIdx, int64_t mStart, int64_t bOff, int64_t bRows, int64_t hOff, int64_t hLen,
                                  int64_t hAligned, LocalTensor<float>& ub)
 {
+    this->vfMte2Dirty_ = true;   // P2a: 本函数 MTE2 装载喂 VF/后续消费——scatter 需同步
+                                  //（Tail 侧调用为伪标记, 下步入口复位, 安全）
     const bool isReverse = (this->tiling->direction != 0);
     if (tIdx == 0) {
         CopyInRow(this->inputGm.initHGm, ub, (mStart + bOff) * this->H + hOff, bRows, hLen, hAligned, 0);
@@ -271,7 +273,8 @@ __aicore__ inline void LoadGatesAndHPrev(int64_t tIdx, int64_t ghOff, int64_t mS
         this->gatesPrefetched = false;   // 单次消费语义保持
     } else if (this->gatesPrefetched && !this->tiling->isSeqLength) {
         // 消费预取: UB->UB 拷贝(MTE2 发射, ~20ns vs GM ~200ns), r/z/n/hn 四面
-        // UB->UB 逐面拷贝: 32B 对齐时 DataCopy 走向量化(远快于 GM 载)
+        // P2a: MTE2 喂 VF——标记脏（scatter 处同步）
+        this->vfMte2Dirty_ = true;
         const int64_t cpCount = bRows * hAligned;
         if ((cpCount * FLOAT_BYTES) % BLOCK_BYTES == 0) {
             DataCopyParams dp(1, static_cast<uint16_t>(cpCount * FLOAT_BYTES / BLOCK_BYTES), 0, 0);
@@ -289,6 +292,8 @@ __aicore__ inline void LoadGatesAndHPrev(int64_t tIdx, int64_t ghOff, int64_t mS
         }
         this->gatesPrefetched = false;   // 单次消费
     } else {
+        // P2a: GM->UB 门装载 MTE2 喂 VF——标记脏（scatter 处同步）
+        this->vfMte2Dirty_ = true;
         CopyInRow(this->inputGm.updateGateGm, this->ubUpdate, ghOff, bRows, hLen, hAligned, 0);
         CopyInRow(this->inputGm.newGateGm, this->ubNew, ghOff, bRows, hLen, hAligned, 0);
         CopyInRow(this->inputGm.resetGateGm, this->ubReset, ghOff, bRows, hLen, hAligned, 0);
@@ -379,6 +384,9 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
     }
     int64_t hAligned = ((hLen + this->alignMask) / this->alignPara) * this->alignPara; // dtype 感知行距
     int64_t blkAligned = bRows * hAligned;
+    // P2a: 复位脏标记——Accumulate 的 SyncM2toV（上迭代末）已覆盖此前全部 MTE2（含
+    // 上步 Tail 预取，MTE2 管内序）；此后仅 LoadGates/ReadHPrev 的 MTE2 分支重标脏。
+    this->vfMte2Dirty_ = false;
 
     // ⚠ hTiles>=2（H>4096）时的跨 tile WAR：本 tile 的 MTE2 装载（写 ubGradH/ubTmp/ubUpdate 等）
     // 与上一 tile 仍在 V 管线排队的计算（读/写同名 UB）无序——V 标志链只护 MTE3 不护 MTE2。
@@ -425,8 +433,9 @@ __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mS
     }
     int64_t hAligned = ((hLen + this->alignMask) / this->alignPara) * this->alignPara;
 
-    // 跨 tile WAR（同上）：本 tile Duplicate(V 写 ubTmp2) 需等上一 tile CopyOutRow(MTE3 读 ubTmp2) 排空
-    SyncM3toV();
+    // P2b: hpInUb 分支无 V 写/无 MTE2（仅 MTE3 读 V 写过的 ubDHPrevFromH，其可见性由
+    // scatter 内 SyncVtoM3 已建立；MTE3 同管读读内序）——顶部 M3→V 防护仅为非 hpInUb
+    // 分支的 Duplicate(V 写 ubTmp2) 所需，移入该分支。
     int64_t hPrevWsOff;
     if (this->tiling->isSeqLength) {
         hPrevWsOff = (compactGateRow + mStart + bOff) * H + hOff;
@@ -438,6 +447,8 @@ __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mS
         // 免 ReadHPrev GM 重载。V→M3 序：scatter 内 SyncVtoM3 已建立（其后 MTE3 同序）。
         CopyOutRow(this->workGm.hPrevWsGm, this->ubDHPrevFromH, hPrevWsOff, bRows, hLen, 0, hAligned);
     } else {
+        // 跨 tile WAR：本 tile Duplicate(V 写 ubTmp2) 需等上一 tile CopyOutRow(MTE3 读 ubTmp2) 排空
+        SyncM3toV();
         Duplicate(this->ubTmp2, 0.0f, bRows * hAligned);
         SyncVtoM2();
         this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubTmp2);
@@ -752,7 +763,12 @@ __aicore__ inline bool GateGradsScatterOk(int64_t bRows, int64_t hLen, int64_t h
 __aicore__ inline void ComputeGateGradsScatter(int64_t gmOffGi, int64_t batchHOff, int64_t bRows, int64_t hLen,
                                                int64_t hAligned)
 {
-    SyncM2toV();   // 门/梯度 MTE2 装载完成
+    // P2a: 快路径（预取视图乒乓 + hp 乒乓消费）下 Accumulate 同步后无新 MTE2——
+    // 其 SyncM2toV 传递覆盖本 VF 全部输入（gradH=V 链内序、门/hp=上步预取 MTE2 管内序），
+    // 免重复事件对；LoadGates/ReadHPrev 的 MTE2 分支已标脏，此处补同步。
+    if (this->vfMte2Dirty_) {
+        SyncM2toV();   // 门/梯度 MTE2 装载完成
+    }
     {
         const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
         asc_vf_call<GateGradsScatterVF<float>>(
