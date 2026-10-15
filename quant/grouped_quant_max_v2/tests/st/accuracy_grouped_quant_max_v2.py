@@ -9,7 +9,6 @@ import argparse
 import json
 from pathlib import Path
 
-import numpy as np
 import torch
 import torch_npu  # noqa: F401 - registers the NPU backend
 from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
@@ -120,28 +119,33 @@ def run_case(case, dst_type):
             result["y_small_vs_cpu"]["rmse"] + 0.15
         )
     else:
-        from en_dtypes import hifloat8
-
-        # PyTorch exposes ACL_HIFLOAT8 as uint8, so compare both byte patterns
-        # and decoded numeric values against the CPU cast used by CANN tests.
-        golden_bits = prequant_cpu.numpy().astype(np.float32).astype(hifloat8).view(np.uint8)
-        fused_bits = y_fused.cpu().numpy()
         prequant_small, amax_small = npu_small_ops(x_npu, scale_npu, boundaries, dst_type_max, None)
-        small_bits = prequant_small.cpu().numpy().astype(hifloat8).view(np.uint8)
-
-        def decode(bits):
-            return torch.from_numpy(bits.view(hifloat8).astype(np.float32))
-
-        result["y_fused_vs_cpu"] = errors(decode(fused_bits), decode(golden_bits))
-        result["y_small_vs_cpu"] = errors(decode(small_bits), decode(golden_bits))
-        result["y_fused_vs_small"] = errors(decode(fused_bits), decode(small_bits))
-        result["y_fused_vs_cpu_bit_equal_rate"] = float(np.mean(fused_bits == golden_bits))
-        result["y_small_vs_cpu_bit_equal_rate"] = float(np.mean(small_bits == golden_bits))
         result["amax_small_vs_cpu"] = errors(amax_small, amax_cpu)
-        result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
-            result["y_small_vs_cpu"]["rmse"] + 0.15
-        )
+        result["_hifloat8_buffers"] = (y_fused.cpu(), prequant_cpu, prequant_small.cpu())
     return result
+
+
+def finalize_hifloat8(result):
+    import numpy as np
+    from en_dtypes import hifloat8
+
+    # All NPU calls finish before importing NumPy or en_dtypes.
+    fused_cpu, prequant_cpu, small_cpu = result.pop("_hifloat8_buffers")
+    golden_bits = prequant_cpu.numpy().astype(np.float32).astype(hifloat8).view(np.uint8)
+    fused_bits = fused_cpu.numpy()
+    small_bits = small_cpu.numpy().astype(hifloat8).view(np.uint8)
+
+    def decode(bits):
+        return torch.from_numpy(bits.view(hifloat8).astype(np.float32))
+
+    result["y_fused_vs_cpu"] = errors(decode(fused_bits), decode(golden_bits))
+    result["y_small_vs_cpu"] = errors(decode(small_bits), decode(golden_bits))
+    result["y_fused_vs_small"] = errors(decode(fused_bits), decode(small_bits))
+    result["y_fused_vs_cpu_bit_equal_rate"] = float(np.mean(fused_bits == golden_bits))
+    result["y_small_vs_cpu_bit_equal_rate"] = float(np.mean(small_bits == golden_bits))
+    result["y_pass"] = result["y_fused_vs_cpu"]["rmse"] <= (
+        result["y_small_vs_cpu"]["rmse"] + 0.15
+    )
 
 
 def main():
@@ -152,8 +156,11 @@ def main():
     for case in CASES:
         dst_type = 34 if case[0].endswith("hifloat8") else 35 if case[0].endswith("e5m2") else 36
         result = run_case(case, dst_type)
-        print(json.dumps(result, ensure_ascii=False), flush=True)
         results.append(result)
+    for result in results:
+        if "_hifloat8_buffers" in result:
+            finalize_hifloat8(result)
+        print(json.dumps(result, ensure_ascii=False), flush=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     if any(not r["amax_pass"] or not r["y_pass"] for r in results):
