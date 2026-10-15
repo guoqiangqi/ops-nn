@@ -76,8 +76,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
-    // A8W4 X2 Per-Group injects INT32 bias in Cube. A8W8 X2
-    // Per-Group follows its own FP32 post-bias contract. Other S8S4 modes keep
+    // A8W4 X2 Per-Group converts INT32 bias to FP32 for AIV post-add. A8W8 X2
+    // Per-Group accepts FLOAT post-bias. Other S8S4 modes keep
     // the original INT32 requirement. isX2PerGroup is set after this dtype check,
     // so use the non-zero group_size attribute as the early per-group discriminator.
     const bool isA8W8PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&

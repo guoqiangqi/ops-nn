@@ -40,6 +40,10 @@ public:
         ring_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.workspace) +
                               blockIdx * QBMM_X2_PERGROUP_RING_DEPTH * ringSlotElements_);
         yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
+        hasBias_ = args.bias != nullptr;
+        if (hasBias_) {
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(args.bias));
+        }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         ring_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
@@ -52,6 +56,10 @@ public:
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, halfBytes + fp32Bytes, ringSlotElements_);
         accumulation1_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
                                                       halfBytes + fp32Bytes * 2UL, ringSlotElements_);
+        if (hasBias_) {
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                                halfBytes + fp32Bytes * 3UL, mm.baseN);
+        }
     }
 
     __aicore__ inline void BeginProcess()
@@ -98,10 +106,29 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+        if (hasBias_) {
+            CopyBiasToUb(tile);
+        }
         CopyOut(tile);
     }
 
 private:
+    __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
+    {
+        const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
+        const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
+        // All groups have been consumed. Reuse the now-dead FP16 input buffer
+        // for the INT32 DMA row; keep the converted FP32 bias in a separate row.
+        auto biasRaw = groupResult_.template ReinterpretCast<int32_t>();
+        AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(int32_t)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<int32_t> padParams;
+        AscendC::DataCopyPad(biasRaw, biasGlobal_[gmOffset], params, padParams);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        AscendC::Cast(biasU_, biasRaw, AscendC::RoundMode::CAST_NONE, tile.actualN);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
     __aicore__ inline void CopyRingToUb(uint8_t slot, uint32_t actualM, uint32_t actualN)
     {
         const uint64_t rowStride = tilingData_->matmulTiling.baseN;
@@ -155,6 +182,12 @@ private:
             AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
             for (uint32_t row = 0; row < m0Actual; ++row) {
                 const uint64_t rowOffset = static_cast<uint64_t>(row) * rowStride;
+                if (hasBias_) {
+                    // Output-domain bias: exactly once per element, after all
+                    // groups and before the final FP32-to-FP16 conversion.
+                    AscendC::Add(accumulation[rowOffset], accumulation[rowOffset], biasU_, tile.actualN);
+                    AscendC::PipeBarrier<PIPE_V>();
+                }
                 AscendC::Cast(groupResult_[rowOffset], accumulation[rowOffset], AscendC::RoundMode::CAST_RINT,
                               tile.actualN);
             }
@@ -189,10 +222,13 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<half> ring_;
     AscendC::GlobalTensor<half> yGlobal_;
+    AscendC::GlobalTensor<int32_t> biasGlobal_;
     AscendC::LocalTensor<half> groupResult_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> accumulation0_;
     AscendC::LocalTensor<float> accumulation1_;
+    AscendC::LocalTensor<float> biasU_;
+    bool hasBias_{false};
     uint64_t m0_{0};
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_{};

@@ -167,9 +167,6 @@ public:
         x1_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         scale_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
-        if (tilingData_->matmulTiling.isBias != 0U) {
-            bias_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(args.bias));
-        }
         weightCopy_.Init(args.x2, &tilingData_->matmulTiling);
 
         const auto& mm = tilingData_->matmulTiling;
@@ -189,9 +186,7 @@ public:
         scaleL1ByteOffset_ = Align(bL1ByteOffset_ + CeilDiv(bL1Elements_, 2UL), DATA_BLOCK_BYTES);
         // This ring slot only carries the scale row of the group currently being computed.
         // scaleKL1 describes how many groups the host's K span covers; it is not a per-slot buffer depth.
-        biasL1ByteOffset_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
-        const uint64_t biasBytes = mm.isBias == 0U ? 0UL : alignedN_ * sizeof(int32_t);
-        l1BufferBytes_ = Align(biasL1ByteOffset_ + biasBytes, DATA_BLOCK_BYTES);
+        l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
@@ -210,14 +205,10 @@ public:
                             static_cast<uint32_t>(kL1_), static_cast<uint32_t>(l0cBufferCount_));
         }
 #endif
-        const bool useBias = tilingData_->matmulTiling.isBias != 0U && groupIndex == 0UL;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         CopyScale(tile, groupIndex, groupBufferId);
         DebugFence<AscendC::HardEvent::FIX_S>(1U);
-        if (useBias) {
-            CopyBias(tile, groupBufferId);
-        }
 
         // L0C is retained across every baseK iteration in this group. Wait for
         // the previous group's FixPipe before the first write to the same C1.
@@ -251,8 +242,8 @@ public:
                     static_cast<uint64_t>(currentL1K) - processedL1K));
                 const uint8_t l0BufferId = static_cast<uint8_t>(chunkIndex & 1UL);
                 const bool lastK = l1KOffset + processedL1K + currentK == groupK;
-                LoadL0AndMmad(tile, currentK, firstK, lastK, useBias && firstK, l1BufferId, l0BufferId,
-                              processedL1K, currentL1K, groupBufferId, cBufferId);
+                LoadL0AndMmad(tile, currentK, firstK, lastK, l1BufferId, l0BufferId,
+                              processedL1K, currentL1K, cBufferId);
                 firstK = false;
                 processedL1K += currentK;
                 ++chunkIndex;
@@ -302,7 +293,7 @@ private:
     // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
     // Input/L0 diagnostics: 21=L1 reusable, 22=A1 ready, 23=B1 ready,
     // 24=input-ready event consumed, 25=L0 reusable, 26=A2 ready,
-    // 27=B2 ready, 28=bias BT ready (when used), 29=ready to submit MMAD.
+    // 27=B2 ready, 29=ready to submit MMAD. Bias is applied on AIV after all groups.
     template <AscendC::HardEvent Event>
     __aicore__ inline void DebugFence(uint32_t stage)
     {
@@ -350,12 +341,6 @@ private:
     {
         return l1_.template ReinterpretCast<uint64_t>()[(bufferId * l1BufferBytes_ + scaleL1ByteOffset_) /
                                                         sizeof(uint64_t)];
-    }
-
-    __aicore__ inline AscendC::LocalTensor<int32_t> GetBiasL1(uint8_t bufferId)
-    {
-        return l1_.template ReinterpretCast<int32_t>()[(bufferId * l1BufferBytes_ + biasL1ByteOffset_) /
-                                                       sizeof(int32_t)];
     }
 
     __aicore__ inline void BeginCopyInputs(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
@@ -417,26 +402,9 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
-    __aicore__ inline void CopyBias(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
-    {
-        const auto& mm = tilingData_->matmulTiling;
-        const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
-        const uint64_t gmOffset = batch * mm.n + tile.nOffset;
-        // Bias and A/B occupy disjoint regions in the same L1 slot. Reuse the
-        // slot's MTE1<->MTE2 event pair so the AIC protocol stays at 8 local
-        // events (four ping/pong pairs) instead of allocating a fifth pair.
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-        AscendC::DataCopyPadParams padParams;
-        AscendC::DataCopyParams params{1, static_cast<uint16_t>(tile.actualN * sizeof(int32_t)), 0, 0};
-        AscendC::DataCopyPad(GetBiasL1(bufferId), bias_[gmOffset], params, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
-        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-    }
-
     __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
-                                         bool useBias, uint8_t l1BufferId, uint8_t l0BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t groupBufferId, uint8_t cBufferId)
+                                         uint8_t l1BufferId, uint8_t l0BufferId, uint64_t l1KOffset,
+                                         uint32_t currentL1K, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
         DebugFence<AscendC::HardEvent::MTE1_M>(25U);
@@ -444,10 +412,6 @@ private:
         DebugFence<AscendC::HardEvent::MTE1_M>(26U);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
         DebugFence<AscendC::HardEvent::MTE1_M>(27U);
-        if (useBias) {
-            LoadBiasBt(tile.actualN, groupBufferId);
-            DebugFence<AscendC::HardEvent::MTE1_M>(28U);
-        }
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
@@ -462,14 +426,10 @@ private:
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U :
             (lastK ? Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION :
                      Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION);
-        params.cmatrixInitVal = firstK && !useBias;
-        params.cmatrixSource = useBias;
+        params.cmatrixInitVal = firstK;
+        params.cmatrixSource = false;
         DebugFence<AscendC::HardEvent::M_S>(29U);
-        if (useBias) {
-            AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), biasBt_, params);
-        } else {
-            AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
-        }
+        AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
     }
 
@@ -548,14 +508,6 @@ private:
         AscendC::LoadData(GetB2(l0BufferId), GetB1(l1BufferId), params);
     }
 
-    __aicore__ inline void LoadBiasBt(uint32_t actualN, uint8_t bufferId)
-    {
-        constexpr uint64_t biasC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int32_t>());
-        const uint64_t alignedBiasBlocks = Align(Align(actualN, BLOCK_CUBE) / biasC0, BLOCK_CUBE / biasC0);
-        AscendC::DataCopyParams params{1, static_cast<uint16_t>(alignedBiasBlocks), 0, 0};
-        AscendC::DataCopy(biasBt_, GetBiasL1(bufferId), params);
-    }
-
     __aicore__ inline void CopyGroupToRing(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
                                            uint8_t groupBufferId, uint8_t cBufferId,
                                            const AscendC::GlobalTensor<half>& ringSlot)
@@ -598,7 +550,6 @@ private:
     QbmmX2PerGroupA8W4WeightNzCopy<transB> weightCopy_;
     AscendC::GlobalTensor<int8_t> x1_;
     AscendC::GlobalTensor<uint64_t> scale_;
-    AscendC::GlobalTensor<int32_t> bias_;
     AscendC::LocalTensor<uint8_t> l1_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
     AscendC::LocalTensor<int8_t> aL0_{AscendC::TPosition::A2, 0, AscendC::TOTAL_L0A_SIZE};
     // int4b_t tensor lengths and offsets are logical INT4 elements. Allocate
@@ -607,8 +558,6 @@ private:
     AscendC::LocalTensor<BType> bL0_{AscendC::TPosition::B2, 0, AscendC::TOTAL_L0B_SIZE * 2UL};
     AscendC::LocalTensor<int32_t> cL0_{AscendC::TPosition::CO1, 0,
                                       AscendC::TOTAL_L0C_SIZE / sizeof(int32_t)};
-    AscendC::LocalTensor<int32_t> biasBt_{AscendC::TPosition::C2, 0,
-                                         Cmct::Gemm::QuantBatchMatmul::BT_SIZE / sizeof(int32_t)};
     AscendC::TEventID inputEvent_[DOUBLE_BUFFER]{};
     AscendC::TEventID l0Event_[DOUBLE_BUFFER]{};
     AscendC::TEventID l0cEvent_[DOUBLE_BUFFER]{};
@@ -620,7 +569,6 @@ private:
     uint64_t bL1Elements_{0};
     uint64_t bL1ByteOffset_{0};
     uint64_t scaleL1ByteOffset_{0};
-    uint64_t biasL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
     uint8_t l0cBufferCount_{1};
 };
@@ -634,7 +582,7 @@ private:
  *   End()
  *
  * ComputeGroup must accumulate all baseK chunks of one group in INT32 L0C,
- * apply bias only for groupIndex == 0, and issue one UINT64-scale FixPipe into
+ * leave bias to AIV after group reduction, and issue one UINT64-scale FixPipe into
  * the selected per-core GM ring slot.
  */
 template <class GroupMmad>

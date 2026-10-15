@@ -204,10 +204,9 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // copies mTileActual rows only), so the padded area is never read.
     const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // A8W8 adds FLOAT bias on AIV and therefore needs one N0-wide UB row. A8W4 injects INT32 bias
-    // in Cube and keeps it in L1, so it must not consume this AIV UB allowance.
-    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
-    const uint64_t biasUbSize = inputParams_.hasBias && !isA8W4 ?
+    // Both weight types add bias on AIV after group reduction. A8W4 reuses the
+    // dead group input buffer for INT32 DMA, and needs one extra FP32 bias row.
+    const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
     // UB floor plan of the GM-ring backend (SRS 4.1.3.1, D6 / plan P26 changelog #19; byte-exact with
@@ -345,15 +344,8 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
     if (stepKPerGroup == 0UL || stepABSize == 0UL) {
         return 0UL;
     }
-    // A8W4 injects one INT32 bias row in Cube and keeps one copy in each L1 ring slot. A8W8 applies
-    // FLOAT bias on AIV and therefore has no bias L1 cost.
-    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
-    const uint64_t biasPerTile = inputParams_.hasBias && isA8W4 ?
-        static_cast<uint64_t>(basicTiling_.baseN) *
-            static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.biasDtype)) *
-            qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
-        0UL;
-    const uint64_t fixedL1Size = scalePerTile + biasPerTile;
+    // Bias is consumed on AIV; neither weight type needs L1/BT bias storage.
+    const uint64_t fixedL1Size = scalePerTile;
     const uint64_t budget = aicoreParams_.l1Size;
 
     // Whole-group branch: each group costs stepKPerGroup steps of A/B; the two scale rows are shared
@@ -407,10 +399,9 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
     // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    // A8W4 consumes INT32 bias in Cube. A8W8 keeps isBias=0 and uses
-    // params.biasDtype==DT_FLOAT as its AIV post-bias presence sentinel.
-    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
-    tilingData_.matmulTiling.isBias = static_cast<uint8_t>(inputParams_.hasBias && isA8W4 ? 1U : 0U);
+    // Cube is bias-free. A8W4 checks the optional GM pointer on AIV (an absent
+    // bias may still carry the INT32 dtype); A8W8 retains its FLOAT sentinel.
+    tilingData_.matmulTiling.isBias = 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
