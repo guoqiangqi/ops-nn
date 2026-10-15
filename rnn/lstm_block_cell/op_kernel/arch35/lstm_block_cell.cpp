@@ -271,6 +271,10 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
         if (epOps <= 2000000000ull) {
             batchR = (maxRounds > 0) ? maxRounds : 1u;
         }
+        uint32_t batchStart = 0; /* 本批首轮（连续分割跟踪，绝不反推——
+                                  * 尾批不满时 r+1-batchR 会与上批重叠，
+                                  * 计数被双消耗 => 尾 wait 死等（实测
+                                  * ORT_182 全核 timeout trap）。 */
         for (uint32_t r = 0; r < maxRounds; ++r) {
             const bool batchTail = ((r + 1) % batchR == 0) || (r + 1 == maxRounds);
             if (!batchTail) {
@@ -278,14 +282,14 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
                            * 消耗；wait 不逐轮挂 MTE3（AIC 的 drain 串行
                            * 性不得注入 AIV 的 store 队列）。 */
             }
-            /* 批末 burst-wait：连续消耗本批各轮的 round 计数（AIC 已
-             * set 的立即通过；未 set 的在此阻塞——正确的等待点）。计数
-             * 平衡：总 wait == 总 set == maxRounds（尾批不满时只 wait
-             * 本批实际轮数，多 wait 会死等）。 */
-            const uint32_t r0 = (r + 1 >= batchR) ? (r + 1 - batchR) : 0;
-            for (uint32_t k = r0; k <= r; ++k) {
+            /* 批末 burst-wait：连续消耗本批 [batchStart, r] 各轮的 round
+             * 计数（AIC 已 set 的立即通过；未 set 的在此阻塞——正确的
+             * 等待点）。计数平衡：总 wait == 总 set == maxRounds。 */
+            for (uint32_t k = batchStart; k <= r; ++k) {
                 sh::VecWaitRoundDone();
             }
+            const uint32_t r0 = batchStart;
+            batchStart = r + 1;
             AscendC::SyncAll();
             /* SyncAll 的 ffts arrive 走 MTE3 队列；本批的 merge load 是
              * MTE2——两队列无隐式序，用 MTE3_MTE2 单点对。 */
