@@ -252,12 +252,23 @@ ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::DoLibApiTiling() { return ge::GRA
 
 uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    // Ascend950 的本模板无 SyncAll 等系统 workspace 消费点，故置 0；其余 SoC 及平台信息
+    // 缺失时沿用原 WS_SYS_SIZE。
+    currentWorkspace[0] = IsAscend950Soc(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
 
     return ge::GRAPH_SUCCESS;
 }

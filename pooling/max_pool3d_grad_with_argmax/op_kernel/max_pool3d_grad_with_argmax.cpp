@@ -50,7 +50,10 @@ template <uint64_t INDEX_DTYPE = TPL_INT32, uint64_t IS_SIMT = 0, uint64_t IS_CH
 __global__ __aicore__ void max_pool3d_grad_with_argmax(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // 本分支（__CCE_AICORE__ == 310）编给 ascend950/ascend350，各模板都不消费 workspace。
+    // 950 的 Host 侧已置 0，判空会误提前返回；350 的 Host 侧仍保留 16MB，该分支本就不会命中。
+    // 下方 #else 的 legacy 入口判空保持原样。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

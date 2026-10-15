@@ -29,6 +29,16 @@ const int CEIL_POS = 4;
 const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
     if (inShape.IsScalar()) {
@@ -148,10 +158,10 @@ uint64_t MaxPool3DWithArgmaxV2BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    // Ascend950 置 0；其余 SoC（Ascend350 同样可能走 regbase 模板）及平台信息缺失时沿用原值。
+    currentWorkspace[0] = IsAscend950Soc(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -254,12 +254,23 @@ uint64_t MaxPool3DWithArgmaxV2TilingSIMT::GetTilingKey() const
     return keyTable[idx];
 }
 
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+static bool IsAscend950Soc(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
 ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::GetWorkspaceSize()
 {
-    auto sys_workspace = SYS_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    // Ascend950 的 SIMT 模板不绑定 workspace、无 SyncAll，故置 0；其余 SoC 及平台信息缺失时
+    // 沿用原 SYS_WORKSPACE_SIZE。
+    currentWorkspace[0] = IsAscend950Soc(context_) ? 0U : SYS_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

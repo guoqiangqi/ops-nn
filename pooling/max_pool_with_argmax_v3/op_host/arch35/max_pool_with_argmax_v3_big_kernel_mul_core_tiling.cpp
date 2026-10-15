@@ -146,6 +146,8 @@ ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::DoOpTiling()
 }
 ge::graphStatus MaxPoolWithArgmaxV3BigKernelMulCoreTiling::GetWorkspaceSize()
 {
+    // 本模板 Process() 在 BaseCompute() 后调用无参 SyncAll()，该同步 API 需要系统区，
+    // 故 950 上也不能删除系统预留；业务区另从 workspace 原始地址起绑定，两者都要保留。
     auto sysWorkspace = WS_SYS_SIZE + VALUE_WORKSPACE_SIZE + INDEX_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
