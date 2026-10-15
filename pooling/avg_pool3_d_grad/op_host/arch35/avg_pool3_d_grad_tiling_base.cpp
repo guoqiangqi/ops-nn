@@ -552,9 +552,10 @@ ge::graphStatus AvgPool3DGradTilingBase::GetShapeAttrsInfo()
 
 ge::graphStatus AvgPool3DGradTilingBase::GetWorkspaceSize()
 {
+    // Ascend950 上不预留系统 workspace，其余 SoC 保持原有 16MB 预留不变。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = kMinWorkspaceBytes;
+    currentWorkspace[0] = (GetPool3dSysWorkspaceSize(context_) == 0U) ? 0U : static_cast<size_t>(kMinWorkspaceBytes);
     return ge::GRAPH_SUCCESS;
 }
 

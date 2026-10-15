@@ -42,7 +42,8 @@ template <uint64_t TEMPLATE_MODE = TPL_SIMT_KERNEL, uint64_t DTYPE_MODE = TPL_IN
           uint64_t BIG_KERNEL_COPY_MODE = TPL_BIG_KERNEL_NDDMA>
 __global__ __aicore__ void adaptive_avg_pool2d(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // arch35 各模板不使用 workspace，Host 侧置 0 后运行时会下发空指针，不能再以判空提前返回。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

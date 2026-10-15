@@ -19,7 +19,8 @@
 
 namespace optiling {
 
-constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
+// Ascend950/arch35 SIMT kernel 不使用 workspace，不预留系统 workspace。
+constexpr int64_t WS_SYS_SIZE = 0;
 
 // Keep these two boundaries identical to the dedicated branch in
 // swiglu_group_grad_simt.h and to the RegBase IsCapable() rejection.

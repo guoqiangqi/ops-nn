@@ -69,12 +69,12 @@ ge::graphStatus Pool3DOneKsizeTiling::DoLibApiTiling() { return ge::GRAPH_SUCCES
 
 ge::graphStatus Pool3DOneKsizeTiling::GetWorkspaceSize()
 {
+    // Ascend950 上不预留系统 workspace；其余 SoC 由 GetPool3dSysWorkspaceSize() 获取。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = GetPool3dSysWorkspaceSize(context_);
 
     return ge::GRAPH_SUCCESS;
 }
