@@ -20,6 +20,10 @@ using namespace Ops::NN::Optiling;
 namespace optiling {
 ge::graphStatus Tiling4UnsortedSegmentSumForAscendC(gert::TilingContext* context)
 {
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGE(context->GetNodeName(), "[USS_DBG] enter tiling entry Tiling4UnsortedSegmentSumForAscendC.");
+    auto ret = TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGE(context->GetNodeName(), "[USS_DBG] tiling entry finished, ret: %d, tilingKey: %llu, blockDim: %u.",
+            static_cast<int32_t>(ret), context->GetTilingKey(), context->GetBlockDim());
+    return ret;
 }
 } // namespace optiling
