@@ -38,8 +38,6 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
-#include "platform/soc_spec.h"
-#include "runtime/runtime/base.h"
 
 using namespace ge;
 using namespace fe;
@@ -54,28 +52,17 @@ const int64_t kCaptureOrigOutput = 1L;
 const int64_t kCaptureGrad = 2L;
 const int64_t kCapturePool = 3L;
 const size_t kShapeAttrSize = 4U;
-// regbase 架构代号: DAV_3510 覆盖 Ascend950/Ascend350。
-constexpr const char* kNpuArch3510 = "3510";
 
 inline static bool IsSupportedPlatform()
 {
-    // 优先从 soc spec 读 NpuArch 判断(与 SoC 字符串解耦, 950/350 同属 DAV_3510 均放行)。
-    constexpr uint32_t kMaxLen = 32;
-    char npuArchStr[kMaxLen] = {};
-    if (rtGetSocSpec("version", "NpuArch", npuArchStr, kMaxLen) == 0) {
-        const bool isSupported = (std::string(npuArchStr) == kNpuArch3510);
-        OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s, is_supported: %d", npuArchStr, isSupported);
-        return isSupported;
-    }
     PlatformInfo info;
     OptionalInfo optInfo;
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
                kPassName.c_str(), "Get platform_info failed.");
-    // 仅 regbase 架构(DAV_3510 = Ascend950/Ascend350)有 MaxPoolV3Grad 二进制，
-    // 其余平台改写后会得到无实现的算子。
-    const int32_t npuArch = info.soc_info.arch_type;
-    const bool isSupported = (npuArch == static_cast<int32_t>(NpuArch::DAV_3510));
-    OPS_LOG_D(kPassName.c_str(), "Platform arch: %d, is_supported: %d", npuArch, isSupported);
+    const std::string socVersion = info.str_info.short_soc_version;
+    // 仅 Ascend950 有 MaxPoolV3Grad 二进制，其余平台改写后会得到无实现的算子。
+    bool isSupported = (socVersion == "Ascend950" || socVersion == "Ascend350");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_supported: %d", socVersion.c_str(), isSupported);
     return isSupported;
 }
 

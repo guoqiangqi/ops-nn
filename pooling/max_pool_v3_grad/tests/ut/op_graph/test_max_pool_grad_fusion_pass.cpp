@@ -10,9 +10,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -28,27 +25,6 @@ using namespace fusion;
 using namespace ops;
 
 namespace {
-// UT stub: UT 可执行文件不链接 runtime, 而 pass 经 rtGetSocSpec 以 NpuArch 作门控。
-// stub 从 ASCEND_NPU_ARCH 环境变量注入 arch 值(与 third_party/opbase runtime_stub.cpp 约定一致)。
-// weak 定义: 若存在真实实现则让位于真实实现。
-extern "C" {
-typedef int32_t rtError_t;
-static const int32_t RT_ERROR_NONE = 0;
-rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen);
-}
-
-__attribute__((weak)) rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
-{
-    const char* arch = std::getenv("ASCEND_NPU_ARCH");
-    if (arch == nullptr || std::strcmp(label, "version") != 0 || std::strcmp(key, "NpuArch") != 0) {
-        return static_cast<rtError_t>(1);
-    }
-    (void)std::snprintf(val, maxLen, "%s", arch);
-    return RT_ERROR_NONE;
-}
-
-static void SetNpuArch(const char* arch) { (void)setenv("ASCEND_NPU_ARCH", arch, 1); }
-
 void SetPlatform(const std::string& soc)
 {
     fe::PlatformInfo platformInfo;
@@ -164,11 +140,7 @@ void CheckFusedNodeExists(const std::shared_ptr<Graph>& graph, bool expectFound)
 
 class MaxPoolGradFusionPassTest : public testing::Test {
 protected:
-    void SetUp() override
-    {
-        SetPlatform("Ascend950");
-        SetNpuArch("3510");
-    }
+    void SetUp() override { SetPlatform("Ascend950"); }
 };
 
 // test1: MaxPoolGrad NHWC SAME -> 融合成功
@@ -255,8 +227,6 @@ TEST_F(MaxPoolGradFusionPassTest, max_pool_grad_fusion_pass_missing_padding)
 TEST_F(MaxPoolGradFusionPassTest, max_pool_grad_fusion_pass_unsupported_soc)
 {
     SetPlatform("Ascend310");
-    // 非 regbase 架构(如 Ascend310 对应的 arch)即使 soc 串被灌成任意值也不放行。
-    SetNpuArch("2003");
     auto graphBuilder = es::EsGraphBuilder("max_pool_grad_fusion_pass_unsupported_soc");
     auto x1 = graphBuilder.CreateInput(0, "x1", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
     auto x2 = graphBuilder.CreateInput(1, "x2", DT_FLOAT, FORMAT_NHWC, {1, 4, 4, 3});
