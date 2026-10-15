@@ -22,7 +22,11 @@
   $$
 
   $$
-  scale = min((FP8\_MAX/HiF8\_MAX /DST\_TYPE\_MAX / INT8\_MAX) / input\_max, 1/min_scale)
+  scale =
+  \begin{cases}
+  input\_max / target\_max, & min\_scale = 0 \\
+  \min(input\_max / target\_max, 1/min\_scale), & min\_scale > 0
+  \end{cases}
   $$
 
   $$
@@ -59,7 +63,7 @@
     <tr>
       <td>min_scale</td>
       <td>可选属性</td>
-      <td><ul><li>表示参与scale计算的最小scale值，对应公式中的`min_scale`。必须为正浮点数。</li><li>默认值为0.0。</li></ul></td>
+      <td><ul><li>表示参与scale计算的属性，对应公式中的`min_scale`。取值必须为非负浮点数；为0.0时不启用scale上限。</li><li>默认值为0.0。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -80,7 +84,7 @@
     <tr>
       <td>row_block_size</td>
       <td>可选属性</td>
-      <td><ul><li>表示行维度上每个块包含的元素数量。支持取值1，128，256，512。</li><li>默认值为1。</li></ul></td>
+      <td><ul><li>表示行维度上每个块包含的元素数量。支持取值1，64，128，256，512。</li><li>默认值为1。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
