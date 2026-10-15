@@ -29,6 +29,7 @@ constexpr int32_t MAX_DIM_NUM = 4;
 constexpr int32_t FMAP_CHANNEL_NCHW_INDEX = 1;
 constexpr int32_t FMAP_CHANNEL_NHWC_INDEX = 3;
 
+// just test
 const std::map<std::string, NpuArch> ND_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}};
 } // namespace DepthwiseToConv2dFusion
 
