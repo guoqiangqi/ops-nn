@@ -42,10 +42,11 @@ struct ConfidenceHeadFusedParams {
     uint32_t usedCoreNum = 0; // AIC core count
     uint8_t hasMarkov = 0;    // whether markov_emb input exists
     uint8_t hasBias = 0;
-    uint16_t reserved = 0;
+    uint8_t hasLowLimit = 0;
+    uint8_t hasHighLimit = 0;
     uint32_t biasN = 0; // Bias length and rows per batch
-    float lowLimit = -60.0f;
-    float highLimit = 60.0f;
+    float lowLimit = 0.0f;
+    float highLimit = 0.0f;
 };
 #pragma pack(pop)
 

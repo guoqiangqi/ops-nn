@@ -15,9 +15,15 @@
  *        features = cat([hidden, markov_emb], dim=-1) if markov_emb is not None else hidden
  */
 
+#include <cstdint>
+#include <limits>
 #include "register/op_def_registry.h"
 
 namespace ops {
+namespace {
+constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
+} // namespace
+
 class ConfidenceHeadFused : public OpDef {
 public:
     explicit ConfidenceHeadFused(const char* name) : OpDef(name)
@@ -53,8 +59,8 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("clamp_low").AttrType(OPTIONAL).Float(-60.0f);
-        this->Attr("clamp_high").AttrType(OPTIONAL).Float(60.0f);
+        this->Attr("clamp_low").AttrType(OPTIONAL).Float(-CLAMP_LIMIT);
+        this->Attr("clamp_high").AttrType(OPTIONAL).Float(CLAMP_LIMIT);
         this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})

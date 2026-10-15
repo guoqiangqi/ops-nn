@@ -37,10 +37,10 @@
   $$
 
   $$
-  out_{b,n}=\frac{1}{1+\exp\left(\min\left(\max\left(-\frac{z_{b,n}}{T},L\right),H\right)\right)}
+  u_{b,n}=-\frac{z_{b,n}}{T},\qquad out_{b,n}=\frac{1}{1+\exp(u_{b,n})}
   $$
 
-  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr时，按T=1计算；clampLowOptional、clampHighOptional分别为nullptr时，使用L=-60、H=60。截断作用于指数的输入 `-z/T`，不是概率输出。biasOptional[N] 在不同 batch 之间广播。
+  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr时，按T=1计算。定义 `C=FP32(INT32_MAX)=2147483648.0`，两个clamp参数分别转为FP32；nullptr分别映射为 `L=-C`、`H=C`。计算指数之前，L不等于-C时令 `u=max(u,L)`，H不等于C时再令 `u=min(u,H)`；等于对应约定值时跳过该侧截断。截断作用于指数的输入 `-z/T`，不是概率输出。biasOptional[N] 在不同 batch 之间广播。
 
 ## 函数原型
 
@@ -150,7 +150,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>clampLowOptional</td>
         <td>输入</td>
         <td>指数输入的截断下限 L。</td>
-        <td><li>可选参数。传入nullptr时使用-60；非空时使用aclScalar，其数据类型须可转换为FLOAT32。</li></td>
+        <td><li>可选参数。传入nullptr时使用-2147483648.0，不做下限截断；非空时使用aclScalar，其数据类型须可转换为FLOAT32，转换结果等于该约定值时也不做下限截断。</li></td>
         <td>aclScalar</td>
         <td>-</td>
         <td>-</td>
@@ -160,7 +160,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>clampHighOptional</td>
         <td>输入</td>
         <td>指数输入的截断上限 H。</td>
-        <td><li>可选参数。传入nullptr时使用60；非空时使用aclScalar，其数据类型须可转换为FLOAT32。</li></td>
+        <td><li>可选参数。传入nullptr时使用2147483648.0，不做上限截断；非空时使用aclScalar，其数据类型须可转换为FLOAT32，转换结果等于该约定值时也不做上限截断。</li></td>
         <td>aclScalar</td>
         <td>-</td>
         <td>-</td>
@@ -323,9 +323,9 @@ aclnnStatus aclnnConfidenceHeadFused(
 - **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
 - 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。biasOptional[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
-- K1+K2=0 时仍执行 biasOptional、temperatureOptional、clamp 和 Sigmoid。仅在 biasOptional为nullptr且截断区间包含 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；temperatureOptional非空时仍校验其值。
+- K1+K2=0 时仍执行 biasOptional、temperatureOptional、可选 clamp 和 Sigmoid。biasOptional为nullptr，且已启用的截断不改变 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；temperatureOptional非空时仍校验其值。
 - temperatureOptional 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。
-- clampLowOptional为nullptr时使用-60，clampHighOptional为nullptr时使用60，按FP32计算。执行顺序为先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
+- clampLowOptional、clampHighOptional分别控制下限和上限截断，按FP32计算。约定下限-2147483648.0、上限2147483648.0表示不启用对应截断；nullptr映射为该侧约定值，显式传入并转换为相同值时也跳过。显式0是有效阈值。两侧均启用时先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
 - 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
   <!-- npu="950,350" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>、Ascend 350：aclnnConfidenceHeadFused默认确定性实现。
