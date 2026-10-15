@@ -49,10 +49,10 @@ namespace Regbase {
 
 using AscendC::Reg::RegTensor;
 
-constexpr Reg::CastTrait CAST_16_TO_32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
-                                          Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-constexpr Reg::CastTrait CAST_32_TO_16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT,
-                                          Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+constexpr Reg::CastTrait CAST_16_TO_32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                          RoundMode::UNKNOWN};
+constexpr Reg::CastTrait CAST_32_TO_16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
+                                          RoundMode::CAST_RINT};
 
 constexpr uint32_t VREG_BYTES = Ops::Base::GetVRegSize();
 
@@ -84,7 +84,7 @@ __aicore__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint3
             Reg::Compares<U, CMPMODE::EQ>(pregIsZero, regIn, (U)0, pregUp);
             Reg::Duplicate(regZero, (U)0, pregUp);
             Reg::Duplicate(regOne, (U)1, pregUp);
-            
+
             Reg::Select<U>(regOut, regZero, regOne, pregIsZero);
 
             Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
@@ -188,8 +188,8 @@ __aicore__ inline void CalcCastCubeVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t
 
 // 融合 DAG 节点 OpMaxs + Cast1: y = cast(max(x, eps))
 template <typename T, typename U>
-__aicore__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen, uint32_t oneRepeat,
-                                      uint16_t repeatTimes)
+__aicore__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
+                                      uint32_t oneRepeat, uint16_t repeatTimes)
 {
     __VEC_SCOPE__
     {

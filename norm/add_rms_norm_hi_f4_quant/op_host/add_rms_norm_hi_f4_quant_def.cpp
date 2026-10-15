@@ -17,16 +17,20 @@
 
 namespace ops {
 
-static const std::vector<ge::DataType> xDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_BF16};
+static const std::vector<ge::DataType> xDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16,
+                                                    Ops::NN::DT_BF16};
 
-static const std::vector<ge::DataType> gammaDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT};
+static const std::vector<ge::DataType> gammaDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_BF16,
+                                                        Ops::NN::DT_FLOAT};
 
-static const std::vector<ge::DataType> yDataType = {Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4};
+static const std::vector<ge::DataType> yDataType = {Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4,
+                                                    Ops::NN::DT_HIFLOAT4};
 
 static const std::vector<ge::DataType> scaleDataType = {Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE,
                                                         Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE};
 
-static const std::vector<ge::DataType> rstdDataType = {Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT};
+static const std::vector<ge::DataType> rstdDataType = {Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT,
+                                                       Ops::NN::DT_FLOAT};
 
 static const std::vector<ge::Format> formatND = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
@@ -98,4 +102,3 @@ public:
 };
 OP_ADD(AddRmsNormHiF4Quant);
 } // namespace ops
-

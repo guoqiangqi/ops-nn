@@ -131,4 +131,3 @@ IMPL_OP_INFERSHAPE(RmsNormHiF4Quant)
     .InferDataType(InferDataType4RmsNormHiF4Quant);
 
 } // namespace ops
-

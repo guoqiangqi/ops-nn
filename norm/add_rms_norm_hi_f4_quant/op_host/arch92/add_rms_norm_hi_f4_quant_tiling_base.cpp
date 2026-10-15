@@ -400,4 +400,3 @@ ge::graphStatus AddRmsNormHiF4QuantRegbaseTilingBase::GetWorkspaceSize()
 }
 
 } // namespace optiling
-

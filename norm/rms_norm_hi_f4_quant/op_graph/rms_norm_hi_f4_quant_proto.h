@@ -66,4 +66,3 @@ REG_OP(RmsNormHiF4Quant)
 } // namespace ge
 
 #endif // NORM_RMS_NORM_HI_F4_QUANT_PROTO_H_
-

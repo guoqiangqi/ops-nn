@@ -136,8 +136,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, full_load_small_col_key101)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 101);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, full_load_128col_key101)
@@ -152,8 +153,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, full_load_128col_key101)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 101);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, full_load_4kcol_key101)
@@ -168,8 +170,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, full_load_4kcol_key101)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 101);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, split_d_large_col_key201)
@@ -184,8 +187,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, split_d_large_col_key201)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 201);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 201);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, split_d_very_large_col_key201)
@@ -200,8 +204,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, split_d_very_large_col_key201)
     gert::StorageShape out_rstd_shape = {{4, 1}, {4, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 201);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 201);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, no_rstd_output_key101)
@@ -216,8 +221,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, no_rstd_output_key101)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, false, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_SUCCESS, 101);
+                      out_rstd_shape, 1e-6f, false, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_SUCCESS, 101);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, x1_x2_shape_not_equal_fail)
@@ -232,8 +238,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, x1_x2_shape_not_equal_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, gamma_shape_not_1_dim_fail)
@@ -248,8 +255,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, gamma_shape_not_1_dim_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, gamma_shape_invalid_fail)
@@ -264,8 +272,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, gamma_shape_invalid_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, x1_x2_dtype_not_same_fail)
@@ -280,8 +289,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, x1_x2_dtype_not_same_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, y_dtype_invalid_fail)
@@ -296,8 +306,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, y_dtype_invalid_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, scale_dtype_invalid_fail)
@@ -312,8 +323,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, scale_dtype_invalid_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED,
+                      0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, numCol_not_multiple_of_64_fail)
@@ -328,8 +340,9 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, numCol_not_multiple_of_64_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
 
 TEST_F(AddRmsNormHiF4QuantTilingTest, numCol_48_not_multiple_of_64_fail)
@@ -344,7 +357,7 @@ TEST_F(AddRmsNormHiF4QuantTilingTest, numCol_48_not_multiple_of_64_fail)
     gert::StorageShape out_rstd_shape = {{8, 1}, {8, 1}};
 
     RunTilingFullTest(x1_shape, x2_shape, gamma_shape, nullptr, out_y_shape, out_x_shape, out_scale_shape,
-                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4,
-                      Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT, ge::GRAPH_FAILED, 0);
+                      out_rstd_shape, 1e-6f, true, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16,
+                      Ops::NN::DT_HIFLOAT4, Ops::NN::DT_FLOAT16, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_FLOAT,
+                      ge::GRAPH_FAILED, 0);
 }
-

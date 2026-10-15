@@ -122,4 +122,3 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_dtype)
         EXPECT_EQ(context->GetOutputDataType(3), rstd_ref);
     }
 }
-

@@ -71,4 +71,3 @@ REG_OP(AddRmsNormHiF4Quant)
 } // namespace ge
 
 #endif // NORM_ADD_RMS_NORM_HI_F4_QUANT_PROTO_H_
-
