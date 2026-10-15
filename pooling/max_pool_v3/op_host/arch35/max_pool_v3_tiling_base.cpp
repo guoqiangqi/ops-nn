@@ -36,6 +36,20 @@ static const int32_t MP_MAX_2D_DIM_TWO = 2;
 static const int32_t MP_MAX_2D_DIM_THREE = 3;
 static const int32_t DIGIT_TWO = 2;
 
+// Ascend950 上返回 0，其余 SoC 维持原有 16MB 预留不变。
+static uint32_t GetMaxPoolV3SysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return WS_SYS_SIZE;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ? 0U : WS_SYS_SIZE;
+}
+
 // Integer division rounding to -Infinity
 static inline int64_t DivRtn(const int64_t x, const int64_t y)
 {
@@ -537,7 +551,8 @@ uint64_t MaxPoolV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    // Ascend950 上不预留系统 workspace，其余 SoC 保持原有 16MB 预留不变。
+    uint32_t sysWorkspace = GetMaxPoolV3SysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
