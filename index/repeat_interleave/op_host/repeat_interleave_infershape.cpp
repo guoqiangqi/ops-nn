@@ -82,7 +82,8 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     int64_t xDimNum = xShape->GetDimNum();
     int64_t axisAttr = *axis;
-    if (axisAttr < -xDimNum || axisAttr >= xDimNum) {
+    const bool flatten = (*axis == 1000);
+    if (!flatten && (axisAttr < -xDimNum || axisAttr >= xDimNum)) {
         OP_LOGE(context->GetNodeName(),
                 "InferShape4RepeatInterleave FAILED, axisAttr %ld is out of range, expected in [%ld, %ld)", axisAttr,
                 -xDimNum, xDimNum);
@@ -94,7 +95,12 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     *yShape = *xShape;
 
-    if (IsConstTensor(repeatsInput) && xShape->GetDim(axisAttr) != -1) {
+    // axis=1000 means no dim was specified: the API flattens x and returns a 1-D tensor.
+    if (flatten) {
+        yShape->SetDimNum(1);
+    }
+
+    if (IsConstTensor(repeatsInput) && (!flatten ? xShape->GetDim(axisAttr) != -1 : true)) {
         ge::DataType repeatsDtype = repeatsInput->GetDataType();
         OP_LOGD(context->GetNodeName(), "InferShape4RepeatInterleave repeatsDtype is %s.",
                 Ops::Base::ToString(repeatsDtype).c_str());
@@ -103,13 +109,21 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
                 OP_CHECK_IF(repeatsInput->GetData<int32_t>() == nullptr,
                             OP_LOGE(context->GetNodeName(), "repeatsInput->GetData() is nullptr"),
                             return ge::GRAPH_FAILED);
-                yShape->SetDim(axisAttr, GetOutputAxisLen<int32_t>(xShape, repeatsShape, repeatsInput, axisAttr));
+                yShape->SetDim(
+                    flatten ? 0 : axisAttr,
+                    flatten && repeatsShape->GetShapeSize() == 1 ?
+                        xShape->GetShapeSize() * repeatsInput->GetData<int32_t>()[0] :
+                        GetOutputAxisLen<int32_t>(xShape, repeatsShape, repeatsInput, flatten ? 0 : axisAttr));
                 break;
             case DT_INT64:
                 OP_CHECK_IF(repeatsInput->GetData<int64_t>() == nullptr,
                             OP_LOGE(context->GetNodeName(), "repeatsInput->GetData() is nullptr"),
                             return ge::GRAPH_FAILED);
-                yShape->SetDim(axisAttr, GetOutputAxisLen<int64_t>(xShape, repeatsShape, repeatsInput, axisAttr));
+                yShape->SetDim(
+                    flatten ? 0 : axisAttr,
+                    flatten && repeatsShape->GetShapeSize() == 1 ?
+                        xShape->GetShapeSize() * repeatsInput->GetData<int64_t>()[0] :
+                        GetOutputAxisLen<int64_t>(xShape, repeatsShape, repeatsInput, flatten ? 0 : axisAttr));
                 break;
             default:
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "repeats", Ops::Base::ToString(repeatsDtype).c_str(),
