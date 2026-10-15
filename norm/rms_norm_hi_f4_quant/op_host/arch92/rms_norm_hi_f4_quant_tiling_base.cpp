@@ -13,9 +13,7 @@
  */
 #include "../rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
-// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
+#include "op_host/op_const_def_nn.h"
 
 namespace optiling {
 using namespace NormCheck;
@@ -94,8 +92,8 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckInputShapeValue()
 ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckInputDtype()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckInputDtype.");
-    std::set<ge::DataType> supportedXDtypes = {ge::DT_FLOAT16, ge::DT_BF16};
-    std::set<ge::DataType> supportedGammaDtypes = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+    std::set<ge::DataType> supportedXDtypes = {Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16};
+    std::set<ge::DataType> supportedGammaDtypes = {Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT};
 
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(X_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputTensor(GAMMA_INDEX));
@@ -122,7 +120,7 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckInputDtype()
     gammaDtype_ = gammaDtype;
     xDtypeSize_ = ge::GetSizeByDataType(xDtype);
     gammaDtypeSize_ = ge::GetSizeByDataType(gammaDtype);
-    gammaIsFp32_ = (gammaDtype == ge::DT_FLOAT);
+    gammaIsFp32_ = (gammaDtype == Ops::NN::DT_FLOAT);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -132,14 +130,14 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckOutputDtype()
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(Y_INDEX));
     ge::DataType yDtype = context_->GetOutputDesc(Y_INDEX)->GetDataType();
 
-    if (yDtype != ge::DT_HIFLOAT4) {
+    if (yDtype != Ops::NN::DT_HIFLOAT4) {
         OP_LOGE(context_->GetNodeName(), "Output y dtype should be HIFLOAT4.");
         return ge::GRAPH_FAILED;
     }
 
     OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(SCALE_INDEX));
     ge::DataType scaleDtype = context_->GetOutputDesc(SCALE_INDEX)->GetDataType();
-    if (scaleDtype != ge::DT_HIFLOAT4_SCALE) {
+    if (scaleDtype != Ops::NN::DT_HIFLOAT4_SCALE) {
         OP_LOGE(context_->GetNodeName(), "Output scale dtype should be HIFLOAT4_SCALE.");
         return ge::GRAPH_FAILED;
     }
@@ -158,7 +156,7 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::CheckOutputDtype()
     if (rstdFlag_) {
         OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(RSTD_INDEX));
         ge::DataType rstdDtype = context_->GetOutputDesc(RSTD_INDEX)->GetDataType();
-        if (rstdDtype != ge::DT_FLOAT) {
+        if (rstdDtype != Ops::NN::DT_FLOAT) {
             OP_LOGE(context_->GetNodeName(), "Output rstd dtype should be FLOAT32.");
             return ge::GRAPH_FAILED;
         }
@@ -371,4 +369,4 @@ ge::graphStatus RmsNormHiF4QuantRegbaseTilingBase::GetWorkspaceSize()
 }
 
 } // namespace optiling
-#endif
+

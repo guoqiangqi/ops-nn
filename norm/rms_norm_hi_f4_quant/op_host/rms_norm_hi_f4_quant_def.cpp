@@ -13,22 +13,20 @@
  * \brief
  */
 #include "register/op_def_registry.h"
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
-// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
+#include "op_host/op_const_def_nn.h"
 
 namespace ops {
 
-static const std::vector<ge::DataType> xDataType = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_BF16};
+static const std::vector<ge::DataType> xDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_BF16};
 
-static const std::vector<ge::DataType> gammaDataType = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT};
+static const std::vector<ge::DataType> gammaDataType = {Ops::NN::DT_FLOAT16, Ops::NN::DT_FLOAT, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT};
 
-static const std::vector<ge::DataType> yDataType = {ge::DT_HIFLOAT4, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4};
+static const std::vector<ge::DataType> yDataType = {Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4};
 
-static const std::vector<ge::DataType> scaleDataType = {ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE,
-                                                        ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE};
+static const std::vector<ge::DataType> scaleDataType = {Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE,
+                                                        Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE};
 
-static const std::vector<ge::DataType> rstdDataType = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::DataType> rstdDataType = {Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT, Ops::NN::DT_FLOAT};
 
 static const std::vector<ge::Format> formatND = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
@@ -88,4 +86,4 @@ public:
 };
 OP_ADD(RmsNormHiF4Quant);
 } // namespace ops
-#endif
+

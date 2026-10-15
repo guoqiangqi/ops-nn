@@ -15,9 +15,7 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
-// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
+#include "op_host/op_const_def_nn.h"
 
 using namespace std;
 
@@ -30,10 +28,10 @@ protected:
 TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_shape_fp16_fp16)
 {
     ge::op::AddRmsNormHiF4Quant op;
-    op.UpdateInputDesc("x1", create_desc({8, 64}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("x2", create_desc({8, 64}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({64}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("beta", create_desc({64}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x1", create_desc({8, 64}, Ops::NN::DT_FLOAT16));
+    op.UpdateInputDesc("x2", create_desc({8, 64}, Ops::NN::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({64}, Ops::NN::DT_FLOAT16));
+    op.UpdateInputDesc("beta", create_desc({64}, Ops::NN::DT_FLOAT16));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
@@ -50,10 +48,10 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_shape_fp16_fp16)
 TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_shape_fp16_fp32_rstd)
 {
     ge::op::AddRmsNormHiF4Quant op;
-    op.UpdateInputDesc("x1", create_desc({8, 128}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("x2", create_desc({8, 128}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_FLOAT));
-    op.UpdateInputDesc("beta", create_desc({128}, ge::DT_FLOAT));
+    op.UpdateInputDesc("x1", create_desc({8, 128}, Ops::NN::DT_FLOAT16));
+    op.UpdateInputDesc("x2", create_desc({8, 128}, Ops::NN::DT_FLOAT16));
+    op.UpdateInputDesc("gamma", create_desc({128}, Ops::NN::DT_FLOAT));
+    op.UpdateInputDesc("beta", create_desc({128}, Ops::NN::DT_FLOAT));
 
     op.SetAttr("epsilon", static_cast<float>(1e-6));
     op.SetAttr("output_rstd", true);
@@ -76,9 +74,9 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_shape_fp16_fp32_rstd)
 TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_shape_bf16_bf16)
 {
     ge::op::AddRmsNormHiF4Quant op;
-    op.UpdateInputDesc("x1", create_desc({4, 128}, ge::DT_BF16));
-    op.UpdateInputDesc("x2", create_desc({4, 128}, ge::DT_BF16));
-    op.UpdateInputDesc("gamma", create_desc({128}, ge::DT_BF16));
+    op.UpdateInputDesc("x1", create_desc({4, 128}, Ops::NN::DT_BF16));
+    op.UpdateInputDesc("x2", create_desc({4, 128}, Ops::NN::DT_BF16));
+    op.UpdateInputDesc("gamma", create_desc({128}, Ops::NN::DT_BF16));
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 
@@ -93,22 +91,22 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_dtype)
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AddRmsNormHiF4Quant")->infer_datatype;
 
     if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType gamma_ref = ge::DT_FLOAT;
-        ge::DataType y_ref = ge::DT_HIFLOAT4;
-        ge::DataType scale_ref = ge::DT_HIFLOAT4_SCALE;
-        ge::DataType rstd_ref = ge::DT_FLOAT;
+        ge::DataType input_ref = Ops::NN::DT_FLOAT16;
+        ge::DataType gamma_ref = Ops::NN::DT_FLOAT;
+        ge::DataType y_ref = Ops::NN::DT_HIFLOAT4;
+        ge::DataType scale_ref = Ops::NN::DT_HIFLOAT4_SCALE;
+        ge::DataType rstd_ref = Ops::NN::DT_FLOAT;
         auto context_holder = gert::InferDataTypeContextFaker()
                                   .IrInputNum(4)
                                   .NodeIoNum(4, 4)
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(2, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(0, Ops::NN::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(1, Ops::NN::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(2, Ops::NN::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeInputTd(3, Ops::NN::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(0, Ops::NN::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(1, Ops::NN::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(2, Ops::NN::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                                  .NodeOutputTd(3, Ops::NN::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-6)}})
                                   .NodeAttrs({{"output_rstd", Ops::NN::AnyValue::CreateFrom<bool>(true)}})
                                   .InputDataTypes({&input_ref, &input_ref, &gamma_ref, &gamma_ref})
@@ -124,4 +122,4 @@ TEST_F(AddRmsNormHiF4QuantTest, AddRmsNormHiF4Quant_infer_dtype)
         EXPECT_EQ(context->GetOutputDataType(3), rstd_ref);
     }
 }
-#endif
+

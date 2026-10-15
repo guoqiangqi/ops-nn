@@ -15,9 +15,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
-// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
+#include "op_host/op_const_def_nn.h"
 
 static constexpr int X_IDX = 0;
 static constexpr int GAMMA_IDX = 1;
@@ -109,8 +107,8 @@ static graphStatus InferDataType4RmsNormHiF4Quant(gert::InferDataTypeContext* co
 {
     OP_LOGD(context, "Begin to do InferDataType4RmsNormHiF4Quant");
 
-    context->SetOutputDataType(Y_IDX, ge::DT_HIFLOAT4);
-    context->SetOutputDataType(SCALE_IDX, ge::DT_HIFLOAT4_SCALE);
+    context->SetOutputDataType(Y_IDX, Ops::NN::DT_HIFLOAT4);
+    context->SetOutputDataType(SCALE_IDX, Ops::NN::DT_HIFLOAT4_SCALE);
 
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -120,7 +118,7 @@ static graphStatus InferDataType4RmsNormHiF4Quant(gert::InferDataTypeContext* co
             rstd_enable = *output_rstd;
         }
         if (rstd_enable) {
-            context->SetOutputDataType(RSTD_IDX, ge::DT_FLOAT);
+            context->SetOutputDataType(RSTD_IDX, Ops::NN::DT_FLOAT);
         }
     }
 
@@ -133,4 +131,4 @@ IMPL_OP_INFERSHAPE(RmsNormHiF4Quant)
     .InferDataType(InferDataType4RmsNormHiF4Quant);
 
 } // namespace ops
-#endif
+

@@ -16,9 +16,7 @@
 #define NORM_ADD_RMS_NORM_HI_F4_QUANT_PROTO_H_
 
 #include "graph/operator_reg.h"
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-// hi_f4 为 960 专属特性，依赖 CANN >= 9.3.0 的 DT_HIFLOAT4_SCALE 枚举；
-// 低版本 CANN 编译时整体跳过（算子不注册），A5 路径不受影响。
+#include "op_host/op_const_def_nn.h"
 
 namespace ge {
 /**
@@ -57,14 +55,14 @@ namespace ge {
 * @li HiF4 quantization uses a three-level scaling architecture with block size 64.
 */
 REG_OP(AddRmsNormHiF4Quant)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(gamma, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OPTIONAL_INPUT(beta, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_HIFLOAT4}))
-    .OUTPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .OUTPUT(scale, TensorType({DT_HIFLOAT4_SCALE}))
-    .OUTPUT(rstd, TensorType({DT_FLOAT}))
+    .INPUT(x1, TensorType({Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16}))
+    .INPUT(x2, TensorType({Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16}))
+    .INPUT(gamma, TensorType({Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT}))
+    .OPTIONAL_INPUT(beta, TensorType({Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16, Ops::NN::DT_FLOAT}))
+    .OUTPUT(y, TensorType({Ops::NN::DT_HIFLOAT4}))
+    .OUTPUT(x, TensorType({Ops::NN::DT_FLOAT16, Ops::NN::DT_BF16}))
+    .OUTPUT(scale, TensorType({Ops::NN::DT_HIFLOAT4_SCALE}))
+    .OUTPUT(rstd, TensorType({Ops::NN::DT_FLOAT}))
     .ATTR(epsilon, Float, 1e-6)
     .ATTR(output_rstd, Bool, false)
     .ATTR(scale_alg, Int, 0)
@@ -73,4 +71,4 @@ REG_OP(AddRmsNormHiF4Quant)
 } // namespace ge
 
 #endif // NORM_ADD_RMS_NORM_HI_F4_QUANT_PROTO_H_
-#endif
+
