@@ -66,11 +66,12 @@ static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op
                                                                               op::DataType::DT_HIFLOAT4};
 static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
+static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> ARCH92_A8W4INT_X2_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X2_HIF4_X1_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> A8W4INT_X2_SCALE_SUPPORT_LIST_ARCH92 = {op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> A8W4FLOAT_X1_SUPPORT_LIST = {op::DataType::DT_FLOAT8_E4M3FN};
+static const std::initializer_list<op::DataType> A8W4FLOAT_X2_SUPPORT_LIST_ARCH35 = {op::DataType::DT_FLOAT4_E2M1};
 
 static constexpr const char* kOpName = "aclnnQuantMatmulV5GetWorkspaceSize";
 
@@ -453,19 +454,18 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
 
 static bool CheckBasicInputDtypes(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
-    if (x2->GetDataType() == op::DataType::DT_HIFLOAT4) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, X2_HIF4_X1_SUPPORT_LIST, return false);
-    }
-    if (!CheckType(x1->GetDataType(), EIGHT_BIT_FLOAT_INPUT_LIST)) {
+    if (!CheckType(x1->GetDataType(), A8W4FLOAT_X1_SUPPORT_LIST)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x1", op::ToString(x1->GetDataType()).GetString(),
                                               std::string("The dtype of x1 must be within the range ") +
-                                                  op::ToString(EIGHT_BIT_FLOAT_INPUT_LIST).GetString());
+                                                  op::ToString(A8W4FLOAT_X1_SUPPORT_LIST).GetString());
         return false;
     }
-    if (!CheckType(x2->GetDataType(), FOUR_BIT_FLOAT_INPUT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
-                                              std::string("The dtype of x2 must be within the range ") +
-                                                  op::ToString(FOUR_BIT_FLOAT_INPUT_LIST).GetString());
+    std::initializer_list<op::DataType> x2SupportList = IsNpuArch92 ? FOUR_BIT_FLOAT_INPUT_LIST :
+                                                                      A8W4FLOAT_X2_SUPPORT_LIST_ARCH35;
+    if (!CheckType(x2->GetDataType(), x2SupportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
+            std::string("The dtype of x2 must be within the range ") + op::ToString(x2SupportList).GetString());
         return false;
     }
     if (!CheckType(out->GetDataType(), Y_SUPPORT_LIST)) {
@@ -599,7 +599,7 @@ static bool CheckDtypeA8W4Int(const TupleInput& inputTensors, const TupleQuant& 
     OP_CHECK_DTYPE_NOT_SUPPORT(x2, FOUR_BIT_INT_INPUT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x1Scale, X1_SCALE_SUPPORT_LIST, return false);
     if (npuArch == NpuArch::DAV_9201) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, ARCH92_A8W4INT_X2_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, A8W4INT_X2_SCALE_SUPPORT_LIST_ARCH92, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(x2Scale, X2_SCALE_SUPPORT_LIST, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(yOffset, Y_OFFSET_SUPPORT_LIST, return false);
