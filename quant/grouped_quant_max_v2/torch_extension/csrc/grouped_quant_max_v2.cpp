@@ -47,8 +47,9 @@ std::tuple<at::Tensor, at::Tensor> grouped_quant_max_v2(
     TensorWrapper y_wrapper = {y, acl_y_dtype};
     // ACLNN output is always a tensor descriptor; [0] is the disabled placeholder.
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
+    float dst_type_max_f32 = static_cast<float>(dst_type_max);
     ACLNN_CMD(aclnnGroupedQuantMaxV2, x, scale_inv, group_list, output_amax,
-              round_mode_ptr, dst_type, dst_type_max, y_wrapper, amax);
+              round_mode_ptr, dst_type, dst_type_max_f32, y_wrapper, amax);
     return std::make_tuple(std::move(y), std::move(amax));
 }
 

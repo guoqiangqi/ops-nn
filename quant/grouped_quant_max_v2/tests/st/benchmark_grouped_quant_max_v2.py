@@ -30,26 +30,25 @@ def main():
 
     def fused():
         return grouped_quant_max_v2(x, scale, groups, output_amax=output_amax,
-                                    round_mode="round", dst_type=34, dst_type_max=15.0)
+                                    round_mode="rint", dst_type=36, dst_type_max=15.0)
 
     def small_ops():
-        # FP32 small-op composition measures reduction/multiplication overhead.
-        # HIFLOAT8 cast is unavailable as a native PyTorch dtype, so this is
-        # not a complete numerical HIFLOAT8 baseline.
         result = []
+        maxima = []
         starts = [0] + ([] if boundaries is None else boundaries[:-1])
         ends = [shape[0]] if boundaries is None else boundaries
         for g, (start, end) in enumerate(zip(starts, ends)):
             part = x[start:end].float()
             amax = part.abs().amax()
             q = scale[g] if scale is not None else 15.0 / torch.clamp_min(amax, 1e-30)
-            result.append(part * q)
-        return torch.cat(result, dim=0)
+            result.append((part * q).to(torch.float8_e4m3fn))
+            maxima.append(amax.to(dtype))
+        y = torch.cat(result, dim=0)
+        return y, torch.stack(maxima) if output_amax else None
 
     call = fused if args.implementation == "fused" else small_ops
 
-    call()  # compile and warm up before measured calls
-    torch.npu.synchronize()
+    # Keep exactly 20 invocations inside msprof, including the first JIT load.
     starts = [torch.npu.Event(enable_timing=True) for _ in range(20)]
     ends = [torch.npu.Event(enable_timing=True) for _ in range(20)]
     for i in range(20):

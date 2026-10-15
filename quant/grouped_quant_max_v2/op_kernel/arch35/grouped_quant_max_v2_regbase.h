@@ -344,24 +344,15 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
-    LocalTensor<float> parts = inQueueGroupMax_.AllocTensor<float>();
-    const uint8_t pad = (numGroups_ % FLOAT_ALIGN_ELEM == 0) ? 0 : FLOAT_ALIGN_ELEM - numGroups_ % FLOAT_ALIGN_ELEM;
-    DataCopyExtParams params{static_cast<uint16_t>(totalCoreNum_),
-                             static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad(parts, coreGroupMaxGm_, params, {true, 0, pad, 0});
-    inQueueGroupMax_.EnQue(parts);
-    parts = inQueueGroupMax_.DeQue<float>();
     LocalTensor<float> q = scaleBuf_.Get<float>();
-    const int64_t stride = (numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM;
     for (int64_t g = 0; g < numGroups_; ++g) {
         float amax = 0.0f;
         for (int64_t core = 0; core < actualCoreNum_; ++core) {
-            const float part = parts.GetValue(core * stride + g);
+            const float part = coreGroupMaxGm_.GetValue(core * numGroups_ + g);
             amax = part > amax ? part : amax;
         }
         q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
     }
-    inQueueGroupMax_.FreeTensor(parts);
 }
 
 template <typename T, typename U, uint64_t RoundMode>

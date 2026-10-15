@@ -12,8 +12,8 @@ python quant/grouped_quant_max_v2/tests/st/summarize_msprof.py \
   ./profiler --output results/routed_dynamic_msprof.json
 ```
 
-Run one `msprof` process per performance case. Each benchmark process warms up
-once and then calls the selected implementation exactly 20 times. The summary
+Run one `msprof` process per performance case. Each benchmark process calls
+the selected implementation exactly 20 times. The summary
 script requires exactly 20 matching V2 kernel rows and averages the fastest 10.
 Keep each profiler directory and JSON result alongside the commit SHA.
 
