@@ -171,11 +171,11 @@ static bool IsPaddingValidFor3D(const aclTensor* weight, const ConvolutionBackwa
     return true;
 }
 
-static int32_t CalcBl1MinSizeFor3DDw(int64_t wOut, int64_t kernelHDilation, int32_t tempStrideH, int32_t kl1Min,
-                                     int32_t minKL0, int32_t k0, int32_t bDtypeBytes)
+static int64_t CalcBl1MinSizeFor3DDw(int64_t wOut, int64_t kernelHDilation, int64_t tempStrideH, int64_t kl1Min,
+                                     int64_t minKL0, int64_t k0, int64_t bDtypeBytes)
 {
     constexpr int64_t kDefaultC0 = 16;
-    int32_t bl1MinSize = 0;
+    int64_t bl1MinSize = 0;
     if (wOut >= kDefaultC0) {
         if (wOut % kDefaultC0 == 0) {
             bl1MinSize = kernelHDilation * kl1Min * minKL0 * k0 * bDtypeBytes;
@@ -183,11 +183,11 @@ static int32_t CalcBl1MinSizeFor3DDw(int64_t wOut, int64_t kernelHDilation, int3
             bl1MinSize = (kernelHDilation + tempStrideH) * kl1Min * minKL0 * k0 * bDtypeBytes;
         }
     } else {
-        wOut = std::max(1, static_cast<int32_t>(wOut));
-        int32_t bl1AlignFactor = (kDefaultC0 + static_cast<int32_t>(wOut) - 1) / static_cast<int32_t>(wOut);
+        wOut = std::max<int64_t>(1, wOut);
+        int64_t bl1AlignFactor = (kDefaultC0 + wOut - 1) / wOut;
         bl1AlignFactor += (kDefaultC0 % wOut != 0) ? 1 : 0;
         int64_t raw = (kernelHDilation + (bl1AlignFactor - 1) * tempStrideH) * kl1Min;
-        int32_t alignedVal = (raw + kDefaultC0 - 1) / kDefaultC0 * kDefaultC0;
+        int64_t alignedVal = (raw + kDefaultC0 - 1) / kDefaultC0 * kDefaultC0;
         bl1MinSize = alignedVal * minKL0 * k0 * bDtypeBytes;
     }
     return bl1MinSize;
@@ -215,23 +215,23 @@ static bool IsExceedL1For3DDw(const aclTensor* gradOutput, const aclTensor* inpu
     int64_t padD = (params.padding->Size() == 4) ? (*params.padding)[1] : padU;
 
     bool strideHRead = (padU == 0 && padD == 0) && (strideH > kernelH && kernelH == 1);
-    int32_t tempStrideH = static_cast<int32_t>(strideHRead ? kernelH : strideH);
+    int64_t tempStrideH = strideHRead ? kernelH : strideH;
 
     DataType gradOutputDtype = gradOutput->GetDataType();
     DataType inputDtype = input->GetDataType();
-    int32_t aDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(gradOutputDtype));
-    int32_t bDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(inputDtype));
+    int64_t aDtypeBytes = static_cast<int64_t>(ge::GetSizeByDataType(gradOutputDtype));
+    int64_t bDtypeBytes = static_cast<int64_t>(ge::GetSizeByDataType(inputDtype));
 
-    int32_t k0 = kDefaultC0;
-    int32_t minKL0 = 1;
+    int64_t k0 = kDefaultC0;
+    int64_t minKL0 = 1;
     if (inputDtype == DataType::DT_FLOAT) {
         k0 = kFp32BlockReduce;
         minKL0 = MIN_KL0_FP32;
     }
 
-    int32_t al1MinSize = kDefaultC0 * k0 * aDtypeBytes * minKL0;
-    int32_t kl1Min = static_cast<int32_t>(wIn);
-    int32_t bl1MinSize = CalcBl1MinSizeFor3DDw(wOut, kernelHDilation, tempStrideH, kl1Min, minKL0, k0, bDtypeBytes);
+    int64_t al1MinSize = kDefaultC0 * k0 * aDtypeBytes * minKL0;
+    int64_t kl1Min = wIn;
+    int64_t bl1MinSize = CalcBl1MinSizeFor3DDw(wOut, kernelHDilation, tempStrideH, kl1Min, minKL0, k0, bDtypeBytes);
 
     uint64_t l1Size = 0;
     auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
@@ -239,8 +239,9 @@ static bool IsExceedL1For3DDw(const aclTensor* gradOutput, const aclTensor* inpu
         platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
     }
 
-    OP_LOGD("IsExceedL1For3DDw: al1=%d, bl1=%d, l1=%lu", al1MinSize, bl1MinSize, l1Size);
-    return static_cast<uint64_t>(al1MinSize + bl1MinSize) > l1Size;
+    int64_t totalL1Size = std::max<int64_t>(0, al1MinSize) + std::max<int64_t>(0, bl1MinSize);
+    OP_LOGD("IsExceedL1For3DDw: al1=%ld, bl1=%ld, l1=%lu", al1MinSize, bl1MinSize, l1Size);
+    return static_cast<uint64_t>(totalL1Size) > l1Size;
 }
 
 static bool isConv3dDwV2Valid(const aclTensor* gradOutput, const aclTensor* input, const aclTensor* weight,
