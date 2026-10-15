@@ -2,9 +2,9 @@
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -17,11 +17,14 @@
 #include <cstdint>
 
 #include "graph/types.h"
+// GetBatchCoreCnt等内联方法访问QuantBatchMatmulInfo成员，需完整定义（非前向声明）。
+#include "../quant_batch_matmul_v3_tiling_base.h"
+
+namespace fe {
+class PlatFormInfos;
+}
 
 namespace optiling {
-
-struct QuantBatchMatmulInfo;
-struct QuantBatchMatmulV3CompileInfo;
 
 struct BaseBlockRes {
     uint64_t baseM = 0UL;
@@ -35,18 +38,43 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC };
+// STREAMK为3510/960共用的StreamK基块模式（初始化已泛化：baseMax由l0c/ub资源决定）；
+// LOAD_BALANCE_MODE为960(DAV_9201/9202)负载均衡基块（源自ops-nn-dev cann_out）。
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_MODE };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
+
+constexpr uint64_t GHZ_TO_MHZ = 1000UL;
+
+// 960 SocSpec参数（default v121），供负载均衡基块搜索与TilingCostEvaluator使用
+struct SocSpecifyParams {
+    double hbmBw = 0;                  // HBM带宽 TB/s
+    double l2Bw = 0;                   // L2带宽  TB/s
+    double freq = 0;                   // GHz
+    double singleCoreComputePower = 0; // 单核算力
+    double l0Bw = 256;                 // B/c
+    double l0BwB4KoutterAxis = 128;    // B/c
+    double l0mxBw = 64;                // B/c
+    uint64_t mmadFracM = 16;           // 元素数
+    uint64_t mmadFracN = 16;           // 元素数
+    uint64_t mmadFracK = 32;           // 32B
+    void CalSingleCoreComputePower()
+    {
+        singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
+    }
+};
 
 class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
                         uint64_t batchCoreCnt = 1UL);
+    BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                        fe::PlatFormInfos* platformInfo);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
+    bool GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const;
 
 protected:
     // QBMMActivationQuant需要修改为32对齐
@@ -59,13 +87,12 @@ protected:
 private:
     bool ValidateInput() const;
     bool ValidateBaseBlock() const;
-    void ComputeBaseBlockDefault();
+    BaseBlockRes ComputeBaseBlockDefault();
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
     bool ComputeBaseBlockStreamK();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();
-    void UpdateTailStreamKBase();
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
@@ -88,6 +115,28 @@ private:
     bool CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
                                uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
+
+    // ---- 960(DAV_9201/9202) StreamK/负载均衡基块（源自ops-nn-dev cann_out，与上方3510算法独立）----
+    bool ComputeBaseBlockLoadBalance();
+    bool RearrangeBasicBlock(BaseBlockRes baseBlockInit);
+    double CalBalanceRate(uint64_t baseM, uint64_t baseN) const;
+    bool IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const;
+    bool IsDoubleEqual(double a, double b) const;
+    void GetBaseK(BaseBlockRes& baseBlockTemp);
+    bool IsBaseK64Aligned(const ge::DataType dtype) const;
+    bool CheckBaseDimNum(const BaseBlockRes& baseBlockTemp) const;
+    bool IsMxKOdd() const;
+    uint64_t AdjustBaseBlockToFitL0AForK(BaseBlockRes& baseBlockInit, uint64_t& skSingleCoreK, uint64_t baseKAlignNum,
+                                         uint64_t baseMAlignNum, uint64_t baseNAlignNum);
+    uint32_t CalShortWinLen() const;
+    uint64_t CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
+                                     bool isSplite) const;
+    uint64_t GetBaseKAlignUnit() const;
+    uint64_t GetBatchCoreCnt() const { return isUsingBasicApi_ ? inputParams_.batchC : 1UL; }
+
+    fe::PlatFormInfos* platformInfo_ = nullptr;
+    bool isSmallShapeAdjustValid_ = false;
+    bool isUsingBasicApi_ = false;
 };
 
 } // namespace optiling

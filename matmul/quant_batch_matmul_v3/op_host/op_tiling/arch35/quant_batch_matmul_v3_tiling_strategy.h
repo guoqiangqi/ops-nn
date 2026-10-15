@@ -30,16 +30,24 @@ constexpr int32_t MIX_ASW = 6L;
 constexpr int32_t PERBLOCK_BASIC_API_ASW = 7L;
 constexpr int32_t MX_STREAMK = 8L;
 
+// 统一优先级获取：全部架构按NpuArch注册调度（TilingRegistryArch），优先级数值仅作表内key。
+// 960DT/PR(DAV_9201/9202)向量中除MX_STREAMK外均为后续合入ASW/MIX/PERBLOCK等模板的
+// 预留占位（未注册时自动跳过），与3510向量共用strategy常量、各自arch桶独立寻址。
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
+    static const std::vector<int32_t> ascend960SocPriorities = {
+        strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW,   strategy::PERBLOCK_BASIC_API_ASW,
+        strategy::MIX_ASW,    strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW};
     static const std::vector<int32_t> dav3510Priorities = {
-        strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
-        strategy::CUBE_ASW, strategy::MIX_BASIC_API_ASW,   strategy::MIX_ASW,
-        strategy::PERBLOCK_BASIC_API_ASW};
+        strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
+        strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> davResvPriorities = {strategy::ITER_BATCH, strategy::CUBE_BASIC_API_ASW,
                                                            strategy::CUBE_ASW};
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return ascend960SocPriorities;
         case NpuArch::DAV_3510:
             return dav3510Priorities;
         case NpuArch::DAV_RESV:
