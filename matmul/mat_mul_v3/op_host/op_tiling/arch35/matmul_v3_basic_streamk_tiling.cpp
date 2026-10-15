@@ -289,8 +289,8 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
     isSplitK_ = MatMulV3TilingHelper::IsSplitSingleCoreK(compileInfo_, args_, !basicApi, runInfo_.singleCoreK);
     if (isSplitK_) {
         model_ = MatMulV3Model::SK_SPLIT_K;
-        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(args_.mValue, args_.nValue, runInfo_.singleCoreK,
-                                                                     runInfo_.baseK);
+        runInfo_.splitKBase = MatMulV3TilingHelper::SelectSplitKBase(context_, args_.mValue, args_.nValue,
+                                                                     runInfo_.singleCoreK, runInfo_.baseK);
     }
     return ge::GRAPH_SUCCESS;
 }
