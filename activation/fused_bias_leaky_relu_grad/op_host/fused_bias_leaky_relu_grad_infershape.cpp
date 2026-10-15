@@ -52,6 +52,9 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
             outDim = d1;
         } else if (d1 == 1) {
             outDim = d0;
+        } else if (d0 == -1 || d1 == -1) {
+            // Dynamic dimensions can resolve to the known broadcast extent at runtime.
+            outDim = (d0 == -1) ? d1 : d0;
         } else {
             // Incompatible shapes
             return ge::GRAPH_FAILED;
