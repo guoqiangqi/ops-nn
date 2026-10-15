@@ -3,7 +3,9 @@
 
 Golden comparison is opt-in. With --golden-mode=true, RUN_OK requires an
 explicit TTK precision PASS and a non-suppressed CST_GOLD result. With the
-default --golden-mode=false, RUN_OK only confirms execution and timing.
+default --golden-mode=false, RUN_OK confirms execution and timing only.
+--capture-tensors collects board input/output for separate NumPy comparison;
+its RUN_OK confirms execution and captured tensors, not numerical accuracy.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -29,7 +32,7 @@ FAILURE = re.compile(r"(?:^|[_\W])(FAIL(?:URE|ED)?|ERROR|TIMEOUT|EXCEPTION)(?:$|
 SUMMARY_FIELDS = (
     "testcase_name", "status", "return_code", "wall_seconds", "result_rows",
     "cst_perf_us", "perf_status", "precision_status", "cst_gold", "ttk_status", "ttk_metrics",
-    "result_csv", "log_file", "detail",
+    "result_csv", "log_file", "dump_files", "detail",
 )
 
 
@@ -55,7 +58,9 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--proc-timeout", type=int, default=0,
                         help="TTK per-case subprocess timeout in seconds (default: 0, disabled)")
     parser.add_argument("--golden-mode", choices=("false", "true"), default="false",
-                        help="enable TTK numerical comparison using the X2 per-group golden")
+                        help="enable comparison with TTK's registered golden (currently fails for multiple groups)")
+    parser.add_argument("--capture-tensors", action="store_true",
+                        help="run without TTK golden and save TTK input/output NPY dumps for offline comparison")
     parser.add_argument("--case", action="append", help="optional case name; omit to run all enabled CSV rows")
     parser.add_argument("--stop-on-failure", action="store_true")
     args = parser.parse_args()
@@ -71,6 +76,8 @@ def arguments() -> argparse.Namespace:
         parser.error("--address must be an IP address or simple hostname")
     if not 1 <= args.port <= 65535 or args.run < 1 or args.seed < 1 or args.proc_timeout < 0:
         parser.error("--port must be 1..65535, --run and --seed positive, --proc-timeout nonnegative")
+    if args.capture_tensors and args.golden_mode != "false":
+        parser.error("--capture-tensors requires --golden-mode=false; TTK's built-in golden cannot handle multiple groups")
     if not args.remote_dir.startswith("/") or any(c in args.remote_dir for c in "\r\n@"):
         parser.error("--remote-dir must be an absolute device path")
     return args
@@ -138,19 +145,46 @@ def has_timing(row: dict[str, object]) -> bool:
         return False
 
 
-def write_summary(directory: Path, results: list[dict[str, object]], selected: int, golden_mode: str) -> None:
+def npy_snapshot(root: Path) -> dict[Path, tuple[int, int, int]]:
+    """Track local TTK dumps even when it overwrites an existing filename."""
+    files = {}
+    for path in root.rglob("*.npy"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        if path.is_file():
+            files[path] = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    return files
+
+
+def save_new_dumps(root: Path, before: dict[Path, tuple[int, int, int]], case_dir: Path) -> list[str]:
+    changed = [path for path, state in npy_snapshot(root).items() if before.get(path) != state]
+    saved = []
+    for path in sorted(changed):
+        target = case_dir / "dump" / path.relative_to(root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+        saved.append(str(target))
+    return saved
+
+
+def write_summary(directory: Path, results: list[dict[str, object]], selected: int,
+                  golden_mode: str, capture_tensors: bool) -> None:
     csv_path = directory / "summary.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=SUMMARY_FIELDS)
         writer.writeheader()
         writer.writerows(results)
     counts = {status: sum(row["status"] == status for row in results)
-              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "NO_PRECISION", "INTERRUPTED")}
+              for status in ("RUN_OK", "TTK_FAILED", "GOLDEN_ERROR", "NO_RESULT", "NO_TIMING",
+                             "NO_PRECISION", "NO_DUMP", "INTERRUPTED")}
     payload = {
         "selected": selected,
         "completed": len(results),
         "counts": counts,
         "golden_mode": golden_mode,
+        "capture_tensors": capture_tensors,
         "precision_check_requested": golden_mode == "true",
         "precision_reported_cases": sum(bool(row["precision_status"]) for row in results),
         "timed_cases": sum(has_timing(row) for row in results),
@@ -179,6 +213,9 @@ def main() -> int:
     if output_dir.exists():
         print(f"Output directory already exists: {output_dir}", file=sys.stderr)
         return 2
+    if args.capture_tensors and (output_dir == args.ttk_dir or args.ttk_dir in output_dir.parents):
+        print("Capture output directory must be outside the TTK directory", file=sys.stderr)
+        return 2
     output_dir.mkdir(parents=True, mode=0o700)
     os.chmod(output_dir, 0o700)
     env = os.environ.copy()
@@ -196,13 +233,17 @@ def main() -> int:
         case_dir.mkdir(mode=0o700)
         result_csv = case_dir / "result.csv"
         log_file = case_dir / "run.log"
+        dumps_before = npy_snapshot(args.ttk_dir) if args.capture_tensors else {}
         command = [
             "bash", "./run.sh", str(args.csv), str(result_csv),
             f"--offline={offline}", "--device_print_level=2", "--no-memory-check",
-            "-d=false", "-s=false", "-c=true", "--task-prof=true",
+            "-d=false", "-s=false", "-c=true",
+            f"--task-prof={'false' if args.capture_tensors else 'true'}",
             f"--run={args.run}", f"--seed={args.seed}",
             f"--golden-mode={args.golden_mode}", f"-t={name}",
         ]
+        if args.capture_tensors:
+            command.extend(("--dump=in,out", "--dump-format=npy"))
         if args.pmu is not None:
             command.append(f"--pmu={args.pmu}")
         if args.reuse_hbm:
@@ -215,6 +256,7 @@ def main() -> int:
         log_failure = False
         log_precision = ""
         log_gold = ""
+        golden_error = False
         return_code = -1
         try:
             with log_file.open("w", encoding="utf-8") as log:
@@ -234,6 +276,8 @@ def main() -> int:
                             log_precision = precision_match.group(1)
                         if gold_match:
                             log_gold = gold_match.group(1)
+                        if "Golden generation failure:" in safe_line:
+                            golden_error = True
                     return_code = process.wait()
                 except KeyboardInterrupt:
                     interrupted = True
@@ -251,16 +295,23 @@ def main() -> int:
             result_fields["precision_status"] = log_precision
         if not result_fields["cst_gold"]:
             result_fields["cst_gold"] = log_gold
+        dump_files = save_new_dumps(args.ttk_dir, dumps_before, case_dir) if args.capture_tensors else []
         precision = result_fields["precision_status"].strip().upper()
         gold = result_fields["cst_gold"].strip().upper()
         if interrupted:
             status = "INTERRUPTED"
+        elif golden_error or gold == "GOLDEN_FAILURE":
+            status = "GOLDEN_ERROR"
+            detail = "TTK golden generation failed; NPU accuracy was not compared"
         elif (return_code != 0 or log_failure or FAILURE.search(result_fields["ttk_status"])
               or FAILURE.search(precision) or FAILURE.search(gold)):
             status = "TTK_FAILED"
         elif detail:
             status = "NO_RESULT"
-        elif not has_timing(result_fields):
+        elif args.capture_tensors and not dump_files:
+            status = "NO_DUMP"
+            detail = "TTK produced no new input/output NPY dumps under --ttk-dir"
+        elif not args.capture_tensors and not has_timing(result_fields):
             status = "NO_TIMING"
             detail = "TTK result has no finite cst_perf_us"
         elif args.golden_mode == "true" and (
@@ -280,16 +331,20 @@ def main() -> int:
             **result_fields,
             "result_csv": str(result_csv),
             "log_file": str(log_file),
+            "dump_files": json.dumps(dump_files, ensure_ascii=False),
             "detail": detail,
         })
-        write_summary(output_dir, results, len(names), args.golden_mode)
+        write_summary(output_dir, results, len(names), args.golden_mode, args.capture_tensors)
         print(f"  {status}; wall={results[-1]['wall_seconds']}s; result_rows={row_count}", flush=True)
         if interrupted or (args.stop_on_failure and status != "RUN_OK"):
             break
     counts = {status: sum(row["status"] == status for row in results)
-              for status in ("RUN_OK", "TTK_FAILED", "NO_RESULT", "NO_TIMING", "NO_PRECISION", "INTERRUPTED")}
+              for status in ("RUN_OK", "TTK_FAILED", "GOLDEN_ERROR", "NO_RESULT", "NO_TIMING",
+                             "NO_PRECISION", "NO_DUMP", "INTERRUPTED")}
     print(f"Completed {len(results)}/{len(names)}: {counts}; summary: {output_dir / 'summary.csv'}")
-    if args.golden_mode == "false":
+    if args.capture_tensors:
+        print("Tensor dumps were captured; RUN_OK does not verify numerical accuracy. Run offline comparison next.")
+    elif args.golden_mode == "false":
         print("Golden was disabled: RUN_OK does not verify numerical accuracy.")
     return 0 if len(results) == len(names) and counts["RUN_OK"] == len(names) else 1
 
