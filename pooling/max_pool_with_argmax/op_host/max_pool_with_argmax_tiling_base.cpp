@@ -29,7 +29,6 @@ const int DTYPE_POS = 3;
 const int INCLUDE_BATCH_IN_INDEX_POS = 4;
 const int DATA_FORMAT_POS = 5;
 const int NAN_PROP_POS = 6;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const int MP_MAX_2D_DIM_ZERO = 0;
 static const int MP_MAX_2D_DIM_ONE = 1;
 static const int MP_MAX_2D_DIM_TWO = 2;
@@ -39,6 +38,23 @@ static const int64_t MP_MAX_2D_TYPE_INT64 = 9;
 static const int64_t DIGIT_ONE = 1;
 static const uint32_t DIGIT_TWO = 2;
 static const gert::Shape g_vec_1_shape = {1};
+const int WS_SYS_SIZE = 16 * 1024 * 1024;
+
+// Ascend950 上返回 0，其余 SoC 维持原有 16MB 预留不变。
+static uint32_t GetMaxPoolWithArgmaxSysWorkspaceSize(gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return static_cast<uint32_t>(WS_SYS_SIZE);
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return static_cast<uint32_t>(WS_SYS_SIZE);
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    return (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ?
+               0U :
+               static_cast<uint32_t>(WS_SYS_SIZE);
+}
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
@@ -312,7 +328,8 @@ uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950 上不预留系统 workspace，其余 SoC 保持原有 16MB 预留不变。
+    auto sys_workspace = GetMaxPoolWithArgmaxSysWorkspaceSize(context_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sys_workspace;

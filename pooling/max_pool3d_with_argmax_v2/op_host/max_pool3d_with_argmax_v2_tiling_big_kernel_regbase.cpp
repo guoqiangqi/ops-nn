@@ -325,7 +325,6 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::DoLibApiTiling() { 
 
 ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     // When multiple cores collaborate on one window, reserve a workspace slot per sub-core for the
     // local (max value, real index) result of phase 1, later reduced by the first sub-core in phase 2.
     int64_t userWorkspace = 0;
@@ -337,9 +336,12 @@ ge::graphStatus MaxPool3DWithArgmaxV2BigKernelRegbaseTiling::GetWorkspaceSize()
             numSlots * static_cast<int64_t>(ge::GetSizeByDataType(inputData.indexDtype)), WS_ALIGN);
         userWorkspace = valueBytes + indexBytes;
     }
+    // TilingKey 611110：仅在存在业务区（multiCoreNum_ > 1）时保留 16MB 系统区 + 业务区。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace + userWorkspace;
+    currentWorkspace[0] = (userWorkspace > 0) ?
+                              (static_cast<size_t>(WS_SYS_SIZE) + static_cast<size_t>(userWorkspace)) :
+                              0;
 
     return ge::GRAPH_SUCCESS;
 }

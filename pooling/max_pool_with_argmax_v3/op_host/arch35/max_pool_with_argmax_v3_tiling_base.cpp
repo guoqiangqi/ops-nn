@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "max_pool_with_argmax_v3_tiling.h"
 
 using namespace AscendC;
@@ -34,7 +35,6 @@ const int DTYPE_POS = 3;
 const int DILATION_POS = 4;
 const int CEIL_POS = 5;
 const int FORMAT_POS = 6;
-const int WS_SYS_SIZE = 16 * 1024 * 1024;
 static const int MP_MAX_2D_DIM_ZERO = 0;
 static const int MP_MAX_2D_DIM_ONE = 1;
 static const int MP_MAX_2D_DIM_TWO = 2;
@@ -254,10 +254,15 @@ uint64_t MaxPoolWithArgmaxV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxV3BaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // 按 SoC 门控：Ascend950 返回 0，其余 SoC 取 ascendcPlatform.GetLibApiWorkSpaceSize()。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    currentWorkspace[0] = (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) ?
+                              0U :
+                              ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }

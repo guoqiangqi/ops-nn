@@ -28,7 +28,6 @@ constexpr size_t W_DIM_OFFSET = 1;
 constexpr size_t D_ATTR_INDEX = 0;
 constexpr size_t H_ATTR_INDEX = 1;
 constexpr size_t W_ATTR_INDEX = 2;
-constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 static const gert::Shape g_vec_1_shape = {1};
 
 static const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
@@ -440,10 +439,10 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetPlatformInfo()
 
 ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
+    // Ascend950/arch35 kernel 不使用 workspace，不预留系统 workspace。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 
