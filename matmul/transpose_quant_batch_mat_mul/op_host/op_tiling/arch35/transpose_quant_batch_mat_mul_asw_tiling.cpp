@@ -59,6 +59,9 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         CalL1Tiling();
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
+        // 960 系列（9201/9202）为 fixpipe 1v1（AIC:AIV=1:1），dequant epilogue 需在单个 AIV 的
+        // UB 内同时容纳整块 fp32 L0C 与 scale/bias/输出；先按 UB 预算收敛 baseM，再做 L1 切分。
+        CapBaseMForDequantUb();
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
@@ -104,6 +107,48 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         batchSplitMode_ = batchSplitFactor_ > 1 ? TQBMMBatchSplit::BATCH_SPLIT_TRUE :
                                                   TQBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
+}
+
+// 960 系列（9201/9202）AIC:AIV 核数比为 1:1（fixpipe 1v1，非 3510 的双 AIV 半 M 切分）：
+// AIC 会把整块 baseM x baseN 的 fp32 L0C 累加器一次 fixpipe 进单个 AIV 的 UB，
+// BlockEpilogueDequant::SetupUbLayout 按该整块预留 UB 空间。若 baseM*baseN*4 超出 UB
+// （如 256x256x4B=256KB > 248KB），UB 布局必然越界。此处按 epilogue 布局逐字节计算 UB 占用，
+// 以 16 为粒度下调 baseM，保证布局可放下；过小则保持不收敛。
+void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+        return;
+    }
+    // 与 BlockEpilogueDequant::SetupUbLayout（CV=1）一致的预算公式：
+    //   L0C  : baseM * align(baseN, 32/sizeof(L0CType)) * sizeof(L0CType)   (FP8 -> fp32, 4B)
+    //   scale: align(baseN*4, 32) + align(baseM*4, 32)                     (x2Scale/x1Scale 均 fp32)
+    //   bias : align(baseN*biasSize, 32)                                   (可选)
+    //   out  : 2 * align(ceil(baseM/fp32OutTimes) * align(baseN, 32/ySize) * ySize, 32)
+    const uint64_t nAligned = ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_32 / DATA_SIZE_FP32);
+    const uint64_t x2ScaleBytes = ops::CeilAlign(runInfo_.baseN * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32);
+    // bias 运行期 dtype 可能为 bf16/fp16/fp32，统一按 4B 保守估计，最多只会让 baseM 略小。
+    const uint64_t biasBytes =
+        args_.hasBias ? ops::CeilAlign(runInfo_.baseN * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32) : 0UL;
+    uint64_t outDtypeSize = ge::GetSizeByDataType(args_.cType);
+    const bool isFp32Out = outDtypeSize == DATA_SIZE_FP32;
+    if (!isFp32Out) {
+        outDtypeSize = 2UL; // FP8 MIX 的 Y 仅支持 fp16/bf16
+    }
+    const uint64_t fp32OutTimes = isFp32Out ? 4UL : 2UL;
+    while (runInfo_.baseM > BASIC_BLOCK_SIZE_16) {
+        const uint64_t curBaseM = runInfo_.baseM;
+        const uint64_t l0cBytes = curBaseM * nAligned * DATA_SIZE_FP32;
+        const uint64_t x1ScaleBytes = ops::CeilAlign(curBaseM * DATA_SIZE_FP32, BASIC_BLOCK_SIZE_32);
+        const uint64_t outOnceBytes = ops::CeilAlign(
+            ops::CeilDiv(curBaseM, fp32OutTimes) *
+                ops::CeilAlign(runInfo_.baseN, BASIC_BLOCK_SIZE_32 / outDtypeSize) * outDtypeSize,
+            BASIC_BLOCK_SIZE_32);
+        if (l0cBytes + x2ScaleBytes + x1ScaleBytes + biasBytes + 2UL * outOnceBytes <= compileInfo_.ubSize) {
+            break;
+        }
+        runInfo_.baseM -= BASIC_BLOCK_SIZE_16;
+    }
+    runInfo_.singleCoreM = runInfo_.baseM;
 }
 
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
