@@ -40,7 +40,7 @@ protected:
 };
 
 // 正常用例：int32，标准广播场景
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_01_int32_normal)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_int32_normal)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -56,7 +56,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_01_
 }
 
 // int64数据类型
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_02_int64)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_int64)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{2, 1, 4, 1, 6});
@@ -72,7 +72,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_02_
 }
 
 // x1/x2长度不同
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_03_different_len)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_different_len)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{4, 1, 6});
@@ -88,7 +88,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_03_
 }
 
 // 空shape
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_04_empty_shape)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_empty_shape)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({0}, ACL_INT32, ACL_FORMAT_ND);
@@ -104,7 +104,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_04_
 }
 
 // 完全相同的shape（输出为空）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_05_all_equal)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_all_equal)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -120,7 +120,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_05_
 }
 
 // dtype不一致（应报错）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_06_dtype_mismatch)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_dtype_mismatch)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -136,7 +136,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_06_
 }
 
 // 不支持的dtype（应报错）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_07_unsupport_dtype)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_unsupport_dtype)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -152,7 +152,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_07_
 }
 
 // 非法输入shape（非1D，应报错）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_08_not_1d)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_not_1d)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6, 0});
@@ -168,7 +168,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_08_
 }
 
 // 空指针（应报错）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_09_nullptr)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_nullptr)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -189,7 +189,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_09_
 }
 
 // 输出dtype与输入不一致（应报错）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_10_output_dtype_mismatch)
+TEST_F(l2_broadcast_gradient_args_test, Ascend950_output_dtype_mismatch)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -204,10 +204,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_10_
     ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// ==================== 泛化用例：广播模式变化 ====================
+// 泛化用例：广播模式变化
+class l2_bga_broadcast_pattern_test : public l2_broadcast_gradient_args_test {};
+
 
 // 单维广播：x1={1}, x2={5}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_11_single_dim_broadcast)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_single_dim_broadcast)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1});
@@ -223,7 +225,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_11_
 }
 
 // x1全为1：x1={1,1,1}, x2={2,3,4}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_12_x1_all_ones)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_x1_all_ones)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 1, 1});
@@ -239,7 +241,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_12_
 }
 
 // x2全为1：x1={2,3,4}, x2={1,1,1}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_13_x2_all_ones)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_x2_all_ones)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 3, 4});
@@ -255,7 +257,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_13_
 }
 
 // 交替模式：x1={1,2,1,2}, x2={2,1,2,1}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_14_alternating_pattern)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_alternating_pattern)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 2, 1, 2});
@@ -271,7 +273,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_14_
 }
 
 // 相同位置都有1：x1={1,2,1}, x2={1,1,1}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_15_both_ones_same_pos)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_both_ones_same_pos)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 2, 1});
@@ -287,7 +289,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_15_
 }
 
 // 大rank(8维)：x1={2,1,3,1,4,1,5,1}, x2={2,9,3,9,4,9,5,9}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_16_large_rank_8)
+TEST_F(l2_bga_broadcast_pattern_test, Ascend950_large_rank_8)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({8}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 3, 1, 4, 1, 5, 1});
@@ -302,10 +304,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_16_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// ==================== 泛化用例：长度差异 ====================
+// 泛化用例：长度差异
+class l2_bga_length_diff_test : public l2_broadcast_gradient_args_test {};
+
 
 // x1远短于x2：x1={1}, x2={2,3,4,5,6,7,8}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_17_x1_much_shorter)
+TEST_F(l2_bga_length_diff_test, Ascend950_x1_much_shorter)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1});
@@ -321,7 +325,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_17_
 }
 
 // x2远短于x1：x1={2,3,4,5,6,7,8}, x2={1}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_18_x2_much_shorter)
+TEST_F(l2_bga_length_diff_test, Ascend950_x2_much_shorter)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({7}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 3, 4, 5, 6, 7, 8});
@@ -337,7 +341,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_18_
 }
 
 // x1长于x2：x1={2,3,4,1}, x2={1,2}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_19_x1_longer_than_x2)
+TEST_F(l2_bga_length_diff_test, Ascend950_x1_longer_than_x2)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 3, 4, 1});
@@ -353,7 +357,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_19_
 }
 
 // 两个都为单元素且相同：x1={1}, x2={1}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_20_both_single_one)
+TEST_F(l2_bga_length_diff_test, Ascend950_both_single_one)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1});
@@ -368,10 +372,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_20_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// ==================== 泛化用例：int64覆盖 ====================
+// 泛化用例：int64覆盖
+class l2_bga_int64_test : public l2_broadcast_gradient_args_test {};
+
 
 // int64单维广播
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_21_int64_single_broadcast)
+TEST_F(l2_bga_int64_test, Ascend950_int64_single_broadcast)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{1});
@@ -387,7 +393,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_21_
 }
 
 // int64交替模式
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_22_int64_alternating)
+TEST_F(l2_bga_int64_test, Ascend950_int64_alternating)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{1, 2, 1, 2});
@@ -403,7 +409,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_22_
 }
 
 // int64大维度值
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_23_int64_large_dims)
+TEST_F(l2_bga_int64_test, Ascend950_int64_large_dims)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{1000000, 1, 2000000, 1, 3000000});
@@ -419,7 +425,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_23_
 }
 
 // int64大rank
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_24_int64_large_rank)
+TEST_F(l2_bga_int64_test, Ascend950_int64_large_rank)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({8}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{2, 1, 3, 1, 4, 1, 5, 1});
@@ -434,10 +440,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_24_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// ==================== 泛化用例：空tensor边缘场景 ====================
+// 泛化用例：空tensor边缘场景
+class l2_bga_empty_tensor_test : public l2_broadcast_gradient_args_test {};
+
 
 // x1空、x2非空：x1={0}, x2={5}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_25_x1_empty_x2_not)
+TEST_F(l2_bga_empty_tensor_test, Ascend950_x1_empty_x2_not)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({0}, ACL_INT32, ACL_FORMAT_ND);
@@ -453,7 +461,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_25_
 }
 
 // x1非空、x2空：x1={5}, x2={0}
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_26_x1_not_x2_empty)
+TEST_F(l2_bga_empty_tensor_test, Ascend950_x1_not_x2_empty)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{5});
@@ -468,10 +476,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_26_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// ==================== 泛化用例：输出shape变化 ====================
+// 泛化用例：输出shape变化
+class l2_bga_output_shape_test : public l2_broadcast_gradient_args_test {};
+
 
 // 输出shape恰好为max(x1,x2)
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_27_output_exact_size)
+TEST_F(l2_bga_output_shape_test, Ascend950_output_exact_size)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4});
@@ -487,7 +497,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_27_
 }
 
 // 输出shape大于max(x1,x2)
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_28_output_oversized)
+TEST_F(l2_bga_output_shape_test, Ascend950_output_oversized)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4});
@@ -503,7 +513,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_28_
 }
 
 // 输出shape为1（容量不足，y1/y2长度小于max(x1_len, x2_len)）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_29_output_shape_one)
+TEST_F(l2_bga_output_shape_test, Ascend950_output_shape_one)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4});
@@ -518,10 +528,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_29_
     ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// ==================== 泛化用例：非连续输入 ====================
+// 泛化用例：非连续输入
+class l2_bga_non_contiguous_test : public l2_broadcast_gradient_args_test {};
+
 
 // x1非连续（stride=2）
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_30_non_contiguous_x1)
+TEST_F(l2_bga_non_contiguous_test, Ascend950_non_contiguous_x1)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND, {2}, 0, {6}).Value(vector<int32_t>{2, 1, 4});
@@ -537,7 +549,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_30_
 }
 
 // x1和x2均非连续
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_31_non_contiguous_both)
+TEST_F(l2_bga_non_contiguous_test, Ascend950_non_contiguous_both)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND, {2}, 0, {6}).Value(vector<int32_t>{2, 1, 4});
@@ -552,10 +564,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_31_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// ==================== 泛化用例：平台检查 ====================
+// 泛化用例：平台检查
+class l2_bga_platform_test : public l2_broadcast_gradient_args_test {};
+
 
 // 非Regbase平台（Ascend910B），应返回ACLNN_ERR_PARAM_INVALID
-TEST_F(l2_broadcast_gradient_args_test, Ascend910B_aclnnBroadcastGradientArgs_32_non_regbase_platform)
+TEST_F(l2_bga_platform_test, Ascend910B_non_regbase_platform)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -570,10 +584,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend910B_aclnnBroadcastGradientArgs_32
     ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// ==================== 泛化用例：额外错误场景 ====================
+// 泛化用例：额外错误场景
+class l2_bga_error_case_test : public l2_broadcast_gradient_args_test {};
+
 
 // 两个输入均为2D
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_33_both_2d)
+TEST_F(l2_bga_error_case_test, Ascend950_both_2d)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({2, 3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6, 0});
@@ -589,7 +605,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_33_
 }
 
 // x2为2D
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_34_x2_2d)
+TEST_F(l2_bga_error_case_test, Ascend950_x2_2d)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -605,7 +621,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_34_
 }
 
 // 3D输入
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_35_3d_input)
+TEST_F(l2_bga_error_case_test, Ascend950_3d_input)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({2, 2, 2}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6, 0, 3, 2});
@@ -621,7 +637,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_35_
 }
 
 // 0D（标量）输入
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_36_scalar_0d_input)
+TEST_F(l2_bga_error_case_test, Ascend950_scalar_0d_input)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({}, ACL_INT32, ACL_FORMAT_ND);
@@ -637,7 +653,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_36_
 }
 
 // x2为空指针
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_37_x2_nullptr)
+TEST_F(l2_bga_error_case_test, Ascend950_x2_nullptr)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -652,7 +668,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_37_
 }
 
 // y2为空指针
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_38_y2_nullptr)
+TEST_F(l2_bga_error_case_test, Ascend950_y2_nullptr)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -667,7 +683,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_38_
 }
 
 // 全部为空指针
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_39_all_nullptr)
+TEST_F(l2_bga_error_case_test, Ascend950_all_nullptr)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -679,7 +695,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_39_
 }
 
 // 不支持的dtype: int16
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_40_unsupport_int16)
+TEST_F(l2_bga_error_case_test, Ascend950_unsupport_int16)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -695,7 +711,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_40_
 }
 
 // 不支持的dtype: uint8
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_41_unsupport_uint8)
+TEST_F(l2_bga_error_case_test, Ascend950_unsupport_uint8)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_UINT8, ACL_FORMAT_ND).ValueRange(0, 4);
@@ -711,7 +727,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_41_
 }
 
 // y1单独dtype不匹配
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_42_y1_only_dtype_mismatch)
+TEST_F(l2_bga_error_case_test, Ascend950_y1_only_dtype_mismatch)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -727,7 +743,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_42_
 }
 
 // y2单独dtype不匹配
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_43_y2_only_dtype_mismatch)
+TEST_F(l2_bga_error_case_test, Ascend950_y2_only_dtype_mismatch)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -742,9 +758,11 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_43_
     ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// ==================== 泛化用例：workspace验证 ====================
+// 泛化用例：workspace验证
+class l2_bga_workspace_test : public l2_broadcast_gradient_args_test {};
 
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_44_workspace_nonzero)
+
+TEST_F(l2_bga_workspace_test, Ascend950_workspace_nonzero)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({5}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 1, 4, 1, 6});
@@ -760,7 +778,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_44_
 }
 
 // 双空输入时workspace应为0
-TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_45_workspace_zero_empty)
+TEST_F(l2_bga_workspace_test, Ascend950_workspace_zero_empty)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({0}, ACL_INT32, ACL_FORMAT_ND);
