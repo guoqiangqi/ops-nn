@@ -58,15 +58,26 @@ __aicore__ inline void WaitMToMte1()    { PipeWait<AscendC::HardEvent::M_MTE1>()
 __aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2>(); }
 
 // ---- 跨核：CUBE -> VECTOR（普通 set/wait）--------------------------------------------------
-__aicore__ inline void CubeSignalVec() { AscendC::CrossCoreSetFlag<0x2, PIPE_FIX>(FLAG_C2V); }
-__aicore__ inline void VecWaitCube()   { AscendC::CrossCoreWaitFlag(FLAG_C2V); }
+// R42: C2V/V2C 换用 intra_block 块内硬件通道（modeId=4）——ffts mode-2 跨核消息实测
+// ~9us/往返（纯握手骨架 18.5us/步，占内核 45%）；intra_block 为 SyncAllImpl 内部
+// AIC<->AIV 同款原语（块内信号量，子块自动槽位偏移）。
+// 槽位语义（SyncAllImpl/WaitPreTaskEndV1Impl 权威用法推导）：set/wait 自动按 AIV
+// 子块偏移 flagId（AIV0->F, AIV1->F+16），AIC 为块主显式双槽。ID+16 偏移后
+// 8/9 -> 24/25，与保留 11-14(+16) 无冲突。
+__aicore__ inline void CubeSignalVec()
+{
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V);
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V + 16);
+}
+__aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V); }
 
 // ---- 跨核：VECTOR -> CUBE（栅栏：双 AIV set，AIC 消费一次）---------------------------------
-__aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<0x2, PIPE_MTE3>(FLAG_V2C); }
+__aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<4, PIPE_MTE3>(FLAG_V2C); }
 __aicore__ inline void CubeWaitVec()
 {
-    AscendC::CrossCoreWaitFlag<0x2, PIPE_M>(FLAG_V2C);
-    // 纪律 4：wait 位于 M pipe，AIC 随后的 MTE1/MTE2 访存可越过它先发射，必须补全栅栏
+    AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_V2C);
+    AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_V2C + 16);
+    // 纪律 4：wait 后 AIC 随后的 MTE1/MTE2 访存可越过先发射，必须补全栅栏
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 // 终轮第二栅栏（独立 flag ID，语义同 V2C）

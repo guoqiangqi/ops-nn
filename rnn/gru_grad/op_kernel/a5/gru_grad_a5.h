@@ -88,6 +88,7 @@ template <typename T>
 __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,  // dGi staging [bRows, 3hA]
                                            __ubuf__ T* dGhAddr,  // dGh staging [bRows, 3hA]
                                            __ubuf__ T* dhfhAddr, // dhFromH 平面（就地覆写 hp）
+                                           __ubuf__ T* hpSaveAddr, // R41b: hp 保留平面（Tail 消费免 GM 重读）
                                            __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
                                            __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
                                            uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize);
@@ -915,6 +916,8 @@ private:
             }
             // Fixpipe 的 GM 写在指令退休后仍可能在 write buffer 中未落地；C2V 置位（PIPE_FIX）
             // 只等指令退休。置位前全停排空，保证消费者（AIV MTE2 读）看到最终数据。
+            // ⚠ 消融实证(E2/E4): 本屏障必须 PIPE_ALL——收窄为 PIPE_FIX 或移除均挂死
+            //   (flag 协议承重, 非仅数据定序)。
             PipeBarrier<PIPE_ALL>();
             ggsync::CubeSignalVec();
         }
@@ -1125,6 +1128,8 @@ private:
     LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
+    bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
+    bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
 
     const GruGradTilingData* tiling{nullptr};
     int64_t T{0};
@@ -1211,9 +1216,10 @@ __simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __
 //   全满拍（hA%VL==0 由分派保证）→ CreateMask 常量全满掩码，无 UpdateMask 尾处理。
 template <typename T>
 __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr, __ubuf__ T* dhfhAddr,
-                                           __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
-                                           __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
-                                           uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize)
+                                           __ubuf__ T* hpSaveAddr, __ubuf__ T* gradHAddr, __ubuf__ T* zAddr,
+                                           __ubuf__ T* nAddr, __ubuf__ T* hpAddr, __ubuf__ T* hnAddr,
+                                           __ubuf__ T* rAddr, uint32_t bRows, uint32_t hAligned,
+                                           uint32_t oneRepeatSize)
 {
     AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
     AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
@@ -1254,6 +1260,7 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhA
             AscendC::Reg::StoreAlign(dGhR + hAligned + cOff, t2, mask);       // dGh[r] 门 z
             AscendC::Reg::StoreAlign(dGhR + 2 * hAligned + cOff, aVal, mask); // dGh[r] 门 n
             AscendC::Reg::StoreAlign(dhfhAddr + off, t4, mask);
+            AscendC::Reg::StoreAlign(hpSaveAddr + off, hpReg, mask); // R41b: hp 保留（Tail 免 GM 重读）
         }
     }
 }

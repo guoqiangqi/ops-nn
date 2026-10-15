@@ -279,7 +279,18 @@ __aicore__ inline void LoadGatesAndHPrev(int64_t tIdx, int64_t ghOff, int64_t mS
         CopyInRow(this->inputGm.resetGateGm, this->ubReset, ghOff, bRows, hLen, hAligned, 0);
         CopyInRow(this->inputGm.hNGm, this->ubHN, ghOff, bRows, hLen, hAligned, 0);
     }
-    this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubHPrev);
+    // R41a: hp 预取消费——乒乓换入（与门控视图乒乓同构）。换出的旧 ubHPrev 缓冲
+    // （持上步 dhFromH，Accumulate 已消费）成为 ubGate，供 Tail 预取下一拍 hp。
+    // 预取仅在合并路径域发射（ubGate 的 1.0 常量仅逐门遗留路径消费）。
+    if (this->hpPrefetched && !this->tiling->isSeqLength && this->H <= this->vecHTile_ &&
+        (this->H % this->alignPara) == 0) {
+        LocalTensor<float> tv = this->ubHPrev;
+        this->ubHPrev = this->ubGate;
+        this->ubGate = tv;
+        this->hpPrefetched = false;   // 单次消费语义保持
+    } else {
+        this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubHPrev);
+    }
 }
 
 // d_i_new = grad_h_t * (1-z) * (1-n^2)  -> dGi[new]
@@ -390,7 +401,7 @@ __aicore__ inline void ProcessVectorHTile(int64_t tIdx, int64_t gateIdx, int64_t
 }
 
 __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mStart, int64_t bOff, int64_t bRows,
-                                       int64_t ht, int64_t compactGateRow, int64_t hTiles)
+                                       int64_t ht, int64_t compactGateRow, int64_t hTiles, bool hpInUb)
 {
     int64_t hLen = this->vecHTile_;
     int64_t hOff = ht * this->vecHTile_;
@@ -401,17 +412,23 @@ __aicore__ inline void StoreHPrevHTile(int64_t tIdx, int64_t gateIdx, int64_t mS
 
     // 跨 tile WAR（同上）：本 tile Duplicate(V 写 ubTmp2) 需等上一 tile CopyOutRow(MTE3 读 ubTmp2) 排空
     SyncM3toV();
-    Duplicate(this->ubTmp2, 0.0f, bRows * hAligned);
-    SyncVtoM2();
-    this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubTmp2);
-    SyncM2toM3();
     int64_t hPrevWsOff;
     if (this->tiling->isSeqLength) {
         hPrevWsOff = (compactGateRow + mStart + bOff) * H + hOff;
     } else {
         hPrevWsOff = (gateIdx * B + mStart + bOff) * H + hOff;
     }
-    CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, hPrevWsOff, bRows, hLen, 0, hAligned);
+    if (hpInUb) {
+        // R41b: hp 已由 VF scatter 保留至 ubDHPrevFromH（本步 scatter 单 tile 域）——
+        // 免 ReadHPrev GM 重载。V→M3 序：scatter 内 SyncVtoM3 已建立（其后 MTE3 同序）。
+        CopyOutRow(this->workGm.hPrevWsGm, this->ubDHPrevFromH, hPrevWsOff, bRows, hLen, 0, hAligned);
+    } else {
+        Duplicate(this->ubTmp2, 0.0f, bRows * hAligned);
+        SyncVtoM2();
+        this->ReadHPrev(tIdx, mStart, bOff, bRows, hOff, hLen, hAligned, this->ubTmp2);
+        SyncM2toM3();
+        CopyOutRow(this->workGm.hPrevWsGm, this->ubTmp2, hPrevWsOff, bRows, hLen, 0, hAligned);
+    }
     SyncM3toM2();  // 下一 hTile 的 ReadHPrev（MTE2 写 ubTmp2）与本写（MTE3 读）防同型 WAR
 }
 
@@ -485,6 +502,9 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
     {
         int64_t bTiles = (mCnt + bTile - 1) / bTile;
         int64_t hTiles = (H + hTile - 1) / hTile;
+        // R41b: hp 保留消费仅限单 tile 域——多 bTile 时 VF 保留面被逐 tile 覆写,
+        // 仅末 tile 数据有效; 回退 ReadHPrev GM 重载
+        const bool hpInUb = this->hpPreserved_ && bTiles == 1 && hTiles == 1;
         for (int64_t bt = 0; bt < bTiles; bt++) {
             int64_t bRows = bTile;
             int64_t bOff = bt * bTile;
@@ -492,7 +512,7 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
                 bRows = mCnt - bOff;
             }
             for (int64_t ht = 0; ht < hTiles; ht++) {
-                this->StoreHPrevHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, hTiles);
+                this->StoreHPrevHTile(tIdx, gateIdx, mStart, bOff, bRows, ht, compactGateRow, hTiles, hpInUb);
             }
         }
         // hp DCCI(自 DcciStepSlices 移入窗口: hPrevWs 的跨簇读者仅终轮转置, SyncAll+V2C#2 兜底,
@@ -538,6 +558,21 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
                 // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
                 CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
                 this->gatesPrefetched = true;
+                // R41a: hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
+                // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:
+                // nextT==0 → initHGm, 否则 outputHGm[prevIdx(nextT)]。
+                if ((this->H % this->alignPara) == 0) {
+                    const int64_t nextT = tIdx - 1;
+                    if (nextT == 0) {
+                        CopyInRow(this->inputGm.initHGm, this->ubGate, mStart * this->H, mCnt, this->H,
+                                  hAlignedFull, 0);
+                    } else {
+                        const int64_t prevIdx = isReverse ? (this->T - nextT) : (nextT - 1);
+                        CopyInRow(this->inputGm.outputHGm, this->ubGate,
+                                  prevIdx * this->B * this->H + mStart * this->H, mCnt, this->H, hAlignedFull, 0);
+                    }
+                    this->hpPrefetched = true;
+                }
             }
         }
     }
@@ -674,24 +709,30 @@ __aicore__ inline void ComputeGateGradsScatter(int64_t gmOffGi, int64_t batchHOf
     {
         const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
         asc_vf_call<GateGradsScatterVF<float>>(
-            (__ubuf__ float*)this->ubTmp.GetPhyAddr(),    // dGi staging [drp|dzp|dhn]
-            (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),   // dGh staging [drp|dzp|dGh_n]
-            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),  // dhFromH（就地覆写 hp）
-            (__ubuf__ float*)this->ubGradH.GetPhyAddr(),  // gradH
-            (__ubuf__ float*)this->ubUpdate.GetPhyAddr(), // z
-            (__ubuf__ float*)this->ubNew.GetPhyAddr(),    // n
-            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),  // hp
-            (__ubuf__ float*)this->ubHN.GetPhyAddr(),     // hn
-            (__ubuf__ float*)this->ubReset.GetPhyAddr(),  // r
+            (__ubuf__ float*)this->ubTmp.GetPhyAddr(),          // dGi staging [drp|dzp|dhn]
+            (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),         // dGh staging [drp|dzp|dGh_n]
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // dhFromH（就地覆写 hp）
+            (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),  // R41b: hp 保留面（Tail 消费）
+            (__ubuf__ float*)this->ubGradH.GetPhyAddr(),        // gradH
+            (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),       // z
+            (__ubuf__ float*)this->ubNew.GetPhyAddr(),          // n
+            (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),        // hp
+            (__ubuf__ float*)this->ubHN.GetPhyAddr(),           // hn
+            (__ubuf__ float*)this->ubReset.GetPhyAddr(),        // r
             static_cast<uint32_t>(bRows), static_cast<uint32_t>(hAligned), vfVL);
     }
+    this->hpPreserved_ = true;   // R41b: 本步 hp 已保留（Tail 单 tile 域消费）
     SyncVtoM3();   // VF scatter → MTE3（替代 V→M2→M3 传递链）
     // 整行连续写出: [rows, 3H] 平面一次 MTE3；vSyncPreDone——上方已建立 V→M3 序。
     CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
                3 * hAligned, true);
     CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
                3 * hAligned, true);
-    CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned, true);
+    // R41c: DhPrevUbPath 快路径下 dhFromHGm 无 GM 读者（Accumulate 直取 ubHPrev、
+    // DcciStepSlices 已跳过）——MTE3 盲写出链。慢路径（多 bTile/变长）保留 GM 写。
+    if (!this->DhPrevUbPath()) {
+        CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned, true);
+    }
     SyncM3toV();
 }
 
