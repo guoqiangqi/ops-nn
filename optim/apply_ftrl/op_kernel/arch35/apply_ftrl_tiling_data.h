@@ -8,19 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef APPLY_FTRL_TILING_DATA_H
-#define APPLY_FTRL_TILING_DATA_H
-
 /*!
  * \file apply_ftrl_tiling_data.h
  * \brief
  */
 
-#include "atvoss/elewise/elewise_base_struct.h"
-namespace ApplyFtrlOpTiling {
-using namespace Ops::Base;
-struct ApplyFtrlRegbaseTilingData {
-    EleBaseTilingDataV2 elewiseTiling;
+#ifndef APPLY_FTRL_TILING_DATA_H
+#define APPLY_FTRL_TILING_DATA_H
+
+#include <cstdint>
+
+struct ApplyFtrlTilingData {
+    int64_t totalElements = 0;
+    int64_t blockFactor = 0;
+    int64_t ubFactor = 0;
+    int64_t powTmpBytes = 0;
 };
-} // namespace ApplyFtrlOpTiling
+
 #endif // APPLY_FTRL_TILING_DATA_H

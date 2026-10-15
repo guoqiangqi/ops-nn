@@ -80,6 +80,7 @@ static void DoApplyFtrlTilingCase(std::initializer_list<int64_t>& inputShape, ge
     map<string, string> intrinsics;
     map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+    aicoreSpec["vector_reg_width"] = "256";
 
     std::string opType("ApplyFtrl");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -140,7 +141,7 @@ TEST_F(TestApplyFtrlTiling, apply_ftrl_testcase_float32)
     std::initializer_list<int64_t> inputShape = {16, 26, 16, 19};
     auto inputDtype = ge::DT_FLOAT;
     auto inputFormat = ge::FORMAT_ND;
-    std::string expectStr = "126464 12094627905567 4096 31 2 2 1280 768 2816 1 ";
+    std::string expectStr = "126464 2048 2048 49152 ";
     DoApplyFtrlTilingCase(inputShape, inputDtype, inputFormat, expectStr);
 }
 
@@ -150,7 +151,7 @@ TEST_F(TestApplyFtrlTiling, apply_ftrl_testcase_float16)
     std::initializer_list<int64_t> inputShape = {3761, 4, 44, 4};
     auto inputDtype = ge::DT_FLOAT16;
     auto inputFormat = ge::FORMAT_ND;
-    std::string expectStr = "2647744 10995116277824 41472 64 17 14 512 1728 2560 1 ";
+    std::string expectStr = "2647744 41472 2880 69120 ";
     DoApplyFtrlTilingCase(inputShape, inputDtype, inputFormat, expectStr);
 }
 
@@ -160,6 +161,6 @@ TEST_F(TestApplyFtrlTiling, apply_ftrl_testcase_bfloat16)
     std::initializer_list<int64_t> inputShape = {7, 2, 7, 8, 10};
     auto inputDtype = ge::DT_BF16;
     auto inputFormat = ge::FORMAT_ND;
-    std::string expectStr = "7840 10995116277762 4096 2 2 2 1536 1184 2560 1 ";
+    std::string expectStr = "7840 512 512 12288 ";
     DoApplyFtrlTilingCase(inputShape, inputDtype, inputFormat, expectStr);
 }
