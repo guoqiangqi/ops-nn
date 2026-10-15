@@ -11,6 +11,7 @@
 #include <cmath>
 #include <dlfcn.h>
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "matmul/quant_batch_matmul_v3/op_api/quant_matmul_checker.h"
 #include "securec.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -63,7 +64,7 @@ static const std::initializer_list<op::DataType> FOUR_BIT_INT_INPUT_LIST = {op::
 static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
 static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1,
-                                                                              op::DataType::DT_HIFLOAT4};
+                                                                              Ops::NN::DT_HIFLOAT4};
 static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
@@ -76,7 +77,7 @@ static constexpr const char* kOpName = "aclnnQuantMatmulV5GetWorkspaceSize";
 
 static inline bool isA8W4HiF4(const aclTensor* x1, const aclTensor* x2)
 {
-    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_HIFLOAT4;
+    return x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == Ops::NN::DT_HIFLOAT4;
 }
 
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
@@ -145,7 +146,7 @@ static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2S
     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
            (x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 ||
-            x2Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE);
+            x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE);
 }
 
 static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
@@ -155,7 +156,7 @@ static inline bool IsHif8Input(const aclTensor* x1, const aclTensor* x2)
 
 static inline bool IsHifp4(const aclTensor* x1, const aclTensor* x2)
 {
-    return x1->GetDataType() == op::DataType::DT_HIFLOAT4 && x2->GetDataType() == op::DataType::DT_HIFLOAT4;
+    return x1->GetDataType() == Ops::NN::DT_HIFLOAT4 && x2->GetDataType() == Ops::NN::DT_HIFLOAT4;
 }
 
 static inline bool IsPerblock(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
@@ -253,7 +254,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr& boolsTrans, int64_t 
             return false;
         }
     } else { // A8W4 FLOAT
-        if (IsNpuArch92() && x2->GetDataType() == op::DataType::DT_HIFLOAT4) {
+        if (IsNpuArch92() && x2->GetDataType() == Ops::NN::DT_HIFLOAT4) {
             if (groupSize != -1) {
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     kOpName, "groupSize", std::to_string(groupSize).c_str(),
@@ -453,7 +454,7 @@ static inline bool CheckDimRangeA8W4(TupleInput& inputTensors, TupleQuant& quant
 
 static bool CheckBasicInputDtypes(const aclTensor* x1, const aclTensor* x2, const aclTensor* out)
 {
-    if (x2->GetDataType() == op::DataType::DT_HIFLOAT4) {
+    if (x2->GetDataType() == Ops::NN::DT_HIFLOAT4) {
         OP_CHECK_DTYPE_NOT_SUPPORT(x1, X2_HIF4_X1_SUPPORT_LIST, return false);
     }
     if (!CheckType(x1->GetDataType(), EIGHT_BIT_FLOAT_INPUT_LIST)) {
@@ -710,7 +711,7 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         }
     } else if (IsMicroScaling(x1Scale, x2Scale)) {
         // scaleLastDimSize: x2Scale Shape: (n, groupDim / scaleLastDimSize, scaleLastDimSize)
-        size_t scaleLastDimSize = x2Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE ?
+        size_t scaleLastDimSize = x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE ?
                                       MXHIF4_SCALE_LAST_DIM_SIZE :
                                       MX_SCALE_LAST_DIM_SIZE;
         if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(scaleLastDimSize)) ||
