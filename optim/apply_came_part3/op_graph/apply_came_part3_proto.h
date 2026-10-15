@@ -26,8 +26,8 @@ namespace ge {
  * @par Inputs:
  * including:
  * @li u: A 2-dimensional float32 tensor, shape is [n, m].
- * @li m: A writable 2-dimensional tensor, shape is [n, m], support dtypes:
- * float16, float32, bfloat16. Its storage is shared with output "m".
+ * @li m: A 2-dimensional tensor, shape is [n, m], support dtypes:
+ * float16, float32, bfloat16.
  * @li eps: A 1-dimensional float32 tensor, shape must be [1].
  * @li beta1: A 1-dimensional float32 tensor, shape must be [1].
  * @li clip_threshold: A 1-dimensional float32 tensor, shape must be [1].
@@ -41,9 +41,8 @@ namespace ge {
  * Default: false. \n
  *
  * @par Outputs:
- * @li m: An in-place output sharing storage with input "m". It has shape [n, m]
- * and the same dtype as input "m". It is updated when use_first_moment is true
- * and keeps the input value otherwise.
+ * @li m: A mutable tensor. Must have the same shape as input "m", shape is [n, m].
+ * Same dtype as "m".
  * @li sum_u_r:  A mutable float32 tensor. Must have the same type as input "u",
  * shape is [n].
  * @li sum_u_c:  A mutable float32 tensor. Must have the same type as input "u",
