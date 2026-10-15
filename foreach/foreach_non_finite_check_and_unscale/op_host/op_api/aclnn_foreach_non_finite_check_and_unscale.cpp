@@ -64,10 +64,7 @@ static aclnnStatus CheckParams(const aclTensorList* scaledGrads, const aclTensor
 {
     OP_CHECK_NULL(scaledGrads, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(foundInf, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(invScale, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(workspaceSize, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(executor, return ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckTensorListNotNull(scaledGrads, "scaledGrads"), ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK_NULL(invScale, return ACLNN_ERR_PARAM_NULLPTR);    CHECK_RET(CheckTensorListNotNull(scaledGrads, "scaledGrads"), ACLNN_ERR_PARAM_INVALID);
 
     const auto& dtypeSupportList = GetDtypeSupportList();
     CHECK_RET(dtypeSupportList.size() != 0, ACLNN_ERR_PARAM_INVALID);
