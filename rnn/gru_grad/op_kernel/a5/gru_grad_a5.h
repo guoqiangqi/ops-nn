@@ -399,6 +399,8 @@ private:
             return;
         }
         this->dgResident_ = r;
+        // R36-d: 分配专用事件ID(flash_attn Buffer::Init 同款, 避免全局 EVENT_ID0 冲突)
+        this->dgMte1Evt_ = static_cast<int32_t>(this->pipe.FetchEventID(AscendC::HardEvent::M_MTE1));
     }
 
     // R27: T 循环前一次性预装 w_hh 驻留槽（(nt, chunk) 平铺序前 dgResident_ 个）
@@ -486,7 +488,9 @@ private:
                     scratchInFlight = false;
                 }
                 if (flat > 0) {
-                    PipeBarrier<PIPE_ALL>();    // Mmad(c-1) 退休，L0A/L0B/scratch 可重写
+                    // R36-d: Wait M→MTE1 事件(等 Mmad(c-1) 退休)——flash_attn Buffer::Wait 模式。
+                    // 仅阻塞 S 直到 M 管事件触发, 不排空 MTE2(预取 CopyIn 已在 Mmad 期间重叠完成)。
+                    AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(this->dgMte1Evt_));
                 }
                 AscendC::LocalTensor<DTYPE> b1(TPosition::B1,
                     (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
@@ -499,6 +503,11 @@ private:
                     firstK = false;
                 } else {
                     ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
+                }
+                // R36-d: Mmad 后 Set M→MTE1 事件(插入 M 管, Mmad 退休时触发)。
+                // flash_attn Buffer::Set 模式——S 不阻塞, 后续预取 CopyIn 照常发射。
+                if (flat + 1 < total) {
+                    AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<event_t>(this->dgMte1Evt_));
                 }
                 // 预发射下一 chunk（若为 scratch）：与 Mmad 同管外重叠
                 if (flat + 1 < total && flat + 1 >= this->dgResident_) {
@@ -1114,6 +1123,7 @@ private:
     // R27: dgate B 侧 L1 驻留规划（0 = 回退 R26/vanilla）
     int64_t dgResident_{0};
     int64_t dgSlotBBytes_{0};
+    int32_t dgMte1Evt_ = 0;      // R36-d: M→MTE1 定向事件(flash_attn Buffer 模式)
     int64_t dgSlotABytes_{0};
     int64_t dgChunkCnt_{0};
     int64_t dgTileCnt_{0};
