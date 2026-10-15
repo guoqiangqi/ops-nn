@@ -29,6 +29,9 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950 (regbase): gamma is one-dimensional and matches the last dimension of x1.
+ * All present tensor inputs and xOut share x1's dtype; smooth scales and beta (when available)
+ * share gamma's shape. The additional dtype validation in this change applies only to regbase.
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。

@@ -306,9 +306,20 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>输入或输出的数据类型不在支持的范围之内。</td>
+      <td>输入或输出的数据类型不在支持的范围之内，或不满足参数间的数据类型一致性要求。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入或输出的shape不满足约束条件，例如维数超出支持范围。</td>
     </tr>
   </tbody></table>
+
+<!-- npu="950" id10 -->
+
+- Ascend 950 AI处理器：`x2`、`gamma`、非空指针的`smoothScale1Optional`和`smoothScale2Optional`、`xOut`的数据类型需要与`x1`一致。即使各参数的数据类型均在支持范围内，不满足该一致性约束时仍返回161002（ACLNN_ERR_PARAM_INVALID）。
+
+<!-- end id10 -->
 
 ## aclnnAddRmsNormDynamicQuant
 
@@ -396,7 +407,24 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+若使用已安装的`custom_nn`自定义算子包，可按以下命令编译并运行。将`CANN_ROOT`替换为CANN安装目录，`SAMPLE`替换为示例源文件路径；文档中的C++代码保存为`.cpp`文件后也可使用该命令。
+
+```bash
+CANN_ROOT=/path/to/cann
+SAMPLE=/path/to/test_aclnn_add_rms_norm_dynamic_quant.cpp
+source "$CANN_ROOT/set_env.sh"
+vendor="$CANN_ROOT/vendors/custom_nn/op_api"
+g++ -std=c++11 "$SAMPLE" -o add_rms_norm_dynamic_quant_example \
+    -I"$vendor/include" -I"$CANN_ROOT/include" -I"$CANN_ROOT/include/aclnn" -I"$CANN_ROOT/include/aclnnop" \
+    -L"$vendor/lib" -L"$CANN_ROOT/lib64" \
+    -lcust_opapi -lascendcl -lnnopbase -lopapi_nn -lopapi_math
+LD_LIBRARY_PATH="$vendor/lib:$CANN_ROOT/lib64:${LD_LIBRARY_PATH:-}" ./add_rms_norm_dynamic_quant_example
+```
+
+示例会检查全部有效输出：`y1`、`y2`均为127，`x`为1，`scale1`、`scale2`约为0.0177165。每个输出检查通过时打印`PASS`，任一输出不符合预期时返回非零退出码。
+
 ```Cpp
+#include <cmath>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -465,6 +493,34 @@ int CreateAclTensor(
     return 0;
 }
 
+template <typename T>
+float OutputValue(T value)
+{
+    return static_cast<float>(value);
+}
+
+float OutputValue(short value)
+{
+    return aclFloat16ToFloat(static_cast<aclFloat16>(value));
+}
+
+template <typename T>
+bool CheckOutput(const char* name, void* deviceAddr, std::vector<T>& hostData, float expected, float tolerance = 0.0f)
+{
+    auto bytes = hostData.size() * sizeof(T);
+    auto ret = aclrtMemcpy(hostData.data(), bytes, deviceAddr, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy %s failed. ERROR: %d\n", name, ret); return false);
+    for (size_t i = 0; i < hostData.size(); ++i) {
+        float actual = OutputValue(hostData[i]);
+        if (!std::isfinite(actual) || std::fabs(actual - expected) > tolerance) {
+            LOG_PRINT("%s[%zu]: actual=%g, expected=%g, tolerance=%g\n", name, i, actual, expected, tolerance);
+            return false;
+        }
+    }
+    LOG_PRINT("%s: checked %zu elements, expected=%g, PASS\n", name, hostData.size(), expected);
+    return true;
+}
+
 int main()
 {
     // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -512,11 +568,11 @@ int main()
     std::vector<short> smooth1HostData(gammaShapeSize, 0x3e00);
     std::vector<short> smooth2HostData(gammaShapeSize, 0x3e00);
 
-    std::vector<short> y1HostData(xShapeSize, 0);
-    std::vector<short> y2HostData(xShapeSize, 0);
+    std::vector<int8_t> y1HostData(xShapeSize, 0);
+    std::vector<int8_t> y2HostData(xShapeSize, 0);
     std::vector<short> xHostData(xShapeSize, 0);
-    std::vector<short> scale1HostData(reduceShapeSize, 0);
-    std::vector<short> scale2HostData(reduceShapeSize, 0);
+    std::vector<float> scale1HostData(reduceShapeSize, 0.0f);
+    std::vector<float> scale2HostData(reduceShapeSize, 0.0f);
 
     float epsilon = 1e-6;
 
@@ -572,15 +628,15 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(xShape);
-    std::vector<int8_t> y1Ret(size, 0);
-    ret = aclrtMemcpy(
-        y1Ret.data(), y1Ret.size() * sizeof(y1Ret[0]), y1DeviceAddr, size * sizeof(int8_t), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %d\n", i, y1Ret[i]);
-    }
+    // 5. 拷回并检查全部有效输出。当前输入为x1=x2=0.5，gamma=smooth1=smooth2=1.5。
+    // 因此x=1，两路量化结果均为127，scale=2.25/sqrt(1+epsilon)/127。
+    float expectedScale = 2.25f / std::sqrt(1.0f + epsilon) / 127.0f;
+    float scaleTolerance = expectedScale / 8192.0f;
+    bool outputsMatch = CheckOutput("y1", y1DeviceAddr, y1HostData, 127.0f);
+    outputsMatch &= CheckOutput("y2", y2DeviceAddr, y2HostData, 127.0f);
+    outputsMatch &= CheckOutput("x", xDeviceAddr, xHostData, 1.0f);
+    outputsMatch &= CheckOutput("scale1", scale1DeviceAddr, scale1HostData, expectedScale, scaleTolerance);
+    outputsMatch &= CheckOutput("scale2", scale2DeviceAddr, scale2HostData, expectedScale, scaleTolerance);
 
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(x1);
@@ -612,6 +668,6 @@ int main()
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return outputsMatch ? 0 : 1;
 }
 ```

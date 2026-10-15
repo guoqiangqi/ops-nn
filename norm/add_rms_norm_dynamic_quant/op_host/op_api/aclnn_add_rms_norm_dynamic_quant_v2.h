@@ -29,6 +29,12 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950 (regbase): gamma is one-dimensional and matches the last dimension of x1.
+ * All present tensor inputs and xOut share x1's dtype; smooth scales and beta (when available)
+ * share gamma's shape. The additional dtype validation in this change applies only to regbase.
+ * Ascend 950 also supports HIFLOAT8, FLOAT8_E5M2 and FLOAT8_E4M3FN quantized outputs.
+ * For the Ascend 950 INT32 view, each element stores eight low-bit-first signed INT4 values;
+ * the last dimension is one eighth of x1's last dimension.
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -76,7 +82,7 @@ ACLNN_API aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     aclTensor* scale2Out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
- * @brief aclnnAddRmsNormQuantV2的第二段接口，用于执行计算。
+ * @brief aclnnAddRmsNormDynamicQuantV2的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu
