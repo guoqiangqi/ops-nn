@@ -14,6 +14,7 @@
  */
 
 #include "register/op_def_registry.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 namespace ops {
 class QuantBatchMatmulV4 : public OpDef {
@@ -982,8 +983,8 @@ public:
             .IgnoreContiguous();
         config_960.Input("x2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1, ge::DT_INT4, ge::DT_INT4, ge::DT_HIFLOAT4,
-                       ge::DT_HIFLOAT4, ge::DT_INT4, ge::DT_INT4})
+            .DataType({ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1, ge::DT_INT4, ge::DT_INT4, Ops::NN::DT_HIFLOAT4,
+                       Ops::NN::DT_HIFLOAT4, ge::DT_INT4, ge::DT_INT4})
             .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
                      ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_FRACTAL_NZ,
@@ -1008,8 +1009,8 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         config_960.Input("x2_scale")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_UINT64, ge::DT_UINT64, ge::DT_HIFLOAT4_SCALE,
-                       ge::DT_HIFLOAT4_SCALE, ge::DT_FLOAT, ge::DT_FLOAT})
+            .DataType({ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_UINT64, ge::DT_UINT64, Ops::NN::DT_HIFLOAT4_SCALE,
+                       Ops::NN::DT_HIFLOAT4_SCALE, ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,

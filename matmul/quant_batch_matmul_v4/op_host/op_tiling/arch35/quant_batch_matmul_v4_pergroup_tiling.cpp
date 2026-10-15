@@ -20,6 +20,7 @@
 
 #include "quant_batch_matmul_v4_pergroup_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
 using namespace platform_ascendc;
@@ -314,7 +315,8 @@ bool QuantBatchMatmulV4PerGroupTiling::AnalyzeInputs()
 
     auto x1ScaleDesc = context_->GetOptionalInputDesc(X1_SCALE_INDEX);
     bool isMxFp8MxFp4OrHif4 = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN &&
-                              (inputParams_.bDtype == ge::DT_FLOAT4_E2M1 || inputParams_.bDtype == ge::DT_HIFLOAT4) &&
+                              (inputParams_.bDtype == ge::DT_FLOAT4_E2M1 ||
+                               inputParams_.bDtype == Ops::NN::DT_HIFLOAT4) &&
                               x1ScaleDesc != nullptr && x1ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0;
 
     if (!inputParams_.transB) {
