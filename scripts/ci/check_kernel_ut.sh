@@ -15,10 +15,22 @@
 
 current_dir=$(pwd)
 variables_cmake="cmake/variables.cmake"
-pr_file=$(realpath "${1:-pr_filelist.txt}")
+pr_file_argument="${1:-pr_filelist.txt}"
+if ! pr_file=$(realpath -- "$pr_file_argument"); then
+    echo "[ERROR] Failed to resolve pr_filelist path: $pr_file_argument" >&2
+    exit 1
+fi
+if [[ ! -f "$current_dir/$variables_cmake" || ! -r "$current_dir/$variables_cmake" ]]; then
+    echo "[ERROR] Failed to read category file: $current_dir/$variables_cmake" >&2
+    exit 1
+fi
 # 提取 OP_CATEGORY_LIST 的值
-op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
+op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' "$current_dir/$variables_cmake" | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
+if [[ ${#op_categories[@]} -eq 0 ]]; then
+    echo "[ERROR] Failed to read OP_CATEGORY_LIST from: $current_dir/$variables_cmake" >&2
+    exit 1
+fi
 
 #op_categories=("activation" "conv" "foreach" "vfusion" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn" "control")
 
@@ -74,7 +86,10 @@ done
 experimental_ops_name=()
 ops_name=()
 found_mirror_update=false
-mapfile -t lines < ${pr_file}
+if [[ ! -f "$pr_file" ]] || ! mapfile -t lines < "$pr_file"; then
+    echo "[ERROR] Failed to read pr_filelist: $pr_file" >&2
+    exit 1
+fi
 for file_path in "${lines[@]}"
 do
     # 去除前后空格

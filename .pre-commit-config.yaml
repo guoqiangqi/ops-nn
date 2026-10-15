@@ -77,6 +77,16 @@ repos:
         stages: [pre-commit]
         verbose: true
 
+  - repo: local
+    hooks:
+      - id: kernel-ut-filelist-regression
+        name: Kernel UT Filelist Regressions
+        entry: python3 -m unittest discover -s tests/host -p test_kernel_ut_filelist.py
+        language: system
+        pass_filenames: false
+        require_serial: true
+        files: ^(scripts/ci/check_kernel_ut\.sh|\.gitcode/scripts/ut\.sh|tests/host/test_kernel_ut_filelist\.py|\.pre-commit-config\.yaml)$
+
   # pre-push 本地编译门禁（构建 + UT）
   # 安装：pre-commit install --hook-type pre-push
   # 旁路：git push --no-verify  /  SKIP=pre-push-build git push  /  PRE_PUSH_BUILD=0 git push
