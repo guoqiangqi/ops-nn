@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run every enabled X2 Per-Group ST case with TTK and summarize the results.
+"""Run X2 per-group and matched per-channel TTK cases and capture results.
 
 Golden comparison is opt-in. With --golden-mode=true, RUN_OK requires an
 explicit TTK precision PASS and a non-suppressed CST_GOLD result. With the
 default --golden-mode=false, RUN_OK confirms execution and timing only.
---capture-tensors collects board input/output for separate NumPy comparison;
+--capture-tensors collects per-group board input/output for separate NumPy comparison;
 its RUN_OK confirms execution and captured tensors, not numerical accuracy.
+pc_ cases are per-channel timing baselines and are not tensor-captured.
 """
 
 from __future__ import annotations
@@ -229,11 +230,12 @@ def main() -> int:
     results: list[dict[str, object]] = []
     print(f"Running {len(names)} cases from {args.csv}; golden mode: {args.golden_mode}", flush=True)
     for index, name in enumerate(names, 1):
+        capture_case = args.capture_tensors and not name.startswith("pc_")
         case_dir = output_dir / f"{index:03d}_{name}"
         case_dir.mkdir(mode=0o700)
         result_csv = case_dir / "result.csv"
         log_file = case_dir / "run.log"
-        dumps_before = npy_snapshot(args.ttk_dir) if args.capture_tensors else {}
+        dumps_before = npy_snapshot(args.ttk_dir) if capture_case else {}
         command = [
             "bash", "./run.sh", str(args.csv), str(result_csv),
             f"--offline={offline}", "--device_print_level=2", "--no-memory-check",
@@ -242,7 +244,7 @@ def main() -> int:
             f"--run={args.run}", f"--seed={args.seed}",
             f"--golden-mode={args.golden_mode}", f"-t={name}",
         ]
-        if args.capture_tensors:
+        if capture_case:
             command.extend(("--dump=in,out", "--dump-format=npy"))
         if args.pmu is not None:
             command.append(f"--pmu={args.pmu}")
@@ -295,7 +297,7 @@ def main() -> int:
             result_fields["precision_status"] = log_precision
         if not result_fields["cst_gold"]:
             result_fields["cst_gold"] = log_gold
-        dump_files = save_new_dumps(args.ttk_dir, dumps_before, case_dir) if args.capture_tensors else []
+        dump_files = save_new_dumps(args.ttk_dir, dumps_before, case_dir) if capture_case else []
         precision = result_fields["precision_status"].strip().upper()
         gold = result_fields["cst_gold"].strip().upper()
         if interrupted:
@@ -308,10 +310,10 @@ def main() -> int:
             status = "TTK_FAILED"
         elif detail:
             status = "NO_RESULT"
-        elif args.capture_tensors and not dump_files:
+        elif capture_case and not dump_files:
             status = "NO_DUMP"
             detail = "TTK produced no new input/output NPY dumps under --ttk-dir"
-        elif not args.capture_tensors and not has_timing(result_fields):
+        elif not capture_case and not has_timing(result_fields):
             status = "NO_TIMING"
             detail = "TTK result has no finite cst_perf_us"
         elif args.golden_mode == "true" and (

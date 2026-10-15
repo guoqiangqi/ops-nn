@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate X2 per-group accuracy from a TTK run or captured NPU tensors.
+"""Compare captured FP16 output with NumPy golden and matched per-channel time.
 
 The summary comes from run_x2_pergroup_ttk_batch.py. Capture mode compares
-board output with the repository's per-group NumPy golden, bypassing TTK's
-registered golden for this operator.
-Optional JSON manifests supply numerical arrays for INT8 and graph acceptance:
-[{"case": "name", "output": "/path/out.npy", "golden": "/path/ref.npy",
-  "unclipped_reference": "/path/raw.npy"}]  # INT8 only
-[{"case": "graph", "output": "/path/out.npy", "golden": "/path/ref.npy"}]
+board output with the repository's per-group NumPy golden. Matching pc_ rows
+provide measured per-channel latency. Graph acceptance is outside this scope.
 """
 
 from __future__ import annotations
@@ -17,6 +13,7 @@ import ast
 import csv
 import filecmp
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -28,41 +25,9 @@ import ml_dtypes  # registers INT4 NPY dtype when TTK writes logical INT4 arrays
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_CSV = HERE / "ttk_kernel_quant_batch_matmul_v3_x2_pergroup_st.csv"
-PASS_WORDS = {"PASS", "PASSED", "SUCC", "SUCCESS"}
-NO_GOLD = {"", "SUPPRESSED", "NO_OUTPUT", "OFF", "UNKNOWN"}
 FP16_TOLERANCE = ((0.002, 0.002),)  # (relative tolerance, allowed mismatch fraction)
 ASSETS = HERE.parent.parent / "assets"
-
-
-def load_manifest(path: Path | None) -> dict[str, dict]:
-    if path is None:
-        return {}
-    items = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(items, list):
-        raise ValueError(f"{path}: manifest must be a JSON list")
-    result = {}
-    for item in items:
-        if not isinstance(item, dict) or not isinstance(item.get("case"), str) or item["case"] in result:
-            raise ValueError(f"{path}: missing or duplicate case")
-        resolved = item.copy()
-        for key in ("output", "golden", "unclipped_reference"):
-            if key in resolved:
-                value = Path(resolved[key])
-                resolved[key] = str(value if value.is_absolute() else path.parent / value)
-        result[item["case"]] = resolved
-    return result
-
-
-def arrays(item: dict, raw: bool = False) -> tuple[np.ndarray, ...]:
-    keys = ("output", "golden", "unclipped_reference") if raw else ("output", "golden")
-    values = tuple(np.load(item[key], allow_pickle=False) for key in keys)
-    if any(value.shape != values[0].shape for value in values[1:]) or values[0].size == 0:
-        raise ValueError("arrays must be nonempty and have identical shapes")
-    if any(not np.issubdtype(value.dtype, np.number) for value in values):
-        raise ValueError("arrays must be numeric")
-    if any(not np.all(np.isfinite(value)) for value in values):
-        raise ValueError("arrays contain NaN or Inf")
-    return values
+DTYPE_BITS = {"int4": 4, "int8": 8, "float16": 16, "int32": 32, "uint64": 64}
 
 
 def load_capture_manifest(path: Path | None) -> dict[str, dict]:
@@ -250,170 +215,162 @@ def check_capture(row: dict[str, str], case: dict, override: dict | None) -> tup
     return ("PASS" if bad / output.size <= allowed_mismatch else "FAIL"), "offline NPU/golden comparison", metrics
 
 
-def check_int8(item: dict) -> tuple[str, dict]:
-    output, golden, raw = arrays(item, raw=True)
-    if output.dtype != np.int8 or golden.dtype != np.int8:
-        raise ValueError("INT8 output and golden must both have dtype int8")
-    error = np.abs(output.astype(np.int16) - golden.astype(np.int16))
-    overflow = (raw < -128) | (raw > 127)
-    within = ~overflow
-    in_range_bad = int(np.count_nonzero((error > 1) & within))
-    overflow_bad = int(np.count_nonzero((error > 1) & overflow))
-    overflow_count = int(np.count_nonzero(overflow))
-    # The 0.1% allowance is measured only among out-of-range reference samples.
-    overflow_rate = overflow_bad / overflow_count if overflow_count else 0.0
-    metrics = {"samples": int(error.size), "max_abs_error": int(error.max()),
-               "in_range_error_gt_1": in_range_bad, "overflow_samples": overflow_count,
-               "overflow_error_gt_1": overflow_bad, "overflow_error_gt_1_rate": overflow_rate}
-    return ("PASS" if in_range_bad == 0 and overflow_rate <= 0.001 else "FAIL"), metrics
-
-
-def check_graph(item: dict) -> tuple[str, dict]:
-    output, golden = arrays(item)
-    a = output.astype(np.float64).ravel()
-    b = golden.astype(np.float64).ravel()
-    a_norm, b_norm = np.linalg.norm(a), np.linalg.norm(b)
-    if a_norm == 0 or b_norm == 0:
-        cosine = 1.0 if a_norm == b_norm else 0.0
-    else:
-        cosine = float(np.dot(a / a_norm, b / b_norm))
-    return ("PASS" if cosine > 0.99 else "FAIL"), {"samples": int(a.size), "cosine": cosine}
-
-
-def check_ttk(case: dict | None, dtype: str, tolerance: tuple) -> tuple[str, str]:
-    if case is None:
-        return "INCOMPLETE", "TTK case missing"
-    if dtype == "float16" and tolerance != FP16_TOLERANCE:
-        return "FAIL", f"FP16 CSV tolerance must be {FP16_TOLERANCE}"
-    if str(case.get("cst_gold", "")).strip().upper() == "GOLDEN_FAILURE" or case.get("status") == "GOLDEN_ERROR":
-        return "INCOMPLETE", "TTK golden generation failed before numerical comparison"
-    if case.get("status") in ("TTK_FAILED", "INTERRUPTED") or case.get("return_code") != 0:
-        return "FAIL", f"TTK execution failed: {case.get('status')}"
-    if case.get("result_rows", 0) < 1:
-        return "INCOMPLETE", "TTK result CSV missing"
-    if str(case.get("precision_status", "")).strip().upper() not in PASS_WORDS:
-        return "INCOMPLETE" if case.get("status") == "NO_PRECISION" else "FAIL", "TTK precision is not PASS"
-    if str(case.get("cst_gold", "")).strip().upper() in NO_GOLD:
-        return "INCOMPLETE", "TTK golden is missing or suppressed"
-    if case.get("status") not in ("RUN_OK", "NO_TIMING"):
-        return "FAIL", f"unexpected TTK status: {case.get('status')}"
-    return "PASS", "TTK golden comparison passed"
-
-
-def aggregate(statuses: list[str], required: bool = True) -> str:
+def aggregate(statuses: list[str]) -> str:
     if "FAIL" in statuses:
         return "FAIL"
-    if not required and not statuses:
-        return "NOT_APPLICABLE"
     return "PASS" if statuses and all(s == "PASS" for s in statuses) else "INCOMPLETE"
+
+
+def input_bytes(row: dict[str, str]) -> int:
+    shapes = ast.literal_eval(row["stc_inputs"])
+    dtypes = ast.literal_eval(row["stc_input_dtypes"])
+    bits = sum(math.prod(shapes[i]) * DTYPE_BITS[dtypes[i]]
+               for i in (0, 1, 2, 4) if shapes[i] is not None)
+    if bits % 8:
+        raise ValueError(f"{row['testcase_name']}: input storage is not whole bytes")
+    return bits // 8
+
+
+def validate_pair(pg: dict[str, str], pc: dict[str, str]) -> tuple[int, int, int]:
+    name = pg["testcase_name"]
+    pg_ori, pc_ori = (ast.literal_eval(row["stc_ori_inputs"]) for row in (pg, pc))
+    pg_storage, pc_storage = (ast.literal_eval(row["stc_inputs"]) for row in (pg, pc))
+    pg_attrs, pc_attrs = (ast.literal_eval(row["other_compilation_params"]) for row in (pg, pc))
+    group = pg_attrs.pop("group_size") & 0xFFFF
+    if (pg_attrs != pc_attrs or group < 64 or pg_ori[0] != pc_ori[0] or pg_ori[1] != pc_ori[1]
+            or pg_ori[4] is not None or pc_ori[4] is not None
+            or pg_storage[0] != pc_storage[0] or pg_storage[1] != pc_storage[1]
+            or pc_ori[2] != (pg_ori[2][-1],) or pc_storage[2] != pc_ori[2]
+            or pg["stc_ori_outputs"] != pc["stc_ori_outputs"]):
+        raise ValueError(f"{name}: per-channel pair has unmatched work/layout or bias")
+    for key in ("stc_input_dtypes", "stc_input_formats", "output_dtypes", "output_formats"):
+        if ast.literal_eval(pg[key]) != ast.literal_eval(pc[key]):
+            raise ValueError(f"{name}: per-channel pair differs in {key}")
+    if ast.literal_eval(pg["output_dtypes"]) != ("float16",):
+        raise ValueError(f"{name}: performance pair must output FP16")
+    return group, input_bytes(pg), input_bytes(pc)
+
+
+def measured_us(case: dict | None) -> float | None:
+    if case is None or case.get("status") != "RUN_OK":
+        return None
+    try:
+        value = float(case.get("cst_perf_us", ""))
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def compare_perf(pg: dict[str, str], pc: dict[str, str],
+                 pg_result: dict | None, pc_result: dict | None) -> dict:
+    name = pg["testcase_name"]
+    entry = {"case": name, "baseline": pc["testcase_name"],
+             "pergroup_status": pg_result.get("status") if pg_result else "MISSING",
+             "perchannel_status": pc_result.get("status") if pc_result else "MISSING",
+             "status": "INCOMPLETE", "detail": "missing valid timing"}
+    group, pg_bytes, pc_bytes = validate_pair(pg, pc)
+    factor = 0.7 if group < 256 else 0.9
+    target = factor * pc_bytes / pg_bytes
+    pg_us, pc_us = measured_us(pg_result), measured_us(pc_result)
+    entry.update(group_size=group, pergroup_input_bytes=pg_bytes, perchannel_input_bytes=pc_bytes,
+                 input_byte_ratio=pc_bytes / pg_bytes, factor=factor, required_speedup=target,
+                 pergroup_us=pg_us, perchannel_us=pc_us)
+    if pg_us is not None and pc_us is not None:
+        actual = pc_us / pg_us
+        entry.update(actual_speedup=actual, max_pergroup_us=pc_us / target,
+                     margin=actual / target, status="PASS" if actual >= target else "FAIL",
+                     detail="measured per-channel/per-group latency ratio")
+    return entry
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ttk-summary", type=Path, required=True,
-                        help="summary.json from a golden-enabled or --capture-tensors batch run")
+                        help="summary.json from --capture-tensors batch run")
     parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
-    parser.add_argument("--int8-manifest", type=Path, help="INT8 output/golden/raw-reference NPY pairs")
     parser.add_argument("--tensor-manifest", type=Path,
-                        help="optional explicit x1/x2/scale/bias/output NPY mapping for captured TTK tensors")
-    parser.add_argument("--graph-manifest", type=Path, help="ONNX+AMCT output/golden NPY pairs")
+                        help="optional explicit x1/x2/scale/bias/output NPY mapping")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-
     try:
         with args.csv.open(newline="", encoding="utf-8-sig") as handle:
             rows = [row for row in csv.DictReader(handle) if row.get("is_enabled", "1") == "1"]
-        if not rows or len({row["testcase_name"] for row in rows}) != len(rows):
+        row_map = {row["testcase_name"]: row for row in rows}
+        if not rows or len(row_map) != len(rows):
             raise ValueError("test CSV is empty or has duplicate case names")
         summary = json.loads(args.ttk_summary.read_text(encoding="utf-8"))
-        capture_mode = summary.get("capture_tensors") is True
-        if not capture_mode and summary.get("golden_mode") != "true":
-            raise ValueError("TTK summary needs --golden-mode=true or --capture-tensors")
-        if len({item["testcase_name"] for item in summary["cases"]}) != len(summary["cases"]):
-            raise ValueError("TTK summary has duplicate case names")
+        if summary.get("capture_tensors") is not True:
+            raise ValueError("TTK summary must come from --capture-tensors")
         results = {item["testcase_name"]: item for item in summary["cases"]}
-        csv_names = {row["testcase_name"] for row in rows}
-        unknown = sorted(results.keys() - csv_names)
-        if unknown:
-            raise ValueError(f"TTK summary cases absent from CSV: {', '.join(unknown)}")
-        # A batch may have run only explicitly selected cases from the full CSV.
-        rows = [row for row in rows if row["testcase_name"] in results]
-        run_coverage = "PASS" if summary.get("selected") == summary.get("completed") == len(results) else "INCOMPLETE"
-        int8_manifest = load_manifest(args.int8_manifest)
+        if len(results) != len(summary["cases"]) or results.keys() - row_map.keys():
+            raise ValueError("TTK summary has duplicate or unknown case names")
+        coverage = "PASS" if summary.get("selected") == summary.get("completed") == len(results) else "INCOMPLETE"
         tensor_manifest = load_capture_manifest(args.tensor_manifest)
-        graph_manifest = load_manifest(args.graph_manifest)
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         parser.error(str(exc))
 
-    verdicts = []
+    accuracy = []
     for row in rows:
         name = row["testcase_name"]
+        if name.startswith("pc_") or name not in results:
+            continue
+        case = results[name]
+        metrics = {}
         try:
-            dtype = ast.literal_eval(row["output_dtypes"])[0]
-            tolerance = ast.literal_eval(row["precision_tolerances"])
-            if dtype not in ("float16", "int8"):
-                raise ValueError(f"unsupported output dtype: {dtype}")
-            case = results.get(name)
-            metrics = {}
-            if capture_mode:
-                if dtype != "float16" or tolerance != FP16_TOLERANCE:
-                    raise ValueError("offline capture currently requires FP16 with (rtol, ptol)=(0.002, 0.002)")
-                if case.get("return_code") != 0 or case.get("status") in ("TTK_FAILED", "INTERRUPTED"):
-                    status, detail = "INCOMPLETE", f"TTK execution/capture failed: {case.get('status')}"
-                elif case.get("status") != "RUN_OK":
-                    status, detail = "INCOMPLETE", f"TTK tensor capture incomplete: {case.get('status')}"
-                else:
-                    try:
-                        status, detail, metrics = check_capture(row, case, tensor_manifest.get(name))
-                    except (ValueError, KeyError, OSError, TypeError, SyntaxError, ImportError,
-                            json.JSONDecodeError) as exc:
-                        status, detail = "INCOMPLETE", f"offline comparison unavailable: {exc}"
+            if ast.literal_eval(row["output_dtypes"]) != ("float16",) or \
+                    ast.literal_eval(row["precision_tolerances"]) != FP16_TOLERANCE:
+                raise ValueError("case must be FP16 with (rtol, max mismatch fraction)=(0.002, 0.002)")
+            if case.get("status") != "RUN_OK" or case.get("return_code") != 0:
+                status, detail = "INCOMPLETE", f"TTK execution/capture: {case.get('status')}"
             else:
-                status, detail = check_ttk(case, dtype, tolerance)
-            if dtype == "int8":
-                item = int8_manifest.get(name)
-                if item is None:
-                    status = aggregate([status, "INCOMPLETE"])
-                    detail = "INT8 array pair and unclipped reference missing"
-                else:
-                    raw_status, metrics = check_int8(item)
-                    status = aggregate([status, raw_status])
-                    detail = "INT8 rule checked from arrays"
-        except (ValueError, KeyError, OSError, TypeError, SyntaxError, ImportError, json.JSONDecodeError) as exc:
-            dtype, status, detail, metrics = "UNKNOWN", "FAIL", str(exc), {}
-        verdicts.append({"case": name, "dtype": dtype, "status": status, "detail": detail, **metrics})
+                status, detail, metrics = check_capture(row, case, tensor_manifest.get(name))
+        except (ValueError, KeyError, OSError, TypeError, SyntaxError, ImportError,
+                json.JSONDecodeError) as exc:
+            status, detail = "INCOMPLETE", f"offline comparison unavailable: {exc}"
+        accuracy.append({"case": name, "status": status, "detail": detail, **metrics})
 
-    graphs = []
-    for name, item in graph_manifest.items():
+    performance = []
+    for row in rows:
+        name = row["testcase_name"]
+        if not name.startswith("x2pg_perf_") or name not in results:
+            continue
+        baseline = row_map.get("pc_" + name)
+        if baseline is None:
+            performance.append({"case": name, "status": "INCOMPLETE", "detail": "baseline CSV row missing"})
+            continue
         try:
-            status, metrics = check_graph(item)
-            graphs.append({"case": name, "status": status, **metrics})
-        except (ValueError, KeyError, OSError, TypeError) as exc:
-            graphs.append({"case": name, "status": "FAIL", "detail": str(exc)})
+            performance.append(compare_perf(row, baseline, results.get(name), results.get(baseline["testcase_name"])))
+        except (ValueError, KeyError, TypeError, SyntaxError) as exc:
+            performance.append({"case": name, "status": "FAIL", "detail": str(exc)})
 
-    op_status = aggregate([run_coverage, *[item["status"] for item in verdicts]])
-    graph_status = aggregate([item["status"] for item in graphs])
-    full_status = aggregate([op_status, graph_status])
-    report = {"single_op": op_status, "graph": graph_status, "full_accuracy": full_status,
-              "run_coverage": run_coverage,
-              "thresholds": {"float16": "isclose rtol=0.002, atol=absolute_precision (default 1e-8); mismatch fraction <=0.002",
-                             "int8": "in-range abs error <=1; out-of-range error>1 ratio <=0.001",
-                             "graph": "cosine >0.99"},
-              "reference_mode": "offline NumPy" if capture_mode else "TTK registered golden",
-              "cases": verdicts, "graphs": graphs}
+    accuracy_status = aggregate([coverage, *[item["status"] for item in accuracy]])
+    performance_status = aggregate([item["status"] for item in performance])
+    overall = aggregate([accuracy_status, performance_status])
+    report = {"overall": overall, "single_op_accuracy": accuracy_status,
+              "performance": performance_status, "run_coverage": coverage,
+              "accuracy_rule": "FP16 isclose rtol=0.002, atol=absolute_precision(default 1e-8); mismatch fraction <=0.002",
+              "performance_rule": "pc_us/pg_us >= (0.7 if G<256 else 0.9) * pc_input_bytes/pg_input_bytes",
+              "input_bytes": "x1,x2,scale,bias storage bytes; INT4 packed at 4 bits; output/workspace excluded",
+              "accuracy_cases": accuracy, "performance_cases": performance}
     if args.output_dir.exists():
         parser.error(f"output directory already exists: {args.output_dir}")
     args.output_dir.mkdir(parents=True)
-    (args.output_dir / "accuracy.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-                                                      encoding="utf-8")
-    with (args.output_dir / "accuracy.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=("case", "dtype", "status", "detail"), extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(verdicts)
-    print(f"Single-op: {op_status}; graph: {graph_status}; full accuracy: {full_status}")
-    print(f"Report: {args.output_dir / 'accuracy.json'}")
-    requested_status = full_status if args.graph_manifest else op_status
-    return 0 if requested_status == "PASS" else 1
+    (args.output_dir / "comparison.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                                                        encoding="utf-8")
+    for filename, cases in (("accuracy.csv", accuracy), ("performance.csv", performance)):
+        fields = ("case", "status", "detail") if filename == "accuracy.csv" else (
+            "case", "baseline", "status", "group_size", "pergroup_us", "perchannel_us",
+            "pergroup_input_bytes", "perchannel_input_bytes", "required_speedup", "actual_speedup",
+            "margin", "detail")
+        with (args.output_dir / filename).open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(cases)
+    print(f"Accuracy {accuracy_status}: {sum(x['status']=='PASS' for x in accuracy)}/{len(accuracy)}; "
+          f"performance {performance_status}: {sum(x['status']=='PASS' for x in performance)}/{len(performance)}; "
+          f"overall {overall}")
+    print(f"Report: {args.output_dir / 'comparison.json'}")
+    return 0 if overall == "PASS" else 1
 
 
 if __name__ == "__main__":
