@@ -21,11 +21,22 @@
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "../op_kernel/arch35/adaptive_avg_pool3d_grad_struct.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 using namespace AdaptiveAvgPool3dGradOp;
+
+// 平台信息缺失时无法判定 SoC，按非 950 处理。
+inline bool IsAdaptiveAvgPool3dGradAscend950(const gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
 
 struct AdaptiveAvgPool3dGradInputInfo {
     int64_t nX{1};

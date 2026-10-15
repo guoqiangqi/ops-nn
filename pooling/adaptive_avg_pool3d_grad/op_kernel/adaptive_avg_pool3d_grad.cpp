@@ -48,7 +48,10 @@ template <uint64_t TEMPLATE_MODE = TPL_SMALL_KERNEL, uint64_t INDEX_DTYPE = TPL_
 __global__ __aicore__ void adaptive_avg_pool3d_grad(GM_ADDR y_grad, GM_ADDR x, GM_ADDR x_grad, GM_ADDR workspace,
                                                     GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // 本分支（__CCE_AICORE__ == 310）编给 ascend950/ascend350，各模板都不消费 workspace：入口未把
+    // workspace 透传给模板。950 的 Host 侧已置 0，判空会误提前返回；350 的 Host 侧仍保留原分配。
+    // 下方 #else 的 legacy 入口原本就没有此判空，未作改动。
+    if (g_coreType == AIC) {
         return;
     }
     TPipe pipe;

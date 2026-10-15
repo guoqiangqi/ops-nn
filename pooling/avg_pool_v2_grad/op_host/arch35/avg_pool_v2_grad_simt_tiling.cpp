@@ -91,7 +91,8 @@ ge::graphStatus AvgPoolV2GradTilingSIMT::PostTiling()
 
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    // Ascend950 的 arch35 模板不消费 workspace，故置 0；其余 SoC 及平台信息缺失时沿用原值。
+    workspaces[0] = IsAvgPoolV2GradAscend950(context_) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 

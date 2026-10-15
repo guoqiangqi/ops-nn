@@ -343,10 +343,10 @@ ge::graphStatus AvgPoolV2GradCommonNHWCTiling::DoLibApiTiling() { return ge::GRA
 
 ge::graphStatus AvgPoolV2GradCommonNHWCTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = ASCENDC_TOOLS_WORKSPACE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sysWorkspace;
+    // Ascend950 的 arch35 模板不消费 workspace，故置 0；其余 SoC 及平台信息缺失时沿用原值。
+    currentWorkspace[0] = IsAvgPoolV2GradAscend950(context_) ? 0U : static_cast<size_t>(ASCENDC_TOOLS_WORKSPACE);
 
     return ge::GRAPH_SUCCESS;
 }
