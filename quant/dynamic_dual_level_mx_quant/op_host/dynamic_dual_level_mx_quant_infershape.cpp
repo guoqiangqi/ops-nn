@@ -51,6 +51,19 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
     OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s", errMsg.c_str()), return ge::GRAPH_FAILED);
 
+    auto attrsPtr = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
+    const int64_t* level0BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK0_SIZE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, level0BlockSize);
+    const int64_t* level1BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK1_SIZE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, level1BlockSize);
+    OP_CHECK_IF(*level0BlockSize != 512,
+                OP_LOGE(context->GetNodeName(), "level0_block_size must be 512, got %ld", *level0BlockSize),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*level1BlockSize != 32,
+                OP_LOGE(context->GetNodeName(), "level1_block_size must be 32, got %ld", *level1BlockSize),
+                return ge::GRAPH_FAILED);
+
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, scale shape to (-2, )");
         Ops::Base::SetUnknownRank(*yShape);
@@ -60,13 +73,6 @@ graphStatus InferShapeForDynamicDualLevelMxQuant(gert::InferShapeContext* contex
     }
 
     *yShape = *xShape;
-
-    auto attrsPtr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
-    const int64_t* level0BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK0_SIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, level0BlockSize);
-    const int64_t* level1BlockSize = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_BLOCK1_SIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, level1BlockSize);
     size_t dim1 = static_cast<size_t>(xShape->GetDimNum() - 1);
 
     int64_t dimSize1 = UNKNOWN_DIM_VALUE_;
