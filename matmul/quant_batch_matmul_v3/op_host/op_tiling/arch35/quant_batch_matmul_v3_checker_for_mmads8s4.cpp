@@ -324,12 +324,11 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
                         "for X2 Per-Group, the dtype of scale must be UINT64"),
                     return false);
-    // Phase-2 scope: only the A8W8 kernel exists, the A8W4 (INT4 weight) kernel is deferred. Reject
-    // it loudly with the TODO tag so the deferred work stays findable (SRS 4.2, coding plan S2.1).
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
+    OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 ||
+                        (inputParams_.bDtype != ge::DT_INT8 && inputParams_.bDtype != ge::DT_INT4),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                        "for X2 Per-Group, the dtype of x2 must be INT8 (A8W4 kernel pending, TODO(A8W4))"),
+                        inputParams_.opName, "x1/x2", "unsupported combination",
+                        "for X2 Per-Group, x1 must be INT8 and x2 must be INT8 or INT4"),
                     return false);
     // 3) layout and transpose. SRS 4.1.5 item 3 asks for an explicit error AND for IsCapable() to
     //    guard the same predicates, so that a malformed case can never fall through to another quant
@@ -367,18 +366,18 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
                         "when the dtype of x2 is INT4, n must be an even number"),
                     return false);
-    // 6) flat-vector invariants of the A8W8 kernel (SRS 4.1.5 item 5, N4): the m/n tails feed flat
+    // 6) flat-vector invariants of the A8W8/A8W4 kernel (SRS 4.1.5 item 5, N4): the m/n tails feed flat
     // Cast/Add repeat counts and the zone copies use whole 16/32-element units, so m must be a
     // multiple of 16 (MMAD row) and n a multiple of 32 (N0 column).
     OP_TILING_CHECK(inputParams_.mSize % qmmv3_tiling_const::CUBE_BLOCK != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "m", std::to_string(inputParams_.mSize).c_str(),
-                        "for X2 Per-Group A8W8, m must be a multiple of 16"),
+                        "for X2 Per-Group, m must be a multiple of 16"),
                     return false);
     OP_TILING_CHECK(inputParams_.nSize % qmmv3_tiling_const::CUBE_REDUCE_BLOCK != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
-                        "for X2 Per-Group A8W8, n must be a multiple of 32"),
+                        "for X2 Per-Group, n must be a multiple of 32"),
                     return false);
     // 7) scale matrix dims must be [ceilDiv(K, G), N].
     const uint64_t groupCnt = (inputParams_.kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
@@ -454,7 +453,7 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape& scaleS
                         "when the dtype of x1 is INT4, the last axis of x1 must be a positive even number"),
                     return false);
     // INT4 x2 requires an even inner axis.
-    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && (x2Inner < 0 || x2Inner % 2 != 0),
+    OP_TILING_CHECK(!inputParams_.isX2PerGroup && inputParams_.bDtype == ge::DT_INT4 && (x2Inner < 0 || x2Inner % 2 != 0),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "x2 last axis", std::to_string(x2Inner).c_str(),
                         "when the dtype of x2 is INT4, the last axis of x2 must be a positive even number"),

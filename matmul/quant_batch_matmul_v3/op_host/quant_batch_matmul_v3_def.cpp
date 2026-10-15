@@ -1104,8 +1104,9 @@ private:
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_INT32, ge::DT_INT8},
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_INT64, ge::DT_INT32, ge::DT_FLOAT16},
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_INT64, ge::DT_INT32, ge::DT_INT8},
-            // X2 per-group A8W8: the checker validates nonzero [1,1,G] and FP16 bias.
+            // X2 per-group A8W8/A8W4: the checker validates nonzero [1,1,G] and FP16 bias.
             {ge::DT_INT8, ge::DT_INT8, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_FLOAT16, ge::DT_FLOAT16},
+            {ge::DT_INT8, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_FLOAT16, ge::DT_FLOAT16},
         };
         std::vector<ge::DataType> x1Types;
         std::vector<ge::DataType> x2Types;

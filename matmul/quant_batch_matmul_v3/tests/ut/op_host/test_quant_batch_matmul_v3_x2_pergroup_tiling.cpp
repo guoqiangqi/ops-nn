@@ -33,6 +33,7 @@
 #include "ut_string_utils.h"
 
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 using namespace std;
@@ -252,7 +253,7 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
                       .NodeInputTd(1, c.x2Dtype, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
                       .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, c.hasBias ? ge::DT_FLOAT16 : ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
@@ -284,12 +285,16 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
-        // UB must hold both live blocks at once (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9):
-        // the CV-shared block, half as tall, plus the AIV accumulator kept across all groups.
+        // Direct L0C-to-UB output keeps two FP16 group slots and two FP32 accumulators.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
-        EXPECT_LE(baseM / 2UL * baseN * 4UL + baseM * baseN * 4UL, UB_SIZE)
+        EXPECT_LE(qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR * (baseM / 2UL) * baseN +
+                      (c.hasBias ? baseN * 4UL : 0UL), UB_SIZE)
             << "case: " << c.name << " baseM " << baseM << " baseN " << baseN << " overflows UB";
+        if (c.x2Dtype == ge::DT_INT4 && !c.transB) {
+            EXPECT_EQ(baseN % 64UL, 0UL) << "case: " << c.name << " packed NZ64 B tile is misaligned";
+            EXPECT_GE(baseN, 64UL) << "case: " << c.name;
+        }
     } else {
         ASSERT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "case: " << c.name;
     }

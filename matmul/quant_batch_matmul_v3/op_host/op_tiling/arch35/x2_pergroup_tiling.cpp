@@ -191,7 +191,11 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // so one scale row must fit 256 entries. The shared MMAD_S8S4 calculator has no such rule, so
     // cap baseN here; shrinking is always safe because baseN only feeds budgets, and every budget
     // grows with it.
-    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
+    uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
+    if (inputParams_.bDtype == ge::DT_INT4 && !inputParams_.transB) {
+        // Preserve full NZ64 strip boundaries while retaining N32 logical tails.
+        baseN = std::max(uint64_t{64}, ops::CeilAlign(baseN, uint64_t{64}));
+    }
 
     // Same value BaseBlockCalculator::GetBaseMAlignSize() returns for a non-transposed A: 16 is the
     // TCubeTiling rule for baseM. The transposed branch is gone because the checker rejects trans_a.
@@ -272,7 +276,8 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
     while (baseK > baseKAlign &&
            (inputParams_.groupSizeK % baseK != 0UL ||
             (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK) > (32UL * 1024UL) ||
-            (basicTiling_.baseN * baseK) > (32UL * 1024UL))) {
+            optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * baseK,
+                                           inputParams_.bDtype) > (32UL * 1024UL))) {
         baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
     }
     return baseK;
