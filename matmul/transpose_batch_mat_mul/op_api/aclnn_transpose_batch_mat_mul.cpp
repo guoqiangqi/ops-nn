@@ -161,8 +161,8 @@ static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x
     auto isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
     if (isBatchFirstY && !IsNpuArch3510Series()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the perm of y [0, 1, 2] is only supported on 3510 series npu arch, current arch is [%s].",
-                op::ToString(op::GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
+                "the perm of y [0, 1, 2] is only supported on 3510 series npu arch, current arch is [%d].",
+                static_cast<int>(op::GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
     return true;
