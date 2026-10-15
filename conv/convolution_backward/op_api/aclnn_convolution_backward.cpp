@@ -2487,6 +2487,13 @@ static bool Is3DPaddingAllZero(const aclIntArray* padding)
     return true;
 }
 
+// dx batch>1的1x1卷积转matmul(bmm广播)路径仅V121/V122(Ascend960, DAV_9201/DAV_9202)平台可进入
+static bool IsSupportBatchNTransToMm()
+{
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_9201 || curArch == NpuArch::DAV_9202;
+}
+
 static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor,
                                const ConvolutionBackwardParams& params)
 {
@@ -2539,6 +2546,11 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
     // 2. fp16/bf16且K>M(Cout>Cin):W^T按batch重复参与的读取开销被放大
     // 3. fp32且中等空间维+大batch(DHW∈[512,2048)且batch>=16):bmm缺并行度补偿且W重复读，空间维很小或很大时恢复持平收益
     if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
+        // batch>1的bmm广播路径仅V121/V122平台支持
+        if (!IsSupportBatchNTransToMm()) {
+            OP_LOGD("batch>1 case only support V121/V122 platform, fallback to conv.");
+            return false;
+        }
         constexpr int64_t BMM_MIN_BATCH_WHEN_K_EQUAL_1 = 16;   // K=1场景batch下限, 之上劣化
         constexpr int64_t BMM_FP32_MIN_DHW = 512;                  // FP32劣化区间DHW下界
         constexpr int64_t BMM_FP32_MAX_DHW = 2048;                 // FP32劣化区间DHW上界
