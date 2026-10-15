@@ -28,7 +28,8 @@ class MatMulV3TilingHelper {
 public:
     static void ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
     static void CalL1Tiling(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo);
-    static uint64_t SelectSplitKBase(uint64_t mValue, uint64_t nValue, uint64_t kValue, uint64_t baseK);
+    static uint64_t SelectSplitKBase(const gert::TilingContext* context, uint64_t mValue, uint64_t nValue,
+                                     uint64_t kValue, uint64_t baseK);
     static MatMulV3L0C2Out GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                       const MatMulV3RunInfo& runInfo, bool isSplitK = false);
     static bool IsSplitSingleCoreK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, bool isTensorApi,

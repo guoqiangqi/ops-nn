@@ -299,12 +299,15 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
     iter(compileInfo, args, runInfo);
 }
 
-uint64_t MatMulV3TilingHelper::SelectSplitKBase(uint64_t mValue, uint64_t nValue, uint64_t kValue, uint64_t baseK)
+uint64_t MatMulV3TilingHelper::SelectSplitKBase(const gert::TilingContext* context, uint64_t mValue, uint64_t nValue,
+                                                uint64_t kValue, uint64_t baseK)
 {
     static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    // 一致性场景，M、N不能影响splitKBaseList选择，小MNK提升base仅在非强一致性场景生效
     bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
                           BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
-                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0];
+                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0] &&
+                      context->GetDeterministicLevel() <= 1;
     if (isSmallMNK) {
         return std::max(splitKBaseList[1], baseK);
     }
