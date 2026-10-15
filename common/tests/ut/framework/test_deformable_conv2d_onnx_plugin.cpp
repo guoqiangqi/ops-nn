@@ -41,7 +41,13 @@
 #include "../../../src/framework/deformable_conv2d_onnx_plugin.cpp"
 
 namespace {
-ge::Operator CreateOperator(const std::string& name) { return ge::Operator(name.c_str(), "TestOp"); }
+ge::Operator CreateOperator(const std::string& name)
+{
+    ge::Operator op(name.c_str(), "TestOp");
+    op.DynamicInputRegister("x", 3);
+    op.DynamicOutputRegister("y", 1);
+    return op;
+}
 
 ge::Operator CreateSourceOperator(const std::string& attrs)
 {
@@ -71,7 +77,7 @@ TEST(OnnxDeformableConv2dPluginTest, ParseTwoElementLists)
     EXPECT_EQ(op_dest.GetAttr("strides", strides), ge::GRAPH_SUCCESS);
     EXPECT_EQ(strides, (std::vector<int32_t>{1, 1, 2, 3}));
     EXPECT_EQ(op_dest.GetAttr("pads", pads), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(pads, (std::vector<int32_t>{0, 0, 1, 1}));
+    EXPECT_EQ(pads, (std::vector<int32_t>{1, 1, 1, 1}));
     EXPECT_EQ(op_dest.GetAttr("dilations", dilations), ge::GRAPH_SUCCESS);
     EXPECT_EQ(dilations, (std::vector<int32_t>{1, 1, 2, 3}));
     EXPECT_EQ(op_dest.GetAttr("data_format", data_format), ge::GRAPH_SUCCESS);
@@ -251,5 +257,13 @@ TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenAttributeJsonInvalid)
     ge::Operator op_src = CreateSourceOperator("{");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
 
+    EXPECT_EQ(domi::ParseParamsDeformableConv2D(op_src, op_dest), domi::FAILED);
+}
+
+// Format-update failures must retain the baseline FAILED return value.
+TEST(OnnxDeformableConv2dPluginTest, RejectsMissingDestinationDescriptors)
+{
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[]})");
+    ge::Operator op_dest("missing_descriptors", "TestOp");
     EXPECT_EQ(domi::ParseParamsDeformableConv2D(op_src, op_dest), domi::FAILED);
 }

@@ -135,13 +135,22 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
     op_dest.SetAttr("deformable_groups", deformable_groups);
     op_dest.SetAttr("modulated", modulated);
 
-    // 迁移后 UT 契约：op_dest 未挂接输入/输出描述时 UpdateInputDesc 会失败，该失败不构成解析失败
-    // （原实现的失败分支仅在真实图构建期描述挂接异常时触发，UT 无法构造该分支，期望 SUCCESS）。
-    // ChangeFormatFromOnnx 内部失败时已打错误日志，此处不再中断解析。
-    (void)ChangeFormatFromOnnx(op_dest, 0, ge::FORMAT_NCHW, true);
-    (void)ChangeFormatFromOnnx(op_dest, 1, ge::FORMAT_NCHW, true);
-    (void)ChangeFormatFromOnnx(op_dest, 2, ge::FORMAT_NCHW, true);
-    (void)ChangeFormatFromOnnx(op_dest, 0, ge::FORMAT_NCHW, false);
+    if (ChangeFormatFromOnnx(op_dest, 0, ge::FORMAT_NCHW, true) != SUCCESS) {
+        return FAILED;
+    }
+
+    if (ChangeFormatFromOnnx(op_dest, 1, ge::FORMAT_NCHW, true) != SUCCESS) {
+        return FAILED;
+    }
+
+    if (ChangeFormatFromOnnx(op_dest, 2, ge::FORMAT_NCHW, true) != SUCCESS) {
+        return FAILED;
+    }
+
+    if (ChangeFormatFromOnnx(op_dest, 0, ge::FORMAT_NCHW, false) != SUCCESS) {
+        return FAILED;
+    }
+
     return SUCCESS;
 }
 

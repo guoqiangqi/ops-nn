@@ -159,7 +159,7 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, ParseValuesTruncatedToInt32)
     ExpectAxesAttr(op_dest, {0});
 }
 
-// 场景1/4：只写 "axes" 一个属性（类型 int32 向量）——不写 name/original_type，也不写 int64 向量
+// 场景1/4：只写 "axes" 一个属性（类型 int32 向量）——不写 name/original_type；GE 整数列表允许通过 int64 getter 读取
 TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
 {
     ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axes","type":7,"ints":[0,2,3]}]})");
@@ -171,7 +171,8 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
     ExpectAxesAttr(op_dest, {0, 2, 3});
     EXPECT_EQ(op_dest.GetAttr("name", str_value), ge::GRAPH_FAILED);
     EXPECT_EQ(op_dest.GetAttr("original_type", str_value), ge::GRAPH_FAILED);
-    EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_FAILED); // axes 必须是 int32 向量
+    EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3}));
 }
 
 // 场景3：输出个数校验（迁移前 node->output_size() != 1 → FAILED）——0 个输出与 2 个输出均

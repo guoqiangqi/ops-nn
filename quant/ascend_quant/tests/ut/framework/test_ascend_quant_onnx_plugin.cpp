@@ -66,9 +66,9 @@ TEST(OnnxAscendQuantPluginTest, ParseAllAttributes)
     int dst_type = -1;
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
-    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=4、DT_INT4=29
+    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=6、DT_INT4=29
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, 4);
+    EXPECT_EQ(dst_type, static_cast<int>(ge::DT_INT16));
     EXPECT_EQ(op_dest.GetAttr("scale", scale), ge::GRAPH_SUCCESS);
     EXPECT_FLOAT_EQ(scale, 0.5f);
     // AscendQuant 的 offset 不做取反（与 AscendAntiQuant 相反）
@@ -140,7 +140,7 @@ TEST(OnnxAscendQuantPluginTest, TrimTrailingSpacesOfDstType)
     int dst_type1 = -1;
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src_int16, op_dest1), domi::SUCCESS);
     EXPECT_EQ(op_dest1.GetAttr("dst_type", dst_type1), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type1, 4);
+    EXPECT_EQ(dst_type1, static_cast<int>(ge::DT_INT16));
 
     ge::Operator op_src_int4 = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT4 "}]})");
     ge::Operator op_dest2 = CreateOperator("ascend_quant");
@@ -196,7 +196,7 @@ TEST(OnnxAscendQuantPluginTest, DstTypeIgnoresAttributeType)
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, 4);
+    EXPECT_EQ(dst_type, static_cast<int>(ge::DT_INT16));
 }
 
 // 场景4：同名属性重复时最后一个生效（迁移前无 break）；i 键缺省按 0 → sqrt_mode=false
