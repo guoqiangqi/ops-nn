@@ -11,7 +11,7 @@
 - input的原始shape维度必须为4D。
 - input的格式只支持NCHW或NHWC。
 - input的通道数不能为-1（未知）。
-<!-- npu="950,A3,910b" id4 -->
+<!-- npu="950,A3,910b,350" id4 -->
 - 动态shape支持能力与型号相关：
   <!-- npu="950" id5 -->
   - Ascend 950PR&950DT系列产品：静态、动态shape场景均支持。
@@ -22,6 +22,9 @@
   <!-- npu="A3" id7 -->
   - Atlas A3系列产品：仅支持input为动态shape的场景，且input的通道维度必须为已知值。
   <!-- end id7 -->
+  <!-- npu="350" id8 -->
+  - Ascend 350系列产品：静态、动态shape场景均支持。
+  <!-- end id8 -->
 <!-- end id4 -->
 
 ## 支持的型号
@@ -37,3 +40,7 @@ Atlas A3系列产品
 <!-- npu="950" id1 -->
 Ascend 950PR&950DT系列产品
 <!-- end id1 -->
+
+<!-- npu="350" id9 -->
+Ascend 350系列产品
+<!-- end id9 -->
