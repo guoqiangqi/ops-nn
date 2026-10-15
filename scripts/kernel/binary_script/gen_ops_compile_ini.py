@@ -14,6 +14,34 @@ import sys
 from pathlib import Path
 
 
+def split_entries(raw):
+    """Split packed entries while preserving escaped separators in values."""
+    entries = []
+    current = []
+    position = 0
+    while position < len(raw):
+        character = raw[position]
+        if character == "\\" and position + 1 < len(raw) and raw[position + 1] in "\\/":
+            current.append(raw[position + 1])
+            position += 2
+            continue
+        if character == "/":
+            entries.append("".join(current))
+            current = []
+        else:
+            current.append(character)
+        position += 1
+    entries.append("".join(current))
+    return entries
+
+
+def parse_packed_entries(raw, *, escaped=False):
+    """Keep the legacy slash protocol unless escaped entries are declared."""
+    if not raw:
+        return []
+    return split_entries(raw) if escaped else raw.split("/")
+
+
 def parse_list(raw):
     entries = []
     for item in raw:
@@ -30,6 +58,7 @@ def parse_list(raw):
         rest = " ".join(parts[2:])
         entries.append((op_name, unit_name, rest))
     return entries
+
 
 config_dict = {}
 
@@ -53,10 +82,14 @@ def main():
     auto_sync_str = sys.argv[4]
     options_str = sys.argv[5]
 
-    simplified_key_list = simplified_key_str.split("/") if simplified_key_str else []
-    impl_mode_list = impl_mode_str.split("/") if impl_mode_str else []
-    auto_sync_list = auto_sync_str.split("/") if auto_sync_str else []
-    options_list = options_str.split("/") if options_str else []
+    # The CMake producer opts in; old five-argument CLI calls retain master semantics.
+    escaped_entries = "--escaped-entries" in sys.argv[6:]
+    simplified_key_list = parse_packed_entries(
+        simplified_key_str, escaped=escaped_entries
+    )
+    impl_mode_list = parse_packed_entries(impl_mode_str, escaped=escaped_entries)
+    auto_sync_list = parse_packed_entries(auto_sync_str, escaped=escaped_entries)
+    options_list = parse_packed_entries(options_str, escaped=escaped_entries)
     output_dir.mkdir(exist_ok=True)
 
     simplified_keys = parse_list(simplified_key_list)
