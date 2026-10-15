@@ -8,6 +8,8 @@
 
 """BatchNormGradV3 fp64 reference and TTK output-mask sentinel checks.
 
+Run TTK kernel cases with --plugin <operator>/tests/assets/golden.py.
+
 TTK initializes output buffers to ones. Disabled outputs must keep that value.
 Inference dweight/dbias follow the operator's existing invalid-output contract.
 """
@@ -15,7 +17,7 @@ Inference dweight/dbias follow the operator's existing invalid-output contract.
 import numpy as np
 
 
-def bn_grad_v3_golden(
+def golden_batch_norm_grad_v3(
     dy,
     x,
     weight,
@@ -80,4 +82,4 @@ def bn_grad_v3_golden(
     return tuple(outputs)
 
 
-__golden__ = {"kernel": {"batch_norm_grad_v3": "bn_grad_v3_golden"}}
+__golden__ = {"kernel": {"batch_norm_grad_v3": "golden_batch_norm_grad_v3"}}
