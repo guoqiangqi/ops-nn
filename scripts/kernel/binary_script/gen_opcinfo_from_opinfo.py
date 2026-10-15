@@ -13,6 +13,7 @@
 """
 gen_opcinfo_from_opinfo.py
 """
+
 import sys
 import os
 import json
@@ -84,38 +85,84 @@ def get_res_from_file(json_file):
     return output_res
 
 
-if __name__ == '__main__':
+def merge_opcinfo_sources(file_paths, external_json_files):
+    """Validate class-local metadata before applying repository priority."""
+    grouped = {False: {}, True: {}}
+    parsed = []
+    conflicts = []
+    for file_path in file_paths:
+        values = get_res_from_file(file_path)
+        is_external = os.path.realpath(file_path) in external_json_files
+        group = grouped[is_external]
+        for op_type, value in values.items():
+            previous = group.get(op_type)
+            if previous is None:
+                group[op_type] = (file_path, value)
+            elif previous[1] != value:
+                conflicts.append(
+                    f"Conflicting opcinfo for {op_type}: "
+                    f"{previous[0]} {previous[1]} != {file_path} {value}"
+                )
+        parsed.append((file_path, is_external, values))
+
+    res = {}
+    origins = {}
+    for file_path, is_external, values in parsed:
+        for op_type, value in values.items():
+            if op_type not in res:
+                res[op_type] = value
+                origins[op_type] = (file_path, is_external)
+                continue
+            previous_file, previous_external = origins[op_type]
+            if res[op_type] != value and previous_external != is_external:
+                print(
+                    f"[WARNING] Installed-package opcinfo differs for {op_type}: "
+                    f"{previous_file} != {file_path}; using repository metadata. "
+                    "Use ASCEND_OPP_PATH for a matching CANN package when needed.",
+                    file=sys.stderr,
+                )
+            if previous_external and not is_external:
+                res[op_type] = value
+                origins[op_type] = (file_path, False)
+    return res, conflicts
+
+
+if __name__ == "__main__":
     args = sys.argv
 
     in_file_path_list = list()
+    external_json_files = set()
+    for index, arg in enumerate(args):
+        if arg == "--external-json":
+            if index + 1 >= len(args) or not args[index + 1].endswith(".json"):
+                raise ValueError(
+                    "--external-json requires an installed-package JSON path"
+                )
+            external_json_files.add(os.path.realpath(args[index + 1]))
     out_csv_file = None
 
     for arg in args:
+        if arg == "--external-json":
+            continue
         if arg.endswith("json"):
             in_file_path_list.append(arg)
         elif arg.endswith("csv"):
             out_csv_file = arg
 
-    res = dict()
-    wr_header = ['op_type', 'file_name', 'file_func']
-    wr_data = list()
-    for ops_json_file in in_file_path_list:
-        _res = get_res_from_file(ops_json_file)
-        for _op_type, _op_value in _res.items():
-            if _op_type not in res.keys():
-                res[_op_type] = _op_value
-                file_name = _op_value[0]
-                func_name = _op_value[1]
-                wr_data.append({wr_header[0]: _op_type, wr_header[1]: file_name, wr_header[2]: func_name})
-                continue
-            global_op_value = res.get(_op_type)
-            if global_op_value != _op_value:
-                print("ERROR", global_op_value, _op_value)
+    res, conflicts = merge_opcinfo_sources(in_file_path_list, external_json_files)
+    wr_header = ["op_type", "file_name", "file_func"]
+    wr_data = [
+        dict(zip(wr_header, (op_type, value[0], value[1])))
+        for op_type, value in res.items()
+    ]
 
     # wr result to output file
     if out_csv_file is not None:
-        fd = os.open(out_csv_file, os.O_RDWR | os.O_CREAT, 0o755)
+        fd = os.open(out_csv_file, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o755)
         with os.fdopen(fd, "w+") as f:
             writer = csv.DictWriter(f, wr_header)
             writer.writeheader()
             writer.writerows(wr_data)
+
+    if conflicts:
+        raise ValueError("; ".join(conflicts))

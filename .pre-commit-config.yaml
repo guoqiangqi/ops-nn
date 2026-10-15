@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: opcinfo-conflict-tests
+        name: Opcinfo metadata conflict host tests
+        entry: python -m pytest tests/host/test_opcinfo_operator_conflicts.py -q
+        language: python
+        additional_dependencies: [pytest==8.3.5]
+        pass_filenames: false
+        files: ^(scripts/kernel/binary_script/.*|tests/host/test_opcinfo_operator_conflicts\.py)$
