@@ -238,7 +238,7 @@ def main() -> int:
             "bash", "./run.sh", str(args.csv), str(result_csv),
             f"--offline={offline}", "--device_print_level=2", "--no-memory-check",
             "-d=false", "-s=false", "-c=true",
-            f"--task-prof={'false' if args.capture_tensors else 'true'}",
+            "--task-prof=true",
             f"--run={args.run}", f"--seed={args.seed}",
             f"--golden-mode={args.golden_mode}", f"-t={name}",
         ]
