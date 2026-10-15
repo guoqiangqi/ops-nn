@@ -24,7 +24,7 @@
 #include "platform/platform_infos_def.h"
 #include "log/log.h"
 #include "util/math_util.h"
-#include "../op_kernel/arch35/add_rms_norm_hi_f4_quant_tiling_data.h"
+#include "../op_kernel/arch92/add_rms_norm_hi_f4_quant_tiling_data.h"
 
 using namespace Ops::NN::Optiling;
 

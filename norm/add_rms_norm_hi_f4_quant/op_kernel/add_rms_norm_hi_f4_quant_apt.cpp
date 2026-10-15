@@ -11,10 +11,10 @@
 /*!\\file add_rms_norm_hi_f4_quant_apt.cpp
  * \\brief
  */
-#include "arch35/add_rms_norm_hi_f4_quant_hif4_r_full_load.h"
-#include "arch35/add_rms_norm_hi_f4_quant_hif4_split_d.h"
-#include "arch35/add_rms_norm_hi_f4_quant_reduce_empty.h"
-#include "arch35/add_rms_norm_hi_f4_quant_tiling_data.h"
+#include "arch92/add_rms_norm_hi_f4_quant_hif4_r_full_load.h"
+#include "arch92/add_rms_norm_hi_f4_quant_hif4_split_d.h"
+#include "arch92/add_rms_norm_hi_f4_quant_reduce_empty.h"
+#include "arch92/add_rms_norm_hi_f4_quant_tiling_data.h"
 
 using namespace AscendC;
 using namespace AddRmsNormHiF4Quant;
