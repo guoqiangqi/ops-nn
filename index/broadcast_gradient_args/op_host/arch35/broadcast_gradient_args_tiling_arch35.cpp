@@ -121,7 +121,6 @@ private:
     int64_t coreNum_ = 0;
 };
 
-// ########################################################################
 ge::graphStatus Tiling4BroadcastGradientArgs(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start BroadcastGradientArgsTiling.");
