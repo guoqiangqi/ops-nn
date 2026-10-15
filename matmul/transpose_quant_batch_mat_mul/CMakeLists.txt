@@ -19,7 +19,7 @@ add_kernel_sources(
 
 add_kernel_sources(
     KERNEL_SRC arch35/transpose_quant_batch_mat_mul.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS ascend950 ascend960dt ascend350
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
@@ -35,10 +35,10 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     )
     set(STUB_DIR ${CMAKE_BINARY_DIR}/tbe/ascendc/transpose_quant_batch_mat_mul/arch35)
     add_custom_target(tqbmm_stub_blaze_h
-        COMMAND bash -c [=[printf '%s\n' '// stub for UT host compile' 'struct BatchMatMulV3TilingData;' 'template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0, uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = 0>' '__aicore__ inline void TqbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const BatchMatMulV3TilingData& tilingData) {}' > "$1"]=] stub_gen ${STUB_DIR}/transpose_quant_batch_mat_mul_mx.h
+        COMMAND bash -c [=[printf '%s\n' '// stub for UT host compile' 'struct BatchMatMulV3TilingData;' 'template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0, uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = 0>' '__aicore__ inline void TqbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, const BatchMatMulV3TilingData& tilingData) {}' > "$1"; printf '%s\n' '// stub for UT host compile' 'struct BatchMatMulV3TilingData;' 'template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0, uint64_t PERM_X1 = 0>' '__aicore__ inline void TqbmmMxCmctKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workspaceGM, AscendC::TPipe* pipe, const BatchMatMulV3TilingData& tilingData) {}' > "$2"]=] stub_gen ${STUB_DIR}/transpose_quant_batch_mat_mul_mx.h ${STUB_DIR}/transpose_quant_batch_mat_mul_mx_cmct.h
         VERBATIM
         DEPENDS ascendc_kernel_ut_src_copy_transpose_quant_batch_mat_mul
-        COMMENT "Generating blaze stub headers for UT"
+        COMMENT "Generating blaze/cmct stub headers for UT"
     )
     foreach(_tqbmm_ut_target
         opkernel_test_transpose_quant_batch_mat_mul

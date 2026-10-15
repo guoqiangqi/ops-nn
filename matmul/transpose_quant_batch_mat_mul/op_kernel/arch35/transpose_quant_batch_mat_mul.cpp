@@ -22,6 +22,7 @@
 #include "transpose_quant_batch_mat_mul_mx.h"
 #include "transpose_quant_batch_mat_mul_fixpipe_quant.h"
 #include "transpose_quant_batch_mat_mul_mix.h"
+#include "transpose_quant_batch_mat_mul_mx_cmct.h"
 
 using namespace TransposeQuantBatchMatMulAdvanced;
 
@@ -76,6 +77,14 @@ constexpr CubeFormat format_x2 = CubeFormat::ND;
         }                                                                                                              \
     } while (0)
 
+#define TQBMM_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout)                                                        \
+    do {                                                                                                           \
+        if ASCEND_IS_AIC {                                                                                         \
+            TqbmmMxCmctKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, 0, PERM_X1>(                  \
+                aGM, bGM, x2_scaleGM, biasGM, x1_scaleGM, cGM, user, &pipe, tilingData);                           \
+        }                                                                                                          \
+    } while (0)
+
 #define TQBMM_MIX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout)                                                          \
     do {                                                                                                               \
         constexpr uint64_t NON_CONTIGUOUS_TYPE = (PERM_X1 == 1) ?                                                      \
@@ -94,8 +103,14 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
 {
     constexpr bool isMxfp8 = std::is_same_v<DTYPE_X1, __fp8e4m3> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
     constexpr bool isMxfp4 = std::is_same_v<DTYPE_X1, __fp4e2m1x2> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
-    constexpr bool isHifp8 = std::is_same_v<DTYPE_X2_SCALE, uint64_t>;
-    constexpr bool isFp8 = !isMxfp8 && !isMxfp4 && !isHifp8;
+    // hif4 类型仅在 960 系列（9201/9202）工具链提供，其他平台用 false 占位，保证旧工具链可编译。
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    constexpr bool isHifp4 = std::is_same_v<DTYPE_X1, __hif4x2> && std::is_same_v<DTYPE_X2_SCALE, AscendC::hif4_scale>;
+#else
+    constexpr bool isHifp4 = false;
+#endif
+    constexpr bool isHifp8 = !isHifp4 && std::is_same_v<DTYPE_X2_SCALE, uint64_t>;
+    constexpr bool isFp8 = !isMxfp8 && !isMxfp4 && !isHifp4 && !isHifp8;
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
@@ -111,7 +126,15 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     // C GM layout
     using layoutC = asc::te::nd_ext_layout_ptn;
 
-    if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4)) {
+    if constexpr (isHifp4) {
+        using cmctLayoutA = AscendC::Std::conditional_t<aTran, Cmct::Gemm::layout::ColumnMajor,
+                                                        Cmct::Gemm::layout::RowMajor>;
+        using cmctLayoutB = AscendC::Std::conditional_t<bTran, Cmct::Gemm::layout::ColumnMajor,
+                                                        Cmct::Gemm::layout::RowMajor>;
+        using cmctLayoutC = Cmct::Gemm::layout::RowMajorAlign;
+        TQBMM_MX_CMCT_IMPL_CLASS(cmctLayoutA, cmctLayoutB, cmctLayoutC);
+    } else if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) &&
+                         (isMxfp8 || isMxfp4)) {
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     } else if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && isHifp8) {
         TQBMM_FIXPIPE_QUANT_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
