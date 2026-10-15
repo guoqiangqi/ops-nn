@@ -1,6 +1,5 @@
 # aclnnForeachMinimumScalar
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_minimum_scalar)
 
 ## 产品支持情况
 

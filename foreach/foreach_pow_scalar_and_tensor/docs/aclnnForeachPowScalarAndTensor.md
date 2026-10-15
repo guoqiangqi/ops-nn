@@ -1,6 +1,5 @@
 # aclnnForeachPowScalarAndTensor
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_pow_scalar_and_tensor)
 
 ## 产品支持情况
 

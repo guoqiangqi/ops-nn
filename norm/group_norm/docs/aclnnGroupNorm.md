@@ -1,6 +1,5 @@
 # aclnnGroupNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/group_norm)
 
 ## 产品支持情况
 

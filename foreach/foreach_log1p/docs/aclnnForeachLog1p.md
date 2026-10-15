@@ -1,6 +1,5 @@
 # aclnnForeachLog1p
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_log1p)
 
 ## 产品支持情况
 

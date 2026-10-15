@@ -1,6 +1,5 @@
 # aclnnForeachNonFiniteCheckAndUnscale
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_non_finite_check_and_unscale)
 
 ## 产品支持情况
 

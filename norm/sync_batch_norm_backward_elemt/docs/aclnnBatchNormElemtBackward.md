@@ -1,6 +1,5 @@
 # aclnnBatchNormElemtBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/sync_batch_norm_backward_elemt)
 
 ## 产品支持情况
 
