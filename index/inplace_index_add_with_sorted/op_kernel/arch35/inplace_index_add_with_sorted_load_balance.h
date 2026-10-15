@@ -52,43 +52,48 @@ __aicore__ inline int64_t CeilAlignLb(int64_t val, int64_t align) { return ((val
 // MicroAPI VF helpers（pure float32, DIST_NORM）
 // ============================================================================
 template <typename T>
-__simd_vf__ inline void LbAccumInitVf(__ubuf__ float* accumUb, __ubuf__ float* valueUb, uint32_t count,
+__simd_vf__ inline void LbAccumInitVf(__ubuf__ float* accumUb, __ubuf__ T* valueUb, uint32_t count,
                                       uint32_t oneRepeat, uint16_t repeat)
 {
-    // accum := value （组首行初始化，无 alpha）
+    // accum := value （组首行初始化，无 alpha；value 以 T 搬入，在本 VF 内 Cast 到 fp32）
+    MicroAPI::RegTensor<T> valueRegT;
     MicroAPI::RegTensor<float> valueReg;
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
         mask = MicroAPI::UpdateMask<float>(curCount);
-        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, valueReg, mask);
     }
 }
 
 template <typename T>
-__simd_vf__ inline void LbAccumInitAlphaVf(__ubuf__ float* accumUb, __ubuf__ float* valueUb, uint32_t count,
+__simd_vf__ inline void LbAccumInitAlphaVf(__ubuf__ float* accumUb, __ubuf__ T* valueUb, uint32_t count,
                                            uint32_t oneRepeat, uint16_t repeat, float alphaVal)
 {
     // accum := α × value （组首行初始化，带 alpha）
+    MicroAPI::RegTensor<T> valueRegT;
     MicroAPI::RegTensor<float> valueReg, scaledReg;
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
         mask = MicroAPI::UpdateMask<float>(curCount);
-        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::Muls(scaledReg, valueReg, alphaVal, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, scaledReg, mask);
     }
 }
 
 template <typename T>
-__simd_vf__ inline void LbAccumAddVf(__ubuf__ float* accumUb, __ubuf__ float* valueUb, uint32_t count,
-                                     uint32_t oneRepeat, uint16_t repeat)
+__simd_vf__ inline void LbAccumAddVf(__ubuf__ float* accumUb, __ubuf__ T* valueUb, uint32_t count, uint32_t oneRepeat,
+                                     uint16_t repeat)
 {
-    // accum += value （组内累加，无 alpha）
+    // accum += value （组内累加，无 alpha；value 以 T 搬入，在本 VF 内 Cast 到 fp32）
+    MicroAPI::RegTensor<T> valueRegT;
     MicroAPI::RegTensor<float> accumReg, valueReg;
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
@@ -96,17 +101,19 @@ __simd_vf__ inline void LbAccumAddVf(__ubuf__ float* accumUb, __ubuf__ float* va
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
         mask = MicroAPI::UpdateMask<float>(curCount);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
-        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::Add(accumReg, accumReg, valueReg, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, accumReg, mask);
     }
 }
 
 template <typename T>
-__simd_vf__ inline void LbAccumAddAlphaVf(__ubuf__ float* accumUb, __ubuf__ float* valueUb, uint32_t count,
+__simd_vf__ inline void LbAccumAddAlphaVf(__ubuf__ float* accumUb, __ubuf__ T* valueUb, uint32_t count,
                                           uint32_t oneRepeat, uint16_t repeat, float alphaVal)
 {
     // accum += α × value （组内累加，带 alpha）
+    MicroAPI::RegTensor<T> valueRegT;
     MicroAPI::RegTensor<float> accumReg, valueReg, scaledReg;
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
@@ -114,7 +121,8 @@ __simd_vf__ inline void LbAccumAddAlphaVf(__ubuf__ float* accumUb, __ubuf__ floa
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
         mask = MicroAPI::UpdateMask<float>(curCount);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
-        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::Muls(scaledReg, valueReg, alphaVal, mask);
         MicroAPI::Add(accumReg, accumReg, scaledReg, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, accumReg, mask);
@@ -122,18 +130,38 @@ __simd_vf__ inline void LbAccumAddAlphaVf(__ubuf__ float* accumUb, __ubuf__ floa
 }
 
 template <typename T>
-__simd_vf__ inline void LbAddVarVf(__ubuf__ float* accumUb, __ubuf__ float* varUb, uint32_t count, uint32_t oneRepeat,
-                                   uint16_t repeat)
+__simd_vf__ inline void LbWsAccumAddVf(__ubuf__ float* accumUb, __ubuf__ float* dataUb, uint32_t count,
+                                       uint32_t oneRepeat, uint16_t repeat)
 {
-    // accum += var （DIRECT 闭组时单次加 var）
-    MicroAPI::RegTensor<float> accumReg, varReg;
+    // Stage B：accum += workspace data（跨核合并，源已是 fp32，无需 Cast）
+    MicroAPI::RegTensor<float> accumReg, dataReg;
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
         mask = MicroAPI::UpdateMask<float>(curCount);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
-        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(varReg, varUb + offset);
+        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(dataReg, dataUb + offset);
+        MicroAPI::Add(accumReg, accumReg, dataReg, mask);
+        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, accumReg, mask);
+    }
+}
+
+template <typename T>
+__simd_vf__ inline void LbAddVarVf(__ubuf__ float* accumUb, __ubuf__ T* varUb, uint32_t count, uint32_t oneRepeat,
+                                   uint16_t repeat)
+{
+    // accum += var （DIRECT 闭组时单次加 var；var 以 T 搬入，在本 VF 内 Cast 到 fp32）
+    MicroAPI::RegTensor<float> accumReg, varReg;
+    MicroAPI::RegTensor<T> varRegT;
+    MicroAPI::MaskReg mask;
+    for (uint16_t r = 0; r < repeat; ++r) {
+        uint32_t offset = r * oneRepeat;
+        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
+        mask = MicroAPI::UpdateMask<float>(curCount);
+        MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(varRegT, varUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32Lb>(varReg, varRegT, mask);
         MicroAPI::Add(accumReg, accumReg, varReg, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, accumReg, mask);
     }
@@ -212,8 +240,8 @@ public:
         // ===== 单 TPipe：一次 InitBuffer 分配所有 buffer =====
         pipe_->InitBuffer(wsIndexBuf_, wsIndexBufSize_);                                 // B1: 动态
         pipe_->InitBuffer(indexQue_, 1, LB_NUM_TWO * LB_INDEX_UB_NUM * sizeof(int32_t)); // B4+B5 合并
-        pipe_->InitBuffer(updateQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B6: NK9 fp32
-        pipe_->InitBuffer(varInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));           // B7: NK9 fp32
+        pipe_->InitBuffer(updateQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B6: fp32（Stage A 存 T 复用 / Stage B workspace 源复用）
+        pipe_->InitBuffer(varInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));              // B7: T 类型（cast 下沉到 VF）
         pipe_->InitBuffer(accumBuf_, maxSize_ * sizeof(float));                          // B8: 累加器
         pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                 // B10: T 类型
 
@@ -307,11 +335,11 @@ private:
     __aicore__ inline void AccumInit(int32_t pos, int64_t dLoop)
     {
         CopyValueIn(pos, dLoop, currentEachNum_);
-        auto valueLocal = updateQue_.template DeQue<float>();
+        auto valueLocal = updateQue_.template DeQue<T>();
 
         auto accumLocal = accumBuf_.Get<float>();
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
-        __ubuf__ float* valueUb = reinterpret_cast<__ubuf__ float*>(valueLocal.GetPhyAddr());
+        __ubuf__ T* valueUb = reinterpret_cast<__ubuf__ T*>(valueLocal.GetPhyAddr());
         DoAccum(accumUb, valueUb, currentEachNumAlign_, /*isInit=*/true);
         // 等 VF_CALL 读完 valueUb，再释放，避免下次 CopyValueIn 的 MTE2 覆盖
         PipeBarrier<PIPE_V>();
@@ -322,18 +350,18 @@ private:
     __aicore__ inline void AccumAdd(int32_t pos, int64_t dLoop)
     {
         CopyValueIn(pos, dLoop, currentEachNum_);
-        auto valueLocal = updateQue_.template DeQue<float>();
+        auto valueLocal = updateQue_.template DeQue<T>();
 
         auto accumLocal = accumBuf_.Get<float>();
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
-        __ubuf__ float* valueUb = reinterpret_cast<__ubuf__ float*>(valueLocal.GetPhyAddr());
+        __ubuf__ T* valueUb = reinterpret_cast<__ubuf__ T*>(valueLocal.GetPhyAddr());
         DoAccum(accumUb, valueUb, currentEachNumAlign_, /*isInit=*/false);
         // 等 VF_CALL 读完 valueUb，再释放，避免下次 CopyValueIn 的 MTE2 覆盖
         PipeBarrier<PIPE_V>();
         updateQue_.FreeTensor(valueLocal);
     }
 
-    __aicore__ inline void DoAccum(__ubuf__ float* accumUb, __ubuf__ float* valueUb, int64_t count, bool isInit)
+    __aicore__ inline void DoAccum(__ubuf__ float* accumUb, __ubuf__ T* valueUb, int64_t count, bool isInit)
     {
         uint32_t cnt = static_cast<uint32_t>(count);
         uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
@@ -383,10 +411,10 @@ private:
     {
         // 加 var（仅 DIRECT 路径加 var）
         CopyVarIn(idx, dLoop, currentEachNum_);
-        auto varLocal = varInQue_.template DeQue<float>();
+        auto varLocal = varInQue_.template DeQue<T>();
 
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumBuf_.Get<float>().GetPhyAddr());
-        __ubuf__ float* varUb = reinterpret_cast<__ubuf__ float*>(varLocal.GetPhyAddr());
+        __ubuf__ T* varUb = reinterpret_cast<__ubuf__ T*>(varLocal.GetPhyAddr());
         uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
         uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
         AscendC::VF_CALL<LbAddVarVf<T>>(accumUb, varUb, cnt, LB_B32_REP_SIZE, repeat);
@@ -447,68 +475,24 @@ private:
         WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
     }
 
-    // ---- NK9 Cast-in-place：T → fp32（对齐 fix.h CopyValueIn）----
+    // ---- value 直接按 T 搬入（cast 下沉到 DoAccum VF，省去 NK9 staging + 额外 MTE2_V 同步）----
     __aicore__ inline void CopyValueIn(int32_t pos, int64_t progress, int64_t dataLen)
     {
-        auto valueLocal = updateQue_.template AllocTensor<float>();
-        LocalTensor<T> valueLocalT = valueLocal.template ReinterpretCast<T>();
-        int64_t valueOffset = CeilAlignLb(dataLen, BLOCK_UB_SIZE_);
-
+        auto valueLocal = updateQue_.template AllocTensor<T>();
         DataCopyPadExtParams<T> tPadParams = {false, 0, 0, static_cast<T>(0)};
         DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
-        DataCopyPad(valueLocalT[valueOffset], valueGm_[pos * updatesOneTime_ + progress * maxSize_], extParams,
-                    tPadParams);
-
-        event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventId);
-        WaitFlag<HardEvent::MTE2_V>(eventId);
-
-        CastT2Fp32(valueLocal, valueLocalT, valueOffset, dataLen);
+        DataCopyPad(valueLocal, valueGm_[pos * updatesOneTime_ + progress * maxSize_], extParams, tPadParams);
         updateQue_.EnQue(valueLocal);
     }
 
-    // ---- NK9 Cast-in-place：var T → fp32 ----
+    // ---- var 直接按 T 搬入（cast 下沉到 LbAddVarVf，varInQue_ 仅需 maxSize_ * sizeof(T)）----
     __aicore__ inline void CopyVarIn(int32_t idx, int64_t progress, int64_t dataLen)
     {
-        auto varLocal = varInQue_.template AllocTensor<float>();
-        LocalTensor<T> varLocalT = varLocal.template ReinterpretCast<T>();
-        int64_t varOffset = CeilAlignLb(dataLen, BLOCK_UB_SIZE_);
-
+        auto varLocal = varInQue_.template AllocTensor<T>();
         DataCopyPadExtParams<T> tPadParams = {false, 0, 0, static_cast<T>(0)};
         DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
-        DataCopyPad(varLocalT[varOffset], varGm_[idx * updatesOneTime_ + progress * maxSize_], extParams, tPadParams);
-
-        event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventId);
-        WaitFlag<HardEvent::MTE2_V>(eventId);
-
-        CastT2Fp32(varLocal, varLocalT, varOffset, dataLen);
+        DataCopyPad(varLocal, varGm_[idx * updatesOneTime_ + progress * maxSize_], extParams, tPadParams);
         varInQue_.EnQue(varLocal);
-    }
-
-    // ---- MicroAPI VF: T staging（后半）→ fp32（前半）----
-    __aicore__ inline void CastT2Fp32(LocalTensor<float>& dstLocal, LocalTensor<T>& srcLocalT, int64_t srcOffset,
-                                      int64_t dataLen)
-    {
-        int64_t count = CeilAlignLb(dataLen, BLOCK_UB_SIZE_);
-        uint16_t loops = AscendC::CeilDivision(count * sizeof(float), platform::GetVRegSize());
-        uint32_t loopsStride = platform::GetVRegSize() / sizeof(float);
-
-        __VEC_SCOPE__
-        {
-            __local_mem__ float* dst = reinterpret_cast<__local_mem__ float*>(dstLocal.GetPhyAddr());
-            __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(srcLocalT.GetPhyAddr()) + srcOffset;
-            uint32_t sreg = static_cast<uint32_t>(count);
-            MicroAPI::MaskReg mask;
-            MicroAPI::RegTensor<T> aReg;
-            MicroAPI::RegTensor<float> bReg;
-            for (uint16_t i = 0; i < loops; ++i) {
-                mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
-                MicroAPI::Cast<float, T, castTraitB162B32Lb>(bReg, aReg, mask);
-                MicroAPI::DataCopy(dst + i * loopsStride, bReg, mask);
-            }
-        }
     }
 
     // ============ Stage B：跨核合并 ============
@@ -598,7 +582,7 @@ private:
                 break;
             }
 
-            // Stage B starts after Stage A has drained updateQue_; reuse it for workspace data.
+            // Stage B 复用 updateQue_（fp32 尺寸）读取 workspace data
             auto dataIn = updateQue_.template AllocTensor<float>();
             DataCopyPad(dataIn, wsDataGm_[next * updatesOneTime_ + dLoop * maxSize_], extParams,
                         {false, 0, 0, static_cast<float>(0)});
@@ -609,7 +593,7 @@ private:
             __ubuf__ float* dataUb = reinterpret_cast<__ubuf__ float*>(dataLocal.GetPhyAddr());
             uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
             uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
-            AscendC::VF_CALL<LbAccumAddVf<T>>(accumUb, dataUb, cnt, LB_B32_REP_SIZE, repeat);
+            AscendC::VF_CALL<LbWsAccumAddVf<T>>(accumUb, dataUb, cnt, LB_B32_REP_SIZE, repeat);
             // 等 VF_CALL 读完 dataUb，再释放，避免下一行 MTE2 覆盖
             PipeBarrier<PIPE_V>();
             updateQue_.FreeTensor(dataLocal);
@@ -620,11 +604,11 @@ private:
     {
         // 末尾单次加 var（workspace 路径 var 唯一累加点）
         CopyVarIn(curIdx, dLoop, currentEachNum_);
-        auto varLocal = varInQue_.template DeQue<float>();
+        auto varLocal = varInQue_.template DeQue<T>();
         auto accumLocal = accumBuf_.Get<float>();
 
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
-        __ubuf__ float* varUb = reinterpret_cast<__ubuf__ float*>(varLocal.GetPhyAddr());
+        __ubuf__ T* varUb = reinterpret_cast<__ubuf__ T*>(varLocal.GetPhyAddr());
         uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
         uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
         AscendC::VF_CALL<LbAddVarVf<T>>(accumUb, varUb, cnt, LB_B32_REP_SIZE, repeat);
@@ -687,8 +671,8 @@ private:
     // Buffer（单 TPipe）
     TBuf<> wsIndexBuf_;                                 // B1
     TQue<QuePosition::VECIN, 1> indexQue_;              // B4+B5 合并（indices + pos）
-    TQue<QuePosition::VECIN, LB_BUFFER_NUM> updateQue_; // B6（Stage A updates / Stage B workspace data 复用）
-    TQue<QuePosition::VECIN, LB_BUFFER_NUM> varInQue_;  // B7
+    TQue<QuePosition::VECIN, LB_BUFFER_NUM> updateQue_; // B6: fp32 尺寸（Stage A 存 T 复用 / Stage B workspace 源复用）
+    TQue<QuePosition::VECIN, LB_BUFFER_NUM> varInQue_;  // B7: T 类型（cast 下沉到 LbAddVarVf）
     TBuf<> accumBuf_;                                   // B8
     TQue<QuePosition::VECOUT, LB_BUFFER_NUM> outQue_;   // B10
 
@@ -705,7 +689,7 @@ private:
     GlobalTensor<int32_t> wsIndexGm_;
     GlobalTensor<float> wsDataGm_;
 
-    static constexpr int64_t BLOCK_UB_SIZE_ = 32 / sizeof(T); // T 元素对齐（ReinterpretCast staging）
+    static constexpr int64_t BLOCK_UB_SIZE_ = 32 / sizeof(T); // T 元素对齐（32B block）
 };
 
 #endif // INPLACE_INDEX_ADD_WITH_SORTED_ARCH35_LOAD_BALANCE_H_

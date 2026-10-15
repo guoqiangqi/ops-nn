@@ -325,8 +325,7 @@ TEST_F(InplaceIndexAddWithSortedTilingArch35, test_arch35_ub_index_multi_round)
 }
 
 // ----------------------------------------------------------------------------------------------
-// 正常场景4：updatesOneTime 超过 maxSize，触发 eachLoop 分块搬运
-// UB_SIZE=196608 时 maxSize=9152，构造 updatesOneTime=20000 触发多次循环
+// 正常场景4：updatesOneTime 超过 maxSize，触发 eachLoop 分块搬运（UB_SIZE=196608）
 // ----------------------------------------------------------------------------------------------
 TEST_F(InplaceIndexAddWithSortedTilingArch35, test_arch35_each_loop_split)
 {
