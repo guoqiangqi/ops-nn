@@ -231,8 +231,13 @@ def check_capture(row: dict[str, str], case: dict, override: dict | None) -> tup
         input_formats=formats, input_ori_shapes=origin_shapes,
         output_dtypes=("float16",),
     )[0]
-    if golden.shape != output.shape or not np.all(np.isfinite(golden)):
-        raise ValueError("golden shape differs from NPU output or contains NaN/Inf")
+    if golden.shape != output.shape:
+        raise ValueError(f"golden shape {golden.shape} differs from NPU output {output.shape}")
+    nonfinite = int(np.count_nonzero(~np.isfinite(golden)))
+    if nonfinite:
+        decoded_scale = (scale.astype(np.uint32) & np.uint32(0xFFFFE000)).view(np.float32)
+        raise ValueError(f"golden has {nonfinite}/{golden.size} NaN/Inf values; "
+                         f"decoded scale finite={bool(np.all(np.isfinite(decoded_scale)))}")
     rtol, allowed_mismatch = ast.literal_eval(row["precision_tolerances"])[0]
     atol = float(row.get("absolute_precision") or 1e-8)
     output32, golden32 = output.astype(np.float32), golden.astype(np.float32)
