@@ -132,7 +132,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
       <td>x1</td>
       <td>输入</td>
       <td>表示原始张量a的shape。</td>
-      <td>必须为1维。<br>数据类型需与x2一致。</td>
+      <td>aclnn接口要求必须为1维（图模式下的维度约束差异见“约束说明”）。<br>数据类型需与x2一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnBroadcastGradientArgs(
       <td>x2</td>
       <td>输入</td>
       <td>表示原始张量b的shape。</td>
-      <td>必须为1维。<br>数据类型需与x1一致。</td>
+      <td>aclnn接口要求必须为1维（图模式下的维度约束差异见“约束说明”）。<br>数据类型需与x1一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -285,6 +285,19 @@ aclnnStatus aclnnBroadcastGradientArgs(
 - 输入x1和x2需满足广播规则：对应维度要么相等，要么至少一个为1。
 - y1和y2为动态shape输出，输出内存需按max(x1长度, x2长度)预分配，实际输出元素数可能小于此值，执行完成后需通过aclGetViewShape获取实际输出shape。
 - y1和y2不支持非连续Tensor。
+- 维度约束的分层说明：
+  - aclnn接口：x1、x2必须为1维，非1维时在第一段接口（aclnnBroadcastGradientArgsGetWorkspaceSize）参数校验阶段报错（ACLNN_ERR_PARAM_INVALID）。
+  - 图模式（GE构图）：InferShape层接受0D/1D输入，0D按空dim列表（长度0）参与广播推导。示例：
+
+    ```text
+    x1为0维标量（空dim列表，x1_shape=[]）
+    x2_data: [1, 2]        # x2_shape=[2]
+
+    y1_shape: [2]          # 标量在广播结果的全部维度上需归约
+    y2_shape: [1]          # x2首维为1需归约
+    ```
+
+  - 但tiling阶段仍要求1维，0D输入会在图编译的tiling阶段报错（"The shape dims of x1 and x2 should be 1"），实际执行仍要求x1、x2为1维。
 
 ## 调用示例
 
