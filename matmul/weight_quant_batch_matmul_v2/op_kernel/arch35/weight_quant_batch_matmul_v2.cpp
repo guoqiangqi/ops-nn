@@ -44,10 +44,6 @@
 
 #include "n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
 
-#if defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
-#include "mc62/weight_quant_batch_matmul_v2_mc62_block.h"
-#endif
-
 #if defined(A16) && (defined(WQBMMV2_S4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)) || defined(WEIGHT_F8_INPUT) || \
                      defined(MICROSCALING))
 #include "cmct_convertor.h"
@@ -57,6 +53,12 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 
 #if defined(__DAV_310R6__)
 #include "n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
+#endif
+
+// dav-510r2(1952/mc62) bisheng 内置 __FIXED_POINT_ONLY_CUBE_TO_L0C__=1（仅此 arch 定义），
+// mc62 kernel 的 include 不能放在上方 !__FIXED_POINT_ONLY_CUBE_TO_L0C__ 守卫内，否则 device 侧被裁掉
+#if !defined(__DAV_310R6__) && defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
+#include "mc62/weight_quant_batch_matmul_v2_mc62_block.h"
 #endif
 
 #if __CUBE_S8S4_S4S4__
@@ -74,7 +76,6 @@ constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_T
                                                   BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
     {2, 512},  // idx 0
     {4, 512},  // idx 1
@@ -96,7 +97,6 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tilingDataIn, &tPipe);                                                                                \
         op.Process();                                                                                                  \
     } while (0)
-#endif
 
 #if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 #define INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(DtypeBias, templateClass, ...)                                    \
@@ -119,8 +119,11 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tilingDataIn, &tPipe);                                                                  \
         op.Process();                                                                                    \
     } while (0)
+#endif
 
 // 1952(mc62) A16W4 pergroup NZ 专用: 8 AIC + 8 AIV 1:1 配比, KERNEL_TYPE_MIX_AIC_1_1 覆盖主分支默认的 1:2
+// 注：dav-510r2 内置 __FIXED_POINT_ONLY_CUBE_TO_L0C__=1，该宏不能放在 !__FIXED_POINT_ONLY_CUBE_TO_L0C__ 守卫内
+#if !defined(__DAV_310R6__)
 #define INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(DtypeBias, templateClass, ...)                              \
     do {                                                                                                 \
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);                                               \
@@ -189,13 +192,6 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
 #if defined(A16) && defined(WQBMMV2_S8) && !defined(WEIGHT_ND)
         INVOKE_WEIGHT_QUANT_BMM_OP_IMPL(WeightQuantBatchMatmulV2CustomWeightNzKernel, TRANS_A, TRANS_B, antiquantType,
                                         HAS_ANTIQUANT_OFFSET, quantType);
-#endif
-    } else if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_MC62_A16W4_NZ) {
-#if defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
-        static constexpr WqmmConfig wqmmCfg = {false, false, QuantType::PER_GROUP, HAS_ANTIQUANT_OFFSET,
-                                               QuantType::PER_TENSOR, CubeFormat::NZ};
-        INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2Mc62Kernel, wqmmCfg,
-                                             VEC_ANTIQUANT_CONFIG_1);
 #endif
     }
 #elif defined(__DAV_310R6__)
@@ -497,6 +493,16 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
         INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(WeightQuantBatchMatmulV2IterBatchKernel, static_cast<bool>(TRANS_A),
                                                static_cast<bool>(TRANS_B), QuantType::PER_CHANNEL, false,
                                                QuantType::PER_TENSOR, MM_CFG_MULTI_BATCH_NO_BATCH_OUT);
+    }
+#endif
+#if defined(A16) && defined(WQBMMV2_S4) && !defined(WEIGHT_ND)
+    // 1952(mc62) A16W4 pergroup NZ：dav-510r2（__FIXED_POINT_ONLY_CUBE_TO_L0C__=1 且非 310R6）由此分支分发
+    if constexpr (SUB_ALGORITHM == WQBMMV2_SUB_ALGO_MC62_A16W4_NZ) {
+        using Mc62DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
+        static constexpr WqmmConfig wqmmCfg = {false, false, QuantType::PER_GROUP, HAS_ANTIQUANT_OFFSET,
+                                               QuantType::PER_TENSOR, CubeFormat::NZ};
+        INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(Mc62DtypeBias, WeightQuantBatchMatmulV2Mc62Kernel, wqmmCfg,
+                                             VEC_ANTIQUANT_CONFIG_1);
     }
 #endif
 #endif
