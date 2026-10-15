@@ -95,7 +95,6 @@ public:
         } else {
             mCoreNum_ = Cmct::Gemm::Min(static_cast<int64_t>(WINDOW_LEN), mCnt_);
         }
-        
         mainRow_ = mCnt_ / mCoreNum_ - 1;
         mTailCoreNum_ = mCnt_ - mCoreNum_ * mainRow_;
         endBlockIdx_ = (totalCnt_ - 1) % blockNum_;
