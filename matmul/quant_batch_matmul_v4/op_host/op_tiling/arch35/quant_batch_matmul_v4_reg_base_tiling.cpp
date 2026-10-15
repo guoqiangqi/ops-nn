@@ -21,6 +21,7 @@
 #include "quant_batch_matmul_v4_reg_base_tiling.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "error_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 using AscendC::BLOCK_CUBE;   // uint32_t
 using AscendC::ONE_BLK_SIZE; // uint32_t
@@ -80,7 +81,7 @@ ge::graphStatus QuantBatchMatmulV4RegBase::DoOpTiling()
     tilingSolver_.SetAttr(inputParams_.opName, inputParams_.transA, inputParams_.transB, inputParams_.hasBias,
                           inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
     tilingSolver_.SetQuantType(inputParams_.antiQuantType == QuantType::MX,
-                               inputParams_.x2ScaleDtype == ge::DT_HIFLOAT4_SCALE);
+                               inputParams_.x2ScaleDtype == Ops::NN::DT_HIFLOAT4_SCALE);
     tilingSolver_.SetScaleDtypeBits(GetDtypeBits(inputParams_.x1ScaleDtype), GetDtypeBits(inputParams_.x2ScaleDtype));
     tilingSolver_.SetDtypeBits(GetDtypeBits(inputParams_.aDtype), GetDtypeBits(inputParams_.bDtype),
                                GetDtypeBits(inputParams_.biasDtype), B64_BITS);

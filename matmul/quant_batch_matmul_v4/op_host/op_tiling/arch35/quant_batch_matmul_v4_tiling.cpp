@@ -15,6 +15,8 @@
 
 #include "quant_batch_matmul_v4_tiling.h"
 
+#include "common/inc/op_host/op_const_def_nn.h"
+
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -299,7 +301,7 @@ bool QuantBatchMatmulV4TilingBase::CustomCheck() const
     bool a8w4Flag = (inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
                      inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN) &&
                     (inputParams_.bDtype == ge::DT_FLOAT4_E2M1 || inputParams_.bDtype == ge::DT_FLOAT ||
-                     inputParams_.bDtype == ge::DT_HIFLOAT4);
+                     inputParams_.bDtype == Ops::NN::DT_HIFLOAT4);
     if (a8w4Flag) {
         return CheckA8W4Params();
     }
@@ -405,7 +407,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
                         "The dtype of x1 must be FLOAT8_E5M2 or FLOAT8_E4M3FN"),
                     return false);
     // check x2 dtype
-    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1 && inputParams_.bDtype != ge::DT_HIFLOAT4,
+    OP_TILING_CHECK(inputParams_.bDtype != ge::DT_FLOAT4_E2M1 && inputParams_.bDtype != Ops::NN::DT_HIFLOAT4,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                         inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                         "The dtype of x2 must be FLOAT4_E2M1 or HIFLOAT4"),
@@ -479,7 +481,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTe
     // TODO 缺fp4->e8m0 hif4->hif4_scale的配套校验
     OP_TILING_CHECK(
         inputParams_.x2ScaleDtype != ge::DT_BF16 && inputParams_.x2ScaleDtype != ge::DT_FLOAT8_E8M0 &&
-            inputParams_.x2ScaleDtype != ge::DT_FLOAT16 && inputParams_.x2ScaleDtype != ge::DT_HIFLOAT4_SCALE,
+            inputParams_.x2ScaleDtype != ge::DT_FLOAT16 && inputParams_.x2ScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
                                               ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str(),
                                               "The dtype of x2Scale must be BF16, FLOAT16, HIFLOAT4_SCALE, or "
@@ -532,7 +534,8 @@ bool QuantBatchMatmulV4TilingBase::IsX2Hif4PerGroup()
 {
     auto bDtype = context_->GetInputDesc(X2_INDEX)->GetDataType();
     auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
-    if (bDtype == ge::DT_HIFLOAT4 && x2ScaleDesc != nullptr && x2ScaleDesc->GetDataType() == ge::DT_HIFLOAT4_SCALE) {
+    if (bDtype == Ops::NN::DT_HIFLOAT4 && x2ScaleDesc != nullptr &&
+        x2ScaleDesc->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE) {
         return true;
     }
     return false;
@@ -884,8 +887,8 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeQuantType()
     } else {
         inputParams_.hasX2Scale = true;
         auto x2ScaleDesc = context_->GetOptionalInputDesc(X2_SCALE_INDEX);
-        if (x2ScaleDesc != nullptr &&
-            (x2ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0 || x2ScaleDesc->GetDataType() == ge::DT_HIFLOAT4_SCALE)) {
+        if (x2ScaleDesc != nullptr && (x2ScaleDesc->GetDataType() == ge::DT_FLOAT8_E8M0 ||
+                                       x2ScaleDesc->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE)) {
             inputParams_.antiQuantType = QuantType::MX;
         }
     }
