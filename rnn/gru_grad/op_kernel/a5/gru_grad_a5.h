@@ -363,7 +363,22 @@ private:
 
     __aicore__ inline void BuildPlans()
     {
-        BuildOnePlan(this->dgatePlan, this->tiling->dgateMMParam);
+        // A1-P1: 带域强制 N 二分——fp32 定长且 H%128==0 时 dgatePlan 的 baseN/singleCoreN
+        // 夹到 H/2（dgTileCnt_=2，per-band Fixpipe 提供 B0 提前信号点）。仅触 dgate 一路。
+        // H/2≥64 满足 nStep 下限；H/2%16==0 满足对齐；kChunk 由预算自适应（数值容差内）。
+        TCubeTiling dgateT = this->tiling->dgateMMParam;
+        if constexpr (sizeof(DTYPE) == 4) {
+            if (!this->tiling->isSeqLength && (this->H % 128) == 0 && this->H >= 128) {
+                const int64_t halfN = this->H / 2;
+                if (dgateT.baseN > halfN) {
+                    dgateT.baseN = halfN;
+                }
+                if (dgateT.singleCoreN > halfN) {
+                    dgateT.singleCoreN = halfN;
+                }
+            }
+        }
+        BuildOnePlan(this->dgatePlan, dgateT);
         {   // dW^T = xT @ dGi: M/N 交换消费 host tiling
             TCubeTiling t = this->tiling->dwIhMMParam;
             SwapTilingMN(t);
@@ -553,6 +568,14 @@ private:
             ggsync::WaitMToFix();
             ggcube::FixpipeL0CToGm(cGm[n0], c, mExt, nSub, this->H);
             ggsync::WaitFixToM();
+            // A1-P1: 带 0 提前信号——首带 Fixpipe 落地（WaitFixToM 后 L0C 可复用）即发 B0，
+            // 末带仍由 CubeProcess 的 FLAG_C2V 兜底。PIPE_ALL 承重（E2/E4 教训：写缓冲落地
+            // + 协议）；此时带 1 的 MTE2/MTE1 尚未发射，屏障无串行化代价。
+            if (nt == 0 && this->dgTileCnt_ >= 2) {
+                PipeBarrier<PIPE_ALL>();
+                ggsync::CubeSignalVecBand();
+                this->band0Early_ = true;
+            }
         }
     }
 
@@ -911,8 +934,15 @@ private:
         // 时间逆向循环：每步一轮 V->C（消费一次）+ 一轮 C->V（set 一次）——轮次静态配对
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
+            this->band0Early_ = false;   // A1-P1: 每步复位（RunDgateResident 带内置位）
             if (hasRows) {
                 this->DgateStep(tIdx);
+            }
+            // A1-P1: 纪律 1——每步每块恰好一次 B0 set：无行块/非带路径（mExt>CUBE_BLOCK 回退、
+            // dgResident_==0、单 tile 域）未在 GEMM 内发射者由此补发，与 AIV 的 VecWaitCubeBand
+            // 保持轮次静态配对（B0 恒先于 FLAG_C2V 到达，AIV 计算时机不变）。
+            if (!this->band0Early_) {
+                ggsync::CubeSignalVecBand();
             }
             // Fixpipe 的 GM 写在指令退休后仍可能在 write buffer 中未落地；C2V 置位（PIPE_FIX）
             // 只等指令退休。置位前全停排空，保证消费者（AIV MTE2 读）看到最终数据。
@@ -990,6 +1020,7 @@ private:
             // R21: GEMM 窗口——StoreHPrev + hp DCCI + 门/dy 预取移入(原挂 V2C 前串行链, ~2-3us/步);
             // 其 MTE2/MTE3 在 C2V 等待期间异步排空
             this->ProcessVectorTail(tIdx);
+            ggsync::VecWaitCubeBand();  // A1-P1: 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
             ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
                                           // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
@@ -1146,6 +1177,7 @@ private:
     bool pfCapOk_{false};         // 预取容量/单tile判定
     bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
     bool vfMte2Dirty_{false};     // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
+    bool band0Early_{false};      // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
     bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
