@@ -17,6 +17,9 @@
 #define CONV3D_BP_INPUT_SUB_FUNC_POLYPHASE_DIRECT_DENSE_H
 
 struct DirectDenseWork {
+    uint32_t batchIdx;
+    uint32_t groupStart;
+    uint32_t liveGroups;
     uint32_t channelStart;
     uint32_t channelCount;
     uint32_t outputStart;
@@ -39,17 +42,31 @@ __aicore__ inline static int64_t DirectDenseCeilDiv(int64_t value, int64_t divis
     return -DirectDenseFloorDiv(-value, divisor);
 }
 
+__aicore__ inline uint64_t DirectDenseTasks() const
+{
+    uint64_t tasks = uint64_t(tiling_->mDim) * tiling_->nDim;
+    if (!tasks || !tiling_->groupDim || !tiling_->batch || tasks > UINT32_MAX / tiling_->groupDim) {
+        return 0U;
+    }
+    tasks *= tiling_->groupDim;
+    return tasks > UINT32_MAX / tiling_->batch ? 0U : tasks * tiling_->batch;
+}
+
 __aicore__ inline DirectDenseWork DirectDenseGeometry(uint64_t task) const
 {
     DirectDenseWork g;
-    g.channelStart = task / tiling_->mDim * tiling_->singleCoreCin;
-    g.channelCount = MinU32(tiling_->singleCoreCin, tiling_->cin - g.channelStart);
+    uint64_t index = task / tiling_->mDim;
+    g.channelStart = index % tiling_->nDim * tiling_->singleCoreCin;
+    index /= tiling_->nDim;
+    g.groupStart = index % tiling_->groupDim * tiling_->enlarge;
+    g.liveGroups = MinU32(tiling_->enlarge, tiling_->oriGroup - g.groupStart);
+    g.batchIdx = index / tiling_->groupDim;
+    g.channelCount = MinU32(tiling_->singleCoreCin, g.liveGroups * (tiling_->cin / tiling_->oriGroup) - g.channelStart);
     g.outputStart = task % tiling_->mDim * tiling_->singleCoreM;
     g.outputWidth = MinU32(tiling_->singleCoreM, tiling_->wi - g.outputStart);
     int64_t lo = DirectDenseCeilDiv(
         int64_t(g.outputStart) + tiling_->padLeft - int64_t(tiling_->wk - 1) * tiling_->dilationW, tiling_->strideW);
-    int64_t hi = DirectDenseFloorDiv(
-        int64_t(g.outputStart) + g.outputWidth - 1 + tiling_->padLeft, tiling_->strideW);
+    int64_t hi = DirectDenseFloorDiv(int64_t(g.outputStart) + g.outputWidth - 1 + tiling_->padLeft, tiling_->strideW);
     lo = lo < 0 ? 0 : lo;
     hi = hi >= tiling_->wo ? tiling_->wo - 1 : hi;
     g.inputStart = lo < tiling_->wo ? lo : tiling_->wo;
@@ -94,16 +111,15 @@ __simd_vf__ inline static void DirectDensePhase(__ubuf__ float* p, __ubuf__ floa
                 Reg::Add(sum, sum, b, mask);
             }
             Reg::Cast<bfloat16_t, float, Convolution3DBackpropFunc::POLYPHASE_INTRIN_CAST_FP32_TO_BF16>(cast, sum,
-                                                                                                       mask);
+                                                                                                        mask);
             Reg::Scatter(y + uint32_t(c) * pitch + phase + uint32_t(off) * stride, cast, outIx, mask);
         }
     }
 }
-__aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& g, uint32_t cBase, uint32_t pOffset,
-                                           uint32_t yOffset, uint32_t biasOffset)
+__aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& g, uint32_t cBase, uint32_t pOffset, uint32_t yOffset,
+                                           uint32_t biasOffset)
 {
-    LocalTensor<T> output(
-        TPosition::VECIN, yOffset, tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM));
+    LocalTensor<T> output(TPosition::VECIN, yOffset, tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM));
     LocalTensor<float> p(TPosition::VECIN, pOffset, tiling_->baseM * tiling_->baseN);
     LocalTensor<float> bias(TPosition::VECIN, biasOffset, DirectDenseAlign(tiling_->singleCoreCin, 8));
     Duplicate(output, T(0), output.GetSize());
@@ -128,61 +144,116 @@ __aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& g, uint32_t cB
             taps = (tiling_->wk - 1 - first) / step + 1;
         }
         int64_t input = taps ?
-            (int64_t(g.outputStart) + phase + tiling_->padLeft - int64_t(first) * tiling_->dilationW) /
-                    tiling_->strideW -
-                g.inputStart :
-            0;
+                            (int64_t(g.outputStart) + phase + tiling_->padLeft - int64_t(first) * tiling_->dilationW) /
+                                    tiling_->strideW -
+                                g.inputStart :
+                            0;
         DirectDensePhase((__ubuf__ float*)p.GetPhyAddr() + uint32_t(cBase * tiling_->wk * tiling_->baseM),
                          (__ubuf__ float*)bias.GetPhyAddr(), (__ubuf__ T*)output.GetPhyAddr(), g.channelCount,
-                         tiling_->wk,
-                         tiling_->baseM, DirectDenseAlign(tiling_->singleCoreM),
-                         (g.outputWidth - 1 - phase) / tiling_->strideW + 1, phase, tiling_->strideW, first, step,
-                         taps, input, tiling_->dilationW / a, g.inputWidth, HasBias());
+                         tiling_->wk, tiling_->baseM, DirectDenseAlign(tiling_->singleCoreM),
+                         (g.outputWidth - 1 - phase) / tiling_->strideW + 1, phase, tiling_->strideW, first, step, taps,
+                         input, tiling_->dilationW / a, g.inputWidth, HasBias());
     }
 }
 __aicore__ inline void DirectDenseCopyA(const DirectDenseWork& g, uint32_t start, uint32_t span, uint32_t offset)
 {
+    const uint32_t ci = tiling_->cout / tiling_->oriGroup;
+    const uint32_t validChannels = g.liveGroups * ci;
     LocalTensor<T> a(TPosition::A1, offset, tiling_->baseM * span);
-    if (g.inputWidth != tiling_->baseM || start >= tiling_->cout || MinU32(span, tiling_->cout - start) != span) {
+    if (g.inputWidth != tiling_->baseM || start >= validChannels || MinU32(span, validChannels - start) != span) {
         Convolution3DBackpropFunc::PolyphaseZeroL1(a);
         PipeBarrier<PIPE_MTE2>();
     }
-    if (g.inputWidth && start < tiling_->cout) {
+    if (g.inputWidth && start < validChannels) {
         Dn2NzParams cp;
         cp.dnNum = 1;
         cp.nValue = g.inputWidth;
-        cp.dValue = MinU32(span, tiling_->cout - start);
+        cp.dValue = MinU32(span, validChannels - start);
         cp.srcDnMatrixStride = tiling_->wo;
         cp.srcDValue = tiling_->wo;
         cp.dstNzMatrixStride = tiling_->baseM * 16;
         cp.dstNzC0Stride = tiling_->baseM;
         cp.dstNzNStride = 1;
-        DataCopy(a, dedyGm_[uint64_t(start) * tiling_->wo + g.inputStart], cp);
+        const uint64_t channel = uint64_t(g.batchIdx) * tiling_->cout + uint64_t(g.groupStart) * ci + start;
+        DataCopy(a, dedyGm_[channel * tiling_->wo + g.inputStart], cp);
     }
 }
 __aicore__ inline void DirectDenseCopyB(const DirectDenseWork& g, uint32_t start, uint32_t span, uint32_t offset)
 {
+    const uint32_t ci = tiling_->cout / tiling_->oriGroup, co = tiling_->cin / tiling_->oriGroup;
     LocalTensor<T> b(TPosition::B1, offset, tiling_->baseN * span);
-    if (g.channelCount * tiling_->wk != tiling_->baseN || start >= tiling_->cout ||
-        MinU32(span, tiling_->cout - start) != span) {
+    if (g.channelCount * tiling_->wk != tiling_->baseN || start >= ci || MinU32(span, ci - start) != span) {
         Convolution3DBackpropFunc::PolyphaseZeroL1(b);
         PipeBarrier<PIPE_MTE2>();
     }
-    if (start < tiling_->cout) {
+    if (start < ci) {
         Dn2NzParams cp;
         cp.dnNum = 1;
         cp.nValue = g.channelCount * tiling_->wk;
-        cp.dValue = MinU32(span, tiling_->cout - start);
-        cp.srcDnMatrixStride = tiling_->cin * tiling_->wk;
-        cp.srcDValue = tiling_->cin * tiling_->wk;
+        cp.dValue = MinU32(span, ci - start);
+        cp.srcDnMatrixStride = uint64_t(co) * tiling_->wk;
+        cp.srcDValue = uint64_t(co) * tiling_->wk;
         cp.dstNzMatrixStride = tiling_->baseN * 16;
         cp.dstNzC0Stride = tiling_->baseN;
         cp.dstNzNStride = 1;
-        DataCopy(b, filterGm_[(uint64_t(start) * tiling_->cin + g.channelStart) * tiling_->wk], cp);
+        DataCopy(b, filterGm_[((uint64_t(g.groupStart) * ci + start) * co + g.channelStart) * tiling_->wk], cp);
     }
 }
-__aicore__ inline void DirectDenseLoadL0(
-    uint32_t aOffset, uint32_t bOffset, uint32_t aK, uint32_t bK, uint32_t bank)
+// Only E>1 uses this full-resident, block-diagonal B. E=1 retains CopyB above.
+__aicore__ inline void DirectDensePrepareGroupB(const DirectDenseWork& g, uint32_t biasOffset, uint32_t& cachedGroup,
+                                                uint32_t& cachedChannel)
+{
+    if (tiling_->enlarge == 1U || !g.inputWidth || (cachedGroup == g.groupStart && cachedChannel == g.channelStart)) {
+        return;
+    }
+    CrossCoreWaitFlag<4, PIPE_V>(3);
+    const uint32_t ci = tiling_->cout / tiling_->oriGroup, co = tiling_->cin / tiling_->oriGroup;
+    const uint32_t k = tiling_->kValueSegment, n = tiling_->baseN;
+    const uint32_t packBytes = DirectDenseAlign(2U * k * n, 32U);
+    const uint32_t packOffset = biasOffset + DirectDenseAlign(4U * tiling_->singleCoreCin, 32U);
+    LocalTensor<T> dn(TPosition::VECIN, packOffset, k * n);
+    LocalTensor<T> nz(TPosition::VECIN, packOffset + packBytes, k * n);
+    LocalTensor<uint16_t> index(TPosition::VECIN, packOffset + 2U * packBytes, 128U);
+    Duplicate(dn, T(0), k * n);
+    SetFlag<HardEvent::V_MTE2>(2);
+    WaitFlag<HardEvent::V_MTE2>(2);
+    NdDmaParams<T, 3> cp;
+    cp.loopInfo.loopSize[0] = co * tiling_->wk;
+    cp.loopInfo.loopSize[1] = ci;
+    cp.loopInfo.loopSize[2] = g.liveGroups;
+    cp.loopInfo.loopSrcStride[0] = 1U;
+    cp.loopInfo.loopSrcStride[1] = co * tiling_->wk;
+    cp.loopInfo.loopSrcStride[2] = uint64_t(ci) * co * tiling_->wk;
+    cp.loopInfo.loopDstStride[0] = 1U;
+    cp.loopInfo.loopDstStride[1] = n;
+    cp.loopInfo.loopDstStride[2] = ci * n + co * tiling_->wk;
+    NdDmaDci();
+    DataCopy<T, 3, POLYPHASE_NDDMA_CONFIG>(dn, filterGm_[uint64_t(g.groupStart) * ci * co * tiling_->wk], cp);
+    SetFlag<HardEvent::MTE2_V>(2);
+    WaitFlag<HardEvent::MTE2_V>(2);
+    SetFlag<HardEvent::V_S>(2);
+    WaitFlag<HardEvent::V_S>(2);
+    for (uint32_t i = 0U; i < 16U; ++i) {
+        index.SetValue(i, static_cast<uint16_t>(i * n));
+    }
+    SetFlag<HardEvent::S_V>(2);
+    WaitFlag<HardEvent::S_V>(2);
+    auto idx = (__ubuf__ uint16_t*)index.GetPhyAddr();
+    Convolution3DBackpropFunc::ExpandGatherIdxByStride<uint16_t>(idx, 7U, 16U, 16U, 16U, 1U);
+    PipeBarrier<PIPE_V>();
+    Convolution3DBackpropFunc::GatherDn2Nz4Group<T, uint16_t>(idx, (__ubuf__ T*)dn.GetPhyAddr(),
+                                                              (__ubuf__ T*)nz.GetPhyAddr(), k / 16U, 1U, n / 8U,
+                                                              16U * n, 8U, 16U * n, 16U * n, 128U);
+    SetFlag<HardEvent::V_MTE3>(2);
+    WaitFlag<HardEvent::V_MTE3>(2);
+    LocalTensor<T> b(TPosition::B1, 2U * tiling_->baseM * k, k * n);
+    DataCopyParams copy{1U, static_cast<uint16_t>(2U * k * n / 32U), 0U, 0U};
+    DataCopy(b, nz, copy);
+    CrossCoreSetFlag<4, PIPE_MTE3>(4);
+    cachedGroup = g.groupStart;
+    cachedChannel = g.channelStart;
+}
+__aicore__ inline void DirectDenseLoadL0(uint32_t aOffset, uint32_t bOffset, uint32_t aK, uint32_t bK, uint32_t bank)
 {
     const uint32_t m = tiling_->baseM, n = tiling_->baseN, k = tiling_->baseK;
     LocalTensor<T> a1(TPosition::A1, aOffset, 1), b1(TPosition::B1, bOffset, 1);
@@ -237,8 +308,9 @@ __aicore__ inline void DirectDenseCube(uint32_t block)
     const uint32_t chunk = af ? (bf ? tiling_->kValueSegment : kb) : ka;
     const uint32_t chunks = (tiling_->kValueSegment + chunk - 1) / chunk;
     const uint32_t pBytes = m * n * 4;
-    const uint64_t tasks = uint64_t(tiling_->mDim) * tiling_->nDim;
+    const uint64_t tasks = DirectDenseTasks();
     uint32_t ordinal = 0;
+    uint32_t cachedBGroup = tiling_->oriGroup;
     uint32_t cachedBChannel = tiling_->cin;
     SetFlag<HardEvent::MTE1_MTE2>(7);
     SetFlag<HardEvent::M_MTE1>(0);
@@ -252,11 +324,19 @@ __aicore__ inline void DirectDenseCube(uint32_t block)
         }
         WaitFlag<HardEvent::MTE1_MTE2>(7);
         if (g.inputWidth) {
+            const bool bMiss = cachedBGroup != g.groupStart || cachedBChannel != g.channelStart;
+            if (tiling_->enlarge > 1U && bMiss) {
+                CrossCoreSetFlag<4, PIPE_MTE1>(3);
+                CrossCoreWaitFlag<4, PIPE_MTE1>(4);
+                cachedBGroup = g.groupStart;
+                cachedBChannel = g.channelStart;
+            }
             if (af) {
                 DirectDenseCopyA(g, 0, ka, 0);
             }
-            if (bf && cachedBChannel != g.channelStart) {
+            if (tiling_->enlarge == 1U && bf && bMiss) {
                 DirectDenseCopyB(g, 0, kb, bBase);
+                cachedBGroup = g.groupStart;
                 cachedBChannel = g.channelStart;
             }
             for (uint32_t c = 0; c < MinU32(chunks, 2); ++c) {
@@ -276,8 +356,8 @@ __aicore__ inline void DirectDenseCube(uint32_t block)
                 for (uint32_t kk = begin; kk < end; kk += k0, ++iteration) {
                     const event_t lane = static_cast<event_t>(iteration & 1);
                     WaitFlag<HardEvent::M_MTE1>(lane);
-                    DirectDenseLoadL0(af ? 0 : bank * aBytes, bBase + (bf ? 0 : bank * bBytes),
-                                      af ? kk : kk - begin, bf ? kk : kk - begin, lane);
+                    DirectDenseLoadL0(af ? 0 : bank * aBytes, bBase + (bf ? 0 : bank * bBytes), af ? kk : kk - begin,
+                                      bf ? kk : kk - begin, lane);
                     SetFlag<HardEvent::MTE1_M>(lane);
                     WaitFlag<HardEvent::MTE1_M>(lane);
                     LocalTensor<T> a2(TPosition::A2, uint32_t(lane) * m * k0 * 2, m * k0),
@@ -309,8 +389,7 @@ __aicore__ inline void DirectDenseCube(uint32_t block)
             LocalTensor<float> p(TPosition::VECIN, outBank * pBytes, m * n);
             Convolution3DBackpropFunc::PolyphaseFixpipeToUb(p, acc, m, n, m, m, QuantMode_t::NoQuant);
             if constexpr (dualAiv) {
-                Convolution3DBackpropFunc::PolyphaseFixpipeToUb<float, true>(
-                    p, acc, m, n, m, m, QuantMode_t::NoQuant);
+                Convolution3DBackpropFunc::PolyphaseFixpipeToUb<float, true>(p, acc, m, n, m, m, QuantMode_t::NoQuant);
             }
             SetFlag<HardEvent::FIX_M>(0);
             WaitFlag<HardEvent::FIX_M>(0);
@@ -343,7 +422,7 @@ __aicore__ inline void DirectDenseBias(const DirectDenseWork& g, uint32_t offset
     LocalTensor<float> bias(TPosition::VECIN, offset, DirectDenseAlign(tiling_->singleCoreCin, 8));
     DataCopyExtParams cp{1, uint32_t(g.channelCount * 4), 0, 0, 0};
     DataCopyPadExtParams<float> pad{true, 0, 0, 0.0f};
-    DataCopyPad(bias, biasGm_[g.channelStart], cp, pad);
+    DataCopyPad(bias, biasGm_[uint64_t(g.groupStart) * (tiling_->cin / tiling_->oriGroup) + g.channelStart], cp, pad);
     SetFlag<HardEvent::MTE2_V>(0);
     WaitFlag<HardEvent::MTE2_V>(0);
 }
@@ -354,23 +433,25 @@ __aicore__ inline void DirectDenseStore(const DirectDenseWork& g, uint32_t offse
     SetFlag<HardEvent::V_MTE3>(0);
     WaitFlag<HardEvent::V_MTE3>(0);
     DataCopyExtParams cp{static_cast<uint16_t>(g.channelCount), g.outputWidth * 2,
-                         (pitch - DirectDenseAlign(g.outputWidth)) / 16,
-                         (tiling_->wi - g.outputWidth) * 2, 0};
-    DataCopyPad(yGm_[uint64_t(g.channelStart) * tiling_->wi + g.outputStart], y, cp);
+                         (pitch - DirectDenseAlign(g.outputWidth)) / 16, int64_t(tiling_->wi - g.outputWidth) * 2, 0};
+    const uint64_t channel = uint64_t(g.batchIdx) * tiling_->cin +
+                             uint64_t(g.groupStart) * (tiling_->cin / tiling_->oriGroup) + g.channelStart;
+    DataCopyPad(yGm_[channel * tiling_->wi + g.outputStart], y, cp);
 }
 __aicore__ inline void DirectDenseVector(uint32_t block)
 {
     const uint32_t pBytes = tiling_->baseM * tiling_->baseN * 4;
-    const uint32_t yBytes =
-        DirectDenseAlign(tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM) * 2, 32);
+    const uint32_t yBytes = DirectDenseAlign(tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM) * 2, 32);
     const uint32_t biasOffset = 2 * pBytes + 2 * yBytes;
-    const uint64_t tasks = uint64_t(tiling_->mDim) * tiling_->nDim;
+    const uint64_t tasks = DirectDenseTasks();
+    uint32_t cachedBGroup = tiling_->oriGroup, cachedBChannel = tiling_->cin;
     CrossCoreSetFlag<4, PIPE_MTE3>(0);
     CrossCoreSetFlag<4, PIPE_MTE3>(1);
     uint32_t ordinal = 0;
     for (uint64_t task = block; task < tasks; task += tiling_->coreNum, ++ordinal) {
         const auto g = DirectDenseGeometry(task);
         uint32_t bank = ordinal & 1;
+        DirectDensePrepareGroupB(g, biasOffset, cachedBGroup, cachedBChannel);
         CrossCoreWaitFlag<4, PIPE_V>(bank);
         DirectDenseBias(g, biasOffset);
         if (!g.inputWidth) {
@@ -386,16 +467,20 @@ __aicore__ inline void DirectDenseVector(uint32_t block)
 __aicore__ inline void DirectDenseDualVector(uint32_t block)
 {
     const uint32_t pBytes = tiling_->baseM * tiling_->baseN * 4;
-    const uint32_t yBytes =
-        DirectDenseAlign(tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM) * 2, 32);
+    const uint32_t yBytes = DirectDenseAlign(tiling_->singleCoreCin * DirectDenseAlign(tiling_->singleCoreM) * 2, 32);
     const uint32_t biasOffset = 2 * pBytes + 2 * yBytes;
     const uint32_t lane = GetSubBlockIdx();
     auto g = DirectDenseGeometry(block);
+    CrossCoreSetFlag<4, PIPE_MTE3>(0);
+    CrossCoreSetFlag<4, PIPE_MTE3>(1);
+    if (!lane) {
+        uint32_t cachedBGroup = tiling_->oriGroup, cachedBChannel = tiling_->cin;
+        DirectDensePrepareGroupB(g, biasOffset, cachedBGroup, cachedBChannel);
+    }
+    // B uses the full unsplit group; each lane offsets only its bias/output slice.
     const uint32_t half = (g.channelCount + 1U) / 2U, cBase = lane ? half : 0U;
     g.channelCount = lane ? g.channelCount - half : half;
     g.channelStart += cBase;
-    CrossCoreSetFlag<4, PIPE_MTE3>(0);
-    CrossCoreSetFlag<4, PIPE_MTE3>(1);
     CrossCoreWaitFlag<4, PIPE_V>(0);
     if (g.channelCount) {
         DirectDenseBias(g, biasOffset);
@@ -417,17 +502,57 @@ __aicore__ inline void DirectDenseDualVector(uint32_t block)
         CrossCoreSetFlag<4, PIPE_MTE3>(2);
     }
 }
+__aicore__ inline bool DirectDenseGroupsValid() const
+{
+    if (tiling_->enlarge == 1U) {
+        return true;
+    }
+    // Host enforces the actual platform resources. Check the packed wire before any flags.
+    if (tiling_->cout > 768U || tiling_->cin > 768U || tiling_->oriGroup > 768U || tiling_->strideW > 64U ||
+        tiling_->dilationW != 1U) {
+        return false;
+    }
+    const uint64_t ci = tiling_->cout / tiling_->oriGroup, co = tiling_->cin / tiling_->oriGroup;
+    const uint64_t c = tiling_->enlarge * co;
+    const uint64_t k = DirectDenseAlign(tiling_->enlarge * ci), n = tiling_->baseN;
+    const uint64_t m = tiling_->baseM, w = tiling_->singleCoreM, k0 = tiling_->baseK;
+    if (c * tiling_->wk > 1024U || n != DirectDenseAlign(c * tiling_->wk) || tiling_->singleCoreCin != c ||
+        tiling_->kValueSegment != k || tiling_->singleCoreCout != k || tiling_->nDim != 1U ||
+        tiling_->reserved[2] != 3U || tiling_->al1Pbuffer != 1U || tiling_->bl1Pbuffer != 1U || k0 == 0U ||
+        k0 % 16U != 0U || k % k0 != 0U || uint64_t(tiling_->stepKa) * k0 != k || uint64_t(tiling_->stepKb) * k0 != k ||
+        m == 0U || m > 16384U || m % 16U != 0U || w > 65520U || k * n > UINT16_MAX || n * 15U + 7U > UINT16_MAX ||
+        tiling_->group != tiling_->groupDim || tiling_->cinG != c || tiling_->coutG != tiling_->enlarge * ci ||
+        tiling_->cin1G != (c + 15U) / 16U || tiling_->cout1G != (tiling_->enlarge * ci + 15U) / 16U ||
+        tiling_->singleCoreGroup != 1U || ci * n + co * tiling_->wk >= (1U << 20U)) {
+        return false;
+    }
+    const uint64_t ub = 2U * DirectDenseAlign(4U * m * n, 32U) +
+                        2U * DirectDenseAlign(2U * c * DirectDenseAlign(w), 32U) + DirectDenseAlign(4U * c, 32U) +
+                        2U * DirectDenseAlign(2U * k * n, 32U) + 256U;
+    return ub <= 253952U && 2U * (m + n) * k <= 524288U && 4U * m * k0 <= 65536U && 4U * n * k0 <= 65536U &&
+           4U * m * n <= 262144U;
+}
 template <bool dualAiv>
 __aicore__ inline void DirectDenseProcess()
 {
     const uint32_t block = GetAicBlockIdx();
-    if (block >= tiling_->coreNum) {
+    const uint64_t tasks = DirectDenseTasks();
+    if (!tasks || !tiling_->coreNum || block >= tiling_->coreNum || block >= tasks || !tiling_->oriGroup ||
+        !tiling_->enlarge || tiling_->enlarge > MinU32(16U, tiling_->oriGroup) ||
+        tiling_->groupDim != (uint64_t(tiling_->oriGroup) + tiling_->enlarge - 1U) / tiling_->enlarge ||
+        tiling_->cout % tiling_->oriGroup != 0U || tiling_->cin % tiling_->oriGroup != 0U || !tiling_->singleCoreCin ||
+        !tiling_->singleCoreM || !tiling_->cout || !tiling_->cin || !tiling_->wo || !tiling_->wi || !tiling_->wk ||
+        !tiling_->strideW || !tiling_->dilationW) {
+        return;
+    }
+    const uint64_t co = uint64_t(tiling_->cin / tiling_->oriGroup) * tiling_->enlarge;
+    if (tiling_->mDim != (uint64_t(tiling_->wi) + tiling_->singleCoreM - 1U) / tiling_->singleCoreM ||
+        tiling_->nDim != (co + tiling_->singleCoreCin - 1U) / tiling_->singleCoreCin || !DirectDenseGroupsValid()) {
         return;
     }
     if constexpr (dualAiv) {
-        // uint32*uint32 is exact in uint64; dual AIV requires a single wave.
-        const uint64_t tasks = uint64_t(tiling_->mDim) * tiling_->nDim;
-        if (!tasks || tasks > tiling_->coreNum) {
+        // Both AIV lanes participate only when the complete batch/group work is one wave.
+        if (tasks > tiling_->coreNum) {
             return;
         }
         if (block >= tasks) {

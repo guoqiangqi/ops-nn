@@ -1,5 +1,15 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file conv3d_dx_polyphase.h
  * Conv3DTransposeV2 one-dimensional polyphase kernel.
  */
 #ifndef CONV3D_DX_POLYPHASE_H
@@ -19,7 +29,6 @@ constexpr uint8_t POLYPHASE_SYNC_MODE = 4U;
 constexpr uint8_t POLYPHASE_FLAG_ID_MAX = 16U;
 constexpr uint8_t POLYPHASE_VERSION = 2U;
 constexpr uint8_t POLYPHASE_MODE_PHASED = 0U;
-constexpr uint8_t POLYPHASE_MODE_GENERAL_DEPTHWISE = 1U;
 constexpr uint8_t POLYPHASE_MODE_DIRECT_DENSE = 2U;
 constexpr uint8_t POLYPHASE_ALL_PHASE_B1 = 1U;
 constexpr uint8_t POLYPHASE_ONE_PHASE_B1 = 2U;
@@ -43,39 +52,6 @@ struct PolyphaseMemoryLayout {
     uint64_t biasOffsetBytes = 0U;
     uint64_t indexOffsetBytes = 0U;
     uint64_t outputBankPitchBytes = 0U;
-};
-
-struct GeneralDwPhase {
-    uint64_t first = 0U;
-    uint64_t count = 0U;
-    int64_t alpha = 0;
-};
-
-struct GeneralDwLayout {
-    uint64_t gcd = 0U;
-    uint64_t step = 0U;
-    uint64_t deltaHw = 0U;
-    uint64_t inverse = 0U;
-    uint64_t qmax = 0U;
-    uint64_t phases = 0U;
-    uint64_t H = 0U;
-    uint64_t Jtotal = 0U;
-    uint64_t mDim = 0U;
-    uint64_t tasks = 0U;
-    uint64_t A1Bytes = 0U;
-    uint64_t phaseB1Bytes = 0U;
-    uint64_t b1BankBytes = 0U;
-    uint64_t a2BankBytes = 0U;
-    uint64_t b2BankBytes = 0U;
-    uint64_t outputM = 0U;
-    uint64_t rowElements = 0U;
-    uint64_t phaseElements = 0U;
-    uint64_t phaseBf16OffsetBytes = 0U;
-    uint64_t outputOffsetBytes = 0U;
-    uint64_t biasOffsetBytes = 0U;
-    uint64_t indexOffsetBytes = 0U;
-    uint64_t outputBankPitchBytes = 0U;
-    int64_t alphaMin = 0;
 };
 
 __aicore__ inline uint64_t PolyphaseAlignUp(uint64_t value, uint64_t alignment)
@@ -114,19 +90,17 @@ public:
         const bool coarse = (flags & POLYPHASE_COARSE_FLAG) != 0U;
         const bool persistL0 = (flags & POLYPHASE_PERSIST_L0_FLAG) != 0U;
         const bool dualAiv = (flags & POLYPHASE_DUAL_AIV_FLAG) != 0U;
-        const bool common = version == POLYPHASE_VERSION && mode <= POLYPHASE_MODE_DIRECT_DENSE &&
-                            (flags & ~POLYPHASE_KNOWN_FLAGS) == 0U && hasBias == (bias != nullptr) &&
+        const bool common = version == POLYPHASE_VERSION && (flags & ~POLYPHASE_KNOWN_FLAGS) == 0U &&
+                            hasBias == (bias != nullptr) &&
                             tilingData.isBiasFullLoad == static_cast<uint32_t>(hasBias) &&
                             tilingData.enableFullLoad == residency;
         const bool phased = mode == POLYPHASE_MODE_PHASED && !dualAiv &&
                             (residency == POLYPHASE_ALL_PHASE_B1 || residency == POLYPHASE_ONE_PHASE_B1) &&
                             (!coarse || dense) &&
                             (!persistL0 || (!dense && !coarse && !hasBias && residency == POLYPHASE_ALL_PHASE_B1));
-        const bool general = mode == POLYPHASE_MODE_GENERAL_DEPTHWISE && !dense && !coarse && !persistL0 &&
-                             !dualAiv && residency <= 1U;
         const bool directDense = mode == POLYPHASE_MODE_DIRECT_DENSE && dense && !coarse && !persistL0 &&
                                  residency <= 3U;
-        initValid_ = common && (phased || general || directDense);
+        initValid_ = common && (phased || directDense);
         if (!initValid_) {
             return;
         }
@@ -152,9 +126,6 @@ public:
                     ProcessPhased<false>();
                 }
                 break;
-            case POLYPHASE_MODE_GENERAL_DEPTHWISE:
-                GeneralDepthwiseProcess();
-                break;
             case POLYPHASE_MODE_DIRECT_DENSE:
                 if ((tiling_->reserved[3] & POLYPHASE_DUAL_AIV_FLAG) != 0U) {
                     DirectDenseProcess<true>();
@@ -170,7 +141,6 @@ public:
 private:
 #include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_pipeline.h"
 #include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_direct_dense.h"
-#include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_general_depthwise.h"
 
     const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
     GlobalTensor<T> filterGm_;
@@ -178,7 +148,6 @@ private:
     GlobalTensor<T> yGm_;
     GlobalTensor<float> biasGm_;
     PolyphaseMemoryLayout memoryLayout_;
-    GeneralDwLayout dwLayout_{};
     bool initValid_ = false;
 };
 
