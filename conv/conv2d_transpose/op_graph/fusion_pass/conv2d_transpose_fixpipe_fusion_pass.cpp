@@ -1113,7 +1113,7 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
         {"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"filter", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
-        {"scale", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}};
+        {isDualOutput ? "scale0" : "scale", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}};
     if (isDualOutput) {
         extendInputDefs.push_back({"scale1", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
