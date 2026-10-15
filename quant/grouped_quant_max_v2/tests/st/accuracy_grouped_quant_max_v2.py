@@ -18,6 +18,7 @@ CASES = [
     ("dynamic_tensor_bf16", (128, 256), torch.bfloat16, None, None, True),
     ("static_tensor_fp16", (128, 256), torch.float16, [0.125], None, False),
     ("dynamic_group_bf16", (12, 256), torch.bfloat16, None, [0, 3, 3, 12], True),
+    ("dynamic_group_zero_bf16", (12, 256), torch.bfloat16, None, [0, 1, 1, 12], True),
     ("static_group_fp32", (12, 256), torch.float32, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], True),
     ("static_group_no_amax", (12, 256), torch.float16, [0.25, 0.5, 1.0, 2.0], [0, 3, 3, 12], False),
     ("dynamic_tensor_e5m2", (128, 256), torch.bfloat16, None, None, True),
