@@ -11,7 +11,7 @@ from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401 - registers the NPU backend
-from cann_ops_nn.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
+from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_v2
 
 
 CASES = [
