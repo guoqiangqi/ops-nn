@@ -28,21 +28,20 @@
  *     built-in ApplyFtrl -- exactly what the legacy registration did (plain
  *     direct mapping).
  *
- * The custom parse wrapper (unlike the ApplyAdagradDA plugin, which registers
- * AutoMappingByOpFn directly) exists for one reason: the InplaceApplyFtrl
- * kernel does not implement the multiply_linear_by_lr=true semantics, so the
- * attr is rejected on the Inplace path to avoid silently wrong numerics. The
- * built-in A2 target keeps the legacy behaviour (attr dropped silently by
- * auto-mapping), matching the pre-existing sibling plugin.
+ * The TF attr multiply_linear_by_lr is NOT implemented by InplaceApplyFtrl
+ * (the kernel implements the standard formula) nor declared on its proto, so
+ * it is silently dropped by auto-mapping and the op always computes the
+ * standard-branch numerics -- the same behaviour the built-in A2 target
+ * has always had. Callers relying on multiply_linear_by_lr=true semantics
+ * get no error and standard-formula results (accepted product decision).
  *
  * The target name is resolved ONCE at .so load time (static initialiser):
  * REGISTER_CUSTOM_OP(name) is just `static OpReceiver r = OpRegistrationData(name)...`,
- * so the name may be a runtime expression. Two unconditional registrations
+ * so the name may be runtime expression. Two unconditional registrations
  * would shadow each other (the registry maps each origin type to a single
  * entry) and a parse function cannot retype its dst (no SetType API), so a
  * load-time decision is the only way to keep both sides sub-graph free.
  */
-#include <string>
 #include <vector>
 
 #include "register/register.h"
@@ -59,33 +58,15 @@ namespace domi {
  * ------------------------------------------------------------------------- */
 static bool g_isInplaceTarget = IsSocVersionAtLeast(950);
 
-/* Direct mapping on both sides: dst is of the load-time chosen type
- * (InplaceApplyFtrl on Ascend950+, ApplyFtrl elsewhere). The wrapper exists
- * solely for the multiply_linear_by_lr guard on the Inplace path. */
-static Status ParseParamsApplyFtrl(const ge::Operator& src, ge::Operator& dst)
-{
-    if (AutoMappingByOpFn(src, dst) != SUCCESS) {
-        OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
-        return FAILED;
-    }
-    if (!g_isInplaceTarget) {
-        return SUCCESS;
-    }
-    bool multiplyLinearByLr = false;
-    (void)src.GetAttr("multiply_linear_by_lr", multiplyLinearByLr);
-    if (multiplyLinearByLr) {
-        OP_LOGE(GetOpName(dst).c_str(), "multiply_linear_by_lr=true is unsupported by InplaceApplyFtrl.");
-        return FAILED;
-    }
-    return SUCCESS;
-}
-
 /* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
- * a runtime expression resolved at .so load time. */
+ * a runtime expression resolved at .so load time. Parameter mapping is the
+ * framework helper registered directly (the repo-wide pattern, 131+ plugins):
+ * inputs/attrs flow by name, V1's single data output maps to output 0 by
+ * index, the Resource variant has no data outputs to map. */
 static OpReceiver register_apply_ftrl =
     OpRegistrationData(g_isInplaceTarget ? "InplaceApplyFtrl" : "ApplyFtrl")
         .FrameworkType(TENSORFLOW)
         .OriginOpType(std::vector<ge::AscendString>{"ApplyFtrl", "ResourceApplyFtrl"})
-        .ParseParamsByOperatorFn(ParseParamsApplyFtrl)
+        .ParseParamsByOperatorFn(AutoMappingByOpFn)
         .ImplyType(ImplyType::TVM);
 } // namespace domi
