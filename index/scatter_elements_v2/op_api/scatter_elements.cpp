@@ -18,6 +18,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "acl/acl_rt.h"
 
 using namespace op;
 
@@ -107,6 +108,50 @@ static bool IsArch22ScatterElementsV2Reduction(const std::string& reduction)
 static bool ShouldPreferScatterElementsV2OnArch22(const std::string& reduction)
 {
     return IsArch22SocVersion() && IsArch22ScatterElementsV2Reduction(reduction);
+}
+
+// arch22 设备侧仅 cache-op 分支支持 BOOL（SetCacheOpTiling）；通用分支 Init() 的
+// dtype 链没有 bool，会报 "var only support float, float16, int32, uint8, int8, bf16."
+// 并使 tiling 失败（561103）。因此 host 在放行 BOOL 前必须复刻 cache-op 的准入条件。
+constexpr int64_t CACHE_OP_SCATTER_DIM_LIMIT = 40000;  // 与 tiling 的 CACHE_OP_X_LOCAL_LENGTH 对齐
+
+static int64_t GetDeterministicOptValue()
+{
+    int64_t deterministicValue = 0;
+    aclError aclRet = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (aclRet != ACL_SUCCESS) {
+        OP_LOGW("Failed to obtain the deterministicValue.");
+        return 0;
+    }
+    return deterministicValue;
+}
+
+// BOOL 走 ScatterElementsV2 的前置条件：
+//   1) 非确定性模式（arch22 tiling 在确定性模式下关闭 cache-op）；
+//   2) 被 scatter 的那一维小于 cache-op 行容量上限（>= 40000 时 cache-op 被拒）。
+// 任一不满足则不放行，回落到 legacy ScatterElements(AICPU)：慢但结果正确。
+static bool IsBoolCacheOpViable(const aclTensor* data, const std::string& reduction, int64_t axis)
+{
+    if (reduction != "none") {
+        return false;
+    }
+    if (IsArch22SocVersion() && GetDeterministicOptValue() != 0) {
+        OP_LOGD("ScatterElementsV2 cache-op disabled in deterministic mode on arch22.");
+        return false;
+    }
+    auto dataShape = data->GetViewShape();
+    auto dataDimNum = static_cast<int64_t>(dataShape.GetDimNum());
+    if (axis < 0) {
+        axis += dataDimNum;
+    }
+    if (axis < 0 || axis >= dataDimNum) {
+        return false;
+    }
+    if (dataShape.GetDim(axis) >= CACHE_OP_SCATTER_DIM_LIMIT) {
+        OP_LOGD("ScatterElementsV2 cache-op not support bool when scatter dim >= 40000.");
+        return false;
+    }
+    return true;
 }
 
 // 判断是否可以合轴： 当data_shape和indices_shape仅在axis取值不一致时可以合轴
@@ -294,9 +339,12 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
         return UseAicore310P(data, indices, axis, dataDimSize, reduction);
     }
 
-    // 如果dtype不支持
-    if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
-        return false;
+    // 如果dtype不支持（BOOL 仅在 reduction == "none" 且 cache-op 可用时支持）
+    bool aicore910bSupported = CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST);
+    if (!aicore910bSupported) {
+        if (data->GetDataType() != op::DataType::DT_BOOL || !IsBoolCacheOpViable(data, reduction, axis)) {
+            return false;
+        }
     }
 
     if (axis != dataDimSize - 1 && axis != 0) {
