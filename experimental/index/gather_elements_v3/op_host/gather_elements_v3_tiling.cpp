@@ -34,6 +34,34 @@
 #include "../op_kernel/gather_elements_v3_tiling_key.h"
 
 namespace optiling {
+namespace {
+constexpr uint64_t U32_MAX_VALUE = 0xffffffffULL;
+
+static bool GetU32Product(const gert::Shape& shape, uint64_t begin, uint64_t end, uint32_t& result)
+{
+    uint64_t product = 1;
+    for (uint64_t i = begin; i < end; ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim < 0) {
+            return false;
+        }
+        const uint64_t dimSize = static_cast<uint64_t>(dim);
+        if (dimSize > U32_MAX_VALUE || (dimSize != 0 && product > U32_MAX_VALUE / dimSize)) {
+            return false;
+        }
+        product *= dimSize;
+    }
+    result = static_cast<uint32_t>(product);
+    return true;
+}
+
+static bool ShapeProductFitsU32(const gert::Shape& shape, uint64_t begin, uint64_t end)
+{
+    uint32_t ignored = 0;
+    return GetU32Product(shape, begin, end, ignored);
+}
+} // namespace
+
 constexpr uint32_t WS_SYS_SIZE = 0;
 struct GatherElementsV3CompileInfo {};
 
@@ -64,6 +92,8 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     // ---------- 2. 输入 shape ----------
     auto xShape = context->GetInputShape(0)->GetStorageShape();
     auto idxShape = context->GetInputShape(1)->GetStorageShape();
+    OP_CHECK_IF(idxShape.GetDimNum() != xShape.GetDimNum(), OP_LOGE(context, "x and index ranks must match"),
+                return ge::GRAPH_FAILED);
 
     // ---------- 3. 获取 dim ----------
     uint64_t dim = 0;
@@ -84,17 +114,15 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
         alignNum = 1;
 
     // ---------- 5. 维度 flatten ----------
-    uint32_t xPre = 1, xPost = 1, xGather = xShape.GetDim(dim);
-    uint32_t idxPre = 1, idxPost = 1, idxGather = idxShape.GetDim(dim);
-
-    for (uint32_t i = 0; i < dim; ++i) {
-        xPre *= xShape.GetDim(i);
-        idxPre *= idxShape.GetDim(i);
-    }
-    for (uint32_t i = dim + 1; i < xShape.GetDimNum(); ++i) {
-        xPost *= xShape.GetDim(i);
-        idxPost *= idxShape.GetDim(i);
-    }
+    uint32_t xPre = 1, xPost = 1, xGather = 1;
+    uint32_t idxPre = 1, idxPost = 1, idxGather = 1;
+    OP_CHECK_IF(!GetU32Product(xShape, dim, dim + 1, xGather) || !GetU32Product(idxShape, dim, dim + 1, idxGather) ||
+                    !GetU32Product(xShape, 0, dim, xPre) || !GetU32Product(idxShape, 0, dim, idxPre) ||
+                    !GetU32Product(xShape, dim + 1, xShape.GetDimNum(), xPost) ||
+                    !GetU32Product(idxShape, dim + 1, idxShape.GetDimNum(), idxPost) ||
+                    !ShapeProductFitsU32(xShape, 0, xShape.GetDimNum()) ||
+                    !ShapeProductFitsU32(idxShape, 0, idxShape.GetDimNum()),
+                OP_LOGE(context, "flattened shape products must fit uint32_t offsets"), return ge::GRAPH_FAILED);
 
     // ---------- 6. usedCores ----------
     uint64_t totalRows = (uint64_t)idxPre * (uint64_t)idxGather;
@@ -104,6 +132,10 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     }
     if (usedCore == 0) {
         OP_LOGE(context, "coreNum is 0");
+        return ge::GRAPH_FAILED;
+    }
+    if (totalRows > U32_MAX_VALUE || (totalRows > 0 && totalRows - 1 + usedCore > U32_MAX_VALUE)) {
+        OP_LOGE(context, "row count exceeds uint32_t kernel traversal range");
         return ge::GRAPH_FAILED;
     }
 
