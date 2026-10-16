@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace FusedConv2dAttrs {
 
@@ -38,6 +39,48 @@ enum AttributeIndex : size_t {
     ATTR_FIXED_SHIFT,
     RUNTIME_ATTR_COUNT,
 };
+
+// Public ListInt encodings. These numbers are operator ABI values, not hardware enums.
+// Entry 0/1 selects convolution 1/2. Only each enum's zero value is implemented today.
+enum class DataFormat : int64_t { NCHW = 0, NHWC = 1 };
+enum class RoundMode : int64_t { RINT = 0, ROUND = 1 };
+enum class PadMode : int64_t {
+    SPECIFIC = 0, SAME = 1, VALID = 2, SAME_UPPER = 3, SAME_LOWER = 4, NOTSET = 5
+};
+
+inline size_t MappedEnumAttrIndex(const char* name)
+{
+    if (std::strcmp(name, "data_format") == 0) { return ATTR_DATA_FORMAT; }
+    if (std::strcmp(name, "round_mode") == 0) { return ATTR_ROUND_MODE; }
+    if (std::strcmp(name, "pad_mode") == 0) { return ATTR_PAD_MODE; }
+    return PUBLIC_ATTR_COUNT;
+}
+
+// nullptr distinguishes an unknown code from a defined, currently unsupported mode.
+inline const char* MappedEnumValueName(size_t attrIndex, int64_t value)
+{
+    if (attrIndex == ATTR_DATA_FORMAT) {
+        switch (static_cast<DataFormat>(value)) {
+            case DataFormat::NCHW: return "NCHW";
+            case DataFormat::NHWC: return "NHWC";
+        }
+    } else if (attrIndex == ATTR_ROUND_MODE) {
+        switch (static_cast<RoundMode>(value)) {
+            case RoundMode::RINT: return "rint";
+            case RoundMode::ROUND: return "round";
+        }
+    } else if (attrIndex == ATTR_PAD_MODE) {
+        switch (static_cast<PadMode>(value)) {
+            case PadMode::SPECIFIC: return "SPECIFIC";
+            case PadMode::SAME: return "SAME";
+            case PadMode::VALID: return "VALID";
+            case PadMode::SAME_UPPER: return "SAME_UPPER";
+            case PadMode::SAME_LOWER: return "SAME_LOWER";
+            case PadMode::NOTSET: return "NOTSET";
+        }
+    }
+    return nullptr;
+}
 
 constexpr const char* FIXED_SHIFT_ATTR = "fixed_shift_value";
 constexpr int64_t DEFAULT_FIXED_SHIFT = 0;

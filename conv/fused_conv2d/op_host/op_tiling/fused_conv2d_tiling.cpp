@@ -277,6 +277,9 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
         {ATTR_DILATIONS, "dilations", 8, 1},
         {ATTR_GROUPS, "groups", NUM_CONVS, 1},
         {ATTR_OFFSET_X, "offset_x", NUM_CONVS, 0},
+        {ATTR_DATA_FORMAT, "data_format", NUM_CONVS, 0},
+        {ATTR_ROUND_MODE, "round_mode", NUM_CONVS, 0},
+        {ATTR_PAD_MODE, "pad_mode", NUM_CONVS, 0},
     };
     for (const auto& req : kLists) {
         if (attrs->GetAttrNum() <= req.idx) { continue; }
@@ -288,32 +291,18 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
         }
         for (size_t i = 0; i < req.count; ++i) {
             if (values->GetData()[i] != req.value) {
-                OP_LOGE(nodeName, "fused_conv2d: %s[%zu] must be %ld", req.name, i, req.value);
+                if (MappedEnumAttrIndex(req.name) != PUBLIC_ATTR_COUNT) {
+                    const char* mapped = MappedEnumValueName(req.idx, values->GetData()[i]);
+                    OP_LOGE(nodeName,
+                            "fused_conv2d: %s[%zu]=%ld (%s) is %s; only 0 (%s) is supported",
+                            req.name, i, values->GetData()[i], mapped == nullptr ? "unknown" : mapped,
+                            mapped == nullptr ? "an invalid enum code" : "not implemented",
+                            MappedEnumValueName(req.idx, 0));
+                } else {
+                    OP_LOGE(nodeName, "fused_conv2d: %s[%zu] must be %ld", req.name, i, req.value);
+                }
                 return false;
             }
-        }
-    }
-    struct StrReq {
-        size_t idx;
-        const char* name;
-        const char* want;
-    };
-    static const StrReq kStrs[] = {
-        {ATTR_DATA_FORMAT, "data_format", "NCHW"},
-        {ATTR_ROUND_MODE, "round_mode", "rint"},
-        {ATTR_PAD_MODE, "pad_mode", "SPECIFIC"},
-    };
-    for (const StrReq& r : kStrs) {
-        if (attrs->GetAttrNum() <= r.idx) {
-            continue;
-        }
-        const char* p = attrs->GetStr(r.idx);
-        if (p != nullptr && std::string(p) != std::string(r.want)) {
-            OP_LOGE(nodeName,
-                    "fused_conv2d: %s 目前只支持 \"%s\"（给的是 \"%s\"）。这个属性是照 "
-                    "ExtendConv2d 声明的，还没实现",
-                    r.name, r.want, p);
-            return false;
         }
     }
     if (attrs->GetAttrNum() > ATTR_ENABLE_HF32) {

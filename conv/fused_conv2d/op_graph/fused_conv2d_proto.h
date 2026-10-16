@@ -27,10 +27,13 @@ REG_OP(FusedConv2d)
     .ATTR(pads, ListInt, {0, 0, 0, 0, 0, 0, 0, 0})
     .ATTR(dilations, ListInt, {1, 1, 1, 1, 1, 1, 1, 1})
     .ATTR(groups, ListInt, {1, 1})
-    .ATTR(data_format, String, "NCHW")
+    // data_format: 0=NCHW, 1=NHWC.
+    .ATTR(data_format, ListInt, {0, 0})
     .ATTR(offset_x, ListInt, {0, 0})
-    .ATTR(round_mode, String, "rint")
-    .ATTR(pad_mode, String, "SPECIFIC")
+    // round_mode: 0=rint, 1=round.
+    .ATTR(round_mode, ListInt, {0, 0})
+    // pad_mode: 0=SPECIFIC, 1=SAME, 2=VALID, 3=SAME_UPPER, 4=SAME_LOWER, 5=NOTSET.
+    .ATTR(pad_mode, ListInt, {0, 0})
     .ATTR(enable_hf32, ListBool, {false, false})
     .ATTR(enable_relu, ListInt, {1, 1})
     .OP_END_FACTORY_REG(FusedConv2d);

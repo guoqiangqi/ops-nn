@@ -32,10 +32,10 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
     op_dst.SetAttr("pads", std::vector<int64_t>(8, 0));
     op_dst.SetAttr("dilations", std::vector<int64_t>(8, 1));
     op_dst.SetAttr("groups", std::vector<int64_t>{1,1});
-    op_dst.SetAttr("data_format", "NCHW");
+    op_dst.SetAttr("data_format", std::vector<int64_t>{0,0});
     op_dst.SetAttr("offset_x", std::vector<int64_t>{0,0});
-    op_dst.SetAttr("round_mode", "rint");
-    op_dst.SetAttr("pad_mode", "SPECIFIC");
+    op_dst.SetAttr("round_mode", std::vector<int64_t>{0,0});
+    op_dst.SetAttr("pad_mode", std::vector<int64_t>{0,0});
     op_dst.SetAttr("enable_hf32", std::vector<bool>{false,false});
     op_dst.SetAttr("enable_relu", std::vector<int64_t>{1,1});
     op_dst.SetAttr(FIXED_SHIFT_ATTR, std::vector<int64_t>{DEFAULT_FIXED_SHIFT, DEFAULT_FIXED_SHIFT});
@@ -55,14 +55,6 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
                 return FAILED;
             }
             op_dst.SetAttr("dtype", attr.i());
-        } else if (name == "data_format" || name == "round_mode" || name == "pad_mode") {
-            if (attr.type() != ge::onnx::AttributeProto::STRING) { return FAILED; }
-            const std::string expected = name == "data_format" ? "NCHW" : (name == "round_mode" ? "rint" : "SPECIFIC");
-            if (attr.s() != expected) {
-                OP_LOGE(GetOpName(op_dst).c_str(), "%s only supports %s", name.c_str(), expected.c_str());
-                return FAILED;
-            }
-            op_dst.SetAttr(name.c_str(), attr.s().c_str());
         } else if (name == "bias_mask" || name == "enable_hf32") {
             if (attr.type() != ge::onnx::AttributeProto::INTS || attr.ints_size() != 2) {
                 OP_LOGE(GetOpName(op_dst).c_str(), "%s requires two boolean entries encoded as ONNX INTS", name.c_str());
@@ -79,15 +71,30 @@ static Status ParseParamsFusedConv2d(const Message* op_src, ge::Operator& op_dst
             hasBiasMask |= name == "bias_mask";
             op_dst.SetAttr(name.c_str(), values);
         } else {
+            const size_t enumIndex = MappedEnumAttrIndex(name.c_str());
+            const bool isMappedEnum = enumIndex != PUBLIC_ATTR_COUNT;
             const size_t count = name == "strides" ? 4 :
                 ((name == "pads" || name == "dilations") ? 8 :
-                 ((name == "groups" || name == "offset_x" || name == "enable_relu" || name == FIXED_SHIFT_ATTR) ? 2 : 0));
+                 ((name == "groups" || name == "offset_x" || name == "enable_relu" || name == FIXED_SHIFT_ATTR || isMappedEnum) ? 2 : 0));
             if (count == 0 || attr.type() != ge::onnx::AttributeProto::INTS ||
                 attr.ints_size() != static_cast<int>(count)) {
                 OP_LOGE(GetOpName(op_dst).c_str(), "unknown attribute or invalid list type/length: %s", name.c_str());
                 return FAILED;
             }
             std::vector<int64_t> values(attr.ints().begin(), attr.ints().end());
+            if (isMappedEnum) {
+                for (size_t i = 0; i < values.size(); ++i) {
+                    if (values[i] != 0) {
+                        const char* mapped = MappedEnumValueName(enumIndex, values[i]);
+                        OP_LOGE(GetOpName(op_dst).c_str(),
+                                "%s[%zu]=%ld (%s) is %s; only 0 (%s) is supported",
+                                name.c_str(), i, values[i], mapped == nullptr ? "unknown" : mapped,
+                                mapped == nullptr ? "an invalid enum code" : "not implemented",
+                                MappedEnumValueName(enumIndex, 0));
+                        return FAILED;
+                    }
+                }
+            }
             for (auto value : values) {
                 bool valid = true;
                 if (name == "strides") { valid = value > 0 && value <= std::numeric_limits<int>::max(); }

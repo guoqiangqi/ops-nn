@@ -56,10 +56,11 @@ public:
         this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0, 0, 0, 0, 0});
         this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1, 1, 1, 1, 1});
         this->Attr("groups").AttrType(OPTIONAL).ListInt({1, 1});
-        this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
+        // Per-layer enum mappings are defined in fused_conv2d_attrs.h; only [0,0] is supported.
+        this->Attr("data_format").AttrType(OPTIONAL).ListInt({0, 0});
         this->Attr("offset_x").AttrType(OPTIONAL).ListInt({0, 0});
-        this->Attr("round_mode").AttrType(OPTIONAL).String("rint");
-        this->Attr("pad_mode").AttrType(OPTIONAL).String("SPECIFIC");
+        this->Attr("round_mode").AttrType(OPTIONAL).ListInt({0, 0});
+        this->Attr("pad_mode").AttrType(OPTIONAL).ListInt({0, 0});
         this->Attr("enable_hf32").AttrType(OPTIONAL).ListBool({false, false});
         // Hardware ReluMode: only NO_RELU (0) and NORMAL_RELU (1) are implemented.
         this->Attr("enable_relu").AttrType(OPTIONAL).ListInt({1, 1});

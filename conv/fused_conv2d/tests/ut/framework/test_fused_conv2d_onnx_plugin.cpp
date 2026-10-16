@@ -42,6 +42,9 @@ TEST(FusedConv2dOnnxPlugin, DefaultsAndOptionalDtype)
     EXPECT_EQ(GetInts(dst,"groups"),(std::vector<int64_t>{1,1}));
     EXPECT_EQ(GetInts(dst,"offset_x"),(std::vector<int64_t>{0,0}));
     EXPECT_EQ(GetInts(dst,"enable_relu"),(std::vector<int64_t>{1,1}));
+    EXPECT_EQ(GetInts(dst,"data_format"),(std::vector<int64_t>{0,0}));
+    EXPECT_EQ(GetInts(dst,"round_mode"),(std::vector<int64_t>{0,0}));
+    EXPECT_EQ(GetInts(dst,"pad_mode"),(std::vector<int64_t>{0,0}));
     EXPECT_EQ(GetInts(dst,"fixed_shift_value"),(std::vector<int64_t>{0,0}));
     std::vector<bool> hf; ASSERT_EQ(dst.GetAttr("enable_hf32",hf),ge::GRAPH_SUCCESS);
     EXPECT_EQ(hf,(std::vector<bool>{false,false}));
@@ -99,4 +102,41 @@ TEST(FusedConv2dOnnxPlugin, RejectsDuplicateAttributesAndMissingListInstances)
     EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::FAILED);
     node=MakeNode(); node.mutable_input()->RemoveLast(); ge::op::FusedConv2d shortNode("short");
     EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,shortNode),domi::FAILED);
+}
+
+TEST(FusedConv2dOnnxPlugin, MappedEnumsAcceptExplicitZeroListsAndRejectEachLayerModes)
+{
+    for (const char* name : {"data_format", "round_mode", "pad_mode"}) {
+        auto node = MakeNode(); AddInts(node, name, {0,0}); ge::op::FusedConv2d dst("enum_zero");
+        ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::SUCCESS);
+        EXPECT_EQ(GetInts(dst, name), (std::vector<int64_t>{0,0}));
+        const int maxCode = std::string(name) == "pad_mode" ? 5 : 1;
+        for (int code = -1; code <= maxCode + 1; ++code) {
+            if (code == 0) { continue; }
+            for (size_t layer = 0; layer < 2; ++layer) {
+                auto bad = MakeNode(); std::vector<int64_t> values{0,0}; values[layer] = code;
+                AddInts(bad, name, values); ge::op::FusedConv2d rejected("enum_mode");
+                EXPECT_EQ(domi::ParseParamsFusedConv2d(&bad, rejected), domi::FAILED) << name << " code=" << code;
+            }
+        }
+        for (auto values : {std::vector<int64_t>{}, {0}, {0,0,0}}) {
+            auto bad = MakeNode(); AddInts(bad, name, values); ge::op::FusedConv2d rejected("enum_length");
+            EXPECT_EQ(domi::ParseParamsFusedConv2d(&bad, rejected), domi::FAILED) << name;
+        }
+    }
+}
+
+TEST(FusedConv2dOnnxPlugin, MappedEnumsRejectLegacyStringsAndScalarIntegers)
+{
+    const std::pair<const char*, const char*> attrs[] = {
+        {"data_format", "NCHW"}, {"round_mode", "rint"}, {"pad_mode", "SPECIFIC"}};
+    for (const auto& attr : attrs) {
+        for (bool asString : {true, false}) {
+            auto node = MakeNode(); auto* value = node.add_attribute(); value->set_name(attr.first);
+            if (asString) { value->set_type(ge::onnx::AttributeProto::STRING); value->set_s(attr.second); }
+            else { value->set_type(ge::onnx::AttributeProto::INT); value->set_i(0); }
+            ge::op::FusedConv2d dst("enum_type");
+            EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED) << attr.first;
+        }
+    }
 }

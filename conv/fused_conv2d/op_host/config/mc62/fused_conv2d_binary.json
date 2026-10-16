@@ -136,8 +136,11 @@
         },
         {
           "name": "data_format",
-          "dtype": "string",
-          "value": "NCHW"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "offset_x",
@@ -149,13 +152,19 @@
         },
         {
           "name": "round_mode",
-          "dtype": "string",
-          "value": "rint"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "pad_mode",
-          "dtype": "string",
-          "value": "SPECIFIC"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "enable_hf32",
@@ -308,8 +317,11 @@
         },
         {
           "name": "data_format",
-          "dtype": "string",
-          "value": "NCHW"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "offset_x",
@@ -321,13 +333,19 @@
         },
         {
           "name": "round_mode",
-          "dtype": "string",
-          "value": "rint"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "pad_mode",
-          "dtype": "string",
-          "value": "SPECIFIC"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "enable_hf32",
@@ -480,8 +498,11 @@
         },
         {
           "name": "data_format",
-          "dtype": "string",
-          "value": "NCHW"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "offset_x",
@@ -493,13 +514,19 @@
         },
         {
           "name": "round_mode",
-          "dtype": "string",
-          "value": "rint"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "pad_mode",
-          "dtype": "string",
-          "value": "SPECIFIC"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "enable_hf32",
@@ -652,8 +679,11 @@
         },
         {
           "name": "data_format",
-          "dtype": "string",
-          "value": "NCHW"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "offset_x",
@@ -665,13 +695,19 @@
         },
         {
           "name": "round_mode",
-          "dtype": "string",
-          "value": "rint"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "pad_mode",
-          "dtype": "string",
-          "value": "SPECIFIC"
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "enable_hf32",

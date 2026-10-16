@@ -331,10 +331,10 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 | 3 | pads | ListInt | [0,0,0,0,0,0,0,0] | [T1,B1,L1,R1,T2,B2,L2,R2]；非负，上下相等、左右相等 |
 | 4 | dilations | ListInt | [1,1,1,1,1,1,1,1] | 严格八项且全为 1 |
 | 5 | groups | ListInt | [1,1] | 仅支持默认值 |
-| 6 | data_format | String | NCHW | 当前 SDK 9.2 仅支持标量注册，暂保留 String |
+| 6 | data_format | ListInt | [0,0] | 每层一个格式编号；当前仅支持 0=NCHW |
 | 7 | offset_x | ListInt | [0,0] | 仅支持默认值 |
-| 8 | round_mode | String | rint | 当前 SDK 9.2 暂保留 String |
-| 9 | pad_mode | String | SPECIFIC | 当前 SDK 9.2 暂保留 String |
+| 8 | round_mode | ListInt | [0,0] | 每层一个舍入编号；当前仅支持 0=rint |
+| 9 | pad_mode | ListInt | [0,0] | 每层一个补边模式；当前仅支持 0=SPECIFIC |
 | 10 | enable_hf32 | ListBool | [false,false] | 仅支持默认值 |
 | 11 | enable_relu | ListInt | [1,1] | 每项仅支持 0（关闭）或 1（普通 ReLU） |
 
@@ -342,8 +342,18 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 现有 `stride1/stride2`、`padH1/padW1/padH2/padW2`；kernel 的计算和分块结构不变。
 保留属性给出错误长度或非默认值会失败，不能静默忽略。
 
-当前 CANN 9.2 的 `OpAttrDef` 没有 ListString 声明接口。`data_format`、`round_mode`、
-`pad_mode` 的双层列表形式需要 SDK 支持；这三项 ListString 迁移尚未完成，字段类型和默认值目前保持现状。
+三个属性均使用 ListInt 替代 String/ListString，第一、第二项分别属于两层卷积。
+整数编码是本算子的公开接口约定，不等同于设备指令枚举；映射集中定义在 `fused_conv2d_attrs.h`。
+
+| 属性 | 编码映射 |
+| --- | --- |
+| data_format | 0=NCHW，1=NHWC |
+| round_mode | 0=rint，1=round |
+| pad_mode | 0=SPECIFIC，1=SAME，2=VALID，3=SAME_UPPER，4=SAME_LOWER，5=NOTSET |
+
+目前三个属性都只接受 `[0,0]`。其他已定义编号属于保留模式，包含新增 NOTSET=5，传入时明确报未实现；
+未知编号报非法枚举。列表必须严格两项；旧 String、标量 Int 和其他长度都拒绝。
+NOTSET 是本算子增加的保留编号，不据此增加自动补边或改变现有 pads 语义。
 
 ### 私有定标
 

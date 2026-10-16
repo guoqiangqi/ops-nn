@@ -191,10 +191,10 @@ struct Invocation {
     // 所以正常用例完全不受影响；改动其中任何一个都该被 tiling 拒掉。
     std::vector<int64_t> dilations{1, 1, 1, 1, 1, 1, 1, 1};
     std::vector<int64_t> groups{1,1};
-    const char* dataFormat = "NCHW";
+    std::vector<int64_t> dataFormat{0,0};
     std::vector<int64_t> offsetX{0,0};
-    const char* roundMode = "rint";
-    const char* padMode = "SPECIFIC";
+    std::vector<int64_t> roundMode{0,0};
+    std::vector<int64_t> padMode{0,0};
     std::vector<bool> enableHf32{false,false};
     const char* npuArch = "5102";
 };
@@ -376,12 +376,12 @@ TilingResult RunTiling(const Invocation& iv)
         attrs.emplace_back("dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dilations));
         attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.groups));
         attrs.emplace_back("data_format",
-                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.dataFormat)));
+                           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dataFormat));
         attrs.emplace_back("offset_x", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.offsetX));
         attrs.emplace_back("round_mode",
-                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.roundMode)));
+                           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.roundMode));
         attrs.emplace_back("pad_mode",
-                           Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.padMode)));
+                           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.padMode));
         attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(iv.enableHf32));
         attrs.emplace_back("enable_relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
         EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT));
@@ -1115,7 +1115,7 @@ TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
     EXPECT_EQ(RunTiling(grp).status, ge::GRAPH_FAILED) << "groups";
 
     Invocation fmt = BaseFp16();
-    fmt.dataFormat = "NHWC";
+    fmt.dataFormat = {0,1};
     EXPECT_EQ(RunTiling(fmt).status, ge::GRAPH_FAILED) << "data_format";
 
     Invocation off = BaseFp16();
@@ -1123,11 +1123,11 @@ TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
     EXPECT_EQ(RunTiling(off).status, ge::GRAPH_FAILED) << "offset_x";
 
     Invocation rnd = BaseFp16();
-    rnd.roundMode = "round";
+    rnd.roundMode = {0,1};
     EXPECT_EQ(RunTiling(rnd).status, ge::GRAPH_FAILED) << "round_mode";
 
     Invocation pm = BaseFp16();
-    pm.padMode = "SAME";
+    pm.padMode = {0,1};
     EXPECT_EQ(RunTiling(pm).status, ge::GRAPH_FAILED) << "pad_mode";
 
     Invocation hf = BaseFp16();
@@ -1787,4 +1787,52 @@ TEST_F(FusedConv2dTiling, rejects_reserved_lists_with_wrong_length)
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
     iv = BaseFp16(); iv.enableHf32 = {false};
     EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+}
+
+TEST_F(FusedConv2dTiling, mapped_enum_lists_default_to_zero_and_preserve_geometry)
+{
+    const auto result = RunTiling(BaseFp16());
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.stride1, 1U);
+    EXPECT_EQ(result.data.stride2, 2U);
+    EXPECT_EQ(result.data.padH1, 1U);
+    EXPECT_EQ(result.data.padW1, 1U);
+}
+
+TEST_F(FusedConv2dTiling, mapped_enum_lists_reject_bad_lengths_and_each_layer_mode)
+{
+    for (int attr = 0; attr < 3; ++attr) {
+        const int maxCode = attr == 2 ? 5 : 1;
+        for (auto values : {std::vector<int64_t>{}, {0}, {0,0,0}}) {
+            auto iv = BaseFp16();
+            if (attr == 0) { iv.dataFormat = values; }
+            if (attr == 1) { iv.roundMode = values; }
+            if (attr == 2) { iv.padMode = values; }
+            EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+        }
+        for (int code = -1; code <= maxCode + 1; ++code) {
+            if (code == 0) { continue; }
+            for (size_t layer = 0; layer < 2; ++layer) {
+                auto iv = BaseFp16(); std::vector<int64_t> values{0,0}; values[layer] = code;
+                if (attr == 0) { iv.dataFormat = values; }
+                if (attr == 1) { iv.roundMode = values; }
+                if (attr == 2) { iv.padMode = values; }
+                EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED) << "attr=" << attr << " layer=" << layer << " code=" << code;
+            }
+        }
+    }
+}
+
+TEST_F(FusedConv2dTiling, public_enum_mapping_distinguishes_notset_from_unknown)
+{
+    using namespace FusedConv2dAttrs;
+    EXPECT_STREQ(MappedEnumValueName(ATTR_DATA_FORMAT, 0), "NCHW");
+    EXPECT_STREQ(MappedEnumValueName(ATTR_DATA_FORMAT, 1), "NHWC");
+    EXPECT_STREQ(MappedEnumValueName(ATTR_ROUND_MODE, 0), "rint");
+    EXPECT_STREQ(MappedEnumValueName(ATTR_ROUND_MODE, 1), "round");
+    const char* modes[] = {"SPECIFIC", "SAME", "VALID", "SAME_UPPER", "SAME_LOWER", "NOTSET"};
+    for (int64_t i = 0; i < 6; ++i) { EXPECT_STREQ(MappedEnumValueName(ATTR_PAD_MODE, i), modes[i]); }
+    EXPECT_EQ(static_cast<int64_t>(PadMode::NOTSET), 5);
+    EXPECT_EQ(MappedEnumValueName(ATTR_PAD_MODE, -1), nullptr);
+    EXPECT_EQ(MappedEnumValueName(ATTR_PAD_MODE, 6), nullptr);
 }
