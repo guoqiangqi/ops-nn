@@ -16,7 +16,7 @@
 namespace optiling::confidence_head_fused {
 
 struct ConfidenceHeadFusedCompileInfo {
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::RESERVED;
+    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::RESERVED_VERSION;
     uint64_t aicNum = 0;
     uint64_t aivNum = 0;
     uint64_t l1Size = 0;

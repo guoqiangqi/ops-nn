@@ -19,7 +19,8 @@
 ```text
 features = cat([hidden, markov_emb], dim=-1)  # markov_emb 缺省时 features=hidden
 z = features @ weight + bias                # bias 缺省时为 0，按 N 在 batch 间广播
-u = -z / T                                 # temperature 缺省时 T=1
+T_eff = 1 if temperature is None or temperature[0] == 0 else temperature[0]
+u = -z / T_eff                             # +0/-0 均按温度 1 计算
 L = FP32(clamp_low) if clamp_low is not None else -CLAMP_LIMIT
 H = FP32(clamp_high) if clamp_high is not None else CLAMP_LIMIT
 if L != -CLAMP_LIMIT: u = max(u, L)
@@ -33,10 +34,10 @@ out = 1 / (1 + exp(u))
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | :--- | :--- | :--- | :--- | :--- |
-| hidden | 输入 | [N,K1] 或 [B,N,K1]。 | FLOAT16、BFLOAT16 | ND |
+| hidden | 输入 | [N,K1] 或 [B,N,K1]。 | FLOAT16、BFLOAT16 | ND；三维支持 NCL |
 | weight | 输入 | [K1+K2]；与 hidden 同类型。 | FLOAT16、BFLOAT16 | ND |
-| markov_emb | 可选输入 | [N,K2] 或 [B,N,K2]；rank、前导维和类型与 hidden 一致。 | FLOAT16、BFLOAT16 | ND |
-| temperature | 可选输入 | [1] Tensor；值非 0，缺省为 1。 | FLOAT32 | ND |
+| markov_emb | 可选输入 | [N,K2] 或 [B,N,K2]；rank、前导维和类型与 hidden 一致。 | FLOAT16、BFLOAT16 | ND；三维支持 NCL |
+| temperature | 可选输入 | [1] Tensor；缺省或值为 +0/-0 时按 1 计算，其他值使用当前值。 | FLOAT32 | ND |
 | bias | 可选输入 | [N]，在所有 batch 之间广播。 | FLOAT32 | ND |
 | clamp_low | 可选属性 | 指数输入下限；未传入时不做下限截断，ACLNN/Torch 传 Scalar。 | Float | - |
 | clamp_high | 可选属性 | 指数输入上限；未传入时不做上限截断，ACLNN/Torch 传 Scalar。 | Float | - |
@@ -44,12 +45,14 @@ out = 1 / (1 + exp(u))
 
 ## 约束说明
 
-不支持混合 FP16/BF16 特征、FP32 特征、二维 bias 或 batched weight。各维度、B*N 和 K1+K2 须在 UINT32 范围内，非空 GEMV 还受 weight 全量驻留 L1 的容量约束。K1+K2=0 时保留后处理，B=0 或 N=0 时输出为空。完整边界和接口约束见 [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)。
+hidden 和 markov_emb 的三维输入支持 ND、NCL，两者可分别选择格式；二维输入及其他 Tensor 仅支持 ND。ACLNN 在调用内部算子前统一为 ND，shape 和维度含义不变，Torch 使用公共 Tensor 转换逻辑。
+
+不支持混合 FP16/BF16 特征、FP32 特征、二维 bias 或 batched weight。各维度、B*N 和 K1+K2 须在 UINT32 范围内，非空 GEMV 还受 weight 全量驻留 L1 的容量约束。K1+K2=0 时保留后处理，B=0 或 N=0 时输出为空。temperature 缺省或当前值为 +0/-0 时按 1 计算，其他值（含负值）按当前值计算，不修改输入 Tensor。ACLNN、Torch 和 Tiling 仅检查 temperature 的类型、形状等元数据，不在 Host 读取温度数值；非空计算由 Kernel 从 GM 读取并处理当前值，空输出不读取其数值。完整边界和接口约束见 [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)。
 
 ## 调用方式
 
 - ACLNN：[aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md) 两段式接口。
-- Torch：`cann_ops_nn.confidence_head_fused`，也可调用 `torch.ops.cann_ops_nn.confidence_head_fused`。支持 Meta 推导和 TorchAir converter；普通 MV/Sigmoid 子图的自动融合不属于此入口。
+- Torch：`cann_ops_nn.confidence_head_fused`，也可调用 `torch.ops.cann_ops_nn.confidence_head_fused`。Meta 仅辅助推导输出元数据；本期提供 ACLNN 和 Torch 单算子两条执行通路。
 
 ```python
 import torch
