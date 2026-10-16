@@ -33,7 +33,7 @@
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocab\_parallel\_logits - logits\_max.unsqueeze(dim = -1)) / sum\_exp\_logits.unsqueeze(dim = -1)
     $$
 
 ## 函数原型
@@ -93,7 +93,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">logitsMax（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算后各行的最大值，公式中的logitsMax。</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">shape为1维。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">sumExpLogits（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算结果与其各行的最大值作差后exp的结果，公式中的sumExpLogits。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">shape与logitsMax一致。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">predictedLogits（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果，公式中的predictedLogits。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">shape与logitsMax一致。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">inputOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul输入左矩阵。</td>
       <td class="tg-0pky">当前只支持输入空指针。</td>
       <td class="tg-0pky">FLOAT</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">weightOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul输入右矩阵，权重矩阵。</td>
       <td class="tg-0pky">当前只支持输入空指针。</td>
       <td class="tg-0pky">FLOAT</td>
@@ -151,9 +151,9 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">vocabParallelLogitsOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul计算结果，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。</td>
+      <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -162,8 +162,8 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">lossOut（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的loss。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">交叉熵损失值，公式中的lossOut。</td>
+      <td class="tg-0pky">shape与logitsMax一致。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -171,9 +171,9 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">softMaxOutOptional（aclTensor*）</td>
-      <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。</td>
+      <td class="tg-0pky">可选输出</td>
+      <td class="tg-0pky">softmax结果，公式中的softMaxOutOptional。</td>
+      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。不支持空Tensor。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -220,9 +220,12 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr></thead>
   <tbody>
     <tr>
-      <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td class="tg-0pky">161001</td>
+      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td class="tg-0pky" rowspan="2">161001</td>
       <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针。</td>
+    </tr>
+    <tr>
+      <td class="tg-0lax">vocabParallelLogitsOptional为空指针而softMaxOutOptional非空指针，或vocabParallelLogitsOptional非空指针而softMaxOutOptional为空指针。</td>
     </tr>
     <tr>
       <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
@@ -286,6 +289,8 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 
 ## 约束说明
 
+- vocabParallelLogitsOptional与softMaxOutOptional必须同时为空指针或同时非空指针，一空一非空时接口以ACLNN_ERR_PARAM_NULLPTR（161001）拒绝。
+- 不支持空Tensor（logitsMax或vocabParallelLogitsOptional的第1维为0，或vocabParallelLogitsOptional的第2维为0时，tiling阶段拒绝并返回错误码）。
 - 确定性计算：
   - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
 
