@@ -27,8 +27,8 @@ public:
         this->Input("result").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
         this->Input("grad").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
         this->Output("y").ParamType(REQUIRED).DataType(dataType).Format(dataFormat).UnknownShapeFormat(dataFormat);
-        this->Attr("min_val").AttrType(REQUIRED).Float(-1.0);
-        this->Attr("max_val").AttrType(REQUIRED).Float(1.0);
+        this->Attr("min_val").AttrType(OPTIONAL).Float(-1.0);
+        this->Attr("max_val").AttrType(OPTIONAL).Float(1.0);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
