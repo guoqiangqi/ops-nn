@@ -140,6 +140,74 @@ ge::graphStatus ValidateHomogeneous(gert::TilingContext* context, DtypePredicate
     return ge::GRAPH_SUCCESS;
 }
 
+// Validates that the tensor list bound to PAIRED_LIST_IDX can be walked with exactly the same
+// iteration plan as the reference list bound to REFERENCE_LIST_IDX.
+//
+// The Ascend950 SIMT kernels derive a single flat offset table from the first tensor list and then
+// reuse it for every other list (see foreach_*_list_simt.h: the element count of x1[t] drives the
+// loop that reads x2[t], and the template parameter T comes from the x1 dtype). A second list that
+// is shorter than the reference therefore walks past the end of its ListTensorDesc, while a tensor
+// that is smaller or has another dtype is read out of bounds through the reference tensor's element
+// count and dtype. Nothing upstream prevents this on the graph path: the GE proto declares x1 and
+// x2 as independent DYNAMIC_INPUTs and the foreach infershape only compares the instance count of
+// input 0 with the output list, so the coupling has to be enforced here, the same way the arch22
+// path does it in ForeachCommonTiling::CheckInputTensorlistSize / CheckInputTensorlistShape /
+// CheckTensorListDtype.
+template <uint32_t REFERENCE_LIST_IDX, uint32_t PAIRED_LIST_IDX>
+ge::graphStatus ValidateTensorListPair(gert::TilingContext* context, const char* referenceName,
+                                       const char* pairedName)
+{
+    auto computeNodeInfo = context->GetComputeNodeInfo();
+    if (computeNodeInfo == nullptr) {
+        OP_LOGE(context, "compute-node metadata is null while checking the %s/%s tensor-list pair", referenceName,
+                pairedName);
+        return ge::GRAPH_FAILED;
+    }
+    auto referenceListInfo = computeNodeInfo->GetInputInstanceInfo(REFERENCE_LIST_IDX);
+    auto pairedListInfo = computeNodeInfo->GetInputInstanceInfo(PAIRED_LIST_IDX);
+    if (referenceListInfo == nullptr || pairedListInfo == nullptr) {
+        OP_LOGE(context, "%s or %s tensor-list metadata is null", referenceName, pairedName);
+        return ge::GRAPH_FAILED;
+    }
+
+    uint64_t tensorCount = referenceListInfo->GetInstanceNum();
+    uint64_t pairedCount = pairedListInfo->GetInstanceNum();
+    if (pairedCount != tensorCount) {
+        OP_LOGE(context, "%s and %s must contain the same number of tensors, but got %lu and %lu", referenceName,
+                pairedName, tensorCount, pairedCount);
+        return ge::GRAPH_FAILED;
+    }
+
+    for (uint64_t tensorIndex = 0; tensorIndex < tensorCount; ++tensorIndex) {
+        auto referenceDesc = context->GetDynamicInputDesc(REFERENCE_LIST_IDX, tensorIndex);
+        auto pairedDesc = context->GetDynamicInputDesc(PAIRED_LIST_IDX, tensorIndex);
+        if (referenceDesc == nullptr || pairedDesc == nullptr) {
+            OP_LOGE(context, "%s[%lu] or %s[%lu] descriptor is null", referenceName, tensorIndex, pairedName,
+                    tensorIndex);
+            return ge::GRAPH_FAILED;
+        }
+        if (referenceDesc->GetDataType() != pairedDesc->GetDataType()) {
+            OP_LOGE(context, "%s[%lu] and %s[%lu] must have the same dtype, but got %d and %d", referenceName,
+                    tensorIndex, pairedName, tensorIndex, static_cast<int32_t>(referenceDesc->GetDataType()),
+                    static_cast<int32_t>(pairedDesc->GetDataType()));
+            return ge::GRAPH_FAILED;
+        }
+
+        auto referenceShape = context->GetDynamicInputShape(REFERENCE_LIST_IDX, tensorIndex);
+        auto pairedShape = context->GetDynamicInputShape(PAIRED_LIST_IDX, tensorIndex);
+        if (referenceShape == nullptr || pairedShape == nullptr) {
+            OP_LOGE(context, "%s[%lu] or %s[%lu] shape is null", referenceName, tensorIndex, pairedName, tensorIndex);
+            return ge::GRAPH_FAILED;
+        }
+        if (referenceShape->GetStorageShape() != pairedShape->GetStorageShape()) {
+            OP_LOGE(context, "%s[%lu] and %s[%lu] must have the same storage shape", referenceName, tensorIndex,
+                    pairedName, tensorIndex);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 inline bool IsFloatFamily(ge::DataType dtype)
 {
     return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16;

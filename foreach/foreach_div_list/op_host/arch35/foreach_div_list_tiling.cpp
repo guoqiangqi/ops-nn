@@ -24,6 +24,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "foreach_div_list_tiling.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 using namespace AscendC;
 
@@ -32,6 +33,7 @@ namespace optiling {
 constexpr int64_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = 1024;
 constexpr int64_t INPUT_IDX_X1 = 0;
+constexpr int64_t INPUT_IDX_X2 = 1;
 constexpr int32_t WS_ALIGN = 128;
 
 // Get tiling key from dtype (SE order: FP32=0, FP16=1, BF16=2)
@@ -105,6 +107,13 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_X1);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+
+    // The SIMT kernel reuses the x1 element counts and dtype to read x2, so a shorter or differently
+    // typed x2 list would be indexed out of bounds. The graph path does not couple the two lists
+    // (independent DYNAMIC_INPUTs, infershape only checks input 0 against the output list).
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_X1, INPUT_IDX_X2>(
+                     context, "x1", "x2") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "x2 tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_DIV_LIST),
                 OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_DIV_LIST %d", tensorNum,

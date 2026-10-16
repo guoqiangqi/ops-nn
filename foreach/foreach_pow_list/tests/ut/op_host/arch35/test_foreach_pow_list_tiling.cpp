@@ -105,3 +105,102 @@ TEST_F(ForeachPowListTilingTest, foreach_pow_list_bfloat16)
 {
     DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_POW_LIST_TPL_SCH_MODE_BFLOAT16));
 }
+
+// Builds a tiling context with explicit tensor-list instance counts, per-list dtypes and per-instance
+// storage shapes, so the x1/x2 parity checks can be exercised. Before those checks existed the tiling
+// accepted a shorter or differently typed x2 list and passed the x1 tensor count to the SIMT kernel,
+// which then indexed past the end of the x2 tensor-list descriptor.
+static void RunPairCase(const std::vector<uint32_t>& instanceNum, ge::DataType x1Dtype, ge::DataType x2Dtype,
+                        std::initializer_list<void*> shapes, ge::graphStatus expectStatus, uint64_t expectKey = 0)
+{
+    fe::PlatFormInfos pf;
+    std::map<std::string, std::string> soc, ai, intr;
+    GetPlatFormInfos(R"({"hardware_info":{"UB_SIZE":253952,"CORE_NUM":64}})", soc, ai, intr);
+    pf.Init();
+
+    struct ForeachPowListCompileInfo {
+    } ci;
+    auto opType = std::string("ForeachPowList");
+    auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto tilingParseFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingFn, nullptr);
+    ASSERT_NE(tilingParseFn, nullptr);
+
+    std::string ciStr = R"({"device_id":null})";
+    auto kh = gert::KernelRunContextFaker()
+                  .KernelIONum(2, 1)
+                  .Inputs({const_cast<char*>(ciStr.c_str()), reinterpret_cast<void*>(&pf)})
+                  .Outputs({&ci})
+                  .Build();
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    gert::StorageShape outputShape = {{4, 4}, {4, 4}};
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsh = gert::ContinuousVector::Create<size_t>(4096);
+    auto th = gert::TilingContextFaker()
+                  .NodeIoNum(2, 1)
+                  .IrInstanceNum(instanceNum)
+                  .InputShapes(shapes)
+                  .OutputShapes({&outputShape})
+                  .CompileInfo(&ci)
+                  .PlatformInfo(reinterpret_cast<char*>(&pf))
+                  .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeOutputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .TilingData(param.get())
+                  .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()))
+                  .Build();
+    auto* ctx = th.GetContext<gert::TilingContext>();
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+
+    EXPECT_EQ(tilingFn(ctx), expectStatus);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(ctx->GetTilingKey(), expectKey);
+    }
+}
+
+// x1 holds two tensors but x2 only one: the kernel would evaluate SimtGetTensorAddr(x2List, 1).
+TEST_F(ForeachPowListTilingTest, foreach_pow_list_shorter_x2_tensor_list)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    RunPairCase({2, 1}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First}, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachPowListTilingTest, foreach_pow_list_x2_dtype_mismatch)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{4, 4}, {4, 4}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT16, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachPowListTilingTest, foreach_pow_list_x2_shape_mismatch)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{2, 4}, {2, 4}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_FAILED);
+}
+
+// The matched pair must keep tiling unchanged: same success and same dtype-based tiling key.
+TEST_F(ForeachPowListTilingTest, foreach_pow_list_matched_tensor_list_pair)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{2, 3}, {2, 3}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{2, 3}, {2, 3}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_SUCCESS,
+                GET_TPL_TILING_KEY(FOREACH_POW_LIST_TPL_SCH_MODE_FLOAT32));
+}

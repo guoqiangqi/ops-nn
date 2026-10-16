@@ -125,3 +125,133 @@ TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_fp32) { RunT
 TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_fp16) { RunTilingCase(ge::DT_FLOAT16, 1); }
 
 TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_bf16) { RunTilingCase(ge::DT_BF16, 2); }
+
+// Builds a tiling context with explicit tensor-list instance counts, per-list dtypes and per-instance
+// storage shapes, so the x1/x2 parity checks can be exercised. Before those checks existed the tiling
+// accepted a shorter or differently typed x2 list and passed the x1 tensor count to the SIMT kernel,
+// which then indexed past the end of the x2 tensor-list descriptor.
+static void RunPairCase(const std::vector<uint32_t>& instanceNum, ge::DataType x1Dtype, ge::DataType x2Dtype,
+                        std::initializer_list<void*> shapes, ge::graphStatus expectStatus, uint64_t expectKey = 0)
+{
+    std::string op_type("ForeachDivList");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    std::string compile_info_string = R"({
+                                            "hardware_info": {
+                                                "BT_SIZE": 0,
+                                                "load3d_constraints": "1",
+                                                "Intrinsic_fix_pipe_l0c2out": false,
+                                                "Intrinsic_data_move_l12ub": true,
+                                                "Intrinsic_data_move_l0c2ub": true,
+                                                "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                "UB_SIZE": 253952,
+                                                "L2_SIZE": 33554432,
+                                                "L1_SIZE": 524288,
+                                                "L0A_SIZE": 65536,
+                                                "L0B_SIZE": 65536,
+                                                "L0C_SIZE": 131072,
+                                                "CORE_NUM": 24
+                                            }
+                                        })";
+    std::map<std::string, std::string> soc_infos;
+    std::map<std::string, std::string> aicore_spec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    for (auto& kv : soc_version_infos) {
+        soc_infos[kv.first] = kv.second;
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct ForeachDivListCompileInfo {
+        int64_t coreNum = 24;
+        int64_t ubSize = 1024 * 1024;
+    } compile_info;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    gert::StorageShape outputs = {{4, 4}, {4, 4}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum(instanceNum)
+                      .InputShapes(shapes)
+                      .OutputShapes({&outputs})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(tiling_func(tiling_context), expectStatus);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(tiling_context->GetTilingKey(), expectKey);
+    }
+}
+
+// x1 holds two tensors but x2 only one: the kernel would evaluate SimtGetTensorAddr(x2List, 1).
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_shorter_x2_tensor_list)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    RunPairCase({2, 1}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First}, ge::GRAPH_FAILED);
+}
+
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_x2_dtype_mismatch)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{4, 4}, {4, 4}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT16, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_FAILED);
+}
+
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_x2_shape_mismatch)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{4, 4}, {4, 4}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{2, 4}, {2, 4}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_FAILED);
+}
+
+// The matched pair must keep tiling unchanged: same success and same dtype-based tiling key.
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_matched_tensor_list_pair)
+{
+    gert::StorageShape x1First = {{4, 4}, {4, 4}};
+    gert::StorageShape x1Second = {{2, 3}, {2, 3}};
+    gert::StorageShape x2First = {{4, 4}, {4, 4}};
+    gert::StorageShape x2Second = {{2, 3}, {2, 3}};
+    RunPairCase({2, 2}, ge::DT_FLOAT, ge::DT_FLOAT, {&x1First, &x1Second, &x2First, &x2Second}, ge::GRAPH_SUCCESS,
+                0);
+}
