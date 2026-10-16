@@ -61,7 +61,7 @@ repos:
             "-L",
             "CANN,cann,NNAL,nnal,ASCEND,ascend,EnQue,CopyIn,ArchType,AND,ND,nd,tbe,copyin,alog,wIh,dout,indexs,inH,padD,outWeight,abl,abd,NAM",
             "--skip",
-            "*.py,*.cpp,*.hpp,*.c,*.h,*/codearts_check_rule_config.md",
+            "*.py,*.cpp,*.hpp,*.c,*.h,codearts_check_rule_config.md",
           ]
 
   # OAT 合规性检查 (Open Source Audit Tool)
