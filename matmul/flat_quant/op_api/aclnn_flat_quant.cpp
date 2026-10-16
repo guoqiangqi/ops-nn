@@ -27,6 +27,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "version/metadef_version.h"
 
 using namespace op;
 
