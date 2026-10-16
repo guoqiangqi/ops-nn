@@ -26,7 +26,7 @@
 - 算子功能：实现2D卷积功能。
 - 计算公式：
 
-  - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$ ，（`filter`）的shape是 $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
+  - 假定输入（`x`）的shape是 $(N, C_{\text{in}}, H, W)$，（`filter`）的shape是 $(C_{\text{out}}, C_{\text{in}}, K_h, K_w)$，输出（`y`）的shape是 $(N, C_{\text{out}}, H_{\text{out}}, W_{\text{out}})$
   - 输出表示为：
 
   $$
