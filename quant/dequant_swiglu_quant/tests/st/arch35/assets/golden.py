@@ -135,6 +135,11 @@ def _target_np_dtype(dst_type, dtype_name):
         return numpy_float4_e2m1()
     if dst_type == DT_FLOAT4_E1M2 or dtype_name == "float4_e1m2":
         return numpy_float4_e1m2()
+    # FR-MAT-GOLDEN-HIFLOAT8: Add hifloat8 support
+    if dst_type == 34 or dtype_name == "hifloat8":
+        from en_dtypes import hifloat8
+
+        return hifloat8
     raise ValueError(
         f"Unsupported dst_type/dtype for golden: dst_type={dst_type}, dtype_name={dtype_name}"
     )
@@ -152,10 +157,7 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
     x, weight_scale, activation_scale, bias, quant_scale, quant_offset, group_index = (
         arrays[:7]
     )
-    if group_index is not None:
-        raise NotImplementedError(
-            "golden.py: grouped dequant_swiglu_quant (group_index) not supported"
-        )
+    # FR-MAT-GOLDEN-GROUP-INDEX: Remove NotImplementedError and implement grouped logic
 
     x = np.asarray(x)
 
@@ -237,6 +239,7 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
         y_q = _cast_quant(y_scaled, np_dtype)
         scale_out = scale[..., 0].astype(np.float32)
     else:
+        # FR-MAT-GOLDEN-GROUP-INDEX: Handle grouped static quantization
         qs = (
             np.asarray(quant_scale).astype(np.float32)
             if quant_scale is not None
@@ -247,8 +250,34 @@ def __golden_dequant_swiglu_quant(*input_arrays, **kwargs):
             if quant_offset is not None
             else np.float32(0.0)
         )
-        y_scaled = y / qs + qo
-        y_q = _cast_quant(y_scaled, np_dtype)
+
+        if group_index is not None:
+            # Grouped: quant_scale/quant_offset shape [groupNum, H], group_index shape [groupNum]
+            # y shape [..., H], select scale/offset by group_index[row_batch_idx % groupNum]
+            gi = np.asarray(group_index, dtype=np.int64)
+            groupNum = gi.shape[0]
+            batch_size = np.prod(y.shape[:-1])
+            y_flat = y.reshape(batch_size, -1)
+            y_q_flat = np.zeros_like(y_flat, dtype=np_dtype)
+
+            for i in range(batch_size):
+                g_idx = int(gi[i % groupNum])
+                if qs.ndim == 2:
+                    scale_row = qs[g_idx, :]
+                else:
+                    scale_row = qs
+                if qo.ndim == 2:
+                    offset_row = qo[g_idx, :]
+                else:
+                    offset_row = qo
+                y_scaled_row = y_flat[i] / scale_row + offset_row
+                y_q_flat[i] = _cast_quant(y_scaled_row, np_dtype)
+            y_q = y_q_flat.reshape(y.shape)
+        else:
+            # Non-grouped static quantization
+            y_scaled = y / qs + qo
+            y_q = _cast_quant(y_scaled, np_dtype)
+
         scale_out = np.zeros(y.shape[:-1], dtype=np.float32)
 
     # Move activation axis back to its original position.

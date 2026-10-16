@@ -74,11 +74,14 @@ def _target_np_dtype(dst_type, dtype_name):
 
 
 def _cast_quant(y_scaled, np_dtype, round_mode):
+    # FR-MAT-GOLDEN-ROUND-MODE: Apply round_mode for all dtypes
     if np_dtype == np.int8:
         round_fn = ROUND_MODE_MAP.get(round_mode, np.rint)
         return np.clip(round_fn(y_scaled), -128, 127).astype(np.int8)
-    # fp8/fp4/hifloat8: numpy dtype casts round-to-nearest-even and saturate on overflow
-    return y_scaled.astype(np.float32).astype(np_dtype)
+    # fp8/fp4/hifloat8: apply round_mode before dtype cast
+    round_fn = ROUND_MODE_MAP.get(round_mode, np.rint)
+    y_rounded = round_fn(y_scaled)
+    return y_rounded.astype(np.float32).astype(np_dtype)
 
 
 def _swiglu_core(x_glu, x_linear, swiglu_mode, clamp_limit, glu_alpha, glu_bias):
