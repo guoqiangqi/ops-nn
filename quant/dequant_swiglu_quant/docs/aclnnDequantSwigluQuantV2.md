@@ -379,7 +379,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
+      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn-1]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn-1]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>

@@ -260,7 +260,7 @@
       <td>y</td>
       <td>输出</td>
       <td>-</td>
-      <td>INT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
+      <td>INT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -291,7 +291,7 @@
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - swiglu_mode、clamp_limit、glu_alpha和glu_bias四个参数用于GPT-OSS变体SwiGLU的使用。
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
-  - 当quant_mode为static时，quant_scale和quant_offset为1维，值为1；quant_mode为dynamic时，quant_scale和quant_offset
+  - 当quant_mode为static时，quant_scale和quant_offset为1维，值为1；quant_mode为dynamic时，quant_scale和quant_offset的shape为1维或2维，详见参数说明。
   - 算子支持的输入张量的内存大小有上限，校验公式：weight_scale张量内存大小+bias张量内存大小+quant_scale张量内存大小+quant_offset张量内存大小 + （activation_scale张量内存大小 + scale张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
 
 ## 调用说明

@@ -1324,6 +1324,12 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
 
     outDim1_ = inDim1_ / SWI_FACTOR;
 
+    // 观察项 2: Validate y last dim <= 5120 for non-last activate_dim
+    OP_CHECK_IF(inDim2_ > 5120,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "y last dim", std::to_string(inDim2_).c_str(),
+                                              "When activate_dim is not the last dim, y last dim must <= 5120"),
+                return ge::GRAPH_FAILED);
+
     return ge::GRAPH_SUCCESS;
 }
 
