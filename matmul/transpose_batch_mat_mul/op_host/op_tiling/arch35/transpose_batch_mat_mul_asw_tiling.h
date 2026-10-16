@@ -49,9 +49,12 @@ private:
 
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
+    TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
     TBMMApiLevel apiLevel_{TBMMApiLevel::TBMM_HIGH_LEVEL};
     uint32_t batchSplitFactor_ = 1;
+    bool transBatchB_ = false; // x2为批次居中(nbk)非连续转置视图
+    bool transBatchC_ = false; // 输出为批次前置(bmn)布局
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling

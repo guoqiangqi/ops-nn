@@ -90,6 +90,11 @@ def _kernel_compute(
     else:
         mm_out = np.transpose(mm_out, axes=list(perm_y))
 
+    if bias is not None and scale is None:
+        # bias is (N,), added along the last(N) axis after output layout is applied
+        b_np = bias.astype(comp_dtype)
+        mm_out = mm_out + b_np.reshape((1,) * (mm_out.ndim - 1) + (mm_out.shape[-1],))
+
     output_dtypes = kwargs.get("output_dtypes", None)
     if output_dtypes is not None:
         mm_out = _util.cast_output_dtype(mm_out, output_dtypes[0])

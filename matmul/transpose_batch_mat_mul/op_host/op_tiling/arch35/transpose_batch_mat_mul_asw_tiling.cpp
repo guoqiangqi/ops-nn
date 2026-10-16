@@ -17,6 +17,7 @@
 #include "transpose_batch_mat_mul_tiling_strategy.h"
 #include "transpose_batch_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
@@ -110,6 +111,10 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
+    // AB非连续收编场景: x2为批次居中(nbk)非连续转置视图, batch作为内轴迭代
+    if (transBatchB_) {
+        runInfo_.innerBatch = batchInfo_->batchC;
+    }
     CheckApiLevelAndModel();
     return ge::GRAPH_SUCCESS;
 }
@@ -120,6 +125,7 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     size_t idx = 0;
     const gert::ContinuousVector* aPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const gert::ContinuousVector* bPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
+    const gert::ContinuousVector* yPermList = attrs->GetAttrPointer<gert::ContinuousVector>(idx++);
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     if ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == NUM_TWO)) {
         permX1_ = TBMMPermX1::PERM_X1_1_0_2;
@@ -132,10 +138,27 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     } else if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == NUM_TWO) && (bPerm[KA_IDX] == 1L)) {
         permX2_ = TBMMPermX2::PERM_X2_0_2_1;
     }
+    const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
+    if ((yPerm[BATCH_IDX] == 0L) && (yPerm[M_IDX] == 1L) && (yPerm[KA_IDX] == NUM_TWO)) {
+        permY_ = TBMMPermY::PERM_Y_0_1_2; // 输出(B,M,N)批次前置布局
+    } else {
+        permY_ = TBMMPermY::PERM_Y_1_0_2; // 输出(M,B,N)批次居中布局
+    }
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         batchSplitFactor_ = std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1);
         batchSplitMode_ = batchSplitFactor_ > 1 ? TBMMBatchSplit::BATCH_SPLIT_TRUE : TBMMBatchSplit::BATCH_SPLIT_FALSE;
     }
+    // bmn输出与batchSplit互斥(aclnn层已拦截), tiling侧防御: 互斥冲突时回退mbn
+    if (permY_ == TBMMPermY::PERM_Y_0_1_2 && batchSplitMode_ == TBMMBatchSplit::BATCH_SPLIT_TRUE) {
+        OP_LOGW(args_.opName, "permY=[0,1,2] is exclusive with batchSplitFactor>1, fallback to permY=[1,0,2].");
+        permY_ = TBMMPermY::PERM_Y_1_0_2;
+    }
+    // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合;
+    // InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
+    bool isBTransNonContiguous = context_->InputIsView(1UL) &&
+                                 matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
+    transBatchB_ = isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1;
+    transBatchC_ = permY_ == TBMMPermY::PERM_Y_0_1_2;
 }
 
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
@@ -145,6 +168,7 @@ uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
                              .SetPermX1(permX1_)
                              .SetPermX2(permX2_)
                              .SetBatchSplitMode(batchSplitMode_)
+                             .SetPermY(permY_)
                              .GetTilingKey();
     return tilingKey;
 }
@@ -159,6 +183,8 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
+    tilingData.transBatchB = transBatchB_ ? 1U : 0U;
+    tilingData.transBatchC = transBatchC_ ? 1U : 0U;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
 
