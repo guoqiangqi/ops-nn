@@ -110,7 +110,7 @@
     <tr>
       <td>modulated</td>
       <td>属性</td>
-      <td>可选bool指定DeformableConv2D的版本，true表示v2 ，false表示v1，只支持" true "。</td>
+      <td>可选bool指定DeformableConv2D的版本，true表示v2，false表示v1，只支持" true "。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
