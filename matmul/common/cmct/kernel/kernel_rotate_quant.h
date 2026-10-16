@@ -176,12 +176,32 @@ public:
 
         auto ubLocal = epilogueOp.GetTensor();
         // 核配比由tiling层下发(3510=2即1:2, v121=1即1:1), 驱动同步flag路由与subBlockId路由(参考flat_quant的ratio泛化)
+        // v121下走cann_out裸结构(单flag无条件), 不消费该字段
+#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
         uint64_t aivNumRatio = params.schParams.tilingData->aivNumRatio;
+#endif
         for (int64_t tileIdx = curBlockIdx, roundIdx = 0; tileIdx < tileNum; tileIdx += blockNum, roundIdx++) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             int64_t offset = bs.GetOffset(tileIdx);
             int64_t rotOffset = bs.GetRotOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+            // v121: cann_out裸结构——单flag无条件等待/通知, 无ratio路由, 无subBlockId路由, AIV无条件执行
+            if ASCEND_IS_AIC {
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+                blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
+                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+            }
+            if ASCEND_IS_AIV {
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
+                epilogueOp(offset, blkM, k_); // ub receives blkM * k elements
+                if (tileIdx + blockNum < tileNum) {
+                    CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
+                }
+            }
+#else
+            // 3510: ratio泛化路由(flag按subBlockIdx路由, Fixpipe按subBlockId路由, AIV按subBlockIdx认领round)
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
                     // 等待上一round的AIV(subBlockIdx=(roundIdx-1)%ratio)完成量化搬出、释放UB
@@ -204,6 +224,7 @@ public:
                     }
                 }
             }
+#endif
         }
 
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
