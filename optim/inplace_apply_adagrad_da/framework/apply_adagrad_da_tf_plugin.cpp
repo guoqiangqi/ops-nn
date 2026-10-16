@@ -14,57 +14,22 @@
  * \file apply_adagrad_da_tf_plugin.cpp
  * \brief TF adapter for tf.raw_ops.ApplyAdagradDA / ResourceApplyAdagradDA.
  *
- * Load-time SoC routing ("version isolation"), direct mapping on BOTH sides:
- *   - Ascend950 or any later Ascend version (960, ...): the registration
- *     target is InplaceApplyAdagradDA (the kernel of this repository). TF
- *     nodes map DIRECTLY onto it -- no sub-graph, no original_type, no manual
- *     parameter wiring; AutoMappingByOpFn (the framework helper) carries the
- *     same-named inputs/attrs. The eager path hands dense ND descs to the
- *     tiling, so no parse-time format normalisation is needed; atc offline
- *     compiles of NHWC-stamped graphs require --input_format=ND (the stamping
- *     happens at graph-input side, beyond any parse-time reach).
- *   - older socs (910B/310P/...), non-Ascend socs and query failure (e.g.
- *     cross compilation without a device): the registration target is the
- *     built-in ApplyAdagradDA -- exactly what the legacy registration did
- *     (plain direct mapping).
- *
- * The target name is resolved ONCE at .so load time (static initialiser):
- * REGISTER_CUSTOM_OP(name) is just `static OpReceiver r = OpRegistrationData(name)...`,
- * so the name may be a runtime expression. Two unconditional registrations
- * would shadow each other (the registry maps each origin type to a single
- * entry) and a parse function cannot retype its dst (no SetType API), so a
- * load-time decision is the only way to keep both sides sub-graph free.
- *
- * rtGetSocVersion is queried through the shared helper in framework/plugin_util.h
- * (see rnn/block_lstm for the parse-time variant): the eager path opens the
- * device before graph parsing, so the query is available when this .so is
- * dlopened; the atc offline path resolves the local driver without a device
- * context as well. On failure the registration conservatively falls back to
- * the A2 target.
+ * The registration target is resolved ONCE at .so load time by the device
+ * soc: Ascend950 registers InplaceApplyAdagradDA (the kernel of this
+ * repository), everything else (910B/310P/..., non-Ascend socs and query
+ * failure, e.g. cross compilation without a device) falls back to the
+ * built-in ApplyAdagradDA. Both sides are direct mappings: AutoMappingByOpFn
+ * carries the same-named inputs/attrs.
  */
 #include <vector>
 
 #include "register/register.h"
-#include "framework/plugin_util.h"                                  /* IsSocVersionAtLeast */
+#include "framework/plugin_util.h"                                  /* IsInplaceSoc */
 
 namespace domi {
 
-/* ---------------------------------------------------------------------------
- * One-shot SoC probe at .so load time (dlopen static initialiser). The result
- * decides the registration target below: Ascend950 and any LATER Ascend
- * version route to the Inplace kernel, older lines (910B/310P/...) and
- * non-Ascend socs fall back to the built-in A2 target. The load-time decision
- * is observable through the mapped op type in the compiled graph (the
- * TF_PLUGIN submodule's OP_LOGI is module-filtered out of plog/stdout, so no
- * per-node logging here).
- * ------------------------------------------------------------------------- */
-static bool g_isInplaceTarget = IsSocVersionAtLeast(950);
+static bool g_isInplaceTarget = IsInplaceSoc();
 
-/* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
- * a runtime expression resolved at .so load time. Parameter mapping is the
- * framework helper registered directly (the repo-wide pattern, 131+ plugins):
- * inputs/attrs flow by name, V1's single data output maps to output 0 by
- * index, the Resource variant has no data outputs to map. */
 static OpReceiver register_apply_adagrad_da =
     OpRegistrationData(g_isInplaceTarget ? "InplaceApplyAdagradDA" : "ApplyAdagradDA")
         .FrameworkType(TENSORFLOW)

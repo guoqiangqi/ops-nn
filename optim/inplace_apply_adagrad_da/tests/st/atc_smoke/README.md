@@ -12,7 +12,7 @@
 ## 用法
 
 ```bash
-# 950 环境（soc 版本号 >= 950，期望 om 含 InplaceApplyAdagradDA）
+# 950 环境（Ascend950 系，期望 om 含 InplaceApplyAdagradDA）
 bash run_atc_smoke.sh --soc_version=Ascend950PR_957b --python=<TF环境python>
 
 # 非 950 环境（A2 等，期望 om 含内置 ApplyAdagradDA —— 装载期回退路由的证据）
@@ -29,7 +29,7 @@ bash run_atc_smoke.sh --soc_version=<实际芯片型号> --python=<TF环境pytho
 | `run_atc_smoke.sh` | 生成 pb → atc 编译全部用例（`--input_format=ND`，V1 加 `--out_nodes`）→ 统一 om 期望算子检查 → PASS/FAIL 汇总 |
 | `.gitignore` | 忽略 `atc_out/` 测试产物 |
 
-期望算子判定与插件装载期路由同规则（`IsSocVersionAtLeast(950)`）：soc 版本号 ≥ 950 → `InplaceApplyAdagradDA`；否则 → `ApplyAdagradDA`。
+期望算子判定与插件装载期路由同规则（`IsInplaceSoc()`，Ascend950 系前缀匹配）：soc 为 Ascend950 系 → `InplaceApplyAdagradDA`；否则（A2/960 等）→ `ApplyAdagradDA`。
 
 om 检查说明：om 中 kernel 名为小写（如 `te_inplaceapplyadagradda_<hash>`），CamelCase 算子名不必然出现，故检查用不区分大小写匹配；且 `applyadagradda` 是 `inplaceapplyadagradda` 的子串，A2 期望（内置算子）需同时确认不含 Inplace 前缀。atc 返回后 om 可能由并行编译 daemon 异步落盘（可超过 5 秒），脚本先编译全部用例再统一检查以规避该时序。
 

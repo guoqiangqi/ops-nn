@@ -17,8 +17,9 @@
 #   - 已 source CANN 环境（atc 可用）
 #   - --python 指向带 TensorFlow 的 python（CPU 即可，用于 gen_pb.py 生成 pb）
 # 判定:
-#   期望算子与插件装载期路由同规则（IsSocVersionAtLeast(950)）：soc 版本号 >= 950 时
-#   om 应含 InplaceApplyAdagradDA，否则（A2 等）om 应含内置 ApplyAdagradDA。
+#   期望算子与插件装载期路由同规则（IsInplaceSoc，Ascend950 系前缀
+#   匹配）：soc 为 Ascend950 系时 om 应含 InplaceApplyAdagradDA，否则（A2 等）
+#   om 应含内置 ApplyAdagradDA。
 #   注意：期望基于 --soc_version 与本地设备一致的假设；无设备交叉编译场景下插件
 #   会保守回退注册 A2 目标，om 中将是 ApplyAdagradDA。
 set -euo pipefail
@@ -49,13 +50,8 @@ if [[ -z "$SOC_VERSION" ]]; then
 fi
 command -v atc >/dev/null 2>&1 || { echo "ERROR: atc not found, source the CANN environment first." >&2; exit 1; }
 
-# 期望算子判定：与插件 IsSocVersionAtLeast(950) 同规则
-soc_num="$(echo "$SOC_VERSION" | grep -oE '^Ascend[0-9]+' | grep -oE '[0-9]+' || true)"
-if [[ -z "$soc_num" ]]; then
-    echo "ERROR: cannot parse version number from soc_version '$SOC_VERSION'." >&2
-    exit 1
-fi
-if [[ "$soc_num" -ge 950 ]]; then
+# 期望算子判定：与插件 IsInplaceSoc() 同规则（Ascend950 系前缀匹配）
+if [[ "$SOC_VERSION" == Ascend950* ]]; then
     EXPECTED_OP="InplaceApplyAdagradDA"
 else
     EXPECTED_OP="ApplyAdagradDA"

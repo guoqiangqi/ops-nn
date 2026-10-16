@@ -16,9 +16,10 @@
 #ifndef FRAMEWORK_PLUGIN_UTIL_H
 #define FRAMEWORK_PLUGIN_UTIL_H
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
-#include <cstring>
+#include <set>
 #include <string>
 #include "log/log.h"
 #include "graph/ascend_string.h"
@@ -62,50 +63,23 @@ inline std::string GetOpName(const T& op)
     return op_ascend_name.GetString();
 }
 
-/* Query the runtime for the actual device soc (e.g. "Ascend950PR_957b") and
- * check whether it starts with the given prefix (family match, covering all
- * variants like 950PR/950DT). Query failure (no device context, e.g. offline
- * cross compilation) counts as no match, so callers fall back to their
- * legacy target. */
-inline bool SocVersionStartsWith(const char* prefix)
+/**
+ * 检查当前芯片是否为Inplace算子已注册的SoC（按 soc 前缀白名单匹配，当前含
+ * Ascend950系列（950PR/950DT等），后续符合条件的环境向白名单追加。查询失败
+ * 视为否，调用方回退内置算子）
+ */
+inline bool IsInplaceSoc()
 {
     char socVersion[256] = {0};
     if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
         return false;
     }
-    return std::string(socVersion).rfind(prefix, 0) == 0;
-}
-
-/* Pure string form of the numeric soc check: extract the version number after
- * the "Ascend" prefix ("Ascend950PR_957b" -> 950, "Ascend960PR" -> 960,
- * "Ascend910B1" -> 910) and compare it against the threshold. Soc strings
- * without an "Ascend<number>" shape (MC62 / Kirin variants / garbage) carry
- * no product version and never match. */
-inline bool SocVersionStringAtLeast(const char* socVersion, int32_t threshold)
-{
-    if (socVersion == nullptr || strncmp(socVersion, "Ascend", 6) != 0) {
-        return false;
-    }
-    char* end = nullptr;
-    const long version = strtol(socVersion + 6, &end, 10);
-    if (end == socVersion + 6) {
-        return false; /* no digits after the prefix */
-    }
-    return version >= static_cast<long>(threshold);
-}
-
-/* Numeric soc check against the runtime device: "Ascend950PR_957b" and any
- * later Ascend version (960, ...) satisfy threshold 950, while older lines
- * (910B/310P/350) and non-Ascend socs do not. Query failure (no device
- * context, e.g. offline cross compilation) counts as no match, so callers
- * fall back to their legacy target. */
-inline bool IsSocVersionAtLeast(int32_t threshold)
-{
-    char socVersion[256] = {0};
-    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
-        return false;
-    }
-    return SocVersionStringAtLeast(socVersion, threshold);
+    const std::string soc(socVersion);
+    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
+    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(),
+        [&soc](const auto& prefix) {
+            return soc.compare(0, prefix.size(), prefix) == 0;
+        }) != inplaceSocPrefixes.end();
 }
 
 } // namespace domi

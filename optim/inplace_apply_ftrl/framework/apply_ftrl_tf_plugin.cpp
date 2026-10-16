@@ -14,55 +14,25 @@
  * \file apply_ftrl_tf_plugin.cpp
  * \brief TF adapter for tf.raw_ops.ApplyFtrl / ResourceApplyFtrl.
  *
- * Load-time SoC routing ("version isolation"), direct mapping on BOTH sides:
- *   - Ascend950 or any later Ascend version (960, ...): the registration
- *     target is InplaceApplyFtrl (the kernel of this repository). TF nodes
- *     map DIRECTLY onto it -- no sub-graph, no original_type, no manual
- *     parameter wiring; AutoMappingByOpFn (the framework helper) carries the
- *     same-named inputs/attrs. The eager path hands dense ND descs to the
- *     tiling, so no parse-time format normalisation is needed; atc offline
- *     compiles of NHWC-stamped graphs require --input_format=ND (the stamping
- *     happens at graph-input side, beyond any parse-time reach).
- *   - older socs (910B/310P/...), non-Ascend socs and query failure (e.g.
- *     cross compilation without a device): the registration target is the
- *     built-in ApplyFtrl -- exactly what the legacy registration did (plain
- *     direct mapping).
- *
- * The TF attr multiply_linear_by_lr is NOT implemented by InplaceApplyFtrl
- * (the kernel implements the standard formula) nor declared on its proto, so
- * it is silently dropped by auto-mapping and the op always computes the
- * standard-branch numerics -- the same behaviour the built-in A2 target
- * has always had. Callers relying on multiply_linear_by_lr=true semantics
- * get no error and standard-formula results (accepted product decision).
- *
- * The target name is resolved ONCE at .so load time (static initialiser):
- * REGISTER_CUSTOM_OP(name) is just `static OpReceiver r = OpRegistrationData(name)...`,
- * so the name may be runtime expression. Two unconditional registrations
- * would shadow each other (the registry maps each origin type to a single
- * entry) and a parse function cannot retype its dst (no SetType API), so a
- * load-time decision is the only way to keep both sides sub-graph free.
+ * The registration target is resolved ONCE at .so load time by the device
+ * soc: Ascend950 series registers InplaceApplyFtrl (the kernel of this
+ * repository), everything else (910B/310P/..., non-Ascend socs and query
+ * failure, e.g. cross compilation without a device) falls back to the
+ * built-in ApplyFtrl. Both sides are direct mappings: AutoMappingByOpFn
+ * carries the same-named inputs/attrs. Note: multiply_linear_by_lr is not
+ * implemented nor declared by InplaceApplyFtrl -- silently dropped, the
+ * standard formula is computed (same as the built-in target; accepted
+ * product decision).
  */
 #include <vector>
 
 #include "register/register.h"
-#include "framework/plugin_util.h"                                  /* IsSocVersionAtLeast */
+#include "framework/plugin_util.h"                                  /* IsInplaceSoc */
 
 namespace domi {
 
-/* ---------------------------------------------------------------------------
- * One-shot SoC probe at .so load time (dlopen static initialiser): Ascend950
- * and any LATER Ascend version route to the Inplace kernel, older lines and
- * query failure fall back to the built-in A2 target. See
- * optim/inplace_apply_adagrad_da/framework/apply_adagrad_da_tf_plugin.cpp for
- * the full rationale of the load-time decision.
- * ------------------------------------------------------------------------- */
-static bool g_isInplaceTarget = IsSocVersionAtLeast(950);
+static bool g_isInplaceTarget = IsInplaceSoc();
 
-/* Hand-rolled equivalent of the REGISTER_CUSTOM_OP macro: the target name is
- * a runtime expression resolved at .so load time. Parameter mapping is the
- * framework helper registered directly (the repo-wide pattern, 131+ plugins):
- * inputs/attrs flow by name, V1's single data output maps to output 0 by
- * index, the Resource variant has no data outputs to map. */
 static OpReceiver register_apply_ftrl =
     OpRegistrationData(g_isInplaceTarget ? "InplaceApplyFtrl" : "ApplyFtrl")
         .FrameworkType(TENSORFLOW)
