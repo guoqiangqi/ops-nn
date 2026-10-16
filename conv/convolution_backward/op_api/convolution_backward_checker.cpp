@@ -1142,7 +1142,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor()
                  return false);
         OP_CHECK(params_.biasSizes->Size() == 1,
                  OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
-                                                std::to_string(params_.biasSizes->Size()).c_str(), "1"),
+                                               std::to_string(params_.biasSizes->Size()).c_str(), "1"),
                  return false);
         int64_t channelOutDim = 1; // NCHW
         int64_t Cout = inputTensor_.gradOutput->GetViewShape().GetDim(channelOutDim);

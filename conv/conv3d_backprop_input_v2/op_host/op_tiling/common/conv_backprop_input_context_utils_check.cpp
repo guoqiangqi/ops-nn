@@ -703,7 +703,7 @@ bool ValidateOutputPaddingData(const char* opName, const gert::ContinuousVector*
                 OP_LOGE_FOR_INVALID_VALUE(opName, "output_padding GetData", "null", "non_empty_value"), return false);
     OP_CHECK_IF(outputPadding->GetSize() != OUTPUT_PADDING_DIM,
                 OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "output_padding", std::to_string(outputPadding->GetSize()),
-                                               std::to_string(OUTPUT_PADDING_DIM)),
+                                              std::to_string(OUTPUT_PADDING_DIM)),
                 return false);
     const auto outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
     outputPaddingAllzero = true;
