@@ -29,16 +29,18 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, usrWorkspace);
     if (tilingData.isDynamic) {
-        op.Process(false, true);
+        op.Process<false, true>();
         SyncAll();
         op.MergeScale();
         if (tilingData.outputAmax) { op.MergeAmax(); }
-        op.Process(true, false);
+        op.Process<true, false>();
     } else {
-        op.Process(true, tilingData.outputAmax);
         if (tilingData.outputAmax) {
+            op.Process<true, true>();
             SyncAll();
             op.MergeAmax();
+        } else {
+            op.Process<true, false>();
         }
     }
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
