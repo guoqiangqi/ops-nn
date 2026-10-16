@@ -151,6 +151,20 @@ TEST_F(AvgPool1dInfershape, avg_pool1_d_empty_tensor)
                      {.expectSuccess = true, .expectOutputShape = {1, 1, 0}});
 }
 
+// Scenario: ksize > L_padded, L>0, floor mode, (1,1,1), ksize=2, strides=2, pads=[0,0]
+// Negative dividend (-strides < -1 < 0): L_out = floor((1-2)/2)+1 = 0
+TEST_F(AvgPool1dInfershape, avg_pool1_d_negative_dividend_floor)
+{
+    DoInferShapeCase({.xShape = {1, 1, 1},
+                      .dt = ge::DT_FLOAT16,
+                      .ksize = 2,
+                      .strides = 2,
+                      .pads = {0, 0},
+                      .ceilMode = false,
+                      .countIncludePad = false},
+                     {.expectSuccess = true, .expectOutputShape = {1, 1, 0}});
+}
+
 // Scenario: 4D input (N,C,H,L), (2,3,4,10), ksize=2, strides=2, pads=[0,0]
 // L_out = (10+0+0-2)/2+1 = 5
 TEST_F(AvgPool1dInfershape, avg_pool1_d_4d_input)
