@@ -20,9 +20,9 @@
 namespace ge {
 /**
 * @brief Fused Operator of Add, RmsNorm and DynamicQuant.
-* The computation details below describe Ascend 950 (regbase); other products retain their existing behavior.
+* On Ascend 950PR&950DT系列产品, intermediate values are computed in float32.
 * Calculating input: x1, x2, gamma, smooth_scale1, smooth_scale2, beta \n
-* Calculating process (in float32): \n
+* Calculating process: \n
 *  x = x1 + x2 \n
 *  rmsnorm_out = x * rsqrt(mean(x * x, axis=-1, keepdims=True) + epsilon) * gamma \n
 *  quant_input_i = (rmsnorm_out + beta_or_zero) * smooth_scale_i_or_one \n

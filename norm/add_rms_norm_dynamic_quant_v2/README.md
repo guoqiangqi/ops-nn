@@ -15,7 +15,7 @@
 
 ## 功能说明
 
-- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuantV2算子融合Add、RmsNorm和1路或2路DynamicQuant，支持可选偏置beta和输出掩码output_mask。相较于native AddRmsNormDynamicQuant，额外输出加beta和乘smooth_scale之前的归一化结果y3（FLOAT32）和y4（与输入相同类型）；这与ACLNN V1/V2接口的版本区别不同。
+- 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicQuant算子则是为输入张量进行对称动态量化的算子。AddRmsNormDynamicQuantV2算子融合Add、RmsNorm和1路或2路DynamicQuant，支持可选偏置beta和输出掩码output_mask。相较于AddRmsNormDynamicQuant，额外输出加beta和乘smooth_scale之前的归一化结果y3（FLOAT32）和y4（与输入相同类型）；这与ACLNN接口的V1/V2版本区别不同。
 - 计算公式：
 
   $$
@@ -81,7 +81,7 @@
 
   其中row\_max代表每行求最大值。y3为归一化结果的FLOAT32值，y4为该结果转换到输入类型的值；outputMask[2]和outputMask[3]分别控制y3和y4。
 
-  `quantMax`由输出类型决定：INT8为127，INT4为7，FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344，HIFLOAT8为32768。`quantize`对INT8/INT4按最近偶数舍入并饱和转换，对浮点量化类型执行对应类型转换，不执行整数round。全零行的scale为0，量化值为0。beta缺省时视为0；无效输出仅为占位，不参与数值比较。native INT4保持逻辑shape，ACLNN的INT32打包存储视图不属于native `dst_type`。
+  `quantMax`由输出类型决定：INT8为127，INT4为7，FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344，HIFLOAT8为32768。`quantize`对INT8/INT4按最近偶数舍入并饱和转换，对浮点量化类型执行对应类型转换，不执行整数round。全零行的scale为0，量化值为0。beta缺省时视为0；无效输出仅为占位，其数值无实际意义。图模式下INT4输出保持逻辑shape；INT32打包存储视图仅适用于ACLNN接口，不属于`dst_type`的支持范围。
 
 ## 参数说明
 
@@ -231,7 +231,7 @@
 - 当output_mask为空时：
   - 参数smooth_scale2有值时，参数smooth_scale1不能为空。
   - y1、y3、y4和scale1始终为有效输出。
-  - y2和scale2只有在smooth_scal1和smooth_scale2均有效时为有效输出，否则为无效输出。
+  - y2和scale2只有在smooth_scale1和smooth_scale2均有效时为有效输出，否则为无效输出。
 
 ## 调用说明
 

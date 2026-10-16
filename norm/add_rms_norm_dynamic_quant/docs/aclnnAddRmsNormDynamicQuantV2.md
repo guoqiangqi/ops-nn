@@ -137,7 +137,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x1（aclTensor*）</td>
+      <td>x1（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>当输出`y1Out`或`y2Out`的数据类型为INT4时，`x1`的尾轴必须能被2整除。</li><li>当输出`y1Out`或`y2Out`的数据类型为INT32时，`x1`的尾轴必须是输出`y1Out`或`y2Out`尾轴的8倍。</li></ul></td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>x2（aclTensor*）</td>
+      <td>x2（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的源数据张量。对应公式中的`x2`。</td>
       <td><ul><li>支持空Tensor。</li><li>shape和数据类型需要与`x1`保持一致。</li></ul></td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>gamma（aclTensor*）</td>
+      <td>gamma（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`x1`最后一维一致。</li></ul></td>
@@ -167,7 +167,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScale1Optional（aclTensor*）</td>
+      <td>smoothScale1Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到`y1Out`使用的smoothScale张量。对应公式中的`smoothScale1Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -177,7 +177,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>smoothScale2Optional（aclTensor*）</td>
+      <td>smoothScale2Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到`y2Out`使用的smoothScale张量。对应公式中的`smoothScale2Optional`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>√</td>
     </tr>
     <tr>
-      <td>betaOptional（aclTensor*）</td>
+      <td>betaOptional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
@@ -207,7 +207,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
       <td>-</td>
     </tr>
     <tr>
-      <td>outputMask（aclBoolArray*）</td>
+      <td>outputMask（const aclBoolArray*）</td>
       <td>输入</td>
       <td><ul><li>表示输出的掩码，对应公式中的`outputMask`。</li><li>具体约束详见约束说明。</li></ul></td>
       <td>支持传空指针或长度为2的数组。</td>
@@ -410,7 +410,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   <!-- npu="950" id7 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
-    | `x1`/`x2`/`gamma`/`smoothScale1`/`smoothScale2`/`beta` 数据类型 | `y1Out`/`y2Out` 数据类型 | `xOut` 数据类型 | `scale1Out`/`scale2Out` 数据类型 |
+    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
     | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
     |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |
@@ -428,7 +428,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：
 
-    | `x1`/`x2`/`gamma`/`smoothScale1`/`smoothScale2`/`beta` 数据类型 | `y1Out`/`y2Out` 数据类型 | `xOut` 数据类型 | `scale1Out`/`scale2Out` 数据类型 |
+    | `x1`/`x2`/`gamma`/`smoothScale1Optional`/`smoothScale2Optional`/`betaOptional`数据类型 | `y1Out`/`y2Out`数据类型 | `xOut`数据类型 | `scale1Out`/`scale2Out`数据类型 |
     | :----------------------------------------------: | :-----------------------: | :-------------: | :------------------------------: |
     |                     FLOAT16                      |           INT8            |     FLOAT16     |              FLOAT32             |
     |                     BFLOAT16                     |           INT8            |    BFLOAT16     |              FLOAT32             |

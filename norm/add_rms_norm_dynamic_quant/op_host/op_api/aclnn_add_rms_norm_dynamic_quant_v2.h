@@ -29,12 +29,11 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
- * @note Ascend 950 (regbase): gamma is one-dimensional and matches the last dimension of x1.
- * All present tensor inputs and xOut share x1's dtype; smooth scales and beta (when available)
- * share gamma's shape. The additional dtype validation in this change applies only to regbase.
- * Ascend 950 also supports HIFLOAT8, FLOAT8_E5M2 and FLOAT8_E4M3FN quantized outputs.
- * For the Ascend 950 INT32 view, each element stores eight low-bit-first signed INT4 values;
- * the last dimension is one eighth of x1's last dimension.
+ * @note Ascend 950PR&950DT系列产品：gamma为一维Tensor，长度与x1的最后一维一致。
+ * x2、gamma、非空指针的smoothScale1Optional、smoothScale2Optional和betaOptional、xOut的数据类型与x1一致。
+ * smoothScale1Optional、smoothScale2Optional和betaOptional的shape与gamma一致。
+ * 量化输出还支持HIFLOAT8、FLOAT8_E5M2和FLOAT8_E4M3FN。
+ * 使用INT32存储视图时，每个元素按低位优先存储8个有符号INT4值，最后一维为x1最后一维的1/8。
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
