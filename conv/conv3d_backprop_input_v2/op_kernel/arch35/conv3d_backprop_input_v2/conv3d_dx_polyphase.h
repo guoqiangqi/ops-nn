@@ -37,7 +37,10 @@ constexpr uint8_t POLYPHASE_DENSE_FLAG = 2U;
 constexpr uint8_t POLYPHASE_COARSE_FLAG = 4U;
 constexpr uint8_t POLYPHASE_PERSIST_L0_FLAG = 8U;
 constexpr uint8_t POLYPHASE_DUAL_AIV_FLAG = 16U;
-constexpr uint8_t POLYPHASE_KNOWN_FLAGS = 31U;
+constexpr uint8_t POLYPHASE_SEGMENTED_DEPTHWISE_FLAG = 32U;
+constexpr uint8_t POLYPHASE_SEGMENTED_PARALLEL_FLAG = 64U;
+constexpr uint8_t POLYPHASE_SEGMENTED_DENSE_FLAG = 128U;
+constexpr uint8_t POLYPHASE_KNOWN_FLAGS = 255U;
 constexpr uint32_t POLYPHASE_C0 = 16U;
 constexpr uint32_t POLYPHASE_VECTOR_BF16 = Ops::Base::GetVRegSize() / sizeof(bfloat16_t);
 constexpr uint32_t POLYPHASE_DATA_BLOCK_BYTES = Ops::Base::GetUbBlockSize();
@@ -90,17 +93,31 @@ public:
         const bool coarse = (flags & POLYPHASE_COARSE_FLAG) != 0U;
         const bool persistL0 = (flags & POLYPHASE_PERSIST_L0_FLAG) != 0U;
         const bool dualAiv = (flags & POLYPHASE_DUAL_AIV_FLAG) != 0U;
+        const bool segmentedDepthwise = (flags & POLYPHASE_SEGMENTED_DEPTHWISE_FLAG) != 0U;
+        const bool parallelDepthwise = (flags & POLYPHASE_SEGMENTED_PARALLEL_FLAG) != 0U;
+        const bool segmentedDense = (flags & POLYPHASE_SEGMENTED_DENSE_FLAG) != 0U;
         const bool common = version == POLYPHASE_VERSION && (flags & ~POLYPHASE_KNOWN_FLAGS) == 0U &&
                             hasBias == (bias != nullptr) &&
                             tilingData.isBiasFullLoad == static_cast<uint32_t>(hasBias) &&
                             tilingData.enableFullLoad == residency;
-        const bool phased = mode == POLYPHASE_MODE_PHASED && !dualAiv &&
+        const bool phased = mode == POLYPHASE_MODE_PHASED && !dualAiv && !segmentedDepthwise && !parallelDepthwise &&
+                            !segmentedDense &&
                             (residency == POLYPHASE_ALL_PHASE_B1 || residency == POLYPHASE_ONE_PHASE_B1) &&
                             (!coarse || dense) &&
                             (!persistL0 || (!dense && !coarse && !hasBias && residency == POLYPHASE_ALL_PHASE_B1));
         const bool directDense = mode == POLYPHASE_MODE_DIRECT_DENSE && dense && !coarse && !persistL0 &&
-                                 residency <= 3U;
-        initValid_ = common && (phased || directDense);
+                                 !segmentedDepthwise && !parallelDepthwise && !segmentedDense && residency <= 3U;
+        const bool segmented = segmentedDepthwise && mode == POLYPHASE_MODE_PHASED &&
+                               flags == POLYPHASE_SEGMENTED_DEPTHWISE_FLAG && residency == POLYPHASE_ONE_PHASE_B1 &&
+                               SegmentedInitValid();
+        const bool parallel = parallelDepthwise && mode == POLYPHASE_MODE_PHASED &&
+                              flags == (POLYPHASE_SEGMENTED_DEPTHWISE_FLAG | POLYPHASE_SEGMENTED_PARALLEL_FLAG) &&
+                              residency == POLYPHASE_ONE_PHASE_B1 && SegmentedParallelInitValid();
+        const bool denseSegmented = segmentedDense && mode == POLYPHASE_MODE_PHASED &&
+                                    flags ==
+                                        (POLYPHASE_SEGMENTED_DENSE_FLAG | POLYPHASE_BIAS_FLAG | POLYPHASE_DENSE_FLAG) &&
+                                    residency == POLYPHASE_ONE_PHASE_B1 && DenseSegmentedInitValid();
+        initValid_ = common && (phased || directDense || segmented || parallel || denseSegmented);
         if (!initValid_) {
             return;
         }
@@ -120,7 +137,15 @@ public:
         }
         switch (tiling_->reserved[1]) {
             case POLYPHASE_MODE_PHASED:
-                if ((tiling_->reserved[3] & POLYPHASE_PERSIST_L0_FLAG) != 0U) {
+                if ((tiling_->reserved[3] & POLYPHASE_SEGMENTED_DENSE_FLAG) != 0U) {
+                    ProcessDenseSegmented();
+                } else if ((tiling_->reserved[3] & POLYPHASE_SEGMENTED_DEPTHWISE_FLAG) != 0U) {
+                    if ((tiling_->reserved[3] & POLYPHASE_SEGMENTED_PARALLEL_FLAG) != 0U) {
+                        ProcessSegmentedParallel();
+                    } else {
+                        ProcessSegmentedDepthwise();
+                    }
+                } else if ((tiling_->reserved[3] & POLYPHASE_PERSIST_L0_FLAG) != 0U) {
                     ProcessPhased<true>();
                 } else {
                     ProcessPhased<false>();
@@ -141,6 +166,8 @@ public:
 private:
 #include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_pipeline.h"
 #include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_direct_dense.h"
+#include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_depthwise_segmented.h"
+#include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_polyphase_dense_segmented.h"
 
     const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;
     GlobalTensor<T> filterGm_;

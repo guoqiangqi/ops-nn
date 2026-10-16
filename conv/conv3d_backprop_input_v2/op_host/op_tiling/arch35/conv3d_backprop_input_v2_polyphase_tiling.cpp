@@ -41,6 +41,12 @@ constexpr uint8_t kDenseFlag = 2U;
 constexpr uint8_t kCoarseFlag = 4U;
 constexpr uint8_t kPersistL0Flag = 8U;
 constexpr uint8_t kDualAivFlag = 16U;
+constexpr uint8_t kSegmentedDepthwiseFlag = 32U;
+constexpr uint8_t kSegmentedParallelFlag = 64U;
+constexpr uint32_t kSegmentCapacity = 64U;
+constexpr uint8_t kSegmentedDenseFlag = 128U;
+constexpr uint64_t kSegmentedUbBytes = 221184U;
+constexpr size_t kTransposeOutputPaddingIndex = 5U;
 enum class Mode : uint8_t {
     PHASED = 0U,
     DIRECT_DENSE = 2U,
@@ -74,6 +80,10 @@ struct Plan {
     uint8_t residency = 0U;
     bool coarse = false;
     bool persistL0 = false;
+    bool segmentedDepthwise = false;
+    uint32_t phaseGroups = 1U;
+    uint32_t phaseWidth = 0U;
+    bool segmentedDense = false;
 };
 
 bool SetSegments(uint64_t fullK, uint64_t baseK, Plan& plan)
@@ -667,8 +677,359 @@ bool RefinePersistentL0(const Conv3dBpInputV2RunInfo& run, const Resources& reso
     return found;
 }
 
+bool HasZeroTransposeOutputPadding(const gert::TilingContext* context)
+{
+    const auto* attrs = context->GetAttrs();
+    const auto* padding = attrs == nullptr ?
+                              nullptr :
+                              attrs->GetAttrPointer<gert::ContinuousVector>(kTransposeOutputPaddingIndex);
+    if (padding == nullptr || padding->GetSize() != 5U || padding->GetData() == nullptr) {
+        return false;
+    }
+    const auto* values = static_cast<const int64_t*>(padding->GetData());
+    for (size_t dim = 0U; dim < 5U; ++dim) {
+        if (values[dim] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SegmentedProduct(uint64_t left, uint64_t right, uint64_t& result)
+{
+    if (right != 0U && left > UINT64_MAX / right) {
+        return false;
+    }
+    result = left * right;
+    return true;
+}
+
+uint64_t SegmentedCost(uint64_t left, uint64_t right)
+{
+    uint64_t result = 0U;
+    return SegmentedProduct(left, right, result) ? result : UINT64_MAX;
+}
+
+bool IsSegmentedDepthwise(const Conv3dBpInputV2RunInfo& run, bool bias)
+{
+    if (bias || !IsDepthwise(run) || run.batch_n < 1 || run.groups < 1 || run.dedy_w < 1 || run.dedx_w < 1 ||
+        run.kernel_w < 1 || run.stride_w < 1 || run.stride_w > 63 || run.dilation_w != 1 || run.pad_l < 0 ||
+        run.pad_r < 0) {
+        return false;
+    }
+    const int64_t wi = run.dedy_w;
+    const int64_t kw = run.kernel_w;
+    const int64_t stride = run.stride_w;
+    if (wi - 1 > (INT64_MAX - kw) / stride) {
+        return false;
+    }
+    const int64_t extent = (wi - 1) * stride + kw;
+    if (run.pad_l >= extent || run.pad_r >= extent - run.pad_l || extent - run.pad_l - run.pad_r != run.dedx_w) {
+        return false;
+    }
+    // Byte offsets and scalar signed halo coordinates are checked separately from ranking costs.
+    uint64_t nc = 0U;
+    uint64_t elements = 0U;
+    if (!SegmentedProduct(run.batch_n, run.groups, nc)) {
+        return false;
+    }
+    for (uint64_t width : {uint64_t(run.dedy_w), uint64_t(run.dedx_w)}) {
+        if (!SegmentedProduct(nc, width, elements) || elements > uint64_t(INT64_MAX) / sizeof(uint16_t)) {
+            return false;
+        }
+    }
+    return SegmentedProduct(run.groups, run.kernel_w, elements) && elements <= uint64_t(INT64_MAX) / sizeof(uint16_t);
+}
+
+bool SegmentedFits(const Conv3dBpInputV2RunInfo& run, const Resources& resources, uint64_t m, uint64_t cap)
+{
+    if (m < kBlock || m > 256U || m % kBlock != 0U || cap == 0U || cap > kSegmentCapacity) {
+        return false;
+    }
+    const uint64_t a1 = 32U * (m + cap - 1U);
+    const uint64_t b1 = 1024U * cap;
+    const uint64_t l0a = 2U * Ops::Base::CeilAlign<uint64_t>(32U * m * cap, 512U);
+    const uint64_t l0b = 2U * Ops::Base::CeilAlign<uint64_t>(512U * cap, 512U);
+    const uint64_t l0c = Ops::Base::CeilAlign<uint64_t>(64U * m, 1024U);
+    const uint64_t row = Ops::Base::CeilAlign<uint64_t>(uint64_t(run.stride_w) * m, 128U);
+    const uint64_t aiv0 = 2U * (32U * run.stride_w * m + 34U * row);
+    const uint64_t aiv1 = 1024U * cap + kVectorBytes;
+    const uint64_t ub = std::min(resources.ub, kSegmentedUbBytes);
+    return a1 + b1 <= resources.l1 && l0a <= resources.l0a && l0b <= resources.l0b && l0c <= resources.l0c &&
+           aiv0 <= ub && aiv1 <= ub && uint64_t(run.stride_w) * kBlock * m <= 65536U;
+}
+
+uint64_t SegmentedPhaseBoundary(uint64_t stride, uint64_t active, uint64_t pad, uint64_t groups, uint64_t group)
+{
+    if (group == 0U) {
+        return 0U;
+    }
+    if (group == groups) {
+        return stride;
+    }
+    const uint64_t ordinal = Ops::Base::CeilDiv(group * active, groups);
+    if (active == stride) {
+        return ordinal;
+    }
+    const uint64_t first = (stride - pad % stride) % stride;
+    const uint64_t wrapped = first + active > stride ? first + active - stride : 0U;
+    return ordinal < wrapped ? ordinal : first + ordinal - wrapped;
+}
+
+bool SegmentedParallelFits(const Conv3dBpInputV2RunInfo& run, const Resources& resources, const Plan& plan,
+                           uint64_t width)
+{
+    const uint64_t m = plan.baseM;
+    const uint64_t pitch = Ops::Base::CeilAlign<uint64_t>(width, 16U);
+    const uint64_t row = Ops::Base::CeilAlign<uint64_t>(m * pitch, 128U);
+    return SegmentedFits(run, resources, m, plan.ka) && width != 0U && width <= uint64_t(run.stride_w) &&
+           16U * m * width <= 65536U && 2U * (32U * width * m + 34U * row) <= std::min(resources.ub, kSegmentedUbBytes);
+}
+
+void RefineSegmentedParallel(const Conv3dBpInputV2RunInfo& run, const Resources& resources, Plan& plan)
+{
+    const uint64_t stride = run.stride_w;
+    const uint64_t active = std::min(uint64_t(run.kernel_w), stride);
+    uint64_t tasks = 0U;
+    if (active < 8U || uint64_t(run.dedx_w) <= stride || !SegmentedProduct(plan.mDim, plan.nDim, tasks) ||
+        !SegmentedProduct(tasks, run.batch_n, tasks) || tasks == 0U || resources.cores / tasks < 2U) {
+        return;
+    }
+    const uint64_t limit = std::min(active, resources.cores / tasks);
+    bool found = false;
+    std::array<uint64_t, 3> best{};
+    for (uint64_t groups = 2U; groups <= limit; ++groups) {
+        uint64_t width = 0U;
+        uint64_t previous = 0U;
+        for (uint64_t group = 1U; group <= groups; ++group) {
+            const uint64_t boundary = SegmentedPhaseBoundary(stride, active, run.pad_l, groups, group);
+            width = std::max(width, boundary - previous);
+            previous = boundary;
+        }
+        if (!SegmentedParallelFits(run, resources, plan, width)) {
+            continue;
+        }
+        const std::array<uint64_t, 3> rank{Ops::Base::CeilDiv(active, groups),
+                                           Ops::Base::CeilAlign<uint64_t>(width, 16U), groups};
+        if (!found || rank < best) {
+            found = true;
+            best = rank;
+            plan.phaseGroups = static_cast<uint32_t>(groups);
+            plan.phaseWidth = static_cast<uint32_t>(width);
+            plan.coreNum = static_cast<uint32_t>(tasks * groups);
+        }
+    }
+}
+
+bool BuildSegmentedDepthwise(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, Plan& plan)
+{
+    if (!IsSegmentedDepthwise(run, bias) || resources.cores == 0U) {
+        return false;
+    }
+    const uint64_t stride = run.stride_w;
+    const uint64_t width = Ops::Base::CeilDiv<uint64_t>(run.dedx_w, stride);
+    const uint64_t nDim = Ops::Base::CeilDiv<uint64_t>(run.groups, kBlock);
+    const uint64_t maxQ = Ops::Base::CeilDiv<uint64_t>(run.kernel_w, stride);
+    const uint64_t padPhase = uint64_t(run.pad_l) % stride;
+    bool found = false;
+    std::array<uint64_t, 6> best{};
+    for (uint64_t m = kBlock; m <= 256U; m += kBlock) {
+        const uint64_t cap = std::min({maxQ, uint64_t(run.dedy_w) + m - 1U, uint64_t(kSegmentCapacity),
+                                       resources.l0a / (64U * m), resources.l0b / 1024U});
+        if (!SegmentedFits(run, resources, m, cap)) {
+            continue;
+        }
+        const uint64_t mDim = Ops::Base::CeilDiv(width, m);
+        uint64_t tasks = 0U;
+        if (mDim > UINT32_MAX || nDim > UINT32_MAX || !SegmentedProduct(nDim, mDim, tasks) ||
+            !SegmentedProduct(tasks, run.batch_n, tasks) || tasks == 0U) {
+            continue;
+        }
+        const uint64_t cores = std::min(tasks, resources.cores);
+        const uint64_t waves = Ops::Base::CeilDiv(tasks, cores);
+        uint64_t segments = 0U;
+        for (uint64_t r = 0U; r < std::min(stride, uint64_t(run.dedx_w)); ++r) {
+            const uint64_t k0 = (r + padPhase) % stride;
+            if (k0 < uint64_t(run.kernel_w)) {
+                const uint64_t q = 1U + (uint64_t(run.kernel_w) - 1U - k0) / stride;
+                segments += Ops::Base::CeilDiv(std::min(q, uint64_t(run.dedy_w) + m - 1U), cap);
+            }
+        }
+        const uint64_t work = SegmentedCost(tasks, segments);
+        const std::array<uint64_t, 6> rank{SegmentedCost(waves, segments),
+                                           SegmentedCost(waves, stride * m),
+                                           SegmentedCost(work, 512U * m * cap),
+                                           SegmentedCost(work, 32U * (m + cap - 1U) + 2080U * cap),
+                                           tasks,
+                                           UINT64_MAX - m};
+        if (!found || rank < best) {
+            found = true;
+            best = rank;
+            plan = Plan{};
+            plan.segmentedDepthwise = true;
+            plan.baseM = m;
+            plan.baseK = kBlock * cap;
+            plan.singleCoreM = m;
+            plan.mDim = mDim;
+            plan.nDim = nDim;
+            plan.coreNum = cores;
+            plan.ka = cap;
+            plan.residency = kOnePhase;
+            SetSegments(plan.baseK, plan.baseK, plan);
+        }
+    }
+    if (found) {
+        RefineSegmentedParallel(run, resources, plan);
+    }
+    return found;
+}
+
+bool SegmentedPlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, const Plan& plan)
+{
+    if (plan.phaseGroups > 1U) {
+        uint64_t baseTasks = 0U;
+        if (!SegmentedProduct(plan.mDim, plan.nDim, baseTasks) ||
+            !SegmentedProduct(baseTasks, run.batch_n, baseTasks)) {
+            return false;
+        }
+        Plan serial = plan;
+        serial.phaseGroups = 1U;
+        serial.phaseWidth = 0U;
+        serial.coreNum = static_cast<uint32_t>(std::min(baseTasks, resources.cores));
+        if (!SegmentedPlanContract(run, bias, resources, serial)) {
+            return false;
+        }
+        RefineSegmentedParallel(run, resources, serial);
+        return serial.phaseGroups == plan.phaseGroups && serial.phaseWidth == plan.phaseWidth &&
+               serial.coreNum == plan.coreNum;
+    }
+    uint64_t tasks = 0U;
+    return IsSegmentedDepthwise(run, bias) && plan.mode == Mode::PHASED && !plan.coarse && !plan.persistL0 &&
+           plan.residency == kOnePhase && plan.baseN == kBlock && plan.baseK == kBlock * plan.ka &&
+           plan.fullK == plan.baseK && plan.kSegments == 1U && plan.kTail == plan.baseK &&
+           plan.singleCoreM == plan.baseM && SegmentedFits(run, resources, plan.baseM, plan.ka) &&
+           plan.mDim ==
+               Ops::Base::CeilDiv<uint64_t>(Ops::Base::CeilDiv<uint64_t>(run.dedx_w, run.stride_w), plan.baseM) &&
+           plan.nDim == Ops::Base::CeilDiv<uint64_t>(run.groups, kBlock) &&
+           SegmentedProduct(plan.mDim, plan.nDim, tasks) && SegmentedProduct(tasks, run.batch_n, tasks) &&
+           plan.coreNum != 0U && plan.coreNum == std::min(tasks, resources.cores);
+}
+
+bool IsExpandedDense(const Conv3dBpInputV2RunInfo& run, bool bias)
+{
+    if (!bias || run.groups != 1 || IsDepthwise(run) || run.batch_n < 1 || run.dedy_w < 1 || run.dedx_w < 1 ||
+        run.dedy_cout < 1 || run.dedy_cout > 768 || run.dedx_cin < 1 || run.dedx_cin > 768 || run.stride_w < 1 ||
+        run.stride_w > 63 || run.kernel_w < 1 || run.kernel_w % run.stride_w != 0 || run.dilation_w != 1 ||
+        run.pad_l < 0 || run.pad_r < 0) {
+        return false;
+    }
+    const int64_t wi = run.dedy_w;
+    const int64_t kw = run.kernel_w;
+    const int64_t stride = run.stride_w;
+    if (wi - 1 > (INT64_MAX - kw) / stride) {
+        return false;
+    }
+    const int64_t extent = (wi - 1) * stride + kw;
+    if (run.pad_l >= extent || run.pad_r >= extent - run.pad_l || extent - run.pad_l - run.pad_r != run.dedx_w) {
+        return false;
+    }
+    uint64_t elements = 0U;
+    for (const auto& shape :
+         {std::array<uint64_t, 3>{uint64_t(run.batch_n), uint64_t(run.dedy_cout), uint64_t(wi)},
+          std::array<uint64_t, 3>{uint64_t(run.batch_n), uint64_t(run.dedx_cin), uint64_t(run.dedx_w)},
+          std::array<uint64_t, 3>{uint64_t(run.dedy_cout), uint64_t(run.dedx_cin), uint64_t(kw)}}) {
+        if (!SegmentedProduct(shape[0], shape[1], elements) || !SegmentedProduct(elements, shape[2], elements) ||
+            elements > uint64_t(INT64_MAX) / sizeof(uint16_t)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool DenseSegmentedFits(const Resources& resources, uint64_t m, uint64_t channels, uint64_t cap, uint64_t baseK,
+                        uint64_t phases)
+{
+    const uint64_t a1 = Ops::Base::CeilAlign<uint64_t>(2U * channels * (m + cap - 1U), kDataBlockBytes);
+    const uint64_t b1 = 2U * channels * cap * kBlock;
+    const uint64_t row = m * kBlock;
+    const uint64_t bank = Ops::Base::CeilAlign<uint64_t>(
+        6U * phases * kBlock * m + 2U * kBlock * row + kBlock * sizeof(float), kDataBlockBytes);
+    const uint64_t ub = std::min(resources.ub, kSegmentedUbBytes);
+    return (m == 32U || m == 16U) && channels != 0U && channels <= 768U && channels % kBlock == 0U && cap != 0U &&
+           cap <= kSegmentCapacity && baseK != 0U && baseK <= kMaxMmadK && phases != 0U && phases <= 8U &&
+           a1 + 2U * b1 <= resources.l1 && 4U * m * baseK <= resources.l0a && 4U * kBlock * baseK <= resources.l0b &&
+           4U * m * kBlock <= resources.l0c && b1 <= ub &&
+           2U * bank + Ops::Base::CeilAlign<uint64_t>(2U * row, kDataBlockBytes) <= ub;
+}
+
+bool BuildSegmentedDense(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, Plan& plan)
+{
+    if (!IsExpandedDense(run, bias) || resources.cores == 0U) {
+        return false;
+    }
+    const uint64_t channels = Ops::Base::CeilAlign<uint64_t>(run.dedy_cout, kBlock);
+    const uint64_t stride = run.stride_w;
+    const uint64_t phases = std::min(stride, uint64_t(8U));
+    const uint64_t dDim = Ops::Base::CeilDiv(std::min(stride, uint64_t(run.dedx_w)), phases);
+    const uint64_t nDim = Ops::Base::CeilDiv<uint64_t>(run.dedx_cin, kBlock);
+    const uint64_t width = Ops::Base::CeilDiv<uint64_t>(run.dedx_w, stride);
+    for (uint64_t m : {32U, 16U}) {
+        const uint64_t kLimit = std::min(
+            {uint64_t(kMaxMmadK), resources.l0a / (4U * m), resources.l0b / (4U * kBlock)});
+        for (uint64_t cap = std::min<uint64_t>(run.kernel_w / stride, kSegmentCapacity); cap != 0U; --cap) {
+            const uint64_t channelTile = std::min(channels, kLimit / (kBlock * cap) * kBlock);
+            const uint64_t baseK = channelTile * cap;
+            if (!DenseSegmentedFits(resources, m, channels, cap, baseK, phases)) {
+                continue;
+            }
+            const uint64_t mDim = Ops::Base::CeilDiv(width, m);
+            uint64_t tasks = 0U;
+            if (mDim > UINT32_MAX || !SegmentedProduct(mDim, nDim, tasks) || !SegmentedProduct(tasks, dDim, tasks) ||
+                !SegmentedProduct(tasks, run.batch_n, tasks) || tasks == 0U) {
+                return false;
+            }
+            plan = Plan{};
+            plan.segmentedDense = true;
+            plan.baseM = static_cast<uint32_t>(m);
+            plan.singleCoreM = plan.baseM;
+            plan.baseK = static_cast<uint32_t>(baseK);
+            plan.channels = static_cast<uint32_t>(channels);
+            plan.ka = static_cast<uint32_t>(cap);
+            plan.kb = static_cast<uint32_t>(stride);
+            plan.mDim = static_cast<uint32_t>(mDim);
+            plan.nDim = static_cast<uint32_t>(nDim);
+            plan.phaseGroups = static_cast<uint32_t>(dDim);
+            plan.phaseWidth = static_cast<uint32_t>(phases);
+            plan.coreNum = static_cast<uint32_t>(std::min(tasks, resources.cores));
+            plan.residency = kOnePhase;
+            return SetSegments(channels * cap, baseK, plan);
+        }
+    }
+    return false;
+}
+
+bool DenseSegmentedPlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources,
+                                const Plan& plan)
+{
+    Plan expected{};
+    return BuildSegmentedDense(run, bias, resources, expected) && plan.mode == Mode::PHASED &&
+           !plan.segmentedDepthwise && !plan.coarse && !plan.persistL0 && plan.enlarge == 1U &&
+           plan.residency == expected.residency && plan.baseM == expected.baseM && plan.baseN == expected.baseN &&
+           plan.baseK == expected.baseK && plan.singleCoreM == expected.singleCoreM &&
+           plan.channels == expected.channels && plan.ka == expected.ka && plan.kb == expected.kb &&
+           plan.mDim == expected.mDim && plan.nDim == expected.nDim && plan.phaseGroups == expected.phaseGroups &&
+           plan.phaseWidth == expected.phaseWidth && plan.coreNum == expected.coreNum && plan.fullK == expected.fullK &&
+           plan.kSegments == expected.kSegments && plan.kTail == expected.kTail;
+}
+
 bool PlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, const Plan& plan)
 {
+    if (plan.segmentedDense) {
+        return DenseSegmentedPlanContract(run, bias, resources, plan);
+    }
+    if (plan.segmentedDepthwise) {
+        return SegmentedPlanContract(run, bias, resources, plan);
+    }
     const bool dense = !IsDepthwise(run);
     const uint64_t work = plan.mode == Mode::DIRECT_DENSE ? DirectDenseTasks(run, plan.mDim, plan.nDim, plan.enlarge) :
                                                             static_cast<uint64_t>(run.batch_n) * plan.mDim * plan.nDim;
@@ -696,7 +1057,7 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     const bool directDense = plan.mode == Mode::DIRECT_DENSE;
     const bool dense = !IsDepthwise(run);
     const bool dualAiv = directDense && DirectDenseTasks(run, plan.mDim, plan.nDim, plan.enlarge) <= plan.coreNum;
-    const uint64_t q = run.kernel_w / run.stride_w;
+    const uint64_t q = (plan.segmentedDepthwise || plan.segmentedDense) ? plan.ka : run.kernel_w / run.stride_w;
     const uint64_t baseN = plan.baseN;
     uint64_t singleCoreCout = dense ? run.dedy_cout : kBlock;
     uint64_t singleCoreCin = baseN;
@@ -705,6 +1066,9 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     uint64_t woExpand = run.dedy_w;
     uint64_t al1 = 1U;
     uint64_t bl1 = 2U;
+    if (plan.segmentedDense) {
+        singleCoreCout = plan.channels;
+    }
     if (directDense) {
         singleCoreCout = plan.ka;
         singleCoreCin = plan.channels;
@@ -732,7 +1096,7 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     data.set_mDim(plan.mDim);
     data.set_kDim(1U);
     data.set_nDim(plan.nDim);
-    data.set_dDim(1U);
+    data.set_dDim(plan.phaseGroups);
     data.set_coreNum(plan.coreNum);
     data.set_al0Pbuffer(plan.coarse ? 1U : 2U);
     data.set_bl0Pbuffer(plan.coarse ? 1U : 2U);
@@ -750,7 +1114,7 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     data.set_enableVecTrans(0U);
     data.set_enableFullLoad(plan.residency);
     data.set_quantMode0(0U);
-    data.set_singleCoreGroup(dense ? 1U : kBlock);
+    data.set_singleCoreGroup(plan.segmentedDense || plan.phaseGroups > 1U ? plan.phaseWidth : (dense ? 1U : kBlock));
     data.set_singleCoreCout(singleCoreCout);
     data.set_singleCoreCin(singleCoreCin);
     data.set_singleCoreDin(1U);
@@ -787,9 +1151,12 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     reserved[0] = kVersion;
     reserved[1] = static_cast<uint8_t>(plan.mode);
     reserved[2] = plan.residency;
-    reserved[3] = static_cast<uint8_t>((bias ? kBiasFlag : 0U) | (dense ? kDenseFlag : 0U) |
-                                       (plan.coarse ? kCoarseFlag : 0U) | (plan.persistL0 ? kPersistL0Flag : 0U) |
-                                       (dualAiv ? kDualAivFlag : 0U));
+    reserved[3] = static_cast<uint8_t>(
+        (bias ? kBiasFlag : 0U) | (dense ? kDenseFlag : 0U) | (plan.coarse ? kCoarseFlag : 0U) |
+        (plan.persistL0 ? kPersistL0Flag : 0U) | (dualAiv ? kDualAivFlag : 0U) |
+        (plan.segmentedDepthwise ? kSegmentedDepthwiseFlag : 0U) |
+        (plan.segmentedDepthwise && plan.phaseGroups > 1U ? kSegmentedParallelFlag : 0U) |
+        (plan.segmentedDense ? kSegmentedDenseFlag : 0U));
     data.set_reserved(reserved);
     return true;
 }
@@ -822,12 +1189,17 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     Plan plan{};
 
     if (depthwise) {
+        if (transpose && !HasZeroTransposeOutputPadding(context_)) {
+            return false;
+        }
         if (strictDepthwise && BuildOriginal(runInfo_, resources, false, plan)) {
             Plan persistent{};
             if (transpose && RefinePersistentL0(runInfo_, resources, plan, persistent)) {
                 plan = persistent;
                 plan.persistL0 = true;
             }
+            plan.mode = Mode::PHASED;
+        } else if (transpose && BuildSegmentedDepthwise(runInfo_, hasBiasFlag_, resources, plan)) {
             plan.mode = Mode::PHASED;
         } else {
             return false;
@@ -848,8 +1220,11 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
         if (directBuilt && (admitted || (singleWave && (!strictDense || !hasBiasFlag_)))) {
             plan = direct;
             plan.mode = Mode::DIRECT_DENSE;
-        } else if (strictDense && hasBiasFlag_ &&
+        } else if (strictDense && hasBiasFlag_ && HasZeroTransposeOutputPadding(context_) &&
                    (BuildCoarse(runInfo_, resources, plan) || BuildOriginal(runInfo_, resources, true, plan))) {
+            plan.mode = Mode::PHASED;
+        } else if (HasZeroTransposeOutputPadding(context_) &&
+                   BuildSegmentedDense(runInfo_, hasBiasFlag_, resources, plan)) {
             plan.mode = Mode::PHASED;
         } else {
             return false;
