@@ -186,9 +186,13 @@ public:
             int64_t rotOffset = bs.GetRotOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-            // v121: cann_out裸结构——单flag无条件等待/通知, 无ratio路由, 无subBlockId路由, AIV无条件执行
+            // v121: cann_out裸结构——单flag, 无ratio路由, 无subBlockId路由, AIV无条件执行
+            // 例外: 第一轮(roundIdx==0)跳过等待——cann_out框架下跨核flag初始态为set, 本仓主线
+            // 框架(v121 SDK)下为clear, 第一轮无人set会死锁超时(机器实测)
             if ASCEND_IS_AIC {
-                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+                if (roundIdx > 0) {
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+                }
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
                     ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
                 CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
