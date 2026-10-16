@@ -319,12 +319,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeMaxB16(
             AscendC::Reg::And(evenAbs, (AscendC::Reg::RegTensor<uint16_t>&)xEven, absMask, pairMask);
             AscendC::Reg::And(oddAbs, (AscendC::Reg::RegTensor<uint16_t>&)xOdd, absMask, pairMask);
             AscendC::Reg::Max(blockMax, evenAbs, oddAbs, pairMask);
-            AscendC::Reg::ReduceMaxWithDataBlock(blockMax, blockMax, pairMask);
-            uint32_t blockCount = (pairs + 15) / 16;
-            AscendC::Reg::MaskReg blockMask = AscendC::Reg::UpdateMask<uint16_t>(blockCount);
-            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(blockMax, blockMax, blockMask);
-            AscendC::Reg::Max(totalMax, totalMax, blockMax, oneMask);
+            AscendC::Reg::Max(totalMax, totalMax, blockMax, pairMask);
         }
+        AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint16_t>();
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(totalMax, totalMax, allMask);
         if constexpr (IsSameType<T, half>::value) {
             AscendC::Reg::Cast<float, half, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                 totalMaxFp32, (AscendC::Reg::RegTensor<half>&)totalMax, oneMask);
