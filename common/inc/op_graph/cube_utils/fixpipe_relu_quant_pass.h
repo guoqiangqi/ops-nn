@@ -13,13 +13,13 @@
  * \brief Cube + relu + AscendQuant pass
  */
 
-#ifndef CONV2D_TRANSPOSE_FIXPIPE_RELU_QUANT_PASS_H_
-#define CONV2D_TRANSPOSE_FIXPIPE_RELU_QUANT_PASS_H_
+#ifndef COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_RELU_QUANT_PASS_H_
+#define COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_RELU_QUANT_PASS_H_
 
 #include <map>
 #include <vector>
 
-#include "fixpipe_pre_quant_pass.h"
+#include "cube_utils/fixpipe_pre_quant_pass.h"
 
 namespace ops {
 /*!
@@ -72,4 +72,4 @@ private:
 };
 } // namespace ops
 
-#endif // CONV2D_TRANSPOSE_FIXPIPE_RELU_QUANT_PASS_H_
+#endif // COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_RELU_QUANT_PASS_H_
