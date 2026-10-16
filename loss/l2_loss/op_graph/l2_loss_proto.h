@@ -23,7 +23,7 @@ namespace ge {
 * @brief Computes half the L2 norm of a tensor without the sqrt .
 
 * @par Inputs:
-* x: A Tensor. TensorType::FloatingDataType() or bfloat16. \n
+* x: A Tensor. BF16, FLOAT16, or FLOAT. \n
 
 * @par Outputs:
 * y: A Tensor. Has the same type as "x". \n
@@ -36,8 +36,8 @@ namespace ge {
 * Compatible with the TensorFlow operator L2Loss.
 */
 REG_OP(L2Loss)
-    .INPUT(x, TensorType({FloatingDataType, DT_BF16}))
-    .OUTPUT(y, TensorType({FloatingDataType, DT_BF16}))
+    .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OP_END_FACTORY_REG(L2Loss)
 } // namespace ge
 #endif // L2_LOSS_OP_PROTO_H_
