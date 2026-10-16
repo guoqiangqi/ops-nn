@@ -189,11 +189,16 @@ public:
     }
 
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal,
-                                   const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN,
-                                   uint64_t ubOffset, uint8_t subBlockId)
+                                   const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN
+#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
+                                   ,
+                                   uint64_t ubOffset, uint8_t subBlockId
+#endif
+    )
     {
         // 决策点②: FixpipeParams类型为编译期差异, 保留平台分支(3510用Arch3510, v121用C310)
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121贴cann_out: 无ubOffset/subBlockId参数, subBlockId硬编码0
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
 #else
         AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
@@ -206,17 +211,29 @@ public:
         fixpipeParams.quantPre = QuantMode_t::F322BF16;
         fixpipeParams.dualDstCtl = 0;
         fixpipeParams.unitFlag = 0;
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        fixpipeParams.subBlockId = 0;
+#else
         fixpipeParams.subBlockId = subBlockId;
+#endif
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = baseM * Cmct::Gemm::Align(baseN, c0);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, c1Local, fixpipeParams);
+#else
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal[ubOffset], c1Local, fixpipeParams);
+#endif
     }
 
     template <typename T>
     __aicore__ inline void operator()(T cTensor, AscendC::GlobalTensor<A_T> aGlobal,
-                                      AscendC::GlobalTensor<B_T> rotGlobal, TupleL1L0Shape tileShape, bool isFirstRound,
-                                      uint8_t subBlockId)
+                                      AscendC::GlobalTensor<B_T> rotGlobal, TupleL1L0Shape tileShape, bool isFirstRound
+#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
+                                      ,
+                                      uint8_t subBlockId
+#endif
+    )
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
@@ -258,12 +275,16 @@ public:
         mmadParams.disableGemv = true;
         mmadParams.unitFlag = 0;
         mmadParams.cmatrixInitVal = true;
-        Mmad(mmadParams, 0, 0);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        Mmad(mmadParams); // v121贴cann_out: 无偏移参数
+#endif
 
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(SIXTH_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
-        CopyOut(cTensor, c1Local_, curML1, curNL0, 0, subBlockId);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        CopyOut(cTensor, c1Local_, curML1, curNL0); // v121贴cann_out: 无ubOffset/subBlockId
+#endif
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(ZERO_FLAG);
 #else
         uint64_t mte1Flag = ((l0PingPong_ & 0x1) + SIXTH_FLAG);
@@ -312,10 +333,19 @@ public:
     }
 
 private:
-    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset)
+    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams
+#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
+                                ,
+                                uint64_t l0cOffset, uint64_t l0abOffset
+#endif
+    )
     {
         mmadParams.cmatrixSource = false;
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        AscendC::Mmad(c1Local_, l0aLocal_, l0bLocal_, mmadParams); // v121贴cann_out: 无偏移
+#else
         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
+#endif
     }
 
 private:

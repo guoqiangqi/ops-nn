@@ -21,7 +21,10 @@
 #include "kernel_operator.h"
 #endif
 #include "fusion/default_fusion_op.h"
+// v121贴cann_out: 宏保护写法(避免重复定义)
+#ifndef FLOAT_OVERFLOW_MODE_CTRL
 #define FLOAT_OVERFLOW_MODE_CTRL 60
+#endif
 
 struct RotateQuantShapeInfo {
     int64_t M;
@@ -33,7 +36,13 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 using namespace AscendC;
+// 命名空间差异: cann_out(v121)用MicroAPI, 主线(3510)用Reg——同名API(LoadAlign/StoreAlign/Compare/
+// Select等)在两个命名空间下可能解析到不同实现, v121必须与cann_out一致
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+using namespace AscendC::MicroAPI;
+#else
 using namespace AscendC::Reg;
+#endif
 template <typename DataTypeIn_, typename DataTypeOut_, typename DataTypeScale_,
           typename FusionOp_ = DefaultFusion<DataTypeOut_, DataTypeIn_>>
 class BlockEpilogueRotateQuant {
@@ -200,7 +209,13 @@ private:
     GlobalTensor<int8_t> cGlobal_;
     GlobalTensor<int8_t> scaleGlobal_;
 
+    // TBuf模板参数差异: cann_out(v121)用TPosition::VECCALC, 主线(3510)用QuePosition::VECCALC
+    // (TPipe::InitBuffer重载与位置语义不同), v121必须与cann_out一致
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    TBuf<TPosition::VECCALC> bufQueue_;
+#else
     TBuf<QuePosition::VECCALC> bufQueue_;
+#endif
     LocalTensor<bfloat16_t> xTensor_;
     LocalTensor<int8_t> yTensor_;
     LocalTensor<bfloat16_t> maxTensor_;
