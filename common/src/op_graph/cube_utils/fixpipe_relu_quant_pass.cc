@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file fixpipe_relu_quant_pass.cpp
+ * \file fixpipe_relu_quant_pass.cc
  * \brief Cube + relu + AscendQuant pass
  */
 
-#include "fixpipe_relu_quant_pass.h"
+#include "cube_utils/fixpipe_relu_quant_pass.h"
 
 #include <algorithm>
 #include <atomic>
