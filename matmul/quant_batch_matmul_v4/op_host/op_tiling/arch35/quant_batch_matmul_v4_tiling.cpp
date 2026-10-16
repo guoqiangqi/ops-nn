@@ -397,6 +397,15 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckInputParams() const
                             QuantTypeToString(inputParams_.antiQuantType) + "], cDtype[" +
                             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype) + "]"),
                     return ge::GRAPH_FAILED);
+    // Graph-mode last line of defense (mirror of the aclnn gate CheckScaleAbScaleNzInput): a
+    // FRACTAL_NZ x2Scale is only consumed together with a FRACTAL_NZ weight. Otherwise the ND
+    // weight would silently get SCALEB_NZ=1 and the NZ scale bytes would be read as ND scale.
+    OP_TILING_CHECK(
+        inputParams_.x2ScaleNz && !inputParams_.weightNz,
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            inputParams_.opName, "x2", "ND",
+            "When the format of x2Scale is FRACTAL_NZ, the format of x2 must be FRACTAL_NZ"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
