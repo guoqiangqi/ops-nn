@@ -79,7 +79,6 @@ private:
             aiv.StoreTile(tile);
         }
         // Confirm final GM output writes and Vector completion before draining.
-        QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE3_V>(pipe_, 40U);
         DrainRingCredits();
         groupMmad_.End();
     }
@@ -94,7 +93,6 @@ private:
     {
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             WaitForRingCredit(slot);
-            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 41U, slot);
         }
     }
 

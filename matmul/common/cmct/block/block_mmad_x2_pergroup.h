@@ -175,20 +175,13 @@ public:
                                         const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
-#if QBMM_X2PG_DEBUG
-        debugGroup_ = AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
-                      tile.mOffset == 0UL && tile.nOffset == 0UL && groupIndex < 3UL;
-        debugGroupIndex_ = groupIndex;
-#endif
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         CopyScale(tile, groupIndex, groupBufferId);
-        DebugFence<AscendC::HardEvent::FIX_S>(1U);
 
         // L0C is retained across every baseK iteration in this group. Wait for
         // the previous group's FixPipe before the first write to the same C1.
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        DebugFence<AscendC::HardEvent::M_S>(2U);
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
@@ -209,7 +202,6 @@ public:
             }
 
             WaitInputsReady(l1BufferId);
-            DebugFence<AscendC::HardEvent::MTE1_M>(24U);
             uint64_t processedL1K = 0;
             while (processedL1K < currentL1K) {
                 const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
@@ -228,7 +220,6 @@ public:
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
         }
-        DebugFence<AscendC::HardEvent::M_S>(3U);
         CopyGroupResult(tile, groupIndex, groupBufferId, cBufferId, groupOutput);
     }
 
@@ -236,13 +227,9 @@ public:
     {
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
-            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE2_S>(pipe_, 51U, i);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
-            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE1_M>(pipe_, 52U, i);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
-            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::M_S>(pipe_, 53U, i);
             AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
-            QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE2_S>(pipe_, 54U, i);
             // Release only after consuming the final token. TPipe must not retain
             // ownership of these persistent IDs when it destroys its own events.
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
@@ -251,35 +238,9 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
         AscendC::SetMMLayoutTransform(false);
-        QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 55U);
     }
 
 private:
-    // Optional diagnostic fences preserve pipeline completion checks without logging.
-    // wait for the producing pipeline on the first three groups of tile 0.
-    // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
-    // Input/L0 diagnostics: 21=L1 reusable, 22=A1 ready, 23=B1 ready,
-    // 24=input-ready event consumed, 25=L0 reusable, 26=A2 ready,
-    // 27=B2 ready, 29=ready to submit MMAD. Bias is applied on AIV after all groups.
-    template <AscendC::HardEvent Event>
-    __aicore__ inline void DebugFence(uint32_t stage)
-    {
-#if QBMM_X2PG_DEBUG
-        if (debugGroup_) {
-            const AscendC::TEventID eventId = pipe_->FetchEventID<Event>();
-            AscendC::SetFlag<Event>(eventId);
-            AscendC::WaitFlag<Event>(eventId);
-            if constexpr (Event == AscendC::HardEvent::MTE1_M) {
-                // This SDK has no direct MTE1-to-scalar event. First wait on
-                // MTE1 in the M pipe, then relay that completion to scalar.
-                const AscendC::TEventID scalarEventId = pipe_->FetchEventID<AscendC::HardEvent::M_S>();
-                AscendC::SetFlag<AscendC::HardEvent::M_S>(scalarEventId);
-                AscendC::WaitFlag<AscendC::HardEvent::M_S>(scalarEventId);
-            }
-        }
-#endif
-    }
-
     __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     {
         return (value + divisor - 1UL) / divisor;
@@ -310,14 +271,9 @@ private:
     __aicore__ inline void BeginCopyInputs(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
                                            uint8_t bufferId)
     {
-#if QBMM_X2PG_DEBUG
-#endif
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-        DebugFence<AscendC::HardEvent::MTE2_S>(21U);
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
-        DebugFence<AscendC::HardEvent::MTE2_S>(22U);
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
-        DebugFence<AscendC::HardEvent::MTE2_S>(23U);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
 
@@ -383,11 +339,8 @@ private:
                                          uint32_t currentL1K, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        DebugFence<AscendC::HardEvent::MTE1_M>(25U);
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
-        DebugFence<AscendC::HardEvent::MTE1_M>(26U);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
-        DebugFence<AscendC::HardEvent::MTE1_M>(27U);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
@@ -404,7 +357,6 @@ private:
                      Cmct::Gemm::QuantBatchMatmul::NON_FINAL_ACCUMULATION);
         params.cmatrixInitVal = firstK;
         params.cmatrixSource = false;
-        DebugFence<AscendC::HardEvent::M_S>(29U);
         AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
     }
@@ -509,7 +461,6 @@ private:
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
-        DebugFence<AscendC::HardEvent::FIX_S>(4U);
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
@@ -523,10 +474,6 @@ private:
 
     const TilingData* tilingData_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
-#if QBMM_X2PG_DEBUG
-    bool debugGroup_{false};
-    uint64_t debugGroupIndex_{0};
-#endif
     BlockX2PerGroupWeightNzCopy<WeightPolicy, transB> weightCopy_;
     AscendC::GlobalTensor<int8_t> x1_;
     AscendC::GlobalTensor<uint64_t> scale_;

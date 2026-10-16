@@ -90,19 +90,6 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
-#if QBMM_X2PG_DEBUG
-        if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 3U) {
-            // Retain optional completion fences for the first three groups;
-            // scalar tensor samples and diagnostic printing have been removed.
-            const auto dmaEvent = pipe_->FetchEventID<AscendC::HardEvent::MTE2_S>();
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
-            const auto vecEvent = pipe_->FetchEventID<AscendC::HardEvent::V_S>();
-            AscendC::SetFlag<AscendC::HardEvent::V_S>(vecEvent);
-            AscendC::WaitFlag<AscendC::HardEvent::V_S>(vecEvent);
-            ++debugSamples_;
-        }
-#endif
         // V -> MTE2 -> FIX releases the destination only after Vector reads it.
         // Alternating UB slots does not by itself enable cross-group overlap.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
@@ -242,9 +229,6 @@ private:
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
     AscendC::TEventID outputToInputEvent_{};
-#if QBMM_X2PG_DEBUG
-    uint8_t debugSamples_{0};
-#endif
 };
 
 } // namespace Block
