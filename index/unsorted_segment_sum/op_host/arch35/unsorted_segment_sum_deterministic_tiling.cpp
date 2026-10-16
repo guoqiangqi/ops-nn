@@ -52,6 +52,16 @@ uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
     return tilingKey;
 }
 
+ge::graphStatus UnsortedSegmentSumDetermTiling::GetWorkspaceSize()
+{
+    // deterministic kernel 以 workspace 基址作为 user 区使用，需保留 sys workspace 偏移
+    static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE + usrWorkspaceSize_;
+    return ge::GRAPH_SUCCESS;
+}
+
 void UnsortedSegmentSumDetermTiling::SetTilingData()
 {
     auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
