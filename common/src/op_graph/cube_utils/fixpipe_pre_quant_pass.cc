@@ -13,7 +13,7 @@
  * \brief Cube + AscendDequant + (relu) + AscendQuant fusion pass
  */
 
-#include "fixpipe_pre_quant_pass.h"
+#include "cube_utils/fixpipe_pre_quant_pass.h"
 
 #include <algorithm>
 #include <atomic>
