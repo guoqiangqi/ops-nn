@@ -39,7 +39,7 @@ constexpr size_t BYTES_OF_TMP_AMAX_TYPE = 4;
 constexpr int64_t ALIGN_BYTES = 32;
 constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
-constexpr int64_t BUFF_NUM = 1;
+constexpr int64_t BUFF_NUM = 2;
 constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 
 ge::graphStatus GroupedQuantMaxV2Regbase::DoTiling()

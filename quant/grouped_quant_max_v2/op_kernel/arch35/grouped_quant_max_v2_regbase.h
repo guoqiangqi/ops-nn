@@ -46,7 +46,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = 1;
+    constexpr static int32_t bufferNum_ = 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
