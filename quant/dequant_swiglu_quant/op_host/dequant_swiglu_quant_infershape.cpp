@@ -45,16 +45,23 @@ graphStatus InferShape4DequantSwigluQuant(gert::InferShapeContext* context)
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*xShape),
                 OP_LOGD(context, "End to do InferShape4DequantSwigluQuant, inputx is [-2]."), return GRAPH_SUCCESS);
 
+    // FR-OP-HOST-INFERSHAPE-RANK-BOUND: Validate x rank bounds [2,8]
+    // FR-OP-HOST-INFERSHAPE-SCALAR-OOM: Reject rank-0 scalar to prevent corrupt scale shape
+    int64_t xShapeRank = static_cast<int64_t>(xShape->GetDimNum());
+    OP_CHECK_IF(xShapeRank < 2 || xShapeRank > 8, OP_LOGE(context, "x rank must be in [2, 8], but got %ld", xShapeRank),
+                return ge::GRAPH_FAILED);
+
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
     const int64_t* activateDim = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_ACTIVATE_DIM);
     const int64_t activateDimNum = (activateDim == nullptr) ? -1 : *activateDim;
 
     // 将切分轴转换为正数
-    int64_t xShapeRank = static_cast<int64_t>(xShape->GetDimNum());
     int64_t selectDim = (activateDimNum >= 0) ? activateDimNum : (activateDimNum + xShapeRank);
-    OP_CHECK_IF(selectDim >= xShapeRank,
-                OP_LOGE(context, "activateDim must < xShapeRank, but is %ld, xShapeRank is %ld", selectDim, xShapeRank),
+    // FR-OP-HOST-INFERSHAPE-ACTIVATE-DIM-LOWER: Validate both lower and upper bounds
+    OP_CHECK_IF(selectDim < 0 || selectDim >= xShapeRank,
+                OP_LOGE(context, "activateDim must be in [-%ld, %ld), but got %ld (normalized to %ld)", xShapeRank,
+                        xShapeRank, activateDimNum, selectDim),
                 return ge::GRAPH_FAILED);
     int64_t activateShape = xShape->GetDim(selectDim);
     int64_t outActivateShape = activateShape == CONST_UNKNOW_SHAPE ? CONST_UNKNOW_SHAPE : activateShape / NUM_TWO;
