@@ -509,7 +509,10 @@ private:
         const int64_t bScrOff = aScrBase + this->dgChunkCnt_ * this->dgSlotABytes_;
         const int64_t total = this->dgTileCnt_ * this->dgChunkCnt_;
         AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
-        AscendC::LocalTensor<float> c(TPosition::CO1, 0, this->l0CElems_);
+        // A4: L0C 双带偏移——每带独立 C tile 区域，消除带间 WAIT_FLAG_FIXP（L0C WAR）。
+        // L0C 256KB >> 每带 [16, nStep]×4B，双带仅 ~16KB。带 1 的 MMAD 与带 0 的 Fixpipe
+        // 完全并行（不同 L0C 地址无 WAR）。偏移按 512B 对齐（L0C 分形粒度）。
+        const int64_t cTileBytes = ((mSub * p.nStep * static_cast<int64_t>(sizeof(float))) + 511) / 512 * 512;
         // R31: a 侧全 K 单次 ND2NZ——[mSub, K] 一次入 L1（单 op 替代 dgChunkCnt_ 次 4KB 窄行突发）。
         // R32: 同一全 K 像一次 SplitA 整装 L0A(48KB≤64KB, kStep 跨 k 分形), 各 Mmad 取
         // cIdx×l1AElems 偏移视图——12 次 SplitA/chunk 合并为 1 次/步, Mmad 序不变(数值
@@ -545,6 +548,8 @@ private:
             const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
             const int64_t nLd0 =
                 (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            // A4: 每带独立 L0C 偏移——带间无 WAR，MMAD(带1) 与 Fixpipe(带0) 并行
+            AscendC::LocalTensor<float> c(TPosition::CO1, nt * cTileBytes, this->l0CElems_);
             bool firstK = true;
             for (int64_t cIdx = 0; cIdx < this->dgChunkCnt_; ++cIdx) {
                 const int64_t flat = nt * this->dgChunkCnt_ + cIdx;
@@ -591,10 +596,11 @@ private:
             }
             ggsync::WaitMToFix();
             ggcube::FixpipeL0CToGm(cGm[n0], c, mExt, nSub, this->H);
-            ggsync::WaitFixToM();
-            // A1-P1: 带 0 提前信号——首带 Fixpipe 落地（WaitFixToM 后 L0C 可复用）即发 B0，
-            // 末带仍由 CubeProcess 的 FLAG_C2V 兜底。PIPE_ALL 承重（E2/E4 教训：写缓冲落地
-            // + 协议）；此时带 1 的 MTE2/MTE1 尚未发射，屏障无串行化代价。
+            // A4: WaitFixToM 移除——每带独立 L0C 偏移，带间无 L0C WAR。
+            // 带 0 的 Fixpipe 排空不再阻塞带 1 的 MMAD（不同 L0C 区域）。
+            // 末带的 WaitFixToM 由 CubeProcess 的 PIPE_ALL + C2V 兜底（L0C 生命周期
+            // 跨步复用仍需排空，但排空与带间并行已解耦）。
+            // A1-P1: 带 0 提前信号——Fixpipe 发射后即发 B0（不等排空，PIPE_ALL 兜底落地）。
             // A1-P3a: 末带追加 B1——早于 FLAG_C2V 一个 PIPE_ALL+set，AIV 预发射 band1 M2。
             if (nt == 0 && this->dgTileCnt_ >= 2) {
                 PipeBarrier<PIPE_ALL>();
