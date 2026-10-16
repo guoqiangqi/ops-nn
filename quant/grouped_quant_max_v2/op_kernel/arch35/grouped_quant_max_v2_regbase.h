@@ -429,7 +429,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
         const uint16_t loopNum = static_cast<uint16_t>((count + vlB16 - 1) / vlB16);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax, 0, maskAll);
         for (uint16_t i = 0; i < loopNum; ++i) {
-            const uint32_t remaining = count - i * vlB16;
+            uint32_t remaining = count - i * vlB16;
             tileMask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
                 vregInput, tileMaxAddr + i * vlB16);
