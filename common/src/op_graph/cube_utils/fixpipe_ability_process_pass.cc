@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file fixpipe_ability_process_pass.cpp
+ * \file fixpipe_ability_process_pass.cc
  * \brief fixpipe ability process
  */
 
-#include "fixpipe_ability_process_pass.h"
+#include "cube_utils/fixpipe_ability_process_pass.h"
 
 #include <algorithm>
 #include <set>

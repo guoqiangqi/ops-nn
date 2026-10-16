@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file fixpipe_pass.cpp
+ * \file fixpipe_pass.cc
  * \brief Cube + pre_conv + pre_act + (post_eltwise + post_act + post_quant) + post_transform fusion pass
  */
 
-#include "fixpipe_pass.h"
+#include "cube_utils/fixpipe_pass.h"
 
 #include <set>
 #include <string>
