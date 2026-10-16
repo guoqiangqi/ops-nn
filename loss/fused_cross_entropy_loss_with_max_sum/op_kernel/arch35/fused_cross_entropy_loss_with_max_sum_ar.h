@@ -33,18 +33,188 @@ constexpr static AscendC::Reg::CastTrait castTraitB16ToFp32 = {
     AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
-// log(次正规) / 1÷次正规 需显式走 PRECISION_1ULP_FTZ_FALSE 补偿路径：
-// 默认 INTRINSIC 是裸 vln/vdiv，对 fp32 次正规数(<1.175e-38)下溢为 -inf/inf，
-// 与 torch golden 的 log(1e-38)=-87.5 不一致（910b 传统 Log 默认已补偿，950 regbase 需显式指定）。
+// Preserve subnormal inputs in the loss logarithm.
 constexpr static AscendC::Reg::LogSpecificMode castLogFt32False = {
     AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::LogAlgo::PRECISION_1ULP_FTZ_FALSE,
 };
-constexpr static AscendC::Reg::DivSpecificMode castDivFt32False = {
+// Power-of-two scaling keeps the divisor and its reciprocal normal.
+constexpr static AscendC::Reg::DivSpecificMode normalizedDivMode = {
     AscendC::Reg::MaskMergeMode::ZEROING,
     false,
-    AscendC::DivAlgo::PRECISION_1ULP_FTZ_FALSE,
+    AscendC::DivAlgo::PRECISION_0ULP_FTZ_TRUE,
 };
+
+using PrecisionReg = AscendC::Reg::RegTensor<float>;
+constexpr AscendC::Reg::CastTrait precisionIntCast = {
+    AscendC::Reg::RegLayout::UNKNOWN,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT,
+};
+
+__aicore__ inline __attribute__((always_inline)) void AddFloatPair(PrecisionReg& ah, PrecisionReg& al, PrecisionReg& bh,
+                                                                   PrecisionReg& bl, PrecisionReg& high,
+                                                                   PrecisionReg& low, AscendC::Reg::MaskReg& mask)
+{
+    PrecisionReg sum, v, e, t, u;
+    AscendC::Reg::Add(sum, ah, bh, mask);
+    AscendC::Reg::Sub(v, sum, ah, mask);
+    AscendC::Reg::Sub(t, sum, v, mask);
+    AscendC::Reg::Sub(e, ah, t, mask);
+    AscendC::Reg::Sub(t, bh, v, mask);
+    AscendC::Reg::Add(e, e, t, mask);
+    AscendC::Reg::Add(t, al, bl, mask);
+    AscendC::Reg::Add(e, e, t, mask);
+    AscendC::Reg::Add(high, sum, e, mask);
+    AscendC::Reg::Sub(u, high, sum, mask);
+    AscendC::Reg::Sub(low, e, u, mask);
+}
+
+__aicore__ inline __attribute__((always_inline)) void MulFloatPair(PrecisionReg& ah, PrecisionReg& al, PrecisionReg& bh,
+                                                                   PrecisionReg& bl, PrecisionReg& high,
+                                                                   PrecisionReg& low, AscendC::Reg::MaskReg& mask)
+{
+    PrecisionReg product, error, t;
+    AscendC::Reg::Mul(product, ah, bh, mask);
+    AscendC::Reg::Muls(error, product, -1.0f, mask);
+    AscendC::Reg::MulAddDst(error, ah, bh, mask);
+    AscendC::Reg::MulAddDst(error, ah, bl, mask);
+    AscendC::Reg::MulAddDst(error, al, bh, mask);
+    AscendC::Reg::Add(high, product, error, mask);
+    AscendC::Reg::Sub(t, high, product, mask);
+    AscendC::Reg::Sub(low, error, t, mask);
+}
+
+__aicore__ inline __attribute__((always_inline)) void ExpFloatPair(PrecisionReg& input, PrecisionReg& high,
+                                                                   PrecisionReg& low, AscendC::Reg::MaskReg& mask)
+{
+    PrecisionReg n, zero, ch, cl, rh, rl, ph, pl, power1, power2, original, bound, absInput;
+    AscendC::Reg::MaskReg valid;
+    AscendC::Reg::RegTensor<int32_t> ni, ni1, ni2;
+    AscendC::Reg::Duplicate(zero, 0.0f, mask);
+    AscendC::Reg::Muls(n, input, 0x1.715476p0f, mask);
+    AscendC::Reg::Truncate<float, AscendC::RoundMode::CAST_RINT>(n, n, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.62e4300000000p-1f, mask);
+    AscendC::Reg::Duplicate(cl, -0x1.05c6100000000p-29f, mask);
+    MulFloatPair(n, zero, ch, cl, ph, pl, mask);
+    AscendC::Reg::Muls(ph, ph, -1.0f, mask);
+    AscendC::Reg::Muls(pl, pl, -1.0f, mask);
+    AddFloatPair(input, zero, ph, pl, rh, rl, mask);
+    // Degree-11 Taylor polynomial on [-ln(2)/2, ln(2)/2], retaining rounding residuals.
+    AscendC::Reg::Duplicate(ph, 0x1.ae64560000000p-26f, mask);
+    AscendC::Reg::Duplicate(pl, 0x1.fd51380000000p-52f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.27e4fc0000000p-22f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.71de3a0000000p-19f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.a01a020000000p-16f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.a01a020000000p-13f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.6c16c20000000p-10f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.1111120000000p-7f, mask);
+    AscendC::Reg::MulAddDst(ch, ph, rh, mask);
+    ph = ch;
+    AscendC::Reg::Duplicate(pl, 0.0f, mask);
+    MulFloatPair(ph, pl, rh, rl, ph, pl, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.5555560000000p-5f, mask);
+    AscendC::Reg::Duplicate(cl, -0x1.5555560000000p-30f, mask);
+    AddFloatPair(ph, pl, ch, cl, ph, pl, mask);
+    MulFloatPair(ph, pl, rh, rl, ph, pl, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.5555560000000p-3f, mask);
+    AscendC::Reg::Duplicate(cl, -0x1.5555560000000p-28f, mask);
+    AddFloatPair(ph, pl, ch, cl, ph, pl, mask);
+    MulFloatPair(ph, pl, rh, rl, ph, pl, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.0000000000000p-1f, mask);
+    AscendC::Reg::Duplicate(cl, 0x0.0p+0f, mask);
+    AddFloatPair(ph, pl, ch, cl, ph, pl, mask);
+    MulFloatPair(ph, pl, rh, rl, ph, pl, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.0000000000000p+0f, mask);
+    AscendC::Reg::Duplicate(cl, 0x0.0p+0f, mask);
+    AddFloatPair(ph, pl, ch, cl, ph, pl, mask);
+    MulFloatPair(ph, pl, rh, rl, ph, pl, mask);
+    AscendC::Reg::Duplicate(ch, 0x1.0000000000000p+0f, mask);
+    AscendC::Reg::Duplicate(cl, 0x0.0p+0f, mask);
+    AddFloatPair(ph, pl, ch, cl, ph, pl, mask);
+    AscendC::Reg::Cast<int32_t, float, precisionIntCast>(ni, n, mask);
+    AscendC::Reg::ShiftRights(ni1, ni, static_cast<int16_t>(1), mask);
+    AscendC::Reg::Sub(ni2, ni, ni1, mask);
+    AscendC::Reg::Adds(ni1, ni1, 127, mask);
+    AscendC::Reg::Adds(ni2, ni2, 127, mask);
+    AscendC::Reg::ShiftLefts(ni1, ni1, static_cast<int16_t>(23), mask);
+    AscendC::Reg::ShiftLefts(ni2, ni2, static_cast<int16_t>(23), mask);
+    power1.reg[0] = (vector_f32)ni1.reg[0];
+    power2.reg[0] = (vector_f32)ni2.reg[0];
+    AscendC::Reg::Mul(ph, ph, power1, mask);
+    AscendC::Reg::Mul(pl, pl, power1, mask);
+    AscendC::Reg::Mul(ph, ph, power2, mask);
+    AscendC::Reg::Mul(pl, pl, power2, mask);
+    AscendC::Reg::Exp(original, input, mask);
+    AscendC::Reg::Abs(absInput, input, mask);
+    AscendC::Reg::Duplicate(bound, 80.0f, mask);
+    AscendC::Reg::Compare<float, CMPMODE::LE>(valid, absInput, bound, mask);
+    AscendC::Reg::Select(high, ph, original, valid);
+    AscendC::Reg::Select(low, pl, zero, valid);
+}
+
+__aicore__ inline __attribute__((always_inline)) void ComputeAccurateLoss(PrecisionReg& result, PrecisionReg& sum,
+                                                                          PrecisionReg& predicted,
+                                                                          AscendC::Reg::MaskReg& mask)
+{
+    PrecisionReg rawLog, rawLoss, absSum, bound, scale, one, shift, shiftHi, shiftLo, scaled, estimate;
+    PrecisionReg expHi, expLo, residual, correction, temp, zero, lossHi, lossLo, negPred, magnitude;
+    AscendC::Reg::MaskReg lowMask, highMask, cancellation;
+    AscendC::Reg::Log<float, &castLogFt32False>(rawLog, sum, mask);
+    AscendC::Reg::Sub(rawLoss, rawLog, predicted, mask);
+    AscendC::Reg::Duplicate(one, 1.0f, mask);
+    AscendC::Reg::Duplicate(zero, 0.0f, mask);
+    AscendC::Reg::Abs(absSum, sum, mask);
+    AscendC::Reg::Duplicate(bound, 0x1p-64f, mask);
+    AscendC::Reg::Compare<float, CMPMODE::LT>(lowMask, absSum, bound, mask);
+    AscendC::Reg::Duplicate(bound, 0x1p64f, mask);
+    AscendC::Reg::Compare<float, CMPMODE::GT>(highMask, absSum, bound, mask);
+    AscendC::Reg::Select(scale, bound, one, lowMask);
+    AscendC::Reg::Duplicate(bound, 0x1p-64f, mask);
+    AscendC::Reg::Select(scale, bound, scale, highMask);
+    AscendC::Reg::Duplicate(bound, -64.0f, mask);
+    AscendC::Reg::Select(shift, bound, zero, lowMask);
+    AscendC::Reg::Duplicate(bound, 64.0f, mask);
+    AscendC::Reg::Select(shift, bound, shift, highMask);
+    AscendC::Reg::Muls(shiftHi, shift, 0x1.62e4300000000p-1f, mask);
+    AscendC::Reg::Muls(shiftLo, shift, -0x1.05c6100000000p-29f, mask);
+    AscendC::Reg::Mul(scaled, sum, scale, mask);
+    AscendC::Reg::Log<float, &castLogFt32False>(estimate, scaled, mask);
+    ExpFloatPair(estimate, expHi, expLo, mask);
+    AscendC::Reg::Sub(residual, scaled, expHi, mask);
+    AscendC::Reg::Sub(residual, residual, expLo, mask);
+    AscendC::Reg::Div<float, &normalizedDivMode>(correction, residual, expHi, mask);
+    AscendC::Reg::Muls(temp, correction, -0.5f, mask);
+    AscendC::Reg::MulAddDst(correction, temp, correction, mask);
+    AddFloatPair(estimate, correction, shiftHi, shiftLo, lossHi, lossLo, mask);
+    AscendC::Reg::Muls(negPred, predicted, -1.0f, mask);
+    AddFloatPair(lossHi, lossLo, negPred, zero, lossHi, lossLo, mask);
+    AscendC::Reg::Add(result, lossHi, lossLo, mask);
+    // Use the compensated result when cancellation loses at least three leading bits.
+    AscendC::Reg::Abs(magnitude, rawLog, mask);
+    AscendC::Reg::Abs(temp, predicted, mask);
+    AscendC::Reg::Max(magnitude, magnitude, temp, mask);
+    AscendC::Reg::Muls(magnitude, magnitude, 0.125f, mask);
+    AscendC::Reg::Abs(temp, rawLoss, mask);
+    AscendC::Reg::Compare<float, CMPMODE::LT>(cancellation, temp, magnitude, mask);
+    AscendC::Reg::Select(result, result, rawLoss, cancellation);
+}
 
 template <typename T, bool fullPath>
 class FusedCrossEntropyLossWithMaxSumRegBase {
@@ -72,6 +242,12 @@ private:
                                               int64_t aRows, int64_t vCur);
     __aicore__ inline void CopyOutSoftmaxTile(const LocalTensor<float>& ub, int64_t rowBase, int64_t vOff,
                                               int64_t aRows, int64_t vCur);
+    __aicore__ inline void ComputeSoftmaxValue(AscendC::Reg::RegTensor<float>& value,
+                                               AscendC::Reg::RegTensor<float>& lowValue,
+                                               AscendC::Reg::RegTensor<float>& reciprocal,
+                                               AscendC::Reg::RegTensor<float>& scale,
+                                               AscendC::Reg::RegTensor<float>& negativeDenominator,
+                                               AscendC::Reg::MaskReg& mask);
     // 省显存路径：仅loss
     __aicore__ inline void ProcessMemory();
     __aicore__ inline void ComputeLossChunk(const LocalTensor<float>& sumExpUb, const LocalTensor<float>& predictedUb,
@@ -84,6 +260,8 @@ private:
     static constexpr int64_t A_PER_LOOP = FUSED_CE_MAX_SUM_A_PER_LOOP;
     static constexpr uint32_t UB_BLOCK_SIZE = 32U;
     static constexpr uint32_t SCALAR_BUF_BYTES = VL_FP32 * sizeof(float);
+
+    static_assert(3 * A_PER_LOOP <= VL_FP32, "Reciprocal metadata must fit in the scalar buffer");
 
     TPipe* pipe_ = nullptr;
     const FusedCrossEntropyLossWithMaxSumRegBaseTilingData* tl_ = nullptr;
@@ -102,6 +280,7 @@ private:
     TQue<QuePosition::VECIN, 1> sumExpScalarQue_;
     TQue<QuePosition::VECIN, 1> predictedScalarQue_;
     TQue<QuePosition::VECOUT, 1> lossScalarQue_;
+    // Packed row vectors: reciprocal, scale, and negative scaled denominator.
     TBuf<> invSumBuf_;
     // 省显存路径buffer
     TQue<QuePosition::VECIN, 2> sumExpQue_;
@@ -195,8 +374,8 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
     sumUb = sumExpScalarQue_.DeQue<float>();
     predUb = predictedScalarQue_.DeQue<float>();
 
-    // 2. 计算本行块的 loss = log(sum_exp) - predicted，以及 softmax 要用的 inv_sum = 1 / sum_exp
-    //    v切分时每个v分片核都需要inv_sum（各自独立计算），但loss只由每行vPartIdx==0的核写出，避免重复写
+    // 2. Compute loss and the scaled reciprocal metadata used by softmax.
+    // Each V partition needs the metadata; only partition zero writes loss.
     LocalTensor<float> invSumUb = invSumBuf_.Get<float>();
     LocalTensor<float> lossUb = lossScalarQue_.AllocTensor<float>();
     ComputeLossInvSum(sumUb, predUb, lossUb, invSumUb, aRows);
@@ -208,7 +387,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Proc
     }
     lossScalarQue_.FreeTensor(lossUb);
 
-    // 3. v维分块计算 softmax = exp(vocab - max) * inv_sum（v切分时只处理本核的v分片[vBegin, vEnd)）
+    // 3. Compute softmax for this V partition using compensated division.
     int64_t vBegin = vPartIdx_ * tl_->vChunk;
     int64_t vEnd = (vBegin + tl_->vChunk) < tl_->vLen ? (vBegin + tl_->vChunk) : tl_->vLen;
     int64_t vLoops = ops::CeilDiv(vEnd - vBegin, tl_->vPerLoop);
@@ -258,15 +437,31 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
     {
         uint32_t count = static_cast<uint32_t>(aRows);
         AscendC::Reg::RegTensor<float> sumReg, predReg, logReg, oneReg, invReg;
+        AscendC::Reg::RegTensor<float> absSumReg, boundLow, boundHigh, scaleUp, scaleDown, scaleReg, scaledSum, negSum;
+        AscendC::Reg::MaskReg lowMask, highMask;
         AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
         AscendC::Reg::DataCopy(sumReg, sumAddr);
         AscendC::Reg::DataCopy(predReg, predAddr);
-        AscendC::Reg::Log<float, &castLogFt32False>(logReg, sumReg, pMask);
-        AscendC::Reg::Sub(logReg, logReg, predReg, pMask);
+        ComputeAccurateLoss(logReg, sumReg, predReg, pMask);
         AscendC::Reg::DataCopy(lossAddr, logReg, pMask);
         AscendC::Reg::Duplicate(oneReg, 1.0f, pMask);
-        AscendC::Reg::Div<float, &castDivFt32False>(invReg, oneReg, sumReg, pMask);
+        // Normalize by exact powers of two before taking the reciprocal.
+        // This also handles subnormal sum_exp without an intermediate infinity.
+        AscendC::Reg::Abs(absSumReg, sumReg, pMask);
+        AscendC::Reg::Duplicate(boundLow, 0x1p-64f, pMask);
+        AscendC::Reg::Duplicate(boundHigh, 0x1p64f, pMask);
+        AscendC::Reg::Duplicate(scaleUp, 0x1p64f, pMask);
+        AscendC::Reg::Duplicate(scaleDown, 0x1p-64f, pMask);
+        AscendC::Reg::Compare<float, CMPMODE::LT>(lowMask, absSumReg, boundLow, pMask);
+        AscendC::Reg::Compare<float, CMPMODE::GT>(highMask, absSumReg, boundHigh, pMask);
+        AscendC::Reg::Select(scaleReg, scaleUp, oneReg, lowMask);
+        AscendC::Reg::Select(scaleReg, scaleDown, scaleReg, highMask);
+        AscendC::Reg::Mul(scaledSum, sumReg, scaleReg, pMask);
+        AscendC::Reg::Div<float, &normalizedDivMode>(invReg, oneReg, scaledSum, pMask);
+        AscendC::Reg::Muls(negSum, scaledSum, -1.0f, pMask);
         AscendC::Reg::DataCopy(invAddr, invReg, pMask);
+        AscendC::Reg::DataCopy(invAddr + A_PER_LOOP, scaleReg, pMask);
+        AscendC::Reg::DataCopy(invAddr + 2 * A_PER_LOOP, negSum, pMask);
     }
 }
 
@@ -278,7 +473,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // GM行距为vLen，UB行距为vPerLoop（32B对齐）
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(T));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
     copyParams.srcStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(T));
@@ -303,6 +498,45 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Load
 }
 
 template <typename T, bool fullPath>
+__aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ComputeSoftmaxValue(
+    AscendC::Reg::RegTensor<float>& value, AscendC::Reg::RegTensor<float>& lowValue,
+    AscendC::Reg::RegTensor<float>& reciprocal, AscendC::Reg::RegTensor<float>& scale,
+    AscendC::Reg::RegTensor<float>& negativeDenominator, AscendC::Reg::MaskReg& mask)
+{
+    AscendC::Reg::RegTensor<float> product, residual, corrected, expLow, factor, factorLow, temp, zero;
+    AscendC::Reg::MaskReg correctionMask, largeExponent;
+    AscendC::Reg::Duplicate(temp, 80.0f, mask);
+    AscendC::Reg::Compare<float, CMPMODE::GT>(largeExponent, value, temp, mask);
+    // exp(x/2) / sum * exp(x/2) avoids overflowing exp(x) before division.
+    AscendC::Reg::Muls(temp, value, 0.5f, mask);
+    AscendC::Reg::Select(value, temp, value, largeExponent);
+    AscendC::Reg::Muls(temp, lowValue, 0.5f, mask);
+    AscendC::Reg::Select(lowValue, temp, lowValue, largeExponent);
+    ExpFloatPair(value, value, expLow, mask);
+    AscendC::Reg::MulAddDst(expLow, value, lowValue, mask);
+    AscendC::Reg::Duplicate(temp, 1.0f, mask);
+    AscendC::Reg::Duplicate(zero, 0.0f, mask);
+    AscendC::Reg::Select(factor, value, temp, largeExponent);
+    AscendC::Reg::Select(factorLow, expLow, zero, largeExponent);
+    AscendC::Reg::Mul(product, value, reciprocal, mask);
+    residual = value;
+    // FMA retains the quotient residual that a separate multiply/subtract loses.
+    AscendC::Reg::MulAddDst(residual, product, negativeDenominator, mask);
+    AscendC::Reg::Add(residual, residual, expLow, mask);
+    corrected = product;
+    AscendC::Reg::MulAddDst(corrected, residual, reciprocal, mask);
+    // Keep the original IEEE result when correction encounters inf - inf.
+    AscendC::Reg::Compare<float, CMPMODE::EQ>(correctionMask, corrected, corrected, mask);
+    AscendC::Reg::Select(value, corrected, product, correctionMask);
+    AscendC::Reg::Mul(value, value, scale, mask);
+    AscendC::Reg::Mul(product, value, factor, mask);
+    corrected = product;
+    AscendC::Reg::MulAddDst(corrected, value, factorLow, mask);
+    AscendC::Reg::Compare<float, CMPMODE::EQ>(correctionMask, corrected, corrected, mask);
+    AscendC::Reg::Select(value, corrected, product, correctionMask);
+}
+
+template <typename T, bool fullPath>
 __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::ComputeSoftmaxTile(
     const LocalTensor<T>& vocabUb, const LocalTensor<float>& outUb, const LocalTensor<float>& maxUb,
     const LocalTensor<float>& invSumUb, int64_t aRows, int64_t vCur)
@@ -319,18 +553,23 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
     uint32_t rowStride = static_cast<uint32_t>(tl_->vPerLoop);
     __VEC_SCOPE__
     {
-        AscendC::Reg::RegTensor<float> maxReg, invReg, xReg, yReg;
+        AscendC::Reg::RegTensor<float> maxReg, invReg, xReg, yReg, scaleReg, negSumReg, lowReg, zeroReg, negativeMax;
         AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         for (uint16_t j = 0; j < aRowsU16; j++) {
-            // 每行的 max / inv_sum 广播加载进寄存器
+            // Broadcast the maximum and scaled division metadata for this row.
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, maxAddr + j);
             AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(invReg, invAddr + j);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(scaleReg, invAddr + A_PER_LOOP + j);
+            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(negSumReg,
+                                                                                invAddr + 2 * A_PER_LOOP + j);
+            AscendC::Reg::Duplicate(zeroReg, 0.0f, fullMask);
+            AscendC::Reg::Muls(negativeMax, maxReg, -1.0f, fullMask);
             uint32_t offset = j * rowStride;
             for (uint16_t i = 0; i < fullLoops; i++) {
                 LoadVocabToFp32(vocabAddr, xReg, fullMask, offset);
+                AddFloatPair(xReg, zeroReg, negativeMax, zeroReg, yReg, lowReg, fullMask);
                 AscendC::Reg::Sub(yReg, xReg, maxReg, fullMask);
-                AscendC::Reg::Exp(yReg, yReg, fullMask);
-                AscendC::Reg::Mul(yReg, yReg, invReg, fullMask);
+                ComputeSoftmaxValue(yReg, lowReg, invReg, scaleReg, negSumReg, fullMask);
                 AscendC::Reg::DataCopy(outAddr + offset, yReg, fullMask);
                 offset += VL_FP32;
             }
@@ -338,9 +577,9 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
                 uint32_t tail = tailCount;
                 AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tail);
                 LoadVocabToFp32(vocabAddr, xReg, tailMask, offset);
+                AddFloatPair(xReg, zeroReg, negativeMax, zeroReg, yReg, lowReg, tailMask);
                 AscendC::Reg::Sub(yReg, xReg, maxReg, tailMask);
-                AscendC::Reg::Exp(yReg, yReg, tailMask);
-                AscendC::Reg::Mul(yReg, yReg, invReg, tailMask);
+                ComputeSoftmaxValue(yReg, lowReg, invReg, scaleReg, negSumReg, tailMask);
                 AscendC::Reg::DataCopy(outAddr + offset, yReg, tailMask);
             }
         }
@@ -353,10 +592,10 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // UB行距为vPerLoop，GM行距为vLen
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(float));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
-    copyParams.dstStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(float));
+    copyParams.dstStride = (tl_->vLen - vCur) * static_cast<int64_t>(sizeof(float));
     copyParams.srcStride = static_cast<uint32_t>((tl_->vPerLoop * static_cast<int64_t>(sizeof(float)) -
                                                   ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
                                                  static_cast<int64_t>(UB_BLOCK_SIZE));
@@ -413,8 +652,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
         for (uint16_t i = 0; i < fullLoops; i++) {
             AscendC::Reg::DataCopy(sumReg, sumAddr + offset);
             AscendC::Reg::DataCopy(predReg, predAddr + offset);
-            AscendC::Reg::Log<float, &castLogFt32False>(logReg, sumReg, fullMask);
-            AscendC::Reg::Sub(logReg, logReg, predReg, fullMask);
+            ComputeAccurateLoss(logReg, sumReg, predReg, fullMask);
             AscendC::Reg::DataCopy(lossAddr + offset, logReg, fullMask);
             offset += VL_FP32;
         }
@@ -423,8 +661,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
             AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tail);
             AscendC::Reg::DataCopy(sumReg, sumAddr + offset);
             AscendC::Reg::DataCopy(predReg, predAddr + offset);
-            AscendC::Reg::Log<float, &castLogFt32False>(logReg, sumReg, tailMask);
-            AscendC::Reg::Sub(logReg, logReg, predReg, tailMask);
+            ComputeAccurateLoss(logReg, sumReg, predReg, tailMask);
             AscendC::Reg::DataCopy(lossAddr + offset, logReg, tailMask);
         }
     }

@@ -15,14 +15,10 @@
 #include "kernel_operator.h"
 #include "fused_cross_entropy_loss_with_max_sum_tiling_data.h"
 #include "fused_cross_entropy_loss_with_max_sum_ar.h"
+#include "fused_cross_entropy_loss_with_max_sum_tilingkey.h"
 
 using namespace AscendC;
 using namespace FusedCrossEntropyLossWithMaxSumOps;
-
-namespace {
-#define TILINGKEY_FULL 0   // 完整路径：loss + softmax
-#define TILINGKEY_MEMORY 1 // 省显存路径：仅loss
-} // namespace
 
 #define FUSED_CE_MAX_SUM_FULL_IMPL(VOCAB_TYPE)                                                             \
     do {                                                                                                   \
@@ -32,9 +28,12 @@ namespace {
         op.Process();                                                                                      \
     } while (0)
 
-extern "C" __global__ __aicore__ void fused_cross_entropy_loss_with_max_sum(
-    GM_ADDR logits_max, GM_ADDR sum_exp_logits, GM_ADDR predicted_logits, GM_ADDR input, GM_ADDR weight,
-    GM_ADDR vocab_parallel_logits, GM_ADDR loss, GM_ADDR softmax_logits, GM_ADDR workspace, GM_ADDR tiling)
+template <int32_t PathMode>
+__global__ __aicore__ void fused_cross_entropy_loss_with_max_sum(GM_ADDR logits_max, GM_ADDR sum_exp_logits,
+                                                                 GM_ADDR predicted_logits, GM_ADDR input,
+                                                                 GM_ADDR weight, GM_ADDR vocab_parallel_logits,
+                                                                 GM_ADDR loss, GM_ADDR softmax_logits,
+                                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
     if (g_coreType == AIC) {
         return;
@@ -42,7 +41,7 @@ extern "C" __global__ __aicore__ void fused_cross_entropy_loss_with_max_sum(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     GET_TILING_DATA_WITH_STRUCT(FusedCrossEntropyLossWithMaxSumRegBaseTilingData, tilingData, tiling);
     TPipe pipe;
-    if (TILING_KEY_IS(TILINGKEY_FULL)) {
+    if constexpr (PathMode == FCE_TILING_PATH_FULL) {
         // 单二进制覆盖三种vocab dtype，按tiling字段运行时分发（simplifiedKey不含optional输入dtype，
         // 多二进制无法被运行时区分，与910b的TILING_KEY_IS设计同理）
         if (tilingData.vocabDtypeId == FUSED_CE_MAX_SUM_DTYPE_FP32) {
@@ -52,7 +51,7 @@ extern "C" __global__ __aicore__ void fused_cross_entropy_loss_with_max_sum(
         } else {
             FUSED_CE_MAX_SUM_FULL_IMPL(bfloat16_t);
         }
-    } else if (TILING_KEY_IS(TILINGKEY_MEMORY)) {
+    } else {
         // 省显存路径：仅计算 loss = log(sum_exp) - predicted，不涉及 vocab_parallel_logits。
         // sum_exp / predicted / loss 均为 fp32，因此 VocabType 固定为 float。
         FusedCrossEntropyLossWithMaxSumRegBase<float, false> op;
