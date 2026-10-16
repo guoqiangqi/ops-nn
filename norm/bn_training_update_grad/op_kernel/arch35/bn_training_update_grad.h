@@ -488,16 +488,24 @@ private:
 
     // Kahan 补偿累加（寄存器源变体）：tileSumReg → acc，comp 为补偿位。KahanAdd（UB 源）
     // 保留供快路；深 rows 部分和上万次顺序累加的 fp32 截断由 Kahan 压到 O(eps)。
+    // 非有限防护：部分和为 ±Inf 时补偿位 c=(t-sum)-y=Inf-Inf=NaN，后续 y=src-c=NaN 会
+    // 毒化累加器（三方校验实测：golden/GPU 输出 ±Inf 而 NPU 输出 NaN）。NaN lane 补偿位
+    // 清零后，非有限路径退化为 IEEE 普通加法语义（对齐 golden/torch.sum）；有限路径
+    // c!=c 恒 false 原值保留，Kahan 精度不受影响。
     __aicore__ inline void KahanAddReg(__ubuf__ float* accAddr, __ubuf__ float* compAddr, RegTensor<float>& srcReg,
                                        MaskReg& mask)
     {
-        RegTensor<float> sumReg, cReg, yReg, tReg;
+        RegTensor<float> sumReg, cReg, yReg, tReg, zeroReg;
+        MaskReg nanMask;
         DataCopy<float, LoadDist::DIST_NORM>(sumReg, accAddr);
         DataCopy<float, LoadDist::DIST_NORM>(cReg, compAddr);
         Sub(yReg, srcReg, cReg, mask); // y = src - c
         Add(tReg, sumReg, yReg, mask); // t = sum + y
         Sub(cReg, tReg, sumReg, mask); // (t - sum)
         Sub(cReg, cReg, yReg, mask);   // c = (t - sum) - y
+        Duplicate(zeroReg, 0.0f);
+        MicroAPI::Compare<float, CMPMODE::NE>(nanMask, cReg, cReg, mask); // c != c ⟺ NaN lane
+        MicroAPI::Select(cReg, zeroReg, cReg, nanMask);                   // c = nan ? 0 : c
         DataCopy<float, StoreDist::DIST_NORM>(accAddr, tReg, mask);
         DataCopy<float, StoreDist::DIST_NORM>(compAddr, cReg, mask);
     }
@@ -533,12 +541,15 @@ private:
     // Kahan 补偿累加(全 lane 同算,仅 lane0 有意义):src → acc,comp 为补偿位。
     // 深 R 下 chunk 部分和上千次顺序累加的 fp32 截断是精度瓶颈(实测 1x8x18.7M 例
     // 重对消 channel 误差 3.2e-3 超联合容差);Kahan 把累加误差从 O(n·eps) 降到 O(eps)。
+    // 非有限防护:同 KahanAddReg——±Inf 部分和下补偿位 c=Inf-Inf=NaN,NaN lane 清零
+    // 退化为 IEEE 普通加法(对齐 golden/torch.sum),有限路径 Kahan 精度不变。
     __aicore__ inline void KahanAdd(__ubuf__ float* accAddr, __ubuf__ float* compAddr, __ubuf__ float* srcAddr)
     {
         __VEC_SCOPE__
         {
-            RegTensor<float> srcReg, sumReg, cReg, yReg, tReg;
+            RegTensor<float> srcReg, sumReg, cReg, yReg, tReg, zeroReg;
             MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+            MaskReg nanMask;
             DataCopy<float, LoadDist::DIST_NORM>(srcReg, srcAddr);
             DataCopy<float, LoadDist::DIST_NORM>(sumReg, accAddr);
             DataCopy<float, LoadDist::DIST_NORM>(cReg, compAddr);
@@ -546,6 +557,9 @@ private:
             Add(tReg, sumReg, yReg, fullMask); // t = sum + y
             Sub(cReg, tReg, sumReg, fullMask); // (t - sum)
             Sub(cReg, cReg, yReg, fullMask);   // c = (t - sum) - y
+            Duplicate(zeroReg, 0.0f);
+            MicroAPI::Compare<float, CMPMODE::NE>(nanMask, cReg, cReg, fullMask); // c != c ⟺ NaN lane
+            MicroAPI::Select(cReg, zeroReg, cReg, nanMask);                       // c = nan ? 0 : c
             DataCopy<float, StoreDist::DIST_NORM>(accAddr, tReg, fullMask);
             DataCopy<float, StoreDist::DIST_NORM>(compAddr, cReg, fullMask);
         }
