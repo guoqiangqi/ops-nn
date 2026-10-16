@@ -128,6 +128,7 @@ enum class BasicQuantMode : uint32_t {
     MX_PERGROUP_MODE = 0x1U << 3,
     PERBLOCK_MODE = 0x1U << 4,
     PERGROUP_MODE = 0x1U << 5,
+    HIF4_PERGROUP_MODE = 0x1U << 6,
 };
 
 void ResetQuantBatchMatmulV3InputParams();
