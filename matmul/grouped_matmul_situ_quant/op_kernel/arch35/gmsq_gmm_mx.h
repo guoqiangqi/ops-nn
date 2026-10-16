@@ -28,8 +28,8 @@
 #include "blaze/gemm/kernel/kernel_wqgmm_situ_mx.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 
-#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 2
-#error "GroupedMatmulSituQuant requires ops-tensor UB handoff v2. Update the sibling ops-tensor source before building."
+#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 3
+#error "GroupedMatmulSituQuant requires ops-tensor UB handoff v3. Update the sibling ops-tensor source before building."
 #endif
 
 namespace GMSQ {
@@ -72,10 +72,12 @@ __aicore__ inline void InvokeGmmSituQuantMx(GM_ADDR x, GM_ADDR weight, GM_ADDR s
         mx.secondTailBlockCount, mx.secondTailBlockSize, mx.coreNum, mx.cubeNumBlocksN, mx.baseM, mx.nSize / 2UL};
     typename BlockPrologue::Params prologueParams{reinterpret_cast<__gm__ BType*>(weight)};
     typename BlockEpilogue::Params epilogueParams{
-        y, yScale, tilingData->situ.beta, tilingData->situ.linearBeta, tilingData->situ.activateLeft};
+        y, yScale, tilingData->situ.beta, tilingData->situ.linearBeta, tilingData->situ.activateLeft,
+        tilingData->situ.diagnosticStage};
     typename KernelImpl::Params params{
         asc::te::make_shape(0UL, mx.kSize, mx.nSize, static_cast<uint64_t>(mx.groupNum)),
-        mmParams, schedulerParams, prologueParams, epilogueParams, groupList, mx.groupListType, mx.hasBias};
+        mmParams, schedulerParams, prologueParams, epilogueParams, groupList, mx.groupListType, mx.hasBias,
+        tilingData->situ.diagnosticStage};
     KernelImpl kernel;
     kernel(params);
 }

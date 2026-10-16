@@ -8,12 +8,25 @@ repo_root="$(cd -- "${test_dir}/../../../.." && pwd)"
 install_root="${1:-/home/custom}"
 log_dir="${2:-${repo_root}/build_out/gmsq_validation_$(date +%Y%m%d_%H%M%S)}"
 mkdir -p "${log_dir}"
+vendor_env="${install_root}/vendors/custom_nn/bin/set_env.bash"
+if [[ ! -f "${vendor_env}" ]]; then
+    echo "ERROR: missing installed vendor environment: ${vendor_env}" >&2
+    exit 1
+fi
+# Use the installation selected by this command, not a previously sourced one.
+# Vendor environment scripts may read optional unset variables.
+set +u
+source "${vendor_env}"
+set -u
 
-python3 - <<'PY' 2>&1 | tee "${log_dir}/environment.log"
+python3 - "${test_dir}/.." <<'PY' 2>&1 | tee "${log_dir}/environment.log"
 import os
 import sys
 import torch
 import torch_npu
+sys.path.insert(0, sys.argv[1])
+from device_health import preflight_device
+preflight_device(torch)
 if not torch.npu.is_available():
     sys.exit('ERROR: an Ascend950 device is required; validation was not run.')
 device = torch.npu.get_device_name()
@@ -30,8 +43,19 @@ cd "${repo_root}"
 # A successful example launch alone does not verify numerical correctness.
 bash build.sh -u --ophost --ops=grouped_matmul_situ_quant \
     --vendor_name="${install_root}" --soc=ascend950 2>&1 | tee "${log_dir}/ophost.log"
-bash build.sh --run_example grouped_matmul_situ_quant \
+# Reproduce the first kernel fault from 2026-10-16 before larger workloads.
+python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
+    --diagnose-pipeline --only mx_odd_final_expert 2>&1 | tee "${log_dir}/pipeline_odd_final.log"
+python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
+    --only mx_shared_ub_reuse 2>&1 | tee "${log_dir}/precision_shared_ub.log"
+bash build.sh --run_example grouped_matmul_situ_quant eager cust \
     --vendor_name="${install_root}" --soc=ascend950 2>&1 | tee "${log_dir}/example.log"
+# build.sh can print usage and exit zero when positional arguments are missing.
+# Require the marker emitted only AFTER the example's real stream sync.
+if ! grep -Fq '[EXAMPLE] fused stream synchronized successfully' "${log_dir}/example.log"; then
+    echo "ERROR: no successful example stream synchronization; validation STOPPED." >&2
+    exit 1
+fi
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --check-guard 2>&1 | tee "${log_dir}/precision_guard.log"
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \

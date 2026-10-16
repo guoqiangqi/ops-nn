@@ -18,10 +18,15 @@ import importlib.util
 import json
 import os
 import statistics
+import sys
 from pathlib import Path
 from typing import Callable, Dict, List, Sequence, Tuple
 
 import torch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from device_health import (DEVICE_FAILURE_EXIT, is_device_failure, preflight_device,
+                           report_device_failure)
 
 try:
     import torch_npu
@@ -260,6 +265,8 @@ def main() -> None:
         help="label only; the script cannot infer which fused .run is installed",
     )
     args = parser.parse_args()
+    if os.environ.get("GMSQ_DIAGNOSTIC_STAGE", "0") != "0":
+        parser.error("GMSQ_DIAGNOSTIC_STAGE must be unset/0: diagnostic outputs cannot be benchmarked")
 
     if args.k % 64 or args.n % 64:
         raise ValueError("MXFP8 x MXFP4 business path requires K and N to be multiples of 64")
@@ -267,7 +274,7 @@ def main() -> None:
         raise ValueError("warmup, repeats and rounds must all be positive")
     groups = _parse_groups(args.group_list, args.m, args.experts)
 
-    torch_npu.npu.set_device(args.device)
+    preflight_device(torch, args.device)
     device = torch.device(f"npu:{args.device}")
     situ_provider = _find_custom_api_provider("aclnnSituMxQuant")
     fused_provider = _find_custom_api_provider("aclnnGroupedMatmulSituQuant")
@@ -430,4 +437,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        if is_device_failure(exc):
+            report_device_failure("performance preflight/execution")
+            import traceback
+            traceback.print_exc()
+            sys.exit(DEVICE_FAILURE_EXIT)
+        raise

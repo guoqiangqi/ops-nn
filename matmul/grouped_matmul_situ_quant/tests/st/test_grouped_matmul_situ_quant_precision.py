@@ -31,6 +31,10 @@ import sys
 import traceback
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from device_health import (DEVICE_FAILURE_EXIT, is_device_failure, preflight_device,
+                           report_device_failure)
+
 import numpy as np
 import torch
 
@@ -290,6 +294,19 @@ def run_mx_case(case, row_chunk=1024):
     assert len(groups) == e and sum(groups) == m and all(value >= 0 for value in groups)
     x, weight_cpu, scale_b, scale_a, group_list = make_inputs(case)
     inputs = [tensor.npu() for tensor in (x, weight_cpu, scale_b, scale_a, group_list)]
+    diagnostic_stage = int(os.environ.get("GMSQ_DIAGNOSTIC_STAGE", "0"))
+    if diagnostic_stage:
+        print(f"[DIAGNOSTIC-LAUNCH] {name}: stage={diagnostic_stage}; NOT an accuracy test", flush=True)
+        y_probe, _ = load_op()(*inputs, beta, linear_beta, activate_left, 1, (e, k, n))
+        torch.npu.synchronize()
+        marker = y_probe.reshape(-1)[:6].cpu().view(torch.uint8).tolist()
+        expected = [0x47, 0x4d, 0x53, 0x51, 3, diagnostic_stage]
+        if marker != expected:
+            raise RuntimeError(f"Installed kernel diagnostic marker mismatch: {marker}, expected {expected}. "
+                               "Rebuild/install/source the matching ops-nn AND ops-tensor v3 sources.")
+        print(f"[DIAGNOSTIC-SYNC-PASS] {name}: device v3 stage={diagnostic_stage}; "
+              "NO accuracy/performance conclusion", flush=True)
+        return
     gmm_call, situ_call = load_single_ops()
     print(f"[BASELINE-GMM] {name}", flush=True)
     gmm_npu = gmm_call(*inputs, [e, k, n])
@@ -434,14 +451,18 @@ _PYTEST_SUITE = os.environ.get("GMSQ_MX_SUITE", "regression")
 def test_grouped_matmul_situ_quant_mxfp8_mxfp4(case):
     reason = _skip_reason()
     if reason is not None:
+        if is_device_failure(reason):
+            pytest.exit(f"Device unavailable BEFORE operator execution: {reason}", returncode=DEVICE_FAILURE_EXIT)
         pytest.skip(reason)
     command = [sys.executable, str(Path(__file__).resolve()), "--only", case[0]]
     completed = subprocess.run(command, check=False)
+    if completed.returncode == DEVICE_FAILURE_EXIT or completed.returncode < 0 or completed.returncode >= 128:
+        pytest.exit(f"Device failure in {case[0]}; remaining cases NOT RUN", returncode=DEVICE_FAILURE_EXIT)
     assert completed.returncode == 0, f"isolated case {case[0]} failed, exit={completed.returncode}"
 
 
 def run_isolated_cases(cases, benchmark, warmup, repeats, log_dir=None):
-    """A device exception must not poison the context used by later shapes."""
+    """Isolate contexts, but STOP on device faults: isolation is not recovery."""
     if log_dir is not None:
         log_dir.mkdir(parents=True, exist_ok=True)
     failed = []
@@ -464,6 +485,9 @@ def run_isolated_cases(cases, benchmark, warmup, repeats, log_dir=None):
         if status != 0:
             failed.append(name)
             print(f"[FAIL] {name}: child exit={status}", flush=True)
+            if status == DEVICE_FAILURE_EXIT or status < 0 or status >= 128:
+                report_device_failure(f"case={name}, child exit={status}")
+                return DEVICE_FAILURE_EXIT
     if failed:
         print(f"{len(failed)} isolated case(s) failed: {failed}")
         return 1
@@ -479,12 +503,21 @@ def main():
                         default="regression")
     parser.add_argument("--only", help="run one named case from any suite")
     parser.add_argument("--benchmark", action="store_true")
+    parser.add_argument("--diagnose-pipeline", action="store_true",
+                        help="isolate MMAD/Fixpipe/SiTU/full path in fresh processes; stop on first failure")
+    parser.add_argument("--diagnostic-stage", type=int, choices=(0, 1, 2, 3), help=argparse.SUPPRESS)
     parser.add_argument("--in-process", action="store_true",
                         help="reuse one NPU context; stop immediately at the first failure")
     parser.add_argument("--case-logs", type=Path, help="directory for one log per isolated case")
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=50)
     args = parser.parse_args()
+    if args.diagnostic_stage is not None:
+        if not args.only or args.benchmark or args.diagnose_pipeline:
+            parser.error("internal --diagnostic-stage requires --only and excludes timing")
+        os.environ["GMSQ_DIAGNOSTIC_STAGE"] = str(args.diagnostic_stage)
+    elif os.environ.get("GMSQ_DIAGNOSTIC_STAGE", "0") != "0":
+        parser.error("unset GMSQ_DIAGNOSTIC_STAGE; use --diagnose-pipeline for explicit non-numerical diagnostics")
     if args.check_guard:
         test_fp8_precision_guard_rejects_nonzero_sign_flip_and_zero_corruption()
         print("FP8 precision guard passed; no NPU operator was executed.")
@@ -495,15 +528,37 @@ def main():
         cases = [case for case in all_cases if case[0] == args.only]
         if not cases:
             raise SystemExit(f"ERROR: unknown case '{args.only}'")
+    if args.diagnose_pipeline:
+        if args.benchmark or args.in_process:
+            parser.error("--diagnose-pipeline excludes timing and in-process execution")
+        name = args.only or "mx_odd_final_expert"
+        for stage, label in ((1, "prologue + paired MMAD"), (2, "+ Fixpipe/UB handoff"),
+                             (3, "+ SiTU (no MX/output)"), (0, "full precision vs single operators")):
+            print(f"[PIPELINE-DIAG] stage={stage}: {label}; case={name}", flush=True)
+            command = [sys.executable, str(Path(__file__).resolve()), "--only", name,
+                       "--diagnostic-stage", str(stage)]
+            status = subprocess.run(command, check=False).returncode
+            if status != 0:
+                print(f"[PIPELINE-DIAG-STOP] stage={stage}: exit={status}; later stages NOT RUN. "
+                      "A failing launch without a v3 marker does not attest the installed binary version.", flush=True)
+                return DEVICE_FAILURE_EXIT if status < 0 or status >= 128 else status
+        print("[PIPELINE-DIAG-PASS] stages completed AND full precision passed for this case only.")
+        return 0
     if not args.only and not args.in_process:
         return run_isolated_cases(cases, args.benchmark, args.warmup, args.repeats, args.case_logs)
     reason = _skip_reason()
     if reason is not None:
+        if is_device_failure(reason):
+            report_device_failure(f"runtime initialization: {reason}")
+            return DEVICE_FAILURE_EXIT
         raise SystemExit(f"ERROR: {reason}")
     failed = []
     for case in cases:
         try:
+            preflight_device(torch)
             if args.benchmark:
+                # Timing is allowed only after this same case passes accuracy.
+                run_mx_case(case)
                 benchmark_case(case, args.warmup, args.repeats)
             else:
                 run_mx_case(case)
@@ -511,13 +566,19 @@ def main():
             failed.append(case[0])
             print(f"[FAIL] {case[0]}: {exc}", flush=True)
             traceback.print_exc()
+            if is_device_failure(exc):
+                report_device_failure(f"case={case[0]}")
+                return DEVICE_FAILURE_EXIT
             # A stream/device fault is sticky. Continuing here cannot establish
             # independent correctness of the remaining shapes.
             break
     if failed:
         print(f"{len(failed)} case(s) failed: {failed}")
         return 1
-    print(f"All {len(cases)} case(s) passed.")
+    if args.diagnostic_stage:
+        print(f"Diagnostic stage {args.diagnostic_stage} completed; numerical accuracy NOT tested.")
+    else:
+        print(f"All {len(cases)} case(s) passed.")
     return 0
 
 

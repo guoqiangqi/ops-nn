@@ -47,4 +47,21 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
     // drain pipelines. Do not let kernel exit race the last cross-core notify
     // or outstanding vector/memory instructions (including inactive cores).
     AscendC::PipeBarrier<PIPE_ALL>();
+    if ASCEND_IS_AIV {
+        if (tilingData.situ.diagnosticStage != 0 && AscendC::GetBlockIdx() == 0) {
+            // Diagnostic modes intentionally produce NO numerical output.
+            // Attest that the installed device binary executed the requested
+            // v3 branch; Python must never call these an accuracy pass.
+            AscendC::GlobalTensor<uint8_t> marker;
+            marker.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y), 6);
+            marker.SetValue(0, 0x47);
+            marker.SetValue(1, 0x4d);
+            marker.SetValue(2, 0x53);
+            marker.SetValue(3, 0x51);
+            marker.SetValue(4, BLAZE_GMSQ_UB_HANDOFF_VERSION);
+            marker.SetValue(5, tilingData.situ.diagnosticStage);
+            AscendC::DataCacheCleanAndInvalid<uint8_t, AscendC::CacheLine::SINGLE_CACHE_LINE,
+                                             AscendC::DcciDst::CACHELINE_OUT>(marker);
+        }
+    }
 }

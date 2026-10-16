@@ -17,7 +17,7 @@ constexpr uint32_t ONE_BLK_SIZE = 32;
 enum class CMPMODE : uint8_t { LT, GT, EQ, LE, GE, NE };
 enum class RoundMode : uint8_t { UNKNOWN, CAST_RINT };
 using TEventID = uint16_t;
-enum class HardEvent { MTE3_S };
+enum class HardEvent { MTE3_S, V_S };
 template <uint8_t Mode, pipe_t Pipe> void CrossCoreSetFlag(uint16_t);
 template <uint8_t Mode, pipe_t Pipe> void CrossCoreWaitFlag(uint16_t);
 template <HardEvent Event> void SetFlag(TEventID);

@@ -24,6 +24,7 @@
 #include "grouped_matmul_situ_quant_tiling.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -349,6 +350,15 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     tilingData.situ.beta = *beta;
     tilingData.situ.linearBeta = *linearBeta;
     tilingData.situ.hasLinearBeta = *linearBeta > 0.0f ? 1 : 0;
+    // Private bring-up control, not a public operator attribute. Each test
+    // stage runs in a NEW process so executor/tiling caches cannot hide it.
+    const char* diagnostic = std::getenv("GMSQ_DIAGNOSTIC_STAGE");
+    if (diagnostic != nullptr) {
+        OP_CHECK_IF(diagnostic[0] < '0' || diagnostic[0] > '3' || diagnostic[1] != '\0',
+                    OP_LOGE(opName, "GMSQ_DIAGNOSTIC_STAGE must be one digit in 0..3; diagnostic modes "
+                                    "do not produce numerical outputs."), return ge::GRAPH_FAILED);
+        tilingData.situ.diagnosticStage = static_cast<uint8_t>(diagnostic[0] - '0');
+    }
 
     // Mixed-core tile scheduling: AIV prologue, paired AIC GMM and AIV epilogue.
     context->SetBlockDim(aicNum);

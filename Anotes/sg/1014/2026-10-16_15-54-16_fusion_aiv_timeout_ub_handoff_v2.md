@@ -2,6 +2,8 @@
 
 记录时间：2026-10-16 15:54:16 CST（Asia/Shanghai）。本轮依据用户提供的 IMG_7844.jpg、IMG_7845.jpg，继续修正当前 Phase B/C/D 组件版本，不回退 workspace 版本，不修改其他算子的实现。
 
+> 复测更正（2026-10-16 16:36:00 CST）：用户16:10:18实测 odd-final 在融合后仍报507015，因此本文 v2 不能视为设备修复成功。随后 shared-UB/example 是初始化507033，不是各自 kernel 精度失败。旧 wrapper 缺 `eager cust`，帮助文本退出0不能算example成功。当前修正、v3显式交接及分段定位见 [2026-10-16 16:36:00 最新复查](2026-10-16_16-36-00_fused_fault_reaudit_v3.md)。UB覆盖仍非已证实唯一根因。
+
 ## 1. 图片已经证明什么，不能证明什么
 
 ### 1.1 Example：已过 workspace 阶段，失败在融合设备 kernel

@@ -2,9 +2,14 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 """Host-only test wiring/data checks. This does not execute any NPU kernel."""
 import ast
+import argparse
+from contextlib import redirect_stdout
+import io
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 TEST_DIR = Path(__file__).resolve().parents[1]
 PRECISION = TEST_DIR / "st" / "test_grouped_matmul_situ_quant_precision.py"
@@ -25,6 +30,42 @@ def load_subset(path, names, namespace):
 
 
 class LatestComparisonContract(unittest.TestCase):
+    def run_diagnostic_main(self, statuses):
+        calls = []
+        def run(command, **kwargs):
+            calls.append(command)
+            return SimpleNamespace(returncode=statuses[len(calls) - 1])
+        names = {"BETA", "LINEAR_BETA", "BUSINESS_E", "BUSINESS_K", "BUSINESS_N",
+                 "_balanced_groups", "_case", "REGRESSION_CASES", "BUSINESS_CASES", "select_cases", "main"}
+        ns = load_subset(PRECISION, names, {
+            "argparse": argparse, "os": SimpleNamespace(environ={}), "Path": Path,
+            "__file__": str(PRECISION), "DEVICE_FAILURE_EXIT": 2,
+            "sys": SimpleNamespace(argv=["test", "--diagnose-pipeline"], executable="python3"),
+            "subprocess": SimpleNamespace(run=run)})
+        with redirect_stdout(io.StringIO()), patch("sys.argv", ["test", "--diagnose-pipeline"]):
+            code = ns["main"]()
+        return code, calls
+
+    def test_diagnostic_order_and_default_reproducer(self):
+        code, calls = self.run_diagnostic_main([0, 0, 0, 0])
+        self.assertEqual(code, 0)
+        self.assertEqual([c[-1] for c in calls], ["1", "2", "3", "0"])
+        self.assertTrue(all("mx_odd_final_expert" in c for c in calls))
+
+    def test_diagnostic_stops_on_first_failing_stage(self):
+        code, calls = self.run_diagnostic_main([0, 2])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(calls), 2)
+
+    def test_diagnostics_attest_device_branch_and_are_not_timed(self):
+        source = PRECISION.read_text(encoding="utf-8")
+        self.assertIn("expected = [0x47, 0x4d, 0x53, 0x51, 3, diagnostic_stage]", source)
+        self.assertIn("NO accuracy/performance conclusion", source)
+        self.assertIn("diagnostic outputs cannot be benchmarked", PERF.read_text(encoding="utf-8"))
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        epi = (root / "include/blaze/epilogue/block/block_epilogue_situ_mx_quant.h").read_text(encoding="utf-8")
+        self.assertLess(epi.index("WaitSituComputeComplete()"), epi.index("mx.GroupMaxExp("))
+
     def test_all_business_and_regression_shapes_remain_selected(self):
         names = {"BETA", "LINEAR_BETA", "BUSINESS_E", "BUSINESS_K", "BUSINESS_N",
                  "_balanced_groups", "_case", "REGRESSION_CASES", "BUSINESS_CASES", "select_cases"}
@@ -98,6 +139,36 @@ class LatestComparisonContract(unittest.TestCase):
         self.assertIn("WaitAicToAiv()", drain)
         self.assertIn("WaitFlag<HardEvent::MTE3_S>", drain)
         self.assertIn("cvLoopIdx_ = 0", drain)
+
+    def test_both_aivs_release_ub_before_either_fixpipe_store(self):
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        kernel = (root / "include/blaze/gemm/kernel/kernel_wqgmm_situ_mx.h").read_text(encoding="utf-8")
+        drain = kernel.index("prologue.DrainForEpilogue()")
+        release = kernel.index("SituMxSync::NotifyPrologueUbReleased()")
+        ready = kernel.index("SituMxSync::WaitEpilogueReady()")
+        self.assertLess(drain, release)
+        self.assertLess(release, ready)
+        source = (root / "include/blaze/gemm/block/block_mmad_wqgmm_mx_mix.h").read_text(encoding="utf-8")
+        pair = source[source.index("::RunPairToUb("):source.index("::CopyStoredL0cToUb(")]
+        wait = pair.index("SituMxSync::WaitPrologueUbReleased()")
+        self.assertGreater(wait, pair.index("PAIRED_L0C_HALF_OFFSET);"))
+        self.assertLess(wait, pair.index("CopyStoredL0cToUb(tensorCLeft"))
+        self.assertLess(wait, pair.index("CopyStoredL0cToUb(tensorCRight"))
+
+    def test_validation_wrapper_requires_an_executed_example(self):
+        source = (TEST_DIR / "st/verify_installed_arch35.sh").read_text(encoding="utf-8")
+        self.assertIn("--run_example grouped_matmul_situ_quant eager cust", source)
+        self.assertIn("grep -Fq '[EXAMPLE] fused stream synchronized successfully'", source)
+        self.assertLess(source.index("preflight_device(torch)"), source.index("bash build.sh"))
+        self.assertIn("set -euo pipefail", source)
+
+    def test_st_benchmark_requires_accuracy_before_timing(self):
+        tree = ast.parse(PRECISION.read_text(encoding="utf-8"))
+        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        branch = next(n for n in ast.walk(main) if isinstance(n, ast.If) and
+                      ast.unparse(n.test) == "args.benchmark" and len(n.body) == 2)
+        self.assertIn("run_mx_case(case)", ast.unparse(branch.body[0]))
+        self.assertIn("benchmark_case(", ast.unparse(branch.body[1]))
 
     def test_paired_tile_credit_accounting(self):
         # Scalar protocol accounting, not device scheduling emulation. AIC

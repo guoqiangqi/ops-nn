@@ -51,7 +51,10 @@ struct GmsqSituParams {
     float linearBeta = 0.0f;
     uint8_t activateLeft = 1;
     uint8_t hasLinearBeta = 0;
-    uint8_t reserved[2] = {0};
+    // Internal diagnostic only: 0=normal, 1=MMAD, 2=+Fixpipe, 3=+SiTU.
+    // Reuses a reserved byte, preserving the serialized tiling layout.
+    uint8_t diagnosticStage = 0;
+    uint8_t reserved = 0;
 };
 
 struct GroupedMatmulSituQuantTilingData {
