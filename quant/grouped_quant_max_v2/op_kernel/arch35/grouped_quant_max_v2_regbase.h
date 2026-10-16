@@ -309,8 +309,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeMaxB16(
                 (dataCount - offset) / 2 < pairCapacity ? (dataCount - offset) / 2 : pairCapacity);
             uint32_t pairCount = pairs;
             AscendC::Reg::MaskReg pairMask = AscendC::Reg::UpdateMask<uint16_t>(pairCount);
-            AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
-                xEven, xOdd, xAddr + offset, static_cast<uint32_t>(pairs * 2));
+            __local_mem__ T* xCursor = xAddr + offset;
+            AscendC::Reg::DataCopy<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
+                xEven, xOdd, xCursor, static_cast<uint32_t>(pairs * 2));
             AscendC::Reg::And(evenAbs, (AscendC::Reg::RegTensor<uint16_t>&)xEven, absMask, pairMask);
             AscendC::Reg::And(oddAbs, (AscendC::Reg::RegTensor<uint16_t>&)xOdd, absMask, pairMask);
             AscendC::Reg::Max(blockMax, evenAbs, oddAbs, pairMask);
