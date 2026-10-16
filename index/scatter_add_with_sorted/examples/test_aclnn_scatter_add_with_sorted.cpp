@@ -118,8 +118,8 @@ int main()
     // 调用aclnnScatterAddWithSorted第一段接口，pos为可选输入，不使用时传nullptr
     ret = aclnnScatterAddWithSortedGetWorkspaceSize(var, value, sortedIndex, pos, reduction, out, &workspaceSize,
                                                     &executor);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclnnScatterAddWithSortedGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnScatterAddWithSortedGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
