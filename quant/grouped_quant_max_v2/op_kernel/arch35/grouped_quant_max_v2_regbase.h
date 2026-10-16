@@ -187,21 +187,34 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
 
     int64_t coreEnd = coreStart + blockLen_;
-    int64_t firstGroup = -1;
-    int64_t lastGroup = -1;
+    // groupList contains cumulative end rows, so both bounds are monotonic.
+    int64_t firstGroup = 0;
+    int64_t lastGroup = 0;
+    if (numGroups_ > 1) {
+        int64_t low = 0;
+        int64_t high = numGroups_;
+        while (low < high) {
+            int64_t mid = low + (high - low) / 2;
+            if (groupListLocal.GetValue(mid) * dim1_ <= coreStart) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        firstGroup = (low == numGroups_) ? 0 : low;
 
-    for (int64_t g = 0; g < numGroups_; ++g) {
-        int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
-        if (firstGroup == -1 && groupEnd > coreStart) {
-            firstGroup = g;
+        low = firstGroup;
+        high = numGroups_;
+        while (low < high) {
+            int64_t mid = low + (high - low) / 2;
+            if (groupListLocal.GetValue(mid) * dim1_ < coreEnd) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
         }
-        if (groupEnd >= coreEnd) {
-            lastGroup = g;
-            break;
-        }
+        lastGroup = (low == numGroups_) ? -1 : low;
     }
-
-    firstGroup = (firstGroup < 0) ? 0 : firstGroup;
     for (int64_t g = firstGroup; g <= lastGroup; ++g) {
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
