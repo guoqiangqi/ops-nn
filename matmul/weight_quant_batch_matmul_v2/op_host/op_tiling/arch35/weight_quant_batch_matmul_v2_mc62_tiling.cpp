@@ -17,9 +17,8 @@
  *   - 每个任务块为 baseM x baseN 的 C 矩阵 tile，K 方向在核内循环；
  *   - L1 上 A/B tile 为 (baseM x baseK) / (baseN x baseK)，depthA1/depthB1=2 双缓冲；
  *   - L0 上 K 方向窗口为 stepK（stepKa/stepKb），保证 baseM*stepK 与 baseN*stepK 的 fp16 双缓冲窗口均不超过 64KB；
- *   - M/N/K 方向尾块由 kernel 侧 SetTail 处理，host 侧不做尾块重切分
- *     （firstTailBlockCount/secondTailBlockCount/firstTailBlockL1Size/secondTailBlockL1Size 置 0，
- *       mainBlockCount 置为任务总数，mainBlockL1Size/aPreloadSize 置 0）。
+ *   - 块调度与 GM 偏移复用 ASW block（weight_quant_batch_matmul_v2_asw_block.h）：每核按 round 步进
+ *     usedCoreNum 领取 (mIdx, nIdx) tile，最后一轮按 mTailCnt x nTailCnt 做尾块重切分（CalTailBasicBlock）。
  */
 
 #include "weight_quant_batch_matmul_v2_mc62_tiling.h"
@@ -27,6 +26,7 @@
 #include <algorithm>
 #include <array>
 #include <iostream>
+#include <sstream>
 
 #include "op_host/tiling_templates_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
@@ -202,7 +202,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::InstantiateTilingData()
 {
     if (tilingData_ == nullptr) {
         try {
-            tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams>();
+            tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams>();
         } catch (std::bad_alloc&) {
             tilingData_ = nullptr;
             OP_LOGE(opName_, "tiling data memory allocation failed");
@@ -352,19 +352,36 @@ bool WeightQuantBatchMatmulV2TilingMc62::SelectBaseBlock()
     std::cout << "[MC62_DEBUG] SelectBaseBlock winner: baseM[" << baseM_ << "] baseN[" << baseN_ << "] baseK[" <<
         baseK_ << "] stepK[" << stepK_ << "] blocks[" << best.numBlocksM << " x " << best.numBlocksN << " = " <<
         best.totalBlocks << "]" << std::endl;
-    tilingData_->cubeNumBlocksM = static_cast<uint32_t>(best.numBlocksM);
-    tilingData_->cubeNumBlocksN = static_cast<uint32_t>(best.numBlocksN);
-    // mainBlockCount 记录任务总数，不做尾块重切分
-    tilingData_->mainBlockCount = best.totalBlocks;
+    // 与 ASW 一致：usedCoreNum 计入 batch，核内按 batch 最外层顺序遍历
+    usedCoreNum_ = std::min(matmulInfoPtr_->batchY * best.totalBlocks, static_cast<uint64_t>(compileInfoPtr_->aicNum));
     return true;
+}
+
+// 尾块重切分约束，与 ASW CalTailBasicBlock 一致：仅当任务数超过核数且最后一轮不满载时拆分。
+// mc62 transA=false，ASW 的 m 方向切分条件恒成立；n 方向门槛为切分后大于 128B（fp16 64 元素），
+// 而 mc62 baseN <= 64（UB 容量约束），条件恒不成立，故 nTailCnt_ 恒为 1。
+void WeightQuantBatchMatmulV2TilingMc62::CalTailBasicBlock()
+{
+    uint64_t mCnt = ops::CeilDiv(matmulInfoPtr_->mSize, baseM_);
+    uint64_t nCnt = ops::CeilDiv(matmulInfoPtr_->nSize, baseN_);
+    uint64_t mnCnt = mCnt * nCnt;
+    uint64_t tailCnt = mnCnt <= static_cast<uint64_t>(compileInfoPtr_->aicNum) ?
+                           0UL :
+                           mnCnt % compileInfoPtr_->aicNum;
+    mTailCnt_ = 1;
+    nTailCnt_ = 1;
+    if (tailCnt == 0UL) {
+        return;
+    }
+    while ((mTailCnt_ + 1UL) * tailCnt <= static_cast<uint64_t>(compileInfoPtr_->aicNum)) {
+        mTailCnt_ += 1UL;
+    }
 }
 
 void WeightQuantBatchMatmulV2TilingMc62::SetMatmulTiling() const
 {
-    uint64_t totalBlocks = static_cast<uint64_t>(tilingData_->cubeNumBlocksM) * tilingData_->cubeNumBlocksN;
-    uint64_t usedCoreNum = std::min(totalBlocks, static_cast<uint64_t>(compileInfoPtr_->aicNum));
     auto& mm = tilingData_->matmulTiling;
-    mm.usedCoreNum = static_cast<int32_t>(usedCoreNum);
+    mm.usedCoreNum = static_cast<int32_t>(usedCoreNum_);
     mm.M = static_cast<int32_t>(matmulInfoPtr_->mSize);
     mm.N = static_cast<int32_t>(matmulInfoPtr_->nSize);
     mm.Ka = static_cast<int32_t>(matmulInfoPtr_->kSize);
@@ -388,31 +405,66 @@ void WeightQuantBatchMatmulV2TilingMc62::SetMatmulTiling() const
     mm.isBias = static_cast<int32_t>(matmulInfoPtr_->hasBias);
     mm.iterateOrder = 0;
     mm.shareL0CSize = static_cast<int32_t>(baseM_ * baseN_ * MC62_L0C_DTYPE_SIZE);
-    std::cout << "[MC62_DEBUG] SetMatmulTiling: usedCoreNum[" << usedCoreNum << "] singleCoreM[" << mm.singleCoreM <<
+    std::cout << "[MC62_DEBUG] SetMatmulTiling: usedCoreNum[" << usedCoreNum_ << "] singleCoreM[" << mm.singleCoreM <<
         "] singleCoreN[" << mm.singleCoreN << "] singleCoreK[" << mm.singleCoreK << "] stepKa/Kb[" << mm.stepKa <<
         "] depthA1/B1[" << mm.depthA1 << "] dbL0A/B[" << mm.dbL0A << "] dbL0C[" << mm.dbL0C << "] isBias[" <<
         mm.isBias << "] shareL0CSize[" << mm.shareL0CSize << "]" << std::endl;
+}
+
+// 填充 kernel 侧 WeightQuantBmmAswBlock 偏移计算所需的 ASW 风格字段
+void WeightQuantBatchMatmulV2TilingMc62::SetBlockParams()
+{
+    auto& asw = tilingData_->aswBlockParams;
+    asw.usedCoreNum = static_cast<uint32_t>(usedCoreNum_);
+    asw.m = static_cast<uint32_t>(matmulInfoPtr_->mSize);
+    asw.n = static_cast<uint32_t>(matmulInfoPtr_->nSize);
+    asw.k = static_cast<uint32_t>(matmulInfoPtr_->kSize);
+    asw.baseM = static_cast<uint32_t>(baseM_);
+    asw.baseN = static_cast<uint32_t>(baseN_);
+    asw.baseK = static_cast<uint32_t>(baseK_);
+    asw.stepKa = static_cast<uint32_t>(stepK_);
+    asw.stepKb = static_cast<uint32_t>(stepK_);
+    asw.mTailCnt = static_cast<uint32_t>(mTailCnt_);
+    asw.nTailCnt = static_cast<uint32_t>(nTailCnt_);
+    asw.l1BufferNum = static_cast<uint8_t>(MC62_L1_BUFFER_NUM);
+    asw.l0cDB = 1;
+    asw.isBias = matmulInfoPtr_->hasBias ? 1U : 0U;
+    asw.batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
+    asw.batchA1 = matmulInfoPtr_->batchX0;
+    asw.batchA2 = matmulInfoPtr_->batchX1;
+    asw.batchA3 = matmulInfoPtr_->batchX2;
+    asw.batchA4 = matmulInfoPtr_->batchX3;
+    asw.batchB1 = matmulInfoPtr_->batchWeight0;
+    asw.batchB2 = matmulInfoPtr_->batchWeight1;
+    asw.batchB3 = matmulInfoPtr_->batchWeight2;
+    asw.batchB4 = matmulInfoPtr_->batchWeight3;
+    asw.batchC1 = matmulInfoPtr_->batchY0;
+    asw.batchC2 = matmulInfoPtr_->batchY1;
+    asw.batchC3 = matmulInfoPtr_->batchY2;
+    asw.batchC4 = matmulInfoPtr_->batchY3;
+    asw.biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
+    std::cout << "[MC62_DEBUG] SetBlockParams: usedCoreNum[" << asw.usedCoreNum << "] mTailCnt[" << asw.mTailCnt <<
+        "] nTailCnt[" << asw.nTailCnt << "] batchDimAll[" << asw.batchDimAll << "] isBias[" << asw.isBias <<
+        "] biasWithBatch[" << asw.biasWithBatch << "]" << std::endl;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::DoOpTiling()
 {
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
-    tilingData_->mSize = matmulInfoPtr_->mSize;
-    tilingData_->kSize = matmulInfoPtr_->kSize;
-    tilingData_->nSize = matmulInfoPtr_->nSize;
-    tilingData_->hasBias = matmulInfoPtr_->hasBias;
     tilingData_->groupSize = matmulInfoPtr_->groupSize;
-    tilingData_->weightL2Cacheable = 1; // 默认开启 weight L2 缓存
     OP_TILING_CHECK(!SelectBaseBlock(), OP_LOGE(opName_, "mc62 template select base block failed"),
                     return ge::GRAPH_FAILED);
+    CalTailBasicBlock();
     SetMatmulTiling();
-    OP_LOGI(opName_, "mc62 tiling: MKN[%lu, %lu, %lu], baseMKN[%lu, %lu, %lu], stepK[%lu], blockM[%u], blockN[%u]",
+    SetBlockParams();
+    OP_LOGI(opName_, "mc62 tiling: MKN[%lu, %lu, %lu], baseMKN[%lu, %lu, %lu], stepK[%lu], tailMN[%lu, %lu], "
+                     "usedCoreNum[%lu]",
             matmulInfoPtr_->mSize, matmulInfoPtr_->kSize, matmulInfoPtr_->nSize, baseM_, baseN_, baseK_, stepK_,
-            tilingData_->cubeNumBlocksM, tilingData_->cubeNumBlocksN);
+            mTailCnt_, nTailCnt_, usedCoreNum_);
     std::cout << "[MC62_DEBUG] DoOpTiling done: MKN[" << matmulInfoPtr_->mSize << ", " << matmulInfoPtr_->kSize <<
         ", " << matmulInfoPtr_->nSize << "] baseMKN[" << baseM_ << ", " << baseN_ << ", " << baseK_ << "] stepK[" <<
-        stepK_ << "] blockM[" << tilingData_->cubeNumBlocksM << "] blockN[" << tilingData_->cubeNumBlocksN <<
+        stepK_ << "] tailMN[" << mTailCnt_ << ", " << nTailCnt_ << "] usedCoreNum[" << usedCoreNum_ <<
         "] groupSize[" << tilingData_->groupSize << "]" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
@@ -459,6 +511,52 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+// 以 JSON 格式打印完整 tiling data，便于调试时直接拷贝解析
+void WeightQuantBatchMatmulV2TilingMc62::PrintTilingData() const
+{
+    const auto& asw = tilingData_->aswBlockParams;
+    const auto& mm = tilingData_->matmulTiling;
+    std::ostringstream oss;
+    oss << "{\"aswBlockParams\": {"
+        << "\"usedCoreNum\": " << asw.usedCoreNum << ", \"m\": " << asw.m << ", \"n\": " << asw.n <<
+        ", \"k\": " << asw.k << ", \"baseM\": " << asw.baseM << ", \"baseN\": " << asw.baseN <<
+        ", \"baseK\": " << asw.baseK << ", \"mTailCnt\": " << asw.mTailCnt << ", \"nTailCnt\": " << asw.nTailCnt <<
+        ", \"mmadParam\": " << static_cast<uint32_t>(asw.mmadParam) <<
+        ", \"l1BufferNum\": " << static_cast<uint32_t>(asw.l1BufferNum) <<
+        ", \"l0cDB\": " << static_cast<uint32_t>(asw.l0cDB) <<
+        ", \"l2CacheDisable\": " << static_cast<uint32_t>(asw.l2CacheDisable) <<
+        ", \"batchDimAll\": " << asw.batchDimAll << ", \"stepKa\": " << asw.stepKa << ", \"stepKb\": " << asw.stepKb <<
+        ", \"isBias\": " << asw.isBias << ", \"batchA1\": " << asw.batchA1 << ", \"batchA2\": " << asw.batchA2 <<
+        ", \"batchA3\": " << asw.batchA3 << ", \"batchA4\": " << asw.batchA4 << ", \"batchB1\": " << asw.batchB1 <<
+        ", \"batchB2\": " << asw.batchB2 << ", \"batchB3\": " << asw.batchB3 << ", \"batchB4\": " << asw.batchB4 <<
+        ", \"batchC1\": " << asw.batchC1 << ", \"batchC2\": " << asw.batchC2 << ", \"batchC3\": " << asw.batchC3 <<
+        ", \"batchC4\": " << asw.batchC4 << ", \"biasWithBatch\": " << asw.biasWithBatch << "}, "
+        << "\"groupSize\": " << tilingData_->groupSize << ", "
+        << "\"matmulTiling\": {"
+        << "\"usedCoreNum\": " << mm.usedCoreNum << ", \"M\": " << mm.M << ", \"N\": " << mm.N << ", \"Ka\": " << mm.Ka <<
+        ", \"Kb\": " << mm.Kb << ", \"singleCoreM\": " << mm.singleCoreM << ", \"singleCoreN\": " << mm.singleCoreN <<
+        ", \"singleCoreK\": " << mm.singleCoreK << ", \"baseM\": " << mm.baseM << ", \"baseN\": " << mm.baseN <<
+        ", \"baseK\": " << mm.baseK << ", \"depthA1\": " << mm.depthA1 << ", \"depthB1\": " << mm.depthB1 <<
+        ", \"stepM\": " << mm.stepM << ", \"stepN\": " << mm.stepN << ", \"isBias\": " << mm.isBias <<
+        ", \"transLength\": " << mm.transLength << ", \"iterateOrder\": " << mm.iterateOrder <<
+        ", \"shareMode\": " << mm.shareMode << ", \"shareL1Size\": " << mm.shareL1Size <<
+        ", \"shareL0CSize\": " << mm.shareL0CSize << ", \"shareUbSize\": " << mm.shareUbSize <<
+        ", \"batchM\": " << mm.batchM << ", \"batchN\": " << mm.batchN << ", \"singleBatchM\": " << mm.singleBatchM <<
+        ", \"singleBatchN\": " << mm.singleBatchN << ", \"stepKa\": " << mm.stepKa << ", \"stepKb\": " << mm.stepKb <<
+        ", \"depthAL1CacheUB\": " << mm.depthAL1CacheUB << ", \"depthBL1CacheUB\": " << mm.depthBL1CacheUB <<
+        ", \"dbL0A\": " << mm.dbL0A << ", \"dbL0B\": " << mm.dbL0B << ", \"dbL0C\": " << mm.dbL0C <<
+        ", \"ALayoutInfoB\": " << mm.ALayoutInfoB << ", \"ALayoutInfoS\": " << mm.ALayoutInfoS <<
+        ", \"ALayoutInfoN\": " << mm.ALayoutInfoN << ", \"ALayoutInfoG\": " << mm.ALayoutInfoG <<
+        ", \"ALayoutInfoD\": " << mm.ALayoutInfoD << ", \"BLayoutInfoB\": " << mm.BLayoutInfoB <<
+        ", \"BLayoutInfoS\": " << mm.BLayoutInfoS << ", \"BLayoutInfoN\": " << mm.BLayoutInfoN <<
+        ", \"BLayoutInfoG\": " << mm.BLayoutInfoG << ", \"BLayoutInfoD\": " << mm.BLayoutInfoD <<
+        ", \"CLayoutInfoB\": " << mm.CLayoutInfoB << ", \"CLayoutInfoS1\": " << mm.CLayoutInfoS1 <<
+        ", \"CLayoutInfoN\": " << mm.CLayoutInfoN << ", \"CLayoutInfoG\": " << mm.CLayoutInfoG <<
+        ", \"CLayoutInfoS2\": " << mm.CLayoutInfoS2 << ", \"BatchNum\": " << mm.BatchNum <<
+        ", \"mxTypePara\": " << mm.mxTypePara << "}}";
+    std::cout << "[MC62_DEBUG] tilingData: " << oss.str() << std::endl;
+}
+
 ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
@@ -466,11 +564,9 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingMc62::PostTiling()
                     OP_LOGE(opName_, "tiling data size[%zu] not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
-    // blockDim 为任务总数（m方向分核*n方向分核），但不超过 aicNum
-    uint64_t totalBlocks = static_cast<uint64_t>(tilingData_->cubeNumBlocksM) * tilingData_->cubeNumBlocksN;
-    context_->SetBlockDim(static_cast<uint32_t>(std::min(totalBlocks, static_cast<uint64_t>(compileInfoPtr_->aicNum))));
-    std::cout << "[MC62_DEBUG] PostTiling: tilingDataSize[" << tilingDataSize_ << "] totalBlocks[" << totalBlocks <<
-        "] blockDim[" << context_->GetBlockDim() << "]" << std::endl;
+    // blockDim 为 ASW 风格的 usedCoreNum（计入 batch），与 kernel 侧 block_.params_.round 配套
+    context_->SetBlockDim(static_cast<uint32_t>(usedCoreNum_));
+    PrintTilingData();
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<const void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {

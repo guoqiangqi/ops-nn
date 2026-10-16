@@ -127,7 +127,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #define INVOKE_WEIGHT_QUANT_BMM_MC62_OP_IMPL(DtypeBias, templateClass, ...)                              \
     do {                                                                                                 \
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);                                               \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams,          \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams,        \
                                     tilingDataIn, tiling);                                               \
         AscendC::TPipe tPipe;                                                                            \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DtypeBias, DTYPE_Y, __VA_ARGS__> op; \

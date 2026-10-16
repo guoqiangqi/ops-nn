@@ -21,9 +21,12 @@
  *       --CrossCoreWaitFlag(9)--> 等 W16 就绪 --> MatmulImpl Iterate 逐 K 窗累加
  *       --CrossCoreSetFlag(8, MTE1)--> 释放 L1 W16 槽; 完整 K 后 GetTensorC Fixpipe 写 GM(FP16)
  *
- * 任务划分: 任务数 = batch * CeilDiv(M,baseM) * CeilDiv(N,baseN), taskId 从 GetBlockIdx() 起步,
- *           步长 usedCoreNum(8); 拆解顺序 nIdx 最外、batch 次之、mIdx 最内,
- *           同一核连续任务共享 N 块权重地址以利于 L2。
+ * 任务划分: 复用 ASW block（../weight_quant_batch_matmul_v2_asw_block.h）的块调度与 GM 偏移计算:
+ *           batch 在核内最外层顺序遍历(不支持 batch 广播); 每 batch 内按 round 步进 usedCoreNum
+ *           领取 (mIdx, nIdx) tile, m 方向 4 块滑窗分组、奇数行 n 蛇形反向, 同一核相邻任务共享
+ *           N 块权重地址以利于 L2; 最后一轮按 mTailCnt*nTailCnt 做尾块重切分。
+ *           block 输出的 offsetA/offsetC/offsetBias 直接使用; W4 NZ 包与 pergroup scale 的
+ *           版式相关偏移在 block 的 n 偏移/batch 偏移基础上叠加。
  *
  * L1 W16 槽内为标准 NZ 排布: 元素 (n, k) 位于 n * kWinAlign + (k / 16) * 256 + (k % 16) * 16 区域,
  * 其中 kWinAlign = CeilAlign(本窗实际 kReal, 16)(与 n_first 现有行为一致, 尾窗按实际长度紧凑排布)。
@@ -32,6 +35,7 @@
 
 #include "../tool_arch35.h"
 #include "../weight_quant_batch_matmul_v2_arch35_tiling_data.h"
+#include "../weight_quant_batch_matmul_v2_asw_block.h"
 #include "../n_first/basic_block_config.h"
 #include "weight_quant_batch_matmul_v2_mc62_config.h"
 #include "weight_quant_batch_matmul_v2_mc62_vf.h"
@@ -66,20 +70,19 @@ public:
     __aicore__ inline WeightQuantBatchMatmulV2Mc62Kernel(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
                                 GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tilingData,
+                                const wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams* tilingData,
                                 TPipe* tPipe);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void InitAiv(TPipe* tPipe);
     __aicore__ inline void InitAic(TPipe* tPipe);
-    __aicore__ inline void ProcessTaskAiv(uint64_t bIdx, uint64_t nOffset, uint64_t nReal);
-    __aicore__ inline void ProcessTaskAic(uint64_t bIdx, uint64_t mOffset, uint64_t mReal, uint64_t nOffset,
-                                          uint64_t nReal);
-    __aicore__ inline void CopyWeightPacketGmToUb(uint64_t ringIdx, uint64_t wBatchBase, uint64_t nOffset,
-                                                  uint64_t nReal, uint64_t kOffset, uint64_t kReal);
-    __aicore__ inline void CopyAntiQuantParamsGmToUb(uint64_t ringIdx, uint64_t paramBatchBase, uint64_t nOffset,
-                                                     uint64_t nReal, uint64_t kOffset, uint64_t kReal);
+    __aicore__ inline void ProcessTaskAiv();
+    __aicore__ inline void ProcessTaskAic();
+    __aicore__ inline void CopyWeightPacketGmToUb(uint64_t ringIdx, uint64_t wTileOffset, uint64_t nReal,
+                                                  uint64_t kOffset, uint64_t kReal);
+    __aicore__ inline void CopyAntiQuantParamsGmToUb(uint64_t ringIdx, uint64_t paramTileOffset, uint64_t nReal,
+                                                     uint64_t kOffset, uint64_t kReal);
     __aicore__ inline void AntiQuantWindowToL1(uint64_t ringIdx, uint64_t nReal, uint64_t kReal, uint64_t kOffset);
     __aicore__ inline void AntiQuantUnit(uint64_t ringIdx, uint64_t nU, uint64_t nULen, uint64_t kU, uint64_t kULen,
                                          uint64_t kAbsOffset);
@@ -105,7 +108,8 @@ private:
     static constexpr uint64_t SCALE_F32_SINGLE_BUFFER_SIZE = MC62_UB_SCALE_F32_TOTAL_SIZE / MTE2_BUF_NUM;
     static constexpr uint64_t W4_PACKET_N1_STRIDE = vecConfig.ubMte2InnerSize * MC62_C0_SIZE;     // n1 行距(元素)
 
-    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams* tiling_;
+    WeightQuantBmmAswBlock block_; // ASW 块调度与 GM 偏移计算
 
     GlobalTensor<xType> xGlobal_;
     GlobalTensor<wType> wGlobal_;
@@ -132,7 +136,6 @@ private:
     TEventID cubeEventIdMte2ToMte1_;
 
     uint64_t blockIdx_ = 0;
-    uint64_t usedCoreNum_ = MC62_CORE_NUM;
     uint64_t mSize_ = 0;
     uint64_t kSize_ = 0;
     uint64_t nSize_ = 0;
@@ -141,9 +144,6 @@ private:
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t baseK_ = 0;
-    uint64_t mBlocks_ = 0;
-    uint64_t nBlocks_ = 0;
-    uint64_t batchNum_ = 1;
     uint64_t wL1SlotSize_ = 0; // 元素数
     uint64_t aL1SlotSize_ = 0; // 元素数
     bool hasBias_ = false;
@@ -159,23 +159,19 @@ __aicore__ inline void WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuan
                                                           vecConfig>::
     Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
          GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-         const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams* tilingData, TPipe* tPipe)
+         const wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams* tilingData, TPipe* tPipe)
 {
     tiling_ = tilingData;
     const TCubeTiling& mmTiling = tilingData->matmulTiling;
-    mSize_ = tilingData->mSize;
-    kSize_ = tilingData->kSize;
-    nSize_ = tilingData->nSize;
+    mSize_ = tilingData->aswBlockParams.m;
+    kSize_ = tilingData->aswBlockParams.k;
+    nSize_ = tilingData->aswBlockParams.n;
     groupSize_ = tilingData->groupSize;
-    hasBias_ = tilingData->hasBias != 0;
+    hasBias_ = tilingData->aswBlockParams.isBias != 0;
     baseM_ = static_cast<uint64_t>(mmTiling.baseM);
     baseN_ = static_cast<uint64_t>(mmTiling.baseN);
     baseK_ = static_cast<uint64_t>(mmTiling.baseK);
     kAlign_ = CeilAlign(kSize_, static_cast<uint64_t>(BLOCK_CUBE));
-    mBlocks_ = CeilDiv(mSize_, baseM_);
-    nBlocks_ = CeilDiv(nSize_, baseN_);
-    batchNum_ = mmTiling.BatchNum > 0 ? static_cast<uint64_t>(mmTiling.BatchNum) : 1;
-    usedCoreNum_ = mmTiling.usedCoreNum > 0 ? static_cast<uint64_t>(mmTiling.usedCoreNum) : MC62_CORE_NUM;
 
     ASCENDC_ASSERT(groupSize_ != 0 && groupSize_ % MC62_VF_N_LEN == 0,
                    { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel requires groupSize %% 64 == 0"); });
@@ -195,6 +191,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuan
     if ASCEND_IS_AIV {
         blockIdx_ = blockIdx_ / AscendC::GetTaskRation(); // 1:1 时 GetTaskRation()==1
     }
+    block_.Init(&tilingData->aswBlockParams, static_cast<uint32_t>(blockIdx_));
 
     weightF16L1_ = LocalTensor<xType>(TPosition::TSCM, 0, DOUBLE_BUFFER_NUM * wL1SlotSize_);
     if ASCEND_IS_AIV {
@@ -260,23 +257,27 @@ template <typename xType, typename wType, typename antiQuantScaleType, typename 
 __aicore__ inline void
 WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig, vecConfig>::Process()
 {
-    uint64_t totalTasks = batchNum_ * mBlocks_ * nBlocks_;
-    for (uint64_t taskId = blockIdx_; taskId < totalTasks; taskId += usedCoreNum_) {
-        // nIdx 最外、mIdx 最内: 同一核连续任务共享 N 块权重地址, 利于 L2
-        uint64_t nIdx = taskId / (batchNum_ * mBlocks_);
-        uint64_t rem = taskId % (batchNum_ * mBlocks_);
-        uint64_t bIdx = rem / mBlocks_;
-        uint64_t mIdx = rem % mBlocks_;
-        uint64_t mOffset = mIdx * baseM_;
-        uint64_t nOffset = nIdx * baseN_;
-        uint64_t mReal = (mOffset + baseM_) > mSize_ ? mSize_ - mOffset : baseM_;
-        uint64_t nReal = (nOffset + baseN_) > nSize_ ? nSize_ - nOffset : baseN_;
-        if ASCEND_IS_AIV {
-            ProcessTaskAiv(bIdx, nOffset, nReal);
-        } else {
-            ProcessTaskAic(bIdx, mOffset, mReal, nOffset, nReal);
+    // batch 在核内最外层顺序遍历（mc62 不支持 batch 广播，A/B/C 的 batch 偏移一致），
+    // 每 batch 内由 ASW block 按 round 步进 usedCoreNum 领取 (mIdx, nIdx) tile
+    for (uint64_t bIdx = 0; bIdx < tiling_->aswBlockParams.batchDimAll; ++bIdx) {
+        block_.offset_.batchAOffset = bIdx;
+        block_.offset_.batchBOffset = bIdx;
+        block_.offset_.batchCOffset = bIdx;
+        block_.ResetAddressOffsets();
+        for (uint64_t roundIdx = 0; roundIdx < block_.params_.round; ++roundIdx) {
+            block_.UpdateBasicIndex(roundIdx);
+            block_.UpdateBlockParams(roundIdx);
+            if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
+                continue;
+            }
+            block_.CalcGMOffset<false, false, CubeFormat::NZ>();
+            if ASCEND_IS_AIV {
+                ProcessTaskAiv();
+            } else {
+                ProcessTaskAic();
+            }
+            taskCnt_++;
         }
-        taskCnt_++;
     }
     if ASCEND_IS_AIV {
         EndAiv();
@@ -289,10 +290,15 @@ template <typename xType, typename wType, typename antiQuantScaleType, typename 
           const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
 __aicore__ inline void
 WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig,
-                                   vecConfig>::ProcessTaskAiv(uint64_t bIdx, uint64_t nOffset, uint64_t nReal)
+                                   vecConfig>::ProcessTaskAiv()
 {
-    uint64_t wBatchBase = bIdx * nSize_ * kAlign_;                          // W4 NZ 每 batch 元素数
-    uint64_t paramBatchBase = bIdx * (kSize_ / groupSize_) * nSize_;        // scale/offset 每 batch 元素数
+    uint64_t nOffset = block_.params_.nIndex * baseN_ + block_.params_.nSplitAddrOffset;
+    uint64_t nReal = block_.params_.singleCoreN;
+    // W4 NZ 包: 每 batch nSize_*kAlign_ 元素, 每 n 行 kAlign_ 元素
+    uint64_t wTileOffset = (block_.offset_.batchBOffset * nSize_ + nOffset) * kAlign_;
+    // pergroup scale/offset: GM 布局 (batch, K/groupSize, N); offsetScale 为 block 给出的 n 向偏移
+    uint64_t paramTileOffset =
+        block_.offset_.batchBOffset * (kSize_ / groupSize_) * nSize_ + block_.offset_.offsetScale;
     for (uint64_t kOffset = 0; kOffset < kSize_; kOffset += baseK_, cvLoopIdx_++) {
         uint64_t kReal = (kOffset + baseK_) > kSize_ ? kSize_ - kOffset : baseK_;
         uint64_t ringIdx = cvLoopIdx_ & (MTE2_BUF_NUM - 1);
@@ -300,8 +306,8 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
         if (cvLoopIdx_ >= MTE2_BUF_NUM) {
             WaitFlag<HardEvent::V_MTE2>(vecEventIdVToMte2_[ringIdx]);
         }
-        CopyWeightPacketGmToUb(ringIdx, wBatchBase, nOffset, nReal, kOffset, kReal);
-        CopyAntiQuantParamsGmToUb(ringIdx, paramBatchBase, nOffset, nReal, kOffset, kReal);
+        CopyWeightPacketGmToUb(ringIdx, wTileOffset, nReal, kOffset, kReal);
+        CopyAntiQuantParamsGmToUb(ringIdx, paramTileOffset, nReal, kOffset, kReal);
         event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID<HardEvent::MTE2_V>());
         SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
@@ -320,13 +326,13 @@ template <typename xType, typename wType, typename antiQuantScaleType, typename 
           const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
 __aicore__ inline void
 WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig,
-                                   vecConfig>::CopyWeightPacketGmToUb(uint64_t ringIdx, uint64_t wBatchBase,
-                                                                      uint64_t nOffset, uint64_t nReal,
-                                                                      uint64_t kOffset, uint64_t kReal)
+                                   vecConfig>::CopyWeightPacketGmToUb(uint64_t ringIdx, uint64_t wTileOffset,
+                                                                      uint64_t nReal, uint64_t kOffset,
+                                                                      uint64_t kReal)
 {
     // W4 NZ 包: GM 布局 (n1, k1, k0=16, n0=16), UB 内 n1 行间按 ubMte2InnerSize(512) * C0 跳写
     DataCopyPad2D(ubW4Total_[ringIdx * W4_SINGLE_BUFFER_SIZE].template ReinterpretCast<wType>(),
-                  wGlobal_[wBatchBase + nOffset * kAlign_ + kOffset * static_cast<uint64_t>(BLOCK_CUBE)],
+                  wGlobal_[wTileOffset + kOffset * static_cast<uint64_t>(BLOCK_CUBE)],
                   CeilDiv(nReal, static_cast<uint64_t>(BLOCK_CUBE)),
                   CeilAlign(kReal, static_cast<uint64_t>(BLOCK_CUBE)) * BLOCK_CUBE, W4_PACKET_N1_STRIDE,
                   kAlign_ * BLOCK_CUBE);
@@ -336,9 +342,9 @@ template <typename xType, typename wType, typename antiQuantScaleType, typename 
           const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
 __aicore__ inline void
 WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig,
-                                   vecConfig>::CopyAntiQuantParamsGmToUb(uint64_t ringIdx, uint64_t paramBatchBase,
-                                                                         uint64_t nOffset, uint64_t nReal,
-                                                                         uint64_t kOffset, uint64_t kReal)
+                                   vecConfig>::CopyAntiQuantParamsGmToUb(uint64_t ringIdx, uint64_t paramTileOffset,
+                                                                         uint64_t nReal, uint64_t kOffset,
+                                                                         uint64_t kReal)
 {
     // pergroup scale: GM 布局 (K/groupSize, N) 的 fp32 原值先载入 fp32 暂存区, UB 内每行 128 元素对齐,
     // 行数为窗口触组数; fp16 转换在 AntiQuantWindowToL1 中经 Cast 完成
@@ -347,12 +353,12 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
     ASCENDC_ASSERT(rowNum * MC62_ANTIQUANT_PARAM_ROW_LEN <= scaleF32SingleNum,
                    { KERNEL_LOG(KERNEL_ERROR, "mc62 kernel antiquant param rows exceed single buffer"); });
     DataCopyPad2D(ubScaleF32Total_[ringIdx * scaleF32SingleNum],
-                  scaleGlobal_[paramBatchBase + kOffset / groupSize_ * nSize_ + nOffset], rowNum, nReal,
+                  scaleGlobal_[paramTileOffset + kOffset / groupSize_ * nSize_], rowNum, nReal,
                   MC62_ANTIQUANT_PARAM_ROW_LEN, nSize_);
     if constexpr (wqmmConfig.hasAntiQuantOffset) {
         uint64_t offsetSingleHalfNum = SCALE_SINGLE_BUFFER_SIZE / sizeof(xType);
         DataCopyPad2D(ubOffsetTotal_[ringIdx * offsetSingleHalfNum],
-                      offsetGlobal_[paramBatchBase + kOffset / groupSize_ * nSize_ + nOffset], rowNum, nReal,
+                      offsetGlobal_[paramTileOffset + kOffset / groupSize_ * nSize_], rowNum, nReal,
                       MC62_ANTIQUANT_PARAM_ROW_LEN, nSize_);
     }
 }
@@ -469,9 +475,11 @@ template <typename xType, typename wType, typename antiQuantScaleType, typename 
           const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
 __aicore__ inline void
 WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig,
-                                   vecConfig>::ProcessTaskAic(uint64_t bIdx, uint64_t mOffset, uint64_t mReal,
-                                                              uint64_t nOffset, uint64_t nReal)
+                                   vecConfig>::ProcessTaskAic()
 {
+    // offsetA/offsetC/offsetBias 由 ASW block 计算, 已含 batch 与 tile 的 m/n 向偏移
+    uint64_t mReal = block_.params_.singleCoreM;
+    uint64_t nReal = block_.params_.singleCoreN;
     for (uint64_t kOffset = 0; kOffset < kSize_; kOffset += baseK_, cvLoopIdx_++) {
         uint64_t kReal = (kOffset + baseK_) > kSize_ ? kSize_ - kOffset : baseK_;
         // A 双槽复用前, 等待 2 窗之前的 L1->L0 读取完成
@@ -488,11 +496,10 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
         nd2nzParams.dstNzC0Stride = CeilAlign(mReal, static_cast<uint64_t>(BLOCK_CUBE));
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 0;
-        DataCopy(aF16L1_[(cvLoopIdx_ & 1) * aL1SlotSize_],
-                 xGlobal_[bIdx * mSize_ * kSize_ + mOffset * kSize_ + kOffset], nd2nzParams);
+        DataCopy(aF16L1_[(cvLoopIdx_ & 1) * aL1SlotSize_], xGlobal_[block_.offset_.offsetA + kOffset], nd2nzParams);
         // bias 与 k 无关, 仅任务首窗搬运
         if (hasBias_ && kOffset == 0) {
-            DataCopy(biasL1_[(taskCnt_ & 1) * MC62_BIAS_L1_HALF_NUM], biasGlobal_[bIdx * nSize_ + nOffset],
+            DataCopy(biasL1_[(taskCnt_ & 1) * MC62_BIAS_L1_HALF_NUM], biasGlobal_[block_.offset_.offsetBias],
                      CeilAlign(nReal, static_cast<uint64_t>(BLOCK_CUBE)));
         }
         SetFlag<HardEvent::MTE2_MTE1>(cubeEventIdMte2ToMte1_);
@@ -517,7 +524,7 @@ WeightQuantBatchMatmulV2Mc62Kernel<xType, wType, antiQuantScaleType, biasType, y
         SetAicToAiv();
     }
 #ifndef __CCE_KT_TEST__
-    mmObj_.GetTensorC(yGlobal_[bIdx * mSize_ * nSize_ + mOffset * nSize_ + nOffset]);
+    mmObj_.GetTensorC(yGlobal_[block_.offset_.offsetC]);
 #endif
 }
 

@@ -141,6 +141,16 @@ struct WeightQuantBatchMatmulV2ASWCustomTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+// MC62(1952) kernel 专用：内嵌 ASW block 偏移计算参数（供 WeightQuantBmmAswBlock 复用），
+// 外加 pergroup groupSize 与基础 API matmul tiling
+struct WeightQuantBatchMatmulV2Mc62TilingDataParams {
+    WeightQuantBatchMatmulV2ASWCustomTilingDataParams aswBlockParams;
+    uint64_t groupSize = 0;
+    AscendC::tiling::TCubeTiling matmulTiling;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 // 8 means 8 bytes aligned
 struct alignas(8) WeightQuantBatchMatmulV2TilingData {
     uint8_t vecBlockDimN;

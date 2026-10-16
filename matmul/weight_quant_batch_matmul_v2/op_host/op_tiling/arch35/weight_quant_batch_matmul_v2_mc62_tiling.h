@@ -53,15 +53,21 @@ private:
     ge::graphStatus InstantiateTilingData();
     bool CheckOptionalInputs() const;
     bool SelectBaseBlock();
+    void CalTailBasicBlock();
     void SetMatmulTiling() const;
+    void SetBlockParams();
+    void PrintTilingData() const;
 
-    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams> tilingData_;
-    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
+    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams);
 
     uint64_t baseM_ = 0;
     uint64_t baseN_ = 0;
     uint64_t baseK_ = 0;
     uint64_t stepK_ = 0; // L0 上 K 方向窗口大小，L1 上的 baseK 按 stepK_ 切分载入 L0
+    uint64_t mTailCnt_ = 1; // 最后一轮尾块 m 方向重切分份数，与 ASW CalTailBasicBlock 一致
+    uint64_t nTailCnt_ = 1; // 最后一轮尾块 n 方向重切分份数，mc62 baseN<=64 恒为 1
+    uint64_t usedCoreNum_ = 0;
 };
 } // namespace weight_quant_batch_matmul_v2
 } // namespace optiling

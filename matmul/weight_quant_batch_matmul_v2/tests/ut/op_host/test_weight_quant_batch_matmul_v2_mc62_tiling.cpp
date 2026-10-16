@@ -17,9 +17,9 @@
  * A16W4 pergroup NZ 输入。UT 另通过 platform res "version"->"NpuArch" 字符串 "65535"(0xFFFF)
  * fake DAV_RESV，供模板内部及平台资源读取使用。
  * 平台资源按 1952 stub：aicNum=8, aivNum=8, L1=1MB, UB=256KB, L0A/L0B=64KB, L0C=256KB。
- * 注意：tilingKey 中 SUB_ALGORITHM=9 依赖 kernel 侧 weight_quant_batch_matmul_v2_arch35_tiling_key.h
- * 的 ASCENDC_TPL_UINT_DECL 列表新增（并行任务负责），在此之前 GET_TPL_TILING_KEY 运行时校验会提示
- * value 9 不在列表中并返回 INVALID_TILING_KEY，因此本 UT 暂不校验 tilingKey 具体值。
+ * 注意：expectSuccess=false 的用例仅保证 MC62 模板拒绝（IsCapable 返回 false）；路由候选列表中
+ * ITERBATCH/ASW 等模板可能兜底成功，因此 reject 用例断言「若整体 tiling 成功，tilingKey 不得命中
+ * MC62 的 key（SUB_ALGORITHM=MC62_A16W4_NZ）」。
  */
 
 #include <gtest/gtest.h>
@@ -34,6 +34,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_mc62_tiling.h"
+#include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "test_cube_util.h"
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 
@@ -61,6 +62,8 @@ struct Mc62TilingTestParam {
     uint32_t expectBlocksM = 0;
     uint32_t expectBlocksN = 0;
     uint32_t expectBlockDim = 0;
+    uint32_t expectMTailCnt = 1;
+    uint32_t expectNTailCnt = 1;
 };
 
 // 1952 芯片平台资源 stub：8 aic / 8 aiv，L1 1MB，UB 256KB，L0A/L0B 64KB，L0C 256KB
@@ -200,30 +203,39 @@ void RunOneCase(const Mc62TilingTestParam& param)
     ge::graphStatus status = RunMc62Tiling(param, tilingContext, tilingDataHolder, workspaceHolder, kernelHold,
                                            contextHold, platformInfo, compileInfo);
     if (!param.expectSuccess) {
-        ASSERT_NE(status, ge::GRAPH_SUCCESS);
+        if (status != ge::GRAPH_SUCCESS) {
+            return; // 所有模板均拒绝，符合预期
+        }
+        // MC62 拒绝后由其它模板兜底成功时，tilingKey 不得命中 MC62 模板（与 mc62_tiling.cpp GetTilingKey 同参数）
+        uint64_t mc62Key = GET_TPL_TILING_KEY(
+            WQBMMV2_SOC_SUPPORT_MMAD_S8S4, WQBMMV2_DEFAULT, WQBMMV2_DEFAULT, 0UL, WQBMMV2_SUB_ALGO_MC62_A16W4_NZ,
+            WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_4, WQBMMV2_DEFAULT, false, param.transB,
+            WQBMMV2_ANTIQUANT_TYPE_PER_GROUP, WQBMMV2_QUANT_TYPE_PER_TENSOR, param.hasAntiQuantOffset, param.hasBias,
+            false, true);
+        ASSERT_NE(tilingContext->GetTilingKey(), mc62Key);
         return;
     }
     ASSERT_EQ(status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(tilingContext->GetBlockDim(), param.expectBlockDim);
 
-    auto tilingData = reinterpret_cast<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams*>(
+    auto tilingData = reinterpret_cast<wqbmmv2_tiling::WeightQuantBatchMatmulV2Mc62TilingDataParams*>(
         tilingContext->GetRawTilingData()->GetData());
-    ASSERT_EQ(tilingData->cubeNumBlocksM, param.expectBlocksM);
-    ASSERT_EQ(tilingData->cubeNumBlocksN, param.expectBlocksN);
-    ASSERT_EQ(tilingData->mainBlockCount,
-              static_cast<uint64_t>(param.expectBlocksM) * static_cast<uint64_t>(param.expectBlocksN));
     ASSERT_EQ(tilingData->groupSize, static_cast<uint64_t>(param.groupSize));
-    ASSERT_EQ(tilingData->mSize, static_cast<uint64_t>(param.m));
-    ASSERT_EQ(tilingData->kSize, static_cast<uint64_t>(param.k));
-    ASSERT_EQ(tilingData->nSize, static_cast<uint64_t>(param.n));
-    // 不做尾块重切分
-    ASSERT_EQ(tilingData->firstTailBlockCount, 0U);
-    ASSERT_EQ(tilingData->secondTailBlockCount, 0U);
-    ASSERT_EQ(tilingData->mainBlockL1Size, 0U);
-    ASSERT_EQ(tilingData->firstTailBlockL1Size, 0U);
-    ASSERT_EQ(tilingData->secondTailBlockL1Size, 0U);
-    ASSERT_EQ(tilingData->aPreloadSize, 0U);
-    ASSERT_EQ(tilingData->weightL2Cacheable, 1U);
+
+    const auto& asw = tilingData->aswBlockParams;
+    ASSERT_EQ(asw.m, static_cast<uint32_t>(param.m));
+    ASSERT_EQ(asw.k, static_cast<uint32_t>(param.k));
+    ASSERT_EQ(asw.n, static_cast<uint32_t>(param.n));
+    ASSERT_EQ(asw.baseM, static_cast<uint32_t>(param.expectBaseM));
+    ASSERT_EQ(asw.baseN, static_cast<uint32_t>(param.expectBaseN));
+    ASSERT_EQ(asw.baseK, static_cast<uint32_t>(param.expectBaseK));
+    ASSERT_EQ(asw.stepKa, static_cast<uint32_t>(param.expectStepK));
+    ASSERT_EQ(asw.stepKb, static_cast<uint32_t>(param.expectStepK));
+    ASSERT_EQ(asw.mTailCnt, param.expectMTailCnt);
+    ASSERT_EQ(asw.nTailCnt, param.expectNTailCnt);
+    ASSERT_EQ(asw.usedCoreNum, param.expectBlockDim);
+    ASSERT_EQ(asw.batchDimAll, 1U);
+    ASSERT_EQ(asw.isBias, param.hasBias ? 1U : 0U);
 
     const auto& mm = tilingData->matmulTiling;
     ASSERT_EQ(mm.baseM, param.expectBaseM);
@@ -250,18 +262,19 @@ TEST_P(TestWeightQuantBatchMatmulV2Mc62Tiling, generalTest)
 
 static Mc62TilingTestParam mc62CasesParams[] = {
     // 合法 pergroup NZ：groupSize = 128 / 512 / 192 三档
-    // m=256,k=1024,n=512,g=128: 最优 (128,64,512)，2*8=16 任务，2 波次，blockDim 取 min(16,8)=8
-    {"mc62_g128_256_1024_512", 256, 1024, 512, 128, false, false, false, true, 128, 64, 512, 128, 2, 8, 8},
+    // m=256,k=1024,n=512,g=128: 最优 (128,64,512)，2*8=16 任务，16%8==0 无尾块重切分，blockDim=min(16,8)=8
+    {"mc62_g128_256_1024_512", 256, 1024, 512, 128, false, false, false, true, 128, 64, 512, 128, 2, 8, 8, 1, 1},
     // m=128,k=1024,n=512,g=512: 最优 (128,64,512)，1*8=8 任务，1 波次用满 8 核
-    {"mc62_g512_128_1024_512", 128, 1024, 512, 512, false, false, false, true, 128, 64, 512, 128, 1, 8, 8},
+    {"mc62_g512_128_1024_512", 128, 1024, 512, 512, false, false, false, true, 128, 64, 512, 128, 1, 8, 8, 1, 1},
     // m=128,k=768,n=512,g=192: 同上，768%192==0
-    {"mc62_g192_128_768_512", 128, 768, 512, 192, false, false, false, true, 128, 64, 512, 128, 1, 8, 8},
-    // M/N 尾块 shape：m=100,n=272 非 base 整数倍，最优 (64,64,512)，stepK=256，2*5=10 任务，blockDim=8
-    {"mc62_tail_100_768_272", 100, 768, 272, 192, false, false, false, true, 64, 64, 512, 256, 2, 5, 8},
+    {"mc62_g192_128_768_512", 128, 768, 512, 192, false, false, false, true, 128, 64, 512, 128, 1, 8, 8, 1, 1},
+    // M/N 尾块 shape：m=100,n=272 非 base 整数倍，最优 (64,64,512)，stepK=256，2*5=10 任务，
+    // 10%8=2 个尾块各按 m 方向 4 切分（mTailCnt=4），blockDim=8
+    {"mc62_tail_100_768_272", 100, 768, 272, 192, false, false, false, true, 64, 64, 512, 256, 2, 5, 8, 4, 1},
     // 小 shape 用不满核：m=16,n=64 只有 1 个任务，blockDim=1
-    {"mc62_small_16_1024_64", 16, 1024, 64, 128, false, false, false, true, 16, 64, 512, 256, 1, 1, 1},
+    {"mc62_small_16_1024_64", 16, 1024, 64, 128, false, false, false, true, 16, 64, 512, 256, 1, 1, 1, 1, 1},
     // 带 antiquant_offset 与 bias
-    {"mc62_offset_bias_256_1024_512", 256, 1024, 512, 128, false, true, true, true, 128, 64, 512, 128, 2, 8, 8},
+    {"mc62_offset_bias_256_1024_512", 256, 1024, 512, 128, false, true, true, true, 128, 64, 512, 128, 2, 8, 8, 1, 1},
     // 非法 groupSize=96 拒绝
     {"mc62_reject_g96", 128, 768, 512, 96, false, false, false, false},
     // K 不能整除 groupSize 拒绝
