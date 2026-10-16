@@ -1377,6 +1377,7 @@ function(add_cube_utils_plugin_modules)
     target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
       ${OP_PROTO_INCLUDE}
       ${ASCEND_DIR}/include
+      ${ASCEND_DIR}/include/external
       ${PROJECT_SOURCE_DIR}/common/inc/op_graph
       ${PROJECT_SOURCE_DIR}/common/inc
     )
