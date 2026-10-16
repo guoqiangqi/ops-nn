@@ -126,7 +126,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     pipe_.InitBuffer(zeroBuf_, groupStride_ * sizeof(float));
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
-        ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * totalCoreNum_ * sizeof(float));
+        groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
     pipe_.InitBuffer(outQueueAmax_, Num_1,
                      ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(T));
 
@@ -383,14 +383,45 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    for (int64_t g = 0; g < numGroups_; ++g) {
-        float amax = 0.0f;
-        for (int64_t core = 0; core < actualCoreNum_; ++core) {
-            const float part = groupMax.GetValue(core * groupStride_ + g);
-            amax = part > amax ? part : amax;
+    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
+        __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
+        __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> vregMax;
+            AscendC::Reg::RegTensor<float> vregPart;
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+            uint32_t count = numGroups_;
+            uint16_t loops = (numGroups_ + VL_ - 1) / VL_;
+            for (uint16_t i = 0; i < loops; ++i) {
+                mask = AscendC::Reg::UpdateMask<float>(count);
+                AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
+                for (uint16_t core = 0; core < actualCoreNum_; ++core) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        vregPart, groupMaxAddr + core * groupStride_ + i * VL_);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                        vregMax, vregMax, vregPart, mask);
+                }
+                AscendC::Reg::StoreAlign<float>(mergedAddr + i * VL_, vregMax, mask);
+            }
         }
-        merged.SetValue(g, amax);
-        q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+        int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            const float amax = merged.GetValue(g);
+            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+        }
+    } else {
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            float amax = 0.0f;
+            for (int64_t core = 0; core < actualCoreNum_; ++core) {
+                const float part = groupMax.GetValue(core * groupStride_ + g);
+                amax = part > amax ? part : amax;
+            }
+            merged.SetValue(g, amax);
+            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+        }
     }
     inQueueGroupMax_.FreeTensor(groupMax);
 }
