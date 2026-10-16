@@ -89,6 +89,8 @@ private:
     int64_t blockTailCoreNum_;
     int64_t blockFactor_;
     int64_t blockTailFactor_;
+    int64_t firstGroupForCore_ = 0;
+    int64_t lastGroupForCore_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -215,6 +217,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         }
         lastGroup = (low == numGroups_) ? -1 : low;
     }
+    firstGroupForCore_ = firstGroup;
+    lastGroupForCore_ = lastGroup;
     for (int64_t g = firstGroup; g <= lastGroup; ++g) {
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
@@ -408,12 +412,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
         SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-        for (int64_t g = 0; g < numGroups_; ++g) {
+        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
             const float amax = merged.GetValue(g);
             q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
         }
     } else {
-        for (int64_t g = 0; g < numGroups_; ++g) {
+        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
             float amax = 0.0f;
             for (int64_t core = 0; core < actualCoreNum_; ++core) {
                 const float part = groupMax.GetValue(core * groupStride_ + g);
