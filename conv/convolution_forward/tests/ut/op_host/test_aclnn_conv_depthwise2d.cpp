@@ -631,7 +631,7 @@ TEST_F(conv_depthwise2d_test, test_bias_equal_outChannel)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-// weight 1st dim shoud be should be divisible by input channel
+// weight 1st dim should be divisible by input channel
 TEST_F(conv_depthwise2d_test, test_weight_1stDim)
 {
     vector<int64_t> inp_dims = {2, 16, 32, 16};
