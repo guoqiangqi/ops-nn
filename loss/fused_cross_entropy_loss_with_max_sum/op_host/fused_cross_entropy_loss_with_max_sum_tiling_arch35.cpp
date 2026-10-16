@@ -18,6 +18,10 @@
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "fused_cross_entropy_loss_with_max_sum_tiling.h"
+#include <cstdint>
+#include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tilingkey.h"
+
+using namespace FusedCrossEntropyLossWithMaxSumKey;
 #include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tiling_data.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -33,8 +37,11 @@ constexpr int64_t SCALAR_BUF_BYTES = 256; // 标量buffer按一个向量寄存�
 constexpr int64_t DOUBLE_BUFFER_NUM = 2;
 constexpr int64_t FLOAT_BYTES = 4;
 constexpr int64_t HALF_BYTES = 2;
-constexpr int64_t MEM_QUEUE_NUM = 3;                // 省显存路径：sumExp/predicted/loss三个队列
-constexpr size_t WORKSPACE_SIZE = 16 * 1024 * 1024; // 系统workspace（保持参数槽位对齐所必需）
+// Ascend950 GM strides support 40 bits. Bound the complete FP32 output row
+// conservatively so both input and output gaps fit for every tile width.
+constexpr int64_t MAX_GM_STRIDE_BYTES = (int64_t{1} << 40) - 1;
+constexpr int64_t MAX_VOCAB_COLUMNS = MAX_GM_STRIDE_BYTES / FLOAT_BYTES;
+constexpr int64_t MEM_QUEUE_NUM = 3; // 省显存路径：sumExp/predicted/loss三个队列
 } // namespace
 
 class FusedCrossEntropyLossWithMaxSumRegbaseTiling {
@@ -46,6 +53,7 @@ public:
 private:
     ge::graphStatus DoTilingFull();
     ge::graphStatus DoTilingForMemory();
+    ge::graphStatus CheckShapes();
     ge::graphStatus CheckVocabInput(const gert::Tensor* tensor, int64_t& bt, int64_t& v);
     void SplitRows(int64_t bt, int64_t rowCores, int64_t totalCores);
     void SplitV(int64_t bt, int64_t v, int64_t vPerLoop);
@@ -110,6 +118,55 @@ void FusedCrossEntropyLossWithMaxSumRegbaseTiling::SplitV(int64_t bt, int64_t v,
     tilingData_->vChunk = CeilAlign((v + vCores - 1) / vCores, FUSED_CE_MAX_SUM_V_ALIGN);
 }
 
+ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::CheckShapes()
+{
+    const auto logitsMax = context_->GetInputTensor(INPUT_LOGITS_MAX_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, logitsMax);
+    OP_CHECK_IF(logitsMax->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_, "logits_max must have float32 dtype"),
+                return ge::GRAPH_FAILED);
+    const auto& logitsShape = logitsMax->GetStorageShape();
+    OP_CHECK_IF(logitsShape.GetDimNum() != 1, OP_LOGE(context_, "logits_max must have exactly one dimension"),
+                return ge::GRAPH_FAILED);
+    // All scalar buffers are indexed with the same row offset in both paths.
+    for (uint32_t index = 1; index <= 2; ++index) {
+        const auto tensor = context_->GetInputTensor(index);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, tensor);
+        OP_CHECK_IF(tensor->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_, "input %u must have float32 dtype", index),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tensor->GetStorageShape() != logitsShape,
+                    OP_LOGE(context_, "input %u shape must equal logits_max shape", index), return ge::GRAPH_FAILED);
+    }
+    const auto lossDesc = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, lossDesc);
+    OP_CHECK_IF(lossDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_, "loss must have float32 dtype"),
+                return ge::GRAPH_FAILED);
+    const auto lossShape = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, lossShape);
+    OP_CHECK_IF(lossShape->GetStorageShape() != logitsShape,
+                OP_LOGE(context_, "loss shape must equal logits_max shape"), return ge::GRAPH_FAILED);
+
+    const auto vocab = context_->GetOptionalInputTensor(INPUT_VOCAB_INDEX);
+    if (vocab != nullptr) {
+        const auto dtype = vocab->GetDataType();
+        OP_CHECK_IF(dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
+                    OP_LOGE(context_, "vocab must have float32, float16 or bfloat16 dtype"), return ge::GRAPH_FAILED);
+        const auto softmaxDesc = context_->GetOutputDesc(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, softmaxDesc);
+        OP_CHECK_IF(softmaxDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context_, "softmax must have float32 dtype"),
+                    return ge::GRAPH_FAILED);
+        const auto& vocabShape = vocab->GetStorageShape();
+        OP_CHECK_IF(vocabShape.GetDimNum() != 2,
+                    OP_LOGE(context_, "vocab_parallel_logits must have exactly two dimensions"),
+                    return ge::GRAPH_FAILED);
+        const auto softmaxShape = context_->GetOutputShape(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, softmaxShape);
+        OP_CHECK_IF(softmaxShape->GetStorageShape() != vocabShape,
+                    OP_LOGE(context_, "softmax shape must equal vocab_parallel_logits shape"), return ge::GRAPH_FAILED);
+    }
+    // The memory path does not read or write its softmax placeholder.
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::CheckVocabInput(const gert::Tensor* tensor, int64_t& bt,
                                                                               int64_t& v)
 {
@@ -144,6 +201,16 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     }
     auto dataType = tensor->GetDataType();
     int64_t dtypeSize = dataType == ge::DT_FLOAT ? FLOAT_BYTES : HALF_BYTES;
+    OP_CHECK_IF(
+        v > MAX_VOCAB_COLUMNS,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "vocab_parallel_logits", Ops::Base::ToString(tensor->GetStorageShape()).c_str(),
+            ("v exceeds max supported columns " + std::to_string(MAX_VOCAB_COLUMNS)).c_str()),
+        return ge::GRAPH_FAILED);
+    // Output elements are FP32 even for half inputs. Divide before multiplying
+    // to reject shapes whose byte offsets cannot be represented by int64_t.
+    OP_CHECK_IF(bt > INT64_MAX / FLOAT_BYTES / v, OP_LOGE(context_, "softmax byte size exceeds int64 address range"),
+                return ge::GRAPH_FAILED);
     int64_t vocabDtypeId = FUSED_CE_MAX_SUM_DTYPE_BF16;
     if (dataType == ge::DT_FLOAT) {
         vocabDtypeId = FUSED_CE_MAX_SUM_DTYPE_FP32;
@@ -171,7 +238,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     tilingData_->elementsNumber = 0;
     tilingData_->vocabDtypeId = vocabDtypeId;
 
-    constexpr uint64_t tilingKey = 0; // TILINGKEY_FULL
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_FULL);
     OP_LOGI(context_,
             "DoTilingFull: bt is %ld, v is %ld, vPerLoop is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, vCores is %ld, vChunk is %ld, tilingKey is %lu",
@@ -208,7 +275,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingForMemory(
     tilingData_->vCores = 1; // 省显存路径只有bt一维，不切v
     tilingData_->vChunk = 0;
 
-    constexpr uint64_t tilingKey = 1; // TILINGKEY_MEMORY
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_MEMORY);
     OP_LOGI(context_,
             "DoTilingForMemory: bt is %ld, elementsNumber is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, tilingKey is %lu",
@@ -220,10 +287,13 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingForMemory(
 
 ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTiling()
 {
-    // kernel ABI 固定包含 workspace 参数，必须分配 workspace 保证运行时参数槽位对齐
+    if (CheckShapes() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    // arch35 kernel 不使用 workspace，保留大小为零的参数槽位。
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = 0;
     auto tensor = context_->GetOptionalInputTensor(INPUT_VOCAB_INDEX);
     if (tensor == nullptr) {
         return DoTilingForMemory();

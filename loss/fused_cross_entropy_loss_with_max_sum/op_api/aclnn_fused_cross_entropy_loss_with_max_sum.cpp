@@ -9,15 +9,14 @@
  */
 #include "aclnn_fused_cross_entropy_loss_with_max_sum.h"
 #include "fused_cross_entropy_loss_with_max_sum.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "level0/unsqueeze.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
@@ -47,6 +46,10 @@ static inline bool CheckNotNull(const aclTensor* logitsMax, const aclTensor* sum
     OP_CHECK_NULL(lossOut, return false);
     if (vocabParallelLogitsOptional != nullptr) {
         OP_CHECK_NULL(softMaxOutOptional, return false);
+    }
+    if (vocabParallelLogitsOptional == nullptr && softMaxOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "softMaxOutOptional must be null when vocabParallelLogitsOptional is null.");
+        return false;
     }
     return true;
 }
@@ -100,6 +103,16 @@ static aclnnStatus CheckParams(const aclTensor* logitsMax, const aclTensor* sumE
     CHECK_RET(CheckNotNull(logitsMax, sumExpLogits, predictedLogits, lossOut, vocabParallelLogitsOptional,
                            softMaxOutOptional),
               ACLNN_ERR_PARAM_NULLPTR);
+
+    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950) {
+        for (const auto* tensor : std::initializer_list<const aclTensor*>{
+                 logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut, softMaxOutOptional}) {
+            if (tensor != nullptr && tensor->GetStorageFormat() != op::Format::FORMAT_ND) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Ascend950 only supports ND tensor format.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut,
@@ -159,6 +172,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
     auto result = l0op::FusedCrossEntropyLossWithMaxSum(
         logitsMaxContiguous, sumExpLogitsContiguous, predictedLogitsContiguous, labelSmoothing, inputOptional,
         weightOptional, vocabParallelLogitsOptionalContiguous, lossOut, softMaxOutOptional, uniqueExecutor.get());
+    CHECK_RET(std::get<0>(result) != nullptr && std::get<1>(result) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopylossOutResult = l0op::ViewCopy(std::get<0>(result), lossOut, uniqueExecutor.get());
     CHECK_RET(viewCopylossOutResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (vocabParallelLogitsOptional != nullptr) {
