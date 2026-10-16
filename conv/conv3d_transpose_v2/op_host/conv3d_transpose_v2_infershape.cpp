@@ -154,7 +154,7 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
                 return false);
     // already checked in first infer shape logic, double check just for security
     OP_CHECK_IF(strides_list->GetSize() != kConv3dInputSizeLimit,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "strides",
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "strides",
                                                std::to_string(strides_list->GetSize()).c_str(),
                                                std::to_string(kConv3dInputSizeLimit).c_str()),
                 return false);
@@ -163,7 +163,7 @@ static bool GetConv3DStridesAndDilations(const InferShapeContext* context, Forma
     OP_CHECK_IF(dilations_list == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get dilations attrs."), return false);
     OP_CHECK_IF(dilations_list->GetSize() != kConv3dInputSizeLimit,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "dilations",
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "dilations",
                                                std::to_string(dilations_list->GetSize()).c_str(),
                                                std::to_string(kConv3dInputSizeLimit).c_str()),
                 return false);
@@ -310,7 +310,7 @@ static bool GetConv3DTransposeOutputPadding(const gert::InferShapeContext* const
     OP_CHECK_IF(output_padding_list == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(output_padding_list->GetSize() != kConv3dDimSizeLimit,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding",
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "output_padding",
                                                std::to_string(output_padding_list->GetSize()).c_str(),
                                                std::to_string(kConv3dDimSizeLimit).c_str()),
                 return false);
