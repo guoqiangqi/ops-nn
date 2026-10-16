@@ -304,6 +304,106 @@ if _TORCHAIR_AVAILABLE:
             y.desc.dtype = _ge_dtype_to_ge_proto_dtype(output_ge_dtype)
         return y
 
+    _FP4_PROTO_DTYPE = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT4_E2M1)
+    _UINT8_PROTO_DTYPE = _ge_dtype_to_ge_proto_dtype(DataType.DT_UINT8)
+    _ND_FORMAT = 2
+
+    def _relabel_nz_fp4_chains(graph):
+        """把 torchair 注入的 NZ 描述符接回算子的输入上。
+
+        torchair 在 FX->GE 转换之后才把运行时存储格式（如 FRACTAL_NZ）写到输入 Data 节点上；
+        4bit 打包输入插入的 uint8 -> float4_e2m1 链（Bitcast -> Reshape）把 Data 藏在中间，
+        注入的 NZ 描述符到不了 TransposeQuantBatchMatMul，算子会按 ND 读 NZ 布局的权重导致精度
+        失败。这里把链尾的输入改回 Data 直连（dtype 就地重标为 float4_e2m1，打包维度的
+        origin_shape 翻倍），与 MXFP8 直连 NZ 输入时 torchair 的形态保持一致。
+        """
+        consumers = {}
+        for op in graph.op:
+            for inp in op.input:
+                consumers.setdefault(inp.split(":")[0], []).append(op)
+
+        def _real_consumers(op_name):
+            # 形状计算节点（Shape/Size）只读元数据，不影响 dtype/布局重标
+            return [c for c in consumers.get(op_name, []) if c.type not in ("Shape", "Size")]
+
+        dropped = set()
+        for op in graph.op:
+            if op.type not in ("Data", "RefData") or len(op.output_desc) == 0:
+                continue
+            desc = op.output_desc[0]
+            if desc.dtype != _UINT8_PROTO_DTYPE:
+                continue
+            fmt = desc.attr["format_for_int"].i if "format_for_int" in desc.attr else _ND_FORMAT
+            if fmt == _ND_FORMAT:
+                continue
+            chain = _real_consumers(op.name)
+            if len(chain) != 1 or chain[0].type != "Bitcast":
+                continue
+            bitcast = chain[0]
+            chain = _real_consumers(bitcast.name)
+            if len(chain) != 1 or chain[0].type != "Reshape":
+                continue
+            reshape = chain[0]
+            chain = _real_consumers(reshape.name)
+            if len(chain) != 1 or chain[0].type != "TransposeQuantBatchMatMul":
+                continue
+            if not bitcast.input or bitcast.input[0].split(":")[0] != op.name:
+                continue
+            if not reshape.input or reshape.input[0].split(":")[0] != bitcast.name:
+                continue
+            origin = desc.attr["origin_shape"].list.i if "origin_shape" in desc.attr else None
+            if origin is None or len(origin) == 0 or origin[-1] <= 0:
+                continue
+            tqbmm = chain[0]
+            target = None
+            for idx, inp in enumerate(tqbmm.input):
+                if inp.split(":")[0] == reshape.name:
+                    target = idx
+                    break
+            if target is None:
+                continue
+
+            desc.dtype = _FP4_PROTO_DTYPE
+            if len(op.input_desc) > 0:
+                op.input_desc[0].dtype = _FP4_PROTO_DTYPE
+            origin[-1] *= 2
+            tqbmm.input[target] = "%s:0" % op.name
+            dropped.update((bitcast.name, reshape.name))
+
+        for idx in range(len(graph.op) - 1, -1, -1):
+            if graph.op[idx].name in dropped:
+                del graph.op[idx]
+        return bool(dropped)
+
+    def _keep_injected_nz_format():
+        """让上面的修复挂在 torchair 的格式注入之后执行（torchair 版本不带该钩子时静默跳过）。"""
+        try:
+            from torchair._ge_concrete_graph import fx2ge_converter as _fx2ge
+
+            original = getattr(_fx2ge, "_update_internal_format_from_inputs", None)
+            if original is None or getattr(_fx2ge, "_tqbmm_nz_chain_patched", False):
+                return
+            try:
+                from torchair.core.utils import logger as _logger
+            except Exception:
+                _logger = None
+
+            def _update_internal_format_from_inputs(graph, runtime_inputs):
+                original(graph, runtime_inputs)
+                try:
+                    if _relabel_nz_fp4_chains(graph) and _logger is not None:
+                        _logger.debug("TQBMM: reconnected injected NZ descriptor to the op input")
+                except Exception as err:
+                    if _logger is not None:
+                        _logger.warning("TQBMM: keeping injected NZ descriptor failed: %s", err)
+
+            _fx2ge._update_internal_format_from_inputs = _update_internal_format_from_inputs
+            _fx2ge._tqbmm_nz_chain_patched = True
+        except Exception:
+            pass
+
+    _keep_injected_nz_format()
+
 else:
 
     def convert_transpose_quant_batch_mat_mul(*args, **kwargs):
