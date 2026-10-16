@@ -61,8 +61,7 @@ __simd_vf__ inline void LbAccumInitVf(__ubuf__ float* accumUb, __ubuf__ T* value
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(accumUb + offset, valueReg, mask);
@@ -79,8 +78,7 @@ __simd_vf__ inline void LbAccumInitAlphaVf(__ubuf__ float* accumUb, __ubuf__ T* 
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
         MicroAPI::Muls(scaledReg, valueReg, alphaVal, mask);
@@ -98,8 +96,7 @@ __simd_vf__ inline void LbAccumAddVf(__ubuf__ float* accumUb, __ubuf__ T* valueU
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
@@ -118,8 +115,7 @@ __simd_vf__ inline void LbAccumAddAlphaVf(__ubuf__ float* accumUb, __ubuf__ T* v
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueRegT, valueUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32Lb>(valueReg, valueRegT, mask);
@@ -138,8 +134,7 @@ __simd_vf__ inline void LbWsAccumAddVf(__ubuf__ float* accumUb, __ubuf__ float* 
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(dataReg, dataUb + offset);
         MicroAPI::Add(accumReg, accumReg, dataReg, mask);
@@ -157,8 +152,7 @@ __simd_vf__ inline void LbAddVarVf(__ubuf__ float* accumUb, __ubuf__ T* varUb, u
     MicroAPI::MaskReg mask;
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
-        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<float>(curCount);
+        mask = MicroAPI::UpdateMask<float>(count);
         MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(accumReg, accumUb + offset);
         MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(varRegT, varUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32Lb>(varReg, varRegT, mask);
