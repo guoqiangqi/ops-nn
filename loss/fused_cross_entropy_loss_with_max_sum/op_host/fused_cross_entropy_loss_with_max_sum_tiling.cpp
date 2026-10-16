@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file fused_cross_entropy_loss_with_max_sum.cc
- * \brief
+ * \file fused_cross_entropy_loss_with_max_sum_tiling.cpp
+ * \brief FusedCrossEntropyLossWithMaxSum tiling implementation and SoC dispatch
  */
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
@@ -41,7 +41,7 @@ class FusedCrossEntropyLossWithMaxSumTiling {
 public:
     explicit FusedCrossEntropyLossWithMaxSumTiling(gert::TilingContext* context) : tilingContext_(context) {}
     ge::graphStatus Init();
-    ge::graphStatus TilingForMenory();
+    ge::graphStatus TilingForMemory();
 
 private:
     template <typename T1, typename T2>
@@ -95,7 +95,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
 
     auto tensor = tilingContext_->GetOptionalInputTensor(INPUT_INDEX);
     if (tensor == nullptr) {
-        return TilingForMenory();
+        return TilingForMemory();
     }
 
     uint32_t bt = static_cast<uint32_t>(tensor->GetStorageShape().GetDim(DIM_INDEX0));
@@ -111,8 +111,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
     formerbtCountTime = formerbtCountLen / PER_TIME_COMPUTE_LINE;
     latterbtCountTime = latterbtCountLen / PER_TIME_COMPUTE_LINE;
 
-    auto reserverdUB = (ubSizePlatForm - DATA_MOVE_LINE * 4 - RESERVED_UB) / 3;
-    auto elementsNumber = reserverdUB / DATA_MOVE_LINE * DATA_MOVE_LINE / 4;
+    auto reservedUB = (ubSizePlatForm - DATA_MOVE_LINE * 4 - RESERVED_UB) / 3;
+    auto elementsNumber = reservedUB / DATA_MOVE_LINE * DATA_MOVE_LINE / 4;
 
     singleCalculationQuantity = v / elementsNumber;
     singleCalculationReservedQuantity = v % elementsNumber;
@@ -149,7 +149,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::Init()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
+ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMemory()
 {
     auto tensor = tilingContext_->GetOptionalInputTensor(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tensor);
@@ -157,8 +157,8 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumTiling::TilingForMenory()
 
     auto usedCoreNum = CeilDiv(bt, TILING_ELEMENTS);
     coreNum = coreNum > usedCoreNum ? usedCoreNum : coreNum;
-    auto reserverdUB = (ubSizePlatForm - RESERVED_UB) / 2;
-    auto elementsNumber = reserverdUB / FLOAT_BYTES;
+    auto reservedUB = (ubSizePlatForm - RESERVED_UB) / 2;
+    auto elementsNumber = reservedUB / FLOAT_BYTES;
     elementsNumber = elementsNumber / SIZE_PER_BLOCK * SIZE_PER_BLOCK;
 
     formerCoreNum = bt % coreNum;

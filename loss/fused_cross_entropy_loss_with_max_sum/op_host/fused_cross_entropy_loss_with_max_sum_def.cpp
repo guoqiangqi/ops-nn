@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file fused_cross_entropy_loss_with_max_sum.cpp
- * \brief
+ * \file fused_cross_entropy_loss_with_max_sum_def.cpp
+ * \brief FusedCrossEntropyLossWithMaxSum op definition registration
  */
 #include "register/op_def_registry.h"
 

@@ -18,6 +18,9 @@
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "fused_cross_entropy_loss_with_max_sum_tiling.h"
+#include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tilingkey.h"
+
+using namespace FusedCrossEntropyLossWithMaxSumKey;
 #include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tiling_data.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -171,7 +174,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     tilingData_->elementsNumber = 0;
     tilingData_->vocabDtypeId = vocabDtypeId;
 
-    constexpr uint64_t tilingKey = 0; // TILINGKEY_FULL
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_FULL);
     OP_LOGI(context_,
             "DoTilingFull: bt is %ld, v is %ld, vPerLoop is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, vCores is %ld, vChunk is %ld, tilingKey is %lu",
@@ -208,7 +211,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingForMemory(
     tilingData_->vCores = 1; // 省显存路径只有bt一维，不切v
     tilingData_->vChunk = 0;
 
-    constexpr uint64_t tilingKey = 1; // TILINGKEY_MEMORY
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_MEMORY);
     OP_LOGI(context_,
             "DoTilingForMemory: bt is %ld, elementsNumber is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, tilingKey is %lu",
