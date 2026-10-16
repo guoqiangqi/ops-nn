@@ -23,7 +23,7 @@ namespace Index {
 
 // 默认 rate1D = 1 生成 0 1 2 3 ...         rate1D = 0 生成  0 0 0 0 ...
 template <typename T>
-__aicore__ inline void GenGatterIndex2D(AscendC::Reg::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void GenGatterIndex2D(AscendC::Reg::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -59,8 +59,8 @@ __simd_callee__ inline void GenGatterIndex2DVF(AscendC::Reg::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void GenGatterIndex3D(AscendC::Reg::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
-                                        T rate1D = 1)
+__simd_callee__ inline void GenGatterIndex3D(AscendC::Reg::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
+                                             T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -113,8 +113,8 @@ __simd_callee__ inline void GenGatterIndex3DVF(AscendC::Reg::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void GenGatterIndex4D(AscendC::Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
-                                        T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void GenGatterIndex4D(AscendC::Reg::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
+                                             T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;

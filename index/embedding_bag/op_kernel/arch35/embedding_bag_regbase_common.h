@@ -78,6 +78,28 @@ __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t data
         Duplicate(localTensor.template ReinterpretCast<computeType>(), (BFLOAT16_NEG_INF), dataLen);
     }
 }
+template <typename T>
+__simd_vf__ void ComputeSumWithWeight_simd_vf_1(uint16_t loopCnt, uint32_t vfLen, uint32_t counter,
+                                                __ubuf__ float* sumLocalAddr, uint16_t numRows, int64_t colNumAlign,
+                                                __ubuf__ T* weightLocalAddr, float val)
+{
+    AscendC::Reg::MaskReg maskRegUpdate;
+    AscendC::Reg::RegTensor<float> sumCastReg;
+    AscendC::Reg::RegTensor<float> weightCastReg;
+    for (uint16_t i = 0; i < loopCnt; ++i) {
+        uint32_t colOffset = i * vfLen; //
+        maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
+        ops_vf::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+        for (uint16_t j = 0; j < numRows; ++j) {
+            uint32_t weightOffset = colOffset + j * colNumAlign;
+            ops_vf::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
+            AscendC::Reg::Muls(weightCastReg, weightCastReg, val, maskRegUpdate);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
+                                                                           maskRegUpdate);
+        }
+        ops_vf::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+    }
+}
 
 template <typename T>
 __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTensor<float> sumLocal, float val,
@@ -91,24 +113,28 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTen
     uint32_t counter = colNum;
     uint16_t numRows = static_cast<uint16_t>(rowNum);
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::MaskReg maskRegUpdate;
-        AscendC::Reg::RegTensor<float> sumCastReg;
-        AscendC::Reg::RegTensor<float> weightCastReg;
-        for (uint16_t i = 0; i < loopCnt; ++i) {
-            uint32_t colOffset = i * vfLen; //
-            maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
-            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
-            for (uint16_t j = 0; j < numRows; ++j) {
-                uint32_t weightOffset = colOffset + j * colNumAlign;
-                ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                AscendC::Reg::Muls(weightCastReg, weightCastReg, val, maskRegUpdate);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
-                                                                               maskRegUpdate);
-            }
-            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+    ComputeSumWithWeight_simd_vf_1<T>(loopCnt, vfLen, counter, sumLocalAddr, numRows, colNumAlign, weightLocalAddr,
+                                      val);
+}
+template <typename T>
+__simd_vf__ void ComputeSum_simd_vf_2(uint16_t loopCnt, uint32_t counter, uint32_t vfLen, __ubuf__ float* sumLocalAddr,
+                                      uint16_t numRows, int64_t colNumAlign, __ubuf__ T* weightLocalAddr)
+{
+    AscendC::Reg::RegTensor<float> weightCastReg;
+    AscendC::Reg::RegTensor<float> sumCastReg;
+
+    AscendC::Reg::MaskReg maskRegUpdate;
+    for (uint16_t i = 0; i < loopCnt; ++i) {
+        maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
+        uint32_t colOffset = i * vfLen; //
+        ops_vf::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
+        for (uint16_t j = 0; j < numRows; ++j) {
+            uint32_t weightOffset = colOffset + j * colNumAlign;
+            ops_vf::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
+                                                                           maskRegUpdate);
         }
+        ops_vf::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
     }
 }
 
@@ -123,24 +149,24 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float>
     uint16_t loopCnt = (uint16_t)((colNum + vfLen - 1) / vfLen);
     uint32_t counter = colNum;
     uint16_t numRows = static_cast<uint16_t>(rowNum);
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> weightCastReg;
-        AscendC::Reg::RegTensor<float> sumCastReg;
-
-        AscendC::Reg::MaskReg maskRegUpdate;
-        for (uint16_t i = 0; i < loopCnt; ++i) {
-            maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
-            uint32_t colOffset = i * vfLen; //
-            ops::LoadOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
-            for (uint16_t j = 0; j < numRows; ++j) {
-                uint32_t weightOffset = colOffset + j * colNumAlign;
-                ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(sumCastReg, sumCastReg, weightCastReg,
-                                                                               maskRegUpdate);
-            }
-            ops::StoreOneTensorForDtypeT<float>(sumLocalAddr, sumCastReg, maskRegUpdate, colOffset);
-        }
+    ComputeSum_simd_vf_2<T>(loopCnt, counter, vfLen, sumLocalAddr, numRows, colNumAlign, weightLocalAddr);
+}
+template <typename T>
+__simd_vf__ void DivForMean_simd_vf_1(int64_t dataLen, int64_t count, uint16_t loopSize, uint32_t vfLen,
+                                      __ubuf__ T* sumAddr)
+{
+    AscendC::Reg::RegTensor<float> castReg;
+    AscendC::Reg::RegTensor<float> countReg;
+    AscendC::Reg::MaskReg maskReg;
+    uint32_t maskLen = static_cast<uint32_t>(dataLen);
+    AscendC::Reg::MaskReg countMask = AscendC::Reg::CreateMask<float>();
+    AscendC::Reg::Duplicate(countReg, static_cast<float>(count), countMask);
+    for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
+        maskReg = AscendC::Reg::UpdateMask<float>(maskLen);
+        auto sumAddrOffet = j * vfLen;
+        ops_vf::LoadOneTensorForDtypeT<T>(sumAddr, castReg, maskReg, sumAddrOffet);
+        AscendC::Reg::Div(castReg, castReg, countReg, maskReg);
+        ops_vf::StoreOneTensorForDtypeT<T>(sumAddr, castReg, maskReg, sumAddrOffet);
     }
 }
 
@@ -152,23 +178,16 @@ __aicore__ inline void DivForMean(LocalTensor<T> sumLocal, int64_t count, int64_
     uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
     uint16_t loopSize = ops::CeilDiv(static_cast<uint32_t>(dataLen), vfLen);
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> castReg;
-        AscendC::Reg::RegTensor<float> countReg;
-        AscendC::Reg::MaskReg maskReg;
-        uint32_t maskLen = static_cast<uint32_t>(dataLen);
-        AscendC::Reg::MaskReg countMask = AscendC::Reg::CreateMask<float>();
-        AscendC::Reg::Duplicate(countReg, static_cast<float>(count), countMask);
-        for (uint16_t j = 0; j < static_cast<uint16_t>(loopSize); j++) {
-            maskReg = AscendC::Reg::UpdateMask<float>(maskLen);
-            auto sumAddrOffet = j * vfLen;
-            ops::LoadOneTensorForDtypeT<T>(sumAddr, castReg, maskReg, sumAddrOffet);
-            AscendC::Reg::Div(castReg, castReg, countReg, maskReg);
-            ops::StoreOneTensorForDtypeT<T>(sumAddr, castReg, maskReg, sumAddrOffet);
-        }
-    }
+    DivForMean_simd_vf_1<T>(dataLen, count, loopSize, vfLen, sumAddr);
 }
+
+// VF 函数可见的 CastTrait：原类内 static constexpr 成员提升到文件级（值一致）。
+constexpr AscendC::Reg::CastTrait castTraitInt32Int64 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN,
+};
 
 template <typename T, typename U, typename E, typename I>
 class EmbeddingBagRegBaseIndx1dBase {
@@ -324,6 +343,44 @@ public:
         DataCopyExtParams copyParam{1, static_cast<uint32_t>(outOffset2bagNumber * sizeof(I)), 0, 0, 0};
         DataCopyPad(offset2bagGm_[offset2bagOffset], offset2bagLocal_, copyParam);
     }
+    __simd_vf__ void ComputeBagSize_simd_vf_2(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
+                                              __ubuf__ E* offsetsLocalAddr, uint32_t vfISizeNum,
+                                              __ubuf__ OffsetRegType* bagSizeLocalAddr)
+    {
+        using OffsetRegType = typename std::conditional<IsSameType<I, E>::value, E, int64_t>::type;
+        AscendC::Reg::RegTensor<E> offsetsReg;
+        AscendC::Reg::RegTensor<E> offsetsShiftOneReg;
+        AscendC::Reg::RegTensor<OffsetRegType> bagSizeReg;
+
+        AscendC::Reg::MaskReg maskERegUpdate;
+        AscendC::Reg::MaskReg maskIRegUpdate;
+        AscendC::Reg::UnalignRegForLoad u0;
+
+        for (uint16_t i = 0; i < loopCnt; ++i) {
+            maskIRegUpdate = AscendC::Reg::UpdateMask<I>(counter1);
+            if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
+                AscendC::Reg::Pack(maskERegUpdate, maskIRegUpdate);
+            } else {
+                maskERegUpdate = AscendC::Reg::UpdateMask<E>(counter);
+            }
+            auto offsetsLocalAddrUpdate = offsetsLocalAddr + i * vfISizeNum;
+            auto bagSizeLocalAddrUpdate = bagSizeLocalAddr + i * vfISizeNum;
+            AscendC::Reg::LoadAlign(offsetsReg, offsetsLocalAddrUpdate);
+            AscendC::Reg::LoadUnAlignPre(u0, offsetsLocalAddrUpdate + 1);
+            AscendC::Reg::LoadUnAlign<E>(offsetsShiftOneReg, u0, offsetsLocalAddrUpdate + 1);
+            AscendC::Reg::Sub<E, AscendC::Reg::MaskMergeMode::ZEROING>(offsetsShiftOneReg, offsetsShiftOneReg,
+                                                                       offsetsReg, maskERegUpdate);
+
+            if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
+                AscendC::Reg::UnPack((AscendC::Reg::RegTensor<I>&)offsetsShiftOneReg,
+                                     (AscendC::Reg::RegTensor<E>&)offsetsShiftOneReg);
+                AscendC::Reg::Cast<I, E, castTraitInt32Int64>(bagSizeReg, offsetsShiftOneReg, maskIRegUpdate);
+                AscendC::Reg::StoreAlign(bagSizeLocalAddrUpdate, bagSizeReg, maskIRegUpdate);
+            } else {
+                AscendC::Reg::StoreAlign(bagSizeLocalAddrUpdate, offsetsShiftOneReg, maskERegUpdate);
+            }
+        }
+    }
 
     __aicore__ inline void ComputeBagSize(int64_t number, LocalTensor<E> offsetsLocal)
     {
@@ -336,42 +393,36 @@ public:
         uint32_t counter = number;
         uint32_t counter1 = number;
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<E> offsetsReg;
-            AscendC::Reg::RegTensor<E> offsetsShiftOneReg;
-            AscendC::Reg::RegTensor<OffsetRegType> bagSizeReg;
-
-            AscendC::Reg::MaskReg maskERegUpdate;
-            AscendC::Reg::MaskReg maskIRegUpdate;
-            AscendC::Reg::UnalignRegForLoad u0;
-
-            for (uint16_t i = 0; i < loopCnt; ++i) {
-                maskIRegUpdate = AscendC::Reg::UpdateMask<I>(counter1);
-                if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
-                    AscendC::Reg::Pack(maskERegUpdate, maskIRegUpdate);
-                } else {
-                    maskERegUpdate = AscendC::Reg::UpdateMask<E>(counter);
-                }
-                auto offsetsLocalAddrUpdate = offsetsLocalAddr + i * vfISizeNum_;
-                auto bagSizeLocalAddrUpdate = bagSizeLocalAddr + i * vfISizeNum_;
-                AscendC::Reg::LoadAlign(offsetsReg, offsetsLocalAddrUpdate);
-                AscendC::Reg::LoadUnAlignPre(u0, offsetsLocalAddrUpdate + 1);
-                AscendC::Reg::LoadUnAlign<E>(offsetsShiftOneReg, u0, offsetsLocalAddrUpdate + 1);
-                AscendC::Reg::Sub<E, AscendC::Reg::MaskMergeMode::ZEROING>(offsetsShiftOneReg, offsetsShiftOneReg,
-                                                                           offsetsReg, maskERegUpdate);
-
-                if constexpr (sizeof(I) / sizeof(E) == DIGIT_2) {
-                    AscendC::Reg::UnPack((AscendC::Reg::RegTensor<I>&)offsetsShiftOneReg,
-                                         (AscendC::Reg::RegTensor<E>&)offsetsShiftOneReg);
-                    AscendC::Reg::Cast<I, E, castTraitInt32Int64>(bagSizeReg, offsetsShiftOneReg, maskIRegUpdate);
-                    AscendC::Reg::StoreAlign(bagSizeLocalAddrUpdate, bagSizeReg, maskIRegUpdate);
-                } else {
-                    AscendC::Reg::StoreAlign(bagSizeLocalAddrUpdate, offsetsShiftOneReg, maskERegUpdate);
-                }
-            }
-        }
+        uint32_t vfISizeNum = vfISizeNum_;
+        ComputeBagSize_simd_vf_2(loopCnt, counter1, counter, offsetsLocalAddr, vfISizeNum, bagSizeLocalAddr);
         outQueueBagSize_.EnQue(bagSizeLocal);
+    }
+    __simd_vf__ void ComputeAdd_simd_vf_3(uint16_t indicesNumber, uint16_t loopCnt, uint32_t counter,
+                                          uint32_t floatSizeNum, __ubuf__ float* outYLocalAddr, int64_t weightDimFactor,
+                                          __ubuf__ T* weightLocalAddr)
+    {
+        AscendC::Reg::RegTensor<T> weightReg;
+        AscendC::Reg::RegTensor<float> outYReg;
+        AscendC::Reg::RegTensor<float> weightCastReg;
+        AscendC::Reg::RegTensor<float> outYCastReg;
+        AscendC::Reg::RegTensor<float> countReg;
+
+        AscendC::Reg::MaskReg maskRegUpdate;
+        AscendC::Reg::MaskReg cmpMaskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+        AscendC::Reg::Duplicate(countReg, static_cast<float>(indicesNumber), cmpMaskAll);
+        for (uint16_t i = 0; i < loopCnt; ++i) {
+            maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
+            uint32_t colOffset = i * floatSizeNum;
+
+            ops_vf::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+            for (uint16_t j = 0; j < indicesNumber; ++j) {
+                uint32_t weightOffset = i * floatSizeNum + j * weightDimFactor; // weight
+                ops_vf::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg, weightCastReg,
+                                                                               maskRegUpdate);
+            }
+            ops_vf::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+        }
     }
 
     __aicore__ inline void ComputeAdd(int64_t number, uint16_t indicesNumber, LocalTensor<float> outYLocal,
@@ -387,30 +438,36 @@ public:
         uint16_t loopCnt = (uint16_t)((number + floatSizeNum_ - 1) / floatSizeNum_);
         uint32_t counter = number;
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<T> weightReg;
-            AscendC::Reg::RegTensor<float> outYReg;
-            AscendC::Reg::RegTensor<float> weightCastReg;
-            AscendC::Reg::RegTensor<float> outYCastReg;
-            AscendC::Reg::RegTensor<float> countReg;
+        uint32_t floatSizeNum = floatSizeNum_;
+        int64_t weightDimFactor = weightDimFactor_;
+        ComputeAdd_simd_vf_3(indicesNumber, loopCnt, counter, floatSizeNum, outYLocalAddr, weightDimFactor,
+                             weightLocalAddr);
+    }
+    __simd_vf__ void ComputeAddPerSample_simd_vf_4(uint16_t loopCnt, uint32_t counter, uint32_t floatSizeNum,
+                                                   __ubuf__ float* outYLocalAddr, uint16_t indicesNumber,
+                                                   int64_t weightDimFactor, __ubuf__ T* weightLocalAddr,
+                                                   __ubuf__ float* perSampleLocalAddr)
+    {
+        AscendC::Reg::RegTensor<T> weightReg;
+        AscendC::Reg::RegTensor<T> outYReg;
+        AscendC::Reg::RegTensor<float> weightCastReg;
+        AscendC::Reg::RegTensor<float> outYCastReg;
+        AscendC::Reg::RegTensor<float> perSampleCastReg;
 
-            AscendC::Reg::MaskReg maskRegUpdate;
-            AscendC::Reg::MaskReg cmpMaskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-            AscendC::Reg::Duplicate(countReg, static_cast<float>(indicesNumber), cmpMaskAll);
-            for (uint16_t i = 0; i < loopCnt; ++i) {
-                maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
-                uint32_t colOffset = i * floatSizeNum_;
-
-                ops::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
-                for (uint16_t j = 0; j < indicesNumber; ++j) {
-                    uint32_t weightOffset = i * floatSizeNum_ + j * weightDimFactor_; // weight
-                    ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg,
-                                                                                   weightCastReg, maskRegUpdate);
-                }
-                ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+        AscendC::Reg::MaskReg maskRegUpdate;
+        for (uint16_t i = 0; i < loopCnt; ++i) {
+            maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
+            uint32_t colOffset = i * floatSizeNum; //
+            ops_vf::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+            for (uint16_t j = 0; j < indicesNumber; ++j) {
+                uint32_t weightOffset = i * floatSizeNum + j * weightDimFactor;
+                ops_vf::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
+                AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                    weightCastReg, weightCastReg, perSampleLocalAddr[j], maskRegUpdate);
+                AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg, weightCastReg,
+                                                                               maskRegUpdate);
             }
+            ops_vf::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
         }
     }
 
@@ -433,29 +490,76 @@ public:
 
         uint32_t counter = number;
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<T> weightReg;
-            AscendC::Reg::RegTensor<T> outYReg;
-            AscendC::Reg::RegTensor<float> weightCastReg;
-            AscendC::Reg::RegTensor<float> outYCastReg;
-            AscendC::Reg::RegTensor<float> perSampleCastReg;
+        uint32_t floatSizeNum = floatSizeNum_;
+        int64_t weightDimFactor = weightDimFactor_;
+        ComputeAddPerSample_simd_vf_4(loopCnt, counter, floatSizeNum, outYLocalAddr, indicesNumber, weightDimFactor,
+                                      weightLocalAddr, perSampleLocalAddr);
+    }
+    __simd_vf__ void ComputeMax_simd_vf_5(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
+                                          __ubuf__ T* outYLocalAddr, uint32_t vfISizeNum,
+                                          __ubuf__ I* maxIndicesLocalAddr, uint16_t indicesNumber,
+                                          __ubuf__ T* weightLocalAddr, int64_t weightDimFactor,
+                                          __ubuf__ I* maxIndicesCalcLocalAddr)
+    {
+        AscendC::Reg::RegTensor<T> weightReg;
+        AscendC::Reg::RegTensor<T> outYReg;
+        AscendC::Reg::RegTensor<I> maxIndicesCalcReg;
+        AscendC::Reg::RegTensor<I> maxIndicesReg;
 
-            AscendC::Reg::MaskReg maskRegUpdate;
-            for (uint16_t i = 0; i < loopCnt; ++i) {
-                maskRegUpdate = AscendC::Reg::UpdateMask<float>(counter);
-                uint32_t colOffset = i * floatSizeNum_; //
-                ops::LoadOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
-                for (uint16_t j = 0; j < indicesNumber; ++j) {
-                    uint32_t weightOffset = i * floatSizeNum_ + j * weightDimFactor_;
-                    ops::LoadOneTensorForDtypeT<T>(weightLocalAddr, weightCastReg, maskRegUpdate, weightOffset);
-                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                        weightCastReg, weightCastReg, perSampleLocalAddr[j], maskRegUpdate);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(outYCastReg, outYCastReg,
-                                                                                   weightCastReg, maskRegUpdate);
-                }
-                ops::StoreOneTensorForDtypeT<float>(outYLocalAddr, outYCastReg, maskRegUpdate, colOffset);
+        AscendC::Reg::MaskReg cmpMask;
+        AscendC::Reg::MaskReg initMask;
+        AscendC::Reg::MaskReg cmpMaskT2;
+        AscendC::Reg::MaskReg cmpMaskT4;
+
+        AscendC::Reg::MaskReg tMaskRegUpdate;
+        AscendC::Reg::MaskReg iMaskRegUpdate;
+
+        for (uint16_t i = 0; i < loopCnt; ++i) {
+            iMaskRegUpdate = AscendC::Reg::UpdateMask<I>(counter1);
+
+            if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
+                tMaskRegUpdate = AscendC::Reg::UpdateMask<T>(counter);
+            } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
+                AscendC::Reg::Pack(tMaskRegUpdate, iMaskRegUpdate);
+            } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
+                AscendC::Reg::Pack(tMaskRegUpdate, iMaskRegUpdate);
+                AscendC::Reg::Pack(tMaskRegUpdate, tMaskRegUpdate);
             }
+
+            auto outYLocalAddrUpdate = outYLocalAddr + i * vfISizeNum;
+            AscendC::Reg::LoadAlign(outYReg, outYLocalAddrUpdate);
+            auto maxIndicesLocalAddrUpdate = maxIndicesLocalAddr + i * vfISizeNum;
+            AscendC::Reg::LoadAlign(maxIndicesReg, maxIndicesLocalAddrUpdate);
+
+            for (uint16_t j = 0; j < indicesNumber; ++j) {
+                auto weightLocalAddrUpdate = weightLocalAddr + i * vfISizeNum + j * weightDimFactor;
+                AscendC::Reg::LoadAlign(weightReg, weightLocalAddrUpdate);
+                AscendC::Reg::Duplicate(maxIndicesCalcReg, maxIndicesCalcLocalAddr[j]); // 当前处理行的索引
+                AscendC::Reg::Compare<T, CMPMODE::GT>(cmpMask, weightReg, outYReg, tMaskRegUpdate);
+
+                if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
+                    AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
+                    AscendC::Reg::Or(cmpMask, initMask, cmpMask, iMaskRegUpdate);
+                    AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
+                } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
+                    AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
+                    AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
+                    AscendC::Reg::Or(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
+                    AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
+                    AscendC::Reg::Pack(cmpMask, cmpMaskT2);
+                } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
+                    AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
+                    AscendC::Reg::UnPack(cmpMaskT4, cmpMaskT2);
+                    AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1), iMaskRegUpdate);
+                    AscendC::Reg::Or(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
+                    AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
+                    AscendC::Reg::Pack(cmpMaskT2, cmpMaskT4);
+                    AscendC::Reg::Pack(cmpMask, cmpMaskT2);
+                }
+                AscendC::Reg::Select(outYReg, weightReg, outYReg, cmpMask);
+            }
+            AscendC::Reg::StoreAlign(outYLocalAddrUpdate, outYReg, tMaskRegUpdate);
+            AscendC::Reg::StoreAlign(maxIndicesLocalAddrUpdate, maxIndicesReg, iMaskRegUpdate);
         }
     }
 
@@ -478,72 +582,10 @@ public:
         uint16_t loopCnt = (uint16_t)((number + vfISizeNum_ - 1) / vfISizeNum_);
         uint32_t counter = number;
         uint32_t counter1 = number;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<T> weightReg;
-            AscendC::Reg::RegTensor<T> outYReg;
-            AscendC::Reg::RegTensor<I> maxIndicesCalcReg;
-            AscendC::Reg::RegTensor<I> maxIndicesReg;
-
-            AscendC::Reg::MaskReg cmpMask;
-            AscendC::Reg::MaskReg initMask;
-            AscendC::Reg::MaskReg cmpMaskT2;
-            AscendC::Reg::MaskReg cmpMaskT4;
-
-            AscendC::Reg::MaskReg tMaskRegUpdate;
-            AscendC::Reg::MaskReg iMaskRegUpdate;
-
-            for (uint16_t i = 0; i < loopCnt; ++i) {
-                iMaskRegUpdate = AscendC::Reg::UpdateMask<I>(counter1);
-
-                if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
-                    tMaskRegUpdate = AscendC::Reg::UpdateMask<T>(counter);
-                } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
-                    AscendC::Reg::Pack(tMaskRegUpdate, iMaskRegUpdate);
-                } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
-                    AscendC::Reg::Pack(tMaskRegUpdate, iMaskRegUpdate);
-                    AscendC::Reg::Pack(tMaskRegUpdate, tMaskRegUpdate);
-                }
-
-                auto outYLocalAddrUpdate = outYLocalAddr + i * vfISizeNum_;
-                AscendC::Reg::LoadAlign(outYReg, outYLocalAddrUpdate);
-                auto maxIndicesLocalAddrUpdate = maxIndicesLocalAddr + i * vfISizeNum_;
-                AscendC::Reg::LoadAlign(maxIndicesReg, maxIndicesLocalAddrUpdate);
-
-                for (uint16_t j = 0; j < indicesNumber; ++j) {
-                    auto weightLocalAddrUpdate = weightLocalAddr + i * vfISizeNum_ + j * weightDimFactor_;
-                    AscendC::Reg::LoadAlign(weightReg, weightLocalAddrUpdate);
-                    AscendC::Reg::Duplicate(maxIndicesCalcReg, maxIndicesCalcLocalAddr[j]); // 当前处理行的索引
-                    AscendC::Reg::Compare<T, CMPMODE::GT>(cmpMask, weightReg, outYReg, tMaskRegUpdate);
-
-                    if constexpr (sizeof(I) / sizeof(T) == DIGIT_1) {
-                        AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                               iMaskRegUpdate);
-                        AscendC::Reg::Or(cmpMask, initMask, cmpMask, iMaskRegUpdate);
-                        AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMask);
-                    } else if constexpr (sizeof(I) / sizeof(T) == DIGIT_2) {
-                        AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
-                        AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                               iMaskRegUpdate);
-                        AscendC::Reg::Or(cmpMaskT2, initMask, cmpMaskT2, iMaskRegUpdate);
-                        AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT2);
-                        AscendC::Reg::Pack(cmpMask, cmpMaskT2);
-                    } else if (sizeof(I) / sizeof(T) == DIGIT_4) {
-                        AscendC::Reg::UnPack(cmpMaskT2, cmpMask);
-                        AscendC::Reg::UnPack(cmpMaskT4, cmpMaskT2);
-                        AscendC::Reg::Compares<I, CMPMODE::EQ>(initMask, maxIndicesReg, static_cast<I>(-1),
-                                                               iMaskRegUpdate);
-                        AscendC::Reg::Or(cmpMaskT4, initMask, cmpMaskT4, iMaskRegUpdate);
-                        AscendC::Reg::Select(maxIndicesReg, maxIndicesCalcReg, maxIndicesReg, cmpMaskT4);
-                        AscendC::Reg::Pack(cmpMaskT2, cmpMaskT4);
-                        AscendC::Reg::Pack(cmpMask, cmpMaskT2);
-                    }
-                    AscendC::Reg::Select(outYReg, weightReg, outYReg, cmpMask);
-                }
-                AscendC::Reg::StoreAlign(outYLocalAddrUpdate, outYReg, tMaskRegUpdate);
-                AscendC::Reg::StoreAlign(maxIndicesLocalAddrUpdate, maxIndicesReg, iMaskRegUpdate);
-            }
-        }
+        uint32_t vfISizeNum = vfISizeNum_;
+        int64_t weightDimFactor = weightDimFactor_;
+        ComputeMax_simd_vf_5(loopCnt, counter1, counter, outYLocalAddr, vfISizeNum, maxIndicesLocalAddr, indicesNumber,
+                             weightLocalAddr, weightDimFactor, maxIndicesCalcLocalAddr);
         int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);

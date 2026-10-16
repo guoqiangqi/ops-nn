@@ -53,8 +53,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTens
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -163,7 +163,7 @@ __aicore__ inline void CalcRealIndex3D(Reg::RegTensor<T>& resIndex, Reg::RegTens
 }
 
 template <typename T>
-__aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     Reg::RegTensor<T> v0;
     Reg::UnalignRegForStore u0;

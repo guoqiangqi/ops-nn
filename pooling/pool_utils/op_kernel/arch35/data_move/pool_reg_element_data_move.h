@@ -25,7 +25,7 @@ namespace PoolUtils {
 namespace DataMove {
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
-__aicore__ inline void LoadIndex(__ubuf__ U* indexAddr, AscendC::Reg::RegTensor<U>& index)
+__simd_callee__ inline void LoadIndex(__ubuf__ U* indexAddr, AscendC::Reg::RegTensor<U>& index)
 {
     constexpr uint32_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
     if constexpr (REG_NUM > IDX) {
@@ -34,8 +34,8 @@ __aicore__ inline void LoadIndex(__ubuf__ U* indexAddr, AscendC::Reg::RegTensor<
 }
 
 template <typename T>
-__aicore__ inline void StoreElement(const __ubuf__ void* output, AscendC::Reg::RegTensor<T>& src, uint32_t offset,
-                                    uint32_t element)
+__simd_callee__ inline void StoreElement(const __ubuf__ void* output, AscendC::Reg::RegTensor<T>& src, uint32_t offset,
+                                         uint32_t element)
 {
     AscendC::Reg::UnalignRegForStore u0;
     auto dstAddr = (__ubuf__ T*)(output) + offset;

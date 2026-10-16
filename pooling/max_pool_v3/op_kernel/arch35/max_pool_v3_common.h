@@ -115,7 +115,7 @@ constexpr AscendC::Reg::CastTrait castTraitB162B8 = {
 };
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
 {
     Reg::UnalignRegForLoad u0;
     auto srcAddr = (__ubuf__ T*)(input) + offset;
@@ -148,7 +148,7 @@ __aicore__ inline constexpr T GetNegInf()
 }
 
 template <typename T>
-__aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     Reg::RegTensor<T> v0;
@@ -167,7 +167,7 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
 }
 
 template <typename T>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
@@ -196,11 +196,12 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                    uint16_t srcBatchStride, uint16_t srcRowStride,
-                                                    uint16_t dstBatchStride, uint16_t dstRowStride,
-                                                    uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
-                                                    uint16_t rows, uint16_t loopCols, uint16_t cols, uint16_t repeatElm)
+__simd_callee__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                         uint16_t srcBatchStride, uint16_t srcRowStride,
+                                                         uint16_t dstBatchStride, uint16_t dstRowStride,
+                                                         uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
+                                                         uint16_t rows, uint16_t loopCols, uint16_t cols,
+                                                         uint16_t repeatElm)
 {
     using M = typename GetGatherType<T>::type;
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
@@ -236,11 +237,11 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                    Reg::RegTensor<U> index, uint32_t srcBatchStride,
-                                                    uint32_t srcRowStride, uint32_t dstBatchStride,
-                                                    uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
-                                                    uint16_t loopRows, uint32_t repeatElm, uint32_t tailElm)
+__simd_callee__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                         Reg::RegTensor<U> index, uint32_t srcBatchStride,
+                                                         uint32_t srcRowStride, uint32_t dstBatchStride,
+                                                         uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
+                                                         uint16_t loopRows, uint32_t repeatElm, uint32_t tailElm)
 {
     using M = typename GetGatherType<T>::type;
     using RegDstT = typename std::conditional<sizeof(M) == B64, Reg::RegTensor<M, Reg::RegTraitNumTwo>,
@@ -289,8 +290,8 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kH,
-                                   uint16_t kW, U rowStrideInub, Reg::MaskReg& pMask, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kH,
+                                        uint16_t kW, U rowStrideInub, Reg::MaskReg& pMask, uint16_t channels = 1)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0;
@@ -321,8 +322,9 @@ __aicore__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTe
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcLocalAddr, uint16_t kH,
-                                            uint16_t kW, U rowStrideInub, uint16_t alignChannels, uint16_t repeatElms)
+__simd_callee__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcLocalAddr, uint16_t kH,
+                                                 uint16_t kW, U rowStrideInub, uint16_t alignChannels,
+                                                 uint16_t repeatElms)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -362,10 +364,10 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
-                                     U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
-                                     uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                          U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
+                                          uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -396,10 +398,10 @@ __aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH, U oneChannelElements,
-                                     U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
-                                     uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+                                          U oneChannelElements, U rowStrideInub, U oneLoopStride,
+                                          uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -429,9 +431,10 @@ __aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                         uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub, U oneLoopStride,
-                                         uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                              uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub,
+                                              U oneLoopStride, uint16_t oneLoopElements, uint16_t tailLoopElements,
+                                              uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -455,7 +458,7 @@ __aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* s
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
+__simd_callee__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     Reg::MaskReg pregOne = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
@@ -467,7 +470,7 @@ __aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr,
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void ReduceMaxAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
+__simd_callee__ inline void ReduceMaxAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
 {
     if constexpr (sizeof(T) == 1) {
         Reg::RegTensor<T> left;
@@ -497,7 +500,8 @@ __aicore__ inline void ReduceMaxAll(RegDstT& res, RegDstT& src, Reg::MaskReg& ma
 }
 
 template <bool MaskMergeMode, typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, Reg::MaskReg& mask)
+__simd_callee__ inline void MaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          Reg::MaskReg& mask)
 {
     RegDstT vd1;
     if constexpr (sizeof(T) == 1) {
@@ -527,7 +531,7 @@ __aicore__ inline void MaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, Reg::Reg
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void DuplicateNegInf(RegDstT& v0)
+__simd_callee__ inline void DuplicateNegInf(RegDstT& v0)
 {
     if constexpr (IsSame<T, bfloat16_t>::value) {
         Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
@@ -538,8 +542,8 @@ __aicore__ inline void DuplicateNegInf(RegDstT& v0)
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U, typename T, typename RegDstT>
-__aicore__ inline void ComputeMaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                            Reg::MaskReg& mask)
+__simd_callee__ inline void ComputeMaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                                 Reg::MaskReg& mask)
 {
     if constexpr (REG_NUM > IDX) {
         MaxWithGather<false>(res, srcAddr, index, mask);
@@ -547,7 +551,8 @@ __aicore__ inline void ComputeMaxWithGather(RegDstT& res, __ubuf__ T* srcAddr, R
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, Reg::MaskReg& mask)
+__simd_callee__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                         Reg::MaskReg& mask)
 {
     if constexpr (sizeof(T) == 1) {
         using gatherType = typename GetGatherType<T>::type;
@@ -557,6 +562,75 @@ __aicore__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegT
     } else {
         Reg::Gather(res, srcAddr, index, mask);
     }
+}
+template <typename T, typename U, uint16_t REG_NUM>
+__simd_vf__ void MaxPoolSingleKernelCommon_simd_vf_1(uint16_t tailLoopElements, __ubuf__ U* indexAddr,
+                                                     __ubuf__ T* dstLocalAddr, uint16_t loopN, __ubuf__ T* xLocalAddr,
+                                                     U oneChannelElements, uint16_t loopH, U oneLoopStrideH,
+                                                     uint16_t loopW, U oneLoopStrideW)
+{
+    using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<T>>::type;
+    Reg::RegTensor<U> index[SIXTEEN];
+    Reg::UnalignRegForStore u0;
+    uint32_t tailNum = tailLoopElements;
+    Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pTail = Reg::UpdateMask<U>(tailNum);
+
+    Reg::LoadAlign(index[0], indexAddr);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, ONE>(indexAddr, index[ONE]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, TWO>(indexAddr, index[TWO]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, THREE>(indexAddr, index[THREE]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, FOUR>(indexAddr, index[FOUR]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, FIVE>(indexAddr, index[FIVE]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, SIX>(indexAddr, index[SIX]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, SEVEN>(indexAddr, index[SEVEN]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, EIGHT>(indexAddr, index[EIGHT]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, NINE>(indexAddr, index[NINE]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, TEN>(indexAddr, index[TEN]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, ELEVEN>(indexAddr, index[ELEVEN]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, TWELVE>(indexAddr, index[TWELVE]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, THIRTEEN>(indexAddr, index[THIRTEEN]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, FOURTEEN>(indexAddr, index[FOURTEEN]);
+    PoolUtils::DataMove::LoadIndex<REG_NUM, FIFTEEN>(indexAddr, index[FIFTEEN]);
+    __ubuf__ T* dstAddr = dstLocalAddr;
+    for (uint16_t i = 0; i < loopN; i++) {
+        __ubuf__ T* srcAddr = xLocalAddr + i * oneChannelElements;
+        for (uint16_t j = 0; j < loopH; j++) {
+            __ubuf__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
+            for (uint16_t k = 0; k < loopW; k++) {
+                __ubuf__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
+                RegDstT res;
+                RegDstT tmp;
+                if constexpr (REG_NUM == 1) {
+                    DuplicateNegInf<T, RegDstT>(res);
+                    MaxWithGather<true>(res, srcAddrW, index[0], pTail);
+                    ReduceMaxAll<T>(tmp, res, maskAll);
+                } else {
+                    GatherCommon(res, srcAddrW, index[0], maskAll);
+                    ComputeMaxWithGather<REG_NUM, TWO>(res, srcAddrW, index[ONE], maskAll);
+                    ComputeMaxWithGather<REG_NUM, THREE>(res, srcAddrW, index[TWO], maskAll);
+                    ComputeMaxWithGather<REG_NUM, FOUR>(res, srcAddrW, index[THREE], maskAll);
+                    ComputeMaxWithGather<REG_NUM, FIVE>(res, srcAddrW, index[FOUR], maskAll);
+                    ComputeMaxWithGather<REG_NUM, SIX>(res, srcAddrW, index[FIVE], maskAll);
+                    ComputeMaxWithGather<REG_NUM, SEVEN>(res, srcAddrW, index[SIX], maskAll);
+                    ComputeMaxWithGather<REG_NUM, EIGHT>(res, srcAddrW, index[SEVEN], maskAll);
+                    ComputeMaxWithGather<REG_NUM, NINE>(res, srcAddrW, index[EIGHT], maskAll);
+                    ComputeMaxWithGather<REG_NUM, TEN>(res, srcAddrW, index[NINE], maskAll);
+                    ComputeMaxWithGather<REG_NUM, ELEVEN>(res, srcAddrW, index[TEN], maskAll);
+                    ComputeMaxWithGather<REG_NUM, TWELVE>(res, srcAddrW, index[ELEVEN], maskAll);
+                    ComputeMaxWithGather<REG_NUM, THIRTEEN>(res, srcAddrW, index[TWELVE], maskAll);
+                    ComputeMaxWithGather<REG_NUM, FOURTEEN>(res, srcAddrW, index[THIRTEEN], maskAll);
+                    ComputeMaxWithGather<REG_NUM, FIFTEEN>(res, srcAddrW, index[FOURTEEN], maskAll);
+                    MaxWithGather<true>(res, srcAddrW, index[REG_NUM - 1], pTail);
+                    ReduceMaxAll<T>(tmp, res, maskAll);
+                }
+
+                Reg::StoreUnAlign(dstAddr, tmp, u0, 1);
+            }
+        }
+    }
+    Reg::StoreUnAlignPost(dstAddr, u0, 0);
 }
 
 template <typename T, typename U, uint16_t REG_NUM>
@@ -570,69 +644,9 @@ __aicore__ inline void MaxPoolSingleKernelCommon(__ubuf__ T* dstLocalAddr, __ubu
     }
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<U> index[SIXTEEN];
-        Reg::UnalignRegForStore u0;
-        uint32_t tailNum = tailLoopElements;
-        Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::MaskReg pTail = Reg::UpdateMask<U>(tailNum);
-
-        Reg::LoadAlign(index[0], indexAddr);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, ONE>(indexAddr, index[ONE]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, TWO>(indexAddr, index[TWO]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, THREE>(indexAddr, index[THREE]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, FOUR>(indexAddr, index[FOUR]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, FIVE>(indexAddr, index[FIVE]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, SIX>(indexAddr, index[SIX]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, SEVEN>(indexAddr, index[SEVEN]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, EIGHT>(indexAddr, index[EIGHT]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, NINE>(indexAddr, index[NINE]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, TEN>(indexAddr, index[TEN]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, ELEVEN>(indexAddr, index[ELEVEN]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, TWELVE>(indexAddr, index[TWELVE]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, THIRTEEN>(indexAddr, index[THIRTEEN]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, FOURTEEN>(indexAddr, index[FOURTEEN]);
-        PoolUtils::DataMove::LoadIndex<REG_NUM, FIFTEEN>(indexAddr, index[FIFTEEN]);
-        __ubuf__ T* dstAddr = dstLocalAddr;
-        for (uint16_t i = 0; i < loopN; i++) {
-            __ubuf__ T* srcAddr = xLocalAddr + i * oneChannelElements;
-            for (uint16_t j = 0; j < loopH; j++) {
-                __ubuf__ T* srcAddrH = srcAddr + j * oneLoopStrideH;
-                for (uint16_t k = 0; k < loopW; k++) {
-                    __ubuf__ T* srcAddrW = srcAddrH + k * oneLoopStrideW;
-                    RegDstT res;
-                    RegDstT tmp;
-                    if constexpr (REG_NUM == 1) {
-                        DuplicateNegInf<T, RegDstT>(res);
-                        MaxWithGather<true>(res, srcAddrW, index[0], pTail);
-                        ReduceMaxAll<T>(tmp, res, maskAll);
-                    } else {
-                        GatherCommon(res, srcAddrW, index[0], maskAll);
-                        ComputeMaxWithGather<REG_NUM, TWO>(res, srcAddrW, index[ONE], maskAll);
-                        ComputeMaxWithGather<REG_NUM, THREE>(res, srcAddrW, index[TWO], maskAll);
-                        ComputeMaxWithGather<REG_NUM, FOUR>(res, srcAddrW, index[THREE], maskAll);
-                        ComputeMaxWithGather<REG_NUM, FIVE>(res, srcAddrW, index[FOUR], maskAll);
-                        ComputeMaxWithGather<REG_NUM, SIX>(res, srcAddrW, index[FIVE], maskAll);
-                        ComputeMaxWithGather<REG_NUM, SEVEN>(res, srcAddrW, index[SIX], maskAll);
-                        ComputeMaxWithGather<REG_NUM, EIGHT>(res, srcAddrW, index[SEVEN], maskAll);
-                        ComputeMaxWithGather<REG_NUM, NINE>(res, srcAddrW, index[EIGHT], maskAll);
-                        ComputeMaxWithGather<REG_NUM, TEN>(res, srcAddrW, index[NINE], maskAll);
-                        ComputeMaxWithGather<REG_NUM, ELEVEN>(res, srcAddrW, index[TEN], maskAll);
-                        ComputeMaxWithGather<REG_NUM, TWELVE>(res, srcAddrW, index[ELEVEN], maskAll);
-                        ComputeMaxWithGather<REG_NUM, THIRTEEN>(res, srcAddrW, index[TWELVE], maskAll);
-                        ComputeMaxWithGather<REG_NUM, FOURTEEN>(res, srcAddrW, index[THIRTEEN], maskAll);
-                        ComputeMaxWithGather<REG_NUM, FIFTEEN>(res, srcAddrW, index[FOURTEEN], maskAll);
-                        MaxWithGather<true>(res, srcAddrW, index[REG_NUM - 1], pTail);
-                        ReduceMaxAll<T>(tmp, res, maskAll);
-                    }
-
-                    Reg::StoreUnAlign(dstAddr, tmp, u0, 1);
-                }
-            }
-        }
-        Reg::StoreUnAlignPost(dstAddr, u0, 0);
-    }
+    MaxPoolSingleKernelCommon_simd_vf_1<T, U, REG_NUM>(tailLoopElements, indexAddr, dstLocalAddr, loopN, xLocalAddr,
+                                                       oneChannelElements, loopH, oneLoopStrideH, loopW,
+                                                       oneLoopStrideW);
 }
 
 } // namespace MaxPoolV3

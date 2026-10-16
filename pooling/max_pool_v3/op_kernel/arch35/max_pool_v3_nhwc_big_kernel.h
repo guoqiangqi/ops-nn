@@ -28,7 +28,7 @@ static constexpr int32_t SPLIT_KERNEL_C = 3;
 static constexpr int64_t GATHER_THRES = 32;
 
 template <typename T>
-__aicore__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     Reg::MaskReg pregAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
@@ -300,6 +300,11 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::SplitChannelProcess(int32_t cu
         CopyOutSingleRow(curIdx * tilingData_->channel + cLoop * cFactor, curFactor);
     }
 }
+template <bool CLEAR, typename T>
+__simd_vf__ void InitOutLocal_simd_vf_1_MaxPoolV3NhwcBigKernel(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate(addr, num, repeatTimes);
+}
 
 template <typename T>
 template <bool CLEAR>
@@ -327,7 +332,44 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
         repeatTimes = CeilDivision(maxLocalLen, twoTraitElm);
     }
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
-    __VEC_SCOPE__ { CustomDuplicate(addr, num, repeatTimes); }
+    InitOutLocal_simd_vf_1_MaxPoolV3NhwcBigKernel<CLEAR, T>(addr, num, repeatTimes);
+}
+template <bool MERGE, typename T>
+__simd_vf__ void ComputeSingleNorm_simd_vf_2(uint32_t num, uint16_t repeatTimes, __ubuf__ T* xLocalAddr,
+                                             uint32_t repeatElm, __ubuf__ T* dstLocalAddr, T negInf, uint16_t loopNum,
+                                             uint32_t channelStride, uint32_t padNum, int64_t dataCount)
+{
+    Reg::RegTensor<T> vd0;
+    Reg::RegTensor<T> res;
+    AscendC::Reg::UnalignRegForStore u0;
+    Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    uint32_t sregChannel = num;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        Reg::MaskReg p0 = Reg::UpdateMask<T>(sregChannel);
+        auto srcAddr = xLocalAddr + i * repeatElm;
+        auto dstAddr = dstLocalAddr + i * repeatElm;
+        if constexpr (IsSame<T, bfloat16_t>::value) {
+            Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
+        } else {
+            Reg::Duplicate(res, negInf);
+        }
+        for (uint16_t j = 0; j < loopNum; j++) {
+            if constexpr (sizeof(T) == B64) {
+                Reg::LoadAlign(vd0, srcAddr + j * channelStride);
+            } else {
+                Reg::AddrReg offset = Reg::CreateAddrReg<T>(j, channelStride);
+                Reg::LoadAlign(vd0, srcAddr, offset);
+            }
+            Reg::Max(res, vd0, res, p0);
+        }
+        if constexpr (MERGE) {
+            // merge cur result with last result
+            MergeMaxParaRes<T>(res, dstAddr, repeatElm);
+        }
+        Reg::StoreUnAlign(dstAddr, res, u0, repeatElm);
+        Reg::StoreUnAlignPost(dstAddr, u0, 0);
+    }
+    DuplicateNegInf<T>(dstLocalAddr, padNum, dataCount);
 }
 
 template <typename T>
@@ -346,41 +388,56 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
     uint16_t loopNum = loop;
     uint32_t padNum = tilingData_->onceOutNum > 1 ? repeatTimes * repeatElm - dataCount : 0;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> vd0;
-        Reg::RegTensor<T> res;
-        AscendC::Reg::UnalignRegForStore u0;
-        Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
-        uint32_t sregChannel = num;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(sregChannel);
-            auto srcAddr = xLocalAddr + i * repeatElm;
-            auto dstAddr = dstLocalAddr + i * repeatElm;
-            if constexpr (IsSame<T, bfloat16_t>::value) {
-                Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
-            } else {
-                Reg::Duplicate(res, negInf);
-            }
-            for (uint16_t j = 0; j < loopNum; j++) {
-                if constexpr (sizeof(T) == B64) {
-                    Reg::LoadAlign(vd0, srcAddr + j * channelStride);
-                } else {
-                    Reg::AddrReg offset = Reg::CreateAddrReg<T>(j, channelStride);
-                    Reg::LoadAlign(vd0, srcAddr, offset);
-                }
-                Reg::Max(res, vd0, res, p0);
-            }
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeMaxParaRes<T>(res, dstAddr, repeatElm);
-            }
-            Reg::StoreUnAlign(dstAddr, res, u0, repeatElm);
-            Reg::StoreUnAlignPost(dstAddr, u0, 0);
-        }
-        DuplicateNegInf<T>(dstLocalAddr, padNum, dataCount);
-    }
+    ComputeSingleNorm_simd_vf_2<MERGE, T>(num, repeatTimes, xLocalAddr, repeatElm, dstLocalAddr, negInf, loopNum,
+                                          channelStride, padNum, dataCount);
     inputQue_.FreeTensor<T>(xLocal);
+}
+template <bool MERGE, typename T>
+__simd_vf__ void ComputeSingleWithGather_simd_vf_3(uint16_t tailLoop, uint32_t repeatElm, uint32_t channelNum,
+                                                   uint16_t loopNum,
+                                                   __ubuf__ typename GetComputeType<T>::type* xLocalAddr,
+                                                   __ubuf__ typename GetComputeType<T>::type* dstLocalAddr, T negInf,
+                                                   uint16_t repeatTimes, uint32_t channelStride)
+{
+    using U = typename IndexTypeGet<T>::type;
+    using M = typename GetComputeType<T>::type;
+    using RegDstT = typename std::conditional<sizeof(M) == B64, Reg::RegTensor<M, Reg::RegTraitNumTwo>,
+                                              Reg::RegTensor<M>>::type;
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    using gatherType = typename GetGatherType<M>::type;
+    RegDstT res;
+    Reg::RegTensor<U> v0;
+    AscendC::Reg::UnalignRegForStore u0;
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    uint32_t tailSreg = tailLoop;
+    uint32_t mainSreg = repeatElm;
+    Reg::MaskReg pTail = Reg::UpdateMask<U>(tailSreg);
+    Reg::MaskReg pMain = Reg::UpdateMask<U>(mainSreg);
+    Reg::Muls(v0, v0, channelNum, pMain);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        auto srcAddr = xLocalAddr + i;
+        auto dstAddr = dstLocalAddr + i;
+        if constexpr (IsSame<T, bfloat16_t>::value) {
+            Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
+        } else {
+            Reg::Duplicate(res, negInf);
+        }
+        for (uint16_t j = 0; j < repeatTimes; j++) {
+            MaxWithGather<false>(res, srcAddr + j * channelStride, v0, pMain);
+        }
+        Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+        MaxWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
+        if constexpr (sizeof(M) == 1) {
+            Reg::Pack<Reg::HighLowPart::LOWEST>(maskAll, maskAll);
+        }
+        ReduceMaxAll<M>(res, res, maskAll);
+        if constexpr (MERGE) {
+            // merge cur result with last result
+            MergeMaxRes<M>(res, dstAddr, 0);
+        }
+        Reg::StoreUnAlign(dstAddr, res, u0, 1);
+        Reg::StoreUnAlignPost(dstAddr, u0, 0);
+    }
 }
 
 template <typename T>
@@ -401,46 +458,8 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleWithGather(int32_
     uint32_t channelNum = dataCount;
     uint32_t channelStride = dataCount * repeatElm;
     uint16_t loopNum = dataCount;
-    __VEC_SCOPE__
-    {
-        using RegDstT = typename std::conditional<sizeof(M) == B64, Reg::RegTensor<M, Reg::RegTraitNumTwo>,
-                                                  Reg::RegTensor<M>>::type;
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        using gatherType = typename GetGatherType<M>::type;
-        RegDstT res;
-        Reg::RegTensor<U> v0;
-        AscendC::Reg::UnalignRegForStore u0;
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        uint32_t tailSreg = tailLoop;
-        uint32_t mainSreg = repeatElm;
-        Reg::MaskReg pTail = Reg::UpdateMask<U>(tailSreg);
-        Reg::MaskReg pMain = Reg::UpdateMask<U>(mainSreg);
-        Reg::Muls(v0, v0, channelNum, pMain);
-        for (uint16_t i = 0; i < loopNum; i++) {
-            auto srcAddr = xLocalAddr + i;
-            auto dstAddr = dstLocalAddr + i;
-            if constexpr (IsSame<T, bfloat16_t>::value) {
-                Reg::Duplicate((Reg::RegTensor<uint16_t>&)res, BFLOAT16_NEG_INF);
-            } else {
-                Reg::Duplicate(res, negInf);
-            }
-            for (uint16_t j = 0; j < repeatTimes; j++) {
-                MaxWithGather<false>(res, srcAddr + j * channelStride, v0, pMain);
-            }
-            Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-            MaxWithGather<true>(res, srcAddr + repeatTimes * channelStride, v0, pTail);
-            if constexpr (sizeof(M) == 1) {
-                Reg::Pack<Reg::HighLowPart::LOWEST>(maskAll, maskAll);
-            }
-            ReduceMaxAll<M>(res, res, maskAll);
-            if constexpr (MERGE) {
-                // merge cur result with last result
-                MergeMaxRes<M>(res, dstAddr, 0);
-            }
-            Reg::StoreUnAlign(dstAddr, res, u0, 1);
-            Reg::StoreUnAlignPost(dstAddr, u0, 0);
-        }
-    }
+    ComputeSingleWithGather_simd_vf_3<MERGE, T>(tailLoop, repeatElm, channelNum, loopNum, xLocalAddr, dstLocalAddr,
+                                                negInf, repeatTimes, channelStride);
     inputQue_.FreeTensor<T>(xLocal);
 }
 
