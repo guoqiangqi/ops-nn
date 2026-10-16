@@ -24,7 +24,7 @@ namespace ge {
 *@par Inputs:
 * Two inputs, including:
 * @li features: A Tensor. Unnormalized scores from model output. Must be one of the following types: float16, bfloat16,
-float32, double.
+float32.
 * A "batch_size * num_classes" matrix. The format must be ND or NHWC. Support 2D, 4D.
 * When the shape of features is 4D, the data type supports bfloat16 in dynamic shape scenarios, and float32 in static
 shape scenarios.
@@ -44,10 +44,10 @@ num_classes" matrix.
 * Compatible with the TensorFlow operator SoftmaxCrossEntropyWithLogits.
 */
 REG_OP(SoftmaxCrossEntropyWithLogits)
-    .INPUT(features, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .INPUT(labels, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(loss, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(backprop, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(features, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .INPUT(labels, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(loss, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
+    .OUTPUT(backprop, TensorType({DT_FLOAT16, DT_BF16, DT_FLOAT}))
     .OP_END_FACTORY_REG(SoftmaxCrossEntropyWithLogits)
 
 } // namespace ge
