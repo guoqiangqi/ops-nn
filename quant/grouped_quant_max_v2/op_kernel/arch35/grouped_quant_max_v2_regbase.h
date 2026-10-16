@@ -34,6 +34,8 @@ public:
                                 GM_ADDR workspace);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Process();
+    __aicore__ inline bool UseGroupParallel() const;
+    __aicore__ inline void ProcessDynamicOneGroup();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
 
@@ -369,6 +371,47 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline bool GroupedQuantMaxV2Regbase<T, U, RoundMode>::UseGroupParallel() const
+{
+    return tilingData_->isDynamic && tilingData_->hasGroupList && tilingData_->outputAmax &&
+           numGroups_ >= 32 && numGroups_ <= actualCoreNum_ && dim1_ > 0;
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessDynamicOneGroup()
+{
+    if (coreIdx_ >= numGroups_) { return; }
+    int32_t groupListToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(groupListToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(groupListToScalar);
+
+    const int64_t groupStart = (coreIdx_ == 0) ? 0 : groupListLocal.GetValue(coreIdx_ - 1) * dim1_;
+    const int64_t groupEnd = groupListLocal.GetValue(coreIdx_) * dim1_;
+    const int64_t groupLength = groupEnd - groupStart;
+    for (int64_t offset = 0; offset < groupLength; offset += ubFactor_) {
+        const int64_t count = (groupLength - offset < ubFactor_) ? groupLength - offset : ubFactor_;
+        CopyXAndCompute<false, true>(count, groupStart + offset, coreIdx_);
+    }
+
+    int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+    SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+    WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+    const float amax = maxLocal.GetValue(coreIdx_);
+    scaleValue_ = amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f;
+
+    int32_t vectorToCopy = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(vectorToCopy);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToCopy);
+    DataCopyExtParams maxCopyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], maxLocal, maxCopyParams);
+
+    for (int64_t offset = 0; offset < groupLength; offset += ubFactor_) {
+        const int64_t count = (groupLength - offset < ubFactor_) ? groupLength - offset : ubFactor_;
+        CopyXAndCompute<true, false>(count, groupStart + offset, coreIdx_);
+    }
+}
+
+template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
@@ -433,7 +476,21 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
         return;
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    if (!tilingData_->isDynamic) {
+    if (UseGroupParallel()) {
+        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+        DataCopyExtParams copyParams{static_cast<uint16_t>(numGroups_),
+                                     static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+        inQueueGroupMax_.EnQue(groupMax);
+        groupMax = inQueueGroupMax_.DeQue<float>();
+        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            merged.SetValue(g, groupMax.GetValue(g * groupStride_ + g));
+        }
+        inQueueGroupMax_.FreeTensor(groupMax);
+    } else if (!tilingData_->isDynamic) {
         LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
         DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                      static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
