@@ -183,15 +183,6 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 // Kernel type 11 is shared by the original MX StreamK path and the non-MX per-tensor StreamK path above.
 #define SUPPORT_STREAMK_TILING_KEY (SUPPORT_MX_WITHOUT_BATCH_TILING_KEY || SUPPORT_NON_MX_STREAMK_TILING_KEY)
 
-// Ascend960DT/PR(DAV_9201/9202) CMCT BasicAPI StreamK support: bound by output dtype.
-#if (defined(ORIG_DTYPE_Y) &&                                                                             \
-     ((defined(DT_BF16) && ORIG_DTYPE_Y == DT_BF16) || (defined(DT_FLOAT) && ORIG_DTYPE_Y == DT_FLOAT) || \
-      (defined(DT_FLOAT16) && ORIG_DTYPE_Y == DT_FLOAT16)))
-#define SUPPORT_STREAMK true
-#else
-#define SUPPORT_STREAMK false
-#endif
-
 // Batch Mode
 #define TPL_WITH_BATCH 0
 #define TPL_WITHOUT_BATCH 1
@@ -268,11 +259,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BLAZE)),
 #endif
 // 合并的StreamK实例化块：kernelType{11}无batch，APILEVEL：960PR(9202)走TPL_API_LEVEL_BASIC
-// (CMCT BasicAPI StreamK)，其余(9201/3510等)走TPL_API_LEVEL_BLAZE；
-// 3510按SUPPORT_STREAMK_TILING_KEY门控（AIC 1:2），960追加SUPPORT_STREAMK门控以覆盖
-// HIF4构建（其scale为HIFLOAT4_SCALE，不满足SUPPORT_STREAMK_TILING_KEY的dtype条件），AIC 1:1。
-#if ((!defined(__CCE_AICORE__)) || (SUPPORT_STREAMK_TILING_KEY) || \
-     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && (SUPPORT_STREAMK)))
+#if ((!defined(__CCE_AICORE__)) || (SUPPORT_STREAMK_TILING_KEY))
     ASCENDC_TPL_ARGS_SEL( // kernel type {11}: AIC split-K workspace + AIV scale/bias epilogue
         ASCENDC_TPL_KERNEL_TYPE_SEL(QBMMV3_MIX_AIC_RATION),
         ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0, 1),
