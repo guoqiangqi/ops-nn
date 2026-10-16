@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <vector>
@@ -160,4 +161,90 @@ TEST_F(IndexPutWithSortV2ImportTiling, index_put_with_sort_v2_tiling_001)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     // dlog_setlevel((0, 3, 0));
+}
+
+// Exercise the production helpers without a platform-dependent tiling context.
+class IndexPutWithSortV2LayoutProbe : public optiling::IndexPutWithSortV2Tiling {
+public:
+    IndexPutWithSortV2LayoutProbe() : IndexPutWithSortV2Tiling(nullptr) {}
+    using IndexPutWithSortV2Tiling::IsIndexedContinuous;
+
+    void Prepare(const std::vector<int64_t>& shape, const std::vector<int64_t>& mask, int64_t count)
+    {
+        selfDimNum_ = shape.size();
+        indexedDimSize_ = count;
+        nonIndexedDimNum_ = 0;
+        nonIndexedDimSize_ = 1;
+        for (size_t i = 0; i < shape.size(); ++i) {
+            selfDims_[i] = shape[i];
+            indexedSizes_[i] = mask[i];
+            if (mask[i] == 0) {
+                nonIdxedDims_[nonIndexedDimNum_++] = shape[i];
+                nonIndexedDimSize_ *= shape[i];
+            }
+        }
+        isContinuous_ = IsIndexedContinuous(mask.data(), mask.size());
+        int64_t selfStride[optiling::MAX_DIM_NUM] = {};
+        int64_t valueStride[optiling::MAX_DIM_NUM] = {};
+        CalcSelfAndValueStride(selfStride, valueStride);
+        CalcNonIndexedStride(selfStride, valueStride);
+    }
+
+    int64_t IndexedValueStride() const { return idxedValueStride_; }
+    std::vector<int64_t> NonIndexedValueStrides() const
+    {
+        return {nonIdxedValueStride_, nonIdxedValueStride_ + nonIndexedDimNum_};
+    }
+    std::vector<int64_t> NonIndexedSelfStrides() const
+    {
+        return {nonIdxedSelfStride_, nonIdxedSelfStride_ + nonIndexedDimNum_};
+    }
+};
+
+TEST_F(IndexPutWithSortV2ImportTiling, indexed_continuity_all_nonempty_masks)
+{
+    IndexPutWithSortV2LayoutProbe probe;
+    for (size_t rank = 1; rank <= optiling::MAX_DIM_NUM; ++rank) {
+        for (uint32_t bits = 1; bits < (1U << rank); ++bits) {
+            std::vector<int64_t> mask(rank, 0);
+            size_t first = rank;
+            size_t last = 0;
+            size_t count = 0;
+            for (size_t i = 0; i < rank; ++i) {
+                if ((bits & (1U << i)) != 0) {
+                    mask[i] = 1;
+                    first = std::min(first, i);
+                    last = i;
+                    ++count;
+                }
+            }
+            EXPECT_EQ(probe.IsIndexedContinuous(mask.data(), rank), last - first + 1 == count)
+                << "rank=" << rank << ", bits=" << bits;
+        }
+    }
+}
+
+TEST_F(IndexPutWithSortV2ImportTiling, noncontiguous_indices_move_values_index_axis_to_front)
+{
+    IndexPutWithSortV2LayoutProbe probe;
+    probe.Prepare({2, 3, 4, 5}, {0, 1, 0, 1}, 3);
+    // values is [N, 2, 4], not [2, N, 4].
+    EXPECT_EQ(probe.IndexedValueStride(), 8);
+    EXPECT_EQ(probe.NonIndexedValueStrides(), (std::vector<int64_t>{4, 1}));
+    EXPECT_EQ(probe.NonIndexedSelfStrides(), (std::vector<int64_t>{60, 5}));
+}
+
+TEST_F(IndexPutWithSortV2ImportTiling, contiguous_indices_preserve_leading_nonindexed_axes)
+{
+    IndexPutWithSortV2LayoutProbe middle;
+    middle.Prepare({2, 4, 128}, {0, 1, 0}, 3);
+    EXPECT_EQ(middle.IndexedValueStride(), 128);
+    EXPECT_EQ(middle.NonIndexedValueStrides(), (std::vector<int64_t>{384, 1}));
+    EXPECT_EQ(middle.NonIndexedSelfStrides(), (std::vector<int64_t>{512, 1}));
+
+    IndexPutWithSortV2LayoutProbe tail;
+    tail.Prepare({3, 4, 5}, {0, 1, 1}, 4);
+    EXPECT_EQ(tail.IndexedValueStride(), 1);
+    EXPECT_EQ(tail.NonIndexedValueStrides(), (std::vector<int64_t>{4}));
+    EXPECT_EQ(tail.NonIndexedSelfStrides(), (std::vector<int64_t>{20}));
 }
