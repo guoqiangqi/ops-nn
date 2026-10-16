@@ -21,7 +21,7 @@
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocab\_parallel\_logits - logits\_max.unsqueeze(dim = -1)) / sum\_exp\_logits.unsqueeze(dim = -1)
     $$
 
 ## 参数说明
@@ -43,65 +43,65 @@
     </tr></thead>
   <tbody>
     <tr>
-      <td>logitsMax</td>
+      <td>logits_max</td>
       <td>输入</td>
-      <td>matmul计算后各行的最大值，公式中的logitsMax。</td>
+      <td>matmul计算后各行的最大值，公式中的logits_max。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>sumExpLogits</td>
+      <td>sum_exp_logits</td>
       <td>输入</td>
-      <td>matmul计算结果与其各行的最大值作差后exp的结果。公式中的sumExpLogits。</td>
+      <td>matmul计算结果与其各行的最大值作差后exp的结果。公式中的sum_exp_logits。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>predictedLogits</td>
+      <td>predicted_logits</td>
       <td>输入</td>
-      <td>表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。公式中的predictedLogits。</td>
+      <td>表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果。公式中的predicted_logits。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>inputOptional</td>
-      <td>输入</td>
-      <td>matmul输入左矩阵。</td>
+      <td>input</td>
+      <td>可选输入</td>
+      <td>matmul输入左矩阵。当前仅支持传入空指针（非空传入不被校验，kernel不读取，行为不做承诺）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>weightOptional</td>
-      <td>输入</td>
-      <td>matmul输入右矩阵。</td>
+      <td>weight</td>
+      <td>可选输入</td>
+      <td>matmul输入右矩阵。当前仅支持传入空指针（非空传入不被校验，kernel不读取，行为不做承诺）。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>vocabParallelLogitsOptional</td>
-      <td>输入</td>
-      <td>matmul计算结果。</td>
+      <td>vocab_parallel_logits</td>
+      <td>可选输入</td>
+      <td>matmul计算结果。公式中的vocab_parallel_logits。</td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>labelSmoothing</td>
-      <td>属性</td>
-      <td>标签平滑系数，用于缓解过拟合。</td>
+      <td>label_smoothing</td>
+      <td>可选属性</td>
+      <td>标签平滑系数，用于缓解过拟合。默认值0.0，当前仅支持0。</td>
       <td>float</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>lossOut</td>
+      <td>loss</td>
       <td>输出</td>
-      <td>中间变量。公式中的loss。</td>
+      <td>交叉熵损失值。公式中的lossOut。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>softMaxOutOptional</td>
-      <td>输出</td>
-      <td>中间变量。公式中的vocabParallelLogits。</td>
+      <td>softmax_logits</td>
+      <td>可选输出</td>
+      <td>softmax结果。公式中的softMaxOutOptional。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -109,10 +109,12 @@
 
 ## 约束说明
 
-无。
+- label_smoothing属性当前仅支持0（非0值会被aclnn接口拒绝）。
+- vocab_parallel_logits第1维必须与logits_max第1维一致。
+- 不支持空Tensor（bt=0或v=0时tiling阶段拒绝，返回错误码）。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口 | [test_aclnn_fused_cross_entropy_loss_with_max_sum](examples/test_aclnn_fused_cross_entropy_loss_with_max_sum.cpp) | 通过[aclnnFusedCrossEntropyLossWithMaxSum](docs/aclnnFusedCrossEntropyLossWithMaxSum.md)接口方式调用FusedCrossEntropyLossWithMaxSum算子。 |
+| aclnn API | [test_aclnn_fused_cross_entropy_loss_with_max_sum](examples/test_aclnn_fused_cross_entropy_loss_with_max_sum.cpp) | 通过[aclnnFusedCrossEntropyLossWithMaxSum](docs/aclnnFusedCrossEntropyLossWithMaxSum.md)接口方式调用FusedCrossEntropyLossWithMaxSum算子。 |
