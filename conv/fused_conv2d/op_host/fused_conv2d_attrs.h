@@ -21,8 +21,8 @@ namespace FusedConv2dAttrs {
 // order. ExtendConv2d follows the same convention: 14 public attrs, reserved
 // slot 14, private fixed_shift_value at 15. The SDK slot is not public OpDef/IR.
 enum AttributeIndex : size_t {
-    ATTR_DTYPE,
     ATTR_BIAS_MASK,
+    ATTR_DTYPE,
     ATTR_STRIDES,
     ATTR_PADS,
     ATTR_DILATIONS,
@@ -32,18 +32,15 @@ enum AttributeIndex : size_t {
     ATTR_ROUND_MODE,
     ATTR_PAD_MODE,
     ATTR_ENABLE_HF32,
-    ATTR_RELU,
+    ATTR_ENABLE_RELU,
     PUBLIC_ATTR_COUNT,
     ATTR_ASCENDC_OP_PARA_SIZE = PUBLIC_ATTR_COUNT,
     ATTR_FIXED_SHIFT,
-    ATTR_A16W8_SHIFT,
     RUNTIME_ATTR_COUNT,
 };
 
-constexpr const char* FIXED_SHIFT_ATTR = "fixed_shift";
-constexpr const char* A16W8_SHIFT_ATTR = "a16w8_shift";
-constexpr int64_t DEFAULT_FIXED_SHIFT = 42;
-constexpr int64_t DEFAULT_A16W8_SHIFT = 29;
+constexpr const char* FIXED_SHIFT_ATTR = "fixed_shift_value";
+constexpr int64_t DEFAULT_FIXED_SHIFT = 0;
 
 } // namespace FusedConv2dAttrs
 

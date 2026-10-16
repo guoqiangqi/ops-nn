@@ -79,19 +79,21 @@
       ],
       "attrs": [
         {
-          "name": "dtype",
-          "dtype": "int",
-          "value": null
-        },
-        {
           "name": "bias_mask",
           "dtype": "listBool",
           "value": null
         },
         {
+          "name": "dtype",
+          "dtype": "int",
+          "value": -1
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
+            1,
+            1,
             1,
             1
           ]
@@ -100,6 +102,10 @@
           "name": "pads",
           "dtype": "list_int",
           "value": [
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -113,13 +119,20 @@
             1,
             1,
             1,
+            1,
+            1,
+            1,
+            1,
             1
           ]
         },
         {
           "name": "groups",
-          "dtype": "int",
-          "value": 1
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "data_format",
@@ -128,8 +141,11 @@
         },
         {
           "name": "offset_x",
-          "dtype": "int",
-          "value": 0
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "round_mode",
@@ -143,11 +159,14 @@
         },
         {
           "name": "enable_hf32",
-          "dtype": "bool",
-          "value": false
+          "dtype": "listBool",
+          "value": [
+            false,
+            false
+          ]
         },
         {
-          "name": "relu",
+          "name": "enable_relu",
           "dtype": "list_int",
           "value": [
             1,
@@ -232,19 +251,21 @@
       ],
       "attrs": [
         {
-          "name": "dtype",
-          "dtype": "int",
-          "value": null
-        },
-        {
           "name": "bias_mask",
           "dtype": "listBool",
           "value": null
         },
         {
+          "name": "dtype",
+          "dtype": "int",
+          "value": -1
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
+            1,
+            1,
             1,
             1
           ]
@@ -253,6 +274,10 @@
           "name": "pads",
           "dtype": "list_int",
           "value": [
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -266,13 +291,20 @@
             1,
             1,
             1,
+            1,
+            1,
+            1,
+            1,
             1
           ]
         },
         {
           "name": "groups",
-          "dtype": "int",
-          "value": 1
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "data_format",
@@ -281,8 +313,11 @@
         },
         {
           "name": "offset_x",
-          "dtype": "int",
-          "value": 0
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "round_mode",
@@ -296,11 +331,14 @@
         },
         {
           "name": "enable_hf32",
-          "dtype": "bool",
-          "value": false
+          "dtype": "listBool",
+          "value": [
+            false,
+            false
+          ]
         },
         {
-          "name": "relu",
+          "name": "enable_relu",
           "dtype": "list_int",
           "value": [
             1,
@@ -385,19 +423,21 @@
       ],
       "attrs": [
         {
-          "name": "dtype",
-          "dtype": "int",
-          "value": null
-        },
-        {
           "name": "bias_mask",
           "dtype": "listBool",
           "value": null
         },
         {
+          "name": "dtype",
+          "dtype": "int",
+          "value": -1
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
+            1,
+            1,
             1,
             1
           ]
@@ -406,6 +446,10 @@
           "name": "pads",
           "dtype": "list_int",
           "value": [
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -419,13 +463,20 @@
             1,
             1,
             1,
+            1,
+            1,
+            1,
+            1,
             1
           ]
         },
         {
           "name": "groups",
-          "dtype": "int",
-          "value": 1
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "data_format",
@@ -434,8 +485,11 @@
         },
         {
           "name": "offset_x",
-          "dtype": "int",
-          "value": 0
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "round_mode",
@@ -449,11 +503,14 @@
         },
         {
           "name": "enable_hf32",
-          "dtype": "bool",
-          "value": false
+          "dtype": "listBool",
+          "value": [
+            false,
+            false
+          ]
         },
         {
-          "name": "relu",
+          "name": "enable_relu",
           "dtype": "list_int",
           "value": [
             1,
@@ -538,19 +595,21 @@
       ],
       "attrs": [
         {
-          "name": "dtype",
-          "dtype": "int",
-          "value": null
-        },
-        {
           "name": "bias_mask",
           "dtype": "listBool",
           "value": null
         },
         {
+          "name": "dtype",
+          "dtype": "int",
+          "value": -1
+        },
+        {
           "name": "strides",
           "dtype": "list_int",
           "value": [
+            1,
+            1,
             1,
             1
           ]
@@ -559,6 +618,10 @@
           "name": "pads",
           "dtype": "list_int",
           "value": [
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -572,13 +635,20 @@
             1,
             1,
             1,
+            1,
+            1,
+            1,
+            1,
             1
           ]
         },
         {
           "name": "groups",
-          "dtype": "int",
-          "value": 1
+          "dtype": "list_int",
+          "value": [
+            1,
+            1
+          ]
         },
         {
           "name": "data_format",
@@ -587,8 +657,11 @@
         },
         {
           "name": "offset_x",
-          "dtype": "int",
-          "value": 0
+          "dtype": "list_int",
+          "value": [
+            0,
+            0
+          ]
         },
         {
           "name": "round_mode",
@@ -602,11 +675,14 @@
         },
         {
           "name": "enable_hf32",
-          "dtype": "bool",
-          "value": false
+          "dtype": "listBool",
+          "value": [
+            false,
+            false
+          ]
         },
         {
-          "name": "relu",
+          "name": "enable_relu",
           "dtype": "list_int",
           "value": [
             1,

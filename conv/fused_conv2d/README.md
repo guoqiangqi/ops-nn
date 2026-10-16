@@ -35,7 +35,7 @@ x --conv1--> int32 --量化/反量化 + 可选 ReLU--> mid（全程留在 L1）
 
 | | x / filter | mid | y | bias | conv2 出口 |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| fp16 定点 | float16 | fp16 | float16 | float16 | DEQF16，定标 `fixed_shift[1]`（2 的幂）；`scale` 的两个实例是纯占位 |
+| fp16 定点 | float16 | fp16 | float16 | float16 | DEQF16，定标 `fixed_shift_value[1]`（2 的幂）；`scale` 的两个实例是纯占位 |
 | int8 量化 | int8 | int8 | int8 | int32 | VREQ8，`scale[1]`，per-channel |
 | **int8 进 / fp16 出** | int8 | int8 | **float16** | int32 | **VDEQF16，`scale[1]`，per-channel** |
 | **fp16×int8 / fp16 出** | x=float16，filter=int8 | **int8** | **float16** | int32 | conv1 **VREQ8，`scale[0]`，per-channel**；conv2 VDEQF16 |
@@ -48,7 +48,7 @@ conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 f
 `scale[0]`（`[Cout1]`）的 VREQ8 在 Fixpipe 中逐通道量化成 int8 mid；conv2 再执行
 `int8 × int8 -> int32`，最后通过 `scale[1]`（`[Cout2]`）的 VDEQF16 逐通道转成 fp16。
 两张表都常驻 L1，中间张量仍不落 GM。A16W8 的硬件 shift 范围是 `[0, 29]`，
-由独立私有属性 `a16w8_shift` 控制，避免改变原 fp16×fp16 通路 `fixed_shift[0]=42` 的契约。
+由统一私有属性 `fixed_shift_value[0]` 控制；第二项不参与 A16W8 计算。
 
 依据不是推测：dav_m510 的 fixpipe 把 DEQF16 / VDEQF16 硬断言成 `SrcT = int32_t`、
 `DstT = half`（`kernel_operator_fixpipe_impl.h:573`），而 CANN 自己的 conv 在
@@ -71,7 +71,7 @@ int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应
 
 ### 一个必须记牢的方向
 
-fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是私有属性 `fixed_shift`。
+fp16 通路的定标语义是 **累加器 = 真值 × 2^(58 − S)**，S 就是私有属性 `fixed_shift_value`。
 **S 越大，定标越小** —— 和「shift 越大精度越高」的直觉正好相反。写反了不报任何错，
 只是累加器溢出、结果的符号退化成掷硬币。依据是 DEQF16 模式下 fixpipe 把 `deqScalar`
 整个丢掉、只按 shift 现搭一个指数为 127−(58−S) 的 float
@@ -231,8 +231,8 @@ conv2 的一个 run 缩成一行之后 mmad 的 M 也变小。所以 `PickHb()` 
 **原型按 `ExtendConv2d` 重排和扩充**（`conv/extend_conv2d`）。
 
 声明顺序为必要输入 `x/filters`、其他输入 `bias/scale/relu_weight`、输出 `y`、
-必要参数 `dtype/bias_mask`、其他参数。其他参数沿用 ExtendConv2d 的卷积属性顺序，
-`relu` 对应其 `enable_relu0/1`，放在 `enable_hf32` 之后。filters 仍声明为 DYNAMIC，
+必要参数 `bias_mask`，可选参数 `dtype`、其他参数。其他参数沿用 ExtendConv2d 的卷积属性顺序，
+`enable_relu` 对应其 `enable_relu0/1`，放在 `enable_hf32` 之后。filters 仍声明为 DYNAMIC，
 两张 filter 必须同时提供；其余三个 list 是否使用由 dtype 和属性决定，实例数仍为 2。
 
 与 ExtendConv2d 相比，有两点需要区分：
@@ -291,7 +291,7 @@ y            [N, Cout2, Ho2, Wo2]                   float16 / int8   NCHW
    上（`infershape_pass.cc:133`），我们的 infershape 根本不会被调到
 
 所以：哪一层带 bias 由 `bias_mask` 说；哪张定标表会被读由 dtype 组合说；
-哪层用斜率表由 `relu` 的模式说。没被选中的实例调用方也得给个张量，算子一次都不读
+哪层用斜率表由 `enable_relu` 的模式说。没被选中的实例调用方也得给个张量，算子一次都不读
 它 —— 全 fp16 通路那两个 `scale` 实例和**所有通路**的两个 `relu_weight` 实例就是
 纯占位。
 
@@ -321,137 +321,50 @@ fused_conv2d(x, filters, bias, scale, relu_weight, y, workspace, tiling)
 
 ### 属性
 
-**顺序就是属性下标**（按位置算，中间不能留空）。
+公开属性按下表顺序注册。只有 `bias_mask` 必填；`dtype=-1` 跟随输入 x。
 
-| # | 属性 | 类型 | 必填 | 缺省 | 说明 |
-| :-- | :-- | :-- | :-- | :-- | :-- |
-| 0 | `dtype` | int | **必填** | — | y 的 dtype，取值就是 `ge::DataType`（fp16=1 / int8=2） |
-| 1 | `bias_mask` | **list_bool** | **必填** | — | 每层一项，entry i = conv_{i+1} 带 bias |
-| 2 | `strides` | list_int | 可选 | [1, 1] | `[stride1, stride2]`，每层 H/W 共用一个正整数步长 |
-| 3 | `pads` | list_int | 可选 | [0, 0, 0, 0] | `[p1, p2]`，或 `[padH1, padW1, padH2, padW2]`；每层上下、左右分别对称补边 |
-| 4 | `dilations` | list_int | 可选 | [1,1,1,1] | **声明了但还不支持**，非全 1 当场拒 |
-| 5 | `groups` | int | 可选 | 1 | **声明了但还不支持** |
-| 6 | `data_format` | string | 可选 | "NCHW" | **声明了但还不支持** |
-| 7 | `offset_x` | int | 可选 | 0 | **声明了但还不支持** |
-| 8 | `round_mode` | string | 可选 | "rint" | **声明了但还不支持** |
-| 9 | `pad_mode` | string | 可选 | "SPECIFIC" | **声明了但还不支持** |
-| 10 | `enable_hf32` | bool | 可选 | false | **声明了但还不支持** |
-| 11 | `relu` | list_int | 可选 | [1, 1] | 每层一个 **ReluMode**，见下 |
+| 下标 | 属性 | 类型 | 默认值 | 当前约束 |
+| --- | --- | --- | --- | --- |
+| 0 | bias_mask | ListBool | 必填 | 两项，分别控制两层 bias |
+| 1 | dtype | Int | -1 | -1 跟随 x；显式值仅支持 1（fp16）、2（int8） |
+| 2 | strides | ListInt | [1,1,1,1] | [H1,W1,H2,W2]；各项为正整数，每层 H=W |
+| 3 | pads | ListInt | [0,0,0,0,0,0,0,0] | [T1,B1,L1,R1,T2,B2,L2,R2]；非负，上下相等、左右相等 |
+| 4 | dilations | ListInt | [1,1,1,1,1,1,1,1] | 严格八项且全为 1 |
+| 5 | groups | ListInt | [1,1] | 仅支持默认值 |
+| 6 | data_format | String | NCHW | 当前 SDK 9.2 仅支持标量注册，暂保留 String |
+| 7 | offset_x | ListInt | [0,0] | 仅支持默认值 |
+| 8 | round_mode | String | rint | 当前 SDK 9.2 暂保留 String |
+| 9 | pad_mode | String | SPECIFIC | 当前 SDK 9.2 暂保留 String |
+| 10 | enable_hf32 | ListBool | [false,false] | 仅支持默认值 |
+| 11 | enable_relu | ListInt | [1,1] | 每项仅支持 0（关闭）或 1（普通 ReLU） |
 
-#### 私有定标属性
+`strides`、`pads` 的旧短列表不再接受。host 检查等值/对称约束后，将它们转换为
+现有 `stride1/stride2`、`padH1/padW1/padH2/padW2`；kernel 的计算和分块结构不变。
+保留属性给出错误长度或非默认值会失败，不能静默忽略。
 
-`fixed_shift` 与 `a16w8_shift` 不属于公开原型，不出现在 OpDef、GE proto 或
-binary 配置的公开属性表。参考 ExtendConv2d，由 `IMPL_OP_INFERSHAPE` 注册
-`PrivateAttr`，上游解析或融合阶段写入 GE 节点，tiling 校验后写入
-`fixedShift1/fixedShift2`，kernel 的数值语义保持不变。
+当前 CANN 9.2 的 `OpAttrDef` 没有 ListString 声明接口。`data_format`、`round_mode`、
+`pad_mode` 的双层列表形式需要 SDK 支持；这三项 ListString 迁移尚未完成，字段类型和默认值目前保持现状。
 
-| 私有属性 | 类型 | 注册缺省 | 语义 |
-| :-- | :-- | :-- | :-- |
-| `fixed_shift` | list_int | [42, 42] | 每层一个 A16W16 定标 S，范围 [0, 58]；conv2 保留原值 |
-| `a16w8_shift` | int | 29 | A16W8 conv1 独立的 29 位定标，范围 [0, 29] |
+### 私有定标
 
-ONNX 插件继续接受这两个同名配置，并通过 `SetAttr` 写入私有属性。省略时使用
-上述注册缺省；非 ONNX 融合阶段也应写入同名属性。它们不由 shape/dtype 自动推导，
-输入数值和部分和范围决定合适的定标值。静态 AscendC 编译的 `RuntimeAttrs` 顺序是：
-12 项公开属性、SDK 注入的 `ascendc_op_para_size`（下标 12），再按注册顺序追加
-`fixed_shift`（13）与 `a16w8_shift`（14）。SDK 保留项不属于公开原型，也不需要调用方
-传入。共用的 `fused_conv2d_attrs.h` 显式预留该位置，与 ExtendConv2d 的
-14 项公开属性、保留位 14、私有 shift 位 15 的约定一致。
+`fixed_shift_value` 是私有 ListInt，默认 `[0,0]`，不进入公开 OpDef、GE proto、
+binary 属性表和生成的 ACLNN 签名。ONNX 解析器或融合阶段写入同名私有属性，
+`IMPL_OP_INFERSHAPE` 注册其缺省值。旧名 `fixed_shift`、`a16w8_shift` 和 `relu` 不再接受。
 
-Tiling 接受至少 15 项的静态布局（SDK 可继续追加运行时私有字段），或 13 项且两项私有配置均缺省的布局；
-拒绝缺少 SDK 保留位的旧 14 项布局。`RuntimeAttrs` getter 不做类型校验，漏掉该位置
-会把 SDK 的整数错误地当成 shift 列表。实际 ATC 已复现：图上仍显示 `[42,42]` / `29`，
-序列化 tiling 却变成 fp16 的 `0/42`、A16W8 的 `2/42`。因此验证必须检查实际编译所得
-`tiling_data` 的 `fixedShift1/fixedShift2`，仅检查图属性或手工属性 fixture 不足以覆盖此路径。
+全 fp16 通路按层使用 S，范围为 `[0,58]`；累加器定标为 `2^(58-S)`。
+A16W8 仅使用第一项，当前范围 `[0,29]`，其第二层由 scale 表反量化。
+默认零是原型缺省，不是对任意输入都合适的标定值；历史数值用例显式保留 42/42 或 29/42。
 
-#### `relu` 是模式，不是开关
+静态 AscendC 的属性前缀为：12 个公开属性、SDK 内部 `ascendc_op_para_size`（12）、
+私有 `fixed_shift_value`（13）。GE 会物化私有默认值，因此 tiling 要求至少 14 项；
+SDK 可在尾部追加字段。不能漏掉 SDK 保留槽，否则会把整数当成 ListInt 读取。
+实际 ATC 验证必须核对序列化的 shift、几何和属性顺序，不能仅检查 ONNX 属性打印。
 
-值就是硬件的 `ReluMode` 枚举
-（`cann-9.2.0/.../utils/kernel_utils_mode.h:54`）：
+### 输入列表与类型
 
-```cpp
-enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2, VECTOR_RELU = 3 };
-```
-
-**今天 tiling 只放过 0 和 1，2/3 一律拒**（斜率还没在 kernel 里落地）。
-
-为什么不做成「`relu` 布尔 + 另一个 `relu_weight_mask` 布尔」：那两个属性合起来
-编码的正好就是这个四态枚举，而且会多出「`relu=false` 而 `relu_weight_mask=true`」
-这种自相矛盾的状态。ExtendConv2d 用的是「`enable_relu` 布尔 + 斜率张量在不在 +
-斜率长度」（`conv2d_v2_base_tiling_check_attrs.cpp:382-404`：absent → NORMAL、
-len 1 → SCALAR、len > 1 → VECTOR），但我们的 `relu_weight` 是**恒长** DYNAMIC
-list，表达不了「不在」，所以那套编码在这里不成立。
-
-#### 必填 / 可选的判据
-
-**缺省值对一个不知道这个属性存在的调用方是不是对的。**
-
-`strides` 和 `pads` 有明确的缺省语义：省略表示两层卷积的步长均为 1，且两层均
-不补边。需要其他几何时显式指定；该约定在 OpDef、GE IR、ONNX parser、InferShape
-和 tiling 中保持一致。给了列表就必须合法：`strides` 正好两项且均为正整数，`pads`
-正好两项或四项且均为非负整数；空列表、其他长度或超出 int 范围的值均拒绝，不能
-当成省略来补默认值。
-
-dtype 与 bias_mask 仍必填：
-
-* `dtype` 漏传按 fp16 出口走，而「x int8 + y fp16」**恰好是合法的 s8f16 通路**
-  —— 想要 int8 出口的调用方会静默拿到一个 fp16 出口的 om，conv2 的出口从 VREQ8
-  变成了 VDEQF16，而 om 本身编得过去。
-* `bias_mask` 漏传按「两层都有」走。而 bias list 恒长、调用方**必须**传两个张量，
-  那两个占位张量的长度恰好就是 `Cout1`/`Cout2`（形状校验因此也过得去）—— 于是
-  不想要 bias 的调用方会**静默多加一次 bias**。
-
-公开 `relu` 的缺省是两层都做普通 relu。私有 `fixed_shift` 和 `a16w8_shift`
-分别保持厂商在 5102 上的工作点与 A16W8 的定点范围，传值规则见上表。
-
-**`fixed_shift` / `relu` / `bias_mask` 给了就必须正好一层一项，短列表不会被补成
-缺省。** 那样调用方给的值会被悄悄丢掉，而这三个属性写错都不报错 ——
-`fixed_shift` 会让累加器溢出、结果的符号退化成掷硬币；`relu` 多做一次只是把负数
-钳成 0；`bias` 多加一次只是数值不对。（`pads` 容忍短形式是因为它的短形式有明确
-语义：H 和 W 同值。这三个没有。）
-
-#### `bias_mask` / `relu` 为什么能用 ListBool / 读得到
-
-上一版这里写着「`ListBool` 在 OpDef 里声明得出来（`op_def.h:340`），但 tiling 侧
-**读不到** —— `gert::RuntimeAttrs` 只有 `GetListInt` / `GetListFloat` / `GetBool`，
-没有 `GetListBool`」。**那个结论是错的**，只查了有没有 `GetListBool` 这个方法名、
-没查有没有别的路。走的是通用指针 + 手工转换：
-
-```cpp
-// norm/batch_norm_grad/op_host/batch_norm_grad_tiling_infer_base.cpp:362
-auto outputMask = attrs->GetAttrPointer<gert::ContinuousVector>(PARAM_ATTRS_OUTPUT_MASK);
-OP_CHECK_IF(outputMask->GetSize() != 3, ...);
-auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
-enableDx = static_cast<bool>(outputMaskData[0]);
-```
-
-`layer_norm_grad_v3` 同样写法。整条链都通：UT faker 用
-`AnyValue::CreateFrom<std::vector<bool>>`、onnx 插件用
-`Operator::SetAttr(name, std::vector<bool>)`（`graph/operator.h:347`）、tiling 侧
-用上面那个。所以 `bias_mask` 改成了 ListBool（和房间的 `output_mask` 同形，也不用
-再做位运算）。
-
-`relu` 反而**不能**是 ListBool —— 它现在是四态的 ReluMode，装不进布尔。
-
-#### 「声明了但还不支持」那七个
-
-tiling 侧 `CheckReservedAttrs` 逐个拒非缺省值并给明确报错，**不是静默忽略** ——
-忽略会让调用方以为自己开了空洞卷积 / 分组卷积，而算子按 1 算，板上只表现为数值
-不对。
-
-先例就是 ExtendConv2d 自己：它的 `enable_hf32` / `enable_relu0` / `enable_relu1` /
-`dual_output` 文档上都写着「Must be false」，拦在一个三行的
-`CheckExtendConv2DUnsupportCase` 里（`conv_forward_infershape.cpp:1095-1099`）。
-查过了：这种「保留属性」的成本就是**一个 guard 函数 + 一个下标常量**，不会串进
-tiling 的其它地方。
-
-一个警告：**CANN 自己给 ExtendConv2D 读 `enable_hf32` 的那条路是坏的。**
-`EXTENDCONV_ATTR_ENABLE_HF32_INDEX = 8`（`conv2d_v2_tiling_utils.h:69`）声明了零
-引用，唯一调用点无条件传 Conv2DV2 的 index 7（`conv2d_v2_base_tiling.cpp:377`），
-而对 ExtendConv2D 来说 7 是 `pad_mode`、一个 String，被 `GetBool` 读。只因为
-`GetConvParasHf32Mode` 在非全 fp32 时提前返回才没炸。这是「两张平行 index 表」
-这种写法的典型腐烂方式 —— 本算子的属性下标只有一张 constexpr 表、零个裸
-`GetInt(n)`，不会复现它。
+filters、bias、scale、relu_weight 均需两个实例；未使用的实例仍需非空占位张量。
+bias 在全 fp16 通路为 fp16，在 int8、int8→fp16、A16W8 通路为 int32；其类型和
+kernel 处理方式保持不变。relu_weight 为 float32，目前不读取；模式 2/3 会在 host 被拒绝。
 
 #### 没有采纳 ExtendConv2d 的哪些东西
 

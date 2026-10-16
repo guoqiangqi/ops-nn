@@ -131,8 +131,8 @@ TILING_DATA_FIELD_DEF(uint32_t, yPlaneM);
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
 
 // ---- 逐层的量化配置（和形状无关）----
-// 定点定标。A16W16 来自私有属性 fixed_shift 的两项，范围 [0,58]；A16W8 conv1 的
-// fixedShift1 来自私有属性 a16w8_shift（上一版叫 a16w8_shift1），范围 [0,29]。kernel 按模板选择对应语义。
+// Private fixed_shift_value supplies both layer shifts. A16W16 accepts [0,58];
+// A16W8 uses only fixedShift1 and currently accepts [0,29]. Serialized layout is unchanged.
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift1);
 TILING_DATA_FIELD_DEF(uint32_t, fixedShift2);
 // bias 是可选输入；relu 是可选属性。都按 0/1 下发，kernel 侧转成 bool。

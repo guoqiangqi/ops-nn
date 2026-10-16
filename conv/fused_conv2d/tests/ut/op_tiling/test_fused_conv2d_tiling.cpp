@@ -64,9 +64,8 @@ namespace {
 namespace S = FusedConv2dShape;
 namespace G = fc2d_golden;
 
-// 厂商在 5102 上的工作点，和 PrivateAttr 注册的 fixed_shift 缺省一致。
-// 单独起个名字是为了让用例读起来是「我显式给了缺省值」，而不是一个裸的 42。
-constexpr int64_t DEFAULT_FIXED_SHIFT_UT = 42;
+// Private registration default; historical numerical cases explicitly retain 42.
+constexpr int64_t DEFAULT_FIXED_SHIFT_UT = 0;
 
 constexpr uint32_t MEM_SIZE_4K = 4096;
 constexpr uint32_t AIC_NUM_5102 = 8;
@@ -177,7 +176,6 @@ struct Invocation {
     // tiling 自己那道 RequiredAttrsPresent 后备校验。
     bool withAttrs = true;
     int64_t shift1 = 42, shift2 = 42;
-    int64_t a16w8Shift = 29;
     bool withPrivateAttrs = true;
     bool withSdkReservedAttr = true;
     bool withTrailingRuntimeAttrs = false;
@@ -187,17 +185,17 @@ struct Invocation {
     // 单独拿出来是为了能构造「长度不对」和「模式还不支持」这两种非法输入 ——
     // 短列表**不会**被补成缺省，算子会直接拒。
     std::vector<int64_t> reluModes{1, 1};
-    std::vector<int64_t> strides{1, 2};
-    std::vector<int64_t> pads{1, 1};
+    std::vector<int64_t> strides{1, 1, 2, 2};
+    std::vector<int64_t> pads{1, 1, 1, 1, 1, 1, 1, 1};
     // ---- 从 ExtendConv2d 继承、声明了但还不支持的那七个。缺省值就是 IR 缺省，
     // 所以正常用例完全不受影响；改动其中任何一个都该被 tiling 拒掉。
-    std::vector<int64_t> dilations{1, 1, 1, 1};
-    int64_t groups = 1;
+    std::vector<int64_t> dilations{1, 1, 1, 1, 1, 1, 1, 1};
+    std::vector<int64_t> groups{1,1};
     const char* dataFormat = "NCHW";
-    int64_t offsetX = 0;
+    std::vector<int64_t> offsetX{0,0};
     const char* roundMode = "rint";
     const char* padMode = "SPECIFIC";
-    bool enableHf32 = false;
+    std::vector<bool> enableHf32{false,false};
     const char* npuArch = "5102";
 };
 
@@ -226,8 +224,8 @@ Invocation FromCase(const G::Case& c, int elemBytes)
     iv.hasQ2 = elemBytes == 1;
     iv.f1Origin = {c.cout1, c.ci, c.kh1, c.kw1};
     iv.f2Origin = {c.cout2, c.cout1, c.Kh2(), c.Kw2()};
-    iv.strides = {c.stride1, c.stride2};
-    iv.pads = {c.padH1, c.padW1, c.padH2, c.padW2};
+    iv.strides = {c.stride1, c.stride1, c.stride2, c.stride2};
+    iv.pads = {c.padH1, c.padH1, c.padW1, c.padW1, c.padH2, c.padH2, c.padW2, c.padW2};
     return iv;
 }
 
@@ -365,45 +363,41 @@ TilingResult RunTiling(const Invocation& iv)
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
     if (iv.withAttrs) {
         // **顺序就是 fused_conv2d_def.cpp 里 Attr() 的调用顺序**，属性下标按位置算。
-        // 这一版按 ExtendConv2d 的原型重排过：dtype 提到第 0 位（两个 quant_conv
-        // 兄弟也是这么排的），bias_mask 排第 1 位且类型改成 ListBool。
+        // Required bias_mask precedes optional dtype; both use the shared index table.
         //
         // **必须全给或全不给。** 属性是按位置取的，不能只漏掉中间某一个 ——
         // 放在这个块外面会让 withAttrs=false 的用例把后面的属性挤到 0/1 号位上，
         // 于是 tiling 读 dtype 读到的是别人的值。踩过一次：症状是
         // 「bias_mask=0x1（置位 1 个）」，看着像用例把 mask 写错了。
-        attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
         attrs.emplace_back("bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(biasMask));
+        attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(yDt)));
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.pads));
         attrs.emplace_back("dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.dilations));
-        attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.groups));
+        attrs.emplace_back("groups", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.groups));
         attrs.emplace_back("data_format",
                            Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.dataFormat)));
-        attrs.emplace_back("offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(iv.offsetX));
+        attrs.emplace_back("offset_x", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.offsetX));
         attrs.emplace_back("round_mode",
                            Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.roundMode)));
         attrs.emplace_back("pad_mode",
                            Ops::NN::AnyValue::CreateFrom<std::string>(std::string(iv.padMode)));
-        attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(iv.enableHf32));
-        attrs.emplace_back("relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
+        attrs.emplace_back("enable_hf32", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>(iv.enableHf32));
+        attrs.emplace_back("enable_relu", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(iv.reluModes));
         EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT));
         // AscendC get_op_tiling.py adds this SDK-only slot before PrivateAttr.
-        // The static prefix is 12 public + 1 SDK + 2 private; extra runtime attrs may follow.
+        // The static prefix is 12 public + 1 SDK + 1 private; extra runtime attrs may follow.
         if (iv.withSdkReservedAttr) {
             attrs.emplace_back("ascendc_op_para_size",
                                Ops::NN::AnyValue::CreateFrom<int64_t>(2 * 1024 * 1024));
         }
-        if (iv.withPrivateAttrs) {
-            const auto shifts = iv.useFixedShiftOverride ? iv.fixedShiftOverride
-                                                        : std::vector<int64_t>{iv.shift1, iv.shift2};
-            attrs.emplace_back(FusedConv2dAttrs::FIXED_SHIFT_ATTR,
-                               Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shifts));
-            attrs.emplace_back(FusedConv2dAttrs::A16W8_SHIFT_ATTR,
-                               Ops::NN::AnyValue::CreateFrom<int64_t>(iv.a16w8Shift));
-            EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT) +
-                                        (iv.withSdkReservedAttr ? 1U : 0U) + 2U);
-        }
+        const auto shifts = !iv.withPrivateAttrs ? std::vector<int64_t>{0,0} :
+            (iv.useFixedShiftOverride ? iv.fixedShiftOverride : std::vector<int64_t>{iv.shift1, iv.shift2});
+        // Real GE contexts materialize the registered private default when omitted.
+        attrs.emplace_back(FusedConv2dAttrs::FIXED_SHIFT_ATTR,
+                           Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(shifts));
+        EXPECT_EQ(attrs.size(), static_cast<size_t>(FusedConv2dAttrs::PUBLIC_ATTR_COUNT) +
+                                    (iv.withSdkReservedAttr ? 1U : 0U) + 1U);
         if (iv.withTrailingRuntimeAttrs) {
             attrs.emplace_back("runtime_private_shift_copy",
                                Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({42, 42}));
@@ -508,12 +502,13 @@ Invocation MixedTarget()
     iv.hasQ1 = true;
     iv.hasDeq = true;
     iv.dtype = ge::DT_FLOAT16;
-    iv.filterDtype = ge::DT_INT8;
+    iv.filterDtype = ge::DT_INT8; iv.shift1 = 29;
     iv.biasDtype = ge::DT_INT32;
     iv.yDtype = ge::DT_FLOAT16;
 
-    iv.strides = {2, 2};
-    iv.pads = {1, 1};
+    iv.strides = {2, 2, 2, 2};
+    iv.pads = {1, 1, 1, 1, 1, 1, 1, 1};
+    iv.shift1 = 29;
     return iv;
 }
 
@@ -663,9 +658,9 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
         iv.y = {1, 256, 18, 7};
         iv.bias1Len = 192; iv.bias2Len = 256; iv.q1Len = 192; iv.deqLen = 256;
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
-        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8; iv.shift1 = 29;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.strides = {1, 2}; iv.pads = {1, 1};
+        iv.strides = {1, 1, 2, 2}; iv.pads = {1, 1, 1, 1, 1, 1, 1, 1};
         const TilingResult r = RunTiling(iv);
         EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例一";
         if (r.status == ge::GRAPH_SUCCESS) {
@@ -685,9 +680,9 @@ TEST_F(FusedConv2dTiling, reported_a16w8_192ch_shapes)
         iv.y = {1, 256, 18, 7};
         iv.bias1Len = 256; iv.bias2Len = 256; iv.q1Len = 256; iv.deqLen = 256;
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
-        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8; iv.shift1 = 29;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.strides = {2, 1}; iv.pads = {1, 1};
+        iv.strides = {2, 2, 1, 1}; iv.pads = {1, 1, 1, 1, 1, 1, 1, 1};
         const TilingResult r = RunTiling(iv);
         EXPECT_EQ(r.status, ge::GRAPH_SUCCESS) << "用例二";
         if (r.status == ge::GRAPH_SUCCESS) {
@@ -743,9 +738,9 @@ TEST_F(FusedConv2dTiling, ho2_44_shapes_are_not_column_split)
         iv.bias1Len = 128; iv.bias2Len = c.cout2;
         iv.q1Len = 128; iv.deqLen = c.cout2;
         iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
-        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+        iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8; iv.shift1 = 29;
         iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-        iv.strides = {1, 1}; iv.pads = {1, 1};
+        iv.strides = {1, 1, 1, 1}; iv.pads = {1, 1, 1, 1, 1, 1, 1, 1};
         const TilingResult r = RunTiling(iv);
         ASSERT_EQ(r.status, ge::GRAPH_SUCCESS) << c.name;
         EXPECT_EQ(r.data.ho2, 44U) << c.name;
@@ -833,9 +828,9 @@ TEST_F(FusedConv2dTiling, ho2_22_shape_keeps_six_cores_on_purpose)
     iv.y = {1, 256, 22, 40};
     iv.bias1Len = 256; iv.bias2Len = 256; iv.q1Len = 256; iv.deqLen = 256;
     iv.hasBias = true; iv.hasQ1 = true; iv.hasDeq = true;
-    iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8;
+    iv.dtype = ge::DT_FLOAT16; iv.filterDtype = ge::DT_INT8; iv.shift1 = 29;
     iv.biasDtype = ge::DT_INT32; iv.yDtype = ge::DT_FLOAT16;
-    iv.strides = {1, 1}; iv.pads = {1, 1};
+    iv.strides = {1, 1, 1, 1}; iv.pads = {1, 1, 1, 1, 1, 1, 1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.ho2, 22U);
@@ -1116,7 +1111,7 @@ TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
     EXPECT_EQ(RunTiling(dil).status, ge::GRAPH_FAILED) << "dilations";
 
     Invocation grp = BaseFp16();
-    grp.groups = 2;
+    grp.groups = {1,2};
     EXPECT_EQ(RunTiling(grp).status, ge::GRAPH_FAILED) << "groups";
 
     Invocation fmt = BaseFp16();
@@ -1124,7 +1119,7 @@ TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
     EXPECT_EQ(RunTiling(fmt).status, ge::GRAPH_FAILED) << "data_format";
 
     Invocation off = BaseFp16();
-    off.offsetX = 3;
+    off.offsetX = {0,3};
     EXPECT_EQ(RunTiling(off).status, ge::GRAPH_FAILED) << "offset_x";
 
     Invocation rnd = BaseFp16();
@@ -1136,7 +1131,7 @@ TEST_F(FusedConv2dTiling, rejects_reserved_attrs_that_are_not_implemented_yet)
     EXPECT_EQ(RunTiling(pm).status, ge::GRAPH_FAILED) << "pad_mode";
 
     Invocation hf = BaseFp16();
-    hf.enableHf32 = true;
+    hf.enableHf32 = {false,true};
     EXPECT_EQ(RunTiling(hf).status, ge::GRAPH_FAILED) << "enable_hf32";
 }
 
@@ -1243,8 +1238,8 @@ TEST_F(FusedConv2dTiling, geometry_defaults_apply_unit_stride_and_zero_padding_t
     G::Case c{"geometry_defaults", 1, 32, 8, 9, 64, 96, 3, 3,
               /*s1*/1, /*s2*/1, /*pH1*/0, /*pW1*/0, /*pH2*/0, /*pW2*/0, true, true};
     Invocation iv = FromCase(c, 2);
-    iv.strides = {1, 1};
-    iv.pads = {0, 0, 0, 0};
+    iv.strides = {1, 1, 1, 1};
+    iv.pads = {0, 0, 0, 0, 0, 0, 0, 0};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.stride1, 1U);
@@ -1285,7 +1280,7 @@ TEST_F(FusedConv2dTiling, rejects_malformed_explicit_pads_instead_of_defaulting)
 
 // Missing private metadata uses the same defaults as PrivateAttr registration;
 // public relu retains its IR default. Public/private positions must not overlap.
-TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
+TEST_F(FusedConv2dTiling, optional_attrs_default_to_zero)
 {
     Invocation iv = BaseFp16();
     iv.shift1 = DEFAULT_FIXED_SHIFT_UT;
@@ -1294,23 +1289,18 @@ TEST_F(FusedConv2dTiling, optional_attrs_default_to_the_vendor_working_point)
     iv.reluModes = {1, 1};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.data.fixedShift1, 42U) << "42 是厂商在 5102 上的工作点";
-    EXPECT_EQ(r.data.fixedShift2, 42U);
+    EXPECT_EQ(r.data.fixedShift1, 0U) << "registered default is zero";
+    EXPECT_EQ(r.data.fixedShift2, 0U);
     EXPECT_EQ(r.data.relu1, 1U) << "relu 缺省为开 —— 这个算子本身就是 conv+relu 的融合";
     EXPECT_EQ(r.data.relu2, 1U);
 }
 
 // pads 允许长度 2（H/W 同值）。非方核要用长度 4 的那种，上面的用例表里有。
-TEST_F(FusedConv2dTiling, pads_accepts_length_two)
+TEST_F(FusedConv2dTiling, rejects_legacy_short_padding)
 {
     Invocation iv = BaseFp16();
     iv.pads = {1, 1};
-    const TilingResult r = RunTiling(iv);
-    ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(r.data.padH1, 1U);
-    EXPECT_EQ(r.data.padW1, 1U);
-    EXPECT_EQ(r.data.padH2, 1U);
-    EXPECT_EQ(r.data.padW2, 1U);
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }
 
 // Each logical filter carries its own kernel dimensions; no kernel attribute is needed.
@@ -1456,7 +1446,7 @@ TEST_F(FusedConv2dTiling, preserves_private_prefix_with_trailing_runtime_attrs)
     EXPECT_EQ(fp16.data.fixedShift2, 37U);
     iv = MixedTarget();
     iv.withTrailingRuntimeAttrs = true;
-    iv.a16w8Shift = 27;
+    iv.shift1 = 27;
     const TilingResult mixed = RunTiling(iv);
     ASSERT_EQ(mixed.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(mixed.data.fixedShift1, 27U);
@@ -1465,7 +1455,7 @@ TEST_F(FusedConv2dTiling, preserves_private_prefix_with_trailing_runtime_attrs)
 TEST_F(FusedConv2dTiling, rejects_static_layout_without_sdk_reserved_slot)
 {
     Invocation legacy = BaseFp16();
-    legacy.withSdkReservedAttr = false; // old public12 + private2 layout
+    legacy.withSdkReservedAttr = false; // missing SDK reserved slot
     EXPECT_EQ(RunTiling(legacy).status, ge::GRAPH_FAILED);
     legacy.withPrivateAttrs = false; // public12 alone is not a static layout either
     EXPECT_EQ(RunTiling(legacy).status, ge::GRAPH_FAILED);
@@ -1475,15 +1465,11 @@ TEST_F(FusedConv2dTiling, private_shift_registration_preserves_order_and_default
 {
     const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedConv2d");
     ASSERT_NE(impl, nullptr);
-    ASSERT_EQ(impl->private_attrs.size(), 2U);
-    EXPECT_STREQ(impl->private_attrs[0].first.GetString(), FusedConv2dAttrs::FIXED_SHIFT_ATTR);
-    EXPECT_STREQ(impl->private_attrs[1].first.GetString(), FusedConv2dAttrs::A16W8_SHIFT_ATTR);
+    ASSERT_EQ(impl->private_attrs.size(), 1U);
+    EXPECT_STREQ(impl->private_attrs[0].first.GetString(), "fixed_shift_value");
     const auto* shifts = impl->private_attrs[0].second.Get<std::vector<int64_t>>();
     ASSERT_NE(shifts, nullptr);
-    EXPECT_EQ(*shifts, (std::vector<int64_t>{42, 42}));
-    const auto* a16w8Shift = impl->private_attrs[1].second.Get<int64_t>();
-    ASSERT_NE(a16w8Shift, nullptr);
-    EXPECT_EQ(*a16w8Shift, 29);
+    EXPECT_EQ(*shifts, (std::vector<int64_t>{0,0}));
 }
 
 TEST_F(FusedConv2dTiling, private_shift_overrides_reach_each_layer)
@@ -1497,9 +1483,8 @@ TEST_F(FusedConv2dTiling, private_shift_overrides_reach_each_layer)
     EXPECT_EQ(fp16Result.data.fixedShift2, 37U);
 
     Invocation mixed = MixedTarget();
-    mixed.shift1 = 34; // A16W8 conv1 reads its independent private attr instead.
     mixed.shift2 = 37;
-    mixed.a16w8Shift = 27;
+    mixed.shift1 = 27;
     const TilingResult mixedResult = RunTiling(mixed);
     ASSERT_EQ(mixedResult.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(mixedResult.data.fixedShift1, 27U);
@@ -1520,15 +1505,15 @@ TEST_F(FusedConv2dTiling, private_a16w8_shift_preserves_29_bit_range)
 {
     for (int64_t shift : {int64_t{-1}, int64_t{30}}) {
         Invocation iv = MixedTarget();
-        iv.a16w8Shift = shift;
+        iv.shift1 = shift;
         EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
     }
     Invocation iv = MixedTarget();
     iv.withPrivateAttrs = false;
     const TilingResult result = RunTiling(iv);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.data.fixedShift1, 29U);
-    EXPECT_EQ(result.data.fixedShift2, 42U);
+    EXPECT_EQ(result.data.fixedShift1, 0U);
+    EXPECT_EQ(result.data.fixedShift2, 0U);
 }
 
 TEST_F(FusedConv2dTiling, rejects_out_of_range_fixed_shift)
@@ -1641,8 +1626,8 @@ TEST_F(FusedConv2dTiling, accepts_very_wide_fmap_with_narrow_cout2)
     iv.dtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
 
-    iv.strides = {1, 7};
-    iv.pads = {0, 0, 0, 0};
+    iv.strides = {1, 1, 7, 7};
+    iv.pads = {0, 0, 0, 0, 0, 0, 0, 0};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.cout2, 2U) << "cout2 必须从 y 取；按 fz2N*16 推会得到 16";
@@ -1672,8 +1657,8 @@ TEST_F(FusedConv2dTiling, very_wide_fmap_with_dequant_to_fp16)
     iv.dtype = ge::DT_INT8;
     iv.biasDtype = ge::DT_INT32;
 
-    iv.strides = {1, 7};
-    iv.pads = {0, 0, 0, 0};
+    iv.strides = {1, 1, 7, 7};
+    iv.pads = {0, 0, 0, 0, 0, 0, 0, 0};
     const TilingResult r = RunTiling(iv);
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(r.data.cout2, 2U);
@@ -1728,7 +1713,8 @@ TEST_F(FusedConv2dTiling, rejects_inconsistent_filter_origin_and_storage)
 TEST_F(FusedConv2dTiling, rejects_unrepresentable_padded_extents_before_shared_geometry)
 {
     for (const auto& pads : std::vector<std::vector<int64_t>>{
-            {std::numeric_limits<int>::max(), 0}, {0, std::numeric_limits<int>::max()}}) {
+            {std::numeric_limits<int>::max(), std::numeric_limits<int>::max(), 0,0,0,0,0,0},
+            {0,0,std::numeric_limits<int>::max(),std::numeric_limits<int>::max(),0,0,0,0}}) {
         Invocation iv = BaseFp16();
         iv.pads = pads;
         EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
@@ -1747,18 +1733,17 @@ TEST_F(FusedConv2dTiling, primary_fractal_z_format_accepts_subformat_and_rejects
 
 TEST_F(FusedConv2dTiling, required_optional_and_private_attribute_positions_are_independent)
 {
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_DTYPE, 0U);
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_BIAS_MASK, 1U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_DTYPE, 1U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_BIAS_MASK, 0U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_STRIDES, 2U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_PADS, 3U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_DILATIONS, 4U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_ENABLE_HF32, 10U);
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_RELU, 11U);
+    EXPECT_EQ(FusedConv2dAttrs::ATTR_ENABLE_RELU, 11U);
     EXPECT_EQ(FusedConv2dAttrs::PUBLIC_ATTR_COUNT, 12U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_ASCENDC_OP_PARA_SIZE, 12U);
     EXPECT_EQ(FusedConv2dAttrs::ATTR_FIXED_SHIFT, 13U);
-    EXPECT_EQ(FusedConv2dAttrs::ATTR_A16W8_SHIFT, 14U);
-    EXPECT_EQ(FusedConv2dAttrs::RUNTIME_ATTR_COUNT, 15U);
+    EXPECT_EQ(FusedConv2dAttrs::RUNTIME_ATTR_COUNT, 14U);
     G::Case c{"ordered_attrs", 1, 32, 8, 9, 64, 96, 3, 3,
               2, 2, 1, 1, 1, 1, true, false};
     Invocation iv = FromCase(c, 2);
@@ -1779,4 +1764,27 @@ TEST_F(FusedConv2dTiling, required_optional_and_private_attribute_positions_are_
     EXPECT_EQ(result.data.relu2, 0U);
     EXPECT_EQ(result.data.fixedShift1, 34U);
     EXPECT_EQ(result.data.fixedShift2, 37U);
+}
+
+TEST_F(FusedConv2dTiling, rejects_unequal_strides_and_asymmetric_padding)
+{
+    for (auto strides : {std::vector<int64_t>{1,2,2,2}, {1,1,2,3}, {0,0,1,1}}) {
+        auto iv = BaseFp16(); iv.strides = strides;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    }
+    for (size_t i = 0; i < 8; ++i) {
+        auto iv = BaseFp16(); iv.pads = std::vector<int64_t>(8, 1); iv.pads[i] = 0;
+        EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    }
+}
+TEST_F(FusedConv2dTiling, rejects_reserved_lists_with_wrong_length)
+{
+    auto iv = BaseFp16(); iv.dilations = {1,1,1,1};
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16(); iv.groups = {1};
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16(); iv.offsetX = {0};
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
+    iv = BaseFp16(); iv.enableHf32 = {false};
+    EXPECT_EQ(RunTiling(iv).status, ge::GRAPH_FAILED);
 }

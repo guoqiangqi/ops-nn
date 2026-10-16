@@ -12,6 +12,7 @@
 #include <vector>
 #include <limits>
 #include "infer_shape_context_faker.h"
+#include "infer_datatype_context_faker.h"
 #include "op_impl_registry.h"
 
 namespace {
@@ -24,8 +25,8 @@ gert::Shape Shape(const std::vector<int64_t>& dims)
 
 ge::graphStatus Infer(const std::vector<int64_t>& logical1, const std::vector<int64_t>& logical2,
                       ge::Format origin, gert::Shape& output, bool omitGeometryAttrs = false,
-                      const std::vector<int64_t>& strides = {1, 2},
-                      const std::vector<int64_t>& pads = {0, 1, 1, 0})
+                      const std::vector<int64_t>& strides = {1, 1, 2, 2},
+                      const std::vector<int64_t>& pads = {0, 0, 1, 1, 1, 1, 0, 0})
 {
     auto x = Shape({1, 32, 20, 30});
     auto f1 = Shape(logical1);
@@ -40,8 +41,8 @@ ge::graphStatus Infer(const std::vector<int64_t>& logical1, const std::vector<in
         .InputShapes(inputs)
         .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW);
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
-        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
-        {"bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({true, true})}};
+        {"bias_mask", Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({true, true})},
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}};
     if (!omitGeometryAttrs) {
         attrs.emplace_back("strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides));
         attrs.emplace_back("pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads));
@@ -114,11 +115,58 @@ TEST(FusedConv2dInferShape, malformed_geometry_and_unrepresentable_padding_are_r
     gert::Shape output;
     for (const auto& strides : std::vector<std::vector<int64_t>>{{}, {1}, {0, 1}, {1, -1}}) {
         EXPECT_EQ(Infer({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, false,
-                        strides, {0, 0}), ge::GRAPH_FAILED);
+                        strides, {0,0,0,0,0,0,0,0}), ge::GRAPH_FAILED);
     }
     for (const auto& pads : std::vector<std::vector<int64_t>>{{}, {0}, {-1, 0},
              {std::numeric_limits<int>::max(), 0}, {0, std::numeric_limits<int>::max()}}) {
         EXPECT_EQ(Infer({64, 32, 3, 3}, {96, 64, 3, 3}, ge::FORMAT_NCHW, output, false,
-                        {1, 1}, pads), ge::GRAPH_FAILED);
+                        {1,1,1,1}, pads), ge::GRAPH_FAILED);
+    }
+}
+
+namespace {
+ge::graphStatus InferDtype(ge::DataType input, int64_t attr, bool omitted, ge::DataType& output)
+{
+    gert::InferDataTypeContextFaker faker;
+    faker.SetOpType("FusedConv2d").NodeIoNum(9,1).IrInstanceNum({1,2,2,2,2},{1});
+    std::vector<std::pair<std::string,Ops::NN::AnyValue>> attrs={
+        {"bias_mask",Ops::NN::AnyValue::CreateFrom<std::vector<bool>>({false,false})}};
+    if (!omitted) { attrs.emplace_back("dtype",Ops::NN::AnyValue::CreateFrom<int64_t>(attr)); }
+    faker.NodeAttrs(attrs);
+    std::vector<ge::DataType> dtypes(9,input); std::vector<void*> ptrs;
+    for (auto& dt:dtypes) { ptrs.push_back(&dt); }
+    ge::DataType out=ge::DT_UNDEFINED;
+    faker.InputDataTypes(ptrs).OutputDataTypes({&out});
+    auto holder=faker.Build(); auto* context=holder.GetContext<gert::InferDataTypeContext>();
+    auto* impl=gert::OpImplRegistry::GetInstance().GetOpImpl("FusedConv2d");
+    if (!context||!impl||!impl->infer_datatype) { return ge::GRAPH_FAILED; }
+    const auto status=impl->infer_datatype(context); output=context->GetOutputDataType(0); return status;
+}
+}
+TEST(FusedConv2dInferDataType, DefaultFollowsInputAndExplicitOutputIsHonored)
+{
+    ge::DataType output;
+    for (auto input:{ge::DT_FLOAT16,ge::DT_INT8}) {
+        ASSERT_EQ(InferDtype(input,-1,true,output),ge::GRAPH_SUCCESS); EXPECT_EQ(output,input);
+        ASSERT_EQ(InferDtype(input,-1,false,output),ge::GRAPH_SUCCESS); EXPECT_EQ(output,input);
+        for (auto explicitType:{ge::DT_FLOAT16,ge::DT_INT8}) {
+            ASSERT_EQ(InferDtype(input,explicitType,false,output),ge::GRAPH_SUCCESS); EXPECT_EQ(output,explicitType);
+        }
+    }
+    EXPECT_EQ(InferDtype(ge::DT_INT8,0,false,output),ge::GRAPH_FAILED);
+    EXPECT_EQ(InferDtype(ge::DT_FLOAT,-1,false,output),ge::GRAPH_FAILED);
+}
+
+TEST(FusedConv2dInferShape, RejectsUnequalStridesAndEachAsymmetricPaddingSide)
+{
+    gert::Shape output;
+    EXPECT_EQ(Infer({64,32,3,3},{96,64,3,3},ge::FORMAT_NCHW,output,false,
+                    {1,2,1,1},{0,0,0,0,0,0,0,0}),ge::GRAPH_FAILED);
+    EXPECT_EQ(Infer({64,32,3,3},{96,64,3,3},ge::FORMAT_NCHW,output,false,
+                    {1,1,1,2},{0,0,0,0,0,0,0,0}),ge::GRAPH_FAILED);
+    for (size_t i=0;i<8;++i) {
+        std::vector<int64_t> pads(8,1); pads[i]=0;
+        EXPECT_EQ(Infer({64,32,3,3},{96,64,3,3},ge::FORMAT_NCHW,output,false,
+                        {1,1,1,1},pads),ge::GRAPH_FAILED);
     }
 }

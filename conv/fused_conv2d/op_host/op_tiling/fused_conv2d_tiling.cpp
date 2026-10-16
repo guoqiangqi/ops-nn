@@ -118,7 +118,7 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
     return (p == nullptr) ? dflt : *p;
 }
 
-// dtype / bias_mask remain required; strides / pads have explicit defaults.
+// Only bias_mask is required; dtype and convolution geometry have explicit defaults.
 //
 // 判据用 GetAttrNum() 的边界 + 取值指针是否为空：REQUIRED 被真正执行时这条恒真，
 // 所以它平时是死代码；而它一旦触发，说明有一条路径绕过了 Verify，那更该知道。
@@ -131,7 +131,6 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
         ReqKind kind;
     };
     static const Req kReq[] = {
-        {ATTR_DTYPE, "dtype", ReqKind::kInt},
         // bias_mask 是 ListBool，取法和 ListInt 不同 —— GetListInt 对它返回
         // nullptr，拿 GetListInt 判存在会把「给了」误判成「没给」。
         {ATTR_BIAS_MASK, "bias_mask", ReqKind::kListBool},
@@ -172,30 +171,20 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
 inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char* nodeName)
 {
     const size_t count = attrs == nullptr ? 0 : attrs->GetAttrNum();
-    // Both private attrs may be absent in an explicit default-only context.
+    // GE materializes the registered private default even when the producer omits it.
     // Actual AscendC compilation may append further registry-private attrs.
     // Their tail must not shift the public/SDK/private prefix used here.
-    if (count == ATTR_FIXED_SHIFT || count >= RUNTIME_ATTR_COUNT) {
+    if (count >= RUNTIME_ATTR_COUNT) {
         return true;
     }
     OP_LOGE(nodeName,
-            "fused_conv2d: invalid static RuntimeAttrs layout (%zu attrs): expected "
-            "%zu public + 1 compiler-injected ascendc_op_para_size, optionally followed "
-            "by both private shift attrs (%zu or at least %zu total). The compiler slot is not "
-            "a public operator parameter",
-            count, static_cast<size_t>(PUBLIC_ATTR_COUNT), static_cast<size_t>(ATTR_FIXED_SHIFT),
-            static_cast<size_t>(RUNTIME_ATTR_COUNT));
+            "fused_conv2d: invalid RuntimeAttrs layout (%zu attrs): expected %zu public + "
+            "1 compiler-injected ascendc_op_para_size + 1 private fixed_shift_value (at least %zu total)",
+            count, static_cast<size_t>(PUBLIC_ATTR_COUNT), static_cast<size_t>(RUNTIME_ATTR_COUNT));
     return false;
 }
 
-// 读一个「每层一个」的 ListInt 属性（private fixed_shift / public relu）。
-// 不给就全取缺省；**给了就必须正好 NUM_CONVS 个**。
-//
-// 为什么不像 ReadPads 那样容忍短列表：pads 的短形式（长度 2）有明确语义
-// —— H 和 W 同值；而这两个属性的短列表没有任何合理解释，静默补缺省会让调用方
-// 给的那个值被悄悄丢掉。两边的后果都是「不报错、只是数值不对」：
-// fixed_shift 写错一个值会让累加器溢出、结果的符号退化成掷硬币（这个算子踩过
-// 一次）；relu 多做一次也只是把负数钳成 0。所以这里宁可拒。
+// Per-layer integer lists must contain exactly two entries when present.
 inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
                             int64_t dflt, const char* nodeName, int64_t out[NUM_CONVS])
 {
@@ -283,44 +272,25 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
     if (attrs == nullptr) {
         return true;
     }
-    // dilations：ExtendConv2d 的缺省是 [1,1,1,1]（四维，含 N 和 C）。只要有任何
-    // 一项不是 1 就是真的空洞卷积，本算子的 img2col 不支持。
-    if (attrs->GetAttrNum() > ATTR_DILATIONS) {
-        const auto* v = attrs->GetListInt(ATTR_DILATIONS);
-        if (v != nullptr) {
-            const int64_t* p = v->GetData();
-            for (size_t i = 0; i < v->GetSize(); ++i) {
-                if (p[i] != 1) {
-                    OP_LOGE(nodeName,
-                            "fused_conv2d: dilations 目前只支持全 1（给的第 %zu 项是 %ld）。"
-                            "这个属性是照 ExtendConv2d 声明的，还没实现 —— 静默按 1 算会让"
-                            "结果不对而不报错，所以这里直接拒",
-                            i, static_cast<long>(p[i]));
-                    return false;
-                }
-            }
-        }
-    }
-    struct IntReq {
-        size_t idx;
-        const char* name;
-        int64_t want;
+    struct ListReq { size_t idx; const char* name; size_t count; int64_t value; };
+    static const ListReq kLists[] = {
+        {ATTR_DILATIONS, "dilations", 8, 1},
+        {ATTR_GROUPS, "groups", NUM_CONVS, 1},
+        {ATTR_OFFSET_X, "offset_x", NUM_CONVS, 0},
     };
-    static const IntReq kInts[] = {
-        {ATTR_GROUPS, "groups", 1},
-        {ATTR_OFFSET_X, "offset_x", 0},
-    };
-    for (const IntReq& r : kInts) {
-        if (attrs->GetAttrNum() <= r.idx) {
-            continue;
-        }
-        const int64_t* p = attrs->GetInt(r.idx);
-        if (p != nullptr && *p != r.want) {
-            OP_LOGE(nodeName,
-                    "fused_conv2d: %s 目前只支持 %ld（给的是 %ld）。这个属性是照 "
-                    "ExtendConv2d 声明的，还没实现",
-                    r.name, static_cast<long>(r.want), static_cast<long>(*p));
+    for (const auto& req : kLists) {
+        if (attrs->GetAttrNum() <= req.idx) { continue; }
+        const auto* values = attrs->GetListInt(req.idx);
+        if (values == nullptr) { continue; }
+        if (values->GetSize() != req.count) {
+            OP_LOGE(nodeName, "fused_conv2d: %s requires %zu entries", req.name, req.count);
             return false;
+        }
+        for (size_t i = 0; i < req.count; ++i) {
+            if (values->GetData()[i] != req.value) {
+                OP_LOGE(nodeName, "fused_conv2d: %s[%zu] must be %ld", req.name, i, req.value);
+                return false;
+            }
         }
     }
     struct StrReq {
@@ -347,13 +317,17 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
         }
     }
     if (attrs->GetAttrNum() > ATTR_ENABLE_HF32) {
-        const bool* p = attrs->GetBool(ATTR_ENABLE_HF32);
-        if (p != nullptr && *p) {
-            OP_LOGE(nodeName,
-                    "fused_conv2d: enable_hf32 目前只支持 false。本算子没有 fp32 通路；"
-                    "顺带 CANN 自己给 ExtendConv2D 读这个属性的那条路是坏的"
-                    "（下标表错位，conv2d_v2_base_tiling.cpp:377），不要照抄");
-            return false;
+        const auto* v = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_ENABLE_HF32);
+        if (v != nullptr) {
+            if (v->GetSize() != NUM_CONVS) {
+                OP_LOGE(nodeName, "fused_conv2d: enable_hf32 requires two entries");
+                return false;
+            }
+            const bool* values = static_cast<const bool*>(v->GetData());
+            if (values[0] || values[1]) {
+                OP_LOGE(nodeName, "fused_conv2d: enable_hf32 only supports [false,false]");
+                return false;
+            }
         }
     }
     return true;
@@ -365,45 +339,33 @@ int64_t DimOr(const gert::StorageShape* s, size_t i)
 }
 size_t NDims(const gert::StorageShape* s) { return s->GetStorageShape().GetDimNum(); }
 
-// pads 接受两种长度：
-//   2 -> [p1, p2]                        两个卷积各一个值，H 和 W 同值
-//   4 -> [padH1, padW1, padH2, padW2]    H 和 W 分开给
-// 非方核（1x3、3x1、1x7……）必须用长度 4 的那种：1x3 要 padH = 0、padW = 1，
-// 一个标量表达不了。长度 2 保留是为了让老调用方不用改。
+// Public four-sided padding is reduced to the existing symmetric kernel geometry.
 bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
               int& ph1, int& pw1, int& ph2, int& pw2)
 {
-    ph1 = 0; pw1 = 0; ph2 = 0; pw2 = 0;
-    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_PADS) {
-        return true;
-    }
-    // GetListInt 返回的是 TypedContinuousVector<int64_t>*，不是 ContinuousVector* ——
-    // 后者是它的**私有基类**，写成基类指针编不过（inaccessible base）。
+    ph1 = pw1 = ph2 = pw2 = 0;
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_PADS) { return true; }
     const auto* v = attrs->GetListInt(ATTR_PADS);
-    if (v == nullptr) {
-        return true;
-    }
-    if (v->GetSize() != 2 && v->GetSize() != 4) {
-        OP_LOGE(nodeName, "fused_conv2d: pads 必须为长度 2 或 4 的列表，实际 %zu 项",
-                static_cast<size_t>(v->GetSize()));
+    if (v == nullptr) { return true; }
+    if (v->GetSize() != 8) {
+        OP_LOGE(nodeName, "fused_conv2d: pads requires eight entries [T1,B1,L1,R1,T2,B2,L2,R2]");
         return false;
     }
     const int64_t* q = v->GetData();
-    for (size_t i = 0; i < v->GetSize(); ++i) {
+    for (size_t i = 0; i < 8; ++i) {
         if (q[i] < 0 || q[i] > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_conv2d: pads[%zu]=%ld 必须为可表示的非负整数", i, q[i]);
+            OP_LOGE(nodeName, "fused_conv2d: pads[%zu] must be a nonnegative int", i);
             return false;
         }
     }
-    if (v->GetSize() == 4) {
-        ph1 = static_cast<int>(q[0]);
-        pw1 = static_cast<int>(q[1]);
-        ph2 = static_cast<int>(q[2]);
-        pw2 = static_cast<int>(q[3]);
-    } else {
-        ph1 = pw1 = static_cast<int>(q[0]);
-        ph2 = pw2 = static_cast<int>(q[1]);
+    for (size_t i = 0; i < 8; i += 2) {
+        if (q[i] != q[i + 1]) {
+            OP_LOGE(nodeName, "fused_conv2d: pads must be symmetric: entries %zu and %zu differ", i, i + 1);
+            return false;
+        }
     }
+    ph1 = static_cast<int>(q[0]); pw1 = static_cast<int>(q[2]);
+    ph2 = static_cast<int>(q[4]); pw2 = static_cast<int>(q[6]);
     return true;
 }
 
@@ -443,32 +405,29 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
     return true;
 }
 
-// strides 省略时两层均为 1；显式列表必须正好两项，且步长为可表示的正整数。
+// [H1,W1,H2,W2], currently equal H/W strides within each convolution.
 bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0, int& o1)
 {
-    o0 = 1;
-    o1 = 1;
-    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_STRIDES) {
-        return true;
-    }
+    o0 = o1 = 1;
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_STRIDES) { return true; }
     const auto* v = attrs->GetListInt(ATTR_STRIDES);
-    if (v == nullptr) {
-        return true;
-    }
-    if (v->GetSize() != NUM_CONVS) {
-        OP_LOGE(nodeName, "fused_conv2d: strides 必须正好 %zu 项（每层一个），实际 %zu 项",
-                NUM_CONVS, static_cast<size_t>(v->GetSize()));
+    if (v == nullptr) { return true; }
+    if (v->GetSize() != 4) {
+        OP_LOGE(nodeName, "fused_conv2d: strides requires four entries [H1,W1,H2,W2]");
         return false;
     }
     const int64_t* p = v->GetData();
-    for (size_t i = 0; i < NUM_CONVS; ++i) {
+    for (size_t i = 0; i < 4; ++i) {
         if (p[i] <= 0 || p[i] > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_conv2d: strides[%zu]=%ld 必须为可表示的正整数", i, p[i]);
+            OP_LOGE(nodeName, "fused_conv2d: strides[%zu] must be a positive int", i);
             return false;
         }
     }
-    o0 = static_cast<int>(p[0]);
-    o1 = static_cast<int>(p[1]);
+    if (p[0] != p[1] || p[2] != p[3]) {
+        OP_LOGE(nodeName, "fused_conv2d: each convolution requires equal height and width strides");
+        return false;
+    }
+    o0 = static_cast<int>(p[0]); o1 = static_cast<int>(p[2]);
     return true;
 }
 // Geometry uses int arithmetic. Reject an unrepresentable padded extent before
@@ -657,8 +616,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
 
     auto attrs = context->GetAttrs();
-    // 属性对象本身必须在，但**不能**要求「至少 N 个」—— 属性全是 OPTIONAL，一个
-    // 都不传是合法的：int8 通路不用 fixed_shift，fp16 通路不用 scale 张量。
+    // Registered defaults are materialized before native tiling.
     if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
@@ -672,8 +630,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     if (!CheckPrivateAttrsLayout(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
-    // fixed_shift is private: the upstream parser/fusion supplies each layer value.
-    // Its registered default is the vendor working point 42, not a shape-derived shift.
+    // Private fixed_shift_value is supplied by upstream calibration, default [0,0].
     // 给了就必须在范围内 —— 越界拒绝，不夹紧：夹紧只会让结果差一个 2 的幂而不
     // 报错，照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
     int64_t fixedShift[NUM_CONVS];
@@ -683,13 +640,12 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     }
     const int64_t fs1v = fixedShift[0];
     const int64_t fs2v = fixedShift[1];
-    const int64_t* a16w8p = attrs->GetAttrNum() > ATTR_A16W8_SHIFT ? attrs->GetInt(ATTR_A16W8_SHIFT) : nullptr;
-    const int64_t a16w8Shift = (a16w8p == nullptr) ? DEFAULT_A16W8_SHIFT : *a16w8p;
-    const int64_t useFs1 = a16w8 ? a16w8Shift : fs1v;
+    const int64_t useFs1 = fs1v;
     const int64_t fs1Limit = a16w8 ? 29 : S::FIX_SHIFT_LEN_A16W16;
     if (useFs1 < 0 || useFs1 > fs1Limit || fs2v < 0 || fs2v > S::FIX_SHIFT_LEN_A16W16) {
-        OP_LOGE(context->GetNodeName(), "fused_conv2d: fixed_shift 越界（%ld / %ld），合法区间是 [0, %d]",
-                static_cast<long>(useFs1), static_cast<long>(fs2v), static_cast<int>(fs1Limit));
+        OP_LOGE(context->GetNodeName(),
+                "fused_conv2d: fixed_shift_value requires first entry in [0,%ld], second in [0,58]",
+                fs1Limit);
         return ge::GRAPH_FAILED;
     }
     // relu 每层一个，**值是硬件的 ReluMode 枚举**（见文件头的常量定义）：
@@ -707,7 +663,7 @@ static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
     // **2/3 今天一律拒**：斜率还没在 kernel 里落地。静默降级成普通 relu 会让
     // 调用方以为自己开了 leaky relu，而算子按斜率 0 算 —— 不报错、只是数值不对。
     int64_t reluModes[NUM_CONVS];
-    if (!ReadPerConvInts(attrs, ATTR_RELU, "relu", RELU_NORMAL, context->GetNodeName(), reluModes)) {
+    if (!ReadPerConvInts(attrs, ATTR_ENABLE_RELU, "enable_relu", RELU_NORMAL, context->GetNodeName(), reluModes)) {
         return ge::GRAPH_FAILED;
     }
     for (size_t c = 0; c < NUM_CONVS; ++c) {
@@ -1024,18 +980,9 @@ static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context
 
 static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* context)
 {
-    // y 的 dtype 由 **dtype 属性**说（房间惯例的名字，上一版叫 out_dtype）。
-    //
-    // 以前是推断出来的：「x int8 且没传 dequant_scale2」-> int8 出，否则 fp16 出。
-    // 三张定标表并进 scale list 之后那个判别**消失了** —— 下面两条通路的输入侧
-    // 完全同形，没有任何可读的差别：
-    //   x int8 + scale 2 个实例 -> y int8    （conv2 出口 VREQ8）
-    //   x int8 + scale 2 个实例 -> y fp16    （conv2 出口 VDEQF16）
-    // dtype 都是 uint64、实例数都是 2、形状也都是 [Cout1] 和 [Cout2]。
-    // 所以改成显式声明，这也比原来结实：「输出 dtype 由某个输入传没传决定」本身
-    // 很脆，原来那段注释自己就在警告下标容易弄错。
-    auto attrs = context->GetAttrs();
-    const int64_t outDt = ReadIntAttr(attrs, ATTR_DTYPE, static_cast<int64_t>(ge::DT_FLOAT16));
+    const auto* attrs = context->GetAttrs();
+    int64_t outDt = ReadIntAttr(attrs, ATTR_DTYPE, -1);
+    if (outDt == -1) { outDt = static_cast<int64_t>(context->GetInputDataType(0)); }
     if (outDt != static_cast<int64_t>(ge::DT_FLOAT16) && outDt != static_cast<int64_t>(ge::DT_INT8)) {
         OP_LOGE(context->GetNodeName(),
                 "fused_conv2d: dtype 只支持 DT_FLOAT16(%d) 和 DT_INT8(%d)，实际 %lld",
@@ -1050,12 +997,8 @@ static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* c
 IMPL_OP_INFERSHAPE(FusedConv2d)
     .InferShape(InferShapeForFusedConv2d)
     .InferDataType(InferDataTypeForFusedConv2d)
-    // A16W16: acc_int32 = real_sum * 2^(58-S), one S per convolution.
-    // Default 42 is the MC62 vendor working point. Upstream calibration must
-    // account for partial sums; neither shapes nor dtypes determine this value.
+    // A16W16 uses both layer values; A16W8 uses only the first in MMAD.
     .PrivateAttr(FusedConv2dAttrs::FIXED_SHIFT_ATTR,
                  std::vector<int64_t>{FusedConv2dAttrs::DEFAULT_FIXED_SHIFT,
-                                      FusedConv2dAttrs::DEFAULT_FIXED_SHIFT})
-    // A16W8 conv1 uses a separate 29-bit scale, preserving its previous semantics.
-    .PrivateAttr(FusedConv2dAttrs::A16W8_SHIFT_ATTR, FusedConv2dAttrs::DEFAULT_A16W8_SHIFT);
+                                      FusedConv2dAttrs::DEFAULT_FIXED_SHIFT});
 } // namespace ops

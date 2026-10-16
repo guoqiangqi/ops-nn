@@ -12,136 +12,91 @@
 #include <limits>
 #include <string>
 #include <vector>
-
 #include "../../../op_graph/fused_conv2d_proto.h"
 #include "../../../framework/fused_conv2d_onnx_plugin.cpp"
-
 namespace {
 void AddInts(ge::onnx::NodeProto& node, const char* name, const std::vector<int64_t>& values)
 {
-    auto* attr = node.add_attribute();
-    attr->set_name(name);
-    attr->set_type(ge::onnx::AttributeProto::INTS);
-    for (int64_t value : values) {
-        attr->add_ints(value);
-    }
+    auto* a=node.add_attribute(); a->set_name(name); a->set_type(ge::onnx::AttributeProto::INTS);
+    for (auto v:values) { a->add_ints(v); }
 }
-
 ge::onnx::NodeProto MakeNode()
 {
-    ge::onnx::NodeProto node;
-    node.set_op_type("FusedConv2d");
-    for (int i = 0; i < 9; ++i) {
-        node.add_input("input" + std::to_string(i));
-    }
-    auto* dtype = node.add_attribute();
-    dtype->set_name("dtype");
-    dtype->set_type(ge::onnx::AttributeProto::INT);
-    dtype->set_i(ge::DT_FLOAT16);
-    AddInts(node, "bias_mask", {1, 1});
-    return node;
+    ge::onnx::NodeProto node; node.set_op_type("FusedConv2d");
+    for (int i=0;i<9;++i) { node.add_input("input"+std::to_string(i)); }
+    AddInts(node,"bias_mask",{1,1}); return node;
 }
-
-std::vector<int64_t> GetInts(const ge::Operator& op, const char* name)
+std::vector<int64_t> GetInts(const ge::Operator& op,const char* name)
 {
-    std::vector<int64_t> values;
-    EXPECT_EQ(op.GetAttr(name, values), ge::GRAPH_SUCCESS);
-    return values;
+    std::vector<int64_t> v; EXPECT_EQ(op.GetAttr(name,v),ge::GRAPH_SUCCESS); return v;
 }
-} // namespace
-
-TEST(FusedConv2dOnnxPlugin, IrDefaultsAndOmittedGeometryAgree)
-{
-    ge::op::FusedConv2d dst("fc2d_default");
-    EXPECT_EQ(GetInts(dst, "strides"), (std::vector<int64_t>{1, 1}));
-    EXPECT_EQ(GetInts(dst, "pads"), (std::vector<int64_t>{0, 0, 0, 0}));
-    const auto node = MakeNode();
-    ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::SUCCESS);
-    EXPECT_EQ(GetInts(dst, "strides"), (std::vector<int64_t>{1, 1}));
-    EXPECT_EQ(GetInts(dst, "pads"), (std::vector<int64_t>{0, 0, 0, 0}));
 }
-
-TEST(FusedConv2dOnnxPlugin, ExplicitGeometryIsPreservedIncludingZeroPadding)
+TEST(FusedConv2dOnnxPlugin, DefaultsAndOptionalDtype)
 {
-    for (const auto& pads : std::vector<std::vector<int64_t>>{{0, 2}, {0, 2, 3, 0}}) {
-        auto node = MakeNode();
-        AddInts(node, "strides", {2, 3});
-        AddInts(node, "pads", pads);
-        ge::op::FusedConv2d dst("fc2d_explicit");
-        ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::SUCCESS);
-        EXPECT_EQ(GetInts(dst, "strides"), (std::vector<int64_t>{2, 3}));
-        EXPECT_EQ(GetInts(dst, "pads"), pads);
-    }
+    ge::op::FusedConv2d dst("defaults");
+    const auto node=MakeNode(); ASSERT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::SUCCESS);
+    int64_t dtype=0; ASSERT_EQ(dst.GetAttr("dtype",dtype),ge::GRAPH_SUCCESS); EXPECT_EQ(dtype,-1);
+    EXPECT_EQ(GetInts(dst,"strides"),(std::vector<int64_t>{1,1,1,1}));
+    EXPECT_EQ(GetInts(dst,"pads"),std::vector<int64_t>(8,0));
+    EXPECT_EQ(GetInts(dst,"dilations"),std::vector<int64_t>(8,1));
+    EXPECT_EQ(GetInts(dst,"groups"),(std::vector<int64_t>{1,1}));
+    EXPECT_EQ(GetInts(dst,"offset_x"),(std::vector<int64_t>{0,0}));
+    EXPECT_EQ(GetInts(dst,"enable_relu"),(std::vector<int64_t>{1,1}));
+    EXPECT_EQ(GetInts(dst,"fixed_shift_value"),(std::vector<int64_t>{0,0}));
+    std::vector<bool> hf; ASSERT_EQ(dst.GetAttr("enable_hf32",hf),ge::GRAPH_SUCCESS);
+    EXPECT_EQ(hf,(std::vector<bool>{false,false}));
 }
-
-TEST(FusedConv2dOnnxPlugin, StridesAndPadsCanBeOmittedIndependently)
+TEST(FusedConv2dOnnxPlugin, ExplicitGeometryAndPrivateCalibration)
 {
-    auto onlyStrides = MakeNode();
-    AddInts(onlyStrides, "strides", {2, 3});
-    ge::op::FusedConv2d stridesDst("fc2d_strides_only");
-    ASSERT_EQ(domi::ParseParamsFusedConv2d(&onlyStrides, stridesDst), domi::SUCCESS);
-    EXPECT_EQ(GetInts(stridesDst, "strides"), (std::vector<int64_t>{2, 3}));
-    EXPECT_EQ(GetInts(stridesDst, "pads"), (std::vector<int64_t>{0, 0, 0, 0}));
-
-    auto onlyPads = MakeNode();
-    AddInts(onlyPads, "pads", {0, 1, 2, 0});
-    ge::op::FusedConv2d padsDst("fc2d_pads_only");
-    ASSERT_EQ(domi::ParseParamsFusedConv2d(&onlyPads, padsDst), domi::SUCCESS);
-    EXPECT_EQ(GetInts(padsDst, "strides"), (std::vector<int64_t>{1, 1}));
-    EXPECT_EQ(GetInts(padsDst, "pads"), (std::vector<int64_t>{0, 1, 2, 0}));
+    auto node=MakeNode(); AddInts(node,"strides",{2,2,3,3});
+    AddInts(node,"pads",{0,0,2,2,3,3,0,0}); AddInts(node,"enable_relu",{0,1});
+    AddInts(node,"fixed_shift_value",{27,37});
+    ge::op::FusedConv2d dst("explicit"); ASSERT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::SUCCESS);
+    EXPECT_EQ(GetInts(dst,"strides"),(std::vector<int64_t>{2,2,3,3}));
+    EXPECT_EQ(GetInts(dst,"pads"),(std::vector<int64_t>{0,0,2,2,3,3,0,0}));
+    EXPECT_EQ(GetInts(dst,"enable_relu"),(std::vector<int64_t>{0,1}));
+    EXPECT_EQ(GetInts(dst,"fixed_shift_value"),(std::vector<int64_t>{27,37}));
 }
-
-TEST(FusedConv2dOnnxPlugin, RejectsMalformedExplicitGeometry)
+TEST(FusedConv2dOnnxPlugin, RejectsMalformedOrUnsupportedLists)
 {
-    const std::vector<std::pair<const char*, std::vector<int64_t>>> invalid = {
-        {"strides", {}}, {"strides", {1}}, {"strides", {1, 1, 1}},
-        {"strides", {0, 1}}, {"strides", {1, -1}},
-        {"strides", {1, static_cast<int64_t>(std::numeric_limits<int>::max()) + 1}},
-        {"pads", {}}, {"pads", {0}}, {"pads", {0, 0, 0}}, {"pads", {0, 0, 0, 0, 0}},
-        {"pads", {-1, 0}},
-        {"pads", {0, 0, 0, static_cast<int64_t>(std::numeric_limits<int>::max()) + 1}}};
-    for (const auto& attr : invalid) {
-        auto node = MakeNode();
-        AddInts(node, attr.first, attr.second);
-        ge::op::FusedConv2d dst("fc2d_invalid");
-        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED)
-            << attr.first << " length=" << attr.second.size();
+    const std::vector<std::pair<const char*,std::vector<int64_t>>> invalid={
+      {"strides",{}},{"strides",{1,2}},{"strides",{1,2,2,2}},{"strides",{1,1,2,3}},
+      {"strides",{0,0,1,1}}, {"strides",{1,1,2147483648LL,2147483648LL}},
+      {"pads",{0,0,0,0}}, {"pads",{0,1,0,0,0,0,0,0}}, {"pads",{-1,-1,0,0,0,0,0,0}},
+      {"dilations",{1,1,1,1}}, {"dilations",{1,1,1,1,1,1,2,1}},
+      {"groups",{1}}, {"groups",{1,2}}, {"offset_x",{0,1}},
+      {"enable_hf32",{0}}, {"enable_hf32",{0,1}}, {"enable_hf32",{0,2}},
+      {"enable_relu",{1}}, {"enable_relu",{0,2}}, {"enable_relu",{3,0}},
+      {"fixed_shift_value",{0}}, {"fixed_shift_value",{-1,0}}, {"fixed_shift_value",{0,59}}};
+    for (const auto& attr:invalid) {
+        auto node=MakeNode(); AddInts(node,attr.first,attr.second); ge::op::FusedConv2d dst("invalid");
+        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::FAILED)<<attr.first;
     }
 }
-
-TEST(FusedConv2dOnnxPlugin, RequiresDtypeAndBiasMaskAndRejectsRemovedKernelSize)
+TEST(FusedConv2dOnnxPlugin, RequiresOnlyBiasMaskAndRejectsOldNames)
 {
-    for (const std::string missing : {"dtype", "bias_mask"}) {
-        auto node = MakeNode();
-        for (int i = node.attribute_size() - 1; i >= 0; --i) {
-            if (node.attribute(i).name() == missing) { node.mutable_attribute()->DeleteSubrange(i, 1); }
-        }
-        ge::op::FusedConv2d dst("fc2d_missing_required");
-        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED);
+    auto missing=MakeNode(); missing.clear_attribute(); ge::op::FusedConv2d dst("missing");
+    EXPECT_EQ(domi::ParseParamsFusedConv2d(&missing,dst),domi::FAILED);
+    for (const auto* name:{"kernel_size","relu","fixed_shift","a16w8_shift"}) {
+        auto node=MakeNode(); AddInts(node,name,{1,1}); ge::op::FusedConv2d old("old");
+        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,old),domi::FAILED)<<name;
     }
-    auto node = MakeNode();
-    AddInts(node, "kernel_size", {3, 3});
-    ge::op::FusedConv2d dst("fc2d_removed_attr");
-    EXPECT_EQ(domi::ParseParamsFusedConv2d(&node, dst), domi::FAILED);
 }
-
-TEST(FusedConv2dOnnxPlugin, PrivateCalibrationDefaultsAndOverridesArePreserved)
+TEST(FusedConv2dOnnxPlugin, DtypeAndAttributeTypesAreChecked)
 {
-    auto node = MakeNode();
-    ge::op::FusedConv2d defaults("fc2d_private_defaults");
-    ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, defaults), domi::SUCCESS);
-    EXPECT_EQ(GetInts(defaults, "fixed_shift"), (std::vector<int64_t>{42, 42}));
-    int64_t shift = -1;
-    ASSERT_EQ(defaults.GetAttr("a16w8_shift", shift), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(shift, 29);
-    AddInts(node, "fixed_shift", {34, 37});
-    auto* attr = node.add_attribute();
-    attr->set_name("a16w8_shift");
-    attr->set_type(ge::onnx::AttributeProto::INT);
-    attr->set_i(27);
-    ge::op::FusedConv2d overrides("fc2d_private_overrides");
-    ASSERT_EQ(domi::ParseParamsFusedConv2d(&node, overrides), domi::SUCCESS);
-    EXPECT_EQ(GetInts(overrides, "fixed_shift"), (std::vector<int64_t>{34, 37}));
-    ASSERT_EQ(overrides.GetAttr("a16w8_shift", shift), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(shift, 27);
+    for (int64_t value:{int64_t{-1},int64_t{1},int64_t{2},int64_t{0},int64_t{3}}) {
+        auto node=MakeNode(); auto* a=node.add_attribute(); a->set_name("dtype");
+        a->set_type(ge::onnx::AttributeProto::INT); a->set_i(value); ge::op::FusedConv2d dst("dtype");
+        EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,dst),value==-1||value==1||value==2?domi::SUCCESS:domi::FAILED);
+    }
+    auto node=MakeNode(); auto* a=node.add_attribute(); a->set_name("groups");
+    a->set_type(ge::onnx::AttributeProto::INT); a->set_i(1); ge::op::FusedConv2d dst("scalar");
+    EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::FAILED);
+}
+TEST(FusedConv2dOnnxPlugin, RejectsDuplicateAttributesAndMissingListInstances)
+{
+    auto node=MakeNode(); AddInts(node,"bias_mask",{0,0}); ge::op::FusedConv2d dst("duplicate");
+    EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,dst),domi::FAILED);
+    node=MakeNode(); node.mutable_input()->RemoveLast(); ge::op::FusedConv2d shortNode("short");
+    EXPECT_EQ(domi::ParseParamsFusedConv2d(&node,shortNode),domi::FAILED);
 }
