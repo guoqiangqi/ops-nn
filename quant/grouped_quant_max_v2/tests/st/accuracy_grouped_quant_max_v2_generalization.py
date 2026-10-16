@@ -51,6 +51,8 @@ def make_cases():
                                      torch.float32, [0.25], None, True)),
         ("dynamic_group", 34, ("dynamic_group_48", (96, 256), torch.bfloat16,
                                None, [2 * i for i in range(1, 49)], True)),
+        ("dynamic_group", 34, ("dynamic_group_48_empty_skewed", (96, 256), torch.bfloat16,
+                               None, [2 * i for i in range(1, 24)] + [46] * 24 + [96], True)),
         ("dynamic_tensor", 36, ("dynamic_tensor_rank3", (8, 4, 64), torch.bfloat16,
                                 None, None, True)),
         ("static_group_no_amax", 35, ("static_group_rank4", (8, 2, 2, 64), torch.float16,
