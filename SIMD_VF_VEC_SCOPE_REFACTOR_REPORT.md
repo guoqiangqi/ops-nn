@@ -2,6 +2,7 @@
 
 - 仓库：`ops-nn`（基线：`origin/master` @ `3721d32e7a1`）
 - 整改分支：`rectify/vec-scope-simd-vf-25ops`
+- MR：<https://gitcode.com/cann/ops-nn/merge_requests/12078>（目标分支 `master`）
 - SKILL：`skills_vec7/ops/skills/simd-vf`（`__VEC_SCOPE__` → `__simd_vf__` 显式函数化）
 - 范围：25 个算子的 arch35（Ascend950）kernel 代码；只做 VEC_SCOPE 专项整改，不改 Golden / CSV / Host/Tiling 业务逻辑
 - 编译/门禁环境：CANN 9.1.0（`bisheng` clang 15.0.5，`--cce-aicore-arch=dav-c310-cube`），`bash build.sh --pkg --ops=<op> --soc=ascend950 --no_force`
