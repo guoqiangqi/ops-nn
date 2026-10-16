@@ -469,7 +469,9 @@ __aicore__ inline uint32_t ScatterAddWithSortedSimdDMA<T, U, withPos, isCastIndi
 {
     int64_t shiftOffset = UB_AGLIN_VALUE / sizeof(U); // 计算索引重复度需要偏移一个block
     LocalTensor<U> indicesLocal = indicesQueue_.AllocTensor<U>();
-    CopyIn(indicesLocal[shiftOffset], indicesGm_, indicesGmOffset, 1, rows + 1);
+    // 末轮不读下一轮首id，多拷1个会在末核最后一轮越界读indices末尾，故收敛为rows
+    uint32_t copyLen = (rowLoop == rowUbLoopNum - 1) ? rows : rows + 1;
+    CopyIn(indicesLocal[shiftOffset], indicesGm_, indicesGmOffset, 1, copyLen);
     indicesQueue_.EnQue<U>(indicesLocal);
 
     indicesLocal = indicesQueue_.DeQue<U>();
