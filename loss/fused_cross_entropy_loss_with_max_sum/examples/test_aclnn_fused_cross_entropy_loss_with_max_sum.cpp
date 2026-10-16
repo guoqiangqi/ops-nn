@@ -98,6 +98,9 @@ int main()
     void* vocabParallelLogitsOptionalDeviceAddr = nullptr;
     void* lossOutDeviceAddr = nullptr;
     void* softMaxOutOptionalDeviceAddr = nullptr;
+    // 声明须先于所有goto cleanup，避免跳转跨越初始化
+    uint64_t workspaceSize = 0;
+    void* workspaceAddr = nullptr;
 
     aclTensor* logitsMax = nullptr;
     aclTensor* sumExpLogits = nullptr;
@@ -139,7 +142,6 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
-    uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnFusedCrossEntropyLossWithMaxSum第一段接口
     ret = aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(logitsMax, sumExpLogits, predictedLogits, labelSmoothing,
@@ -149,7 +151,6 @@ int main()
               LOG_PRINT("aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize failed. ERROR: %d\n", ret);
               goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
@@ -192,20 +193,32 @@ int main()
 
 cleanup:
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    if (logitsMax != nullptr) aclDestroyTensor(logitsMax);
-    if (sumExpLogits != nullptr) aclDestroyTensor(sumExpLogits);
-    if (predictedLogits != nullptr) aclDestroyTensor(predictedLogits);
-    if (vocabParallelLogitsOptional != nullptr) aclDestroyTensor(vocabParallelLogitsOptional);
-    if (lossOut != nullptr) aclDestroyTensor(lossOut);
-    if (softMaxOutOptional != nullptr) aclDestroyTensor(softMaxOutOptional);
+    if (logitsMax != nullptr)
+        aclDestroyTensor(logitsMax);
+    if (sumExpLogits != nullptr)
+        aclDestroyTensor(sumExpLogits);
+    if (predictedLogits != nullptr)
+        aclDestroyTensor(predictedLogits);
+    if (vocabParallelLogitsOptional != nullptr)
+        aclDestroyTensor(vocabParallelLogitsOptional);
+    if (lossOut != nullptr)
+        aclDestroyTensor(lossOut);
+    if (softMaxOutOptional != nullptr)
+        aclDestroyTensor(softMaxOutOptional);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
-    if (logitsMaxDeviceAddr != nullptr) aclrtFree(logitsMaxDeviceAddr);
-    if (sumExpLogitsDeviceAddr != nullptr) aclrtFree(sumExpLogitsDeviceAddr);
-    if (predictedLogitsDeviceAddr != nullptr) aclrtFree(predictedLogitsDeviceAddr);
-    if (vocabParallelLogitsOptionalDeviceAddr != nullptr) aclrtFree(vocabParallelLogitsOptionalDeviceAddr);
-    if (lossOutDeviceAddr != nullptr) aclrtFree(lossOutDeviceAddr);
-    if (softMaxOutOptionalDeviceAddr != nullptr) aclrtFree(softMaxOutOptionalDeviceAddr);
+    if (logitsMaxDeviceAddr != nullptr)
+        aclrtFree(logitsMaxDeviceAddr);
+    if (sumExpLogitsDeviceAddr != nullptr)
+        aclrtFree(sumExpLogitsDeviceAddr);
+    if (predictedLogitsDeviceAddr != nullptr)
+        aclrtFree(predictedLogitsDeviceAddr);
+    if (vocabParallelLogitsOptionalDeviceAddr != nullptr)
+        aclrtFree(vocabParallelLogitsOptionalDeviceAddr);
+    if (lossOutDeviceAddr != nullptr)
+        aclrtFree(lossOutDeviceAddr);
+    if (softMaxOutOptionalDeviceAddr != nullptr)
+        aclrtFree(softMaxOutOptionalDeviceAddr);
     if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
