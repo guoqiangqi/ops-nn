@@ -57,6 +57,54 @@ public:
     }
 
 private:
+    // Number of consecutive output batches that use the same A or B batch.
+    // Only one-sided broadcast is grouped: mixed A/B broadcast keeps the flat schedule.
+    __aicore__ inline uint64_t CalcBroadcastRun(
+        const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* tilingData) const
+    {
+        const auto& p = tilingData->params;
+        const uint32_t aDims[4] = {p.batchA1, p.batchA2, p.batchA3, p.batchA4};
+        const uint32_t bDims[4] = {p.batchB1, p.batchB2, p.batchB3, p.batchB4};
+        const uint32_t cDims[4] = {p.batchC1, p.batchC2, p.batchC3, p.batchC4};
+        uint64_t aBatchCount = 1;
+        uint64_t bBatchCount = 1;
+        for (uint32_t i = 0; i < 4; ++i) {
+            aBatchCount *= aDims[i] > 0 ? aDims[i] : 1;
+            bBatchCount *= bDims[i] > 0 ? bDims[i] : 1;
+        }
+        const bool broadcastA = aBatchCount < batchC_;
+        const bool broadcastB = bBatchCount < batchC_;
+        if (broadcastA == broadcastB) {
+            return 1;
+        }
+
+        const uint32_t* sharedDims = broadcastA ? aDims : bDims;
+        uint64_t run = 1;
+        for (int32_t i = 3; i >= 0; --i) {
+            if (sharedDims[i] > 1) {
+                break;
+            }
+            run *= cDims[i] > 0 ? cDims[i] : 1;
+        }
+        return run;
+    }
+
+    // Keep a group within one source-batch run and small enough to spread work across cores.
+    __aicore__ inline uint64_t CalcBatchSpan(uint64_t tileCnt, uint32_t blockNum) const
+    {
+        if (broadcastRun_ == 1) {
+            return 1;
+        }
+        uint64_t run = broadcastRun_;
+        uint64_t divisor = AscendC::Std::min(run, DequantBmm::CeilDiv(tileCnt, blockNum));
+        while (divisor != 0) {
+            const uint64_t remainder = run % divisor;
+            run = divisor;
+            divisor = remainder;
+        }
+        return run; // gcd(broadcastRun_, per-core tile count)
+    }
+
     // Interleave Cube production and Vector consumption for each group.
     __aicore__ inline void ProcessFusion()
     {
@@ -70,72 +118,78 @@ private:
 
         const uint64_t mCnt = DequantBmm::CeilDiv(m_, baseM_);
         const uint64_t nCnt = DequantBmm::CeilDiv(n_, baseN_);
-        const uint64_t tileCnt = static_cast<uint64_t>(batchC_) * mCnt * nCnt;
+        const uint64_t spatialTileCnt = mCnt * nCnt;
+        const uint64_t tileCnt = static_cast<uint64_t>(batchC_) * spatialTileCnt;
         const uint32_t businessId = AscendC::GetBlockIdx() / DequantBmm::GetTaskRation();
         const uint32_t blockNum = AscendC::GetBlockNum();
         const uint64_t kL1TileCnt = DequantBmm::CeilDiv(k_, kAL1_);
         const uint64_t m0Size_ = baseM_ / X2PG_L0_SPLIT;
         const auto& groupSlots = aiv_.GetGroupSlots();
 
-        // Replay the original tile -> m0 -> t -> g order.
+        const uint64_t batchSpan = CalcBatchSpan(tileCnt, blockNum);
+        const uint64_t workGroupCnt = spatialTileCnt * DequantBmm::CeilDiv(batchC_, batchSpan);
         // Scalar branches follow conv3d_bp_util_arch35.h; both run in fusion-only mode.
-        for (uint32_t tileIdx = businessId; tileIdx < tileCnt; tileIdx += blockNum) {
-            const uint32_t mIdx = tileIdx % mCnt;
-            const uint32_t rest = tileIdx / mCnt;
-            const uint32_t nIdx = rest % nCnt;
-            const uint32_t batchIdx = rest / nCnt;
-            uint64_t batchAOffset = 0;
-            uint64_t batchBOffset = 0;
-            if X2PG_IS_AIC_SCALAR {
-                aic_.DecodeBatch(batchIdx, batchAOffset, batchBOffset);
-            }
-            const uint64_t mStart = static_cast<uint64_t>(mIdx) * baseM_;
-            const uint64_t nStart = static_cast<uint64_t>(nIdx) * baseN_;
-            const uint32_t mTileActual =
-                static_cast<uint32_t>(AscendC::Std::min(baseM_, m_ >= mStart ? m_ - mStart : 0));
-            const uint32_t nTileActual =
-                static_cast<uint32_t>(AscendC::Std::min(baseN_, n_ >= nStart ? n_ - nStart : 0));
-            const uint32_t m0Cnt = (mTileActual + m0Size_ - 1) / m0Size_;
-            if X2PG_IS_AIV_SCALAR {
-                aiv_.PrepareOutputTile(nTileActual, nStart);
-            }
-            bool accInit[X2PG_L0_SPLIT] = {false, false};
+        for (uint64_t workGroup = businessId; workGroup < workGroupCnt; workGroup += blockNum) {
+            const uint64_t spatialTile = workGroup % spatialTileCnt;
+            const uint64_t mIdx = spatialTile % mCnt;
+            const uint64_t nIdx = spatialTile / mCnt;
+            const uint64_t batchBegin = (workGroup / spatialTileCnt) * batchSpan;
+            const uint64_t batchEnd = AscendC::Std::min(batchBegin + batchSpan,
+                                                         static_cast<uint64_t>(batchC_));
+            for (uint32_t batchIdx = batchBegin; batchIdx < batchEnd; ++batchIdx) {
+                uint64_t batchAOffset = 0;
+                uint64_t batchBOffset = 0;
+                if X2PG_IS_AIC_SCALAR {
+                    aic_.DecodeBatch(batchIdx, batchAOffset, batchBOffset);
+                }
+                const uint64_t mStart = static_cast<uint64_t>(mIdx) * baseM_;
+                const uint64_t nStart = static_cast<uint64_t>(nIdx) * baseN_;
+                const uint32_t mTileActual =
+                    static_cast<uint32_t>(AscendC::Std::min(baseM_, m_ >= mStart ? m_ - mStart : 0));
+                const uint32_t nTileActual =
+                    static_cast<uint32_t>(AscendC::Std::min(baseN_, n_ >= nStart ? n_ - nStart : 0));
+                const uint32_t m0Cnt = (mTileActual + m0Size_ - 1) / m0Size_;
+                if X2PG_IS_AIV_SCALAR {
+                    aiv_.PrepareOutputTile(nTileActual, nStart);
+                }
+                bool accInit[X2PG_L0_SPLIT] = {false, false};
 
-            for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
-                const uint32_t mActual = AscendC::Std::min(
-                    m0Size_, static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
-                const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
-                for (uint64_t t = 0; t < kL1TileCnt; ++t) {
-                    const uint64_t kTileStart = t * kAL1_;
-                    const uint32_t kTileLen =
-                        static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
-                    const uint16_t l1Buf = t & 1;
-                    if X2PG_IS_AIC_SCALAR {
-                        aic_.LoadL1Tile(batchAOffset, batchBOffset, mStart, mTileActual,
-                                        nStart, nTileActual, kTileStart, kTileLen, l1Buf);
-                    }
-                    const uint64_t gStart = kTileStart / groupSizeK_;
-                    const uint64_t gEnd = AscendC::Std::min(
-                        DequantBmm::CeilDiv(kTileStart + kTileLen, groupSizeK_), groupCount_);
-                    for (uint64_t g = gStart; g < gEnd; ++g) {
-                        const uint32_t ringSlot = g & 1;
+                for (uint32_t m0 = 0; m0 < m0Cnt; ++m0) {
+                    const uint32_t mActual = AscendC::Std::min(
+                        m0Size_, static_cast<uint64_t>(mTileActual) - m0 * m0Size_);
+                    const uint64_t l1M0BlockOff = static_cast<uint64_t>(m0) * (m0Size_ / X2PG_BLOCK_CUBE);
+                    for (uint64_t t = 0; t < kL1TileCnt; ++t) {
+                        const uint64_t kTileStart = t * kAL1_;
+                        const uint32_t kTileLen =
+                            static_cast<uint32_t>(AscendC::Std::min(kAL1_, k_ - kTileStart));
+                        const uint16_t l1Buf = t & 1;
                         if X2PG_IS_AIC_SCALAR {
-                            aic_.ProcessOneGroup(batchBOffset, nStart, nTileActual, mTileActual, mActual,
-                                                 kTileStart, kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, groupSlots);
+                            aic_.LoadL1Tile(batchAOffset, batchBOffset, mStart, mTileActual,
+                                            nStart, nTileActual, kTileStart, kTileLen, l1Buf);
                         }
-                        if (kTileStart + kTileLen >= AscendC::Std::min((g + 1) * groupSizeK_, k_)) {
-                            if X2PG_IS_AIV_SCALAR {
-                                aiv_.AccumulateGroupFromRing(mActual, nTileActual, m0, ringSlot, accInit);
+                        const uint64_t gStart = kTileStart / groupSizeK_;
+                        const uint64_t gEnd = AscendC::Std::min(
+                            DequantBmm::CeilDiv(kTileStart + kTileLen, groupSizeK_), groupCount_);
+                        for (uint64_t g = gStart; g < gEnd; ++g) {
+                            const uint32_t ringSlot = g & 1;
+                            if X2PG_IS_AIC_SCALAR {
+                                aic_.ProcessOneGroup(batchBOffset, nStart, nTileActual, mTileActual, mActual,
+                                                     kTileStart, kTileLen, l1Buf, l1M0BlockOff, g, ringSlot, groupSlots);
+                            }
+                            if (kTileStart + kTileLen >= AscendC::Std::min((g + 1) * groupSizeK_, k_)) {
+                                if X2PG_IS_AIV_SCALAR {
+                                    aiv_.AccumulateGroupFromRing(mActual, nTileActual, m0, ringSlot, accInit);
+                                }
                             }
                         }
-                    }
-                    if X2PG_IS_AIC_SCALAR {
-                        aic_.ReleaseL1Tile(l1Buf);
+                        if X2PG_IS_AIC_SCALAR {
+                            aic_.ReleaseL1Tile(l1Buf);
+                        }
                     }
                 }
-            }
-            if X2PG_IS_AIV_SCALAR {
-                aiv_.FinalizeAndStoreOutputTile(mTileActual, nTileActual, m0Cnt, batchIdx, mStart, nStart);
+                if X2PG_IS_AIV_SCALAR {
+                    aiv_.FinalizeAndStoreOutputTile(mTileActual, nTileActual, m0Cnt, batchIdx, mStart, nStart);
+                }
             }
         }
         if X2PG_IS_AIC_SCALAR {
@@ -154,6 +208,7 @@ private:
         groupSizeK_ = tilingData->params.groupSizeK;
         groupCount_ = (k_ + groupSizeK_ - 1U) / groupSizeK_;
         batchC_ = tilingData->params.batchC;
+        broadcastRun_ = CalcBroadcastRun(tilingData);
     }
 
     // Derive tails from the matrix dimensions and tile sizes at traversal time.
@@ -166,6 +221,7 @@ private:
     uint64_t groupSizeK_ = 0;
     uint64_t groupCount_ = 0;
     uint32_t batchC_ = 0;
+    uint64_t broadcastRun_ = 1;
 
     QbmmX2PergroupAic<AType, BType, AccType, ScaleType, GroupOutType, TPL_BTRANS> aic_;
     QbmmX2PergroupAiv<GroupOutType, ReduceType, YType> aiv_;

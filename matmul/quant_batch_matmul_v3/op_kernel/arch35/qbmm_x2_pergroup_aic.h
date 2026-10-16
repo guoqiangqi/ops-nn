@@ -46,11 +46,18 @@ public:
         groupSizeK_ = tilingData->params.groupSizeK;
         groupCount_ = DequantBmm::CeilDiv(k_, groupSizeK_);
         const auto& p = tilingData->params;
+        const uint64_t aBatchCount = static_cast<uint64_t>(p.batchA1 > 0 ? p.batchA1 : 1) *
+                                     (p.batchA2 > 0 ? p.batchA2 : 1) *
+                                     (p.batchA3 > 0 ? p.batchA3 : 1) *
+                                     (p.batchA4 > 0 ? p.batchA4 : 1);
         const uint64_t bBatchCount = static_cast<uint64_t>(p.batchB1 > 0 ? p.batchB1 : 1) *
                                      (p.batchB2 > 0 ? p.batchB2 : 1) *
                                      (p.batchB3 > 0 ? p.batchB3 : 1) *
                                      (p.batchB4 > 0 ? p.batchB4 : 1);
+        reuseBroadcastA_ = aBatchCount < p.batchC;
         reuseBroadcastB_ = bBatchCount < p.batchC;
+        aCacheValid_[0] = false;
+        aCacheValid_[1] = false;
         bCacheValid_[0] = false;
         bCacheValid_[1] = false;
         dbL0c_ = tt.dbL0C;
@@ -367,6 +374,13 @@ private:
     uint64_t l0BHalfElems_ = 0; // B slot: baseN_ * baseK_ elements, not physical L0B / 2.
     uint64_t l0cHalfElems_ = 0;
     uint64_t ringSlotHalfs_ = 0;
+    bool reuseBroadcastA_ = false;
+    bool aCacheValid_[2] = {false, false};
+    uint64_t aCacheBatch_[2] = {0, 0};
+    uint64_t aCacheMStart_[2] = {0, 0};
+    uint64_t aCacheKStart_[2] = {0, 0};
+    uint32_t aCacheMActual_[2] = {0, 0};
+    uint32_t aCacheKLen_[2] = {0, 0};
     bool reuseBroadcastB_ = false;
     bool bCacheValid_[2] = {false, false};
     uint64_t bCacheBatch_[2] = {0, 0};
@@ -413,9 +427,22 @@ public:
                                       uint16_t l1Buf)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1Buf);
-        CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
-        // A and B occupy disjoint regions of this L1 half. Keep B when a later
-        // broadcast batch needs the identical NZ strip in the same half.
+        // Mirror the high-level IterateBatch load/compute split: preserve a broadcast
+        // operand in its own L1 region while the other operand changes across batches.
+        // Compare the whole tile identity because each half can hold only one K strip.
+        const bool aHit = reuseBroadcastA_ && aCacheValid_[l1Buf] &&
+                          aCacheBatch_[l1Buf] == batchAOffset && aCacheMStart_[l1Buf] == mStart &&
+                          aCacheMActual_[l1Buf] == mTileActual && aCacheKStart_[l1Buf] == kTileStart &&
+                          aCacheKLen_[l1Buf] == kTileLen;
+        if (!aHit) {
+            CopyA1Tile(batchAOffset, mStart, mTileActual, kTileStart, kTileLen, l1Buf);
+            aCacheValid_[l1Buf] = true;
+            aCacheBatch_[l1Buf] = batchAOffset;
+            aCacheMStart_[l1Buf] = mStart;
+            aCacheMActual_[l1Buf] = mTileActual;
+            aCacheKStart_[l1Buf] = kTileStart;
+            aCacheKLen_[l1Buf] = kTileLen;
+        }
         const bool bHit = reuseBroadcastB_ && bCacheValid_[l1Buf] &&
                           bCacheBatch_[l1Buf] == batchBOffset && bCacheNStart_[l1Buf] == nStart &&
                           bCacheNActual_[l1Buf] == nTileActual && bCacheKStart_[l1Buf] == kTileStart &&
