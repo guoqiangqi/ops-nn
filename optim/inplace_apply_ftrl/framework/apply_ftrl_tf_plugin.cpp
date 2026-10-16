@@ -31,10 +31,10 @@
 
 namespace domi {
 
-static bool g_isInplaceTarget = IsInplaceSoc();
+static bool gIsInplaceTarget = IsInplaceSoc();
 
 static OpReceiver registerApplyFtrl =
-    OpRegistrationData(g_isInplaceTarget ? "InplaceApplyFtrl" : "ApplyFtrl")
+    OpRegistrationData(gIsInplaceTarget ? "InplaceApplyFtrl" : "ApplyFtrl")
         .FrameworkType(TENSORFLOW)
         .OriginOpType(std::vector<ge::AscendString>{"ApplyFtrl", "ResourceApplyFtrl"})
         .ParseParamsByOperatorFn(AutoMappingByOpFn)
