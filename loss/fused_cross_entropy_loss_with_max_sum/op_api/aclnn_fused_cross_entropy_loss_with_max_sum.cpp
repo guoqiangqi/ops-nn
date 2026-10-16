@@ -48,6 +48,10 @@ static inline bool CheckNotNull(const aclTensor* logitsMax, const aclTensor* sum
     if (vocabParallelLogitsOptional != nullptr) {
         OP_CHECK_NULL(softMaxOutOptional, return false);
     }
+    if (vocabParallelLogitsOptional == nullptr && softMaxOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "softMaxOutOptional must be null when vocabParallelLogitsOptional is null.");
+        return false;
+    }
     return true;
 }
 
