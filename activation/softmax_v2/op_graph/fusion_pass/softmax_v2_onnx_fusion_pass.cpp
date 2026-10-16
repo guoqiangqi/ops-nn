@@ -262,5 +262,5 @@ GraphUniqPtr ASoftmaxFusionPass::Replacement(const std::unique_ptr<MatchResult>&
     return replace_graph;
 }
 
-REG_FUSION_PASS(ASoftmaxFusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(ASoftmaxFusionPass).Stage(CustomPassStage::kAfterBuiltinFusionPass);
 } // namespace ops
