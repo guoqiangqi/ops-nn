@@ -222,10 +222,33 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopTail = segLen % ubFactor;
 
         for (int64_t i = 0; i < loopNum; ++i) {
-            CopyXAndCompute<WriteY, ComputeMax>(ubFactor, segStart + i * ubFactor, g);
+            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
+                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
+                CopyInX(nextLen, segStart + ubFactor);
+            } else if (i > 0 && i + 1 < loopNum) {
+                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
+            } else if (i + 1 == loopNum && loopTail != 0) {
+                CopyInX(loopTail, segStart + loopNum * ubFactor);
+            }
+            Compute<WriteY, ComputeMax>(ubFactor, g);
+            if constexpr (WriteY) {
+                if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
+            }
         }
         if (loopTail != 0) {
-            CopyXAndCompute<WriteY, ComputeMax>(loopTail, segStart + loopNum * ubFactor, g);
+            if (loopNum == 0) {
+                CopyInX(loopTail, segStart);
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            } else {
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            }
+            if constexpr (WriteY) {
+                CopyOutY(loopNum != 0 ? ubFactor : loopTail,
+                         loopNum != 0 ? segStart + (loopNum - 1) * ubFactor : segStart);
+                CopyOutY(loopTail, segStart + loopNum * ubFactor);
+            }
+        } else if constexpr (WriteY) {
+            if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
         }
     }
 
