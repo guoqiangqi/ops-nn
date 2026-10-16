@@ -304,6 +304,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeMaxB16(
         AscendC::Reg::MaskReg oneMask = AscendC::Reg::UpdateMask<uint16_t>(one);
         AscendC::Reg::Duplicate(absMask, static_cast<uint16_t>(0x7fff));
         AscendC::Reg::Duplicate(totalMax, static_cast<uint16_t>(0));
+        __local_mem__ T* xCursor = xAddr;
         const uint16_t loopCount = static_cast<uint16_t>((dataCount + 2 * pairCapacity - 1) /
                                                          (2 * pairCapacity));
         for (uint16_t i = 0; i < loopCount; ++i) {
@@ -312,7 +313,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeMaxB16(
                 (dataCount - offset) / 2 < pairCapacity ? (dataCount - offset) / 2 : pairCapacity);
             uint32_t pairCount = pairs;
             AscendC::Reg::MaskReg pairMask = AscendC::Reg::UpdateMask<uint16_t>(pairCount);
-            __local_mem__ T* xCursor = xAddr + offset;
             AscendC::Reg::DataCopy<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
                 xEven, xOdd, xCursor, static_cast<uint32_t>(pairs * 2));
