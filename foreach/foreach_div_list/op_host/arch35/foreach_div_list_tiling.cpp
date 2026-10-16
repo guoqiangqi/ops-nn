@@ -24,6 +24,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "foreach_div_list_tiling.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 using namespace AscendC;
 
@@ -226,6 +227,13 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(CheckTensorListInfo(context, tensorNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context, "CheckTensorListInfo failed."), return ge::GRAPH_FAILED);
+
+    // The SIMT kernel reuses the x1 element counts and dtype to read x2, so a shorter or differently
+    // typed x2 list would be indexed out of bounds. The graph path does not couple the two lists
+    // (independent DYNAMIC_INPUTs, infershape only checks input 0 against the output list).
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_X1, INPUT_IDX_X2>(
+                     context, "x1", "x2") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "x2 tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
 
     // 3. Compute per-tensor element counts, totalElements, maxTensorElements
     int64_t totalElements = 0;
