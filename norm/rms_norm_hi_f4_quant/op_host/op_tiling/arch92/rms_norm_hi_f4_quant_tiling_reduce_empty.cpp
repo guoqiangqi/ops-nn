@@ -11,7 +11,7 @@
 /*!\file rms_norm_hi_f4_quant_tiling_reduce_empty.cpp
  * \brief
  */
-#include "../rms_norm_hi_f4_quant_tiling.h"
+#include "../../rms_norm_hi_f4_quant_tiling.h"
 
 namespace optiling {
 
