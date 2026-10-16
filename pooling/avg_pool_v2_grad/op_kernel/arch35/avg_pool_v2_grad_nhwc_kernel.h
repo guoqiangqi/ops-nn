@@ -547,15 +547,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_1(T3 hGradOffset, uint32_t strideH, T3 wGradOffset, uint32_t strideW,
-                                     uint16_t cRepeatimes, uint16_t computeSizeFP32, uint16_t nIdx,
-                                     uint16_t hGradActual, uint16_t hIdx, uint16_t wGradActual, uint16_t wIdx,
-                                     uint16_t cOutputAligned, int64_t hOutput, int64_t wOutput, uint16_t padH,
-                                     uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                     int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                     int64_t hOutputActual, int64_t wOutputActual, uint32_t nOffset, int32_t hkStart,
-                                     int32_t hkEnd, int32_t wkStart, int32_t wkEnd, T3 hIndex, T3 wIndex,
-                                     uint16_t cRemainLoopTimes, uint16_t cRemain)
+__simd_vf__ inline void vec_scope_simd_vf_1(
+    T3 hGradOffset, uint32_t strideH, T3 wGradOffset, uint32_t strideW, uint16_t cRepeatimes, uint16_t computeSizeFP32,
+    uint16_t nIdx, uint16_t hGradActual, uint16_t hIdx, uint16_t wGradActual, uint16_t wIdx, uint16_t cOutputAligned,
+    int64_t hOutput, int64_t wOutput, uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
+    uint16_t kW, int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t hOutputActual,
+    int64_t wOutputActual, uint32_t nOffset, int32_t hkStart, int32_t hkEnd, int32_t wkStart, int32_t wkEnd, T3 hIndex,
+    T3 wIndex, uint16_t cRemainLoopTimes, uint16_t cRemain)
 {
     AscendC::Reg::RegTensor<T3, Trait> outWStart;
     AscendC::Reg::RegTensor<T3, Trait> outHStart;
@@ -654,13 +652,14 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void MergeWBlock_simd_vf_2(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                       __ubuf__ T3* helpAddrT3, uint32_t offset, T3 wGradOffset, uint32_t strideW,
-                                       T3 hGradOffset, uint32_t strideH, int64_t hOutput, int64_t wOutput,
-                                       uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
-                                       uint16_t kW, int32_t divisorOverride, uint32_t mask, uint16_t cOutputActual,
-                                       uint16_t cOutputAligned, int64_t curWIndex, int64_t curHIndex,
-                                       __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t nOffset)
+__simd_vf__ inline void MergeWBlock_simd_vf_2(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
+                                              __ubuf__ T3* helpAddrT3, uint32_t offset, T3 wGradOffset,
+                                              uint32_t strideW, T3 hGradOffset, uint32_t strideH, int64_t hOutput,
+                                              int64_t wOutput, uint16_t padH, uint16_t padW, uint16_t padDownH,
+                                              uint16_t padRightW, uint16_t kH, uint16_t kW, int32_t divisorOverride,
+                                              uint32_t mask, uint16_t cOutputActual, uint16_t cOutputAligned,
+                                              int64_t curWIndex, int64_t curHIndex, __ubuf__ computeType* yAddr,
+                                              __ubuf__ T1* gradAddr, uint32_t nOffset)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -741,16 +740,16 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_4(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                     __ubuf__ T3* helpAddrT3, uint16_t hIdx, uint32_t hGradActualStart,
-                                     uint32_t strideH, uint16_t wRemainTail, uint32_t wRemainBatch,
-                                     uint16_t wProBatchSize, uint16_t repeatimes, uint16_t concurrencyCount,
-                                     uint32_t wGradActualStart, int64_t wGradActual, uint16_t cOutputAligned,
-                                     uint32_t nGradOffset, uint32_t strideW, int64_t hOutput, int64_t wOutput,
-                                     uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
-                                     uint16_t kW, int32_t divisorOverride, uint32_t mask2, uint16_t cOutputActual,
-                                     int64_t curWIndex, int64_t curHIndex, __ubuf__ computeType* yAddr,
-                                     __ubuf__ T1* gradAddr, uint32_t nOffset)
+__simd_vf__ inline void vec_scope_simd_vf_4(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
+                                            __ubuf__ T3* helpAddrT3, uint16_t hIdx, uint32_t hGradActualStart,
+                                            uint32_t strideH, uint16_t wRemainTail, uint32_t wRemainBatch,
+                                            uint16_t wProBatchSize, uint16_t repeatimes, uint16_t concurrencyCount,
+                                            uint32_t wGradActualStart, int64_t wGradActual, uint16_t cOutputAligned,
+                                            uint32_t nGradOffset, uint32_t strideW, int64_t hOutput, int64_t wOutput,
+                                            uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW,
+                                            uint16_t kH, uint16_t kW, int32_t divisorOverride, uint32_t mask2,
+                                            uint16_t cOutputActual, int64_t curWIndex, int64_t curHIndex,
+                                            __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t nOffset)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -811,10 +810,11 @@ __simd_vf__ void vec_scope_simd_vf_4(int64_t wOutputActual, int64_t hOutputActua
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_3_AvgPoolV2GradNhwcKernel(uint16_t wProBatchSize, int64_t wGradActual,
-                                                             uint32_t wFullBatchCount, uint16_t cOutputActual,
-                                                             uint16_t cOutputAligned, __ubuf__ uint32_t* helpAddr,
-                                                             __ubuf__ T3* helpAddrT3)
+__simd_vf__ inline void vec_scope_simd_vf_3_AvgPoolV2GradNhwcKernel(uint16_t wProBatchSize, int64_t wGradActual,
+                                                                    uint32_t wFullBatchCount, uint16_t cOutputActual,
+                                                                    uint16_t cOutputAligned,
+                                                                    __ubuf__ uint32_t* helpAddr,
+                                                                    __ubuf__ T3* helpAddrT3)
 {
     AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
     AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
@@ -916,15 +916,13 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void MergeHwBlock_simd_vf_5(int64_t m_wOutputActual, int64_t m_hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                        uint32_t idxRegOffset, __ubuf__ T3* helpAddrT3, uint32_t hRegOffset,
-                                        uint32_t wRegOffset, uint32_t offset, T3 wGradOffset, uint32_t m_strideW,
-                                        T3 hGradOffset, uint32_t m_strideH, int64_t m_hOutput, int64_t m_wOutput,
-                                        uint16_t m_padH, uint16_t m_padW, uint16_t m_padDownH, uint16_t m_padRightW,
-                                        uint16_t m_kH, uint16_t m_kW, int32_t m_divisorOverride, uint32_t mask,
-                                        uint16_t m_cOutputActual, uint16_t m_cOutputAligned, int64_t m_curWIndex,
-                                        int64_t m_curHIndex, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                        uint32_t nOffset)
+__simd_vf__ inline void MergeHwBlock_simd_vf_5(
+    int64_t m_wOutputActual, int64_t m_hOutputActual, __ubuf__ uint32_t* helpAddr, uint32_t idxRegOffset,
+    __ubuf__ T3* helpAddrT3, uint32_t hRegOffset, uint32_t wRegOffset, uint32_t offset, T3 wGradOffset,
+    uint32_t m_strideW, T3 hGradOffset, uint32_t m_strideH, int64_t m_hOutput, int64_t m_wOutput, uint16_t m_padH,
+    uint16_t m_padW, uint16_t m_padDownH, uint16_t m_padRightW, uint16_t m_kH, uint16_t m_kW, int32_t m_divisorOverride,
+    uint32_t mask, uint16_t m_cOutputActual, uint16_t m_cOutputAligned, int64_t m_curWIndex, int64_t m_curHIndex,
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t nOffset)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -1008,10 +1006,11 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void ConCMergeHWProcVF_simd_vf_1(uint16_t wProBatchSize, uint16_t hProBatchSize, uint16_t wGradActual,
-                                             uint32_t wFullBatchCount, uint16_t cOutputActual, uint16_t cOutputAligned,
-                                             __ubuf__ uint32_t* helpAddr, uint16_t vecElemCountU32,
-                                             __ubuf__ T3* helpAddrT3, uint16_t vecElemCountT3)
+__simd_vf__ inline void ConCMergeHWProcVF_simd_vf_1(uint16_t wProBatchSize, uint16_t hProBatchSize,
+                                                    uint16_t wGradActual, uint32_t wFullBatchCount,
+                                                    uint16_t cOutputActual, uint16_t cOutputAligned,
+                                                    __ubuf__ uint32_t* helpAddr, uint16_t vecElemCountU32,
+                                                    __ubuf__ T3* helpAddrT3, uint16_t vecElemCountT3)
 {
     AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
     AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;

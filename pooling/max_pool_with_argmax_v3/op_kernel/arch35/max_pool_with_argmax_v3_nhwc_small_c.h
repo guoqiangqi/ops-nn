@@ -235,7 +235,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::MaxPoolWithArg
     this->helperTBuf_.template FreeTensor(helpTensor);
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiBatch_simd_vf_1(
+__simd_vf__ inline void ComputeMultiBatch_simd_vf_1(
     int32_t rate4D, int32_t num3D, int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D, T2 argNum3D,
     T2 argNum2D, T2 argRate2D, T2 argNum1D, uint16_t hStride, int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
     uint16_t loopN, uint16_t nFactor, int32_t ubNumHWC, uint32_t oneNOutScatterElements, int64_t hBlockArgmaxOffset,
@@ -346,7 +346,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiBa
         tailLoopElements);
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiBatchForInt64_simd_vf_4(
+__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_4(
     __ubuf__ uint32_t* helpAddr, uint16_t loopN, uint16_t nFactor, int32_t ubNumHWC, uint32_t oneNOutScatterElements,
     int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset, __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
     __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint16_t alignedC,
@@ -398,9 +398,9 @@ __simd_vf__ void ComputeMultiBatchForInt64_simd_vf_4(
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiBatchForInt64_simd_vf_3(T2 argNum3D, T2 argNum2D, T2 argRate2D, T2 argNum1D,
-                                                     int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
-                                                     __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_3(T2 argNum3D, T2 argNum2D, T2 argRate2D, T2 argNum1D,
+                                                            int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
+                                                            __ubuf__ uint32_t* helpAddr)
 {
     Reg::RegTensor<T2> argmaxWStart;
     Reg::RegTensor<uint32_t> scatterStartIdx;
@@ -416,9 +416,9 @@ __simd_vf__ void ComputeMultiBatchForInt64_simd_vf_3(T2 argNum3D, T2 argNum2D, T
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiBatchForInt64_simd_vf_2(int32_t rate4D, int32_t num3D, int32_t rate3D, int32_t num2D,
-                                                     int32_t rate2D, int32_t num1D, T2 argNum3D, uint16_t hStride,
-                                                     T2 argNum2D, __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_2(int32_t rate4D, int32_t num3D, int32_t rate3D,
+                                                            int32_t num2D, int32_t rate2D, int32_t num1D, T2 argNum3D,
+                                                            uint16_t hStride, T2 argNum2D, __ubuf__ uint32_t* helpAddr)
 {
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<T2> argmaxHStart;
@@ -495,15 +495,14 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiBa
                                                         padH, padW, wInput, tailLoopElements);
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiRow_simd_vf_5(int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D, T2 argMaxNum2D,
-                                           T2 argMaxRate2D, T2 argmaxNum1D, T2 argHRate3D, int32_t scatterIdxRate2D,
-                                           int32_t scatterIdxNum1D, uint16_t loopN, int32_t ubNumHWC,
-                                           uint32_t oneNOutScatterElements, uint16_t loopH, uint32_t oneLoopStrideH,
-                                           uint16_t hStride, uint16_t hFactor, int64_t hBlockArgmaxOffset,
-                                           int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
-                                           __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-                                           uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements,
-                                           uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
+__simd_vf__ inline void ComputeMultiRow_simd_vf_5(
+    int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D, T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D,
+    T2 argHRate3D, int32_t scatterIdxRate2D, int32_t scatterIdxNum1D, uint16_t loopN, int32_t ubNumHWC,
+    uint32_t oneNOutScatterElements, uint16_t loopH, uint32_t oneLoopStrideH, uint16_t hStride, uint16_t hFactor,
+    int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
+    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
+    uint32_t rowStrideInUb, uint32_t oneLoopElements, uint16_t padH, uint16_t padW, int32_t wInput,
+    uint32_t tailLoopElements)
 {
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<uint32_t> gatterNStartIdx;
@@ -604,7 +603,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiRo
         rowStrideInUb, oneLoopElements, padH, padW, wInput, tailLoopElements);
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiRowForInt64_simd_vf_8(
+__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_8(
     __ubuf__ uint32_t* helpAddr, uint16_t loopN, int32_t ubNumHWC, uint32_t oneNOutScatterElements, uint16_t loopH,
     uint32_t oneLoopStrideH, uint16_t hStride, uint16_t hFactor, int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset,
     uint16_t wOutputActual, uint16_t alignedC, __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
@@ -656,8 +655,8 @@ __simd_vf__ void ComputeMultiRowForInt64_simd_vf_8(
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void ComputeMultiRowForInt64_simd_vf_7(T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D, T2 argHRate3D,
-                                                   __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_7(T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D,
+                                                          T2 argHRate3D, __ubuf__ uint32_t* helpAddr)
 {
     Reg::RegTensor<T2> argmaxHStart;
     Reg::RegTensor<T2> argmaxWStart;
@@ -672,9 +671,9 @@ __simd_vf__ void ComputeMultiRowForInt64_simd_vf_7(T2 argMaxNum2D, T2 argMaxRate
                              maskAllU32);
 }
 
-__simd_vf__ void ComputeMultiRowForInt64_simd_vf_6(int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D,
-                                                   int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
-                                                   __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_6(int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D,
+                                                          int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
+                                                          __ubuf__ uint32_t* helpAddr)
 {
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<uint32_t> scatterStartIdx;
@@ -746,15 +745,15 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiRo
         oneLoopElements, padH, padW, wInput, tailLoopElements);
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ void vec_scope_simd_vf_9(int32_t rate2D, int32_t num1D, T2 argmaxRate2D, int32_t argmaxNum1D,
-                                     int32_t scatterIdxRate2D, int32_t scatterIdxNum1D, uint16_t nIdex,
-                                     int32_t ubNumHWC, uint32_t oneNOutScatterElements, uint16_t loopH,
-                                     uint32_t oneLoopStrideH, uint16_t hStride, int64_t hBlockArgmaxOffset,
-                                     uint16_t loopW, uint32_t oneLoopStrideW, uint16_t wStride, uint16_t wFactor,
-                                     int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
-                                     __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-                                     uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements,
-                                     uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
+__simd_vf__ inline void vec_scope_simd_vf_9(int32_t rate2D, int32_t num1D, T2 argmaxRate2D, int32_t argmaxNum1D,
+                                            int32_t scatterIdxRate2D, int32_t scatterIdxNum1D, uint16_t nIdex,
+                                            int32_t ubNumHWC, uint32_t oneNOutScatterElements, uint16_t loopH,
+                                            uint32_t oneLoopStrideH, uint16_t hStride, int64_t hBlockArgmaxOffset,
+                                            uint16_t loopW, uint32_t oneLoopStrideW, uint16_t wStride, uint16_t wFactor,
+                                            int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
+                                            __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
+                                            uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements,
+                                            uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
 {
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<T2> argmaxHStart;

@@ -86,16 +86,14 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     CopyOut();
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void singleLineProcessVF_simd_vf_1(int64_t curDIndex, int64_t curHIndex, int64_t curWIndex,
-                                               int64_t dOutputActual, int64_t hOutputActual, int64_t wOutputActual,
-                                               uint32_t magicHW, uint32_t magicW, uint16_t wProBatchSize,
-                                               uint16_t highAxisActual, uint16_t dArgmaxActual, uint16_t hArgmaxActual,
-                                               int64_t wArgmaxAligned, int64_t wOutputAligned, int32_t baseOffsetConst,
-                                               uint16_t repeatimes, uint16_t computeSizeT2, __ubuf__ computeType* yAddr,
-                                               __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t all,
-                                               uint32_t shiftHW, uint32_t shiftW, int32_t hwOutputAligned,
-                                               int64_t wOutput, int32_t hwOutput, uint32_t wRemainBatchCount,
-                                               uint16_t wRemainTail, uint32_t one)
+__simd_vf__ inline void singleLineProcessVF_simd_vf_1(
+    int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int64_t dOutputActual, int64_t hOutputActual,
+    int64_t wOutputActual, uint32_t magicHW, uint32_t magicW, uint16_t wProBatchSize, uint16_t highAxisActual,
+    uint16_t dArgmaxActual, uint16_t hArgmaxActual, int64_t wArgmaxAligned, int64_t wOutputAligned,
+    int32_t baseOffsetConst, uint16_t repeatimes, uint16_t computeSizeT2, __ubuf__ computeType* yAddr,
+    __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t all, uint32_t shiftHW, uint32_t shiftW,
+    int32_t hwOutputAligned, int64_t wOutput, int32_t hwOutput, uint32_t wRemainBatchCount, uint16_t wRemainTail,
+    uint32_t one)
 {
     AscendC::Reg::RegTensor<int32_t> dLowerReg;
     AscendC::Reg::RegTensor<int32_t> wLowerReg;
@@ -207,7 +205,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         wRemainBatchCount, wRemainTail, one);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void multipleLineHwProcessVF_simd_vf_1(
+__simd_vf__ inline void multipleLineHwProcessVF_simd_vf_1(
     int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int64_t dOutputActual, int64_t hOutputActual,
     int64_t wOutputActual, uint32_t magicHW, uint32_t magicW, uint16_t wProBatchSize, uint16_t hProBatchSize,
     int64_t wArgmaxAligned, uint32_t wFullBatchCount, DivMagic divW, uint16_t highAxisActual, uint16_t dArgmaxActual,
@@ -395,7 +393,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         hRemainTail, hRemainBatchCount, maskRemainTail, remainTailOne);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void multipleLineDhwProcessVF_simd_vf_2(
+__simd_vf__ inline void multipleLineDhwProcessVF_simd_vf_2(
     int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int64_t dOutputActual, int64_t hOutputActual,
     int64_t wOutputActual, uint32_t magicHW, uint32_t magicW, uint16_t dProBatchSize, uint16_t hProBatchSize,
     uint16_t wProBatchSize, uint16_t hFullBatchCount, uint16_t hArgmaxActual, uint32_t wFullBatchCount,
@@ -726,7 +724,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         mask8, mask9, mask10, mask11);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void multipleLineProcessVF2_simd_vf_3(
+__simd_vf__ inline void multipleLineProcessVF2_simd_vf_3(
     int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int64_t dOutputActual, int64_t hOutputActual,
     int64_t wOutputActual, uint32_t magicHW, uint32_t magicW, uint16_t wProBatchSize, uint16_t hProBatchSize,
     int64_t wArgmaxAligned, uint32_t wFullBatchCount, uint32_t hFullBatchCount, uint32_t dFullBatchCount,

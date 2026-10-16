@@ -227,8 +227,8 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(int32_t localCu
     }
 }
 template <bool CLEAR, typename T>
-__simd_vf__ void InitOutLocal_simd_vf_1(T negInf, uint16_t repeatTimes, uint32_t num, __ubuf__ T* addr,
-                                        uint32_t repeatElm)
+__simd_vf__ inline void InitOutLocal_simd_vf_1(T negInf, uint16_t repeatTimes, uint32_t num, __ubuf__ T* addr,
+                                               uint32_t repeatElm)
 {
     Reg::RegTensor<T> v0;
     if constexpr (IsSame<T, bfloat16_t>::value) {
@@ -274,9 +274,9 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
     InitOutLocal_simd_vf_1<CLEAR, T>(negInf, repeatTimes, num, addr, repeatElm);
 }
 template <bool MERGE, bool SPLITKW, typename T>
-__simd_vf__ void ComputeSingle_simd_vf_2(__ubuf__ T* xLocalAddr, uint32_t padNum, int64_t dataCount, T negInf,
-                                         uint16_t repeatTimes, uint32_t num, uint32_t repeatElm,
-                                         __ubuf__ T* dstLocalAddr, int32_t localCurIdx)
+__simd_vf__ inline void ComputeSingle_simd_vf_2(__ubuf__ T* xLocalAddr, uint32_t padNum, int64_t dataCount, T negInf,
+                                                uint16_t repeatTimes, uint32_t num, uint32_t repeatElm,
+                                                __ubuf__ T* dstLocalAddr, int32_t localCurIdx)
 {
     DuplicateNegInf<T>(xLocalAddr, padNum, dataCount);
     Reg::RegTensor<T> vd0;

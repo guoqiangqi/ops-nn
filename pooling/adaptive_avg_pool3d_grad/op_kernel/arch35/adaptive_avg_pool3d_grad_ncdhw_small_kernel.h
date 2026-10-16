@@ -278,11 +278,11 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::CalcOutp
     edLocal = edClamped - tileStart;
     coverCount = edGlobal - stGlobal;
 }
-__simd_vf__ void vec_scope_simd_vf_2(uint32_t tail, __ubuf__ COMPUTE_TYPE* srcAddr, COMPUTE_TYPE scale,
-                                     uint16_t dLoopCount, int64_t dRowBase0, int64_t hOutputActual,
-                                     int64_t wOutputAligned, uint16_t hLoopCount, int64_t stH, uint16_t wLoopCount,
-                                     int64_t stW, int64_t highAxisAligned, __ubuf__ COMPUTE_TYPE* dstBaseAddr,
-                                     uint32_t processed)
+__simd_vf__ inline void vec_scope_simd_vf_2(uint32_t tail, __ubuf__ COMPUTE_TYPE* srcAddr, COMPUTE_TYPE scale,
+                                            uint16_t dLoopCount, int64_t dRowBase0, int64_t hOutputActual,
+                                            int64_t wOutputAligned, uint16_t hLoopCount, int64_t stH,
+                                            uint16_t wLoopCount, int64_t stW, int64_t highAxisAligned,
+                                            __ubuf__ COMPUTE_TYPE* dstBaseAddr, uint32_t processed)
 {
     Reg::RegTensor<COMPUTE_TYPE> srcReg;
     Reg::RegTensor<COMPUTE_TYPE> scaledReg;
@@ -309,11 +309,11 @@ __simd_vf__ void vec_scope_simd_vf_2(uint32_t tail, __ubuf__ COMPUTE_TYPE* srcAd
     }
 }
 
-__simd_vf__ void vec_scope_simd_vf_1(uint32_t fullMaskCount, __ubuf__ COMPUTE_TYPE* srcAddr, COMPUTE_TYPE scale,
-                                     uint16_t dLoopCount, int64_t dRowBase0, int64_t hOutputActual,
-                                     int64_t wOutputAligned, uint16_t hLoopCount, int64_t stH, uint16_t wLoopCount,
-                                     int64_t stW, int64_t highAxisAligned, __ubuf__ COMPUTE_TYPE* dstBaseAddr,
-                                     uint32_t processed)
+__simd_vf__ inline void vec_scope_simd_vf_1(uint32_t fullMaskCount, __ubuf__ COMPUTE_TYPE* srcAddr, COMPUTE_TYPE scale,
+                                            uint16_t dLoopCount, int64_t dRowBase0, int64_t hOutputActual,
+                                            int64_t wOutputAligned, uint16_t hLoopCount, int64_t stH,
+                                            uint16_t wLoopCount, int64_t stW, int64_t highAxisAligned,
+                                            __ubuf__ COMPUTE_TYPE* dstBaseAddr, uint32_t processed)
 {
     Reg::RegTensor<COMPUTE_TYPE> srcReg;
     Reg::RegTensor<COMPUTE_TYPE> scaledReg;
@@ -376,7 +376,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Accumula
                             wLoopCount, stW, highAxisAligned, dstBaseAddr, processed);
     }
 }
-__simd_vf__ void ComputeFp32Core_simd_vf_3(void)
+__simd_vf__ inline void ComputeFp32Core_simd_vf_3(void)
 {
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
 }

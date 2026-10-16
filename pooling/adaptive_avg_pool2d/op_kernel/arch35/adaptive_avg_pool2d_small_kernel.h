@@ -320,9 +320,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::TransIn
     resQue1_.EnQue(xLocalTransVL);
 }
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__simd_vf__ void CalKernelSize_simd_vf_1(int64_t kernelIdx, int64_t dimIn, int64_t dimOut, uint16_t loopSize,
-                                         uint32_t dataLen, uint16_t vfLen, __ubuf__ int32_t* startIdxAddr,
-                                         __ubuf__ int32_t* kernelSizeAddr)
+__simd_vf__ inline void CalKernelSize_simd_vf_1(int64_t kernelIdx, int64_t dimIn, int64_t dimOut, uint16_t loopSize,
+                                                uint32_t dataLen, uint16_t vfLen, __ubuf__ int32_t* startIdxAddr,
+                                                __ubuf__ int32_t* kernelSizeAddr)
 {
     AapIndexRegType<ID_T> startIdxReg;
     AapIndexRegType<ID_T> endIdxReg;
@@ -381,8 +381,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::CalKern
                                                 kernelSizeAddr);
 }
 template <typename U, typename T, typename ID_T, const uint32_t NC_FACTOR>
-__simd_vf__ void CustomSum_simd_vf_2(uint32_t repeatTimes, uint32_t srcMidStride, uint32_t vlNum, __ubuf__ U* inputAddr,
-                                     uint32_t kernelSize, __ubuf__ float* outAddr, uint32_t vfLenFp32)
+__simd_vf__ inline void CustomSum_simd_vf_2(uint32_t repeatTimes, uint32_t srcMidStride, uint32_t vlNum,
+                                            __ubuf__ U* inputAddr, uint32_t kernelSize, __ubuf__ float* outAddr,
+                                            uint32_t vfLenFp32)
 {
     Reg::RegTensor<float> inputReg;
     Reg::RegTensor<float> sumReg;
@@ -489,9 +490,9 @@ __aicore__ inline void AdaptiveAvgPool2dSmallKernel<T, ID_T, NC_FACTOR>::PoolOnH
     resQue1_.EnQue(resOutLocal);
 }
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
-__simd_vf__ void CalAvg_simd_vf_3(int64_t hoNum, __ubuf__ int32_t* hKerSizeAddr, uint32_t woNumAlign, int64_t woNum,
-                                  __ubuf__ int32_t* wKerSizeAddr, uint32_t vlNum, __ubuf__ float* sumAddr,
-                                  uint16_t vfLenFp32)
+__simd_vf__ inline void CalAvg_simd_vf_3(int64_t hoNum, __ubuf__ int32_t* hKerSizeAddr, uint32_t woNumAlign,
+                                         int64_t woNum, __ubuf__ int32_t* wKerSizeAddr, uint32_t vlNum,
+                                         __ubuf__ float* sumAddr, uint16_t vfLenFp32)
 {
     Reg::RegTensor<float> sumReg;
     Reg::RegTensor<float> avgReg;

@@ -301,7 +301,8 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::SplitChannelProcess(int32_t cu
     }
 }
 template <bool CLEAR, typename T>
-__simd_vf__ void InitOutLocal_simd_vf_1_MaxPoolV3NhwcBigKernel(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+__simd_vf__ inline void InitOutLocal_simd_vf_1_MaxPoolV3NhwcBigKernel(__ubuf__ T* addr, uint32_t num,
+                                                                      uint16_t repeatTimes)
 {
     CustomDuplicate(addr, num, repeatTimes);
 }
@@ -335,9 +336,10 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
     InitOutLocal_simd_vf_1_MaxPoolV3NhwcBigKernel<CLEAR, T>(addr, num, repeatTimes);
 }
 template <bool MERGE, typename T>
-__simd_vf__ void ComputeSingleNorm_simd_vf_2(uint32_t num, uint16_t repeatTimes, __ubuf__ T* xLocalAddr,
-                                             uint32_t repeatElm, __ubuf__ T* dstLocalAddr, T negInf, uint16_t loopNum,
-                                             uint32_t channelStride, uint32_t padNum, int64_t dataCount)
+__simd_vf__ inline void ComputeSingleNorm_simd_vf_2(uint32_t num, uint16_t repeatTimes, __ubuf__ T* xLocalAddr,
+                                                    uint32_t repeatElm, __ubuf__ T* dstLocalAddr, T negInf,
+                                                    uint16_t loopNum, uint32_t channelStride, uint32_t padNum,
+                                                    int64_t dataCount)
 {
     Reg::RegTensor<T> vd0;
     Reg::RegTensor<T> res;
@@ -393,11 +395,11 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
     inputQue_.FreeTensor<T>(xLocal);
 }
 template <bool MERGE, typename T>
-__simd_vf__ void ComputeSingleWithGather_simd_vf_3(uint16_t tailLoop, uint32_t repeatElm, uint32_t channelNum,
-                                                   uint16_t loopNum,
-                                                   __ubuf__ typename GetComputeType<T>::type* xLocalAddr,
-                                                   __ubuf__ typename GetComputeType<T>::type* dstLocalAddr, T negInf,
-                                                   uint16_t repeatTimes, uint32_t channelStride)
+__simd_vf__ inline void ComputeSingleWithGather_simd_vf_3(uint16_t tailLoop, uint32_t repeatElm, uint32_t channelNum,
+                                                          uint16_t loopNum,
+                                                          __ubuf__ typename GetComputeType<T>::type* xLocalAddr,
+                                                          __ubuf__ typename GetComputeType<T>::type* dstLocalAddr,
+                                                          T negInf, uint16_t repeatTimes, uint32_t channelStride)
 {
     using U = typename IndexTypeGet<T>::type;
     using M = typename GetComputeType<T>::type;

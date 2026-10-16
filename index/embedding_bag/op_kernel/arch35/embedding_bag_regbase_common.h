@@ -79,9 +79,9 @@ __aicore__ inline void DuplicateNegInf(LocalTensor<T>& localTensor, int32_t data
     }
 }
 template <typename T>
-__simd_vf__ void ComputeSumWithWeight_simd_vf_1(uint16_t loopCnt, uint32_t vfLen, uint32_t counter,
-                                                __ubuf__ float* sumLocalAddr, uint16_t numRows, int64_t colNumAlign,
-                                                __ubuf__ T* weightLocalAddr, float val)
+__simd_vf__ inline void ComputeSumWithWeight_simd_vf_1(uint16_t loopCnt, uint32_t vfLen, uint32_t counter,
+                                                       __ubuf__ float* sumLocalAddr, uint16_t numRows,
+                                                       int64_t colNumAlign, __ubuf__ T* weightLocalAddr, float val)
 {
     AscendC::Reg::MaskReg maskRegUpdate;
     AscendC::Reg::RegTensor<float> sumCastReg;
@@ -117,8 +117,9 @@ __aicore__ inline void ComputeSumWithWeight(LocalTensor<T> weightLocal, LocalTen
                                       val);
 }
 template <typename T>
-__simd_vf__ void ComputeSum_simd_vf_2(uint16_t loopCnt, uint32_t counter, uint32_t vfLen, __ubuf__ float* sumLocalAddr,
-                                      uint16_t numRows, int64_t colNumAlign, __ubuf__ T* weightLocalAddr)
+__simd_vf__ inline void ComputeSum_simd_vf_2(uint16_t loopCnt, uint32_t counter, uint32_t vfLen,
+                                             __ubuf__ float* sumLocalAddr, uint16_t numRows, int64_t colNumAlign,
+                                             __ubuf__ T* weightLocalAddr)
 {
     AscendC::Reg::RegTensor<float> weightCastReg;
     AscendC::Reg::RegTensor<float> sumCastReg;
@@ -152,8 +153,8 @@ __aicore__ inline void ComputeSum(LocalTensor<T> weightLocal, LocalTensor<float>
     ComputeSum_simd_vf_2<T>(loopCnt, counter, vfLen, sumLocalAddr, numRows, colNumAlign, weightLocalAddr);
 }
 template <typename T>
-__simd_vf__ void DivForMean_simd_vf_1(int64_t dataLen, int64_t count, uint16_t loopSize, uint32_t vfLen,
-                                      __ubuf__ T* sumAddr)
+__simd_vf__ inline void DivForMean_simd_vf_1(int64_t dataLen, int64_t count, uint16_t loopSize, uint32_t vfLen,
+                                             __ubuf__ T* sumAddr)
 {
     AscendC::Reg::RegTensor<float> castReg;
     AscendC::Reg::RegTensor<float> countReg;
@@ -343,9 +344,9 @@ public:
         DataCopyExtParams copyParam{1, static_cast<uint32_t>(outOffset2bagNumber * sizeof(I)), 0, 0, 0};
         DataCopyPad(offset2bagGm_[offset2bagOffset], offset2bagLocal_, copyParam);
     }
-    __simd_vf__ void ComputeBagSize_simd_vf_2(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
-                                              __ubuf__ E* offsetsLocalAddr, uint32_t vfISizeNum,
-                                              __ubuf__ OffsetRegType* bagSizeLocalAddr)
+    __simd_vf__ inline void ComputeBagSize_simd_vf_2(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
+                                                     __ubuf__ E* offsetsLocalAddr, uint32_t vfISizeNum,
+                                                     __ubuf__ OffsetRegType* bagSizeLocalAddr)
     {
         using OffsetRegType = typename std::conditional<IsSameType<I, E>::value, E, int64_t>::type;
         AscendC::Reg::RegTensor<E> offsetsReg;
@@ -397,9 +398,9 @@ public:
         ComputeBagSize_simd_vf_2(loopCnt, counter1, counter, offsetsLocalAddr, vfISizeNum, bagSizeLocalAddr);
         outQueueBagSize_.EnQue(bagSizeLocal);
     }
-    __simd_vf__ void ComputeAdd_simd_vf_3(uint16_t indicesNumber, uint16_t loopCnt, uint32_t counter,
-                                          uint32_t floatSizeNum, __ubuf__ float* outYLocalAddr, int64_t weightDimFactor,
-                                          __ubuf__ T* weightLocalAddr)
+    __simd_vf__ inline void ComputeAdd_simd_vf_3(uint16_t indicesNumber, uint16_t loopCnt, uint32_t counter,
+                                                 uint32_t floatSizeNum, __ubuf__ float* outYLocalAddr,
+                                                 int64_t weightDimFactor, __ubuf__ T* weightLocalAddr)
     {
         AscendC::Reg::RegTensor<T> weightReg;
         AscendC::Reg::RegTensor<float> outYReg;
@@ -443,10 +444,10 @@ public:
         ComputeAdd_simd_vf_3(indicesNumber, loopCnt, counter, floatSizeNum, outYLocalAddr, weightDimFactor,
                              weightLocalAddr);
     }
-    __simd_vf__ void ComputeAddPerSample_simd_vf_4(uint16_t loopCnt, uint32_t counter, uint32_t floatSizeNum,
-                                                   __ubuf__ float* outYLocalAddr, uint16_t indicesNumber,
-                                                   int64_t weightDimFactor, __ubuf__ T* weightLocalAddr,
-                                                   __ubuf__ float* perSampleLocalAddr)
+    __simd_vf__ inline void ComputeAddPerSample_simd_vf_4(uint16_t loopCnt, uint32_t counter, uint32_t floatSizeNum,
+                                                          __ubuf__ float* outYLocalAddr, uint16_t indicesNumber,
+                                                          int64_t weightDimFactor, __ubuf__ T* weightLocalAddr,
+                                                          __ubuf__ float* perSampleLocalAddr)
     {
         AscendC::Reg::RegTensor<T> weightReg;
         AscendC::Reg::RegTensor<T> outYReg;
@@ -495,11 +496,11 @@ public:
         ComputeAddPerSample_simd_vf_4(loopCnt, counter, floatSizeNum, outYLocalAddr, indicesNumber, weightDimFactor,
                                       weightLocalAddr, perSampleLocalAddr);
     }
-    __simd_vf__ void ComputeMax_simd_vf_5(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
-                                          __ubuf__ T* outYLocalAddr, uint32_t vfISizeNum,
-                                          __ubuf__ I* maxIndicesLocalAddr, uint16_t indicesNumber,
-                                          __ubuf__ T* weightLocalAddr, int64_t weightDimFactor,
-                                          __ubuf__ I* maxIndicesCalcLocalAddr)
+    __simd_vf__ inline void ComputeMax_simd_vf_5(uint16_t loopCnt, uint32_t counter1, uint32_t counter,
+                                                 __ubuf__ T* outYLocalAddr, uint32_t vfISizeNum,
+                                                 __ubuf__ I* maxIndicesLocalAddr, uint16_t indicesNumber,
+                                                 __ubuf__ T* weightLocalAddr, int64_t weightDimFactor,
+                                                 __ubuf__ I* maxIndicesCalcLocalAddr)
     {
         AscendC::Reg::RegTensor<T> weightReg;
         AscendC::Reg::RegTensor<T> outYReg;

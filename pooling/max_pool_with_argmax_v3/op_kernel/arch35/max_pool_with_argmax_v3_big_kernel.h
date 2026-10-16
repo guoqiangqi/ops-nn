@@ -320,7 +320,8 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::SplitKernel
     }
 }
 template <bool CLEAR, typename T1, typename T2, typename TINDEX>
-__simd_vf__ void InitOutLocal_simd_vf_1(uint16_t repeatTimes, uint32_t num, uint32_t repeatElm, __ubuf__ T1* dstAddr)
+__simd_vf__ inline void InitOutLocal_simd_vf_1(uint16_t repeatTimes, uint32_t num, uint32_t repeatElm,
+                                               __ubuf__ T1* dstAddr)
 {
     Reg::RegTensor<T1> v0;
     PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);

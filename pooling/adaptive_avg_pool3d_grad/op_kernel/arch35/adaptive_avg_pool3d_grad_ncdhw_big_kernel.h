@@ -504,9 +504,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ProcessPer
     CopyOut();
 }
 template <typename T, typename INDEX>
-__simd_vf__ void CalAndCopyGradInputInfo_simd_vf_4(__ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmKernelSizeAddr,
-                                                   __ubuf__ INDEX* gmEdWAddr, INDEX wOutput, INDEX wGradInput,
-                                                   INDEX wAxisIndex, INDEX wOutputInner, INDEX wOutputActual)
+__simd_vf__ inline void CalAndCopyGradInputInfo_simd_vf_4(__ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmKernelSizeAddr,
+                                                          __ubuf__ INDEX* gmEdWAddr, INDEX wOutput, INDEX wGradInput,
+                                                          INDEX wAxisIndex, INDEX wOutputInner, INDEX wOutputActual)
 {
     AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
@@ -529,9 +529,9 @@ __simd_vf__ void CalAndCopyGradInputInfo_simd_vf_4(__ubuf__ INDEX* gmStWAddr, __
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void CalAndCopyGradInputInfo_simd_vf_3(__ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmKernelSizeAddr,
-                                                   __ubuf__ INDEX* gmEdHAddr, INDEX hOutput, INDEX hGradInput,
-                                                   INDEX hAxisIndex, INDEX hOutputInner, INDEX hOutputActual)
+__simd_vf__ inline void CalAndCopyGradInputInfo_simd_vf_3(__ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmKernelSizeAddr,
+                                                          __ubuf__ INDEX* gmEdHAddr, INDEX hOutput, INDEX hGradInput,
+                                                          INDEX hAxisIndex, INDEX hOutputInner, INDEX hOutputActual)
 {
     AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
@@ -554,9 +554,10 @@ __simd_vf__ void CalAndCopyGradInputInfo_simd_vf_3(__ubuf__ INDEX* gmStHAddr, __
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void CalAndCopyGradInputInfo_simd_vf_2(__ubuf__ INDEX* gmStDAddr, __ubuf__ INDEX* gmEdDAddr, INDEX dOutput,
-                                                   INDEX dGradInput, INDEX dAxisIndex, INDEX dOutputInner,
-                                                   INDEX dOutputActual, __ubuf__ INDEX* gmKernelSizeAddr)
+__simd_vf__ inline void CalAndCopyGradInputInfo_simd_vf_2(__ubuf__ INDEX* gmStDAddr, __ubuf__ INDEX* gmEdDAddr,
+                                                          INDEX dOutput, INDEX dGradInput, INDEX dAxisIndex,
+                                                          INDEX dOutputInner, INDEX dOutputActual,
+                                                          __ubuf__ INDEX* gmKernelSizeAddr)
 {
     AscendC::Reg::MaskReg allMaskIndex = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
 
@@ -579,11 +580,11 @@ __simd_vf__ void CalAndCopyGradInputInfo_simd_vf_2(__ubuf__ INDEX* gmStDAddr, __
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void CalAndCopyGradInputInfo_simd_vf_1(uint32_t gradInputUbIdxValue, INDEX dGradInputActual,
-                                                   INDEX hGradInputActual, INDEX wGradInputActual,
-                                                   __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmStDAddr,
-                                                   __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmStWAddr,
-                                                   INDEX dStLeftCorner, INDEX hStLeftCorner, INDEX wStLeftCorner)
+__simd_vf__ inline void CalAndCopyGradInputInfo_simd_vf_1(uint32_t gradInputUbIdxValue, INDEX dGradInputActual,
+                                                          INDEX hGradInputActual, INDEX wGradInputActual,
+                                                          __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmStDAddr,
+                                                          __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmStWAddr,
+                                                          INDEX dStLeftCorner, INDEX hStLeftCorner, INDEX wStLeftCorner)
 {
     AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
 
@@ -653,10 +654,10 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
                                                 wOutputInner, wOutputActual);
 }
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_12(uint32_t gradKernelHW, INDEX gradKernelW, INDEX gradStDIdx,
-                                      uint32_t outputHWAlign, INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset,
-                                      INDEX wOutputAligned, __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull,
-                                      COMPUTE_TYPE gradInputValue)
+__simd_vf__ inline void vec_scope_simd_vf_12(uint32_t gradKernelHW, INDEX gradKernelW, INDEX gradStDIdx,
+                                             uint32_t outputHWAlign, INDEX gradStHIdx, INDEX gradStWIdx,
+                                             INDEX highOffset, INDEX wOutputAligned, __ubuf__ COMPUTE_TYPE* yAddr,
+                                             uint32_t maskCountFull, COMPUTE_TYPE gradInputValue)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -671,10 +672,11 @@ __simd_vf__ void vec_scope_simd_vf_12(uint32_t gradKernelHW, INDEX gradKernelW, 
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_11(INDEX gradStDIdx, uint16_t dhwloopCount, uint32_t maxHWParaNum,
-                                      uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign,
-                                      INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
-                                      __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountTail, COMPUTE_TYPE gradInputValue)
+__simd_vf__ inline void vec_scope_simd_vf_11(INDEX gradStDIdx, uint16_t dhwloopCount, uint32_t maxHWParaNum,
+                                             uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign,
+                                             INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
+                                             __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountTail,
+                                             COMPUTE_TYPE gradInputValue)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -690,10 +692,11 @@ __simd_vf__ void vec_scope_simd_vf_11(INDEX gradStDIdx, uint16_t dhwloopCount, u
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_10(uint16_t dhwloopCount, INDEX gradStDIdx, uint32_t maxHWParaNum,
-                                      uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign,
-                                      INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
-                                      __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull, COMPUTE_TYPE gradInputValue)
+__simd_vf__ inline void vec_scope_simd_vf_10(uint16_t dhwloopCount, INDEX gradStDIdx, uint32_t maxHWParaNum,
+                                             uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign,
+                                             INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
+                                             __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull,
+                                             COMPUTE_TYPE gradInputValue)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -710,11 +713,11 @@ __simd_vf__ void vec_scope_simd_vf_10(uint16_t dhwloopCount, INDEX gradStDIdx, u
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_9(uint16_t dhwloopCount, INDEX gradStDIdx, uint32_t maxHWParaNum,
-                                     uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign, INDEX gradStHIdx,
-                                     INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
-                                     __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull, COMPUTE_TYPE gradInputValue,
-                                     uint32_t maskCountTail)
+__simd_vf__ inline void vec_scope_simd_vf_9(uint16_t dhwloopCount, INDEX gradStDIdx, uint32_t maxHWParaNum,
+                                            uint32_t gradKernelHW, INDEX gradKernelW, uint32_t outputHWAlign,
+                                            INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, INDEX wOutputAligned,
+                                            __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull,
+                                            COMPUTE_TYPE gradInputValue, uint32_t maskCountTail)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -739,9 +742,10 @@ __simd_vf__ void vec_scope_simd_vf_9(uint16_t dhwloopCount, INDEX gradStDIdx, ui
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_8(INDEX gradStHIdx, uint16_t hwloopCount, uint32_t maxWParaNum, INDEX gradKernelW,
-                                     INDEX gradStWIdx, INDEX highDHOffset, INDEX wOutputAligned,
-                                     __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountTail, COMPUTE_TYPE gradInputValue)
+__simd_vf__ inline void vec_scope_simd_vf_8(INDEX gradStHIdx, uint16_t hwloopCount, uint32_t maxWParaNum,
+                                            INDEX gradKernelW, INDEX gradStWIdx, INDEX highDHOffset,
+                                            INDEX wOutputAligned, __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountTail,
+                                            COMPUTE_TYPE gradInputValue)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -756,9 +760,10 @@ __simd_vf__ void vec_scope_simd_vf_8(INDEX gradStHIdx, uint16_t hwloopCount, uin
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_7(uint16_t hwloopCount, INDEX gradStHIdx, uint32_t maxWParaNum, INDEX gradKernelW,
-                                     INDEX gradStWIdx, INDEX highDHOffset, INDEX wOutputAligned,
-                                     __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull, COMPUTE_TYPE gradInputValue)
+__simd_vf__ inline void vec_scope_simd_vf_7(uint16_t hwloopCount, INDEX gradStHIdx, uint32_t maxWParaNum,
+                                            INDEX gradKernelW, INDEX gradStWIdx, INDEX highDHOffset,
+                                            INDEX wOutputAligned, __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull,
+                                            COMPUTE_TYPE gradInputValue)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -775,10 +780,10 @@ __simd_vf__ void vec_scope_simd_vf_7(uint16_t hwloopCount, INDEX gradStHIdx, uin
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_6(uint16_t hwloopCount, INDEX gradStHIdx, uint32_t maxWParaNum, INDEX gradKernelW,
-                                     INDEX gradStWIdx, INDEX highDHOffset, INDEX wOutputAligned,
-                                     __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull, COMPUTE_TYPE gradInputValue,
-                                     uint32_t maskCountTail)
+__simd_vf__ inline void vec_scope_simd_vf_6(uint16_t hwloopCount, INDEX gradStHIdx, uint32_t maxWParaNum,
+                                            INDEX gradKernelW, INDEX gradStWIdx, INDEX highDHOffset,
+                                            INDEX wOutputAligned, __ubuf__ COMPUTE_TYPE* yAddr, uint32_t maskCountFull,
+                                            COMPUTE_TYPE gradInputValue, uint32_t maskCountTail)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32MaskAll = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -802,8 +807,8 @@ __simd_vf__ void vec_scope_simd_vf_6(uint16_t hwloopCount, INDEX gradStHIdx, uin
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_5(__ubuf__ COMPUTE_TYPE* yAddr, INDEX highDHWOffset, uint16_t wloopCount,
-                                     uint32_t vlFullSize, COMPUTE_TYPE gradInputValue, uint32_t wloopCountTail)
+__simd_vf__ inline void vec_scope_simd_vf_5(__ubuf__ COMPUTE_TYPE* yAddr, INDEX highDHWOffset, uint16_t wloopCount,
+                                            uint32_t vlFullSize, COMPUTE_TYPE gradInputValue, uint32_t wloopCountTail)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradOutputUbValue;
     AscendC::Reg::MaskReg pregU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
@@ -928,8 +933,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
     }
 }
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_14(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
-                                      __ubuf__ INDEX* gmKernelSizeAddr, __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+__simd_vf__ inline void vec_scope_simd_vf_14(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
+                                             __ubuf__ INDEX* gmKernelSizeAddr,
+                                             __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
     AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
@@ -946,8 +952,9 @@ __simd_vf__ void vec_scope_simd_vf_14(__ubuf__ T* gradAddr, uint32_t gradInputUb
 }
 
 template <typename T, typename INDEX>
-__simd_vf__ void vec_scope_simd_vf_13(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
-                                      __ubuf__ INDEX* gmKernelSizeAddr, __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+__simd_vf__ inline void vec_scope_simd_vf_13(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
+                                             __ubuf__ INDEX* gmKernelSizeAddr,
+                                             __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
 {
     AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
     AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();

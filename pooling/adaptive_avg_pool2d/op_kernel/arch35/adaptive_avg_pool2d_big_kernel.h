@@ -61,8 +61,8 @@ protected:
     TBuf<QuePosition::VECCALC> storeAddUB_;
 };
 template <typename U, typename T, uint64_t COPY_MODE>
-__simd_vf__ void InitStoreOutBuffer_simd_vf_1(uint16_t repeatMaxTimes, uint32_t maxOutCount, uint32_t maxVfCount,
-                                              __ubuf__ U* avgStoreOutAddr)
+__simd_vf__ inline void InitStoreOutBuffer_simd_vf_1(uint16_t repeatMaxTimes, uint32_t maxOutCount, uint32_t maxVfCount,
+                                                     __ubuf__ U* avgStoreOutAddr)
 {
     Reg::RegTensor<U> avgStoreOutReg;
     Reg::Duplicate(avgStoreOutReg, static_cast<U>(0));
@@ -87,8 +87,8 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitStoreOutBuf
     InitStoreOutBuffer_simd_vf_1<U, T, COPY_MODE>(repeatMaxTimes, maxOutCount, maxVfCount, avgStoreOutAddr);
 }
 template <typename T, uint64_t COPY_MODE>
-__simd_vf__ void InitOutputBuffer_simd_vf_2(uint16_t repeatMaxTimes, uint32_t maxOutCount, uint32_t maxVfCount,
-                                            __ubuf__ T* avgOutAddr)
+__simd_vf__ inline void InitOutputBuffer_simd_vf_2(uint16_t repeatMaxTimes, uint32_t maxOutCount, uint32_t maxVfCount,
+                                                   __ubuf__ T* avgOutAddr)
 {
     Reg::RegTensor<T> avgOutReg;
     Reg::Duplicate(avgOutReg, static_cast<T>(0));
@@ -115,7 +115,8 @@ __aicore__ inline void AdaptiveAvgPool2dBigKernel<T, COPY_MODE>::InitOutputBuffe
     InitOutputBuffer_simd_vf_2<T, COPY_MODE>(repeatMaxTimes, maxOutCount, maxVfCount, avgOutAddr);
 }
 template <typename U, typename T, uint64_t COPY_MODE>
-__simd_vf__ void ComputeAvg_simd_vf_3(U divNum_, __ubuf__ U* storeLocalAddr, __ubuf__ T* dstLocalAddr, int64_t curIdx)
+__simd_vf__ inline void ComputeAvg_simd_vf_3(U divNum_, __ubuf__ U* storeLocalAddr, __ubuf__ T* dstLocalAddr,
+                                             int64_t curIdx)
 {
     Reg::MaskReg pregOne = Reg::CreateMask<U, Reg::MaskPattern::VL1>();
     Reg::RegTensor<U> disiv;

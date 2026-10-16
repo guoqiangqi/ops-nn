@@ -564,10 +564,11 @@ __simd_callee__ inline void GatherCommon(RegDstT& res, __ubuf__ T* srcAddr, Reg:
     }
 }
 template <typename T, typename U, uint16_t REG_NUM>
-__simd_vf__ void MaxPoolSingleKernelCommon_simd_vf_1(uint16_t tailLoopElements, __ubuf__ U* indexAddr,
-                                                     __ubuf__ T* dstLocalAddr, uint16_t loopN, __ubuf__ T* xLocalAddr,
-                                                     U oneChannelElements, uint16_t loopH, U oneLoopStrideH,
-                                                     uint16_t loopW, U oneLoopStrideW)
+__simd_vf__ inline void MaxPoolSingleKernelCommon_simd_vf_1(uint16_t tailLoopElements, __ubuf__ U* indexAddr,
+                                                            __ubuf__ T* dstLocalAddr, uint16_t loopN,
+                                                            __ubuf__ T* xLocalAddr, U oneChannelElements,
+                                                            uint16_t loopH, U oneLoopStrideH, uint16_t loopW,
+                                                            U oneLoopStrideW)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;

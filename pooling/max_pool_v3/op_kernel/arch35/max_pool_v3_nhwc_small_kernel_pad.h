@@ -212,7 +212,7 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::BaseCompute()
     }
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_3_MaxPoolV3NhwcSmallKernelPad(
+__simd_vf__ inline void vec_scope_simd_vf_3_MaxPoolV3NhwcSmallKernelPad(
     __ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
     uint32_t colStride, U oneBatchElements, uint32_t rowOffsetInUb, uint32_t colOffsetInUb, uint32_t ubFactorN,
     uint32_t hInUb, uint16_t preColsLoop, uint16_t realColsElm, uint32_t repeatElm)
@@ -225,11 +225,11 @@ __simd_vf__ void vec_scope_simd_vf_3_MaxPoolV3NhwcSmallKernelPad(
 }
 
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_2(__ubuf__ U* indexAddr, __ubuf__ M* xLocalAddr, uint32_t totalDupNum,
-                                     uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
-                                     uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
-                                     uint32_t dstOffset, uint32_t loopN, uint32_t loopRows, uint32_t repeatElm,
-                                     uint32_t tailRepeatElm)
+__simd_vf__ inline void vec_scope_simd_vf_2(__ubuf__ U* indexAddr, __ubuf__ M* xLocalAddr, uint32_t totalDupNum,
+                                            uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
+                                            uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
+                                            uint32_t dstOffset, uint32_t loopN, uint32_t loopRows, uint32_t repeatElm,
+                                            uint32_t tailRepeatElm)
 {
     Reg::RegTensor<U> v0;
     Reg::LoadAlign(v0, indexAddr);
@@ -240,7 +240,7 @@ __simd_vf__ void vec_scope_simd_vf_2(__ubuf__ U* indexAddr, __ubuf__ M* xLocalAd
 }
 
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_1_MaxPoolV3NhwcSmallKernelPad(
+__simd_vf__ inline void vec_scope_simd_vf_1_MaxPoolV3NhwcSmallKernelPad(
     __ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
     uint32_t colStride, U oneBatchElements, uint32_t rowOffsetInUb, uint32_t colOffsetInUb, uint32_t ubFactorN,
     uint32_t hInUb, uint16_t preColsLoop, uint32_t tailPreCols, uint32_t repeatElm)
@@ -317,9 +317,10 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
     }
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void ComputeMultiBatch_simd_vf_4(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr,
-                                             uint16_t kH, uint16_t kW, uint16_t loopN, int64_t inColsElms,
-                                             U oneLoopStride, U oneLoopElements, U tailLoopElements, uint16_t channels)
+__simd_vf__ inline void ComputeMultiBatch_simd_vf_4(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                    __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW, uint16_t loopN,
+                                                    int64_t inColsElms, U oneLoopStride, U oneLoopElements,
+                                                    U tailLoopElements, uint16_t channels)
 {
     Reg::RegTensor<U> v0;
     Reg::LoadAlign(v0, indexAddr);
@@ -368,10 +369,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiBatch(int64_t
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void ComputeMultiRow_simd_vf_5(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr,
-                                           uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH, U oneBatchElements,
-                                           int64_t inColsElms, U oneLoopStrideH, U oneLoopElements,
-                                           uint32_t tailLoopElements, uint16_t channels)
+__simd_vf__ inline void ComputeMultiRow_simd_vf_5(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                  __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW, uint16_t loopN,
+                                                  uint16_t loopH, U oneBatchElements, int64_t inColsElms,
+                                                  U oneLoopStrideH, U oneLoopElements, uint32_t tailLoopElements,
+                                                  uint16_t channels)
 {
     Reg::RegTensor<U> v0;
     Reg::LoadAlign(v0, indexAddr);
@@ -422,9 +424,10 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiRow(int64_t n
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_7(__ubuf__ U* indexAddr, __ubuf__ M* dstAddr, __ubuf__ M* srcAddr, uint16_t kH,
-                                     uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH, U oneLoopStrideW,
-                                     int64_t inColsElms, U oneLoopElements, U tailLoopElements, uint16_t channels)
+__simd_vf__ inline void vec_scope_simd_vf_7(__ubuf__ U* indexAddr, __ubuf__ M* dstAddr, __ubuf__ M* srcAddr,
+                                            uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                            U oneLoopStrideW, int64_t inColsElms, U oneLoopElements, U tailLoopElements,
+                                            uint16_t channels)
 {
     Reg::RegTensor<U> v0;
     Reg::LoadAlign(v0, indexAddr);
@@ -433,10 +436,10 @@ __simd_vf__ void vec_scope_simd_vf_7(__ubuf__ U* indexAddr, __ubuf__ M* dstAddr,
 }
 
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_6(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr,
-                                     uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
-                                     U oneLoopStrideW, int64_t inColsElms, U oneLoopElements, U tailLoopElements,
-                                     uint16_t channels)
+__simd_vf__ inline void vec_scope_simd_vf_6(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr,
+                                            uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                            U oneLoopStrideW, int64_t inColsElms, U oneLoopElements, U tailLoopElements,
+                                            uint16_t channels)
 {
     Reg::RegTensor<U> v0;
     Reg::LoadAlign(v0, indexAddr);
@@ -500,10 +503,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleRow(int64_t 
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void vec_scope_simd_vf_10(uint16_t loopW, uint16_t cLoop, __ubuf__ M* xLocalAddr, uint16_t i, U batchStride,
-                                      uint16_t j, U oneLoopStrideH, U oneLoopStrideW, uint32_t repeatElm,
-                                      __ubuf__ M* dstLocalAddr, U oneChannelOutElements, U outLoopStrideH,
-                                      int64_t alignChannels, uint16_t kH, uint16_t kW, U colStride, uint16_t tailNum)
+__simd_vf__ inline void vec_scope_simd_vf_10(uint16_t loopW, uint16_t cLoop, __ubuf__ M* xLocalAddr, uint16_t i,
+                                             U batchStride, uint16_t j, U oneLoopStrideH, U oneLoopStrideW,
+                                             uint32_t repeatElm, __ubuf__ M* dstLocalAddr, U oneChannelOutElements,
+                                             U outLoopStrideH, int64_t alignChannels, uint16_t kH, uint16_t kW,
+                                             U colStride, uint16_t tailNum)
 {
     for (uint16_t k = 0; k < loopW; k++) {
         for (uint16_t m = 0; m < cLoop; m++) {
@@ -570,11 +574,12 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleChannels(int
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 template <typename M, typename U, typename T>
-__simd_vf__ void MultiChannelCopyAndPad_simd_vf_9(__ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop,
-                                                  __ubuf__ M* inLocalAddr, uint32_t srcBatchStride, uint32_t colStride,
-                                                  U oneBatchElements, uint32_t dstColStride, uint32_t rowOffsetInUb,
-                                                  uint32_t colOffsetInUb, uint32_t ubFactorN, uint32_t hInUb,
-                                                  uint16_t preColsLoop, uint32_t tailPreCols, uint32_t repeatElm)
+__simd_vf__ inline void MultiChannelCopyAndPad_simd_vf_9(__ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop,
+                                                         __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
+                                                         uint32_t colStride, U oneBatchElements, uint32_t dstColStride,
+                                                         uint32_t rowOffsetInUb, uint32_t colOffsetInUb,
+                                                         uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop,
+                                                         uint32_t tailPreCols, uint32_t repeatElm)
 {
     CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();

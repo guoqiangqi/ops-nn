@@ -337,14 +337,12 @@ __simd_callee__ inline void DoSingleNchwFullLoad(__ubuf__ computeType* yAddr, __
     GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void fullLoadSingleLineProcessVF_simd_vf_1(uint16_t wProBatchSize, uint16_t highAxisActual,
-                                                       int64_t dhwPlaneAligned, int64_t dOutputActual,
-                                                       int64_t hOutputActual, int64_t wOutputActual,
-                                                       uint16_t dArgmaxActual, uint16_t hArgmaxActual,
-                                                       int64_t wArgmaxAligned, uint16_t repeatimes,
-                                                       uint16_t computeSizeT2, __ubuf__ computeType* yAddr,
-                                                       __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t all,
-                                                       uint32_t wRemainBatchCount, uint16_t wRemainTail, uint32_t one)
+__simd_vf__ inline void fullLoadSingleLineProcessVF_simd_vf_1(
+    uint16_t wProBatchSize, uint16_t highAxisActual, int64_t dhwPlaneAligned, int64_t dOutputActual,
+    int64_t hOutputActual, int64_t wOutputActual, uint16_t dArgmaxActual, uint16_t hArgmaxActual,
+    int64_t wArgmaxAligned, uint16_t repeatimes, uint16_t computeSizeT2, __ubuf__ computeType* yAddr,
+    __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t all, uint32_t wRemainBatchCount, uint16_t wRemainTail,
+    uint32_t one)
 {
     AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
     PoolGradCommon::GenInitial1DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
@@ -414,7 +412,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         wRemainTail, one);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void fullLoadMultipleLineHwProcessVF_simd_vf_2(
+__simd_vf__ inline void fullLoadMultipleLineHwProcessVF_simd_vf_2(
     uint16_t wProBatchSize, uint16_t hProBatchSize, int64_t wArgmaxAligned, uint32_t wFullBatchCount, DivMagic divW,
     uint16_t highAxisActual, int64_t dhwPlaneAligned, int64_t dOutputActual, int64_t hOutputActual,
     int64_t wOutputActual, uint16_t dArgmaxActual, uint16_t hArgmaxActual, uint16_t blockConcurrentCount,
@@ -544,7 +542,7 @@ MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMult
         remainBatchOne, hRemainTail, hRemainBatchCount, maskRemainTail, remainTailOne);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void fullLoadMultipleLineDhwProcessVF_simd_vf_3(
+__simd_vf__ inline void fullLoadMultipleLineDhwProcessVF_simd_vf_3(
     uint16_t dProBatchSize, uint16_t hProBatchSize, uint16_t wProBatchSize, uint16_t hFullBatchCount,
     uint16_t hArgmaxActual, uint32_t wFullBatchCount, int64_t wArgmaxAligned, DivMagic divWH, DivMagic divW,
     DivMagic divH, DivMagic div1, uint16_t highAxisActual, uint16_t dBlockConcurrentCount, uint16_t hwConcurrentCount,
@@ -758,7 +756,7 @@ MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMult
         dRemainBatchCount, mask8, mask9, mask10, mask11, highArgmaxStride, highOutputStride);
 }
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__simd_vf__ void fullLoadMultipleLineProcessVF2_simd_vf_4(
+__simd_vf__ inline void fullLoadMultipleLineProcessVF2_simd_vf_4(
     uint16_t wProBatchSize, uint16_t hProBatchSize, int64_t wArgmaxAligned, uint32_t wFullBatchCount,
     uint32_t hFullBatchCount, uint32_t dFullBatchCount, int64_t depthStride, int64_t highStride, DivMagic divDHW,
     DivMagic divWH, DivMagic divW, DivMagic divHD, DivMagic divH, DivMagic divWD, DivMagic divD, DivMagic div1,

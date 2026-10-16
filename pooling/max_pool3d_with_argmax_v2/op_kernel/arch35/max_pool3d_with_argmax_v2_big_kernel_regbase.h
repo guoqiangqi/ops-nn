@@ -655,9 +655,9 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
     }
 }
 template <bool CLEAR, typename T1, typename TINDEX>
-__simd_vf__ void InitOutBuffer_simd_vf_1(uint16_t repeatTimes, uint32_t maxNum, uint32_t repeatElm,
-                                         __ubuf__ T1* dstAddr, TINDEX defaultIndex, uint16_t repeatIndexTimes,
-                                         uint32_t indexNum, uint32_t repeatIndexElm, __ubuf__ TINDEX* indexAddr)
+__simd_vf__ inline void InitOutBuffer_simd_vf_1(uint16_t repeatTimes, uint32_t maxNum, uint32_t repeatElm,
+                                                __ubuf__ T1* dstAddr, TINDEX defaultIndex, uint16_t repeatIndexTimes,
+                                                uint32_t indexNum, uint32_t repeatIndexElm, __ubuf__ TINDEX* indexAddr)
 {
     Reg::RegTensor<T1> v0;
     SetAllNegInfReg<T1>(v0);

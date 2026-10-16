@@ -308,7 +308,7 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Sca
     indexWHplanOffset_ = (hInputAxisOffset_ + wInputAxisOffset_) / cInput_;
 }
 template <typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__simd_vf__ void InitHelpBuf_simd_vf_1(__ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp)
+__simd_vf__ inline void InitHelpBuf_simd_vf_1(__ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp)
 {
     AscendC::Reg::RegTensor<T1> negInfReg;
     AscendC::Reg::RegTensor<T2> negOne;
@@ -394,13 +394,13 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Com
     inputQue_.FreeTensor(xLocal);
 }
 template <const bool IS_SPLIT_KERNEL, typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__simd_vf__ void vec_scope_simd_vf_2(uint32_t computeLoopVL, uint32_t computeLoopVLT2, int64_t hOutputActual,
-                                     int64_t wOutputActual, uint16_t nIndex, int64_t cOutputActualAlign,
-                                     uint16_t cIndex, int64_t wStride, int64_t hStride, int64_t wInputActual,
-                                     int64_t hInputActual, int64_t indexNHWCOffset, int64_t wInput, int64_t cInput,
-                                     __ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp, int64_t hKernel,
-                                     int64_t wKernel, __ubuf__ T1* xLocal, __ubuf__ T1* maxValueLocal,
-                                     __ubuf__ T2* argmaxLocal)
+__simd_vf__ inline void vec_scope_simd_vf_2(uint32_t computeLoopVL, uint32_t computeLoopVLT2, int64_t hOutputActual,
+                                            int64_t wOutputActual, uint16_t nIndex, int64_t cOutputActualAlign,
+                                            uint16_t cIndex, int64_t wStride, int64_t hStride, int64_t wInputActual,
+                                            int64_t hInputActual, int64_t indexNHWCOffset, int64_t wInput,
+                                            int64_t cInput, __ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp,
+                                            int64_t hKernel, int64_t wKernel, __ubuf__ T1* xLocal,
+                                            __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
 {
     AscendC::Reg::RegTensor<T1> vreg0;
     AscendC::Reg::RegTensor<T1> vreg1;
@@ -520,12 +520,12 @@ __aicore__ inline void MaxPoolWithArgmaxNhwCKernel<T1, T2, IS_PAD, NANPROP>::Max
     }
 }
 template <const bool IS_SPLIT_KERNEL, typename T1, typename T2, uint32_t IS_PAD, uint32_t NANPROP>
-__simd_vf__ void vec_scope_simd_vf_3(uint32_t computeLoopVL, uint32_t computeLoopVLT2, __ubuf__ T1* maxValueHelp,
-                                     __ubuf__ T2* argmaxHelp, uint32_t correctHKernel, uint32_t correctWKernel,
-                                     __ubuf__ T1* xLocal, int64_t startInUb, int64_t wInputActualPad,
-                                     int64_t cOutputActualAlign, int64_t wInput, int64_t cInput,
-                                     int64_t kernelStartArgmaxOffset, __ubuf__ T1* maxValueLocal, int64_t outputOffset,
-                                     __ubuf__ T2* argmaxLocal)
+__simd_vf__ inline void vec_scope_simd_vf_3(uint32_t computeLoopVL, uint32_t computeLoopVLT2, __ubuf__ T1* maxValueHelp,
+                                            __ubuf__ T2* argmaxHelp, uint32_t correctHKernel, uint32_t correctWKernel,
+                                            __ubuf__ T1* xLocal, int64_t startInUb, int64_t wInputActualPad,
+                                            int64_t cOutputActualAlign, int64_t wInput, int64_t cInput,
+                                            int64_t kernelStartArgmaxOffset, __ubuf__ T1* maxValueLocal,
+                                            int64_t outputOffset, __ubuf__ T2* argmaxLocal)
 {
     AscendC::Reg::RegTensor<T1> vreg0;
     AscendC::Reg::RegTensor<T1> vreg1;

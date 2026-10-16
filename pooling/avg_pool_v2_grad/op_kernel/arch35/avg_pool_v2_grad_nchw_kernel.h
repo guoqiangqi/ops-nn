@@ -192,9 +192,9 @@ __simd_callee__ inline void Gen2DIndexOne(Reg::RegTensor<T>& indexReg, int64_t r
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::Muls(indexReg, indexReg, static_cast<T>(rowGenRate * colNumAligned), preg);
 }
-__simd_vf__ void GenIndicesToUb_simd_vf_1(int64_t wProBatchSize, int64_t hProBatchSize, int64_t wGradAligned,
-                                          int64_t wFullBatchCount, int64_t hFullBatchCount, int64_t hGradActual,
-                                          __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void GenIndicesToUb_simd_vf_1(int64_t wProBatchSize, int64_t hProBatchSize, int64_t wGradAligned,
+                                                 int64_t wFullBatchCount, int64_t hFullBatchCount, int64_t hGradActual,
+                                                 __ubuf__ uint32_t* helpAddr)
 {
     AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
     AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
@@ -225,8 +225,8 @@ __aicore__ inline void GenIndicesToUb(__ubuf__ uint32_t* helpAddr, int64_t wProB
                              helpAddr);
 }
 template <typename T3, const Reg::RegTrait& Trait>
-__simd_vf__ void GenIndicesToUbForT3_simd_vf_2(T3 whFullBatchCount, T3 wFullBatchCount, T3 wProBatchSize,
-                                               T3 hProBatchSize, T3 hFullBatchCount, __ubuf__ T3* helpAddrT3)
+__simd_vf__ inline void GenIndicesToUbForT3_simd_vf_2(T3 whFullBatchCount, T3 wFullBatchCount, T3 wProBatchSize,
+                                                      T3 hProBatchSize, T3 hFullBatchCount, __ubuf__ T3* helpAddrT3)
 {
     AscendC::Reg::RegTensor<T3, Trait> initial3DRegHIdx;
     AscendC::Reg::RegTensor<T3, Trait> initial3DRegWIdx;
@@ -629,17 +629,15 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_7(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                     __ubuf__ T3* helpAddrT3, uint16_t hProBatchSize, uint16_t blockConcurrentCount,
-                                     uint16_t hConcurrentCount, uint32_t hGradActualStart, uint32_t strideH,
-                                     uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned,
-                                     uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex, int64_t curHIndex,
-                                     uint16_t padH, uint16_t padW, uint32_t maskRemainBatch, int64_t hOutput,
-                                     int64_t wOutput, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                     int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                     int64_t wOutputAligned, uint32_t highOutputOffset, uint16_t wRemainTail,
-                                     uint32_t wFullBatchCount, uint32_t remainBatchOne, uint16_t hRemainTail,
-                                     uint16_t hRemainBatchCount, uint32_t maskRemainTail, uint32_t remainTailOne)
+__simd_vf__ inline void vec_scope_simd_vf_7(
+    int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3,
+    uint16_t hProBatchSize, uint16_t blockConcurrentCount, uint16_t hConcurrentCount, uint32_t hGradActualStart,
+    uint32_t strideH, uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
+    uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH, uint16_t padW, uint32_t maskRemainBatch,
+    int64_t hOutput, int64_t wOutput, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+    int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
+    uint32_t highOutputOffset, uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t remainBatchOne,
+    uint16_t hRemainTail, uint16_t hRemainBatchCount, uint32_t maskRemainTail, uint32_t remainTailOne)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -760,16 +758,14 @@ __simd_vf__ void vec_scope_simd_vf_7(int64_t wOutputActual, int64_t hOutputActua
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_6(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                     __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint16_t hIdx,
-                                     uint16_t hProBatchSize, uint16_t hConcurrentCount, uint32_t hGradActualStart,
-                                     uint32_t strideH, uint16_t wProBatchSize, uint32_t wGradActualStart,
-                                     int64_t wGradAligned, uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex,
-                                     int64_t curHIndex, uint16_t padH, uint16_t padW, uint32_t maskBlock,
-                                     int64_t hOutput, int64_t wOutput, uint16_t padDownH, uint16_t padRightW,
-                                     uint16_t kH, uint16_t kW, int32_t divisorOverride, __ubuf__ computeType* yAddr,
-                                     __ubuf__ T1* gradAddr, int64_t wOutputAligned, uint32_t highOutputOffset,
-                                     uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t blockOne)
+__simd_vf__ inline void vec_scope_simd_vf_6(
+    int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3,
+    uint16_t hProBatchIdx, uint16_t hIdx, uint16_t hProBatchSize, uint16_t hConcurrentCount, uint32_t hGradActualStart,
+    uint32_t strideH, uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
+    uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH, uint16_t padW, uint32_t maskBlock,
+    int64_t hOutput, int64_t wOutput, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+    int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
+    uint32_t highOutputOffset, uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t blockOne)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -847,8 +843,8 @@ __simd_vf__ void vec_scope_simd_vf_6(int64_t wOutputActual, int64_t hOutputActua
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_5(uint32_t wFullBatchCount, uint16_t wProBatchSize, uint16_t hProBatchSize,
-                                     __ubuf__ T3* helpAddrT3)
+__simd_vf__ inline void vec_scope_simd_vf_5(uint32_t wFullBatchCount, uint16_t wProBatchSize, uint16_t hProBatchSize,
+                                            __ubuf__ T3* helpAddrT3)
 {
     AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
     AscendC::Reg::RegTensor<T3, Trait> initialHRegIdx;
@@ -863,8 +859,8 @@ __simd_vf__ void vec_scope_simd_vf_5(uint32_t wFullBatchCount, uint16_t wProBatc
     AscendC::Reg::StoreAlign(helpAddrT3 + INDEX_TWO * INDEX_TWO * V_REG_SIZE / sizeof(T3), initialHRegIdxOne,
                              allMaskT3);
 }
-__simd_vf__ void vec_scope_simd_vf_2(uint16_t wProBatchSize, uint16_t hProBatchSize, int64_t wGradAligned,
-                                     uint32_t wFullBatchCount, __ubuf__ uint32_t* helpAddr)
+__simd_vf__ inline void vec_scope_simd_vf_2(uint16_t wProBatchSize, uint16_t hProBatchSize, int64_t wGradAligned,
+                                            uint32_t wFullBatchCount, __ubuf__ uint32_t* helpAddr)
 {
     AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
     AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
@@ -958,7 +954,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void multipleLineProcessVF2_simd_vf_9(
+__simd_vf__ inline void multipleLineProcessVF2_simd_vf_9(
     int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3,
     uint16_t highBlockConcurrentCount, uint16_t highConcurrentCount, uint16_t hGradActual, int64_t wGradAligned,
     int64_t wOutputAligned, uint16_t hProBatchSize, uint32_t hGradActualStart, uint32_t strideH, int64_t highOutStride,
@@ -1293,17 +1289,17 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_13(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                      __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint16_t hProBatchSize,
-                                      uint16_t hFullBatchCount, uint32_t hGradActualStart, uint32_t strideH,
-                                      int64_t highOutStride, uint32_t wFullBatchCount, uint16_t wProBatchSize,
-                                      uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
-                                      uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH,
-                                      uint16_t padW, uint32_t mask6, int64_t hOutput, int64_t wOutput,
-                                      uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                      int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                      int64_t wOutputAligned, uint32_t highOutputOffset, uint16_t wRemainTail,
-                                      uint32_t mask7)
+__simd_vf__ inline void vec_scope_simd_vf_13(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
+                                             __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint16_t hProBatchSize,
+                                             uint16_t hFullBatchCount, uint32_t hGradActualStart, uint32_t strideH,
+                                             int64_t highOutStride, uint32_t wFullBatchCount, uint16_t wProBatchSize,
+                                             uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
+                                             uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH,
+                                             uint16_t padW, uint32_t mask6, int64_t hOutput, int64_t wOutput,
+                                             uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+                                             int32_t divisorOverride, __ubuf__ computeType* yAddr,
+                                             __ubuf__ T1* gradAddr, int64_t wOutputAligned, uint32_t highOutputOffset,
+                                             uint16_t wRemainTail, uint32_t mask7)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -1380,16 +1376,14 @@ __simd_vf__ void vec_scope_simd_vf_13(int64_t wOutputActual, int64_t hOutputActu
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_12(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                      __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint32_t hGradActualStart,
-                                      uint32_t strideH, int64_t highOutStride, uint32_t whFullBatchCount,
-                                      uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned,
-                                      uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex, int64_t curHIndex,
-                                      uint16_t padH, uint16_t padW, uint32_t mask4, int64_t hOutput, int64_t wOutput,
-                                      uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                      int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                      int64_t wOutputAligned, uint32_t highOutputOffset, uint16_t hFullBatchCount,
-                                      uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t mask5)
+__simd_vf__ inline void vec_scope_simd_vf_12(
+    int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3,
+    uint16_t hProBatchIdx, uint32_t hGradActualStart, uint32_t strideH, int64_t highOutStride,
+    uint32_t whFullBatchCount, uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned,
+    uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH, uint16_t padW,
+    uint32_t mask4, int64_t hOutput, int64_t wOutput, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+    int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
+    uint32_t highOutputOffset, uint16_t hFullBatchCount, uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t mask5)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -1469,17 +1463,17 @@ __simd_vf__ void vec_scope_simd_vf_12(int64_t wOutputActual, int64_t hOutputActu
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_11(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                      __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint16_t hProBatchSize,
-                                      uint16_t hFullBatchCount, uint32_t hGradActualStart, uint32_t strideH,
-                                      int64_t highOutStride, uint32_t wFullBatchCount, uint16_t wProBatchSize,
-                                      uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
-                                      uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH,
-                                      uint16_t padW, uint32_t mask2, int64_t hOutput, int64_t wOutput,
-                                      uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                      int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                      int64_t wOutputAligned, uint32_t highOutputOffset, uint16_t wRemainTail,
-                                      uint32_t mask3)
+__simd_vf__ inline void vec_scope_simd_vf_11(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
+                                             __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint16_t hProBatchSize,
+                                             uint16_t hFullBatchCount, uint32_t hGradActualStart, uint32_t strideH,
+                                             int64_t highOutStride, uint32_t wFullBatchCount, uint16_t wProBatchSize,
+                                             uint32_t wGradActualStart, int64_t wGradAligned, uint32_t highGradOffset,
+                                             uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH,
+                                             uint16_t padW, uint32_t mask2, int64_t hOutput, int64_t wOutput,
+                                             uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+                                             int32_t divisorOverride, __ubuf__ computeType* yAddr,
+                                             __ubuf__ T1* gradAddr, int64_t wOutputAligned, uint32_t highOutputOffset,
+                                             uint16_t wRemainTail, uint32_t mask3)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
@@ -1554,16 +1548,14 @@ __simd_vf__ void vec_scope_simd_vf_11(int64_t wOutputActual, int64_t hOutputActu
 
 template <const Reg::RegTrait& Trait, typename T1, typename T3, const uint32_t HAS_DIVISOR,
           const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__simd_vf__ void vec_scope_simd_vf_10(int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr,
-                                      __ubuf__ T3* helpAddrT3, uint16_t hProBatchIdx, uint32_t hGradActualStart,
-                                      uint32_t strideH, int64_t highOutStride, uint32_t whFullBatchCount,
-                                      uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned,
-                                      uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex, int64_t curHIndex,
-                                      uint16_t padH, uint16_t padW, uint32_t mask0, int64_t hOutput, int64_t wOutput,
-                                      uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
-                                      int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                      int64_t wOutputAligned, uint32_t highOutputOffset, uint16_t hFullBatchCount,
-                                      uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t mask1)
+__simd_vf__ inline void vec_scope_simd_vf_10(
+    int64_t wOutputActual, int64_t hOutputActual, __ubuf__ uint32_t* helpAddr, __ubuf__ T3* helpAddrT3,
+    uint16_t hProBatchIdx, uint32_t hGradActualStart, uint32_t strideH, int64_t highOutStride,
+    uint32_t whFullBatchCount, uint16_t wProBatchSize, uint32_t wGradActualStart, int64_t wGradAligned,
+    uint32_t highGradOffset, uint32_t strideW, int64_t curWIndex, int64_t curHIndex, uint16_t padH, uint16_t padW,
+    uint32_t mask0, int64_t hOutput, int64_t wOutput, uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+    int32_t divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
+    uint32_t highOutputOffset, uint16_t hFullBatchCount, uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t mask1)
 {
     AscendC::Reg::RegTensor<int32_t> zeroConstReg;
     AscendC::Reg::RegTensor<int32_t> wMaxReg;
