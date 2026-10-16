@@ -417,7 +417,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
             q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
         }
     } else {
-        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
+        for (int64_t g = 0; g < numGroups_; ++g) {
             float amax = 0.0f;
             for (int64_t core = 0; core < actualCoreNum_; ++core) {
                 const float part = groupMax.GetValue(core * groupStride_ + g);
