@@ -56,6 +56,20 @@ public:
                                      (p.batchB4 > 0 ? p.batchB4 : 1);
         reuseBroadcastA_ = aBatchCount < p.batchC;
         reuseBroadcastB_ = bBatchCount < p.batchC;
+        // Keep all scale rows for a broadcast B/N tile in a separate, immutable L1 tail.
+        // Each L1 half still owns its A/B tile and two legacy scale slots.  Cache only when
+        // the entire table fits after the second half's live region.
+        const uint64_t l1HalfBytes = TOTAL_L1_SIZE >> 1;
+        const uint64_t l1TileBytes = baseM_ * kAL1_ + baseN_ * kAL1_ / B_PACK +
+                                     X2PG_DEPTH * baseN_ * sizeof(ScaleType);
+        const uint64_t scaleRowBytes = baseN_ * sizeof(ScaleType);
+        cacheBroadcastScale_ = reuseBroadcastB_ && !reuseBroadcastA_ && groupCount_ > 1 && scaleRowBytes > 0 &&
+                               l1TileBytes <= l1HalfBytes &&
+                               groupCount_ <= (l1HalfBytes - l1TileBytes) / scaleRowBytes;
+        if (cacheBroadcastScale_) {
+            scaleCacheOff_ = (TOTAL_L1_SIZE - groupCount_ * scaleRowBytes) / sizeof(ScaleType);
+        }
+        scaleCacheValid_ = false;
         aCacheValid_[0] = false;
         aCacheValid_[1] = false;
         bCacheValid_[0] = false;
@@ -185,6 +199,24 @@ private:
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(slot);
         AscendC::DataCopyPadParams padParams;
+        if (cacheBroadcastScale_) {
+            if (!scaleCacheValid_ || scaleCacheBatch_ != batchBOffset || scaleCacheNStart_ != nStart ||
+                scaleCacheNActual_ != nActual) {
+                for (uint64_t group = 0; group < groupCount_; ++group) {
+                    const uint64_t gmOff = batchBOffset * groupCount_ * n_ + group * n_ + nStart;
+                    AscendC::DataCopyPad(scaleL1Local_[scaleCacheOff_ + group * baseN_], scaleGm_[gmOff],
+                                         AscendC::DataCopyParams{1,
+                                             static_cast<uint16_t>(nActual * sizeof(ScaleType)), 0, 0}, padParams);
+                }
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(slot);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(slot);
+                scaleCacheBatch_ = batchBOffset;
+                scaleCacheNStart_ = nStart;
+                scaleCacheNActual_ = nActual;
+                scaleCacheValid_ = true;
+            }
+            return;
+        }
         const uint64_t gmOff = batchBOffset * groupCount_ * n_ + g * n_ + nStart;
         // nActual is 32-mult, so nActual * sizeof(uint64_t) rows are 32B-aligned.
         AscendC::DataCopyPad(scaleL1Local_[L1ScaleOff(l1Buf, slot)], scaleGm_[gmOff],
@@ -269,7 +301,8 @@ private:
         intriParams.unitFlag = (dbL0c_ == 2) ? 0 : FINAL_ACCUMULATION; // release single-buffer UnitFlag
         intriParams.params = {1, 1, 1};
         AscendC::Fixpipe<GroupOutType, AccType, X2PG_FIX_TO_UB>(groupSlots[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
-                         scaleL1Local_[L1ScaleOff(l1Buf, ringSlot)], intriParams);
+                         scaleL1Local_[cacheBroadcastScale_ ? scaleCacheOff_ + g * baseN_ :
+                                                            L1ScaleOff(l1Buf, ringSlot)], intriParams);
         const auto fixDone = GetTPipePtr()->FetchEventID<AscendC::HardEvent::FIX_S>();
         AscendC::SetFlag<AscendC::HardEvent::FIX_S>(fixDone);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_S>(fixDone);
@@ -382,6 +415,12 @@ private:
     uint32_t aCacheMActual_[2] = {0, 0};
     uint32_t aCacheKLen_[2] = {0, 0};
     bool reuseBroadcastB_ = false;
+    bool cacheBroadcastScale_ = false;
+    bool scaleCacheValid_ = false;
+    uint64_t scaleCacheOff_ = 0;
+    uint64_t scaleCacheBatch_ = 0;
+    uint32_t scaleCacheNStart_ = 0;
+    uint32_t scaleCacheNActual_ = 0;
     bool bCacheValid_[2] = {false, false};
     uint64_t bCacheBatch_[2] = {0, 0};
     uint64_t bCacheNStart_[2] = {0, 0};
