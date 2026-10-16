@@ -63,15 +63,5 @@ int main()
         assert(operations[i].id == expected[i].id);
     }
 
-    // GM A/scaleA must use real M. Padding for Fixpipe must have exactly
-    // the same physical L0C row stride, but must not enlarge the GM load.
-    unsigned oddRows = 0;
-    for (unsigned m = 1; m <= 256; ++m) {
-        unsigned copyRows = (m + 1) / 2 * 2;
-        assert((m + 15) / 16 == (copyRows + 15) / 16);
-        oddRows += copyRows > m;
-    }
-    assert(oddRows == 128);
-    std::cout << "PASS: production ownership helper emits scalar waits, both AIV flags and MTE3 completion; "
-                 "256 valid/padded-M row strides checked\n";
+    std::cout << "PASS: production ownership helper emits scalar waits, both AIV flags, V and MTE3 completion\n";
 }

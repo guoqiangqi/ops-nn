@@ -28,8 +28,8 @@
 #include "blaze/gemm/kernel/kernel_wqgmm_situ_mx.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 
-#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 3
-#error "GroupedMatmulSituQuant requires ops-tensor UB handoff v3. Update the sibling ops-tensor source before building."
+#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 4
+#error "GroupedMatmulSituQuant requires ops-tensor v4 single-target BF16 stores. Update the sibling ops-tensor source before building."
 #endif
 
 namespace GMSQ {

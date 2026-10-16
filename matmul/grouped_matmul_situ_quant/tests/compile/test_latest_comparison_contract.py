@@ -59,7 +59,7 @@ class LatestComparisonContract(unittest.TestCase):
 
     def test_diagnostics_attest_device_branch_and_are_not_timed(self):
         source = PRECISION.read_text(encoding="utf-8")
-        self.assertIn("expected = [0x47, 0x4d, 0x53, 0x51, 3, diagnostic_stage]", source)
+        self.assertIn("expected = [0x47, 0x4d, 0x53, 0x51, 4, diagnostic_stage]", source)
         self.assertIn("NO accuracy/performance conclusion", source)
         self.assertIn("diagnostic outputs cannot be benchmarked", PERF.read_text(encoding="utf-8"))
         root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
@@ -125,10 +125,25 @@ class LatestComparisonContract(unittest.TestCase):
         self.assertIn("WaitFlag<HardEvent::M_FIX>(PAIRED_M_FIX_EVENT)", source)
         self.assertIn("params.unit_flag = asc::te::unit_flag_mode::disable", source)
         stored_copy = source[source.index("::CopyStoredL0cToUb("):source.index("::Run(const TensorA_&")]
-        self.assertIn("asc::te::unit_flag_mode::disable", stored_copy)
+        self.assertIn("Blaze::Gemm::Tile::CopySituL0cToUb(tensorC, tensorL0C, m, n)", stored_copy)
+        self.assertNotIn("COPY_L0C_TO_UB_ATOM.with", stored_copy)
         run = source[source.index("::Run(const TensorA_&"):]
         self.assertIn("if constexpr (Mode == OUTPUT_MODE_KEEP_L0C)", run)
         self.assertIn("attr_info::row, 1>(tensorA.layout())", run)
+
+    def test_single_target_bf16_store_uses_real_m_without_dual_dst(self):
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        helper = (root / "include/blaze/gemm/tile/arch35/situ_l0c_to_ub.h").read_text(encoding="utf-8")
+        self.assertIn("make_copy(asc::te::copy_l0c_to_ub{})", helper)
+        self.assertNotIn("CopyL0C2UBTraitSplitM{}", helper)
+        self.assertIn("unit_flag_mode::disable, 0", helper)
+        self.assertIn("unit_flag_mode::disable, 1", helper)
+        self.assertIn("FP4_RESTORE_SCALE_BITS = 0x42800000ULL", helper)
+        self.assertEqual(helper.count("src0, FP4_RESTORE_SCALE_BITS"), 1)
+        self.assertEqual(helper.count("src1, FP4_RESTORE_SCALE_BITS"), 1)
+        epi = (root / "include/blaze/epilogue/block/block_epilogue_situ_mx_quant.h").read_text(encoding="utf-8")
+        descriptor = epi[epi.index("GetInputTensor("):epi.index("void Init(")]
+        self.assertNotIn("CeilAlign", descriptor)
 
     def test_prologue_drain_precedes_epilogue_and_restores_credit_window(self):
         root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))

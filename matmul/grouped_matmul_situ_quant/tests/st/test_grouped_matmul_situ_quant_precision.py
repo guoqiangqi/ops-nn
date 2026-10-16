@@ -300,11 +300,11 @@ def run_mx_case(case, row_chunk=1024):
         y_probe, _ = load_op()(*inputs, beta, linear_beta, activate_left, 1, (e, k, n))
         torch.npu.synchronize()
         marker = y_probe.reshape(-1)[:6].cpu().view(torch.uint8).tolist()
-        expected = [0x47, 0x4d, 0x53, 0x51, 3, diagnostic_stage]
+        expected = [0x47, 0x4d, 0x53, 0x51, 4, diagnostic_stage]
         if marker != expected:
             raise RuntimeError(f"Installed kernel diagnostic marker mismatch: {marker}, expected {expected}. "
-                               "Rebuild/install/source the matching ops-nn AND ops-tensor v3 sources.")
-        print(f"[DIAGNOSTIC-SYNC-PASS] {name}: device v3 stage={diagnostic_stage}; "
+                               "Rebuild/install/source the matching ops-nn AND ops-tensor v4 sources.")
+        print(f"[DIAGNOSTIC-SYNC-PASS] {name}: device v4 stage={diagnostic_stage}; "
               "NO accuracy/performance conclusion", flush=True)
         return
     gmm_call, situ_call = load_single_ops()
@@ -540,7 +540,7 @@ def main():
             status = subprocess.run(command, check=False).returncode
             if status != 0:
                 print(f"[PIPELINE-DIAG-STOP] stage={stage}: exit={status}; later stages NOT RUN. "
-                      "A failing launch without a v3 marker does not attest the installed binary version.", flush=True)
+                      "A failing launch without a v4 marker does not attest the installed binary version.", flush=True)
                 return DEVICE_FAILURE_EXIT if status < 0 or status >= 128 else status
         print("[PIPELINE-DIAG-PASS] stages completed AND full precision passed for this case only.")
         return 0

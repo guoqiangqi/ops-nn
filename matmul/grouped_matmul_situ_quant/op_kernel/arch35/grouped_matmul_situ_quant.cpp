@@ -51,7 +51,7 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
         if (tilingData.situ.diagnosticStage != 0 && AscendC::GetBlockIdx() == 0) {
             // Diagnostic modes intentionally produce NO numerical output.
             // Attest that the installed device binary executed the requested
-            // v3 branch; Python must never call these an accuracy pass.
+            // current branch; Python must never call these an accuracy pass.
             AscendC::GlobalTensor<uint8_t> marker;
             marker.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y), 6);
             marker.SetValue(0, 0x47);

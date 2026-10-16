@@ -31,4 +31,8 @@ trap 'rm -f -- "${test_binary}"' EXIT
 "${compiler}" -std=c++17 -I"${test_dir}/stubs" -I"${tensor_root}/include" \
     "${test_dir}/situ_mx_sync_test.cpp" -o "${test_binary}"
 "${test_binary}"
+"${compiler}" -std=c++17 -O2 -I"${test_dir}/situ_store_stubs" \
+    -I"${test_dir}/stubs" -I"${tensor_root}/include" \
+    "${test_dir}/situ_l0c_store_test.cpp" -o "${test_binary}"
+"${test_binary}"
 echo "This checks C++ declarations using stubs; CANN device compilation and NPU accuracy are separate checks."
