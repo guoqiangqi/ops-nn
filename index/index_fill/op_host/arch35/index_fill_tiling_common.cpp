@@ -21,6 +21,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "index_fill_tiling_arch35.h"
 #include "index_fill_tiling_common.h"
+#include "version/metadef_version.h"
 
 namespace optiling {
 void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputData)
@@ -40,6 +41,7 @@ void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputDat
 ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
     // FLOAT4在Ascend 960DT且尾轴是偶数时支持
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
     if (inputData.dtype != ge::DataType::DT_HIFLOAT4 && inputData.dtype != ge::DataType::DT_FLOAT4_E2M1 &&
         inputData.dtype != ge::DataType::DT_FLOAT4_E1M2) {
         return ge::GRAPH_SUCCESS;
@@ -65,6 +67,7 @@ ge::graphStatus CheckSupportForHif4(gert::TilingContext* context, IndexFillInput
     inputData.dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
     inputData.numel = inputData.numel / TWO;
     inputData.fp4Support = 1;
+#endif
     return ge::GRAPH_SUCCESS;
 }
 
