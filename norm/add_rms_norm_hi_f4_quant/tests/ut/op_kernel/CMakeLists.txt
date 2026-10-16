@@ -7,10 +7,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-message(STATUS "=== Debug: start ops.norm.add_rms_norm_hi_f4_quant.tests.CMakeLists.txt ")
-file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-message(STATUS "=== Debug: CURRENT_DIRS =${CURRENT_DIRS} ")
-foreach(SUB_DIR ${CURRENT_DIRS})
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(add_rms_norm_hi_f4_quant "ascend960dt" "" norm_common)
 endif()

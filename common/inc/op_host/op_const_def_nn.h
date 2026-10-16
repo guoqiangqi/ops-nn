@@ -10,21 +10,15 @@
 
 /*!
  * \file op_const_def_nn.h
- * \brief nn 算子仓公共常量定义
+ * \brief npu arch and data type constants definition
  */
 
-#ifndef OP_CONST_DEF_NN_H
-#define OP_CONST_DEF_NN_H
+#pragma once
 
 #include "graph/types.h"
 
 namespace Ops {
 namespace NN {
-//================DataType常量=================
-// 切断算子对metadef枚举成员名的静态编译依赖
-// 类型为ge::DataType（老类型，各版本均存在，仅枚举成员随版本新增），通过static_cast构造，不依赖枚举成员名
-// 数值取自 graph/c_types.h 的 C_DT_*（C ABI，稳定不变）
-// C++14兼容: constexpr变量名在命名空间作用域默认内部连接，无ODR冲突
 constexpr ge::DataType DT_FLOAT = static_cast<ge::DataType>(0);
 constexpr ge::DataType DT_FLOAT16 = static_cast<ge::DataType>(1);
 constexpr ge::DataType DT_INT8 = static_cast<ge::DataType>(2);
@@ -68,8 +62,5 @@ constexpr ge::DataType DT_FLOAT4_E2M1 = static_cast<ge::DataType>(40);
 constexpr ge::DataType DT_FLOAT4_E1M2 = static_cast<ge::DataType>(41);
 constexpr ge::DataType DT_HIFLOAT4 = static_cast<ge::DataType>(42);
 constexpr ge::DataType DT_HIFLOAT4_SCALE = static_cast<ge::DataType>(43);
-
 } // namespace NN
 } // namespace Ops
-
-#endif // OP_CONST_DEF_NN_H
