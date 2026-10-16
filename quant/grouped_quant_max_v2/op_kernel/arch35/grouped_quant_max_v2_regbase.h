@@ -372,15 +372,24 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
+    LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+    DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
+                                 static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+    inQueueGroupMax_.EnQue(groupMax);
+    groupMax = inQueueGroupMax_.DeQue<float>();
     LocalTensor<float> q = scaleBuf_.Get<float>();
+    LocalTensor<float> merged = maxBuf_.Get<float>();
     for (int64_t g = 0; g < numGroups_; ++g) {
         float amax = 0.0f;
         for (int64_t core = 0; core < actualCoreNum_; ++core) {
-            const float part = coreGroupMaxGm_.GetValue(core * groupStride_ + g);
+            const float part = groupMax.GetValue(core * groupStride_ + g);
             amax = part > amax ? part : amax;
         }
+        merged.SetValue(g, amax);
         q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
     }
+    inQueueGroupMax_.FreeTensor(groupMax);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -389,16 +398,23 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
     if (coreIdx_ >= 1) {
         return;
     }
-    // Scalar GM reads use the same aligned layout as MergeScale. Keep the
-    // dtype conversion in vector code because scalar BF16 casts are unsupported.
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    for (int64_t g = 0; g < numGroups_; ++g) {
-        float maximum = 0.0f;
-        for (int64_t core = 0; core < actualCoreNum_; ++core) {
-            const float part = coreGroupMaxGm_.GetValue(core * groupStride_ + g);
-            maximum = part > maximum ? part : maximum;
+    if (!tilingData_->isDynamic) {
+        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
+        DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
+                                     static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
+        inQueueGroupMax_.EnQue(groupMax);
+        groupMax = inQueueGroupMax_.DeQue<float>();
+        for (int64_t g = 0; g < numGroups_; ++g) {
+            float maximum = 0.0f;
+            for (int64_t core = 0; core < actualCoreNum_; ++core) {
+                const float part = groupMax.GetValue(core * groupStride_ + g);
+                maximum = part > maximum ? part : maximum;
+            }
+            merged.SetValue(g, maximum);
         }
-        merged.SetValue(g, maximum);
+        inQueueGroupMax_.FreeTensor(groupMax);
     }
 
     int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
