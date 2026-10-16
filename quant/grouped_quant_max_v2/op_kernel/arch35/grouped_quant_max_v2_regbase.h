@@ -60,7 +60,6 @@ private:
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
-    TBuf<TPosition::VECCALC> zeroBuf_;
     TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
     TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
 
@@ -73,7 +72,6 @@ private:
     LocalTensor<float> scaleLocal;
     LocalTensor<int64_t> groupListLocal;
     LocalTensor<float> maxLocal;
-    LocalTensor<float> zeroLocal;
 
     const GroupedQuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
@@ -125,7 +123,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
-    pipe_.InitBuffer(zeroBuf_, groupStride_ * sizeof(float));
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
         groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
@@ -135,7 +132,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     scaleLocal = scaleBuf_.Get<float>();
     groupListLocal = groupListBuf_.Get<int64_t>();
     maxLocal = maxBuf_.Get<float>();
-    zeroLocal = zeroBuf_.Get<float>();
 
     DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
     if (!tilingData_->isDynamic) { DataCopyPad(scaleLocal, scaleGm_[0], scaleCopyParams, {false, 0, 0, 0}); }
@@ -155,16 +151,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
 
-    Duplicate<float>(zeroLocal, 0.0f, groupStride_);
-
-    int32_t eventIDMTE3ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
-    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDMTE3ToV);
-    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDMTE3ToV);
-
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-    if (tilingData_->isDynamic || tilingData_->outputAmax) {
-        DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], zeroLocal, copyParams);
-    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>

@@ -283,8 +283,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t groupStride = ((num_groups + 7) / 8) * 8;
     int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + 256;
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t zero = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + zero;
+    int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize;
 
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
