@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+"""Host-only test wiring/data checks. This does not execute any NPU kernel."""
+import ast
+import os
+from pathlib import Path
+import unittest
+
+TEST_DIR = Path(__file__).resolve().parents[1]
+PRECISION = TEST_DIR / "st" / "test_grouped_matmul_situ_quant_precision.py"
+PERF = TEST_DIR / "perf" / "benchmark_cann92_single_vs_fused.py"
+
+
+def load_subset(path, names, namespace):
+    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+    selected = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name in names:
+            selected.append(node)
+        elif isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id in names for target in node.targets):
+            selected.append(node)
+    exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"), namespace)
+    return namespace
+
+
+class LatestComparisonContract(unittest.TestCase):
+    def test_all_business_and_regression_shapes_remain_selected(self):
+        names = {"BETA", "LINEAR_BETA", "BUSINESS_E", "BUSINESS_K", "BUSINESS_N",
+                 "_balanced_groups", "_case", "REGRESSION_CASES", "BUSINESS_CASES", "select_cases"}
+        ns = load_subset(PRECISION, names, {})
+        cases = ns["select_cases"]("all")
+        self.assertEqual(len(cases), 17)
+        self.assertEqual(len({case[0] for case in cases}), len(cases))
+        business = ns["select_cases"]("all-business")
+        self.assertEqual([c[2] for c in business], [1539, 1, 128, 512, 1024, 21504, 25600, 516096, 512000])
+        self.assertEqual(business[0][1:5], (28, 1539, 3584, 6144))
+        for case in cases:
+            self.assertEqual(sum(case[5]), case[2])
+            self.assertEqual(len(case[5]), case[1])
+
+    def test_both_scripts_build_current_adapters(self):
+        for path, functions in ((PRECISION, ("load_op", "load_single_ops")),
+                                (PERF, ("_load_fused_call", "_load_situ_call"))):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for name in functions:
+                node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+                text = ast.unparse(node)
+                self.assertNotIn("from cann_ops_nn", text, (path, name))
+                self.assertIn("_jit_load", text, (path, name))
+        perf_text = PERF.read_text(encoding="utf-8")
+        self.assertNotIn("torch_npu.npu_format_cast(", perf_text)
+        self.assertNotIn("workspace_pre_ops_tensor_accuracy_verified", perf_text)
+
+    def test_precision_uses_one_input_set_and_actual_single_ops(self):
+        tree = ast.parse(PRECISION.read_text(encoding="utf-8"))
+        run = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_mx_case")
+        calls = [n for n in ast.walk(run) if isinstance(n, ast.Call)]
+        gmm = next(n for n in calls if isinstance(n.func, ast.Name) and n.func.id == "gmm_call")
+        fused = next(n for n in calls if isinstance(n.func, ast.Call) and
+                     isinstance(n.func.func, ast.Name) and n.func.func.id == "load_op")
+        for call in (gmm, fused):
+            self.assertIsInstance(call.args[0], ast.Starred)
+            self.assertEqual(call.args[0].value.id, "inputs")
+        self.assertTrue(any(isinstance(n.func, ast.Name) and n.func.id == "situ_call" for n in calls))
+        self.assertFalse(any(isinstance(n.func, ast.Name) and n.func.id == "situ_mx_reference" for n in calls))
+
+    def test_small_tile_barrier_is_scoped_to_new_paired_path(self):
+        tensor_root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        source = (tensor_root / "include/blaze/gemm/block/block_mmad_wqgmm_mx_mix.h").read_text(encoding="utf-8")
+        self.assertIn("ProcessTileL1<Mode == OUTPUT_MODE_KEEP_L0C>", source)
+        self.assertEqual(source.count("template <bool SynchronizeSmallTile, typename TensorL0C_>"), 2)
+        start = source.index("if constexpr (SynchronizeSmallTile)")
+        end = source.index("SetFlag<HardEvent::M_MTE1>", start)
+        guard = source[start:end]
+        self.assertIn("!(isLastGmK && isLastL1K)", guard)
+        self.assertIn("(param.mL1Size / BLOCK_CUBE) * (param.nL1Size / BLOCK_CUBE) < 10", guard)
+        self.assertIn("AscendC::PipeBarrier<PIPE_M>()", guard)
+
+    def test_setup_no_longer_cancels_or_aliases_gate_up(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy is needed for host-only test-data checks")
+
+        class Carrier:
+            def __init__(self, values):
+                self.values = values
+
+            def numpy(self):
+                return self.values
+
+            def __getitem__(self, index):
+                return Carrier(self.values[index])
+
+        class TensorAdapter:
+            from_numpy = staticmethod(Carrier)
+
+        names = {"INPUT_PATTERN_ROWS", "MX_FP8_E4M3_CODES", "MX_FP4_E2M1_VALUES", "pack_mxfp4_zn_carrier",
+                 "make_mxfp4_zn_carrier", "unpack_mxfp4_zn_expert", "make_x_patterns"}
+        ns = load_subset(PRECISION, names, {"np": np, "torch": TensorAdapter})
+        k, n = 256, 64
+        old_x = np.resize(np.asarray([0.5, 1., -1., 2.]), (1, k))
+        old_codes = (np.arange(k)[:, None] + np.arange(n)[None, :]) & 15
+        self.assertTrue(np.all(old_x @ ns["MX_FP4_E2M1_VALUES"][old_codes] == 0))
+        raw = ns["make_mxfp4_zn_carrier"](2, k, n)
+        lut = np.zeros(256, dtype=np.float32)
+        lut[ns["MX_FP8_E4M3_CODES"]] = [0.5, 1., -1., 2.]
+        x = lut[ns["make_x_patterns"](k)]
+        for expert in range(2):
+            codes = ns["unpack_mxfp4_zn_expert"](raw[expert], k, n)
+            repacked = ns["pack_mxfp4_zn_carrier"](codes[None, ...]).numpy()[0]
+            np.testing.assert_array_equal(repacked, raw[expert].numpy())
+            gmm = x @ ns["MX_FP4_E2M1_VALUES"][codes]
+            self.assertTrue(np.any(gmm != 0))
+            self.assertTrue(np.any(gmm < 0) and np.any(gmm > 0))
+            self.assertTrue(np.any(gmm[:, :n // 2] != gmm[:, n // 2:]))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

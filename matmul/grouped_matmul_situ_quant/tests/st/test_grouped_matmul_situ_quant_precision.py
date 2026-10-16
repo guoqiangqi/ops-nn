@@ -16,11 +16,20 @@ One-command suites:
 The business suite includes the A5 baseline E=28,M=1539,K=3584,N=6144 and the
 historical E=14 shapes. The largest cases need several GiB of host/device memory.
 Pytest uses GMSQ_MX_SUITE=regression|business|all-business|all.
+
+Default precision oracle: installed CANN GMM -> ops-nn SituMxQuant, NOT the
+CPU SiTU approximation. Both paths share exactly the same input buffers.
+Install the latest fused + SituMxQuant package before running. JIT compilation
+only builds API adapters; it does not rebuild or replace installed kernels.
 """
 
 import argparse
+import importlib.util
 import os
+import subprocess
 import sys
+import traceback
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -49,7 +58,6 @@ BUSINESS_E = 14
 BUSINESS_K = 3584
 BUSINESS_N = 6144
 MX_FP8_E4M3_CODES = np.asarray([0x30, 0x38, 0xB8, 0x40], dtype=np.uint8)
-MX_FP8_E4M3_VALUES = np.asarray([0.5, 1.0, -1.0, 2.0], dtype=np.float32)
 MX_FP4_E2M1_VALUES = np.asarray(
     [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
      -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0],
@@ -57,6 +65,8 @@ MX_FP4_E2M1_VALUES = np.asarray(
 )
 
 _OP_CALL = None
+_REFERENCE_CALLS = None
+INPUT_PATTERN_ROWS = 7
 
 
 def _vendor_include_and_lib_dirs(cann_path):
@@ -114,25 +124,34 @@ def load_op():
     global _OP_CALL
     if _OP_CALL is not None:
         return _OP_CALL
-    try:
-        from cann_ops_nn.ops.matmul.grouped_matmul_situ_quant import grouped_matmul_situ_quant as wheel_op
+    module = _jit_load_op_module()
 
-        def wheel_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
-                       activate_left, group_list_type, weight_dims):
-            return wheel_op(x, weight, scale_b, scale_a, group_list, beta=beta,
-                            linear_beta=linear_beta, activate_left=activate_left,
-                            group_list_type=group_list_type, weight_dims=list(weight_dims))
-        _OP_CALL = wheel_call
-    except Exception:
-        module = _jit_load_op_module()
-
-        def jit_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
-                     activate_left, group_list_type, weight_dims):
-            return module.grouped_matmul_situ_quant(
-                x, weight, scale_b, scale_a, group_list, beta, linear_beta,
-                activate_left, group_list_type, weight_dims)
-        _OP_CALL = jit_call
+    def jit_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
+                 activate_left, group_list_type, weight_dims):
+        return module.grouped_matmul_situ_quant(
+            x, weight, scale_b, scale_a, group_list, beta, linear_beta,
+            activate_left, group_list_type, weight_dims)
+    _OP_CALL = jit_call
     return _OP_CALL
+
+
+def load_single_ops():
+    """Use public ACLNN APIs, sharing the fusion's raw buffers without a cast."""
+    global _REFERENCE_CALLS
+    if _REFERENCE_CALLS is None:
+        perf_dir = Path(__file__).resolve().parents[1] / "perf"
+        spec = importlib.util.spec_from_file_location(
+            "gmsq_reference_loader", perf_dir / "benchmark_cann92_single_vs_fused.py")
+        loader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loader)
+        gmm = loader._jit_load("gmsq_cann92_mx_reference", perf_dir / "csrc" / "gmm_mx_reference.cpp")
+        # Compile the current repository adapter, rather than silently using
+        # an older wheel's Python argument mapping. The installed .run still
+        # supplies the actual standalone kernel.
+        situ = loader._jit_load("gmsq_situ_mx_reference", loader.SITU_SOURCE)
+        _REFERENCE_CALLS = (gmm.gmm, lambda x, beta, linear_beta, left:
+                            situ.situ_mx_quant(x, beta, linear_beta, left, 36, "rint"))
+    return _REFERENCE_CALLS
 
 
 def pack_mxfp4_zn_carrier(codes):
@@ -147,9 +166,12 @@ def pack_mxfp4_zn_carrier(codes):
 
 def make_mxfp4_zn_carrier(e, k, n):
     packed = np.empty((e, k // 32, n // 16, 16, 16), dtype=np.uint8)
-    kk = np.arange(k, dtype=np.uint16)[:, None]
-    nn = np.arange(n, dtype=np.uint16)[None, :]
+    rng = np.random.default_rng(20261017)
     for expert in range(e):
+        # Do not repeat columns every 16 values: that made gate and up
+        # identical for every supported N/2 and hid half-selection mistakes.
+        kk = rng.integers(0, 16, (k, 1), dtype=np.uint8)
+        nn = rng.integers(0, 16, (1, n), dtype=np.uint8)
         codes = ((kk + nn + expert) & 0xF).astype(np.uint8)[None, ...]
         packed[expert] = pack_mxfp4_zn_carrier(codes).numpy()[0]
     return torch.from_numpy(packed)
@@ -161,36 +183,6 @@ def unpack_mxfp4_zn_expert(packed_expert, k, n):
     zn[..., 0::2] = raw & np.uint8(0xF)
     zn[..., 1::2] = raw >> np.uint8(4)
     return np.ascontiguousarray(zn.transpose(0, 3, 1, 2).reshape(k, n))
-
-
-def situ_mx_reference(x_bf16, beta, linear_beta, activate_left):
-    """Return raw E4M3 and E8M0 codes using the standalone baseline contract."""
-    gate, up = x_bf16.float().chunk(2, dim=-1)
-    if not activate_left:
-        gate, up = up, gate
-    gate = beta * torch.tanh(gate / beta) * torch.sigmoid(gate)
-    if linear_beta > 0:
-        up = linear_beta * torch.tanh(up / linear_beta)
-    # SituMxQuant stores the activation result in BF16 before extracting the
-    # shared exponent, so retain that boundary in the CPU reference.
-    situ = (gate * up).to(torch.bfloat16).float()
-    assert situ.size(-1) % 32 == 0
-    width = situ.size(-1)
-    aligned_width = (width + 63) // 64 * 64
-    if aligned_width != width:
-        situ_padded = torch.nn.functional.pad(situ, (0, aligned_width - width))
-    else:
-        situ_padded = situ
-    blocks = situ_padded.reshape(situ.size(0), -1, 32)
-    max_abs = blocks.abs().amax(dim=-1)
-    shared_exp = torch.floor(torch.log2(max_abs)) - 8.0  # E4M3 emax
-    scale_code = torch.where(max_abs == 0, torch.zeros_like(shared_exp), shared_exp + 127.0)
-    scale_code = scale_code.clamp(0, 255).to(torch.uint8)
-    scale = torch.where(max_abs == 0, torch.ones_like(max_abs), torch.pow(2.0, shared_exp))
-    normalized = (blocks / scale.unsqueeze(-1)).reshape_as(situ_padded)
-    y_code = normalized[:, :width].to(torch.float8_e4m3fn).view(torch.uint8)
-    # Public shape packs two consecutive 32-value scales in the final axis.
-    return y_code, scale_code.reshape(situ.size(0), -1, 2)
 
 
 def _balanced_groups(total_m, experts=BUSINESS_E):
@@ -212,6 +204,7 @@ REGRESSION_CASES = [
     _case("mx_n96_scale_overlap", 2, 55, 256, 6144, [27, 28]),
     _case("linear_beta_off", 2, 32, 256, 64, [16, 16], linear_beta=0.0),
     _case("activate_right", 2, 32, 256, 64, [16, 16], activate_left=False),
+    _case("mx_scale_variation", 3, 37, 512, 128, [0, 17, 20]),
 ]
 
 BUSINESS_CASES = [
@@ -235,15 +228,30 @@ def select_cases(suite):
 
 
 def make_inputs(case):
-    _, e, m, k, n, groups, *_ = case
-    x = torch.from_numpy(np.resize(MX_FP8_E4M3_CODES, (m, k)).copy())
+    name, e, m, k, n, groups, *_ = case
+    # The old period-4 input exactly cancelled the +/- period-16 weights.
+    # Seven deterministic, non-periodic rows exercise nonzero outputs and row
+    # tails while permitting a cheap independent CPU GMM check on huge cases.
+    patterns = make_x_patterns(k)
+    x = torch.from_numpy(patterns[np.arange(m) % INPUT_PATTERN_ROWS])
     weight = make_mxfp4_zn_carrier(e, k, n)
     scale_a = torch.full((m, k // 64, 2), 127, dtype=torch.uint8)
     # Match A5 descriptors exactly: scaleB=[E,N,K/64,2] (NCHW physical
     # storage), scaleA=[M,K/64,2] (NCL).  Both flatten to K/32 scales.
     scale_b = torch.full((e, n, k // 64, 2), 127, dtype=torch.uint8)
+    if name == "mx_scale_variation":
+        scale_a = torch.from_numpy((126 + (np.arange(m)[:, None, None] % INPUT_PATTERN_ROWS +
+                                          np.arange(k // 32).reshape(1, k // 64, 2)) % 3).astype(np.uint8))
+        scale_b = torch.from_numpy((126 + (np.arange(e)[:, None, None, None] +
+                                          np.arange(n)[None, :, None, None] +
+                                          np.arange(k // 32).reshape(1, 1, k // 64, 2)) % 3).astype(np.uint8))
     group_list = torch.tensor(groups, dtype=torch.int64)
     return x, weight, scale_b, scale_a, group_list
+
+
+def make_x_patterns(k):
+    indices = np.random.default_rng(20261016).integers(0, len(MX_FP8_E4M3_CODES), (INPUT_PATTERN_ROWS, k))
+    return MX_FP8_E4M3_CODES[indices]
 
 
 def fp8_values_match(actual_codes, expected_codes):
@@ -270,56 +278,114 @@ def test_fp8_precision_guard_rejects_nonzero_sign_flip_and_zero_corruption():
     assert fp8_values_match(actual, expected).tolist() == [True, False, True, False, False, False]
 
 
-def run_mx_case(case, row_chunk=4096):
+def run_mx_case(case, row_chunk=1024):
     name, e, m, k, n, groups, beta, linear_beta, activate_left = case
     assert k % 64 == 0 and n % 64 == 0
     assert len(groups) == e and sum(groups) == m and all(value >= 0 for value in groups)
     x, weight_cpu, scale_b, scale_a, group_list = make_inputs(case)
-    y_npu, scale_npu = load_op()(
-        x.npu(), weight_cpu.npu(), scale_b.npu(), scale_a.npu(), group_list.npu(),
-        beta, linear_beta, activate_left, 1, (e, k, n))
+    inputs = [tensor.npu() for tensor in (x, weight_cpu, scale_b, scale_a, group_list)]
+    gmm_call, situ_call = load_single_ops()
+    print(f"[BASELINE-GMM] {name}", flush=True)
+    gmm_npu = gmm_call(*inputs, [e, k, n])
+    torch.npu.synchronize()
+    check_gmm_reference(case, gmm_npu, weight_cpu, scale_a, scale_b, row_chunk)
+    print(f"[BASELINE-SITU] {name}", flush=True)
+    y_ref, scale_ref = situ_call(gmm_npu, beta, linear_beta, activate_left)
+    torch.npu.synchronize()
+    del gmm_npu
+    print(f"[FUSED] {name}", flush=True)
+    y_npu, scale_npu = load_op()(*inputs, beta, linear_beta, activate_left, 1, (e, k, n))
+    torch.npu.synchronize()
     assert tuple(y_npu.shape) == (m, n // 2)
     assert tuple(scale_npu.shape) == (m, (n // 2 + 63) // 64, 2)
+    compare_quantized_outputs(name, y_npu, scale_npu, y_ref, scale_ref, row_chunk)
 
-    x_row = np.resize(MX_FP8_E4M3_VALUES, (1, k)).copy()
+
+def check_gmm_reference(case, gmm_npu, weight_cpu, scale_a, scale_b, row_chunk):
+    """Check the baseline's input packing against independent FP32 -> BF16 math.
+
+    This validates GMM descriptors/data, NOT the fusion's hidden L0C values.
+    The fusion has no intermediate-output interface.
+    """
+    name, e, m, k, n, groups, *_ = case
+    patterns = torch.from_numpy(make_x_patterns(k)).view(torch.float8_e4m3fn).float().numpy()
     offsets = np.concatenate(([0], np.cumsum(groups))).astype(np.int64)
-    max_y_code_diff, max_scale_code_diff = 0, 0
+    nonzero = 0
     for expert in range(e):
         row_start, row_end = int(offsets[expert]), int(offsets[expert + 1])
         if row_end <= row_start:
             continue
         codes = unpack_mxfp4_zn_expert(weight_cpu[expert], k, n)
-        gmm_row = torch.from_numpy(x_row @ MX_FP4_E2M1_VALUES[codes]).to(torch.bfloat16)
-        y_ref, scale_ref = situ_mx_reference(gmm_row, beta, linear_beta, activate_left)
-        del codes, gmm_row
+        weight = MX_FP4_E2M1_VALUES[codes]
+        b_exp = scale_b[expert].numpy().reshape(n, k // 32).astype(np.int16) - 127
+        weight *= np.repeat(np.exp2(b_exp).T, 32, axis=0)
+        # ScaleA repeats with the same seven-row pattern as X. For a short
+        # case, calculate only pattern rows that actually occur.
+        pattern_count = min(m, INPUT_PATTERN_ROWS)
+        a_exp = scale_a[:pattern_count].numpy().reshape(pattern_count, k // 32).astype(np.int16) - 127
+        scaled_x = patterns[:pattern_count] * np.repeat(np.exp2(a_exp), 32, axis=1)
+        expected = torch.from_numpy(scaled_x @ weight).to(torch.bfloat16).float()
+        nonzero += int(torch.count_nonzero(expected))
+        del codes, weight
         for begin in range(row_start, row_end, row_chunk):
             end = min(begin + row_chunk, row_end)
-            rows = end - begin
-            actual_y = y_npu[begin:end].cpu()
-            actual_scale = scale_npu[begin:end].cpu()
-            expected_y = y_ref.expand(rows, -1)
-            expected_scale = scale_ref.expand(rows, -1, -1)
-            y_diff = (actual_y.int() - expected_y.int()).abs()
-            scale_diff = (actual_scale.int() - expected_scale.int()).abs()
-            max_y_code_diff = max(max_y_code_diff, int(y_diff.max()) if y_diff.numel() else 0)
-            max_scale_code_diff = max(max_scale_code_diff, int(scale_diff.max()) if scale_diff.numel() else 0)
-            # Match the standalone SituMxQuant baseline's acceptance rule:
-            # Preserve the existing E4M3 relative-error bound (11.2%), while
-            # E8M0 exponent codes may differ by at most one.  Raw-code equality
-            # is too strict because the vector tanh/sigmoid approximation and
-            # the CPU reference do not execute the same transcendental path.
-            y_ok = fp8_values_match(actual_y, expected_y)
-            scale_ok = scale_diff <= 1
-            if not bool(y_ok.all()) or not bool(scale_ok.all()):
-                bad_rows = torch.nonzero((~y_ok).any(dim=1)).flatten()
-                print(f"[FAIL-DETAIL] {name} expert={expert} rows=[{begin}:{end}) "
-                      f"max_y_code_diff={int(y_diff.max())} "
-                      f"max_scale_code_diff={int(scale_diff.max())} "
-                      f"bad_rows={bad_rows[:16].tolist()}")
-            assert bool(y_ok.all()), "E4M3 result exceeds the existing 11.2% relative-error criterion"
-            assert bool(scale_ok.all()), "E8M0 scale code differs from the reference by more than one"
-    print(f"[PASS] {name}: E={e} M={m} K={k} N={n}, "
-          f"y max code diff={max_y_code_diff}, scale max code diff={max_scale_code_diff}")
+            expected_rows = expected[torch.arange(begin, end) % INPUT_PATTERN_ROWS]
+            actual = gmm_npu[begin:end].cpu().float()
+            # A separate BF16 check, not a relaxation of the FP8 criterion.
+            ok = torch.isfinite(actual) & torch.isclose(actual, expected_rows, rtol=0.01, atol=1.e-5)
+            if not bool(ok.all()):
+                first = torch.nonzero(~ok)[0].tolist()
+                raise AssertionError(f"baseline GMM/CPU mismatch: expert={expert} row={begin + first[0]} "
+                                     f"col={first[1]} actual={actual[tuple(first)].item()} "
+                                     f"expected={expected_rows[tuple(first)].item()}")
+    assert nonzero > 0, "degenerate all-zero GMM test data"
+    print(f"[BASELINE-GMM-PASS] {name}: packing/scale checked against CPU, nonzero probes={nonzero}", flush=True)
+
+
+def _raw_cpu(tensor):
+    return tensor.cpu().contiguous().view(torch.uint8)
+
+
+def dequantize_codes(y, scale):
+    width = y.shape[-1]
+    exponents = scale.reshape(scale.shape[0], -1)[:, :(width + 31) // 32].int() - 127
+    return y.contiguous().view(torch.float8_e4m3fn).float() * torch.repeat_interleave(
+        torch.exp2(exponents.float()), 32, dim=1)[:, :width]
+
+
+def compare_quantized_outputs(name, actual_y, actual_scale, expected_y, expected_scale, row_chunk=1024):
+    assert tuple(actual_y.shape) == tuple(expected_y.shape), "FP8 output shape mismatch"
+    assert tuple(actual_scale.shape) == tuple(expected_scale.shape), "E8M0 output shape mismatch"
+    bad_y = bad_scale = bad_effective = diff_y = diff_scale = total_y = 0
+    first_reported = False
+    for begin in range(0, actual_y.shape[0], row_chunk):
+        end = min(begin + row_chunk, actual_y.shape[0])
+        ay, sy = _raw_cpu(actual_y[begin:end]), _raw_cpu(actual_scale[begin:end])
+        ey, es = _raw_cpu(expected_y[begin:end]), _raw_cpu(expected_scale[begin:end])
+        y_ok = fp8_values_match(ay, ey)
+        scale_ok = (sy.int() - es.int()).abs() <= 1
+        av, ev = dequantize_codes(ay, sy), dequantize_codes(ey, es)
+        effective_ok = torch.isfinite(av) & torch.isfinite(ev) & (
+            (av == ev) | ((av - ev).abs() <= 0.112 * ev.abs()))
+        bad_y += int((~y_ok).sum())
+        bad_scale += int((~scale_ok).sum())
+        bad_effective += int((~effective_ok).sum())
+        diff_y += int((ay != ey).sum())
+        diff_scale += int((sy != es).sum())
+        total_y += ay.numel()
+        if not first_reported and (not bool(y_ok.all()) or not bool(effective_ok.all())):
+            row, col = torch.nonzero(~(y_ok & effective_ok))[0].tolist()
+            sidx = col // 32
+            print(f"[FIRST-MISMATCH] {name} row={begin + row} col={col} "
+                  f"fusion_y=0x{int(ay[row,col]):02x} baseline_y=0x{int(ey[row,col]):02x} "
+                  f"fusion_scale={int(sy.reshape(end-begin,-1)[row,sidx])} "
+                  f"baseline_scale={int(es.reshape(end-begin,-1)[row,sidx])} "
+                  f"fusion_value={float(av[row,col])} baseline_value={float(ev[row,col])}", flush=True)
+            first_reported = True
+    print(f"[COMPARE] {name}: FP8 bad={bad_y}/{total_y}, E8M0 bad={bad_scale}, "
+          f"dequant bad={bad_effective}/{total_y}, raw differences y={diff_y} scale={diff_scale}", flush=True)
+    assert not (bad_y or bad_scale or bad_effective), "latest fusion differs from CANN GMM -> SituMxQuant"
+    print(f"[PASS] {name}: latest fusion vs actual standalone operators", flush=True)
 
 
 def benchmark_case(case, warmup, repeats):
@@ -363,17 +429,53 @@ def test_grouped_matmul_situ_quant_mxfp8_mxfp4(case):
     reason = _skip_reason()
     if reason is not None:
         pytest.skip(reason)
-    run_mx_case(case)
+    command = [sys.executable, str(Path(__file__).resolve()), "--only", case[0]]
+    completed = subprocess.run(command, check=False)
+    assert completed.returncode == 0, f"isolated case {case[0]} failed, exit={completed.returncode}"
+
+
+def run_isolated_cases(cases, benchmark, warmup, repeats, log_dir=None):
+    """A device exception must not poison the context used by later shapes."""
+    if log_dir is not None:
+        log_dir.mkdir(parents=True, exist_ok=True)
+    failed = []
+    for case in cases:
+        name = case[0]
+        command = [sys.executable, str(Path(__file__).resolve()), "--only", name,
+                   "--warmup", str(warmup), "--repeats", str(repeats)]
+        if benchmark:
+            command.append("--benchmark")
+        print(f"[ISOLATED] {name}", flush=True)
+        if log_dir is None:
+            status = subprocess.run(command, check=False).returncode
+        else:
+            # Each child owns a fresh runtime context and a separate first-
+            # failure log. Do not buffer large device traces in the parent.
+            log_path = log_dir / f"{name}.log"
+            with log_path.open("w", encoding="utf-8") as stream:
+                status = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False).returncode
+            print(f"[LOG] {name}: {log_path}", flush=True)
+        if status != 0:
+            failed.append(name)
+            print(f"[FAIL] {name}: child exit={status}", flush=True)
+    if failed:
+        print(f"{len(failed)} isolated case(s) failed: {failed}")
+        return 1
+    print(f"All {len(cases)} isolated case(s) passed.")
+    return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MXFP8 x MXFP4 GMSQ verification")
+    parser = argparse.ArgumentParser(description="Latest MX fusion vs CANN GMM -> ops-nn SituMxQuant")
     parser.add_argument("--check-guard", action="store_true",
                         help="check FP8 comparison acceptance on CPU without requiring an NPU")
     parser.add_argument("--suite", choices=("regression", "business", "all-business", "all"),
                         default="regression")
     parser.add_argument("--only", help="run one named case from any suite")
     parser.add_argument("--benchmark", action="store_true")
+    parser.add_argument("--in-process", action="store_true",
+                        help="reuse one NPU context; stop immediately at the first failure")
+    parser.add_argument("--case-logs", type=Path, help="directory for one log per isolated case")
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=50)
     args = parser.parse_args()
@@ -381,15 +483,17 @@ def main():
         test_fp8_precision_guard_rejects_nonzero_sign_flip_and_zero_corruption()
         print("FP8 precision guard passed; no NPU operator was executed.")
         return 0
-    reason = _skip_reason()
-    if reason is not None:
-        raise SystemExit(f"ERROR: {reason}")
     all_cases = REGRESSION_CASES + BUSINESS_CASES
     cases = select_cases(args.suite)
     if args.only:
         cases = [case for case in all_cases if case[0] == args.only]
         if not cases:
             raise SystemExit(f"ERROR: unknown case '{args.only}'")
+    if not args.only and not args.in_process:
+        return run_isolated_cases(cases, args.benchmark, args.warmup, args.repeats, args.case_logs)
+    reason = _skip_reason()
+    if reason is not None:
+        raise SystemExit(f"ERROR: {reason}")
     failed = []
     for case in cases:
         try:
@@ -399,7 +503,11 @@ def main():
                 run_mx_case(case)
         except Exception as exc:
             failed.append(case[0])
-            print(f"[FAIL] {case[0]}: {exc}")
+            print(f"[FAIL] {case[0]}: {exc}", flush=True)
+            traceback.print_exc()
+            # A stream/device fault is sticky. Continuing here cannot establish
+            # independent correctness of the remaining shapes.
+            break
     if failed:
         print(f"{len(failed)} case(s) failed: {failed}")
         return 1

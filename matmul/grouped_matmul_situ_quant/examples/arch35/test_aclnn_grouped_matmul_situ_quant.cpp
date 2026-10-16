@@ -31,11 +31,18 @@ constexpr int64_t M = 32;
 constexpr int64_t K = 256;
 constexpr int64_t N = 64;
 
+void PrintRecentError(const char* stage, int status)
+{
+    const char* message = aclGetRecentErrMsg();
+    std::printf("%s failed, status=%d; aclGetRecentErrMsg: %s\n", stage, status,
+                message == nullptr ? "<no message; inspect the first plog error>" : message);
+}
+
 #define CHECK_ACL(expr)                                                                                              \
     do {                                                                                                             \
         const auto status = (expr);                                                                                  \
         if (status != ACL_SUCCESS) {                                                                                 \
-            std::printf("%s failed, status=%d\n", #expr, static_cast<int>(status));                                \
+            PrintRecentError(#expr, static_cast<int>(status));                                                       \
             return static_cast<int>(status);                                                                         \
         }                                                                                                            \
     } while (0)
@@ -134,21 +141,29 @@ int RunExample()
     ret |= CreateTensor(weightData, weightViewShape, weightStorageShape, ACL_FLOAT4_E2M1,
                         ACL_FORMAT_FRACTAL_NZ, weight);
     ret |= CreateTensor(scaleBData, scaleBShape, scaleBShape, ACL_FLOAT8_E8M0, ACL_FORMAT_NCHW, scaleB);
-    ret |= CreateTensor(scaleAData, scaleAShape, scaleAShape, ACL_FLOAT8_E8M0, ACL_FORMAT_NCL, scaleA);
+    ret |= CreateTensor(scaleAData, scaleAShape, scaleAShape, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, scaleA);
     ret |= CreateTensor(groupListData, groupListShape, groupListShape, ACL_INT64, ACL_FORMAT_ND, groupList);
     ret |= CreateTensor(yData, yShape, yShape, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, y);
-    ret |= CreateTensor(yScaleData, yScaleShape, yScaleShape, ACL_FLOAT8_E8M0, ACL_FORMAT_NCL, yScale);
+    ret |= CreateTensor(yScaleData, yScaleShape, yScaleShape, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, yScale);
     if (ret != 0) {
         std::printf("input tensor construction failed\n");
     } else {
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
+        std::printf("ACLNN preflight: E=%lld M=%lld K=%lld N=%lld; beta=4 linearBeta=25 groupListType=1\n",
+                    static_cast<long long>(EXPERTS), static_cast<long long>(M),
+                    static_cast<long long>(K), static_cast<long long>(N));
+        std::printf("dtype ids: x=%d weight=%d scaleA/B=%d groupList=%d; scaleA=[%lld,%lld,2] "
+                    "yScale=[%lld,%lld,2]; scaleA/yScale format=ND\n",
+                    static_cast<int>(ACL_FLOAT8_E4M3FN), static_cast<int>(ACL_FLOAT4_E2M1),
+                    static_cast<int>(ACL_FLOAT8_E8M0), static_cast<int>(ACL_INT64),
+                    static_cast<long long>(M), static_cast<long long>(K / 64),
+                    static_cast<long long>(M), static_cast<long long>((N / 2 + 63) / 64));
         const aclnnStatus workspaceStatus = aclnnGroupedMatmulSituQuantGetWorkspaceSize(
             x.tensor, weight.tensor, scaleB.tensor, scaleA.tensor, groupList.tensor, 4.0, 25.0, true, 1,
             y.tensor, yScale.tensor, &workspaceSize, &executor);
         if (workspaceStatus != ACL_SUCCESS) {
-            std::printf("aclnnGroupedMatmulSituQuantGetWorkspaceSize failed, status=%d\n",
-                        static_cast<int>(workspaceStatus));
+            PrintRecentError("aclnnGroupedMatmulSituQuantGetWorkspaceSize", static_cast<int>(workspaceStatus));
             ret = static_cast<int>(workspaceStatus);
         } else {
             void* workspace = nullptr;
@@ -163,13 +178,12 @@ int RunExample()
                 const aclnnStatus launchStatus =
                     aclnnGroupedMatmulSituQuant(workspace, workspaceSize, executor, stream);
                 if (launchStatus != ACL_SUCCESS) {
-                    std::printf("aclnnGroupedMatmulSituQuant failed, status=%d\n",
-                                static_cast<int>(launchStatus));
+                    PrintRecentError("aclnnGroupedMatmulSituQuant", static_cast<int>(launchStatus));
                     ret = static_cast<int>(launchStatus);
                 } else {
                     const aclError syncStatus = aclrtSynchronizeStream(stream);
                     if (syncStatus != ACL_SUCCESS) {
-                        std::printf("aclrtSynchronizeStream failed, status=%d\n", static_cast<int>(syncStatus));
+                        PrintRecentError("aclrtSynchronizeStream", static_cast<int>(syncStatus));
                         ret = static_cast<int>(syncStatus);
                     }
                 }

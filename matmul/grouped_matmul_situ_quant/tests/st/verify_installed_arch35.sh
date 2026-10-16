@@ -35,6 +35,6 @@ bash build.sh --run_example grouped_matmul_situ_quant \
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --check-guard 2>&1 | tee "${log_dir}/precision_guard.log"
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
-    --suite all 2>&1 | tee "${log_dir}/precision_all.log"
+    --suite all --case-logs "${log_dir}/cases" 2>&1 | tee "${log_dir}/precision_all.log"
 echo "PASS: host UT, installed ACLNN example, accuracy guard, regression and all business shapes."
 echo "Validation logs: ${log_dir}"

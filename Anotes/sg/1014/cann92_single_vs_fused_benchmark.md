@@ -1,4 +1,6 @@
-# CANN 9.2 单算子与融合算子性能对比方案（2026-10-16 11:41:22 CST）
+# CANN 9.2 单算子与融合算子性能对比方案（更新：2026-10-16 15:13:31 CST）
+
+最新更新时间：2026-10-16 15:13:31 CST（Asia/Shanghai）。下文第 1～10 节保留 11:41 初版设计记录；用户随后明确改为测试最新代码。当前脚本已取消旧 workspace 目标、wheel 优先加载和 format_cast 构造路径，并加入计时前数值检查，执行时以第 11 节与其中链接的最新记录为准。
 
 ## 1. 时间与目标
 
@@ -160,3 +162,17 @@ python /home/ops-nn/matmul/grouped_matmul_situ_quant/tests/perf/benchmark_cann92
 - 本分析文档：`Anotes/sg/1014/cann92_single_vs_fused_benchmark.md`
 
 本次没有新建 SiTU 计算实现，也没有修改 `quant/situ_mx_quant` 的算子代码；性能脚本只复用现有 Torch/ACLNN adapter。
+
+## 11. 2026-10-16 15:13:31 CST — 精度与性能脚本统一针对最新代码
+
+本次按用户更新的要求，两份脚本都改为最新版本目标。详细原因、测试数据缺陷、GMM 转置 view/stride、接口修正、同步修正、最短板端命令和验证边界，见 [最新精度与性能对比记录（2026-10-16 15:13:31 CST）](2026-10-16_15-13-31_latest_precision_performance_comparison.md)。
+
+当前行为替代前文旧方案：
+
+1. 基线 GMM 直接调用 CANN 的 `aclnnGroupedMatmulWeightNz`，与融合共用一份 FP4 NZ 原始 buffer；删除报错的 TorchNPU format-cast/pack8 链，不再要求 format 返回值严格等于 29。
+2. 两个 ops-nn adapter 都从当前仓内 C++ 源码 JIT，默认标签为 `latest_installed`，不再优先使用旧 wheel。JIT 不更新设备 kernel，必须重装并 source 最新 .run。
+3. 精度参考来自 CANN GMM → 仓内 SituMxQuant 的实际输出；性能脚本同样先检查精度，失败时不开始性能计时。
+4. 输入已换成非退化固定种子数据，不再使用旧全 1 性能数据或会在 K 轴正负抵消的 ST 数据。
+5. 不再需要先用 FP32 carrier 构造两份不同权重；两条路径消费相同的 FP4 字节。
+
+本机通过 host-only 描述符/数据/入口检查，未执行真实 CANN JIT 编译和 950 性能测试。不能把本次脚本修改说成已经得到板端精度通过或性能提升结论。

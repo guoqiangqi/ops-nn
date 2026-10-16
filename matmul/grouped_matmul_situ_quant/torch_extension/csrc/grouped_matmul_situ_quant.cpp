@@ -74,9 +74,6 @@ aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType 
     const std::vector<int64_t> strides = ContiguousStrides(shape);
     aclFormat format = ACL_FORMAT_ND;
     switch (shape.size()) {
-        case 3:
-            format = ACL_FORMAT_NCL; // matches the baseline weight_scale_bx convention
-            break;
         case 4:
             format = ACL_FORMAT_NCHW;
             break;
@@ -87,6 +84,8 @@ aclTensor* CreateAclTensorWithTrueStorage(const at::Tensor& tensor, aclDataType 
             format = ACL_FORMAT_ND;
             break;
     }
+    // Rank-3 MX scaleA and yScale are registered as ND in this fusion's
+    // OpDef. Their rank alone must not silently change the format to NCL.
     return aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0, format, shape.data(),
                            shape.size(), const_cast<void*>(tensor.data_ptr()));
 }

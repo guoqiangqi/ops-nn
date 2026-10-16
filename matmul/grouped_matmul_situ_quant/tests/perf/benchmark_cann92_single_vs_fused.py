@@ -7,12 +7,14 @@
 The default shape is the A5 business shape:
   E=28, M=1539, K=3584, N=6144
 
-Setup (allocation, FP8 conversion, FRACTAL_NZ conversion and FP4 packing) is
-deliberately outside all timed regions.
+Setup (allocation, raw FP8/FP4 packing and API adapter compilation) is outside
+all timed regions. Both paths consume the same buffers. The GMM adapter calls
+the public CANN WeightNz API directly, avoiding TorchNPU format-cast overloads.
 """
 
 import argparse
 import ctypes
+import importlib.util
 import json
 import os
 import statistics
@@ -35,7 +37,6 @@ REPO_ROOT = OP_DIR.parents[1]
 SITU_SOURCE = REPO_ROOT / "quant" / "situ_mx_quant" / "torch_extension" / "csrc" / "situ_mx_quant.cpp"
 FUSED_SOURCE = OP_DIR / "torch_extension" / "csrc" / "grouped_matmul_situ_quant.cpp"
 COMMON_DIR = REPO_ROOT / "torch_extension" / "cann_ops_nn" / "common"
-FRACTAL_NZ = 29
 
 
 def _existing_unique(paths: Sequence[Path]) -> List[str]:
@@ -129,29 +130,13 @@ def _jit_load(name: str, source: Path):
 
 
 def _load_situ_call() -> Callable:
-    """Reuse ops-nn's existing Torch adapter for aclnnSituMxQuant."""
-    try:
-        from cann_ops_nn.ops.quant.situ_mx_quant import situ_mx_quant as wheel_op
+    """Compile the current repository API adapter; do not prefer an old wheel."""
+    module = _jit_load("gmsq_situ_mx_reference", SITU_SOURCE)
 
-        def wheel_call(x, beta, linear_beta, activate_left):
-            return wheel_op(
-                x,
-                beta=beta,
-                linear_beta=linear_beta,
-                activate_left=activate_left,
-                dst_type=36,
-                round_mode="rint",
-            )
+    def jit_call(x, beta, linear_beta, activate_left):
+        return module.situ_mx_quant(x, beta, linear_beta, activate_left, 36, "rint")
 
-        return wheel_call
-    except Exception as exc:
-        print(f"[setup] installed SituMxQuant Torch adapter unavailable ({exc}); using the repository adapter.")
-        module = _jit_load("ops_nn_situ_mx_quant_perf_adapter", SITU_SOURCE)
-
-        def jit_call(x, beta, linear_beta, activate_left):
-            return module.situ_mx_quant(x, beta, linear_beta, activate_left, 36, "rint")
-
-        return jit_call
+    return jit_call
 
 
 def _find_custom_api_provider(api_name: str) -> str:
@@ -176,48 +161,16 @@ def _find_custom_api_provider(api_name: str) -> str:
 
 
 def _load_fused_call() -> Callable:
-    """Load only the API adapter; the installed .run selects old/new kernel code."""
-    try:
-        from cann_ops_nn.ops.matmul.grouped_matmul_situ_quant import (
-            grouped_matmul_situ_quant as wheel_op,
-        )
+    """Current source adapter; the installed .run still supplies the kernel."""
+    module = _jit_load("grouped_matmul_situ_quant_perf_adapter", FUSED_SOURCE)
 
-        def wheel_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
-                       activate_left, group_list_type, weight_dims):
-            return wheel_op(
-                x,
-                weight,
-                scale_b,
-                scale_a,
-                group_list,
-                beta=beta,
-                linear_beta=linear_beta,
-                activate_left=activate_left,
-                group_list_type=group_list_type,
-                weight_dims=list(weight_dims),
-            )
+    def jit_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
+                 activate_left, group_list_type, weight_dims):
+        return module.grouped_matmul_situ_quant(
+            x, weight, scale_b, scale_a, group_list, beta, linear_beta,
+            activate_left, group_list_type, list(weight_dims))
 
-        return wheel_call
-    except Exception as exc:
-        print(f"[setup] installed fused Torch adapter unavailable ({exc}); using the local API adapter.")
-        module = _jit_load("grouped_matmul_situ_quant_perf_adapter", FUSED_SOURCE)
-
-        def jit_call(x, weight, scale_b, scale_a, group_list, beta, linear_beta,
-                     activate_left, group_list_type, weight_dims):
-            return module.grouped_matmul_situ_quant(
-                x,
-                weight,
-                scale_b,
-                scale_a,
-                group_list,
-                beta,
-                linear_beta,
-                activate_left,
-                group_list_type,
-                list(weight_dims),
-            )
-
-        return jit_call
+    return jit_call
 
 
 def _balanced_groups(total_m: int, experts: int) -> List[int]:
@@ -237,38 +190,12 @@ def _parse_groups(text: str, total_m: int, experts: int) -> List[int]:
     return groups
 
 
-def _require_runtime_apis() -> None:
-    required = ["npu_grouped_matmul", "npu_format_cast", "npu_convert_weight_to_int4pack", "get_npu_format"]
-    missing = [name for name in required if not hasattr(torch_npu, name)]
-    if missing:
-        raise RuntimeError(
-            "The installed torch_npu/op-plugin does not expose the CANN 9.2 MX GMM path: "
-            + ", ".join(missing)
-        )
-    if not hasattr(torch_npu, "float8_e8m0fnu"):
-        raise RuntimeError("torch_npu.float8_e8m0fnu is required by the MX per-token-scale contract.")
-
-
-def _make_gmm_weight(e: int, n: int, k: int, device: torch.device) -> torch.Tensor:
-    """Use the exact conversion sequence from op-plugin's A8W4-NZ GMM test."""
-    print("[setup] creating [E,N,K] FP32 seed, converting to FP8 FRACTAL_NZ, then packing MXFP4 ...")
-    weight_nd = torch.ones((e, n, k), dtype=torch.float32, device=device)
-    weight_nz = torch_npu.npu_format_cast(weight_nd, FRACTAL_NZ, torch.float8_e4m3fn)
-    del weight_nd
-    weight_fp4_nz = torch_npu.npu_convert_weight_to_int4pack(weight_nz)
-    del weight_nz
-    # This transpose is part of the public GroupedMatmulWeightNz calling
-    # convention used by the op-plugin Ascend950 MXFP8 x MXFP4 test.
-    weight_for_gmm = weight_fp4_nz.transpose(-1, -2)
-    torch_npu.npu.synchronize()
-    torch_npu.npu.empty_cache()
-    actual_format = int(torch_npu.get_npu_format(weight_for_gmm))
-    if actual_format != FRACTAL_NZ:
-        raise RuntimeError(
-            f"GMM weight format is {actual_format}, not FRACTAL_NZ(29); "
-            "the call would not dispatch to aclnnGroupedMatmulWeightNz."
-        )
-    return weight_for_gmm
+def _load_precision_helpers():
+    path = OP_DIR / "tests" / "st" / "test_grouped_matmul_situ_quant_precision.py"
+    spec = importlib.util.spec_from_file_location("gmsq_precision_helpers", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def _time_round(fn: Callable, repeats: int) -> float:
@@ -329,7 +256,7 @@ def main() -> None:
     parser.add_argument("--json-out", type=Path)
     parser.add_argument(
         "--fused-label",
-        default="workspace_pre_ops_tensor_accuracy_verified",
+        default="latest_installed",
         help="label only; the script cannot infer which fused .run is installed",
     )
     args = parser.parse_args()
@@ -339,7 +266,6 @@ def main() -> None:
     if min(args.warmup, args.repeats, args.rounds) <= 0:
         raise ValueError("warmup, repeats and rounds must all be positive")
     groups = _parse_groups(args.group_list, args.m, args.experts)
-    _require_runtime_apis()
 
     torch_npu.npu.set_device(args.device)
     device = torch.device(f"npu:{args.device}")
@@ -354,6 +280,8 @@ def main() -> None:
         raise RuntimeError("aclnnGroupedMatmulSituQuant was not found in any sourced libcust_opapi.so.")
     situ_call = _load_situ_call()
     fused_call = _load_fused_call()
+    gmm_module = _jit_load("gmsq_cann92_mx_reference", OP_DIR / "tests" / "perf" / "csrc" / "gmm_mx_reference.cpp")
+    precision = _load_precision_helpers()
 
     print("=== Environment ===")
     print(f"  torch={torch.__version__}")
@@ -362,27 +290,16 @@ def main() -> None:
     print(f"  ops-nn aclnnSituMxQuant provider={situ_provider}")
     print(f"  ops-nn aclnnGroupedMatmulSituQuant provider={fused_provider}")
     print(f"  fused implementation label={args.fused_label}")
-    print("  NOTE: the fused label is not auto-detectable; source/install the old verified .run before execution.")
+    print("  NOTE: install/source the latest .run; Python does not rebuild the device kernel.")
 
-    x = torch.ones((args.m, args.k), dtype=torch.float8_e4m3fn).to(device)
-    scale_b = torch.full(
-        (args.experts, args.n, args.k // 64, 2), 127, dtype=torch.uint8, device=device
-    )
-    scale_a = torch.full((args.m, args.k // 64, 2), 127, dtype=torch.uint8, device=device)
-    group_list = torch.tensor(groups, dtype=torch.int64, device=device)
-    gmm_weight = _make_gmm_weight(args.experts, args.n, args.k, device)
-    # Code 2 is +1.0 in E2M1; 0x22 packs two identical FP4 values.  This is the
-    # exact ZN byte capacity [E,K/32,N/16,16,32 FP4] expected by the fused API.
-    fused_weight = torch.full(
-        (args.experts, args.k // 32, args.n // 16, 16, 16),
-        0x22,
-        dtype=torch.uint8,
-        device=device,
-    )
+    case = ("perf_preflight", args.experts, args.m, args.k, args.n, groups,
+            args.beta, args.linear_beta, args.activate_left)
+    cpu_inputs = precision.make_inputs(case)
+    x, fused_weight, scale_b, scale_a, group_list = [tensor.to(device) for tensor in cpu_inputs]
 
     print("=== Business descriptors ===")
     _print_tensor("x", x)
-    _print_tensor("gmm_weight", gmm_weight)
+    _print_tensor("shared_weight", fused_weight)
     print(
         "  gmm storage  expected logical FP4 NZ="
         f"({args.experts},{args.k // 32},{args.n // 16},16,32)"
@@ -393,32 +310,18 @@ def main() -> None:
     print(f"  group lengths={groups}")
 
     def run_gmm() -> torch.Tensor:
-        outputs = torch_npu.npu_grouped_matmul(
-            [x],
-            [gmm_weight],
-            bias=None,
-            scale=None,
-            offset=None,
-            antiquant_scale=[scale_b],
-            antiquant_offset=None,
-            per_token_scale=[scale_a],
-            group_list=group_list,
-            split_item=3,
-            group_type=0,
-            group_list_type=1,
-            act_type=0,
-            output_dtype=torch.bfloat16,
-            per_token_scale_dtype=torch_npu.float8_e8m0fnu,
-        )
-        return outputs[0]
+        return gmm_module.gmm(x, fused_weight, scale_b, scale_a, group_list,
+                              [args.experts, args.k, args.n])
 
     # Preflight every path before timing.  This catches signature, descriptor,
     # dtype and installed-package mismatches without contaminating timings.
     gmm_output = run_gmm()
+    torch_npu.npu.synchronize()
     if tuple(gmm_output.shape) != (args.m, args.n) or gmm_output.dtype != torch.bfloat16:
         raise RuntimeError(
             f"GMM output must be BF16 [{args.m},{args.n}], got {gmm_output.dtype} {tuple(gmm_output.shape)}"
         )
+    precision.check_gmm_reference(case, gmm_output, cpu_inputs[1], cpu_inputs[3], cpu_inputs[2], 1024)
 
     def run_situ_only():
         return situ_call(gmm_output, args.beta, args.linear_beta, args.activate_left)
@@ -441,6 +344,7 @@ def main() -> None:
         )
 
     situ_output = run_situ_only()
+    torch_npu.npu.synchronize()
     fused_output = run_fused()
     expected_y = (args.m, args.n // 2)
     expected_scale = (args.m, (args.n // 2 + 63) // 64, 2)
@@ -451,6 +355,7 @@ def main() -> None:
                 f"{tuple(output[0].shape)}/{tuple(output[1].shape)}"
             )
     torch_npu.npu.synchronize()
+    precision.compare_quantized_outputs("perf_preflight", *fused_output, *situ_output)
 
     benches = [
         ("cann_gmm_weight_nz", run_gmm),

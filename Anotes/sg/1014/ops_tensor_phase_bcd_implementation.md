@@ -693,3 +693,17 @@ bash matmul/grouped_matmul_situ_quant/tests/st/verify_installed_arch35.sh /home/
 全量数值精度测试。本机无 CANN 编译器、PyTorch 和 950 设备，因此本节不能记为
 “编译、调用、精度均通过”。当前可确认的是已修正可复现的命名空间编译错误、
 消除了已证明的 scale 写回范围交叠，并提供了不会把失败伪装为成功的完整板端验收入口。
+
+## 15. 2026-10-16 15:13:31 CST — 最新代码的单算子差分验证、调用合同与小 tile 同步
+
+记录时间：2026-10-16 15:13:31 CST（Asia/Shanghai）。
+
+本轮不再以旧 workspace 版为目标：精度脚本和性能脚本均更新到当前代码的调用合同，直接比较 CANN WeightNz GMM → 仓内 SituMxQuant 与最新融合输出。两个 ops-nn API adapter 均从当前源码 JIT；实际设备 kernel 仍需重新编译安装。完整分析、文件修改与板端命令集中记录在 [2026-10-16 15:13:31 最新精度与性能对比](2026-10-16_15-13-31_latest_precision_performance_comparison.md)。
+
+本轮新增的关键发现：旧 ST 的 period-4 X 与 period-16 正负 weight 沿 K 完全抵消，且 gate/up 两半固定相同，因此此前“通过”的数据覆盖不足。现在使用非周期固定种子数据、七种不同 X 行和一项非单位 MX scale 回归，保留所有原业务 shape。
+
+设备代码本轮仅修改 ops-tensor `block_mmad_wqgmm_mx_mix.h` 的新融合模式：MmadMx 遵循的小 tile K 累加约束要求 `(m/16)*(n/16)<10` 时插入 `PIPE_M` 屏障。新增编译期参数，只在 `OUTPUT_MODE_KEEP_L0C` 开启，并且只在仍有下一次 K 累加时生效。GM/普通 UB 模式实例化为 false，不修改其他算子的原执行路径。
+
+接口侧使 InferShape/launcher 的 Float 属性打包一致，example 与融合 adapter 的三维 scaleA/yScale 格式对齐本算子 OpDef ND，并补全第一处错误信息。精度测试默认独立进程逐 case 运行，避免首个 507015 污染后续所有结果；性能脚本必须精度预检成功后才计时。
+
+已通过：两分支 SiTU header smoke、960 组 scale layout、48 组 GMM descriptor 地址检查、五项 host contract/data 测试和 Python/shell 语法检查。未执行：真实 SDK 下的新 adapter 编译、950 launch、最终精度与性能。161002 的唯一触发条件和所有 507015 的板端根因尚不能从用户提供的简短状态码确定，不能把小 tile 同步修正等同于已证实解决所有设备异常。

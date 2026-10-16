@@ -142,7 +142,16 @@ aclnnStatus aclnnGroupedMatmulSituQuantGetWorkspaceSize(const aclTensor* x, cons
                                         y,       yScale,   beta,     linearBeta,    activateLeft,
                                         groupListType};
     CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_COND(CheckDtypeAndShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckDtypeAndShape failed.");
+    // Preserve the first failing check's detailed error instead of replacing
+    // it with a generic CheckDtypeAndShape message.
+    const auto checkStatus = CheckDtypeAndShape(params);
+    CHECK_RET(checkStatus == ACLNN_SUCCESS, checkStatus);
+    CHECK_COND(beta > 0.0, ACLNN_ERR_PARAM_INVALID, "beta must be greater than zero, got %f.", beta);
+    CHECK_COND(groupListType == 0 || groupListType == 1, ACLNN_ERR_PARAM_INVALID,
+               "groupListType must be 0 or 1, got %lld.", static_cast<long long>(groupListType));
+    CHECK_COND(groupList->GetViewShape().GetDimNum() == 1 &&
+                   groupList->GetViewShape().GetDim(0) == weight->GetViewShape().GetDim(0),
+               ACLNN_ERR_PARAM_INVALID, "groupList must be rank 1 with E entries.");
 
     // Empty-tensor fast fail (the fused kernel has no empty fast path).
     if (params.x->IsEmpty() || params.weight->IsEmpty() || params.deqScale->IsEmpty() ||

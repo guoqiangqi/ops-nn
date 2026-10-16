@@ -59,9 +59,12 @@ const std::array<aclTensor*, GROUPED_MATMUL_SITU_QUANT_OUT_NUM> GroupedMatmulSit
         return {yOut, yScaleOut};
     }
 
-    // Run the registered InferShape of GroupedMatmulSituQuant.
+    // Both InferShape and the launcher must receive the registered Float
+    // attributes as float. The public ACLNN scalar ABI remains double.
+    const float betaFloat = static_cast<float>(beta);
+    const float linearBetaFloat = static_cast<float>(linearBeta);
     auto ret = INFER_SHAPE(GroupedMatmulSituQuant, OP_INPUT(x, weight, deqScale, perTokenScale, groupList),
-                           OP_OUTPUT(yOut, yScaleOut), OP_ATTR(beta, linearBeta, activateLeft, groupListType));
+                           OP_OUTPUT(yOut, yScaleOut), OP_ATTR(betaFloat, linearBetaFloat, activateLeft, groupListType));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
         return {nullptr, nullptr};
@@ -69,8 +72,6 @@ const std::array<aclTensor*, GROUPED_MATMUL_SITU_QUANT_OUT_NUM> GroupedMatmulSit
 
     // Float attrs must be packed as float: the tiling reads them via GetAttrPointer<float>,
     // and a raw double arrives as DT_DOUBLE, which fails the attr fetch (561103).
-    const float betaFloat = static_cast<float>(beta);
-    const float linearBetaFloat = static_cast<float>(linearBeta);
     ret = ADD_TO_LAUNCHER_LIST_AICORE(GroupedMatmulSituQuant,
                                       OP_INPUT(x, weight, deqScale, perTokenScale, groupList),
                                       OP_OUTPUT(yOut, yScaleOut),
