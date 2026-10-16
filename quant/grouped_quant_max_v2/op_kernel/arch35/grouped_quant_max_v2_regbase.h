@@ -375,8 +375,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
-    bool isAmaxWriter = tilingData_->isDynamic && totalCoreNum_ > 1 && coreIdx_ == totalCoreNum_ - 1;
-    if ((coreIdx_ >= actualCoreNum_ && !isAmaxWriter) || actualCoreNum_ == 0) { return; }
+    if (coreIdx_ >= actualCoreNum_) { return; }
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                  static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
@@ -434,8 +433,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
 {
-    int64_t writerCore = (tilingData_->isDynamic && totalCoreNum_ > 1) ? totalCoreNum_ - 1 : 0;
-    if (coreIdx_ != writerCore) {
+    if (coreIdx_ >= 1) {
         return;
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();

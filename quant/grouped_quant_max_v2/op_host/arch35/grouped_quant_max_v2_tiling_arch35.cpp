@@ -306,8 +306,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
     if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
-    const int64_t dataCoreNum = (!hasScale_ && coreNum_ > 1) ? coreNum_ - 1 : coreNum_;
-    actualCoreNum_ = std::min(shape, dataCoreNum);
+    actualCoreNum_ = std::min(shape, coreNum_);
     blockFactor_ = CeilDiv(shape, actualCoreNum_);
     blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
     if (blockTailCoreNum_ == 0) {
