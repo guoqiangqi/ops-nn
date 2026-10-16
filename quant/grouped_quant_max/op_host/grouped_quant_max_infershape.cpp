@@ -73,6 +73,9 @@ static ge::graphStatus InferShape4GroupedQuantMax(gert::InferShapeContext* conte
     if (groupListShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    if (groupListShape->GetDimNum() != 1) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 检查y、amax的shape是否正确
     gert::Shape* outputYShape = context->GetOutputShape(OUTPUT_Y_INDEX);
