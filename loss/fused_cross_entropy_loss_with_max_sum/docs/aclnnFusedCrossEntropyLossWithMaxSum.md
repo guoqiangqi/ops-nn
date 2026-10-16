@@ -32,7 +32,7 @@
     $$
 
     $$
-    softMaxOutOptional = exp(vocab\_parallel\_logits -logits\_max.unsqueeze(dim = -1)) \ sum\_exp\_logits.unsqueeze(dim = -1)
+    softMaxOutOptional = exp(vocab\_parallel\_logits - logits\_max.unsqueeze(dim = -1)) / sum\_exp\_logits.unsqueeze(dim = -1)
     $$
 
 ## 函数原型
@@ -92,7 +92,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">logitsMax（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算后各行的最大值，公式中的logitsMax。</td>
-      <td class="tg-0pky">-</td>
+      <td class="tg-0pky">shape为1维。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -102,7 +102,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">sumExpLogits（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">matmul计算结果与其各行的最大值作差后exp的结果，公式中的sumExpLogits。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">shape与logitsMax一致。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -112,7 +112,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
       <td class="tg-0pky">predictedLogits（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
       <td class="tg-0pky">表示matmul计算结果与其各行的最大值作差后maskedTargetOut筛选后的结果，公式中的predictedLogits。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">shape与logitsMax一致。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -130,7 +130,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">inputOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul输入左矩阵。</td>
       <td class="tg-0pky">当前只支持输入空指针。</td>
       <td class="tg-0pky">FLOAT</td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">weightOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul输入右矩阵，权重矩阵。</td>
       <td class="tg-0pky">当前只支持输入空指针。</td>
       <td class="tg-0pky">FLOAT</td>
@@ -150,9 +150,9 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">vocabParallelLogitsOptional（aclTensor*）</td>
-      <td class="tg-0pky">输入</td>
+      <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">matmul计算结果，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。</td>
+      <td class="tg-0pky">shape第1维需要与logitsMax第1维一致。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -161,8 +161,8 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     <tr>
       <td class="tg-0pky">lossOut（aclTensor*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的loss。</td>
-      <td class="tg-0pky">shape与logitsMax一致。</td>
+      <td class="tg-0pky">交叉熵损失值，公式中的lossOut。</td>
+      <td class="tg-0pky">shape与logitsMax一致。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1</td>
@@ -170,9 +170,9 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr>
     <tr>
       <td class="tg-0pky">softMaxOutOptional（aclTensor*）</td>
-      <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">中间变量，公式中的vocabParallelLogits。</td>
-      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。</td>
+      <td class="tg-0pky">可选输出</td>
+      <td class="tg-0pky">softmax结果，公式中的softMaxOutOptional。</td>
+      <td class="tg-0pky">shape与vocabParallelLogitsOptional一致。空Tensor限制见下文约束说明。</td>
       <td class="tg-0pky">FLOAT</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">2</td>
@@ -219,9 +219,12 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
     </tr></thead>
   <tbody>
     <tr>
-      <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
-      <td class="tg-0pky">161001</td>
+      <td class="tg-0pky" rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
+      <td class="tg-0pky" rowspan="2">161001</td>
       <td class="tg-0pky">logitsMax、sumExpLogits、predictedLogits、lossOut是空指针。</td>
+    </tr>
+    <tr>
+      <td class="tg-0lax">vocabParallelLogitsOptional为空指针而softMaxOutOptional非空指针，或vocabParallelLogitsOptional非空指针而softMaxOutOptional为空指针。</td>
     </tr>
     <tr>
       <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
@@ -285,8 +288,17 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(
 
 ## 约束说明
 
-- 确定性计算：
-  - aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
+- vocabParallelLogitsOptional与softMaxOutOptional必须同时为空指针或同时非空指针；同时为空指针时仅计算lossOut。一空一非空时返回ACLNN_ERR_PARAM_NULLPTR（161001）。
+- 确定性计算：aclnnFusedCrossEntropyLossWithMaxSum默认确定性实现。
+
+<!-- npu="950" id7 -->
+<term>Ascend 950PR&950DT系列产品</term>：
+
+- 仅支持ND存储格式，其他格式返回ACLNN_ERR_PARAM_INVALID（161002）。ND格式的非连续视图仍受支持。
+- 不支持空Tensor。logitsMax或vocabParallelLogitsOptional的第1维为0，或vocabParallelLogitsOptional的第2维为0时，返回ACLNN_ERR_INNER_NULLPTR（561103）。
+- vocabParallelLogitsOptional第1维与logitsMax第1维不一致时，返回ACLNN_ERR_INNER_NULLPTR（561103）。
+- vocabParallelLogitsOptional第2维（v）不超过274877906943，且bt×v×4不超过INT64_MAX，其中bt为第1维大小。超限时返回ACLNN_ERR_INNER_NULLPTR（561103）。实际可执行形状受设备可用显存限制。
+<!-- end id7 -->
 
 ## 调用示例
 
@@ -337,7 +349,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
   // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); aclrtFree(*deviceAddr);
+            *deviceAddr = nullptr; return ret);
 
   // 计算连续tensor的strides
   std::vector<int64_t> strides(shape.size(), 1);
@@ -348,6 +361,8 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   // 调用aclCreateTensor接口创建aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                             shape.data(), shape.size(), *deviceAddr);
+  CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); aclrtFree(*deviceAddr);
+            *deviceAddr = nullptr; return ACL_ERROR_FAILURE);
   return 0;
 }
 

@@ -27,15 +27,15 @@ extern "C" {
  * 本算子是词汇表并行场景下交叉熵计算模块的一部分，解决超大规模词汇表下的显存和计算效率问题，当前部分为计算loss与softMax的结果。
  * 计算公式： lossOut = log(sum_exp_logits) - predicted_logits
  *           softMaxOutOptional = exp(vocab_parallel_logits -logits_max.unsqueeze(dim = -1))
- * \ sum_exp_logits.unsqueeze(dim = -1)
+ * / sum_exp_logits.unsqueeze(dim = -1)
  * @param [in] logitsMax: npu device侧的aclTensor，数据类型支持float32，必须是1D。
  * @param [in] sumExpLogits: npu device侧的aclTensor，数据类型支持float32。必须是1Dtensor，shape与logitsMax一致。
  * @param [in] predictedLogits: npu device侧的aclTensor，数据类型支持float32，必须是1Dtensor，shape与logitsMax一致。
- * @param [in] labelSmoothing: float类型，平滑系数，目前支支持0。
- * @param [in] inputOptional: npu device侧的aclTensor，数据类型支持float16，bfloat6，必须是1Dtensor。
- * @param [in] weightOptional: npu device侧的aclTensor，数据类型支持float16，bfloat6，必须是1Dtensor。
+ * @param [in] labelSmoothing: float类型，平滑系数，目前支持0。
+ * @param [in] inputOptional: 预留参数，当前仅支持传入空指针。非空传入不被校验，kernel 不读取，行为不做承诺。
+ * @param [in] weightOptional: 预留参数，当前仅支持传入空指针。非空传入不被校验，kernel 不读取，行为不做承诺。
  * @param [in] vocabParallelLogitsOptional: npu
- * device侧的aclTensor，数据类型支持float32，float16，bfloat6，必须是2Dtensor。
+ * device侧的aclTensor，数据类型支持float32，float16，bfloat16，必须是2Dtensor。
  * @param [out] lossOut: npu device侧的aclTensor，数据类型支持float32，必须是1Dtensor，shape与logitsMax一致。
  * @param [out] softMaxOutOptional: npu
  * device侧的aclTensor，数据类型支持float32，必须是2Dtensor，shape与vocabParallelLogitsOptional一致。
@@ -52,7 +52,8 @@ ACLNN_API aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
  * @brief aclnnFusedCrossEntropyLossWithMaxSum的第二段接口，用于执行计算。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnInplaceIndexCopyGetWorkspaceSize获取。
+ * @param [in] workspaceSize: 在npu
+ * device侧申请的workspace大小，由第一段接口aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
@@ -64,4 +65,4 @@ ACLNN_API aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(void* workspace, uint
 }
 #endif
 
-#endif // OP_API_INC_INDEX_COPY_H_
+#endif // OP_API_INC_FUSED_CROSS_ENTROPY_LOSS_WITH_MAX_SUM_H_
