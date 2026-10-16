@@ -191,7 +191,7 @@ aclnnStatus aclnnRmsNormQuant(
   <!-- end id15 -->
 
   <!-- npu="950" id16 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：支持满足上述shape及数据类型约束的空Tensor（shape中存在大小为0的维度）。`x`为空Tensor时，`y`也必须为空Tensor，接口直接返回，不执行计算。`gamma`、`beta`、`scale`和`offset`仍须满足与`x`的shape关系，不能单独置为空Tensor。
+  - <term>Ascend 950PR&950DT系列产品</term>：支持满足输入、输出shape及数据类型约束的空Tensor，即shape中存在大小为0的维度；标量和空指针不属于空Tensor。`x`为空Tensor时，`y`也必须为空Tensor，不执行计算；第一段接口返回的workspaceSize为0，仍须按两段式接口调用。`gamma`、`beta`、`scale`和`offset`为空Tensor时，也须满足各自的shape约束，不能以空Tensor替代不符合约束的输入。
   <!-- end id16 -->
   <!-- npu="A3,910b,310p,310b" id17 -->
   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：不支持空Tensor。

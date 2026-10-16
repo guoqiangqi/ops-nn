@@ -191,7 +191,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>当outputRstd为True时，最后一维大小为1，其余维度的大小与x一致，支持空Tensor，但须满足该shape约束。当x为一维Tensor时，rstd也支持标量。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
+      <td><ul><li>当outputRstd为True时，最后一维大小为1，其余维度的大小与x一致；满足该shape约束时支持空Tensor。当x为一维Tensor时，rstd也支持标量。空输入场景的处理见约束说明。</li><li>当outputRstd为False时，该参数的最终输出无效，支持传入空指针或空Tensor占位。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -242,7 +242,7 @@ aclnnStatus aclnnRmsNormQuantV3(
     <tr>
       <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
       <td rowspan="2">161001</td>
-      <td>传入的x、gamma、scale或y是空指针。</td>
+      <td>传入的x、gamma、scale、y、workspaceSize或executor是空指针。</td>
     </tr>
     <tr>
       <td>当outputRstd为True时，传入rstd是空指针。</td>
@@ -328,9 +328,10 @@ aclnnStatus aclnnRmsNormQuantV3(
 
 ## 约束说明
 
-- 支持满足输入、输出shape及数据类型约束的空Tensor，即shape中存在大小为0的维度；标量不属于空Tensor。
-- `x`为空Tensor时，`y`为空Tensor。若`outputRstd`为False，或请求的`rstd`也为空Tensor，则接口直接返回，不执行计算；若请求的`rstd`非空，则将其所有元素置为NaN。例如，`x`的shape为`[0,H]`时，`rstd`的shape为`[0,1]`；`x`的shape为`[M,0]`且`M>0`时，`rstd`的shape为`[M,1]`，其元素均为NaN。
-- `gamma`、`scale`、`offset`和`beta`仍须满足各自与`x`的shape关系，不能单独置为空Tensor。
+- 支持满足输入、输出shape及数据类型约束的空Tensor，即shape中存在大小为0的维度；标量和空指针不属于空Tensor。`gamma`、`scale`以及传入的`offset`、`beta`为空Tensor时，也须满足各自的shape约束，不能以空Tensor替代不符合约束的输入。
+- `x`为空Tensor时，`y`也必须为空Tensor，仍须按两段式接口调用：
+  - `outputRstd`为False，或`outputRstd`为True且`rstd`为空Tensor时，不执行计算，第一段接口返回的workspaceSize为0。例如，`x`的shape为`[0,H]`且`outputRstd`为True时，`rstd`的shape为`[0,1]`。
+  - `outputRstd`为True且`rstd`非空时，第二段接口将`rstd`的所有元素置为NaN。例如，`x`的shape为`[M,0]`且`M > 0`时，`rstd`的shape为`[M,1]`，其元素均为NaN。
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>：当`y`的数据类型为INT4时，`x`、`gamma`以及`beta`的最后一维必须为偶数。

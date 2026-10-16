@@ -32,6 +32,7 @@ extern "C" {
  *
  * @param [in] x:
  * 公式中的输入x，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape维度支持1-8维。
+ * 支持空Tensor，输入、输出仍须满足接口文档中的shape及数据类型约束。
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] gamma:
  * 公式中的输入gamma，RmsNorm的权重参数，数据类型支持FLOAT16、BFLOAT16、FLOAT32，shape维度支持1-2维。
@@ -57,7 +58,8 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] rstd:
  * 公式中的输出rstd，RMS归一化的标准差倒数。数据类型支持FLOAT32。
- * 当outputRstd为true时，rstd不支持空Tensor，最后一维大小为1，其余维度的大小与x一致；当x为一维Tensor时，也支持标量。
+ * 当outputRstd为true时，rstd的最后一维大小为1，其余维度的大小与x一致；满足该shape约束时支持空Tensor。
+ * 当x为一维Tensor时，rstd也支持标量。x为空Tensor且请求的rstd非空时，执行接口将rstd的所有元素置为NaN。
  * 当outputRstd为false时，rstd为无效输出，支持空指针或空Tensor占位。
  * 数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
