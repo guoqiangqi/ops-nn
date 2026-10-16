@@ -940,7 +940,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, u
     const uint64_t nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, singleCoreCin);
     const uint64_t parallelWork = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
                                   nCnt;
-    // 与 SelectMSplit 相同的关键路径代价模型，保证切w与当前策略评分可比
+    // 复用balanceM评分
     const MSplitChoice current = EvaluateMSplit(static_cast<uint64_t>(runInfo_.dedx_w), baseM, parallelWork,
                                                 static_cast<uint64_t>(coreNum_), singleCoreM);
     return current.criticalWork;
@@ -1573,11 +1573,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         return ge::GRAPH_FAILED;
     }
 
-    // 先完成当前策略的全部计算并落盘tiling数据，作为切w的对比基线
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
 
-    // 切w判断后移至全部计算结束后：仅当评分优于当前已决定的策略才启用切w
+    // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                   coreParams.singleCoreM);
     if (TryJointLocalWSplit(baselineCriticalWork)) {
