@@ -44,7 +44,7 @@ static void InitRegbasePlatForm(fe::PlatFormInfos& platFormInfo, map<string, str
                                 map<string, string>& socVersion)
 {
     string hardwareInfo = R"({
-        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64, "socVersion": "Ascend950"}
+        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 56, "vector_core_cnt": 56, "socVersion": "Ascend950"}
                           })";
     GetPlatFormInfos(hardwareInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
     platFormInfo.Init();
@@ -126,11 +126,12 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
                       .Build();
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
-    // full路径(schId=0)：bt=1024, CORE_NUM=64 -> 每核16行；vPerLoop = FloorAlign((253952-3328)/128, 64) = 1920
-    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 64, tilingData);
-    EXPECT_EQ(tilingData.formerCoreNum, 0);
-    EXPECT_EQ(tilingData.formerRows, 17);
-    EXPECT_EQ(tilingData.latterRows, 16);
+    // full路径(schId=0)：bt=1024, CORE_NUM=56(950PR实测) -> 16核各19行+40核各18行；vPerLoop =
+    // FloorAlign((253952-3328)/128, 64) = 1920
+    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 56, tilingData);
+    EXPECT_EQ(tilingData.formerCoreNum, 16);
+    EXPECT_EQ(tilingData.formerRows, 19);
+    EXPECT_EQ(tilingData.latterRows, 18);
     EXPECT_EQ(tilingData.vPerLoop, 1920);
     EXPECT_EQ(tilingData.vLen, 4096);
     EXPECT_EQ(tilingData.vCores, 1);
@@ -229,9 +230,9 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_for_me
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
     // 省显存路径(schId=1)：elementsNumber = FloorAlign((253952-2048)/24, 64) = 10496
-    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 1, 64, tilingData);
-    EXPECT_EQ(tilingData.formerCoreNum, 0);
-    EXPECT_EQ(tilingData.latterRows, 16);
+    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 1, 56, tilingData);
+    EXPECT_EQ(tilingData.formerCoreNum, 16);
+    EXPECT_EQ(tilingData.latterRows, 18);
     EXPECT_EQ(tilingData.elementsNumber, 10496);
     EXPECT_EQ(tilingData.vCores, 1);
     EXPECT_EQ(tilingData.vChunk, 0);
@@ -280,7 +281,7 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
                       .Build();
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
-    // v切分：bt=8 < CORE_NUM=64，fp16 vPerLoop=2560 -> vCoresNeed=ceil(8192/2560)=4, vCoresMax=64/8=8
+    // v切分：bt=8 < CORE_NUM=56，fp16 vPerLoop=2560 -> vCoresNeed=ceil(8192/2560)=4, vCoresMax=56/8=7
     // -> vCores=4，rowCores=8，总核数=32，vChunk=2048
     DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 32, tilingData);
     EXPECT_EQ(tilingData.formerCoreNum, 0);

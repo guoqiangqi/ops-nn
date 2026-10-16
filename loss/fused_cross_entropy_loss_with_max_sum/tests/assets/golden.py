@@ -263,6 +263,7 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
             weight,
             vocab_parallel_logits,
             label_smoothing=label_smoothing,
+            **kwargs,
         )
         return [
             outs[i].astype(_output_dtype(kwargs, i), copy=False)
