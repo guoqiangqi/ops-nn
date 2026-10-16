@@ -13,8 +13,8 @@
  * \brief Cube + pre_conv + pre_act + (post_eltwise + post_act + post_quant) + post_transform fusion pass
  */
 
-#ifndef CONV2D_TRANSPOSE_FIXPIPE_PASS_H_
-#define CONV2D_TRANSPOSE_FIXPIPE_PASS_H_
+#ifndef COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PASS_H_
+#define COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PASS_H_
 
 #include <string>
 #include <vector>
@@ -49,4 +49,4 @@ protected:
 };
 } // namespace ops
 
-#endif // CONV2D_TRANSPOSE_FIXPIPE_PASS_H_
+#endif // COMMON_GRAPH_FUSION_CUBE_UTILS_FIXPIPE_PASS_H_
