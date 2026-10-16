@@ -14,6 +14,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_general_tiling.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
@@ -167,7 +168,7 @@ bool WeightQuantBatchMatmulV2TilingASWGeneral::CalcBasicBlock()
 constexpr bool WeightQuantBatchMatmulV2TilingASWGeneral::Is4BitInput(ge::DataType dtype) const
 {
     return dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 ||
-           dtype == ge::DT_HIFLOAT4;
+           dtype == Ops::NN::DT_HIFLOAT4;
 }
 uint64_t WeightQuantBatchMatmulV2TilingASWGeneral::GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const
 {

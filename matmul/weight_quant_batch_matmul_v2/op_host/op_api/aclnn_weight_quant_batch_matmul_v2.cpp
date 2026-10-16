@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_weight_quant_batch_matmul_v2.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "aclnn_weight_quant_batch_matmul_v3.h"
 #include "aclnn_weight_quant_batch_matmul_nz.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
@@ -93,13 +94,13 @@ static const std::initializer_list<DataType> DAV3510_WEIGHT_DTYPE_SUPPORT_LIST =
     DataType::DT_INT8, DataType::DT_INT4, DataType::DT_FLOAT8_E4M3FN, DataType::DT_HIFLOAT8, DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<DataType> DAV9201_WEIGHT_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT8,        DataType::DT_INT4,     DataType::DT_FLOAT8_E4M3FN,
-    DataType::DT_FLOAT4_E2M1, DataType::DT_HIFLOAT4, DataType::DT_HIFLOAT8};
+    DataType::DT_FLOAT4_E2M1, Ops::NN::DT_HIFLOAT4, DataType::DT_HIFLOAT8};
 static const std::initializer_list<DataType> DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT8_E8M0};
 static const std::initializer_list<DataType> ASCEND310P_WEIGHT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 static const std::initializer_list<DataType> DAV9201_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT8_E8M0, DataType::DT_UINT64,
-    DataType::DT_HIFLOAT4_SCALE};
+    Ops::NN::DT_HIFLOAT4_SCALE};
 static const std::initializer_list<DataType> ASCEND910B_Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16,
                                                                                 DataType::DT_INT8};
 static const std::initializer_list<DataType> DAV3510_Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
@@ -320,7 +321,7 @@ static bool CheckAntiquantGroupSize(const aclTensor* x, const aclTensor* weight,
     size_t kDimX = x->GetViewShape().GetDimNum() - 1;
     int64_t kX = x->GetViewShape().GetDim(kDimX);
 
-    if (weight->GetDataType() != DataType::DT_HIFLOAT4) {
+    if (weight->GetDataType() != Ops::NN::DT_HIFLOAT4) {
         OP_CHECK(
             static_cast<int64_t>(antiquantGroupSize) + 1 <= kX,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -455,7 +456,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
     bool a16w4PerChannel =
         (weight->GetDataType() == DataType::DT_INT4 || weight->GetDataType() == DataType::DT_FLOAT4_E2M1) &&
         antiquantGroupSize == 0;
-    bool a16Hif4 = weight->GetDataType() == DataType::DT_HIFLOAT4;
+    bool a16Hif4 = weight->GetDataType() == Ops::NN::DT_HIFLOAT4;
     bool isWeightNk9201 = ((weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                          (a16MxFp4 || a16w8PerChannel || (a16w4PerChannel && IsTransposeLastTwoDims(weight)) || a16Hif4)) ||
                          (weight->GetStorageFormat() == Format::FORMAT_ND && (a16w8PerChannel || a16w4PerChannel) &&
@@ -1131,7 +1132,7 @@ static bool CheckValForA16Hif4Nz9201(
     const aclTensor* weight, bool transposeWeight, int antiquantGroupSize, const aclTensor* antiquantScale)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (weight->GetDataType() != DataType::DT_HIFLOAT4 || weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ ||
+    if (weight->GetDataType() != Ops::NN::DT_HIFLOAT4 || weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ ||
         npuArch != NpuArch::DAV_9201) {
         return true;
     }
@@ -1149,7 +1150,7 @@ static bool CheckValForA16Hif4Nz9201(
         return false;
     }
 
-    if (antiquantScale->GetDataType() != DataType::DT_HIFLOAT4_SCALE) {
+    if (antiquantScale->GetDataType() != Ops::NN::DT_HIFLOAT4_SCALE) {
         OP_LOGE_FOR_INVALID_DTYPE(
             kOpName, "antiquantScale", op::ToString(antiquantScale->GetDataType()).GetString(), "HIFLOAT4_SCALE");
         return false;
@@ -1458,7 +1459,7 @@ static bool CheckXDtypeValidForNormal(const aclTensor* x, const aclTensor* weigh
                                       const aclTensor* antiquantOffsetOptional)
 {
     if (antiquantScale->GetDataType() != DataType::DT_FLOAT8_E8M0 &&
-        antiquantScale->GetDataType() != DataType::DT_HIFLOAT4_SCALE &&
+        antiquantScale->GetDataType() != Ops::NN::DT_HIFLOAT4_SCALE &&
         x->GetDataType() != antiquantScale->GetDataType()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x's dtype must be same as antiquantScale's dtype, actual x's "
@@ -1518,7 +1519,7 @@ static bool CheckBiasWithXBf16(const aclTensor* weight, const aclTensor* biasOpt
         }
     } else if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
          if (weight->GetDataType() == DataType::DT_FLOAT8_E4M3FN || weight->GetDataType() == DataType::DT_FLOAT4_E2M1 ||
-             weight->GetDataType() == DataType::DT_HIFLOAT4 || weight->GetDataType() == DataType::DT_HIFLOAT8) {
+             weight->GetDataType() == Ops::NN::DT_HIFLOAT4 || weight->GetDataType() == DataType::DT_HIFLOAT8) {
             if (biasOptional->GetDataType() != DataType::DT_BF16) {
                 OP_LOGE_FOR_INVALID_DTYPE(kOpName, "biasOptional",
                                           op::ToString(biasOptional->GetDataType()).GetString(), "BF16");
@@ -1675,7 +1676,7 @@ static bool CheckDimRangeOptionalInputValid(const aclTensor* antiquantScale, con
                                             const aclTensor* quantScaleOptional, const aclTensor* quantOffsetOptional)
 {
     if (IsSupportV9201() && (antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0 ||
-                             antiquantScale->GetDataType() == DataType::DT_HIFLOAT4_SCALE)) {
+                             antiquantScale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE)) {
         CHECK_RET(IsDimSupport(antiquantScale, DAV9201_MX_SCALE_DIM_RANGE_OPTIONAL_INPUT, "antiquantScale"), false);
     } else {
         CHECK_RET(IsDimSupport(antiquantScale, DIM_RANGE_OPTIONAL_INPUT, "antiquantScale"), false);

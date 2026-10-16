@@ -20,6 +20,7 @@
  */
 
 #include "weight_quant_batch_matmul_v2_checker_for_920r1.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "graph/types.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -70,7 +71,7 @@ ge::graphStatus WeightQuantBatchMatmulV2CheckerFor920R1::CheckContext()
 bool CheckBiasDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo inputParams)
 {
     bool isA16MxFp4 = inputParams.bDtype == ge::DT_FLOAT4_E2M1 && inputParams.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0;
-    bool isA16HiF4 = inputParams.bDtype == ge::DT_HIFLOAT4;
+    bool isA16HiF4 = inputParams.bDtype == Ops::NN::DT_HIFLOAT4;
     bool isA16S4 = inputParams.bDtype == ge::DT_INT4;
     bool isA16Fp4 = inputParams.bDtype == ge::DT_FLOAT4_E2M1 && !isA16MxFp4;
     bool isA16S8 = inputParams.bDtype == ge::DT_INT8;
@@ -126,7 +127,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckDtype()
     OP_TILING_CHECK(
         inputParams_.bDtype != ge::DT_FLOAT8_E4M3FN && inputParams_.bDtype != ge::DT_INT8 &&
             inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_FLOAT4_E2M1 &&
-            inputParams_.bDtype != ge::DT_HIFLOAT4 && inputParams_.bDtype != ge::DT_HIFLOAT8,
+            inputParams_.bDtype != Ops::NN::DT_HIFLOAT4 && inputParams_.bDtype != ge::DT_HIFLOAT8,
         OP_LOGE_FOR_INVALID_DTYPE(
             inputParams_.opName, "weight", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
             "INT8, FLOAT8_E4M3FN, HIFLOAT8, INT4, FLOAT4_E2M1 or HIFLOAT4"),
@@ -162,7 +163,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckDtype()
         }
     } else if (isA16HiF4_) {
         OP_TILING_CHECK(
-            inputParams_.antiQuantScaleDtype != ge::DT_HIFLOAT4_SCALE,
+            inputParams_.antiQuantScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
             OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "antiquantScale",
                                       ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
                                       "HIFLOAT4_SCALE"),
@@ -478,7 +479,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(
     const gert::StorageShape* antiQuantScaleShape, const gert::StorageShape* antiQuantOffsetShape)
 {
     size_t antiQuantScaleDimNum = antiQuantScaleShape->GetStorageShape().GetDimNum();
-    isA16HiF4_ = inputParams_.bDtype == ge::DT_HIFLOAT4;
+    isA16HiF4_ = inputParams_.bDtype == Ops::NN::DT_HIFLOAT4;
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
     const size_t maxAntiQuantScaleShapeLen =(isA16MxFp4_ || isA16HiF4_) ? MX_SCALE_SHAPE_LEN : MM_SHAPE_LEN_ND;
     if (antiQuantScaleDimNum > maxAntiQuantScaleShapeLen) {
@@ -652,7 +653,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShapeAdvanced()
             return false);
     } else if (
         inputParams_.bDtype == ge::DT_FLOAT4_E2M1 ||
-        inputParams_.bDtype == ge::DT_HIFLOAT4) { // 其余 A16W4 仅支持 n 和 k 对 64 对齐
+        inputParams_.bDtype == Ops::NN::DT_HIFLOAT4) { // 其余 A16W4 仅支持 n 和 k 对 64 对齐
         OP_TILING_CHECK(
             // 64对齐
             !isA16MxFp4_ && (inputParams_.nSize % 64 != 0 || inputParams_.kSize % 64 != 0),
@@ -712,7 +713,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShapeAdvanced()
                                   static_cast<unsigned long long>(batchMax)).c_str()),
         return false);
     OP_TILING_CHECK(
-        (inputParams_.bDtype != ge::DT_HIFLOAT4 && inputParams_.groupSize >= inputParams_.kSize) ||
+        (inputParams_.bDtype != Ops::NN::DT_HIFLOAT4 && inputParams_.groupSize >= inputParams_.kSize) ||
             inputParams_.groupSize % MIN_GROUP_SIZE != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             inputParams_.opName, "groupSize, weight",
