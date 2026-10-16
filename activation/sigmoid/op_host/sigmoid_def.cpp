@@ -39,6 +39,7 @@ public:
             .ExtendCfgInfo("opFile.value", "sigmoid_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
+        this->AICore().AddConfig("ascend5162a", aicoreConfig);
     }
 };
 
