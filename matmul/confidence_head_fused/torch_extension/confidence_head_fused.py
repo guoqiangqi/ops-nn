@@ -97,7 +97,7 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
                     bias.shape[0] == hidden.shape[-2],
                     lambda: "bias must have shape [N], shared across batches",
                 )
-            # Meta tensors do not carry values; nonzero temperature is checked at runtime.
+            # Meta checks metadata only; the kernel handles temperature values and the zero fallback.
             return hidden.new_empty(hidden.shape[:-1], dtype=torch.float32)
 
 

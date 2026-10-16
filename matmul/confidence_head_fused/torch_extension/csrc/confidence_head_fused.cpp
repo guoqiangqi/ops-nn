@@ -40,17 +40,12 @@ void CheckScalarTensor(const c10::optional<at::Tensor>& tensor, const c10::Devic
     }
 }
 
-void CheckClampScalar(const c10::optional<at::Scalar>& scalar, const char* name)
-{
-    TORCH_CHECK(!scalar.has_value() || !scalar->isComplex(), name, " must be a real scalar");
-}
 } // namespace
 
 at::Tensor confidence_head_fused(const at::Tensor& hidden, const at::Tensor& weight,
                                  const c10::optional<at::Tensor>& markov_emb,
                                  const c10::optional<at::Tensor>& temperature, const c10::optional<at::Tensor>& bias,
-                                 const c10::optional<at::Scalar>& clamp_low,
-                                 const c10::optional<at::Scalar>& clamp_high)
+                                 const c10::optional<double>& clamp_low, const c10::optional<double>& clamp_high)
 {
     TORCH_CHECK(hidden.defined() && hidden.device().type() == at::kPrivateUse1, "hidden must be on NPU");
     TORCH_CHECK(hidden.dim() == 2 || hidden.dim() == 3, "hidden must have rank 2 or 3");
@@ -81,17 +76,20 @@ at::Tensor confidence_head_fused(const at::Tensor& hidden, const at::Tensor& wei
         CheckTensor(*bias, at::kFloat, 1, hidden.device(), "bias");
         TORCH_CHECK(bias->size(0) == hidden.size(rank - 2), "bias must have shape [N], shared across batches");
     }
-    CheckClampScalar(clamp_low, "clamp_low");
-    CheckClampScalar(clamp_high, "clamp_high");
     const c10::OptionalDeviceGuard guard(hidden.device());
-    if (IsPresent(temperature)) {
-        // Reading a device Tensor synchronizes; validate its current value on every eager call.
-        TORCH_CHECK(temperature->item<float>() != 0.0f, "temperature must be nonzero");
-    }
     auto outShape = hidden.sizes().vec();
     outShape.pop_back();
     auto out = at::empty(outShape, hidden.options().dtype(at::kFloat));
-    ACLNN_CMD(aclnnConfidenceHeadFused, hidden, weight, markov_emb, temperature, bias, clamp_low, clamp_high, out);
+    c10::optional<at::Scalar> clampLowScalar;
+    c10::optional<at::Scalar> clampHighScalar;
+    if (clamp_low.has_value()) {
+        clampLowScalar = at::Scalar(static_cast<float>(*clamp_low));
+    }
+    if (clamp_high.has_value()) {
+        clampHighScalar = at::Scalar(static_cast<float>(*clamp_high));
+    }
+    ACLNN_CMD(aclnnConfidenceHeadFused, hidden, weight, markov_emb, temperature, bias, clampLowScalar, clampHighScalar,
+              out);
     return out;
 }
 

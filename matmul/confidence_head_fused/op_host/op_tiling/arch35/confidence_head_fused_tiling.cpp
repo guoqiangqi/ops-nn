@@ -116,15 +116,6 @@ ge::graphStatus ConfidenceHeadFusedTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(biasShape != nullptr && biasShape->GetOriginShape().GetDim(0) != hidden.GetDim(rank - 2),
                     OP_LOGE(context_->GetNodeName(), "bias must have shape [N], shared across batches."),
                     return ge::GRAPH_FAILED);
-    if (context_->GetOptionalInputShape(TEMPERATURE_INDEX) != nullptr) {
-        // ValueDepend and TilingInputsDataDependency arrange host staging and value-aware tiling.
-        auto temperatureTensor = context_->GetOptionalInputTensor(TEMPERATURE_INDEX);
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, temperatureTensor);
-        auto temperature = temperatureTensor->GetData<float>();
-        OPS_CHECK_NULL_WITH_CONTEXT(context_, temperature);
-        OP_TILING_CHECK(*temperature == 0.0f, OP_LOGE(context_->GetNodeName(), "temperature must be nonzero."),
-                        return ge::GRAPH_FAILED);
-    }
     auto& params = tilingData_.params;
     const auto& weight = context_->GetInputShape(WEIGHT_INDEX)->GetOriginShape();
     auto markov = context_->GetOptionalInputShape(MARKOV_INDEX);
