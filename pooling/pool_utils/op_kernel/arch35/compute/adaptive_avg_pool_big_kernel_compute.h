@@ -38,8 +38,8 @@ constexpr AscendC::Reg::CastTrait ADAPTIVE_POOL_CAST_B2TOB4 = {
  * 功能：将寄存器中的单个 float 结果按输出类型 T 写回 UB 的指定偏移。
  */
 template <typename T, typename U>
-__aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, AscendC::Reg::RegTensor<U>& srcReg,
-                                     AscendC::Reg::MaskReg& maskReg, uint32_t offset)
+__simd_callee__ inline void StoreOneValue(const __ubuf__ void* dstAddr, AscendC::Reg::RegTensor<U>& srcReg,
+                                          AscendC::Reg::MaskReg& maskReg, uint32_t offset)
 {
     auto addr = (__ubuf__ T*)dstAddr + offset;
     if constexpr (AscendC::IsSameType<T, half>::value) {
@@ -64,8 +64,8 @@ __aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, AscendC::Reg:
  * 功能：从 UB 的指定偏移读取单个元素并广播到寄存器。
  */
 template <typename U>
-__aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, AscendC::Reg::RegTensor<U>& dstReg,
-                                    AscendC::Reg::MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadOneValue(const __ubuf__ void* srcAddr, AscendC::Reg::RegTensor<U>& dstReg,
+                                         AscendC::Reg::MaskReg& preg, uint32_t offset)
 {
     auto addr = (__ubuf__ U*)srcAddr + offset;
     if constexpr (sizeof(U) == ADAPTIVE_POOL_B32_SIZE) {
@@ -81,8 +81,8 @@ __aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, AscendC::Reg::
  * 功能：按输入类型 T 加载一段输入并统一提升到 float 寄存器。
  */
 template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, AscendC::Reg::RegTensor<U>& dstReg,
-                                       AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& offset)
+__simd_callee__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, AscendC::Reg::RegTensor<U>& dstReg,
+                                            AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& offset)
 {
     if constexpr (AscendC::IsSameType<T, half>::value) {
         AscendC::Reg::RegTensor<half> regfp16;
@@ -103,7 +103,7 @@ __aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, AscendC::Re
  * 功能：切分场景下把上一轮暂存在 UB 中的部分和累加到当前寄存器结果上。
  */
 template <typename U>
-__aicore__ inline void UpdateSum(AscendC::Reg::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
+__simd_callee__ inline void UpdateSum(AscendC::Reg::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
 {
     // get data from local mem
     AscendC::Reg::MaskReg pregOne = AscendC::Reg::CreateMask<U, AscendC::Reg::MaskPattern::VL1>();

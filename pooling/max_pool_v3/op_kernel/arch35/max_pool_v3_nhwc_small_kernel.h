@@ -163,6 +163,17 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::BaseCompute()
         }
     }
 }
+template <typename M, typename U, typename T>
+__simd_vf__ inline void ComputeMultiBatch_simd_vf_1(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                    __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW, uint16_t loopN,
+                                                    int64_t inColsElms, U oneLoopStride, U oneLoopElements,
+                                                    U tailLoopElements, uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
+                            tailLoopElements, channels);
+}
 
 template <typename T>
 template <typename M, typename U>
@@ -193,15 +204,22 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiBatch(int64_t n,
     U oneLoopElements = static_cast<U>(nFactor * outUbFactorW * outUbFactorH * channels);
     U tailLoopElements = static_cast<U>(tailN * outUbFactorW * outUbFactorH * channels);
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<U> v0;
-        Reg::LoadAlign(v0, indexAddr);
-        MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
-                                tailLoopElements, channels);
-    }
+    ComputeMultiBatch_simd_vf_1<M, U, T>(indexAddr, dstLocalAddr, xLocalAddr, kH, kW, loopN, inColsElms, oneLoopStride,
+                                         oneLoopElements, tailLoopElements, channels);
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
+}
+template <typename M, typename U, typename T>
+__simd_vf__ inline void ComputeMultiRow_simd_vf_2(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                  __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW, uint16_t loopN,
+                                                  uint16_t loopH, U oneChannelElements, int64_t inColsElms,
+                                                  U oneLoopStrideH, U oneLoopElements, uint32_t tailLoopElements,
+                                                  uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
+                        oneLoopStrideH, oneLoopElements, tailLoopElements, channels);
 }
 
 template <typename T>
@@ -233,15 +251,33 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     U oneLoopStrideH = static_cast<U>(hFactor * sH * inColsElms);
     U oneLoopElements = static_cast<U>(hFactor * outUbFactorW * channels);
     uint32_t tailLoopElements = static_cast<uint32_t>(tailH * outUbFactorW * channels);
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<U> v0;
-        Reg::LoadAlign(v0, indexAddr);
-        MaxPoolSplitH<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, loopH, oneChannelElements, inColsElms,
-                            oneLoopStrideH, oneLoopElements, tailLoopElements, channels);
-    }
+    ComputeMultiRow_simd_vf_2<M, U, T>(indexAddr, dstLocalAddr, xLocalAddr, kH, kW, loopN, loopH, oneChannelElements,
+                                       inColsElms, oneLoopStrideH, oneLoopElements, tailLoopElements, channels);
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
+}
+template <typename M, typename U, typename T>
+__simd_vf__ inline void vec_scope_simd_vf_4(__ubuf__ U* indexAddr, __ubuf__ M* dstAddr, __ubuf__ M* srcAddr,
+                                            uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                            U oneLoopStrideW, int64_t inColsElms, U oneLoopElements,
+                                            uint32_t tailLoopElements, uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+                        oneLoopElements, tailLoopElements, channels);
+}
+
+template <typename M, typename U, typename T>
+__simd_vf__ inline void vec_scope_simd_vf_3(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr,
+                                            uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                            U oneLoopStrideW, int64_t inColsElms, U oneLoopElements,
+                                            uint32_t tailLoopElements, uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+                        oneLoopElements, tailLoopElements, channels);
 }
 
 template <typename T>
@@ -278,28 +314,38 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
     U oneChannelOutElements = static_cast<U>(outUbFactorH * outUbFactorW * channels);
     uint32_t tailLoopElements = tailW * tilingData_->channels;
     if (ubFactorN == 1U) {
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<U> v0;
-            Reg::LoadAlign(v0, indexAddr);
-            MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
-                                inColsElms, oneLoopElements, tailLoopElements, channels);
-        }
+        vec_scope_simd_vf_3<M, U, T>(indexAddr, dstLocalAddr, xLocalAddr, kH, kW, loopH, loopW, oneLoopStrideH,
+                                     oneLoopStrideW, inColsElms, oneLoopElements, tailLoopElements, channels);
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
             __ubuf__ M* srcAddr = xLocalAddr + i * oneChannelElements;
             __ubuf__ M* dstAddr = dstLocalAddr + i * oneChannelOutElements;
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<U> v0;
-                Reg::LoadAlign(v0, indexAddr);
-                MaxPoolSplitW<M, U>(dstAddr, srcAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
-                                    inColsElms, oneLoopElements, tailLoopElements, channels);
-            }
+            vec_scope_simd_vf_4<M, U, T>(indexAddr, dstAddr, srcAddr, kH, kW, loopH, loopW, oneLoopStrideH,
+                                         oneLoopStrideW, inColsElms, oneLoopElements, tailLoopElements, channels);
         }
     }
     inputQue_.FreeTensor<M>(xLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
+}
+template <typename M, typename U, typename T>
+__simd_vf__ inline void vec_scope_simd_vf_1(uint16_t loopW, uint16_t cLoop, __ubuf__ M* xLocalAddr, uint16_t i,
+                                            U batchStride, uint16_t j, U oneLoopStrideH, U oneLoopStrideW,
+                                            uint32_t repeatElm, __ubuf__ M* dstLocalAddr, U oneChannelOutElements,
+                                            U outLoopStrideH, int64_t alignChannels, uint16_t kH, uint16_t kW,
+                                            U colStride, uint16_t tailNum)
+{
+    for (uint16_t k = 0; k < loopW; k++) {
+        for (uint16_t m = 0; m < cLoop; m++) {
+            auto curSrcAddr = xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + m * repeatElm;
+            auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH + k * alignChannels +
+                              m * repeatElm;
+            MaxPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, repeatElm);
+        }
+        auto curSrcAddr = xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW + cLoop * repeatElm;
+        auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH + k * alignChannels +
+                          cLoop * repeatElm;
+        MaxPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, tailNum);
+    }
 }
 
 template <typename T>
@@ -337,23 +383,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleChannels(int64_
 
     for (uint16_t i = 0; i < loopN; i++) {
         for (uint16_t j = 0; j < loopH; j++) {
-            __VEC_SCOPE__
-            {
-                for (uint16_t k = 0; k < loopW; k++) {
-                    for (uint16_t m = 0; m < cLoop; m++) {
-                        auto curSrcAddr = xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW +
-                                          m * repeatElm;
-                        auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
-                                          k * alignChannels + m * repeatElm;
-                        MaxPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, repeatElm);
-                    }
-                    auto curSrcAddr = xLocalAddr + i * batchStride + j * oneLoopStrideH + k * oneLoopStrideW +
-                                      cLoop * repeatElm;
-                    auto curDstAddr = dstLocalAddr + i * oneChannelOutElements + j * outLoopStrideH +
-                                      k * alignChannels + cLoop * repeatElm;
-                    MaxPoolSingleChannel(curDstAddr, curSrcAddr, kH, kW, colStride, alignChannels, tailNum);
-                }
-            }
+            vec_scope_simd_vf_1<M, U, T>(loopW, cLoop, xLocalAddr, i, batchStride, j, oneLoopStrideH, oneLoopStrideW,
+                                         repeatElm, dstLocalAddr, oneChannelOutElements, outLoopStrideH, alignChannels,
+                                         kH, kW, colStride, tailNum);
         }
     }
     inputQue_.FreeTensor<M>(xLocal);
