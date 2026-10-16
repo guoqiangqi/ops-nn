@@ -17,6 +17,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform/platform_info.h"
+#include "version/metadef_version.h"
 
 using namespace ge;
 namespace ops {

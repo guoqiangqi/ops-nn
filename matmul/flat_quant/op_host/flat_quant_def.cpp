@@ -13,6 +13,7 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "version/metadef_version.h"
 
 namespace ops {
 static constexpr float DEFAULT_DST_TYPE_MAX = 0.0;
