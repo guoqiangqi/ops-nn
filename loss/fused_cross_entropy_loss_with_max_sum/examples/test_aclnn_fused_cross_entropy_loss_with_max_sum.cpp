@@ -39,13 +39,14 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，资源初始化
+    // 固定写法，资源初始化；失败路径按已初始化资源逐级回收
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+              aclFinalize(); return ret);
     return 0;
 }
 
@@ -98,6 +99,9 @@ int main()
     void* vocabParallelLogitsOptionalDeviceAddr = nullptr;
     void* lossOutDeviceAddr = nullptr;
     void* softMaxOutOptionalDeviceAddr = nullptr;
+    // 声明须先于所有goto cleanup，避免跳转跨越初始化
+    uint64_t workspaceSize = 0;
+    void* workspaceAddr = nullptr;
 
     aclTensor* logitsMax = nullptr;
     aclTensor* sumExpLogits = nullptr;
@@ -117,29 +121,28 @@ int main()
     std::vector<float> softMaxOutOptionalHostData = {0, 0, 0, 0};
     // 创建 aclTensor
     ret = CreateAclTensor(logitsMaxHostData, logitsMaxShape, &logitsMaxDeviceAddr, aclDataType::ACL_FLOAT, &logitsMax);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(sumExpLogitsHostData, sumExpLogitsShape, &sumExpLogitsDeviceAddr, aclDataType::ACL_FLOAT,
                           &sumExpLogits);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(predictedLogitsHostData, predictedLogitsShape, &predictedLogitsDeviceAddr,
                           aclDataType::ACL_FLOAT, &predictedLogits);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(vocabParallelLogitsOptionalHostData, vocabParallelLogitsOptionalShape,
                           &vocabParallelLogitsOptionalDeviceAddr, aclDataType::ACL_FLOAT, &vocabParallelLogitsOptional);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(lossOutHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT, &lossOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     ret = CreateAclTensor(softMaxOutOptionalHostData, softMaxOutOptionalShape, &softMaxOutOptionalDeviceAddr,
                           aclDataType::ACL_FLOAT, &softMaxOutOptional);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
-    uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnFusedCrossEntropyLossWithMaxSum第一段接口
     ret = aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(logitsMax, sumExpLogits, predictedLogits, labelSmoothing,
@@ -147,63 +150,81 @@ int main()
                                                                softMaxOutOptional, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+              goto cleanup);
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     // 调用aclnnFusedCrossEntropyLossWithMaxSum第二段接口
     ret = aclnnFusedCrossEntropyLossWithMaxSum(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedCrossEntropyLossWithMaxSum failed. ERROR: %d\n", ret);
-              return ret);
+              goto cleanup);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(lossOutShape);
-    std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), lossOutDeviceAddr,
-                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    {
+        auto size = GetShapeSize(lossOutShape);
+        std::vector<float> resultData(size, 0);
+        ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), lossOutDeviceAddr,
+                          size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                  goto cleanup);
+        for (int64_t i = 0; i < size; i++) {
+            LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+        }
     }
 
-    size = GetShapeSize(softMaxOutOptionalShape);
-    std::vector<float> secondResultData(size, 0);
-    ret = aclrtMemcpy(secondResultData.data(), secondResultData.size() * sizeof(secondResultData[0]),
-                      softMaxOutOptionalDeviceAddr, size * sizeof(secondResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, secondResultData[i]);
+    {
+        auto size = GetShapeSize(softMaxOutOptionalShape);
+        std::vector<float> secondResultData(size, 0);
+        ret = aclrtMemcpy(secondResultData.data(), secondResultData.size() * sizeof(secondResultData[0]),
+                          softMaxOutOptionalDeviceAddr, size * sizeof(secondResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
+                  goto cleanup);
+        for (int64_t i = 0; i < size; i++) {
+            LOG_PRINT("result[%ld] is: %f\n", i, secondResultData[i]);
+        }
     }
 
+    ret = ACL_SUCCESS;
+
+cleanup:
     // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(logitsMax);
-    aclDestroyTensor(sumExpLogits);
-    aclDestroyTensor(predictedLogits);
-    aclDestroyTensor(input);
-    aclDestroyTensor(weight);
-    aclDestroyTensor(vocabParallelLogitsOptional);
-    aclDestroyTensor(lossOut);
-    aclDestroyTensor(softMaxOutOptional);
+    if (logitsMax != nullptr)
+        aclDestroyTensor(logitsMax);
+    if (sumExpLogits != nullptr)
+        aclDestroyTensor(sumExpLogits);
+    if (predictedLogits != nullptr)
+        aclDestroyTensor(predictedLogits);
+    if (vocabParallelLogitsOptional != nullptr)
+        aclDestroyTensor(vocabParallelLogitsOptional);
+    if (lossOut != nullptr)
+        aclDestroyTensor(lossOut);
+    if (softMaxOutOptional != nullptr)
+        aclDestroyTensor(softMaxOutOptional);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
-    aclrtFree(logitsMaxDeviceAddr);
-    aclrtFree(sumExpLogitsDeviceAddr);
-    aclrtFree(predictedLogitsDeviceAddr);
-    aclrtFree(vocabParallelLogitsOptionalDeviceAddr);
-    aclrtFree(lossOutDeviceAddr);
-    aclrtFree(softMaxOutOptionalDeviceAddr);
-    if (workspaceSize > 0) {
+    if (logitsMaxDeviceAddr != nullptr)
+        aclrtFree(logitsMaxDeviceAddr);
+    if (sumExpLogitsDeviceAddr != nullptr)
+        aclrtFree(sumExpLogitsDeviceAddr);
+    if (predictedLogitsDeviceAddr != nullptr)
+        aclrtFree(predictedLogitsDeviceAddr);
+    if (vocabParallelLogitsOptionalDeviceAddr != nullptr)
+        aclrtFree(vocabParallelLogitsOptionalDeviceAddr);
+    if (lossOutDeviceAddr != nullptr)
+        aclrtFree(lossOutDeviceAddr);
+    if (softMaxOutOptionalDeviceAddr != nullptr)
+        aclrtFree(softMaxOutOptionalDeviceAddr);
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }

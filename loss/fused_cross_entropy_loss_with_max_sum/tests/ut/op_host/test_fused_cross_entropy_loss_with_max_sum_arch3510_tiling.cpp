@@ -44,7 +44,7 @@ static void InitRegbasePlatForm(fe::PlatFormInfos& platFormInfo, map<string, str
                                 map<string, string>& socVersion)
 {
     string hardwareInfo = R"({
-        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64, "socVersion": "Ascend950"}
+        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 56, "vector_core_cnt": 56, "socVersion": "Ascend950"}
                           })";
     GetPlatFormInfos(hardwareInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
     platFormInfo.Init();
@@ -126,11 +126,12 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
                       .Build();
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
-    // full路径(schId=0)：bt=1024, CORE_NUM=64 -> 每核16行；vPerLoop = FloorAlign((253952-3328)/128, 64) = 1920
-    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 64, tilingData);
-    EXPECT_EQ(tilingData.formerCoreNum, 0);
-    EXPECT_EQ(tilingData.formerRows, 17);
-    EXPECT_EQ(tilingData.latterRows, 16);
+    // full路径(schId=0)：bt=1024, CORE_NUM=56(950PR实测) -> 16核各19行+40核各18行；vPerLoop =
+    // FloorAlign((253952-3328)/128, 64) = 1920
+    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 56, tilingData);
+    EXPECT_EQ(tilingData.formerCoreNum, 16);
+    EXPECT_EQ(tilingData.formerRows, 19);
+    EXPECT_EQ(tilingData.latterRows, 18);
     EXPECT_EQ(tilingData.vPerLoop, 1920);
     EXPECT_EQ(tilingData.vLen, 4096);
     EXPECT_EQ(tilingData.vCores, 1);
@@ -229,9 +230,9 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_for_me
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
     // 省显存路径(schId=1)：elementsNumber = FloorAlign((253952-2048)/24, 64) = 10496
-    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 1, 64, tilingData);
-    EXPECT_EQ(tilingData.formerCoreNum, 0);
-    EXPECT_EQ(tilingData.latterRows, 16);
+    DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 1, 56, tilingData);
+    EXPECT_EQ(tilingData.formerCoreNum, 16);
+    EXPECT_EQ(tilingData.latterRows, 18);
     EXPECT_EQ(tilingData.elementsNumber, 10496);
     EXPECT_EQ(tilingData.vCores, 1);
     EXPECT_EQ(tilingData.vChunk, 0);
@@ -280,7 +281,7 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
                       .Build();
 
     FusedCrossEntropyLossWithMaxSumRegBaseTilingData tilingData;
-    // v切分：bt=8 < CORE_NUM=64，fp16 vPerLoop=2560 -> vCoresNeed=ceil(8192/2560)=4, vCoresMax=64/8=8
+    // v切分：bt=8 < CORE_NUM=56，fp16 vPerLoop=2560 -> vCoresNeed=ceil(8192/2560)=4, vCoresMax=56/8=7
     // -> vCores=4，rowCores=8，总核数=32，vChunk=2048
     DoRegbaseTiling(holder, platFormInfo, socInfos, aicoreSpec, intrinsics, socVersionInfos, 0, 32, tilingData);
     EXPECT_EQ(tilingData.formerCoreNum, 0);
@@ -290,4 +291,93 @@ TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_tiling_full_f
     EXPECT_EQ(tilingData.vLen, 8192);
     EXPECT_EQ(tilingData.vCores, 4);
     EXPECT_EQ(tilingData.vChunk, 2048);
+}
+
+static ge::graphStatus CheckRegbaseShapes(std::vector<gert::StorageShape> shapes, bool fullPath,
+                                          ge::DataType vocabDtype = ge::DT_FLOAT)
+{
+    fe::PlatFormInfos platform;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    map<string, string> version = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    InitRegbasePlatForm(platform, socInfos, aicoreSpec, intrinsics, version);
+    platform.SetPlatformRes("SoCInfo", socInfos);
+    platform.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platform.SetCoreNumByCoreType("AICore");
+    platform.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platform.SetPlatformRes("version", version);
+    FusedCeMaxSumUtCompileInfo compileInfo;
+    auto data = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(4096);
+    auto faker = gert::TilingContextFaker();
+    faker.NodeIoNum(fullPath ? 6 : 3, 2)
+        .OutputShapes({&shapes[6], &shapes[7]})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platform))
+        .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(data.get())
+        .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()));
+    if (fullPath) {
+        faker.IrInstanceNum({1, 1, 1, 1, 1, 1})
+            .InputShapes({&shapes[0], &shapes[1], &shapes[2], &shapes[3], &shapes[4], &shapes[5]})
+            .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(5, vocabDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    } else {
+        faker.IrInstanceNum({1, 1, 1}).InputShapes({&shapes[0], &shapes[1], &shapes[2]});
+    }
+    auto holder = faker.Build();
+    auto tiling = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedCrossEntropyLossWithMaxSum")->tiling;
+    return tiling(holder.GetContext<gert::TilingContext>());
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_reject_mismatched_buffers)
+{
+    std::vector<gert::StorageShape> shapes = {{{8}, {8}}, {{8}, {8}},         {{8}, {8}}, {{8}, {8}},
+                                              {{8}, {8}}, {{8, 64}, {8, 64}}, {{8}, {8}}, {{8, 64}, {8, 64}}};
+    for (bool fullPath : {false, true}) {
+        SCOPED_TRACE(fullPath);
+        EXPECT_EQ(CheckRegbaseShapes(shapes, fullPath), ge::GRAPH_SUCCESS);
+        for (size_t index : {1U, 2U, 6U}) {
+            SCOPED_TRACE(index);
+            auto invalid = shapes;
+            invalid[index] = {{4}, {4}};
+            EXPECT_EQ(CheckRegbaseShapes(invalid, fullPath), ge::GRAPH_FAILED);
+        }
+    }
+    shapes[7] = {{8, 32}, {8, 32}};
+    EXPECT_EQ(CheckRegbaseShapes(shapes, true), ge::GRAPH_FAILED);
+    // Memory-only execution must continue to ignore the softmax placeholder.
+    shapes[7] = {{1}, {1}};
+    EXPECT_EQ(CheckRegbaseShapes(shapes, false), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_reject_missing_dimensions)
+{
+    std::vector<gert::StorageShape> shapes = {{{8}, {8}}, {{8}, {8}},         {{8}, {8}}, {{8}, {8}},
+                                              {{8}, {8}}, {{8, 64}, {8, 64}}, {{8}, {8}}, {{8, 64}, {8, 64}}};
+    auto invalid = shapes;
+    for (size_t index : {0U, 1U, 2U, 6U}) {
+        invalid[index] = {{}, {}};
+    }
+    EXPECT_EQ(CheckRegbaseShapes(invalid, true), ge::GRAPH_FAILED);
+    EXPECT_EQ(CheckRegbaseShapes(invalid, false), ge::GRAPH_FAILED);
+    for (auto vocab : {gert::StorageShape{{}, {}}, gert::StorageShape{{8}, {8}}}) {
+        invalid = shapes;
+        invalid[5] = invalid[7] = vocab;
+        EXPECT_EQ(CheckRegbaseShapes(invalid, true), ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(FusedCrossEntropyLossWithMaxSumArch3510Tiling, test_regbase_large_half_vocab_remains_supported)
+{
+    // Descriptor-only test: output row stride exceeds UINT32_MAX; no huge allocation.
+    const int64_t v = (int64_t{1} << 30) + 2560;
+    std::vector<gert::StorageShape> shapes = {{{57}, {57}}, {{57}, {57}},       {{57}, {57}}, {{57}, {57}},
+                                              {{57}, {57}}, {{57, v}, {57, v}}, {{57}, {57}}, {{57, v}, {57, v}}};
+    EXPECT_EQ(CheckRegbaseShapes(shapes, true, ge::DT_FLOAT16), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(CheckRegbaseShapes(shapes, true, ge::DT_BF16), ge::GRAPH_SUCCESS);
 }

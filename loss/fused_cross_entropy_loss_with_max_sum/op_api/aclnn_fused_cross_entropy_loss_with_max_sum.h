@@ -32,8 +32,8 @@ extern "C" {
  * @param [in] sumExpLogits: npu device侧的aclTensor，数据类型支持float32。必须是1Dtensor，shape与logitsMax一致。
  * @param [in] predictedLogits: npu device侧的aclTensor，数据类型支持float32，必须是1Dtensor，shape与logitsMax一致。
  * @param [in] labelSmoothing: float类型，平滑系数，目前支支持0。
- * @param [in] inputOptional: npu device侧的aclTensor，数据类型支持float16，bfloat6，必须是1Dtensor。
- * @param [in] weightOptional: npu device侧的aclTensor，数据类型支持float16，bfloat6，必须是1Dtensor。
+ * @param [in] inputOptional: 预留参数，当前仅支持传入空指针。非空传入不被校验，kernel 不读取，行为不做承诺。
+ * @param [in] weightOptional: 预留参数，当前仅支持传入空指针。非空传入不被校验，kernel 不读取，行为不做承诺。
  * @param [in] vocabParallelLogitsOptional: npu
  * device侧的aclTensor，数据类型支持float32，float16，bfloat6，必须是2Dtensor。
  * @param [out] lossOut: npu device侧的aclTensor，数据类型支持float32，必须是1Dtensor，shape与logitsMax一致。
