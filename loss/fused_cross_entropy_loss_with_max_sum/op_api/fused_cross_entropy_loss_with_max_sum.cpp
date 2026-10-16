@@ -40,10 +40,14 @@ const std::tuple<aclTensor*, aclTensor*> FusedCrossEntropyLossWithMaxSum(
     L0_DFX(FusedCrossEntropyLossWithMaxSum, logitsMax, sumExpLogits, predictedLogits, labelSmoothing, inputOptional,
            weightOptional, vocabParallelLogitsOptional, lossOut, softMaxOutOptional);
 
-    ADD_TO_LAUNCHER_LIST_AICORE(
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
         FusedCrossEntropyLossWithMaxSum,
         OP_INPUT(logitsMax, sumExpLogits, predictedLogits, inputOptional, weightOptional, vocabParallelLogitsOptional),
         OP_OUTPUT(lossOut, softMaxOutOptional), OP_ATTR(labelSmoothing));
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ret, "Failed to add FusedCrossEntropyLossWithMaxSum to the launcher list.");
+        return std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr);
+    }
     return std::tuple<aclTensor*, aclTensor*>(lossOut, softMaxOutOptional);
 }
 } // namespace l0op

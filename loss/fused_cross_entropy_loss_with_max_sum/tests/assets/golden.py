@@ -1,10 +1,10 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# This program is free software and you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
+# You may refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See the License in the root of the software repository for the full text of the License.
 
 """Golden plugin for FusedCrossEntropyLossWithMaxSum（torch 小算子拼接，L0）。
 
@@ -12,9 +12,8 @@ loss[b]      = log(sum_exp_logits[b]) - predicted_logits[b]
 softmax[b,v] = exp(vocab_parallel_logits[b,v] - logits_max[b]) / sum_exp_logits[b]
 """
 
-import functools
-
 import numpy as np
+import torch
 
 __spec__ = {
     "fused_cross_entropy_loss_with_max_sum": "FusedCrossEntropyLossWithMaxSumKernelSpec",
@@ -37,8 +36,24 @@ _L0 = {
     "float16": {"standard": "cross_check", "level": "L0"},
     "bfloat16": {"standard": "cross_check", "level": "L0"},
 }
-_KERNEL_TOLERANCE = dict(_L0)
-_ACLNN_TOLERANCE = dict(_L0)
+
+
+# These cases require elementwise specials; CSV ranges only generate whole tensors.
+_MIXED_VOCAB_CASES = {
+    "fce_ms_full_spec_nan_mixed",
+    "fce_ms_full_spec_nan_mixed_fp16",
+    "fce_ms_full_spec_nan_mixed_bf16",
+    "aclnn_fce_ms_full_spec_nan_mixed_fp32",
+    "aclnn_fce_ms_full_spec_nan_mixed_fp16",
+    "aclnn_fce_ms_full_spec_nan_mixed_bf16",
+}
+
+
+def _inject_mixed_vocab(vocab):
+    # Keep remaining columns finite and random; exercise propagation per element.
+    vocab[:, 0] = float("nan")
+    vocab[:, 1] = float("inf")
+    vocab[:, 2] = float("-inf")
 
 
 def _output_dtype(kwargs, index, default="float32"):
@@ -53,7 +68,6 @@ def _output_dtype(kwargs, index, default="float32"):
 
 def _target_dtype(kwargs, *tensors):
     """Promote 模式下保持 fp64，否则 fp32（kernel 读 golden_mode；aclnn 按输入 dtype 检测）。"""
-    import torch
 
     if str(kwargs.get("golden_mode", "")).lower() == "promote":
         return torch.float64
@@ -65,7 +79,6 @@ def _target_dtype(kwargs, *tensors):
 
 def _to_torch(tensor, dtype=None):
     """numpy / torch tensor 归一为 torch 指定精度（bf16 numpy 先 astype fp32）。"""
-    import torch
 
     if dtype is None:
         dtype = torch.float32
@@ -86,6 +99,67 @@ def _to_torch(tensor, dtype=None):
     return torch.from_numpy(arr).to(dtype)
 
 
+def _softmax(vocab, logits_max, sum_exp):
+    """Evaluate large positive exponents without overflowing before division."""
+
+    delta = vocab - logits_max.reshape(-1, 1)
+    denominator = sum_exp.reshape(-1, 1)
+    direct = torch.exp(delta) / denominator
+    if delta.dtype == torch.float32:
+        half_exp = torch.exp(delta * 0.5)
+        return torch.where(delta > 80.0, (half_exp / denominator) * half_exp, direct)
+    return direct
+
+
+def _compute(
+    logits_max,
+    sum_exp_logits,
+    predicted_logits,
+    vocab_parallel_logits=None,
+    dtype=None,
+):
+    """公式唯一实现：loss = log(B) - C；softmax = exp(D - A) / B。"""
+    if dtype is None:
+        dtype = torch.float32
+    logits_max = logits_max.to(dtype)
+    sum_exp_logits = sum_exp_logits.to(dtype)
+    predicted_logits = predicted_logits.to(dtype)
+    loss = torch.log(sum_exp_logits) - predicted_logits
+    if vocab_parallel_logits is None:
+        return [loss]
+
+    vocab_parallel_logits = vocab_parallel_logits.to(dtype)
+    softmax = _softmax(vocab_parallel_logits, logits_max, sum_exp_logits)
+    return [loss, softmax]
+
+
+def _fp32_output_range(value):
+    """Keep FP64 finite references; map only FP32 output overflow to signed Inf."""
+    if isinstance(value, np.ndarray):
+        with np.errstate(over="ignore", invalid="ignore"):
+            rounded = value.astype(np.float32)
+        return np.where(np.isinf(rounded), rounded, value)
+
+    rounded = value.to(torch.float32)
+    return torch.where(torch.isinf(rounded), rounded.to(value.dtype), value)
+
+
+def _golden_outputs(
+    logits_max, sum_exp_logits, predicted_logits, vocab_parallel_logits, dtype
+):
+    """按目标精度计算公式并统一转 numpy（公式计算统一走 _compute）。"""
+    outs = _compute(
+        _to_torch(logits_max, dtype),
+        _to_torch(sum_exp_logits, dtype),
+        _to_torch(predicted_logits, dtype),
+        None
+        if vocab_parallel_logits is None
+        else _to_torch(vocab_parallel_logits, dtype),
+        dtype=dtype,
+    )
+    return [out.numpy() for out in outs]
+
+
 def fused_cross_entropy_loss_with_max_sum_golden(
     logits_max,
     sum_exp_logits,
@@ -97,21 +171,17 @@ def fused_cross_entropy_loss_with_max_sum_golden(
     **kwargs,
 ):
     """Golden for fused_cross_entropy_loss_with_max_sum. Parameters follow *_def.cpp."""
-    import torch
 
-    dtype = _target_dtype(kwargs)
-    logits_max_t = _to_torch(logits_max, dtype)
-    sum_exp_t = _to_torch(sum_exp_logits, dtype)
-    predicted_t = _to_torch(predicted_logits, dtype)
-
-    loss = torch.log(sum_exp_t) - predicted_t
+    outs = _golden_outputs(
+        logits_max,
+        sum_exp_logits,
+        predicted_logits,
+        vocab_parallel_logits,
+        _target_dtype(kwargs),
+    )
     if vocab_parallel_logits is None:
-        return [loss.to(dtype).numpy(), np.ones(1, dtype=np.float32)]
-
-    vocab_t = _to_torch(vocab_parallel_logits, dtype)
-    inv_sum = (1.0 / sum_exp_t).reshape(-1, 1)
-    softmax = torch.exp(vocab_t - logits_max_t.reshape(-1, 1)) * inv_sum
-    return [loss.to(dtype).numpy(), softmax.to(dtype).numpy()]
+        return outs + [np.ones(1, dtype=np.float32)]
+    return outs
 
 
 def aclnn_fused_cross_entropy_loss_with_max_sum_golden(
@@ -127,66 +197,39 @@ def aclnn_fused_cross_entropy_loss_with_max_sum_golden(
     **kwargs,
 ):
     """Golden for aclnnFusedCrossEntropyLossWithMaxSum. Parameters follow aclnn signature."""
-    import torch
 
-    dtype = _target_dtype(kwargs)
-    logits_max_t = _to_torch(logits_max, dtype)
-    sum_exp_t = _to_torch(sum_exp_logits, dtype)
-    predicted_t = _to_torch(predicted_logits, dtype)
-
-    loss = (torch.log(sum_exp_t) - predicted_t).to(dtype).numpy()
-    if vocab_parallel_logits is None:
-        return [loss]
-
-    vocab_t = _to_torch(vocab_parallel_logits, dtype)
-    inv_sum = (1.0 / sum_exp_t).reshape(-1, 1)
-    softmax = (
-        (torch.exp(vocab_t - logits_max_t.reshape(-1, 1)) * inv_sum).to(dtype).numpy()
+    outs = _golden_outputs(
+        logits_max,
+        sum_exp_logits,
+        predicted_logits,
+        vocab_parallel_logits,
+        _target_dtype(kwargs),
     )
-    return [loss, softmax]
+    return [_fp32_output_range(out) for out in outs]
 
 
-def _compute(
-    logits_max,
-    sum_exp_logits,
-    predicted_logits,
-    vocab_parallel_logits=None,
-    dtype=None,
-):
-    import torch
+def _make_fp32_converter():
+    """vocab fp16/bf16→fp32 的缓存转换器（桥内零额外精度升降）。"""
+    cache = {}
 
-    if dtype is None:
-        dtype = torch.float32
-    logits_max = logits_max.to(dtype)
-    sum_exp_logits = sum_exp_logits.to(dtype)
-    predicted_logits = predicted_logits.to(dtype)
-    loss = torch.log(sum_exp_logits) - predicted_logits
-    if vocab_parallel_logits is None:
-        return [loss]
-
-    vocab_parallel_logits = vocab_parallel_logits.to(dtype)
-    inv_sum = (1.0 / sum_exp_logits).reshape(-1, 1)
-    softmax = torch.exp(vocab_parallel_logits - logits_max.reshape(-1, 1)) * inv_sum
-    return [loss, softmax]
-
-
-def _make_torch_bridge():
-    """third_party 桥接：__call__ 内零精度升降（vocab fp16/bf16→fp32 经闭包缓存）。"""
-    bridge_cache = {}
-
-    def _bridge(t):
-        import torch
-
+    def convert(t):
         if t is None or t.dtype == torch.float32:
             return t
         key = (t.data_ptr(), str(t.dtype), tuple(t.shape))
-        hit = bridge_cache.get(key)
+        hit = cache.get(key)
         if hit is None or hit[0] is not t:
-            if len(bridge_cache) >= 8:
-                bridge_cache.clear()
+            if len(cache) >= 8:
+                cache.clear()
             hit = (t, t.to(torch.float32))
-            bridge_cache[key] = hit
+            cache[key] = hit
         return hit[1]
+
+    return convert
+
+
+def _make_torch_bridge():
+    """third_party 桥接（kernel/e2e snake_case 命名；mem 路径补 ones 占位输出）。"""
+    convert = _make_fp32_converter()
 
     def _fce_call(
         logits_max,
@@ -195,35 +238,19 @@ def _make_torch_bridge():
         vocab_parallel_logits=None,
         **kwargs,
     ):
-        import torch
-
         outs = _compute(
-            logits_max, sum_exp_logits, predicted_logits, _bridge(vocab_parallel_logits)
+            logits_max, sum_exp_logits, predicted_logits, convert(vocab_parallel_logits)
         )
-        if vocab_parallel_logits is None and len(outs) == 1:
+        if vocab_parallel_logits is None:
             outs = outs + [torch.ones(1, dtype=outs[0].dtype)]
         return outs
 
-    return functools.partial(_fce_call)
+    return _fce_call
 
 
 def _make_torch_bridge_aclnn():
-    """third_party 桥接（aclnn 参数名）。"""
-    bridge_cache = {}
-
-    def _bridge(t):
-        import torch
-
-        if t is None or t.dtype == torch.float32:
-            return t
-        key = (t.data_ptr(), str(t.dtype), tuple(t.shape))
-        hit = bridge_cache.get(key)
-        if hit is None or hit[0] is not t:
-            if len(bridge_cache) >= 8:
-                bridge_cache.clear()
-            hit = (t, t.to(torch.float32))
-            bridge_cache[key] = hit
-        return hit[1]
+    """third_party 桥接（aclnn camelCase 命名）。"""
+    convert = _make_fp32_converter()
 
     def _fce_aclnn_call(
         logitsMax,
@@ -236,14 +263,19 @@ def _make_torch_bridge_aclnn():
             logitsMax,
             sumExpLogits,
             predictedLogits,
-            _bridge(vocabParallelLogitsOptional),
+            convert(vocabParallelLogitsOptional),
         )
 
-    return functools.partial(_fce_aclnn_call)
+    return _fce_aclnn_call
 
 
 class FusedCrossEntropyLossWithMaxSumKernelSpec:
     """kernel spec. The golden entry receives numpy arrays."""
+
+    def customize_inputs(*inputs, **kwargs):
+        if kwargs.get("testcase_name") in _MIXED_VOCAB_CASES:
+            _inject_mixed_vocab(inputs[5])
+        return inputs
 
     def golden(
         logits_max,
@@ -263,6 +295,7 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
             weight,
             vocab_parallel_logits,
             label_smoothing=label_smoothing,
+            **kwargs,
         )
         return [
             outs[i].astype(_output_dtype(kwargs, i), copy=False)
@@ -270,11 +303,16 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
         ]
 
     third_party = {"torch": _make_torch_bridge()}
-    tolerance = _KERNEL_TOLERANCE
+    tolerance = _L0
 
 
 class FusedCrossEntropyLossWithMaxSumAclnnSpec:
     """aclnn spec. The golden entry receives torch tensors."""
+
+    def customize_inputs(*inputs, **kwargs):
+        if kwargs.get("testcase_name") in _MIXED_VOCAB_CASES:
+            # ACLNN includes labelSmoothing at index 3; its input hook is in-place.
+            _inject_mixed_vocab(inputs[6])
 
     def golden(*inputs, **kwargs):
         logits_max = kwargs.get("logitsMax", inputs[0] if len(inputs) > 0 else None)
@@ -290,7 +328,7 @@ class FusedCrossEntropyLossWithMaxSumAclnnSpec:
                 vocab_parallel_logits = inputs[6]
             elif len(inputs) >= 6:
                 vocab_parallel_logits = inputs[5]
-        return _compute(
+        outputs = _compute(
             logits_max,
             sum_exp_logits,
             predicted_logits,
@@ -298,12 +336,19 @@ class FusedCrossEntropyLossWithMaxSumAclnnSpec:
             dtype=_target_dtype(kwargs, logits_max),
         )
 
+        return [_fp32_output_range(output) for output in outputs]
+
     third_party = {"torch": _make_torch_bridge_aclnn()}
-    tolerance = _ACLNN_TOLERANCE
+    tolerance = _L0
 
 
 class FusedCrossEntropyLossWithMaxSumE2eSpec:
-    """e2e spec（torch_npu.npu_fused_cross_entropy_loss_with_max_sum）."""
+    """e2e spec（torch_npu.npu_fused_cross_entropy_loss_with_max_sum）.
+
+    TTK e2e 路径不下发 golden_mode，此处以 fp64 自实现 Promote 语义。
+    保留有限 fp64 参考值，仅将超出 fp32 输出范围的值映射为有符号 Inf，
+    与 aclnn 通路的输出范围约定一致。
+    """
 
     def golden(
         logits_max,
@@ -315,13 +360,14 @@ class FusedCrossEntropyLossWithMaxSumE2eSpec:
         vocab_parallel_logits=None,
         **kwargs,
     ):
-        return _compute(
+        outs = _compute(
             logits_max,
             sum_exp_logits,
             predicted_logits,
             vocab_parallel_logits,
-            dtype=_target_dtype(kwargs, logits_max),
+            dtype=torch.float64,
         )
+        return [_fp32_output_range(output) for output in outs]
 
     third_party = {"torch": _make_torch_bridge()}
-    tolerance = _ACLNN_TOLERANCE
+    tolerance = _L0
