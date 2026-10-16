@@ -175,6 +175,8 @@ int RunExample()
                 }
             }
             if (ret == 0) {
+                std::printf("[EXAMPLE] fused launch; awaiting stream synchronization\n");
+                std::fflush(stdout);
                 const aclnnStatus launchStatus =
                     aclnnGroupedMatmulSituQuant(workspace, workspaceSize, executor, stream);
                 if (launchStatus != ACL_SUCCESS) {
@@ -185,6 +187,8 @@ int RunExample()
                     if (syncStatus != ACL_SUCCESS) {
                         PrintRecentError("aclrtSynchronizeStream", static_cast<int>(syncStatus));
                         ret = static_cast<int>(syncStatus);
+                    } else {
+                        std::printf("[EXAMPLE] fused stream synchronized successfully\n");
                     }
                 }
             }

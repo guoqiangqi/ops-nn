@@ -28,6 +28,10 @@
 #include "blaze/gemm/kernel/kernel_wqgmm_situ_mx.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 
+#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 2
+#error "GroupedMatmulSituQuant requires ops-tensor UB handoff v2. Update the sibling ops-tensor source before building."
+#endif
+
 namespace GMSQ {
 
 template <bool HasLinearBeta>

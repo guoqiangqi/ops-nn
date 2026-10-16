@@ -9,12 +9,19 @@
 #define __ubuf__
 #define __VEC_SCOPE__ if (true)
 using bfloat16_t = uint16_t;
+enum pipe_t { PIPE_S, PIPE_V, PIPE_M, PIPE_MTE1, PIPE_MTE2, PIPE_MTE3, PIPE_FIX };
 
 namespace AscendC {
 constexpr uint32_t VECTOR_REG_WIDTH = 256;
 constexpr uint32_t ONE_BLK_SIZE = 32;
 enum class CMPMODE : uint8_t { LT, GT, EQ, LE, GE, NE };
 enum class RoundMode : uint8_t { UNKNOWN, CAST_RINT };
+using TEventID = uint16_t;
+enum class HardEvent { MTE3_S };
+template <uint8_t Mode, pipe_t Pipe> void CrossCoreSetFlag(uint16_t);
+template <uint8_t Mode, pipe_t Pipe> void CrossCoreWaitFlag(uint16_t);
+template <HardEvent Event> void SetFlag(TEventID);
+template <HardEvent Event> void WaitFlag(TEventID);
 
 namespace Reg {
 enum class RegLayout : uint8_t { ZERO };

@@ -36,5 +36,9 @@ python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --check-guard 2>&1 | tee "${log_dir}/precision_guard.log"
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --suite all --case-logs "${log_dir}/cases" 2>&1 | tee "${log_dir}/precision_all.log"
-echo "PASS: host UT, installed ACLNN example, accuracy guard, regression and all business shapes."
+python3 "${test_dir}/../perf/benchmark_cann92_single_vs_fused.py" \
+    2>&1 | tee "${log_dir}/perf_a5_m1539.log"
+python3 "${test_dir}/../perf/benchmark_cann92_single_vs_fused.py" \
+    --experts 14 --m 1024 2>&1 | tee "${log_dir}/perf_m1024.log"
+echo "PASS: host UT, example, accuracy guard, all precision cases, A5/M1024 accuracy-preflight and timing."
 echo "Validation logs: ${log_dir}"

@@ -1,4 +1,4 @@
-# CANN 9.2 单算子与融合算子性能对比方案（更新：2026-10-16 15:13:31 CST）
+# CANN 9.2 单算子与融合算子性能对比方案（更新：2026-10-16 15:54:16 CST）
 
 最新更新时间：2026-10-16 15:13:31 CST（Asia/Shanghai）。下文第 1～10 节保留 11:41 初版设计记录；用户随后明确改为测试最新代码。当前脚本已取消旧 workspace 目标、wheel 优先加载和 format_cast 构造路径，并加入计时前数值检查，执行时以第 11 节与其中链接的最新记录为准。
 
@@ -176,3 +176,11 @@ python /home/ops-nn/matmul/grouped_matmul_situ_quant/tests/perf/benchmark_cann92
 5. 不再需要先用 FP32 carrier 构造两份不同权重；两条路径消费相同的 FP4 字节。
 
 本机通过 host-only 描述符/数据/入口检查，未执行真实 CANN JIT 编译和 950 性能测试。不能把本次脚本修改说成已经得到板端精度通过或性能提升结论。
+
+## 12. 2026-10-16 15:54:16 CST — Perf 截图的实际失败阶段及融合 kernel 修正
+
+最新记录时间：2026-10-16 15:54:16 CST（Asia/Shanghai）。IMG_7845 的第357行是融合调用后的同步，不是 standalone SiTU 同步；后者在347行已成功返回。图中 CANN GMM 也完成非零 CPU 校验。因此原始字节/NZ GMM adapter 已有这项板端成功证据，当前失败定位到融合 kernel。
+
+本轮保留直接 ACLNN 基线与共享输入方案，只增加各算子的 launch/synchronized 标记和融合后立即同步；设备侧修正共享 UB 的标量交接、真实 M 读取、paired M_FIX 依赖及 kernel 末尾排空。精度套件增到19项，一键验证增加 A5/M1024 的性能预检和计时。详细记录见 [2026-10-16 15:54:16 AIV 异常与交接 v2](2026-10-16_15-54-16_fusion_aiv_timeout_ub_handoff_v2.md)。
+
+截图里的 Torch weight carrier format=30 不是本轮继续改打包的依据：实际 ACL descriptor 为 FP4/NZ，且 GMM CPU 校验已经通过。不能把 fused AIV fault 再解释成“weight 没有 format_cast 成29”。本轮新设备修改尚未在本机无设备环境下取得板端通过数据。

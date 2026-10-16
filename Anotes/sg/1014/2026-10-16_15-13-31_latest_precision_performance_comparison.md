@@ -150,3 +150,9 @@ python3 matmul/grouped_matmul_situ_quant/tests/perf/benchmark_cann92_single_vs_f
 上轮审查的缺口是把名称解析 smoke 和 scalar 地址检查当成了过强的运行证据：它们不覆盖真实 TorchNPU overload、CANN executor 属性/格式合同，更不能执行 AIC/AIV 握手。旧数据还退化为零，测试本身的数值覆盖不足。**上轮未做真实板端端到端验证，这是没有提前排除这些调用错误的直接原因。**
 
 本轮补上真实单算子差分入口、非退化测试数据、预检与计时绑定、独立进程和阶段同步，但仍缺少本机无法取得的真实 950 执行结果。因此应把当前状态记录为“代码与验证入口已更新，主机检查通过，板端编译/调用/精度/性能待验收”，而不是“精度已修好”。
+
+## 8. 2026-10-16 15:54:16 CST — 用户实测后的后续修正
+
+记录时间：2026-10-16 15:54:16 CST（Asia/Shanghai）。新截图证明本记录的 GMM adapter 在 A5 业务 shape 上完成了真实 NPU 执行并通过 CPU 数值校验；standalone SiTU 同步也已返回，但融合 kernel 仍发生 AIV timeout/trap。本记录中“待板端验证”的融合精度不能改写为已通过。
+
+后续修正共享 UB 交接和 odd-M GM 读取，保留本记录的基线比较方法；全量精度从17项增加到19项。完整新证据、修改和限制见 [2026-10-16 15:54:16 UB 交接 v2](2026-10-16_15-54-16_fusion_aiv_timeout_ub_handoff_v2.md)。

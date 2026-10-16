@@ -315,8 +315,10 @@ def main() -> None:
 
     # Preflight every path before timing.  This catches signature, descriptor,
     # dtype and installed-package mismatches without contaminating timings.
+    print("[PREFLIGHT] CANN GMM: launch", flush=True)
     gmm_output = run_gmm()
     torch_npu.npu.synchronize()
+    print("[PREFLIGHT] CANN GMM: synchronized", flush=True)
     if tuple(gmm_output.shape) != (args.m, args.n) or gmm_output.dtype != torch.bfloat16:
         raise RuntimeError(
             f"GMM output must be BF16 [{args.m},{args.n}], got {gmm_output.dtype} {tuple(gmm_output.shape)}"
@@ -343,9 +345,14 @@ def main() -> None:
             (args.experts, args.k, args.n),
         )
 
+    print("[PREFLIGHT] standalone SituMxQuant: launch", flush=True)
     situ_output = run_situ_only()
     torch_npu.npu.synchronize()
+    print("[PREFLIGHT] standalone SituMxQuant: synchronized", flush=True)
+    print("[PREFLIGHT] fused GroupedMatmulSituQuant: launch", flush=True)
     fused_output = run_fused()
+    torch_npu.npu.synchronize()
+    print("[PREFLIGHT] fused GroupedMatmulSituQuant: synchronized", flush=True)
     expected_y = (args.m, args.n // 2)
     expected_scale = (args.m, (args.n // 2 + 63) // 64, 2)
     for name, output in (("SituMxQuant", situ_output), ("fused", fused_output)):
@@ -354,7 +361,6 @@ def main() -> None:
                 f"{name} output shapes must be {expected_y}/{expected_scale}, got "
                 f"{tuple(output[0].shape)}/{tuple(output[1].shape)}"
             )
-    torch_npu.npu.synchronize()
     precision.compare_quantized_outputs("perf_preflight", *fused_output, *situ_output)
 
     benches = [

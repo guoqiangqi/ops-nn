@@ -30,7 +30,7 @@ class LatestComparisonContract(unittest.TestCase):
                  "_balanced_groups", "_case", "REGRESSION_CASES", "BUSINESS_CASES", "select_cases"}
         ns = load_subset(PRECISION, names, {})
         cases = ns["select_cases"]("all")
-        self.assertEqual(len(cases), 17)
+        self.assertEqual(len(cases), 19)
         self.assertEqual(len({case[0] for case in cases}), len(cases))
         business = ns["select_cases"]("all-business")
         self.assertEqual([c[2] for c in business], [1539, 1, 128, 512, 1024, 21504, 25600, 516096, 512000])
@@ -69,13 +69,67 @@ class LatestComparisonContract(unittest.TestCase):
         tensor_root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
         source = (tensor_root / "include/blaze/gemm/block/block_mmad_wqgmm_mx_mix.h").read_text(encoding="utf-8")
         self.assertIn("ProcessTileL1<Mode == OUTPUT_MODE_KEEP_L0C>", source)
-        self.assertEqual(source.count("template <bool SynchronizeSmallTile, typename TensorL0C_>"), 2)
-        start = source.index("if constexpr (SynchronizeSmallTile)")
+        self.assertEqual(source.count("template <bool PairedFusion, typename TensorL0C_>"), 2)
+        start = source.index("if constexpr (PairedFusion)")
         end = source.index("SetFlag<HardEvent::M_MTE1>", start)
         guard = source[start:end]
         self.assertIn("!(isLastGmK && isLastL1K)", guard)
         self.assertIn("(param.mL1Size / BLOCK_CUBE) * (param.nL1Size / BLOCK_CUBE) < 10", guard)
         self.assertIn("AscendC::PipeBarrier<PIPE_M>()", guard)
+
+    def test_paired_fixpipe_is_explicit_and_gm_load_uses_valid_m(self):
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        source = (root / "include/blaze/gemm/block/block_mmad_wqgmm_mx_mix.h").read_text(encoding="utf-8")
+        self.assertIn("SetFlag<HardEvent::M_FIX>(PAIRED_M_FIX_EVENT)", source)
+        self.assertIn("WaitFlag<HardEvent::M_FIX>(PAIRED_M_FIX_EVENT)", source)
+        self.assertIn("params.unit_flag = asc::te::unit_flag_mode::disable", source)
+        stored_copy = source[source.index("::CopyStoredL0cToUb("):source.index("::Run(const TensorA_&")]
+        self.assertIn("asc::te::unit_flag_mode::disable", stored_copy)
+        run = source[source.index("::Run(const TensorA_&"):]
+        self.assertIn("if constexpr (Mode == OUTPUT_MODE_KEEP_L0C)", run)
+        self.assertIn("attr_info::row, 1>(tensorA.layout())", run)
+
+    def test_prologue_drain_precedes_epilogue_and_restores_credit_window(self):
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        kernel = (root / "include/blaze/gemm/kernel/kernel_wqgmm_situ_mx.h").read_text(encoding="utf-8")
+        self.assertLess(kernel.index("prologue.DrainForEpilogue()"), kernel.index("SituMxSync::WaitEpilogueReady()"))
+        source = (root / "include/blaze/gemm/kernel/kernel_wqgmm_mix_weight_prologue.h").read_text(encoding="utf-8")
+        drain = source[source.index("::DrainForEpilogue()"):source.index("::~GroupedWeightPrologueMx()")]
+        self.assertIn("WaitAicToAiv()", drain)
+        self.assertIn("WaitFlag<HardEvent::MTE3_S>", drain)
+        self.assertIn("cvLoopIdx_ = 0", drain)
+
+    def test_paired_tile_credit_accounting(self):
+        # Scalar protocol accounting, not device scheduling emulation. AIC
+        # returns one token per KB tile; AIV leaves at most two outstanding.
+        for m in (1, 16, 55, 128, 160, 161, 255, 256):
+            for n in (32, 64, 96, 128):
+                kb = 512 if m <= 160 and n <= 128 else 256
+                for k in (64, 256, 512, 3584, 4096, 4160, 8192):
+                    produced = consumed = 0
+                    b_slot = scale_slot = 0
+                    for _ in range(5):
+                        cv = 0
+                        for _half in range(2):
+                            for offset in range(0, k, kb):
+                                produced += 1
+                                if cv > 1:
+                                    consumed += 1
+                                cv += 1
+                                b_slot ^= 1
+                                if offset % 4096 == 0:
+                                    scale_slot ^= 1
+                        consumed += min(cv, 2)
+                        self.assertEqual(produced, consumed, (m, n, k))
+                        self.assertEqual(b_slot, 0)
+                        self.assertEqual(scale_slot, 0)
+
+    def test_manual_soc_entry_has_final_pipeline_drain(self):
+        path = TEST_DIR.parents[0] / "op_kernel/arch35/grouped_matmul_situ_quant.cpp"
+        source = path.read_text(encoding="utf-8")
+        self.assertIn("AscendC::PipeBarrier<PIPE_ALL>()", source)
+        self.assertGreater(source.index("AscendC::PipeBarrier<PIPE_ALL>()"),
+                           source.rindex("InvokeGmmSituQuantMx<false>"))
 
     def test_setup_no_longer_cancels_or_aliases_gate_up(self):
         try:

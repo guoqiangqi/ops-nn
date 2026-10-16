@@ -707,3 +707,15 @@ bash matmul/grouped_matmul_situ_quant/tests/st/verify_installed_arch35.sh /home/
 接口侧使 InferShape/launcher 的 Float 属性打包一致，example 与融合 adapter 的三维 scaleA/yScale 格式对齐本算子 OpDef ND，并补全第一处错误信息。精度测试默认独立进程逐 case 运行，避免首个 507015 污染后续所有结果；性能脚本必须精度预检成功后才计时。
 
 已通过：两分支 SiTU header smoke、960 组 scale layout、48 组 GMM descriptor 地址检查、五项 host contract/data 测试和 Python/shell 语法检查。未执行：真实 SDK 下的新 adapter 编译、950 launch、最终精度与性能。161002 的唯一触发条件和所有 507015 的板端根因尚不能从用户提供的简短状态码确定，不能把小 tile 同步修正等同于已证实解决所有设备异常。
+
+## 16. 2026-10-16 15:54:16 CST — 依据实际截图修正 AIV 共享 UB 交接
+
+记录时间：2026-10-16 15:54:16 CST（Asia/Shanghai）。用户的新截图已显示 example 进入融合 kernel 后 AIV timeout/trap；perf 的 CANN GMM CPU 校验、standalone SiTU 同步已完成，失败发生在融合后的同步。不能继续把本次错误解释为 workspace 参数错误或 Torch format-cast 错误。
+
+本轮逐段核对发现，之前 `Wait<PIPE_V>` / `MTE3_V` 没有在 950 上阻止 scalar 继续下发 MTE2，因此不能保护 prologue 与 epilogue 重叠 UB 的完整生命周期。此外，旧 paired Run 从偶数补齐的输出 M 读取 A/scaleA，可能越过实际 GM 输入；手工 InitSocState 入口也未显式最终排空。
+
+现改为：新增 `situ_mx_sync.h`；tile 交接使用 PIPE_S 等待；prologue 排空 outstanding credit 并以 MTE3_S 交接；输出搬运以 MTE3_S 等完成；paired MMAD/Fixpipe 关闭 unitFlag 并显式建立 M_FIX；A/scaleA 按真实 M 读取；kernel 退出前 PIPE_ALL。其他算子原路径不调用 drain，GM/普通 UB 模式保持原行为。
+
+精度回归新增连续 UB 复用和末尾单行专家场景，`--suite all` 共19项；perf 各阶段增加明确 launch/synchronized 标记。一键 installed 验证脚本在 example/全精度之后继续跑 A5/M1539 和 M1024 性能预检及计时。
+
+完整截图判读、确定缺陷/未证实推断的区分、代码范围、同步 flag 表、前次修正为何未解决设备故障、性能局限与板端命令，见 [融合 AIV 异常与 UB 交接 v2，2026-10-16 15:54:16](2026-10-16_15-54-16_fusion_aiv_timeout_ub_handoff_v2.md)。生产同步 helper 的 instrumented C++ 检查和9项 host contract/data 检查通过；没有板端编译、精度或性能的新通过结论。

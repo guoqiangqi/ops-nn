@@ -43,4 +43,8 @@ extern "C" __global__ __aicore__ void grouped_matmul_situ_quant(GM_ADDR x, GM_AD
     } else {
         InvokeGmmSituQuantMx<false>(x, weight, deqScale, perTokenScale, groupList, y, yScale, &tilingData);
     }
+    // This entry initializes the SoC directly and has no TPipe destructor to
+    // drain pipelines. Do not let kernel exit race the last cross-core notify
+    // or outstanding vector/memory instructions (including inactive cores).
+    AscendC::PipeBarrier<PIPE_ALL>();
 }

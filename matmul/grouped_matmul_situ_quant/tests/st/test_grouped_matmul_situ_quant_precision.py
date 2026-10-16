@@ -205,6 +205,12 @@ REGRESSION_CASES = [
     _case("linear_beta_off", 2, 32, 256, 64, [16, 16], linear_beta=0.0),
     _case("activate_right", 2, 32, 256, 64, [16, 16], activate_left=False),
     _case("mx_scale_variation", 3, 37, 512, 128, [0, 17, 20]),
+    # Three M tiles on each Cube: exercise the shared UB ownership boundary,
+    # rather than validating only the first tile of each core.
+    _case("mx_shared_ub_reuse", 1, 513, 512, 6144, [513]),
+    # The last expert has one real row. Loading its even Fixpipe padding
+    # from GM used to cross the end of X/scaleA.
+    _case("mx_odd_final_expert", 2, 3, 3584, 64, [2, 1]),
 ]
 
 BUSINESS_CASES = [
