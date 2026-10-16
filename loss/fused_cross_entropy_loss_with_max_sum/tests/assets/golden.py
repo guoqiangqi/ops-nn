@@ -41,6 +41,24 @@ _KERNEL_TOLERANCE = dict(_L0)
 _ACLNN_TOLERANCE = dict(_L0)
 
 
+# These cases require elementwise specials; CSV ranges only generate whole tensors.
+_MIXED_VOCAB_CASES = {
+    "fce_ms_full_spec_nan_mixed",
+    "fce_ms_full_spec_nan_mixed_fp16",
+    "fce_ms_full_spec_nan_mixed_bf16",
+    "aclnn_fce_ms_full_spec_nan_mixed_fp32",
+    "aclnn_fce_ms_full_spec_nan_mixed_fp16",
+    "aclnn_fce_ms_full_spec_nan_mixed_bf16",
+}
+
+
+def _inject_mixed_vocab(vocab):
+    # Keep remaining columns finite and random; exercise propagation per element.
+    vocab[:, 0] = float("nan")
+    vocab[:, 1] = float("inf")
+    vocab[:, 2] = float("-inf")
+
+
 def _output_dtype(kwargs, index, default="float32"):
     output_dtypes = kwargs.get("output_dtypes") or []
     if index >= len(output_dtypes):
@@ -245,6 +263,11 @@ def _make_torch_bridge_aclnn():
 class FusedCrossEntropyLossWithMaxSumKernelSpec:
     """kernel spec. The golden entry receives numpy arrays."""
 
+    def customize_inputs(*inputs, **kwargs):
+        if kwargs.get("testcase_name") in _MIXED_VOCAB_CASES:
+            _inject_mixed_vocab(inputs[5])
+        return inputs
+
     def golden(
         logits_max,
         sum_exp_logits,
@@ -263,6 +286,7 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
             weight,
             vocab_parallel_logits,
             label_smoothing=label_smoothing,
+            **kwargs,
         )
         return [
             outs[i].astype(_output_dtype(kwargs, i), copy=False)
@@ -275,6 +299,11 @@ class FusedCrossEntropyLossWithMaxSumKernelSpec:
 
 class FusedCrossEntropyLossWithMaxSumAclnnSpec:
     """aclnn spec. The golden entry receives torch tensors."""
+
+    def customize_inputs(*inputs, **kwargs):
+        if kwargs.get("testcase_name") in _MIXED_VOCAB_CASES:
+            # ACLNN includes labelSmoothing at index 3; its input hook is in-place.
+            _inject_mixed_vocab(inputs[6])
 
     def golden(*inputs, **kwargs):
         logits_max = kwargs.get("logitsMax", inputs[0] if len(inputs) > 0 else None)
@@ -303,7 +332,12 @@ class FusedCrossEntropyLossWithMaxSumAclnnSpec:
 
 
 class FusedCrossEntropyLossWithMaxSumE2eSpec:
-    """e2e spec（torch_npu.npu_fused_cross_entropy_loss_with_max_sum）."""
+    """e2e spec（torch_npu.npu_fused_cross_entropy_loss_with_max_sum）.
+
+    golden 以 fp64 计算真值后回 cast fp32（TTK e2e 路径不下发 golden_mode，
+    此处自实现 Promote 语义，与 kernel/aclnn 通路一致），使 cross_check 的
+    third_party（fp32 桥）与 golden 产生真实量化级分歧，恢复竞品误差项判据区分力。
+    """
 
     def golden(
         logits_max,
@@ -315,13 +349,16 @@ class FusedCrossEntropyLossWithMaxSumE2eSpec:
         vocab_parallel_logits=None,
         **kwargs,
     ):
-        return _compute(
+        import torch
+
+        outs = _compute(
             logits_max,
             sum_exp_logits,
             predicted_logits,
             vocab_parallel_logits,
-            dtype=_target_dtype(kwargs, logits_max),
+            dtype=torch.float64,
         )
+        return [o.to(torch.float32) for o in outs]
 
     third_party = {"torch": _make_torch_bridge()}
     tolerance = _ACLNN_TOLERANCE

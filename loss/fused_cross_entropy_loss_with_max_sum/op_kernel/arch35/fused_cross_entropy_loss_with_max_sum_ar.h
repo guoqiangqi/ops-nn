@@ -278,7 +278,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // GM行距为vLen，UB行距为vPerLoop（32B对齐）
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(T));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
     copyParams.srcStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(T));
@@ -353,10 +353,10 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Copy
 {
     // UB行距为vPerLoop，GM行距为vLen
     int64_t blockLen = vCur * static_cast<int64_t>(sizeof(float));
-    DataCopyExtParams copyParams;
+    DataCopyExtParams copyParams{};
     copyParams.blockCount = static_cast<uint16_t>(aRows);
     copyParams.blockLen = static_cast<uint32_t>(blockLen);
-    copyParams.dstStride = static_cast<uint32_t>((tl_->vLen - vCur) * sizeof(float));
+    copyParams.dstStride = (tl_->vLen - vCur) * static_cast<int64_t>(sizeof(float));
     copyParams.srcStride = static_cast<uint32_t>((tl_->vPerLoop * static_cast<int64_t>(sizeof(float)) -
                                                   ops::Aligned(blockLen, static_cast<int64_t>(UB_BLOCK_SIZE))) /
                                                  static_cast<int64_t>(UB_BLOCK_SIZE));
