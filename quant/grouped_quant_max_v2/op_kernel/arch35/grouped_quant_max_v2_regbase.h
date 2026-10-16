@@ -34,16 +34,23 @@ public:
                                 GM_ADDR workspace);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Process();
+    template <bool WriteY, bool ComputeMax>
+    __aicore__ inline void ProcessMxRowTiles();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
 
 private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
+    template <bool WriteY, bool ComputeMax>
+    __aicore__ inline void CopyXAndComputeMxTile(int64_t rowStart, int64_t rowCount, int64_t colStart,
+                                                 int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
+    __aicore__ inline void CopyInMxTile(int64_t rowStart, int64_t rowCount, int64_t colStart);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
+    __aicore__ inline void CopyOutMxTile(int64_t rowStart, int64_t rowCount, int64_t colStart);
 
 private:
     constexpr static int32_t bufferNum_ = 2;
@@ -53,6 +60,8 @@ private:
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float);  // 8
     constexpr static int64_t ALIGN_64 = 64;
+    constexpr static int64_t MX_ROW_BLOCK = 64;
+    constexpr static int64_t MX_COL_BLOCK = 256;
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
@@ -251,6 +260,46 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessMxRowTiles()
+{
+    if (coreIdx_ >= actualCoreNum_) { return; }
+
+    groupListLocal = groupListBuf_.Get<int64_t>();
+    scaleLocal = scaleBuf_.Get<float>();
+    const int64_t colBlocks = dim1_ / MX_COL_BLOCK;
+    int64_t groupStart = 0;
+    int64_t globalBlockBase = 0;
+    for (int64_t g = 0; g < numGroups_; ++g) {
+        const int64_t groupEnd = groupListLocal.GetValue(g);
+        const int64_t groupRows = groupEnd - groupStart;
+        if (groupRows > 0) {
+            const int64_t rowBlocks = (groupRows + MX_ROW_BLOCK - 1) / MX_ROW_BLOCK;
+            const int64_t blockCount = rowBlocks * colBlocks;
+            const int64_t firstBlock =
+                (coreIdx_ - (globalBlockBase % actualCoreNum_) + actualCoreNum_) % actualCoreNum_;
+            if constexpr (WriteY) { scaleValue_ = scaleLocal.GetValue(g); }
+            for (int64_t offset = firstBlock; offset < blockCount; offset += actualCoreNum_) {
+                const int64_t rowStart = groupStart + (offset / colBlocks) * MX_ROW_BLOCK;
+                const int64_t rowEnd = (rowStart + MX_ROW_BLOCK < groupEnd) ? rowStart + MX_ROW_BLOCK : groupEnd;
+                const int64_t colStart = (offset % colBlocks) * MX_COL_BLOCK;
+                CopyXAndComputeMxTile<WriteY, ComputeMax>(rowStart, rowEnd - rowStart, colStart, g);
+            }
+            globalBlockBase += blockCount;
+        }
+        groupStart = groupEnd;
+    }
+
+    if constexpr (!ComputeMax) { return; }
+    LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
+    int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+template <bool WriteY, bool ComputeMax>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndCompute(int64_t dataCount, int64_t offset,
                                                                                 int64_t groupIndex)
 {
@@ -262,12 +311,35 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComput
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+template <bool WriteY, bool ComputeMax>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComputeMxTile(
+    int64_t rowStart, int64_t rowCount, int64_t colStart, int64_t groupIndex)
+{
+    CopyInMxTile(rowStart, rowCount, colStart);
+    Compute<WriteY, ComputeMax>(rowCount * MX_COL_BLOCK, groupIndex);
+    if constexpr (WriteY) { CopyOutMxTile(rowStart, rowCount, colStart); }
+}
+
+template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
     DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
     DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
+    inQueueX_.EnQue(xLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInMxTile(
+    int64_t rowStart, int64_t rowCount, int64_t colStart)
+{
+    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
+    DataCopyExtParams copyParams{static_cast<uint16_t>(rowCount),
+                                 static_cast<uint32_t>(MX_COL_BLOCK * sizeof(T)),
+                                 static_cast<uint32_t>((dim1_ - MX_COL_BLOCK) * sizeof(T)), 0, 0};
+    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+    DataCopyPad<T>(xLocal, xGm_[rowStart * dim1_ + colStart], copyParams, padParams);
     inQueueX_.EnQue(xLocal);
 }
 
@@ -365,6 +437,18 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
     LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
     DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
+    outQueueY_.FreeTensor(outLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutMxTile(
+    int64_t rowStart, int64_t rowCount, int64_t colStart)
+{
+    LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
+    DataCopyExtParams copyParams{static_cast<uint16_t>(rowCount),
+                                 static_cast<uint32_t>(MX_COL_BLOCK * sizeof(U)), 0,
+                                 static_cast<uint32_t>((dim1_ - MX_COL_BLOCK) * sizeof(U)), 0};
+    DataCopyPad(yGm_[rowStart * dim1_ + colStart], outLocal, copyParams);
     outQueueY_.FreeTensor(outLocal);
 }
 
