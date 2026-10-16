@@ -9,15 +9,14 @@
  */
 #include "aclnn_fused_cross_entropy_loss_with_max_sum.h"
 #include "fused_cross_entropy_loss_with_max_sum.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "level0/unsqueeze.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
@@ -47,6 +46,10 @@ static inline bool CheckNotNull(const aclTensor* logitsMax, const aclTensor* sum
     OP_CHECK_NULL(lossOut, return false);
     if (vocabParallelLogitsOptional != nullptr) {
         OP_CHECK_NULL(softMaxOutOptional, return false);
+    }
+    if (vocabParallelLogitsOptional == nullptr && softMaxOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "softMaxOutOptional must be null when vocabParallelLogitsOptional is null.");
+        return false;
     }
     return true;
 }
