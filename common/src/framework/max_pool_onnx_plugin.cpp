@@ -8,7 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 #include "pooling/max_pool3_d/op_graph/max_pool3_d_proto.h"
 #include "pooling/max_pool_v3/op_graph/max_pool_v3_proto.h"
@@ -21,6 +25,10 @@ rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
+const int kTypeInt = 2;
+const int kTypeString = 3;
+const int kTypeInts = 7;
 static const int OUTPUT_SIZE = 1;
 static const int LEN_ATTR_1D = 1;
 struct TbeAttr {
@@ -43,52 +51,59 @@ struct OnnxAttr {
     std::vector<int64_t> strides;
 };
 
-static Status UpdateOnnxAttrFromOnnx(const ge::onnx::NodeProto* node, OnnxAttr& onnx_attr)
+static Status UpdateOnnxAttrFromOnnx(const json& attr_array, OnnxAttr& onnx_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.kernel_shape.push_back(attr.ints(i));
+    for (const json& attr : attr_array) {
+        const std::string attr_name = attr.value("name", "");
+        const int64_t attr_type = attr.value("type", static_cast<int64_t>(0));
+        if (attr_name == "kernel_shape" && attr_type == kTypeInts) {
+            const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+            for (const int64_t v : ints) {
+                onnx_attr.kernel_shape.push_back(v);
             }
-            if (attr.ints_size() == LEN_ATTR_1D) {
+            if (ints.size() == LEN_ATTR_1D) {
                 onnx_attr.kernel_shape.push_back(1);
                 onnx_attr.trans_2d = true;
             }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.strides.push_back(attr.ints(i));
+        } else if (attr_name == "strides" && attr_type == kTypeInts) {
+            const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+            for (const int64_t v : ints) {
+                onnx_attr.strides.push_back(v);
             }
-            if (attr.ints_size() == LEN_ATTR_1D) {
+            if (ints.size() == LEN_ATTR_1D) {
                 onnx_attr.strides.push_back(1);
             }
-        } else if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            onnx_attr.auto_pad = attr.s();
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            unsigned int len = attr.ints_size();
+        } else if (attr_name == "auto_pad" && attr_type == kTypeString) {
+            onnx_attr.auto_pad = attr.value("s", "");
+        } else if (attr_name == "pads" && attr_type == kTypeInts) {
+            const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+            unsigned int len = static_cast<unsigned int>(ints.size());
             if (len & 1) {
                 OP_LOGE("MaxPool",
                         "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                 return FAILED;
             }
             for (unsigned int i = 0; i < len / 2; i++) {
-                onnx_attr.pads.push_back(attr.ints(i));
-                onnx_attr.pads.push_back(attr.ints(i + len / 2));
+                onnx_attr.pads.push_back(ints[i]);
+                onnx_attr.pads.push_back(ints[i + len / 2]);
             }
             if (len / 2 == LEN_ATTR_1D) {
                 onnx_attr.pads.push_back(0);
                 onnx_attr.pads.push_back(0);
             }
-        } else if (attr.name() == "ceil_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            onnx_attr.ceil_mode = attr.i();
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.dilations.push_back(attr.ints(i));
+        } else if (attr_name == "ceil_mode" && attr_type == kTypeInt) {
+            onnx_attr.ceil_mode = attr.value("i", static_cast<int64_t>(0));
+        } else if (attr_name == "dilations" && attr_type == kTypeInts) {
+            const std::vector<int64_t> ints = attr.value("ints", std::vector<int64_t>{});
+            for (const int64_t v : ints) {
+                onnx_attr.dilations.push_back(v);
             }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.dilations.push_back(attr.ints(0));
+            if (ints.size() == LEN_ATTR_1D) {
+                onnx_attr.dilations.push_back(ints[0]);
                 onnx_attr.trans_2d = true;
             }
-        } else if (attr.name() == "storage_order" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
+        } else if (attr_name == "storage_order" && attr_type == kTypeInt &&
+                   attr.value("i", static_cast<int64_t>(0)) == 1) {
             OP_LOGE("MaxPool", "only support storage_order=0, but 1 is obtained now.");
             return FAILED;
         }
@@ -113,14 +128,13 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
     }
 }
 
-static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("MaxPool", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
+    int op_output_size = GetOnnxNodeOutputSize(op_src);
+    if (op_output_size == 0) {
+        // "output" 列表属性未挂载（本地/UT 场景以 DynamicOutputRegister 模拟）时，退化为动态输出个数
+        op_output_size = static_cast<int>(op_src.GetOutputsSize());
     }
-    int op_output_size = node->output_size();
     if (op_output_size != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
         return FAILED;
@@ -130,7 +144,23 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxPool");
     OnnxAttr node_attr;
-    if (UpdateOnnxAttrFromOnnx(node, node_attr) != SUCCESS) {
+    try {
+        json attr_array = json::array();
+        ge::AscendString attrs_string;
+        if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                attr_array = attrs["attribute"];
+            }
+        }
+        if (UpdateOnnxAttrFromOnnx(attr_array, node_attr) != SUCCESS) {
+            return FAILED;
+        }
+    } catch (const nlohmann::json::exception& e) {
+        OP_LOGE("MaxPool", "JSON parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE("MaxPool", "get unknown exception, please check compile info json.");
         return FAILED;
     }
 
@@ -140,7 +170,7 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("dims", dims);
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("trans_2d", node_attr.trans_2d);
@@ -382,7 +412,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::MaxPool", "ai.onnx::9::MaxPool", "ai.onnx::10::MaxPool", "ai.onnx::11::MaxPool",
                    "ai.onnx::12::MaxPool", "ai.onnx::13::MaxPool", "ai.onnx::14::MaxPool", "ai.onnx::15::MaxPool",
                    "ai.onnx::16::MaxPool", "ai.onnx::17::MaxPool", "ai.onnx::18::MaxPool"})
-    .ParseParamsFn(ParseParamsMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

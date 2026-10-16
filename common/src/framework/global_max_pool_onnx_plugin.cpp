@@ -12,27 +12,31 @@
  * \file global_max_pool_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsGlobalMaxPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGlobalMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
+    int input_size = GetOnnxNodeInputSize(op_src);
+    if (input_size == 0) {
+        // 解耦后 op_src 未挂 "input" 列表属性（如 UT 以 DynamicInputRegister 构造输入个数）时，
+        // 与迁移前 node->input_size() 对应的个数由 GetInputsSize() 兜底
+        input_size = static_cast<int>(op_src.GetInputsSize());
     }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    int output_size = GetOnnxNodeOutputSize(op_src);
+    if (output_size == 0) {
+        output_size = static_cast<int>(op_src.GetOutputsSize());
+    }
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "ai.onnx::11::GlobalMaxPool");
 
     return SUCCESS;
@@ -73,7 +77,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::GlobalMaxPool"), ge::AscendString("ai.onnx::15::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::16::GlobalMaxPool"), ge::AscendString("ai.onnx::17::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::18::GlobalMaxPool")})
-    .ParseParamsFn(ParseParamsGlobalMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsGlobalMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphGlobalMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

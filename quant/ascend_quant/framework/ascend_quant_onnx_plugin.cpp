@@ -8,38 +8,78 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+const int kTypeFloat = 1;
+const int kTypeString = 3;
 
-static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
+// 解析 attribute JSON 并写出量化属性；解耦后由 op_src 读取属性，解析失败返回 FAILED
+static Status SetAttrFun(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     float scale = 0.0;
     float offset = 0.0;
     bool sqrtmode = false;
     int dtype = ge::DT_INT8;
     std::string round_mode = "Round";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-        } else if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f();
-        } else if (attr.name() == "round_mode" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            round_mode = attr.s();
-        } else if (attr.name() == "sqrt_mode" && attr.i() != 0) {
-            sqrtmode = true;
-        } else if (attr.name() == "dst_type") {
-            std::string str_dst_type = attr.s();
-            int pos = str_dst_type.find_last_not_of(' ');
-            if (pos != 0) {
-                str_dst_type.erase(pos + 1);
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "scale" && attr.value("type", 0) == kTypeFloat) {
+                        if (attr.contains("f")) {
+                            // float type in json has accuracy loss, so we use string type to store it
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时 scale 实际值为 0
+                            scale = 0.0f;
+                        }
+                    } else if (attr.value("name", "") == "offset" && attr.value("type", 0) == kTypeFloat) {
+                        if (attr.contains("f")) {
+                            // float type in json has accuracy loss, so we use string type to store it
+                            std::string offset_str = attr["f"];
+                            if (!StrToFloat(offset_str, offset)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s", offset_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // "f" 字段缺省时 offset 实际值为 0
+                            offset = 0.0f;
+                        }
+                    } else if (attr.value("name", "") == "round_mode" && attr.value("type", 0) == kTypeString) {
+                        round_mode = attr.value("s", "");
+                    } else if (attr.value("name", "") == "sqrt_mode" && attr.value("i", static_cast<int64_t>(0)) != 0) {
+                        sqrtmode = true;
+                    } else if (attr.value("name", "") == "dst_type") {
+                        std::string str_dst_type = attr.value("s", "");
+                        int pos = str_dst_type.find_last_not_of(' ');
+                        if (pos != 0) {
+                            str_dst_type.erase(pos + 1);
+                        }
+                        if (str_dst_type == "INT16") {
+                            dtype = ge::DT_INT16;
+                        } else if (str_dst_type == "INT4") {
+                            dtype = ge::DT_INT4;
+                        }
+                    }
+                }
             }
-            if (str_dst_type == "INT16") {
-                dtype = ge::DT_INT16;
-            } else if (str_dst_type == "INT4") {
-                dtype = ge::DT_INT4;
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("dst_type", dtype);
@@ -47,16 +87,14 @@ static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
     op_dest.SetAttr("offset", offset);
     op_dest.SetAttr("sqrt_mode", sqrtmode);
     op_dest.SetAttr("round_mode", round_mode);
+    return SUCCESS;
 }
 
-static Status ParseParamsAscendQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    if (SetAttrFun(op_src, op_dest) != SUCCESS) {
         return FAILED;
     }
-    SetAttrFun(node, op_dest);
 
     for (size_t i = 0; i < op_dest.GetInputsSize(); i++) {
         auto tensor = op_dest.GetInputDesc(i);
@@ -93,6 +131,6 @@ REGISTER_CUSTOM_OP("AscendQuant")
                    ge::AscendString("ai.onnx::18::AscendQuant"), ge::AscendString("ai.onnx::19::AscendQuant"),
                    ge::AscendString("ai.onnx::20::AscendQuant"), ge::AscendString("ai.onnx::21::AscendQuant"),
                    ge::AscendString("ai.onnx::22::AscendQuant")})
-    .ParseParamsFn(ParseParamsAscendQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

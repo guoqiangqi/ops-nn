@@ -14,33 +14,56 @@
  *        Only support same case with UnqiueWithCountsAndSorting, so onnx's axis attribute
  *        and indices output are currently unavailable for use.
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 #include "../op_graph/unique_with_counts_and_sorting_proto.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+const int kTypeInt = 2;
 
-static Status ParseParamsUnique(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool sorted = true;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "sorted" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 0) {
-            sorted = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const json& attr : attrs["attribute"]) {
+                    // 迁移前判定条件为 name=="sorted" && type==INT && i==0：单向置 false，无 break；
+                    // "i" 键缺省（proto3 省略零值）按 0 处理，同样判定为 false
+                    if (attr.value("name", "") == "sorted" && attr.value("type", 0) == kTypeInt &&
+                        attr.value("i", static_cast<int64_t>(0)) == 0) {
+                        sorted = false;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("sorted", sorted);
     op_dest.SetAttr("original_type", "ai.onnx::11::Unique");
 
-    auto input_size = node->input_size();
-    auto output_size = node->output_size();
+    // 解耦后 GE 将节点输入/输出名列表以 "input"/"output" 属性挂在 op_src 上，列表长度与
+    // 迁移前 NodeProto::input_size()/output_size() 一致（此时 op_src 未挂载数据端口）。
+    // 当 "output" 属性缺失时（如 UT 以 DynamicOutputRegister 挂载输出模拟 NodeProto::output_size()），
+    // 回退取 op_src 自身输出个数，两条路径均与迁移前 node->output_size() 等价。
+    auto input_size = GetOnnxNodeInputSize(op_src);
+    auto output_size = GetOnnxNodeOutputSize(op_src);
+    if (output_size == 0) {
+        output_size = static_cast<int>(op_src.GetOutputsSize());
+    }
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
     op_dest.SetAttr("num_output", output_size);
@@ -107,7 +130,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Unique"), ge::AscendString("ai.onnx::14::Unique"),
                    ge::AscendString("ai.onnx::15::Unique"), ge::AscendString("ai.onnx::16::Unique"),
                    ge::AscendString("ai.onnx::17::Unique"), ge::AscendString("ai.onnx::18::Unique")})
-    .ParseParamsFn(ParseParamsUnique)
+    .ParseParamsByOperatorFn(ParseParamsUnique)
     .ParseOpToGraphFn(ParseOpToGraphUnique)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

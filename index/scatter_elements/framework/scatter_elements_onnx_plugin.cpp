@@ -13,32 +13,49 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-static Status ParseParamsScatterElements(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+using json = nlohmann::json;
+const int kTypeString = 3;
 
+static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     int axis = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis") {
-            axis = attr.i();
+    std::string reduction = "none";
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                // 迁移前 axis 循环不检查 type、无 break：任何名为 axis 的属性都参与，后者覆盖前者
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "axis") {
+                        // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 axis 实际值为 0
+                        axis = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                    }
+                }
+                // 迁移前 reduction 循环检查 type==STRING 且命中即 break：首个合法属性生效
+                for (const json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "reduction" && attr.value("type", 0) == kTypeString) {
+                        // GE 序列化 string 属性时会省略空串的 "s" 字段，此时 reduction 实际值为 ""
+                        reduction = attr.value("s", "");
+                        break;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("axis", axis);
-
-    std::string reduction = "none";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            reduction = attr.s();
-            break;
-        }
-    }
     op_dest.SetAttr("reduction", reduction);
 
     return SUCCESS;
@@ -53,6 +70,6 @@ REGISTER_CUSTOM_OP("ScatterElements")
                    ge::AscendString("ai.onnx::17::ScatterElements"), ge::AscendString("ai.onnx::18::ScatterElements"),
                    ge::AscendString("ai.onnx::9::Scatter"), ge::AscendString("ai.onnx::10::Scatter"),
                    ge::AscendString("ai.onnx::11::Scatter")})
-    .ParseParamsFn(ParseParamsScatterElements)
+    .ParseParamsByOperatorFn(ParseParamsScatterElements)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

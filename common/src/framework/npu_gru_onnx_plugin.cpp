@@ -12,26 +12,45 @@
  * \file npu_gru_plugin.cc
  * \brief onnx plugin for npu custom operator npu_gru
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+#include "stub_ops.h"
 #include "op_nn_proto_extend.h"
 
 namespace {
 const int OUTPUT_SIZE = 6;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuGru(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed!");
-        return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            // 本插件不消费任何 onnx 属性，仅校验 attribute JSON 的合法性（非法 JSON 判失败）
+            json attrs = json::parse(attrs_string.GetString());
+            if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
+                OP_LOGD(GetOpName(op_dest).c_str(), "attribute is missing or not an array, treated as no attribute.");
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
+        }
     }
     op_dest.SetAttr("gate_order", "rzh");
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = node->input_size();
+    int input_size = GetOnnxNodeInputSize(op_src);
+    if (input_size == 0) {
+        // "input" 列表属性未挂载（本地/UT 场景以 DynamicInputRegister 模拟）时，退化为动态输入个数
+        input_size = static_cast<int>(op_src.GetInputsSize());
+    }
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
@@ -86,7 +105,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPUGru"), ge::AscendString("ai.onnx::15::NPUGru"),
                    ge::AscendString("ai.onnx::16::NPUGru"), ge::AscendString("ai.onnx::17::NPUGru"),
                    ge::AscendString("ai.onnx::18::NPUGru")})
-    .ParseParamsFn(ParseParamsNpuGru)
+    .ParseParamsByOperatorFn(ParseParamsNpuGru)
     .ParseOpToGraphFn(ParseOpToGraphNpuGru)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
