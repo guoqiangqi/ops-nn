@@ -192,12 +192,11 @@ private:
 
     // Scale row of group g for the n-window lands in the L1 scale slot of the current L1 half
     // (uint64 row, 8 bytes per column, one row per group; the L1 tile carries both tiles' scale).
-    // The consuming FixPipe releases the slot with FIX_MTE2 at the group end; the MTE2_FIX
-    // self-pair is the landing barrier (cmct CopyX2ScaleInL1 verbatim).
+    // Each group's FIX_S completion precedes the next scale load, so the previous Fixpipe has
+    // finished reading this L1 slot before MTE2 may overwrite it. MTE2_FIX is the landing barrier.
     __aicore__ inline void CopyScale1L1(uint64_t batchBOffset, uint32_t nStart, uint32_t nActual, uint64_t g,
                                         uint16_t l1Buf, uint32_t slot)
     {
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(slot);
         AscendC::DataCopyPadParams padParams;
         if (cacheBroadcastScale_) {
             if (!scaleCacheValid_ || scaleCacheBatch_ != batchBOffset || scaleCacheNStart_ != nStart ||
@@ -249,11 +248,7 @@ private:
         if (finalGroupSpan) {
             CopyScale1L1(batchBOffset, nStart, nTileActual, g, l1Buf, ringSlot);
         }
-        // L0C slot gate: wait for the previous Fixpipe on this slot before the first MMAD.
-        // The slot belongs to this group until its own Fixpipe finishes reading.
-        if (firstGroupSpan) {
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
-        }
+        // The previous group's FIX_S wait has retired Fixpipe before this L0C slot is reused.
         for (uint64_t ci = 0; ci < chunkCnt; ++ci) {
             const uint64_t curKL0 = AscendC::Std::min(baseK_, kChunkLen - ci * baseK_);
             const uint64_t computeKL0 = DequantBmm::Align(curKL0, B_C0);
@@ -307,8 +302,6 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::FIX_S>(fixDone);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_S>(fixDone);
         X2pgSetCvFlag<PIPE_FIX, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot); // L0C slot free for its next group
-        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot); // scale slot reloadable at g + 2
     }
 
     // cmct CopyInL0A (non-transA branch) with the m0 half slice (m1-row start/width) and the chunk
@@ -366,7 +359,9 @@ private:
                 for (uint64_t i = 0; i < loadTimes; ++i) {
                     p.mStartPosition = chunkKOffInTile / X2PG_BLOCK_CUBE + B_TRANS_STEP * i;
                     AscendC::LoadData(bL0Local_[l0Off + i * nBlocks16 * X2PG_BLOCK_CUBE * B_C0], src, p);
-                    PipeBarrier<PIPE_MTE1>(); // overlapping padding must retire before the next write
+                    if (i + 1 < loadTimes) {
+                        PipeBarrier<PIPE_MTE1>(); // overlapping padding must retire before the next write
+                    }
                 }
             }
         }
@@ -446,12 +441,8 @@ public:
         // templates put in their constructor live here; every id is drained at the end ----
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_0);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         AscendC::SetMMLayoutTransform(true); // column-first fixpipe_l0c2out (cmct verbatim)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         aGm_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
@@ -509,12 +500,8 @@ public:
         // ---- end drains: each prologue pre-set is closed exactly once (F27/S3) ----
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
         X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1); // D7 step 3
         AscendC::SetMMLayoutTransform(false);
