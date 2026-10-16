@@ -44,6 +44,7 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
+    __aicore__ inline int64_t CoreForElement(int64_t elementOffset) const;
 
 private:
     constexpr static int32_t bufferNum_ = 2;
@@ -373,6 +374,15 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline int64_t GroupedQuantMaxV2Regbase<T, U, RoundMode>::CoreForElement(int64_t elementOffset) const
+{
+    const int64_t fullCoreCount = actualCoreNum_ - blockTailCoreNum_;
+    const int64_t fullCoreElements = fullCoreCount * blockFactor_;
+    if (elementOffset < fullCoreElements) { return elementOffset / blockFactor_; }
+    return fullCoreCount + (elementOffset - fullCoreElements) / blockTailFactor_;
+}
+
+template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
@@ -387,43 +397,22 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
-        __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
-        __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<float> vregMax;
-            AscendC::Reg::RegTensor<float> vregPart;
-            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
-            uint32_t count = numGroups_;
-            uint16_t loops = (numGroups_ + VL_ - 1) / VL_;
-            for (uint16_t i = 0; i < loops; ++i) {
-                mask = AscendC::Reg::UpdateMask<float>(count);
-                AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
-                for (uint16_t core = 0; core < actualCoreNum_; ++core) {
-                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                        vregPart, groupMaxAddr + core * groupStride_ + i * VL_);
-                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
-                        vregMax, vregMax, vregPart, mask);
-                }
-                AscendC::Reg::StoreAlign<float>(mergedAddr + i * VL_, vregMax, mask);
-            }
-        }
-        int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
-            const float amax = merged.GetValue(g);
-            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
-        }
-    } else {
-        for (int64_t g = 0; g < numGroups_; ++g) {
-            float amax = 0.0f;
-            for (int64_t core = 0; core < actualCoreNum_; ++core) {
+    const int64_t firstGroup = coreIdx_ == 0 ? 0 : firstGroupForCore_;
+    const int64_t lastGroup = coreIdx_ == 0 ? numGroups_ - 1 : lastGroupForCore_;
+    for (int64_t g = firstGroup; g <= lastGroup; ++g) {
+        const int64_t groupStart = (g == 0 ? 0 : groupListLocal.GetValue(g - 1)) * dim1_;
+        const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+        float amax = 0.0f;
+        if (groupEnd > groupStart) {
+            const int64_t firstCore = CoreForElement(groupStart);
+            const int64_t lastCore = CoreForElement(groupEnd - 1);
+            for (int64_t core = firstCore; core <= lastCore; ++core) {
                 const float part = groupMax.GetValue(core * groupStride_ + g);
                 amax = part > amax ? part : amax;
             }
-            merged.SetValue(g, amax);
+        }
+        if (coreIdx_ == 0) { merged.SetValue(g, amax); }
+        if (g >= firstGroupForCore_ && g <= lastGroupForCore_) {
             q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
         }
     }
