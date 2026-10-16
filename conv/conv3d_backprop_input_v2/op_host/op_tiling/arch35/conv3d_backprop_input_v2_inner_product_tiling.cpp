@@ -1629,6 +1629,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
+<<<<<<< HEAD
+=======
+
+>>>>>>> 4bf190317 (adjust tiling)
     // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                   coreParams.singleCoreM);
