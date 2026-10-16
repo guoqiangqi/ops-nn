@@ -718,7 +718,7 @@ bool ValidateOutputPaddingData(const char* opName, const gert::ContinuousVector*
                 OP_LOGE_FOR_INVALID_VALUE(opName, "output_padding GetData", "null", "non_empty_value"), return false);
     OP_CHECK_IF(outputPadding->GetSize() != OUTPUT_PADDING_DIM,
                 OP_LOGE_FOR_INVALID_SHAPESIZE(opName, "output_padding", std::to_string(outputPadding->GetSize()),
-                                               std::to_string(OUTPUT_PADDING_DIM)),
+                                              std::to_string(OUTPUT_PADDING_DIM)),
                 return false);
     const auto outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
     outputPaddingAllzero = true;
@@ -759,10 +759,13 @@ bool CheckOffsetXAndOffsetW(const char* opName, const gert::TilingContext* conte
 {
     const auto offsetX = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
     OP_CHECK_IF(offsetX != nullptr && *offsetX != 0,
-                OP_LOGE_FOR_INVALID_VALUE(opName, "offset_x", "null", "non_empty_value"), return false);
+                OP_LOGE_FOR_INVALID_VALUE(opName, "offset_x", std::to_string(*offsetX), "0"), return false);
     auto offsetWShape = context->GetOptionalInputShape(OFFSET_W_INDEX);
     OP_CHECK_IF(offsetWShape != nullptr && offsetWShape->GetStorageShape().GetShapeSize() != 0,
-                OP_LOGE_FOR_INVALID_VALUE(opName, "offset_w", "null", "non_empty_value"), return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "offset_w",
+                                                      std::to_string(offsetWShape->GetStorageShape().GetShapeSize()),
+                                                      "offset_w must be an empty tensor"),
+                return false);
     return true;
 }
 
@@ -792,7 +795,9 @@ bool CheckTranspose(const char* opName, const gert::TilingContext* context)
         }
         auto biasShape = context->GetOptionalInputShape(BIAS_INDEX);
         if (biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0) {
-            OP_LOGE_FOR_INVALID_VALUE(opName, "biasShape", "null", "non_empty_value");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "biasShape",
+                                                  std::to_string(biasShape->GetStorageShape().GetShapeSize()),
+                                                  "bias must be an empty tensor");
             return false;
         }
     }

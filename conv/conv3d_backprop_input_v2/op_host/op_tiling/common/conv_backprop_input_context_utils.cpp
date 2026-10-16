@@ -331,7 +331,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
                 OP_LOGE_FOR_INVALID_SHAPESIZE(context->GetNodeName(), "output_padding",
-                                               std::to_string(outputPadding->GetSize()).c_str(), "5"),
+                                              std::to_string(outputPadding->GetSize()).c_str(), "5"),
                 return false);
     const auto outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
     if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
