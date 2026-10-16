@@ -140,6 +140,7 @@ __aicore__ inline void BatchMatMulUnalignedKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_T
     uint32_t batchC3 = tilingPtr_->multiBatchInfo.cBatchDim1;
     uint32_t batchC4 = tilingPtr_->multiBatchInfo.cBatchDim2;
     uint32_t batchC5 = tilingPtr_->multiBatchInfo.cBatchDim3;
+    
 
     uint64_t offsetA = static_cast<uint64_t>(tiling.M) * tiling.Ka * sizeof(A_T);
     uint64_t offsetB = static_cast<uint64_t>(tiling.Kb) * tiling.N * sizeof(B_T);
