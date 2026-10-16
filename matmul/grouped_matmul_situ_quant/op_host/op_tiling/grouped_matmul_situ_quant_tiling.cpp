@@ -81,6 +81,11 @@ uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     return (value + divisor - 1UL) / divisor;
 }
 
+uint64_t AlignUp(uint64_t value, uint64_t alignment)
+{
+    return CeilDiv(value, alignment) * alignment;
+}
+
 struct MxNResplit {
     uint8_t cubeNumBlocksN = 0;
     uint32_t mainBlockSize = GMSQ_MX_MAIN_N;
@@ -124,7 +129,7 @@ bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNRespl
 
     const uint64_t mainBlockCount = CeilDiv(n, GMSQ_MX_MAIN_N);
     if (groupNum * mainBlockCount >= coreNum) {
-        out.firstTailBlockSize = static_cast<uint16_t>(CeilAlign(CeilDiv(n, mainBlockCount), GMSQ_MX_C0));
+        out.firstTailBlockSize = static_cast<uint16_t>(AlignUp(CeilDiv(n, mainBlockCount), GMSQ_MX_C0));
         out.firstTailBlockCount = static_cast<uint16_t>(mainBlockCount);
         out.cubeNumBlocksN = static_cast<uint8_t>(mainBlockCount);
         return true;

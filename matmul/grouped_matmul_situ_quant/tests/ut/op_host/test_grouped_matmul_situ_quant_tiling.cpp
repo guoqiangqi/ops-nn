@@ -137,10 +137,17 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
         EXPECT_EQ(data->mxGmm.firstTailBlockCount, 32U);
         EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
     } else if (nDim == 256) {
-        // H=128 is split into two paired N64 tasks to improve occupancy.
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
-        EXPECT_EQ(data->mxGmm.firstTailBlockSize, 64U);
-        EXPECT_EQ(data->mxGmm.firstTailBlockCount, 2U);
+        if (experts >= 32) {
+            // Enough expert groups already fill all cube cores. Keep H=128 as
+            // one aligned block; this is the AlignUp N-resplit branch.
+            EXPECT_EQ(data->mxGmm.firstTailBlockSize, 128U);
+            EXPECT_EQ(data->mxGmm.firstTailBlockCount, 1U);
+        } else {
+            // H=128 is split into two paired N64 tasks to improve occupancy.
+            EXPECT_EQ(data->mxGmm.firstTailBlockSize, 64U);
+            EXPECT_EQ(data->mxGmm.firstTailBlockCount, 2U);
+        }
         EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
     } else if (nDim == 64) {
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
@@ -166,6 +173,11 @@ TEST(GroupedMatmulSituQuantTiling, HistoricalBusinessUsesA5BaseMAndNResplit)
 TEST(GroupedMatmulSituQuantTiling, MTailUsesA5BaseM)
 {
     CheckMxTiling(300, 2, 512, 256);
+}
+
+TEST(GroupedMatmulSituQuantTiling, SmallNWithEnoughExpertsUsesAlignedSingleBlock)
+{
+    CheckMxTiling(32, 32, 256, 256);
 }
 
 TEST(GroupedMatmulSituQuantTiling, A5BusinessShape)

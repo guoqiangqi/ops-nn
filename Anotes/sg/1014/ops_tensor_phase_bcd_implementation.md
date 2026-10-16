@@ -408,3 +408,106 @@ pair-aware MMAD 复用 A/scaleA
 
 数学微调放在最后，因为当前历史失败已经说明：在没有分离 GMM 和 SiTU/MX 误差前改 tanh、
 reduce 或 cast 顺序，容易同时制造新精度问题和无法归因的性能变化。
+
+## 13. 2026-10-16 10:57:57 CST — `CeilAlign` 编译失败与全链路编译审核
+
+### 13.1 报错的真正位置和原因
+
+本次首个确定的编译错误在 ops-nn host tiling：
+
+```text
+matmul/grouped_matmul_situ_quant/op_host/op_tiling/
+grouped_matmul_situ_quant_tiling.cpp
+```
+
+`BuildA5MxNResplit()` 在小 N、expert 数已足够填满 cube core 的分支中调用了
+`CeilAlign(...)`，但该 host `.cpp` 只定义了本地 `CeilDiv(...)`，没有声明
+`CeilAlign`。它也不应该依赖 ops-tensor 的设备侧 `Blaze::Gemm::CeilAlign`，因为那个函数
+带 `__aicore__` 属性，不是 host tiling 工具。
+
+修复方式是在同一 host 编译单元的匿名 namespace 中补上纯 host 函数：
+
+```cpp
+uint64_t AlignUp(uint64_t value, uint64_t alignment)
+{
+    return CeilDiv(value, alignment) * alignment;
+}
+```
+
+并将原调用改为 `AlignUp(CeilDiv(n, mainBlockCount), GMSQ_MX_C0)`。该分支中
+`mainBlockCount >= 1`，`GMSQ_MX_C0 == 32`，所以不存在除零。
+
+### 13.2 同轮完成的编译级收紧
+
+为避免修复第一个报错后又遇到模板头文件的后续报错，对 ops-tensor 新组件也做了
+直接依赖和模板语法审核：
+
+1. `kernel_wqgmm_situ_mx.h` 直接 include `blaze/gemm/utils/common_utils.h`，
+   不再依赖 weight-prologue 头的传递 include。
+2. 新 kernel 中的 `CeilDiv/CeilAlign` 全部使用
+   `Blaze::Gemm::CeilDiv/CeilAlign`，`BLOCK_CUBE` 使用 `AscendC::BLOCK_CUBE`。
+3. 新 kernel 直接 include `kernel_operator_list_tensor_intf.h`，因为它自己使用
+   `AscendC::ListTensorDesc`，不再依赖其他头文件顺带引入。
+4. `BlockEpilogue` 的依赖类型先定义成局部 alias，再构造
+   `ProblemShape/BlockShape/OutputOffsets/InputHalf`，避免在表达式中反复触发
+   AscendC 编译器的依赖名解析边界。
+5. `BlockMmad` 内部的输出模式模板参数从私有依赖 enum 改为
+   `uint8_t` 常量。原来类外定义需要
+   `template <typename BLAZE_...::OutputMode Mode, ...>`，标准 C++ 可以表达，但对定制编译器
+   的解析更敏感；改后不改变 GM/UB/KEEP_L0C 三种运行语义。
+6. `BlockMmad` 本轮新增路径中的 `CeilDiv/CeilAlign/Align32` 也改成
+   `Blaze::Gemm::...` 完整限定。
+7. 删除 ops-tensor UT 中用 `int` 伪造 Tensor API 参数的 `RunPairToUb`
+   `decltype` 检查。那个检查不能验证真实 tensor 契约，却可能在函数体实例化时产生
+   与真实 kernel 无关的模板错误。Kernel 类型装配和 epilogue smoke 仍保留。
+
+### 13.3 host/kernel/调用契约复核
+
+本轮逐项核对了：
+
+- `GmsqMxGmmTiling` 到 `BlockSchedulerWqgmmNResplit::Params` 的 10 个字段顺序；
+- `BlockMmad::Params` 的 `x/scaleA/scaleB/bias/output` 顺序；
+- `GroupedWeightPrologueMx::Params` 的 packed FP4 weight 指针；
+- `BlockEpilogueSituMxQuant::Params` 的 `y/yScale/beta/linearBeta/activateLeft`；
+- op definition、ACLNN、kernel entry 的
+  `x/weight/deqScale/perTokenScale/groupList/y/yScale` 顺序；
+- `scaleA=[M,K/64,2]`、`scaleB=[E,N,K/64,2]`、
+  `weight storage=[E,K/32,N/16,16,32]`的 host/example 形状契约；
+- mixed-core 比例 `1 AIC : 2 AIV`、blockDim 和 scheduler 的 AIV block index 折算；
+- ops-nn kernel 只 include ops-tensor 公开头，没有回退到其他 ops-nn 算子的私有头文件。
+
+host UT 新增 `SmallNWithEnoughExpertsUsesAlignedSingleBlock`，使用
+`M=32,E=32,K=256,N=256`，专门进入此次的对齐分支，期望逻辑 H=128 保留为一个
+N128 block。
+
+### 13.4 已完成与尚未能完成的验证
+
+已完成：
+
+- ops-nn `git diff --check` 通过；
+- ops-tensor `git diff --check` 通过；
+- 全量搜索确认 host tiling 已无未声明 `CeilAlign`；
+- 新 ops-tensor kernel/epilogue 中对齐工具的声明头和 namespace 均显式；
+- Python 精度脚本和 Torch wrapper 完成 `py_compile`。
+
+本机无法完成真实 Ascend 950 编译，不能把静态审核写成“已经上板编译通过”：
+
+- ops-nn `build.sh` 在进入 CMake 前就被 macOS Bash 3.2 拒绝，报
+  `declare: -A: invalid option`；
+- 本机没有 `bisheng/ccec_compiler` 和 `ASCEND_HOME_PATH`；
+- ops-tensor 的 `include/tensor_api` submodule 未初始化，且没有 tikicpulib CPU-UT 完整环境。
+
+因此需在用户的 Linux+CANN+Ascend950 环境中按第 10 节命令重跑。建议先独立跑：
+
+```bash
+cd /home/ops-tensor
+bash build.sh --opkernel -u --ops=grouped_matmul_situ_mx --soc=ascend950
+
+cd /home/ops-nn
+bash build.sh --pkg --ops=grouped_matmul_situ_quant --soc=ascend950
+bash build.sh -u --ophost --ops=grouped_matmul_situ_quant --vendor_name=/home/custom --soc=ascend950
+bash build.sh --run_example grouped_matmul_situ_quant --vendor_name=/home/custom --soc=ascend950
+```
+
+第一条可以尽早隔离 ops-tensor 头文件/模板问题；第二、三条覆盖 ops-nn kernel 和 host
+tiling；最后一条覆盖 ACLNN 参数顺序、tiling 调用和真实 launch。
