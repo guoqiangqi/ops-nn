@@ -538,12 +538,15 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
     // 核配决策: aivNumRatio由tiling层统一下发, kernel/block层按此运行时分发
-    // (L0 ping-pong流水两平台统一保留, baseM统一按半量L0计算, 参考flat_quant的v121适配模式)
     tilingData_.aivNumRatio = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
                                   1 :
                                   2;
-    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / DOUBLE_BUFFER / ELEMENT_BYTES_16BIT;
-    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / DOUBLE_BUFFER / ELEMENT_BYTES_32BIT;
+    // baseM按L0容量折算: v121(9201/9202)block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
+    // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
+    const bool isV121Arch = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202);
+    const uint32_t l0BufferDiv = isV121Arch ? 1U : DOUBLE_BUFFER;
+    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
+    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
