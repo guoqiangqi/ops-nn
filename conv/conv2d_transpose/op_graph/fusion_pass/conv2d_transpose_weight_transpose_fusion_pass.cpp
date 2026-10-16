@@ -30,7 +30,6 @@ using namespace ge::es;
 
 namespace {
 constexpr char kPassName[] = "Conv2DTransposeWeightTransFusionPass";
-constexpr char kMigratedLogTag[] = "NN_MIGRATED_CONV2D_TRANSPOSE_WEIGHT_TRANSPOSE";
 constexpr char kProcessedAttr[] = "_nn_conv2d_transpose_weight_transposed";
 constexpr int32_t kXIndex = 1;
 constexpr int32_t kFilterIndex = 2;
@@ -324,8 +323,8 @@ bool InsertWeightConversion(Graph& graph, GNode& conv, const GNodePtr& filterNod
         !UpdateDtypes(conv, weightDesc) || conv.SetAttr(kProcessedAttr, processed) != GRAPH_SUCCESS) {
         return false;
     }
-    OP_LOGI(kPassName, "%s applied to %s (A16W8=%d, groups=%ld)", kMigratedLogTag, convName.GetString(),
-            static_cast<int>(plan.isA16W8), static_cast<long>(plan.groups));
+    OP_LOGI(kPassName, "[NN_MIGRATED_CONV2D_TRANSPOSE_WEIGHT_TRANSPOSE] applied to %s (A16W8=%d, groups=%ld)",
+            convName.GetString(), static_cast<int>(plan.isA16W8), static_cast<long>(plan.groups));
     return true;
 }
 } // namespace
@@ -333,7 +332,7 @@ bool InsertWeightConversion(Graph& graph, GNode& conv, const GNodePtr& filterNod
 Status Conv2DTransposeWeightTransFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     (void)passContext;
-    OP_LOGI(kPassName, "%s pass invoked", kMigratedLogTag);
+    OP_LOGI(kPassName, "[NN_MIGRATED_CONV2D_TRANSPOSE_WEIGHT_TRANSPOSE] pass invoked");
     if (graph == nullptr || !graph->IsValid() || !IsFuseSoc()) {
         return GRAPH_NOT_CHANGED;
     }
