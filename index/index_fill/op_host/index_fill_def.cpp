@@ -38,7 +38,7 @@ static const std::vector<ge::DataType> ascend950IndicesDataType = {
     ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
     ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 static const std::vector<ge::DataType> ascend960XDataType = {
     ge::DT_FLOAT16,     ge::DT_FLOAT,      ge::DT_BF16,  ge::DT_INT64,  ge::DT_INT32,    ge::DT_BOOL,
     ge::DT_INT8,        ge::DT_UINT8,      ge::DT_INT16, ge::DT_DOUBLE, ge::DT_HIFLOAT4, ge::DT_FLOAT4_E2M1,
@@ -109,7 +109,7 @@ public:
         this->AICore().AddConfig("ascend950", config_950);
         this->AICore().AddConfig("ascend350", config_950);
 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
         OpAICoreConfig config_960;
         config_960.Input("x")
             .ParamType(REQUIRED)
