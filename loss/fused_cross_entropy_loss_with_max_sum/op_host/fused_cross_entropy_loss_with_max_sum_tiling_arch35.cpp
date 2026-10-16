@@ -18,6 +18,10 @@
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "fused_cross_entropy_loss_with_max_sum_tiling.h"
+#include <cstdint>
+#include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tilingkey.h"
+
+using namespace FusedCrossEntropyLossWithMaxSumKey;
 #include "../op_kernel/arch35/fused_cross_entropy_loss_with_max_sum_tiling_data.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -144,6 +148,14 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     }
     auto dataType = tensor->GetDataType();
     int64_t dtypeSize = dataType == ge::DT_FLOAT ? FLOAT_BYTES : HALF_BYTES;
+    // 防止 arch35 kernel DataCopyPad 的 uint32 stride 字段窄化回绕：整行跨度 (v-vCur)*dtypeSize 须可被 uint32 表示
+    OP_CHECK_IF(
+        v > static_cast<int64_t>(UINT32_MAX) / dtypeSize,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context_->GetNodeName(), "vocab_parallel_logits", Ops::Base::ToString(tensor->GetStorageShape()).c_str(),
+            ("v exceeds max supported columns " + std::to_string(static_cast<int64_t>(UINT32_MAX) / dtypeSize))
+                .c_str()),
+        return ge::GRAPH_FAILED);
     int64_t vocabDtypeId = FUSED_CE_MAX_SUM_DTYPE_BF16;
     if (dataType == ge::DT_FLOAT) {
         vocabDtypeId = FUSED_CE_MAX_SUM_DTYPE_FP32;
@@ -171,7 +183,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingFull()
     tilingData_->elementsNumber = 0;
     tilingData_->vocabDtypeId = vocabDtypeId;
 
-    constexpr uint64_t tilingKey = 0; // TILINGKEY_FULL
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_FULL);
     OP_LOGI(context_,
             "DoTilingFull: bt is %ld, v is %ld, vPerLoop is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, vCores is %ld, vChunk is %ld, tilingKey is %lu",
@@ -208,7 +220,7 @@ ge::graphStatus FusedCrossEntropyLossWithMaxSumRegbaseTiling::DoTilingForMemory(
     tilingData_->vCores = 1; // 省显存路径只有bt一维，不切v
     tilingData_->vChunk = 0;
 
-    constexpr uint64_t tilingKey = 1; // TILINGKEY_MEMORY
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(FCE_TILING_PATH_MEMORY);
     OP_LOGI(context_,
             "DoTilingForMemory: bt is %ld, elementsNumber is %ld, formerCoreNum is %ld, formerRows is %ld, "
             "latterRows is %ld, tilingKey is %lu",
