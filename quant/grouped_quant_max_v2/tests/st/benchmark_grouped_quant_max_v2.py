@@ -12,7 +12,11 @@ from cann_ops_nn_custom.ops.quant.grouped_quant_max_v2 import grouped_quant_max_
 
 CASES = {
     "shared_dynamic_bf16": ((8192, 2048), torch.bfloat16, None, None, True),
+    "shared_static_amax_bf16": ((8192, 2048), torch.bfloat16, [0.125], None, True),
+    "shared_static_no_amax_bf16": ((8192, 2048), torch.bfloat16, [0.125], None, False),
     "routed_dynamic_bf16": ((8192, 2048), torch.bfloat16, None, [i * 171 for i in range(1, 48)] + [8192], True),
+    "routed_static_amax_bf16": ((8192, 2048), torch.bfloat16, [0.125] * 48, [i * 171 for i in range(1, 48)] + [8192], True),
+    "routed_static_no_amax_bf16": ((8192, 2048), torch.bfloat16, [0.125] * 48, [i * 171 for i in range(1, 48)] + [8192], False),
     "routed_static_bf16": ((8192, 2048), torch.bfloat16, [0.125] * 48, [i * 171 for i in range(1, 48)] + [8192], False),
 }
 

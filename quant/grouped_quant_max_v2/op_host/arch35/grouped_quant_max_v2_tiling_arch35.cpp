@@ -336,7 +336,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     context_->SetScheduleMode(1);
     const bool needsReduction = !hasScale_ || outputAmax_;
     context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ +
-        (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * numGroups_ * sizeof(float) : 0);
+        (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float) : 0);
 
     GroupedQuantMaxV2TilingData* tilingData_ = context_->GetTilingData<GroupedQuantMaxV2TilingData>();
     tilingData_->roundMode = static_cast<int64_t>(roundMode_);
