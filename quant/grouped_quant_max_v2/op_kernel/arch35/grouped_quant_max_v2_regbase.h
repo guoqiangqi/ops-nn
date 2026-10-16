@@ -243,9 +243,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                 Compute<WriteY, ComputeMax>(loopTail, g);
             }
             if constexpr (WriteY) {
-                CopyOutY(loopNum != 0 ? ubFactor : loopTail,
-                         loopNum != 0 ? segStart + (loopNum - 1) * ubFactor : segStart);
-                CopyOutY(loopTail, segStart + loopNum * ubFactor);
+                if (loopNum == 0) {
+                    CopyOutY(loopTail, segStart);
+                } else {
+                    CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+                    CopyOutY(loopTail, segStart + loopNum * ubFactor);
+                }
             }
         } else if constexpr (WriteY) {
             if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
