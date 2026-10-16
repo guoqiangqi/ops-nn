@@ -19,11 +19,13 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
-add_kernel_sources(
-    KERNEL_SRC arch35/quant_batch_matmul_inplace_add.cpp
-    COMPUTE_UNITS ascend960dt
-    AUTO_SYNC false
-)
+# 暂不为ascend960dt编译该算子：960 def配置含DT_HIFLOAT4组合，kernel侧类型hif4x2_t
+# 需960-capable工具包支持，当前构建环境工具包未定义该类型，先屏蔽待工具包就绪后恢复。
+# add_kernel_sources(
+#     KERNEL_SRC arch35/quant_batch_matmul_inplace_add.cpp
+#     COMPUTE_UNITS ascend960dt
+#     AUTO_SYNC false
+# )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
