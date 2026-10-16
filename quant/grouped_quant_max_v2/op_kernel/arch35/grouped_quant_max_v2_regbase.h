@@ -403,24 +403,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     if (!tilingData_->isDynamic) {
-        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-        DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
-                                     static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-        DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
-        inQueueGroupMax_.EnQue(groupMax);
-        groupMax = inQueueGroupMax_.DeQue<float>();
-        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
         for (int64_t g = 0; g < numGroups_; ++g) {
             float maximum = 0.0f;
             for (int64_t core = 0; core < actualCoreNum_; ++core) {
-                const float part = groupMax.GetValue(core * groupStride_ + g);
+                const float part = coreGroupMaxGm_.GetValue(core * groupStride_ + g);
                 maximum = part > maximum ? part : maximum;
             }
             merged.SetValue(g, maximum);
         }
-        inQueueGroupMax_.FreeTensor(groupMax);
     }
 
     int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
