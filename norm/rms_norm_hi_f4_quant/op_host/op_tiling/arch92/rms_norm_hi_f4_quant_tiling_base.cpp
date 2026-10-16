@@ -11,7 +11,7 @@
 /*!\file rms_norm_hi_f4_quant_tiling_base.cpp
  * \brief
  */
-#include "../../rms_norm_hi_f4_quant_tiling.h"
+#include "../rms_norm_hi_f4_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
 #include "../../../../../common/inc/op_host/op_const_def_nn.h"
 
