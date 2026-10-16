@@ -92,16 +92,12 @@ public:
         this->Attr("output_rstd").AttrType(OPTIONAL).Bool(false);
         this->Attr("scale_alg").AttrType(OPTIONAL).Int(0);
 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-        // 目标平台注册依赖 hifloat4 dtype 的 ops-info 生成，仅新版 CANN（>= 9.3.0）启用；
-        // 旧版兼容性看护环境（CANN 9.1/9.2）下不注册，代码经 Ops::NN 常量表仍可完整编译
         OpAICoreConfig config960;
         config960.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_rms_norm_hi_f4_quant_apt");
         this->AICore().AddConfig("ascend960dt", config960);
-#endif
     }
 };
 OP_ADD(AddRmsNormHiF4Quant);
