@@ -14,17 +14,16 @@
 #include "ops_proto_legacy.h"
 #include "../op_graph/ascend_dequant_proto.h"
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-    const char *path = argc > 1 ? argv[1] : "ascend_dequant_graph.pb";
+    const char* path = argc > 1 ? argv[1] : "ascend_dequant_graph.pb";
     const ge::Shape xShape({1, 1, 2, 2, 16});
     const ge::Shape scaleShape({1, 1, 1, 1, 16});
     auto x = ge::op::Data("x").set_attr_index(0);
     auto scale = ge::op::Data("deq_scale").set_attr_index(1);
     const ge::TensorDesc xDesc(xShape, ge::FORMAT_NC1HWC0, ge::DT_INT32);
     const ge::TensorDesc scaleDesc(scaleShape, ge::FORMAT_NC1HWC0, ge::DT_FLOAT16);
-    if (x.update_input_desc_x(xDesc) != ge::GRAPH_SUCCESS ||
-        x.update_output_desc_y(xDesc) != ge::GRAPH_SUCCESS ||
+    if (x.update_input_desc_x(xDesc) != ge::GRAPH_SUCCESS || x.update_output_desc_y(xDesc) != ge::GRAPH_SUCCESS ||
         scale.update_input_desc_x(scaleDesc) != ge::GRAPH_SUCCESS ||
         scale.update_output_desc_y(scaleDesc) != ge::GRAPH_SUCCESS) {
         return 1;
@@ -35,8 +34,7 @@ int main(int argc, char **argv)
                        .set_attr_sqrt_mode(false)
                        .set_attr_relu_flag(false)
                        .set_attr_dtype(ge::DT_FLOAT16);
-    if (dequant.update_output_desc_y(ge::TensorDesc(xShape, ge::FORMAT_NC1HWC0, ge::DT_FLOAT16)) !=
-        ge::GRAPH_SUCCESS) {
+    if (dequant.update_output_desc_y(ge::TensorDesc(xShape, ge::FORMAT_NC1HWC0, ge::DT_FLOAT16)) != ge::GRAPH_SUCCESS) {
         return 1;
     }
     ge::Graph graph("ascend_dequant_example");

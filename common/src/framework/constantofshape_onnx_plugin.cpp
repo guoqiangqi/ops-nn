@@ -74,27 +74,56 @@ static std::string UnescapeRawData(const std::string& escaped)
             continue;
         }
         if (i + 1 >= escaped.size()) {
-            out.push_back(c);  // 尾部孤立反斜杠：按字面保留
+            out.push_back(c); // 尾部孤立反斜杠：按字面保留
             break;
         }
         const char n = escaped[i + 1];
         switch (n) {
-            case '\\': out.push_back('\\'); i += 1; break;
-            case '"': out.push_back('"'); i += 1; break;
-            case '\'': out.push_back('\''); i += 1; break;
-            case 'n': out.push_back('\n'); i += 1; break;
-            case 'r': out.push_back('\r'); i += 1; break;
-            case 't': out.push_back('\t'); i += 1; break;
-            case 'f': out.push_back('\f'); i += 1; break;
-            case 'v': out.push_back('\v'); i += 1; break;
-            case 'b': out.push_back('\b'); i += 1; break;
-            case 'a': out.push_back('\a'); i += 1; break;
+            case '\\':
+                out.push_back('\\');
+                i += 1;
+                break;
+            case '"':
+                out.push_back('"');
+                i += 1;
+                break;
+            case '\'':
+                out.push_back('\'');
+                i += 1;
+                break;
+            case 'n':
+                out.push_back('\n');
+                i += 1;
+                break;
+            case 'r':
+                out.push_back('\r');
+                i += 1;
+                break;
+            case 't':
+                out.push_back('\t');
+                i += 1;
+                break;
+            case 'f':
+                out.push_back('\f');
+                i += 1;
+                break;
+            case 'v':
+                out.push_back('\v');
+                i += 1;
+                break;
+            case 'b':
+                out.push_back('\b');
+                i += 1;
+                break;
+            case 'a':
+                out.push_back('\a');
+                i += 1;
+                break;
             default:
-                if (n >= '0' && n <= '7' && i + 3 < escaped.size() &&
-                    escaped[i + 2] >= '0' && escaped[i + 2] <= '7' &&
+                if (n >= '0' && n <= '7' && i + 3 < escaped.size() && escaped[i + 2] >= '0' && escaped[i + 2] <= '7' &&
                     escaped[i + 3] >= '0' && escaped[i + 3] <= '7') {
-                    out.push_back(static_cast<char>((n - '0') * 64 + (escaped[i + 2] - '0') * 8 +
-                                                    (escaped[i + 3] - '0')));
+                    out.push_back(
+                        static_cast<char>((n - '0') * 64 + (escaped[i + 2] - '0') * 8 + (escaped[i + 3] - '0')));
                     i += 3;
                 } else {
                     // 未知转义：按字面保留两个字符
@@ -184,8 +213,8 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
                                 data = reinterpret_cast<uint8_t*>(data_dim.data());
                             }
                         }
-                        DataType datatype0 =
-                            GetGeDataType(static_cast<int32_t>(tp.value("data_type", static_cast<int64_t>(0))));
+                        DataType datatype0 = GetGeDataType(
+                            static_cast<int32_t>(tp.value("data_type", static_cast<int64_t>(0))));
                         const int data_type_size = GetSizeByDataType(datatype0);
                         // 未定义类型 GetSizeByDataType 返回 -1，size_t 下溢会得到非法超大字节数，按 0 处理
                         size = data_type_size > 0 ? static_cast<size_t>(data_type_size) : 0UL;

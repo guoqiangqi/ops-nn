@@ -66,8 +66,7 @@ static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Oper
                             // float type in json has accuracy loss, so we use string type to store it
                             std::string epsilon_str = attr["f"];
                             if (!StrToFloat(epsilon_str, epsilon)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s",
-                                        epsilon_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", epsilon_str.c_str());
                                 return FAILED;
                             }
                         } else {

@@ -82,11 +82,10 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // depth_radius=(5-1)/2=2，norm_region 恒 ACROSS_CHANNELS
 TEST(OnnxLrnPluginTest, ParseAllAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.0"},)"
-        R"({"name":"beta","type":1,"f":"0.75"},)"
-        R"({"name":"bias","type":1,"f":"2.0"},)"
-        R"({"name":"size","type":2,"i":5}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.0"},)"
+                                               R"({"name":"beta","type":1,"f":"0.75"},)"
+                                               R"({"name":"bias","type":1,"f":"2.0"},)"
+                                               R"({"name":"size","type":2,"i":5}]})");
     ge::Operator op_dest = CreateOperator("lrn");
 
     EXPECT_EQ(domi::ParseParamsLRN(op_src, op_dest), domi::SUCCESS);
@@ -172,11 +171,10 @@ TEST(OnnxLrnPluginTest, ParseEvenSizeAcceptedWithoutOddCheck)
 // 仍按 name 命中读取：无 f 键 → 取 0.0（不是"按缺失保留默认值"），写出的 alpha=0.0/size=0.0
 TEST(OnnxLrnPluginTest, ParseFloatAttributesWithoutTypeCheck)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":2,"i":7},)"
-        R"({"name":"beta","type":7,"ints":[1]},)"
-        R"({"name":"bias","type":3,"s":"1.0"},)"
-        R"({"name":"size","type":2,"i":5}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":2,"i":7},)"
+                                               R"({"name":"beta","type":7,"ints":[1]},)"
+                                               R"({"name":"bias","type":3,"s":"1.0"},)"
+                                               R"({"name":"size","type":2,"i":5}]})");
     ge::Operator op_dest = CreateOperator("lrn");
 
     EXPECT_EQ(domi::ParseParamsLRN(op_src, op_dest), domi::SUCCESS);
@@ -232,11 +230,10 @@ TEST(OnnxLrnPluginTest, ParseNegativeAlphaWithoutValidation)
 // 其它属性名（gamma 等）一律忽略
 TEST(OnnxLrnPluginTest, LastDuplicateWinsAndUnknownAttributesIgnored)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"0.5"},)"
-        R"({"name":"gamma","type":1,"f":"9.0"},)"
-        R"({"name":"alpha","type":1,"f":"2.0"},)"
-        R"({"name":"size","type":2,"i":5}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"0.5"},)"
+                                               R"({"name":"gamma","type":1,"f":"9.0"},)"
+                                               R"({"name":"alpha","type":1,"f":"2.0"},)"
+                                               R"({"name":"size","type":2,"i":5}]})");
     ge::Operator op_dest = CreateOperator("lrn");
     float gamma = 0.0f;
 

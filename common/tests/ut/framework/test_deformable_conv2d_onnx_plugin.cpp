@@ -60,10 +60,9 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——strides/pads/dilations 二元输入按 ONNX 语义补全成 4 元
 TEST(OnnxDeformableConv2dPluginTest, ParseTwoElementLists)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2,3]},)"
-        R"({"name":"pads","type":7,"ints":[1,1]},)"
-        R"({"name":"dilations","type":7,"ints":[2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2,3]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,1]},)"
+                                               R"({"name":"dilations","type":7,"ints":[2,3]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;
@@ -93,10 +92,9 @@ TEST(OnnxDeformableConv2dPluginTest, ParseTwoElementLists)
 // 场景1：一元列表——strides/dilations → [1,1,x,x]，pads → [x,x,x,x]
 TEST(OnnxDeformableConv2dPluginTest, ParseSingleElementLists)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2]},)"
-        R"({"name":"pads","type":7,"ints":[1]},)"
-        R"({"name":"dilations","type":7,"ints":[3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1]},)"
+                                               R"({"name":"dilations","type":7,"ints":[3]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;
@@ -115,11 +113,10 @@ TEST(OnnxDeformableConv2dPluginTest, ParseSingleElementLists)
 // modulated（bool，i=0 → false）
 TEST(OnnxDeformableConv2dPluginTest, ParseScalarAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"data_format","type":3,"s":"NCHW"},)"
-        R"({"name":"deformable_groups","type":2,"i":2},)"
-        R"({"name":"groups","type":2,"i":3},)"
-        R"({"name":"modulated","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"data_format","type":3,"s":"NCHW"},)"
+                                               R"({"name":"deformable_groups","type":2,"i":2},)"
+                                               R"({"name":"groups","type":2,"i":3},)"
+                                               R"({"name":"modulated","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     std::string data_format;
     int32_t deformable_groups = 0;
@@ -140,8 +137,7 @@ TEST(OnnxDeformableConv2dPluginTest, ParseScalarAttributes)
 // 场景2：strides / pads 缺失——迁移前只告警不失败，SUCCESS 且不写这两个属性
 TEST(OnnxDeformableConv2dPluginTest, MissingStridesAndPadsDoNotFail)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"dilations","type":7,"ints":[2,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"dilations","type":7,"ints":[2,2]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;
@@ -183,9 +179,8 @@ TEST(OnnxDeformableConv2dPluginTest, MissingAttributeKeyWritesDefaults)
 // 场景4：proto3 零值缺键——INT 属性在但无 "i" 键时按 0 写出（modulated → false）
 TEST(OnnxDeformableConv2dPluginTest, ZeroValuesWithoutIKey)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"deformable_groups","type":2},)"
-        R"({"name":"groups","type":2},{"name":"modulated","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"deformable_groups","type":2},)"
+                                               R"({"name":"groups","type":2},{"name":"modulated","type":2}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     int32_t deformable_groups = -1;
     int32_t groups = -1;
@@ -203,8 +198,7 @@ TEST(OnnxDeformableConv2dPluginTest, ZeroValuesWithoutIKey)
 // 场景3：strides 元素个数既非 1 也非 2 → FAILED
 TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenStridesShapeWrong)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsDeformableConv2D(op_src, op_dest), domi::FAILED);
@@ -213,9 +207,8 @@ TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenStridesShapeWrong)
 // 场景3：pads 元素个数既非 1 也非 2 → FAILED
 TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenPadsShapeWrong)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsDeformableConv2D(op_src, op_dest), domi::FAILED);
@@ -224,8 +217,7 @@ TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenPadsShapeWrong)
 // 场景3：dilations 元素个数既非 1 也非 2 → FAILED
 TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenDilationsShapeWrong)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"dilations","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"dilations","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsDeformableConv2D(op_src, op_dest), domi::FAILED);
@@ -235,10 +227,9 @@ TEST(OnnxDeformableConv2dPluginTest, ReturnFailedWhenDilationsShapeWrong)
 // 按缺失处理：strides/pads 不写、data_format 落初值，且不报错
 TEST(OnnxDeformableConv2dPluginTest, IgnoreAttrsWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"strides","type":2,"i":2},)"
-        R"({"name":"pads","type":2,"i":1},)"
-        R"({"name":"data_format","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":2,"i":2},)"
+                                               R"({"name":"pads","type":2,"i":1},)"
+                                               R"({"name":"data_format","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;

@@ -37,8 +37,7 @@ static Status SetAttrFun(const ge::Operator& op_src, ge::Operator& op_dest)
                             // float type in json has accuracy loss, so we use string type to store it
                             std::string scale_str = attr["f"];
                             if (!StrToFloat(scale_str, scale)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s",
-                                        scale_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value: %s", scale_str.c_str());
                                 return FAILED;
                             }
                         } else {
@@ -50,8 +49,7 @@ static Status SetAttrFun(const ge::Operator& op_src, ge::Operator& op_dest)
                             // float type in json has accuracy loss, so we use string type to store it
                             std::string offset_str = attr["f"];
                             if (!StrToFloat(offset_str, offset)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s",
-                                        offset_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s", offset_str.c_str());
                                 return FAILED;
                             }
                         } else {
@@ -60,8 +58,7 @@ static Status SetAttrFun(const ge::Operator& op_src, ge::Operator& op_dest)
                         }
                     } else if (attr.value("name", "") == "round_mode" && attr.value("type", 0) == kTypeString) {
                         round_mode = attr.value("s", "");
-                    } else if (attr.value("name", "") == "sqrt_mode" &&
-                               attr.value("i", static_cast<int64_t>(0)) != 0) {
+                    } else if (attr.value("name", "") == "sqrt_mode" && attr.value("i", static_cast<int64_t>(0)) != 0) {
                         sqrtmode = true;
                     } else if (attr.value("name", "") == "dst_type") {
                         std::string str_dst_type = attr.value("s", "");

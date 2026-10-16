@@ -77,9 +77,8 @@ TEST(OnnxNpuGruPluginTest, SetNameFromSourceOperator)
 // 场景4：属性顺序与内容不影响固定属性（本插件不消费任何 onnx 属性）
 TEST(OnnxNpuGruPluginTest, IgnoreUnknownAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"unknown_attr","type":2,"i":3},)"
-        R"({"name":"direction","type":3,"s":"reverse"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"unknown_attr","type":2,"i":3},)"
+                                               R"({"name":"direction","type":3,"s":"reverse"}]})");
     ge::Operator op_dest = CreateOperator("npu_gru");
     std::string gate_order;
     std::string direction;

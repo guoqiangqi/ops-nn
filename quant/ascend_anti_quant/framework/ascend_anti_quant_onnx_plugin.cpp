@@ -52,8 +52,7 @@ static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operato
                             // float type in json has accuracy loss, so we use string type to store it
                             std::string offset_str = attr["f"];
                             if (!StrToFloat(offset_str, offset)) {
-                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s",
-                                        offset_str.c_str());
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value: %s", offset_str.c_str());
                                 return FAILED;
                             }
                         } else {

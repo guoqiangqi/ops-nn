@@ -140,9 +140,8 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, IgnoreAxesWithMismatchedType)
 // 场景4：同名属性重复出现——追加而非覆盖
 TEST(OnnxMeanVarianceNormalizationPluginTest, AccumulateDuplicateAxesAttrs)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axes","type":7,"ints":[0]},)"
-        R"({"name":"axes","type":7,"ints":[2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axes","type":7,"ints":[0]},)"
+                                               R"({"name":"axes","type":7,"ints":[2,3]}]})");
     ge::Operator op_dest = CreateOperator("mvn");
 
     EXPECT_EQ(domi::ParseParamsMeanVarianceNormalization(op_src, op_dest), domi::SUCCESS);

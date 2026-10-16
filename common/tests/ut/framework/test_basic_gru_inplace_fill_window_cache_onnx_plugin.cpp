@@ -99,14 +99,13 @@ TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, ParseListAttrs)
 // 场景1：量化属性解析（4 个 float 标量 + quant_dtype int64 + sqrt 标志 x=true/h=false）
 TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, ParseQuantAttrs)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"quant_scale_x","type":1,"f":"0.25"},)"
-        R"({"name":"quant_offset_x","type":1,"f":"-0.5"},)"
-        R"({"name":"quant_scale_h","type":1,"f":"0.125"},)"
-        R"({"name":"quant_offset_h","type":1,"f":"1.5"},)"
-        R"({"name":"quant_dtype","type":2,"i":2},)"
-        R"({"name":"quant_sqrt_mode_x","type":2,"i":1},)"
-        R"({"name":"quant_sqrt_mode_h","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"quant_scale_x","type":1,"f":"0.25"},)"
+                                               R"({"name":"quant_offset_x","type":1,"f":"-0.5"},)"
+                                               R"({"name":"quant_scale_h","type":1,"f":"0.125"},)"
+                                               R"({"name":"quant_offset_h","type":1,"f":"1.5"},)"
+                                               R"({"name":"quant_dtype","type":2,"i":2},)"
+                                               R"({"name":"quant_sqrt_mode_x","type":2,"i":1},)"
+                                               R"({"name":"quant_sqrt_mode_h","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("basic_gru");
     float scale_x = 0.0f;
     float offset_x = 0.0f;
@@ -170,9 +169,8 @@ TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, QuantSqrtModeFlagsWrittenFals
 // 场景4：quant_sqrt_mode_x 无 type 校验（误标为 STRING 仍按 i 读取），且置 true 后不回置 false
 TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, QuantSqrtModeNoTypeCheckAndNeverResets)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"quant_sqrt_mode_x","type":3,"i":1,"s":"1"},)"
-        R"({"name":"quant_sqrt_mode_x","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"quant_sqrt_mode_x","type":3,"i":1,"s":"1"},)"
+                                               R"({"name":"quant_sqrt_mode_x","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("basic_gru");
     bool sqrt_x = false;
 
@@ -205,11 +203,10 @@ TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, FloatAttrWithoutFKeyReadsZero
 // activation_alpha 误标 INTS、linear_before_reset 误标 STRING）——均不写出属性
 TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, IgnoreAttrsWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":1,"f":"4"},)"
-        R"({"name":"direction","type":2,"i":1},)"
-        R"({"name":"activation_alpha","type":7,"ints":[1,2]},)"
-        R"({"name":"linear_before_reset","type":3,"s":"1"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":1,"f":"4"},)"
+                                               R"({"name":"direction","type":2,"i":1},)"
+                                               R"({"name":"activation_alpha","type":7,"ints":[1,2]},)"
+                                               R"({"name":"linear_before_reset","type":3,"s":"1"}]})");
     ge::Operator op_dest = CreateOperator("basic_gru");
     int64_t hidden_size = 0;
     std::string direction;
@@ -226,9 +223,8 @@ TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, IgnoreAttrsWithMismatchedType
 // 场景4：空列表——属性在且 type 正确但 floats/strings 键缺省（proto3 空 repeated 省略）→ 写出空 vector
 TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, EmptyFloatsAndStringsWriteEmptyVectors)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"activation_alpha","type":6},)"
-        R"({"name":"activations","type":8}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"activation_alpha","type":6},)"
+                                               R"({"name":"activations","type":8}]})");
     ge::Operator op_dest = CreateOperator("basic_gru");
     std::vector<float> alpha;
     std::vector<std::string> activations;
@@ -243,11 +239,10 @@ TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, EmptyFloatsAndStringsWriteEmp
 // 场景4：同名重复属性——标量后者生效（hidden_size 8），列表属性按序累加（alpha=[1.0,2.0,3.0]）
 TEST(OnnxBasicGRUInplaceFillWindowCachePluginTest, DuplicatedScalarsLastWinsListsAccumulate)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":2,"i":4},)"
-        R"({"name":"activation_alpha","type":6,"floats":[1.0]},)"
-        R"({"name":"hidden_size","type":2,"i":8},)"
-        R"({"name":"activation_alpha","type":6,"floats":[2.0,3.0]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":2,"i":4},)"
+                                               R"({"name":"activation_alpha","type":6,"floats":[1.0]},)"
+                                               R"({"name":"hidden_size","type":2,"i":8},)"
+                                               R"({"name":"activation_alpha","type":6,"floats":[2.0,3.0]}]})");
     ge::Operator op_dest = CreateOperator("basic_gru");
     int64_t hidden_size = 0;
     std::vector<float> alpha;

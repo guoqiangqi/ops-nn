@@ -14,14 +14,13 @@
 #include "ops_proto_legacy.h"
 #include "../op_graph/ascend_quant_proto.h"
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
-    const char *path = argc > 1 ? argv[1] : "ascend_quant_graph.pb";
+    const char* path = argc > 1 ? argv[1] : "ascend_quant_graph.pb";
     const ge::Shape shape({1, 16, 2, 2});
     auto x = ge::op::Data("x").set_attr_index(0);
     const ge::TensorDesc input(shape, ge::FORMAT_NCHW, ge::DT_FLOAT16);
-    if (x.update_input_desc_x(input) != ge::GRAPH_SUCCESS ||
-        x.update_output_desc_y(input) != ge::GRAPH_SUCCESS) {
+    if (x.update_input_desc_x(input) != ge::GRAPH_SUCCESS || x.update_output_desc_y(input) != ge::GRAPH_SUCCESS) {
         return 1;
     }
     auto quant = ge::op::AscendQuant("quant")
@@ -31,8 +30,7 @@ int main(int argc, char **argv)
                      .set_attr_sqrt_mode(false)
                      .set_attr_round_mode("Round")
                      .set_attr_dst_type(ge::DT_INT8);
-    if (quant.update_output_desc_y(ge::TensorDesc(shape, ge::FORMAT_NCHW, ge::DT_INT8)) !=
-        ge::GRAPH_SUCCESS) {
+    if (quant.update_output_desc_y(ge::TensorDesc(shape, ge::FORMAT_NCHW, ge::DT_INT8)) != ge::GRAPH_SUCCESS) {
         return 1;
     }
     ge::Graph graph("ascend_quant_example");

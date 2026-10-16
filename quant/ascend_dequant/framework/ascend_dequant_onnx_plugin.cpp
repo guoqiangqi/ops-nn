@@ -34,11 +34,9 @@ static Status ParseParamsAscendDequant(const ge::Operator& op_src, ge::Operator&
                     }
                     if (attr.value("name", "") == "dtype" && attr.value("type", 0) == kTypeInt) {
                         dtype = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
-                    } else if (attr.value("name", "") == "sqrt_mode" &&
-                               attr.value("i", static_cast<int64_t>(0)) != 0) {
+                    } else if (attr.value("name", "") == "sqrt_mode" && attr.value("i", static_cast<int64_t>(0)) != 0) {
                         sqrt_mode = true;
-                    } else if (attr.value("name", "") == "relu_flag" &&
-                               attr.value("i", static_cast<int64_t>(0)) != 0) {
+                    } else if (attr.value("name", "") == "relu_flag" && attr.value("i", static_cast<int64_t>(0)) != 0) {
                         relu_flag = true;
                     }
                 }

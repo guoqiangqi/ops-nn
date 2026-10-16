@@ -36,8 +36,7 @@ static Status ParseParamsNpuGroupNormSilu(const ge::Operator& op_src, ge::Operat
                 // 迁移前为单趟遍历、两支 else-if、无 break：同名后者覆盖前者
                 for (const json& attr : attrs["attribute"]) {
                     const std::string attr_name = attr.value("name", "");
-                    if ((attr_name == "group" || attr_name == "num_groups") &&
-                        attr.value("type", 0) == kTypeInt) {
+                    if ((attr_name == "group" || attr_name == "num_groups") && attr.value("type", 0) == kTypeInt) {
                         // GE 序列化 int 属性时会省略值为 0 的 "i" 字段，此时 group 实际值为 0
                         group = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
                     } else if (attr_name == "eps" && attr.value("type", 0) == kTypeFloat) {

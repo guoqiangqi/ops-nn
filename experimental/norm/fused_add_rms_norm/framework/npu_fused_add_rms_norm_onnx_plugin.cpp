@@ -26,9 +26,9 @@ constexpr float kDefaultScale = 1.0F;
 
 // 迁移前语义逐字保留：只认第一个同名属性——type 不是 FLOAT 即 break 按缺失处理（取默认值），
 // 是 FLOAT 则取该属性值（f 键缺省按 proto3 零值 0.0 处理，不落回默认值）。
-bool GetOptionalFloatAttr(const json &attrArray, const char *attrName, float defaultValue, float &value)
+bool GetOptionalFloatAttr(const json& attrArray, const char* attrName, float defaultValue, float& value)
 {
-    for (const json &attr : attrArray) {
+    for (const json& attr : attrArray) {
         if (attr.value("name", "") != attrName) {
             continue;
         }
@@ -47,9 +47,9 @@ bool GetOptionalFloatAttr(const json &attrArray, const char *attrName, float def
     value = defaultValue;
     return true;
 }
-}  // namespace
+} // namespace
 
-static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Operator &opDest)
+static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& opSrc, ge::Operator& opDest)
 {
     float epsilon = kDefaultEpsilon;
     float scale = kDefaultScale;
@@ -67,7 +67,7 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Opera
                     return FAILED;
                 }
             }
-        } catch (const nlohmann::json::exception &e) {
+        } catch (const nlohmann::json::exception& e) {
             OP_LOGE(GetOpName(opDest).c_str(), "JSON parse error: %s", e.what());
             return FAILED;
         } catch (...) {
@@ -84,15 +84,12 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Opera
 // register npu_fused_add_rms_norm op info to GE
 REGISTER_CUSTOM_OP("FusedAddRmsNorm")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("npu::1::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
+    .OriginOpType(
+        {ge::AscendString("npu::1::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
     .ParseParamsByOperatorFn(ParseParamsNpuFusedAddRmsNorm)
     .ImplyType(ImplyType::TVM);
-}  // namespace domi
+} // namespace domi
