@@ -424,17 +424,9 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // D6 GM-ring backend (SRS 4.1.3.2): user1 carries the per-core ring window, which both kernel
-    // sides derive from identical formulas (2 slots x M0 x baseN FP16 elements per core). It is
-    // reserved for every core of the blockDim, on top of the framework's basic workspace.
-    const uint64_t ringBytes = static_cast<uint64_t>(basicTiling_.usedCoreNum) *
-                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
-                               (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) *
-                               basicTiling_.baseN * sizeof(uint16_t);
-    // MC62 device code reserves 16 MiB before GetUserWorkspace(). The platform
-    // API can report the legacy 2 MiB size; never place the ring outside the allocation.
-    const uint64_t sysWorkspaceBytes = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
-    workspaceSize_ = sysWorkspaceBytes + ringBytes;
+    // Direct L0C -> UB needs no user GM ring. Preserve the MC62 system
+    // workspace floor because the platform API may report the legacy 2 MiB size.
+    workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
     return ge::GRAPH_SUCCESS;
 }
 

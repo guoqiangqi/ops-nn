@@ -31,7 +31,7 @@
     defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) && (ORIG_DTYPE_X1 == DT_INT8) &&                       \
     (ORIG_DTYPE_X2 == DT_INT4) && (ORIG_DTYPE_SCALE == DT_UINT64) && (ORIG_DTYPE_Y == DT_FLOAT16) &&        \
     (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
-#include "x2_pergroup/qbmm_x2_pergroup_aiv.h"
+#include "x2_pergroup/qbmm_x2_pergroup_a8w4.h"
 #define SUPPORT_X2_PERGROUP_A8W4_KERNEL 1
 #else
 #define SUPPORT_X2_PERGROUP_A8W4_KERNEL 0
@@ -415,22 +415,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     if constexpr (TPL_ATRANS == 0 && TPL_BATCHMODE == TPL_WITH_BATCH &&
                   TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
-        QuantBatchMatmulV3::QbmmX2PerGroupA8W4Args args{x1, x2, scale, bias, y, user1};
-        if constexpr (TPL_BTRANS == 0) {
-            using AicKernel = QuantBatchMatmulV3::QbmmX2PerGroupA8W4AicNoTrans;
-            using Kernel = QuantBatchMatmulV3::QbmmX2PerGroupA8W4<AicKernel,
-                                                                  QuantBatchMatmulV3::QbmmX2PerGroupAiv>;
-            Kernel op;
-            op.Init(args, &tilingData, &tPipe);
-            op.Process();
-        } else {
-            using AicKernel = QuantBatchMatmulV3::QbmmX2PerGroupA8W4AicTrans;
-            using Kernel = QuantBatchMatmulV3::QbmmX2PerGroupA8W4<AicKernel,
-                                                                  QuantBatchMatmulV3::QbmmX2PerGroupAiv>;
-            Kernel op;
-            op.Init(args, &tilingData, &tPipe);
-            op.Process();
-        }
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0)>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
 #if QBMM_X2PG_DEBUG
         // TPipe is still alive here; its destructor runs after the return below.
         AscendC::PRINTF("[A8W4][return pending] block=%u\n",
