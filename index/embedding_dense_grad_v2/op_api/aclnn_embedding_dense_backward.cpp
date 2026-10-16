@@ -73,7 +73,8 @@ static bool CheckNotNull(const aclTensor* grad, const aclTensor* indices, const 
 static bool CheckDtypeValid(const aclTensor* grad, const aclTensor* indices, const aclTensor* out)
 {
     bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
-                             Ops::NN::AclnnUtil::IsRegbase());
+                             Ops::NN::AclnnUtil::IsRegbase() ||
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201);
     const std::initializer_list<DataType> GRAD_DTYPE_SUPPORT_LIST = is910BSocVersion ?
                                                                         GRAD_DTYPE_SUPPORT_LIST_WITH_BF16 :
                                                                         GRAD_DTYPE_SUPPORT_LIST_F32_F16;
@@ -192,7 +193,8 @@ static bool CheckIsSmallDimMode(const aclTensor* grad, const uint64_t embeddingD
 static bool IsComputeByV2(const aclTensor* grad, const uint64_t numWeights, const bool scaleGradByFreq)
 {
     bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
-    if (!is910BSocVersion && !Ops::NN::AclnnUtil::IsRegbase()) {
+    bool is960DTSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201);
+    if (!is910BSocVersion && !Ops::NN::AclnnUtil::IsRegbase() && !is960DTSocVersion) {
         return false;
     }
     int64_t gradRow = 1;
@@ -261,9 +263,9 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(const aclTen
         return {nullptr, nullptr};
     }
 
-    bool is950 = Ops::NN::AclnnUtil::IsRegbase();
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
     // 修改读取的数据类型
-    if (!is950 && gradRow < static_cast<int64_t>(INT32_INF)) {
+    if (!isRegbase && gradRow < static_cast<int64_t>(INT32_INF)) {
         ViewDataType(indiceViewFloat, op::DataType::DT_FLOAT);
         OP_LOGD("aclnnEmbeddingDenseGradV2: indices sort by aicore");
     }
@@ -280,7 +282,7 @@ static std::pair<const aclTensor*, const aclTensor*> PorcessIndices(const aclTen
     }
 
     aclTensor* sortIndice = sortIdxOut;
-    if (!is950) {
+    if (!isRegbase) {
         sortIndice = executor->CreateView(sortIdxOut, {gradRow}, sortIdxOut->GetViewOffset());
         if (sortIndice == nullptr) {
             return {nullptr, nullptr};
@@ -330,11 +332,11 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
     CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto gradCasted = gradContiguous;
-    bool is950 = Ops::NN::AclnnUtil::IsRegbase();
+    bool isRegbase = Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201;
     bool needCast = IsNeedCast(grad, out, scaleGradByFreq);
     bool is910BSocVersion = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
     needCast = (is910BSocVersion && needCast) || !is910BSocVersion;
-    if (!is950 && needCast) {
+    if (!isRegbase && needCast) {
         // grad如果是float16/bfloat16，需要cast为float32
         gradCasted = l0op::Cast(gradContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
         CHECK_RET(gradCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -344,7 +346,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
     CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (is950) {
+    if (isRegbase) {
         // indices如果非int32,int64类型，需要强转
         auto castDtype = indicesContiguous->GetDataType();
         if (castDtype == op::DataType::DT_DOUBLE) {
@@ -359,7 +361,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
     auto castDtype = indicesContiguous->GetDataType();
     // 判断是走V1还是V2， 芯片为910或者embeddingDim过大时就走V1，否则走V2
     if (IsComputeByV2(gradCasted, numWeights, scaleGradByFreq)) {
-        if (!is950 && castDtype != op::DataType::DT_INT32) {
+        if (!isRegbase && castDtype != op::DataType::DT_INT32) {
             // v2只支持int32的数据类型
             indicesContiguous = l0op::Cast(indicesContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
         }
@@ -378,12 +380,12 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
         auto outs = uniqueExecutor->AllocTensor(outShape, gradCasted->GetDataType());
         CHECK_RET(outs != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        if (is950 || !CheckIsSmallDimMode(grad, embeddingDim, numWeights)) {
+        if (isRegbase || !CheckIsSmallDimMode(grad, embeddingDim, numWeights)) {
             auto result = PorcessIndices(indicesContiguous, gradCasted, uniqueExecutor.get());
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = (is950 && reinterpret_cast<void*>(l0op::InplaceZerosLike) != nullptr) ?
+            auto outZero = (isRegbase && reinterpret_cast<void*>(l0op::InplaceZerosLike) != nullptr) ?
                                l0op::InplaceZerosLike(outs, uniqueExecutor.get()) :
                                l0op::ZerosLike(outs, uniqueExecutor.get());
             CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
