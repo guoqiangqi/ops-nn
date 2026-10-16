@@ -31,7 +31,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_001_float32_int32_normal)
 {
     auto xTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 3);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(4));
+    int64_t numSegments = 4;
     auto outTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
@@ -46,7 +46,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_002_int64_multidim_ids_normal)
 {
     auto xTensor = TensorDesc({2, 3, 5}, ACL_INT64, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({2, 3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 3);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(4));
+    int64_t numSegments = 4;
     auto outTensor = TensorDesc({4, 5}, ACL_INT64, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
@@ -61,7 +61,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_003_segment_ids_dtype_invalid)
 {
     auto xTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 3);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(4));
+    int64_t numSegments = 4;
     auto outTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
@@ -76,7 +76,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_004_num_segments_not_positive)
 {
     auto xTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 3);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(0));
+    int64_t numSegments = 0;
     auto outTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
@@ -91,7 +91,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_005_out_dtype_not_match)
 {
     auto xTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 3);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(4));
+    int64_t numSegments = 4;
     auto outTensor = TensorDesc({4, 3}, ACL_INT32, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
@@ -106,7 +106,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_006_x_rank_less_than_ids_rank)
 {
     auto xTensor = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto idsTensor = TensorDesc({1, 3}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto numSegments = ScalarDesc(static_cast<int64_t>(4));
+    int64_t numSegments = 4;
     auto outTensor = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
 
     auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
