@@ -37,9 +37,10 @@ public:
     __aicore__ inline void MergeAmax();
 
 private:
-    __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex, bool writeY);
+    __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex, bool writeY,
+                                           bool computeMax);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex, bool computeMax);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -215,10 +216,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process(bool w
         int64_t loopTail = segLen % ubFactor;
 
         for (int64_t i = 0; i < loopNum; ++i) {
-            CopyXAndCompute(ubFactor, segStart + i * ubFactor, g, writeY);
+            CopyXAndCompute(ubFactor, segStart + i * ubFactor, g, writeY, writeWorkspace);
         }
         if (loopTail != 0) {
-            CopyXAndCompute(loopTail, segStart + loopNum * ubFactor, g, writeY);
+            CopyXAndCompute(loopTail, segStart + loopNum * ubFactor, g, writeY, writeWorkspace);
         }
     }
 
@@ -234,10 +235,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process(bool w
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndCompute(int64_t dataCount, int64_t offset,
-                                                                                int64_t groupIndex, bool writeY)
+                                                                                int64_t groupIndex, bool writeY,
+                                                                                bool computeMax)
 {
     CopyInX(dataCount, offset);
-    Compute(dataCount, groupIndex);
+    Compute(dataCount, groupIndex, computeMax);
     if (writeY) {
         CopyOutY(dataCount, offset);
     } else {
@@ -257,7 +259,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex,
+                                                                           bool computeMax)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
@@ -283,8 +286,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         uint32_t countOne = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
 
-        float currentGroupMax = maxLocal.GetValue(groupIndex);
-        AscendC::Reg::Duplicate<float>(vregTileMaxFp32, currentGroupMax, mask);
+        if (computeMax) {
+            float currentGroupMax = maxLocal.GetValue(groupIndex);
+            AscendC::Reg::Duplicate<float>(vregTileMaxFp32, currentGroupMax, mask);
+        }
         AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask);
 
         uint32_t count = dataCount;
@@ -304,9 +309,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                     vregFloatX, vregX, mask);
             }
 
-            AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
-            AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
-                                                                           vregFloatAbsT, mask);
+            if (computeMax) {
+                AscendC::Reg::Abs<float>(vregFloatAbsT, vregFloatX, mask);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMaxFp32, vregTileMaxFp32,
+                                                                               vregFloatAbsT, mask);
+            }
             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
 
             if constexpr (IsSameType<U, hifloat8_t>::value) {
@@ -324,9 +331,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
             }
         }
 
-        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
-        AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__local_mem__ float*)maxAddr + groupIndex), vregTileMaxFp32, maskOne);
+        if (computeMax) {
+            AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
+            AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                ((__local_mem__ float*)maxAddr + groupIndex), vregTileMaxFp32, maskOne);
+        }
     }
 
     inQueueX_.FreeTensor(xLocal);
