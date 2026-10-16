@@ -81,15 +81,6 @@ public:
 
         auto srcBytes = x2_.template ReinterpretCast<uint8_t>();
         auto dstBytes = dst.template ReinterpretCast<uint8_t>();
-#if QBMM_X2PG_DEBUG
-        if (AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
-            tile.mOffset == 0UL && tile.nOffset == 0UL && currentK < QBMM_BLOCK_CUBE) {
-            AscendC::PRINTF("[X2PG][B copy tail] kOffset=%u K=%u count=%u lenBytes=%u srcGapBytes=%u dstGapBlocks=%u\n",
-                            static_cast<uint32_t>(kOffset), currentK,
-                            static_cast<uint32_t>(params.blockCount), params.blockLen,
-                            static_cast<uint32_t>(params.srcStride), static_cast<uint32_t>(params.dstStride));
-        }
-#endif
         AscendC::DataCopyPad(dstBytes, srcBytes[tile.batchB * batchBytes + WeightBytes(elementOffset)], params,
                              padParams);
     }
@@ -144,14 +135,6 @@ public:
             l0Event_[i] = pipe->AllocEventID<AscendC::HardEvent::M_MTE1>();
             l0cEvent_[i] = pipe->AllocEventID<AscendC::HardEvent::FIX_M>();
             scaleEvent_[i] = pipe->AllocEventID<AscendC::HardEvent::FIX_MTE2>();
-#if QBMM_X2PG_DEBUG
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::PRINTF("[X2PG][events] slot=%u input=%d L0=%d L0C=%d scale=%d\n",
-                                static_cast<uint32_t>(i), static_cast<int32_t>(inputEvent_[i]),
-                                static_cast<int32_t>(l0Event_[i]), static_cast<int32_t>(l0cEvent_[i]),
-                                static_cast<int32_t>(scaleEvent_[i]));
-            }
-#endif
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
@@ -196,12 +179,6 @@ public:
         debugGroup_ = AscendC::GetBlockIdx() == 0 && tile.batchC == 0UL &&
                       tile.mOffset == 0UL && tile.nOffset == 0UL && groupIndex < 3UL;
         debugGroupIndex_ = groupIndex;
-        if (debugGroup_) {
-            AscendC::PRINTF("[X2PG][group begin] g=%u baseK=%u kL1=%u dbL0C=%u\n",
-                            static_cast<uint32_t>(groupIndex),
-                            static_cast<uint32_t>(tilingData_->matmulTiling.baseK),
-                            static_cast<uint32_t>(kL1_), static_cast<uint32_t>(l0cBufferCount_));
-        }
 #endif
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -258,10 +235,6 @@ public:
     __aicore__ inline void End()
     {
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
-#if QBMM_X2PG_DEBUG
-            AscendC::PRINTF("[X2PG][end slot begin] block=%u slot=%u\n",
-                            static_cast<uint32_t>(AscendC::GetBlockIdx()), static_cast<uint32_t>(i));
-#endif
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[i]);
             QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE2_S>(pipe_, 51U, i);
             AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
@@ -276,17 +249,13 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
-#if QBMM_X2PG_DEBUG
-            AscendC::PRINTF("[X2PG][end slot released] block=%u slot=%u\n",
-                            static_cast<uint32_t>(AscendC::GetBlockIdx()), static_cast<uint32_t>(i));
-#endif
         }
         AscendC::SetMMLayoutTransform(false);
         QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 55U);
     }
 
 private:
-    // PRINTF alone only proves scalar submission. These bounded diagnostics
+    // Optional diagnostic fences preserve pipeline completion checks without logging.
     // wait for the producing pipeline on the first three groups of tile 0.
     // stage: 1=scale-ready, 2=L0C-ready, 3=MMAD-complete, 4=Fixpipe-complete.
     // Input/L0 diagnostics: 21=L1 reusable, 22=A1 ready, 23=B1 ready,
@@ -297,8 +266,6 @@ private:
     {
 #if QBMM_X2PG_DEBUG
         if (debugGroup_) {
-            AscendC::PRINTF("[X2PG][stage wait] g=%u stage=%u\n",
-                            static_cast<uint32_t>(debugGroupIndex_), stage);
             const AscendC::TEventID eventId = pipe_->FetchEventID<Event>();
             AscendC::SetFlag<Event>(eventId);
             AscendC::WaitFlag<Event>(eventId);
@@ -309,8 +276,6 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::M_S>(scalarEventId);
                 AscendC::WaitFlag<AscendC::HardEvent::M_S>(scalarEventId);
             }
-            AscendC::PRINTF("[X2PG][stage done] g=%u stage=%u\n",
-                            static_cast<uint32_t>(debugGroupIndex_), stage);
         }
 #endif
     }
@@ -346,11 +311,6 @@ private:
                                            uint8_t bufferId)
     {
 #if QBMM_X2PG_DEBUG
-        if (debugGroup_) {
-            AscendC::PRINTF("[X2PG][input begin] g=%u slot=%u kOffset=%u K=%u M=%u N=%u\n",
-                            static_cast<uint32_t>(debugGroupIndex_), static_cast<uint32_t>(bufferId),
-                            static_cast<uint32_t>(kOffset), currentK, tile.actualM, tile.actualN);
-        }
 #endif
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
         DebugFence<AscendC::HardEvent::MTE2_S>(21U);

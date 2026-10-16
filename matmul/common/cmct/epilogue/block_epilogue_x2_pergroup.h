@@ -92,22 +92,14 @@ public:
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
 #if QBMM_X2PG_DEBUG
         if (AscendC::GetBlockIdx() == 0 && m0Index == 0UL && debugSamples_ < 3U) {
-            // Scalar samples must wait for actual DMA/Vector completion. Only
-            // the first row of the first three consumed groups is printed.
+            // Retain optional completion fences for the first three groups;
+            // scalar tensor samples and diagnostic printing have been removed.
             const auto dmaEvent = pipe_->FetchEventID<AscendC::HardEvent::MTE2_S>();
             AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(dmaEvent);
             const auto vecEvent = pipe_->FetchEventID<AscendC::HardEvent::V_S>();
             AscendC::SetFlag<AscendC::HardEvent::V_S>(vecEvent);
             AscendC::WaitFlag<AscendC::HardEvent::V_S>(vecEvent);
-            AscendC::PRINTF("[X2PG][Vector done] g=%u ubSlot=%u\n",
-                            static_cast<uint32_t>(group), static_cast<uint32_t>(slot));
-            for (uint32_t i = 0; i < QbmmX2PerGroupMin(actualN, 8UL); ++i) {
-                AscendC::PRINTF("[X2PG][sample] g=%u i=%u partial=%f acc=%f\n",
-                                static_cast<uint32_t>(group), i,
-                                static_cast<float>(groupResult_[slot].GetValue(i)),
-                                static_cast<float>(accumulation.GetValue(i)));
-            }
             ++debugSamples_;
         }
 #endif

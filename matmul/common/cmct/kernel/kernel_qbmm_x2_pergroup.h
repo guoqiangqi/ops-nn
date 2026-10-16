@@ -56,12 +56,6 @@ private:
         // Idle cores also seed and drain both credits, without waiting for data.
         aiv.BeginProcess();
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
-#if QBMM_X2PG_DEBUG
-        const uint64_t totalTileCount = scheduler.GetTotalCnt();
-        AscendC::PRINTF("[X2PG][schedule] block=%u blocks=%u totalTiles=%lu idle=%u\n",
-                        static_cast<uint32_t>(blockIdx_), static_cast<uint32_t>(blockNum_), totalTileCount,
-                        static_cast<uint32_t>(blockIdx_ >= totalTileCount));
-#endif
         QbmmX2PerGroupTile tile{};
         while (scheduler.GetTile(tile)) {
             for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
@@ -80,28 +74,14 @@ private:
                         QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
                     groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
                     aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
-#if QBMM_X2PG_DEBUG
-                    if (blockIdx_ == 0UL && tile.batchC == 0UL && tile.mOffset == 0UL &&
-                        tile.nOffset == 0UL && m0Index == 0UL && group < 3UL) {
-                        AscendC::PRINTF("[X2PG][MIX group] g=%u slot=%u K=%u M=%u N=%u\n",
-                                        static_cast<uint32_t>(group), static_cast<uint32_t>(slot), groupK,
-                                        halfTile.actualM, halfTile.actualN);
-                    }
-#endif
                 }
             }
             aiv.StoreTile(tile);
         }
-#if QBMM_X2PG_DEBUG
-        AscendC::PRINTF("[X2PG][finish begin] block=%u\n", static_cast<uint32_t>(blockIdx_));
-#endif
         // Confirm final GM output writes and Vector completion before draining.
         QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::MTE3_V>(pipe_, 40U);
         DrainRingCredits();
         groupMmad_.End();
-#if QBMM_X2PG_DEBUG
-        AscendC::PRINTF("[X2PG][MIX done] block=%u\n", static_cast<uint32_t>(blockIdx_));
-#endif
     }
 
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
@@ -113,10 +93,6 @@ private:
     __aicore__ inline void DrainRingCredits()
     {
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-#if QBMM_X2PG_DEBUG
-            AscendC::PRINTF("[X2PG][credit drain begin] block=%u slot=%u\n",
-                            static_cast<uint32_t>(blockIdx_), static_cast<uint32_t>(slot));
-#endif
             WaitForRingCredit(slot);
             QbmmX2PerGroupDebugFinishFence<AscendC::HardEvent::FIX_S>(pipe_, 41U, slot);
         }

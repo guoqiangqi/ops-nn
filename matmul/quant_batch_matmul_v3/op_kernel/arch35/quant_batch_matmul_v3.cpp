@@ -13,9 +13,9 @@
  * \brief
  */
 
-// Temporary, bounded TTK diagnostics. Set to 0 before measuring performance.
+// Performance default: no diagnostic prints or diagnostic pipeline fences.
 #ifndef QBMM_X2PG_DEBUG
-#define QBMM_X2PG_DEBUG 1
+#define QBMM_X2PG_DEBUG 0
 #endif
 
 #include "../../inc/macro.h"
@@ -358,43 +358,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                                                            GM_ADDR bias, GM_ADDR pertokenScale, GM_ADDR y,
                                                            GM_ADDR workSpace, GM_ADDR tiling)
 {
-#if defined(__NPU_ARCH__) && QBMM_X2PG_DEBUG
-    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP) {
-        if (AscendC::GetBlockIdx() == 0) {
-            AscendC::PRINTF("[X2PG][entry] arch=%u KT=%d API=%d batchMode=%d transB=%d\n",
-                            static_cast<uint32_t>(__NPU_ARCH__), TPL_KERNELTYPE, TPL_APILEVEL,
-                            TPL_BATCHMODE, TPL_BTRANS);
-            AscendC::PRINTF("[X2PG][args] x1=%lu x2=%lu scale=%lu y=%lu workspace=%lu\n",
-                            reinterpret_cast<uint64_t>(x1), reinterpret_cast<uint64_t>(x2),
-                            reinterpret_cast<uint64_t>(scale), reinterpret_cast<uint64_t>(y),
-                            reinterpret_cast<uint64_t>(workSpace));
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-            AscendC::PRINTF("[X2PG][entry] cube-to-l0c gate enabled\n");
-#else
-            AscendC::PRINTF("[X2PG][entry] cube-to-l0c gate DISABLED: pergroup dispatch excluded\n");
-#endif
-        }
-    }
-#endif
     if (workSpace == nullptr) {
-#if defined(__NPU_ARCH__) && QBMM_X2PG_DEBUG
-        if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP) {
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::PRINTF("[X2PG][entry] EARLY RETURN: null workspace\n");
-            }
-        }
-#endif
         return;
     }
     TPipe tPipe;
     GM_ADDR user1 = GetUserWorkspace(workSpace);
-#if defined(__NPU_ARCH__) && QBMM_X2PG_DEBUG
-    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP) {
-        if (AscendC::GetBlockIdx() == 0) {
-            AscendC::PRINTF("[X2PG][entry] userWorkspace=%lu\n", reinterpret_cast<uint64_t>(user1));
-        }
-    }
-#endif
     if (user1 == nullptr) {
         return;
     }
@@ -417,11 +385,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
         QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0)>(
             x1, x2, scale, bias, y, tilingData, &tPipe);
-#if QBMM_X2PG_DEBUG
-        // TPipe is still alive here; its destructor runs after the return below.
-        AscendC::PRINTF("[A8W4][return pending] block=%u\n",
-                        static_cast<uint32_t>(AscendC::GetBlockIdx()));
-#endif
         return;
     }
 #endif
@@ -713,58 +676,12 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         // in UB. The shared BasicAPI tilingData is reused (no dedicated per-group struct, plan P1/D1).
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP &&
                       TPL_APILEVEL == TPL_API_LEVEL_BASIC) { // Kernel Type = 12;
-#if QBMM_X2PG_DEBUG
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::PRINTF("[X2PG][dispatch] selected X2 pergroup\n");
-            }
-#endif
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
-#if QBMM_X2PG_DEBUG
-            if (AscendC::GetBlockIdx() == 0) {
-                uint32_t debugIsAic = 0;
-                uint32_t debugIsAiv = 0;
-                if ASCEND_IS_AIC { debugIsAic = 1; }
-                if ASCEND_IS_AIV { debugIsAiv = 1; }
-                AscendC::PRINTF("[X2PG][core] ASCEND_IS_AIC=%u ASCEND_IS_AIV=%u\n",
-                                debugIsAic, debugIsAiv);
-#ifdef __DAV_CUBE__
-                AscendC::PRINTF("[X2PG][core] __DAV_CUBE__ defined\n");
-#endif
-#ifdef __DAV_VEC__
-                AscendC::PRINTF("[X2PG][core] __DAV_VEC__ defined\n");
-#endif
-#ifdef SPLIT_CORE_CUBE
-                AscendC::PRINTF("[X2PG][core] SPLIT_CORE_CUBE defined\n");
-#endif
-#ifdef SPLIT_CORE_VEC
-                AscendC::PRINTF("[X2PG][core] SPLIT_CORE_VEC defined\n");
-#endif
-                AscendC::PRINTF("[X2PG][tiling] M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u G=%u\n",
-                                static_cast<uint32_t>(tilingData.matmulTiling.m),
-                                static_cast<uint32_t>(tilingData.matmulTiling.n),
-                                static_cast<uint32_t>(tilingData.matmulTiling.k),
-                                static_cast<uint32_t>(tilingData.matmulTiling.baseM),
-                                static_cast<uint32_t>(tilingData.matmulTiling.baseN),
-                                static_cast<uint32_t>(tilingData.matmulTiling.baseK),
-                                static_cast<uint32_t>(tilingData.params.groupSizeK));
-                AscendC::PRINTF("[X2PG][init] begin\n");
-            }
-#endif
             QuantBatchMatmulV3::QuantBatchMatmulV3X2PerGroup<DTYPE_X1, DTYPE_X2, int32_t, DTYPE_SCALE, half, float,
                                                              DTYPE_Y, transB>
                 op;
             op.Init(x1, x2, scale, bias, y, user1, &tilingData, &tPipe);
-#if QBMM_X2PG_DEBUG
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::PRINTF("[X2PG][init] complete\n");
-            }
-#endif
             op.Process();
-#if QBMM_X2PG_DEBUG
-            if (AscendC::GetBlockIdx() == 0) {
-                AscendC::PRINTF("[X2PG][process] complete\n");
-            }
-#endif
         }
 #endif
 #if CUBE_TEMPLATE_ND && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(DT_INT8) && \

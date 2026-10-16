@@ -38,15 +38,12 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// End-of-task diagnostics run on every block, including idle blocks. Unlike
-// a scalar PRINTF alone, each "done" marker follows a pipeline-to-scalar wait.
+// Optional end-of-task diagnostic fences run on every block, including idle blocks.
 template <AscendC::HardEvent Event>
 __aicore__ inline void QbmmX2PerGroupDebugFinishFence(AscendC::TPipe* pipe, uint32_t stage,
                                                     uint32_t slot = 0U)
 {
 #if QBMM_X2PG_DEBUG
-    const uint32_t block = static_cast<uint32_t>(AscendC::GetBlockIdx());
-    AscendC::PRINTF("[X2PG][finish wait] block=%u stage=%u slot=%u\n", block, stage, slot);
     const AscendC::TEventID eventId = pipe->FetchEventID<Event>();
     AscendC::SetFlag<Event>(eventId);
     AscendC::WaitFlag<Event>(eventId);
@@ -59,7 +56,6 @@ __aicore__ inline void QbmmX2PerGroupDebugFinishFence(AscendC::TPipe* pipe, uint
         AscendC::SetFlag<AscendC::HardEvent::V_S>(scalarEventId);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(scalarEventId);
     }
-    AscendC::PRINTF("[X2PG][finish done] block=%u stage=%u slot=%u\n", block, stage, slot);
 #endif
 }
 

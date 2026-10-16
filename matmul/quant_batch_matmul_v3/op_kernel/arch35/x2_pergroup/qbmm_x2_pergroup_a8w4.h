@@ -51,15 +51,6 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     typename Kernel::Params params{{x1, x2, scale, bias, y}, MakeX2PerGroupCmctTiling(data)};
-#if QBMM_X2PG_DEBUG
-    if (AscendC::GetBlockIdx() == 0) {
-        AscendC::PRINTF("[X2PG][CMCT] weightBits=%u transB=%u directUB=1 M=%u N=%u K=%u G=%u\n",
-                        static_cast<uint32_t>(8 / WeightPolicy::ELEMENTS_PER_BYTE),
-                        static_cast<uint32_t>(TransB), static_cast<uint32_t>(data.matmulTiling.m),
-                        static_cast<uint32_t>(data.matmulTiling.n), static_cast<uint32_t>(data.matmulTiling.k),
-                        static_cast<uint32_t>(data.params.groupSizeK));
-    }
-#endif
     Kernel kernel;
     kernel(params, pipe);
 }
