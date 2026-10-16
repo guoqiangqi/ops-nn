@@ -104,7 +104,8 @@ bool MakeReshape(Graph& graph, const std::string& name, const TensorDesc& input,
                  Format format, GNode& node, TensorDesc& output)
 {
     output = WithShapeAndFormat(input, shape, format);
-    return MakeNode(graph, name, "Reshape", input, output, node) && node.SetAttr("shape", shape) == GRAPH_SUCCESS;
+    auto shapeAttr = shape;
+    return MakeNode(graph, name, "Reshape", input, output, node) && node.SetAttr("shape", shapeAttr) == GRAPH_SUCCESS;
 }
 
 bool MakeTranspose(Graph& graph, const std::string& name, const TensorDesc& input, const std::vector<int64_t>& perm,
@@ -114,8 +115,9 @@ bool MakeTranspose(Graph& graph, const std::string& name, const TensorDesc& inpu
     transposeInput.SetFormat(FORMAT_ND);
     transposeInput.SetOriginFormat(FORMAT_ND);
     output = WithShapeAndFormat(input, Permute(input.GetShape().GetDims(), perm), format);
+    auto permAttr = perm;
     if (!MakeNode(graph, name, "TransposeD", transposeInput, output, node) ||
-        node.SetAttr("perm", perm) != GRAPH_SUCCESS) {
+        node.SetAttr("perm", permAttr) != GRAPH_SUCCESS) {
         return false;
     }
     return !isA16W8 || node.SetAttr("groups", groups) == GRAPH_SUCCESS;
@@ -317,12 +319,13 @@ bool InsertWeightConversion(Graph& graph, GNode& conv, const GNodePtr& filterNod
             return false;
         }
     }
+    bool processed = true;
     if (graph.AddDataEdge(nodes.back(), kOutputIndex, conv, kFilterIndex) != GRAPH_SUCCESS ||
-        !UpdateDtypes(conv, weightDesc) || conv.SetAttr(kProcessedAttr, true) != GRAPH_SUCCESS) {
+        !UpdateDtypes(conv, weightDesc) || conv.SetAttr(kProcessedAttr, processed) != GRAPH_SUCCESS) {
         return false;
     }
-    OPS_LOG_I(kPassName, "%s applied to %s (A16W8=%d, groups=%ld)", kMigratedLogTag, convName.GetString(),
-              static_cast<int>(plan.isA16W8), static_cast<long>(plan.groups));
+    OP_LOGI(kPassName, "%s applied to %s (A16W8=%d, groups=%ld)", kMigratedLogTag, convName.GetString(),
+            static_cast<int>(plan.isA16W8), static_cast<long>(plan.groups));
     return true;
 }
 } // namespace
@@ -330,7 +333,7 @@ bool InsertWeightConversion(Graph& graph, GNode& conv, const GNodePtr& filterNod
 Status Conv2DTransposeWeightTransFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     (void)passContext;
-    OPS_LOG_I(kPassName, "%s pass invoked", kMigratedLogTag);
+    OP_LOGI(kPassName, "%s pass invoked", kMigratedLogTag);
     if (graph == nullptr || !graph->IsValid() || !IsFuseSoc()) {
         return GRAPH_NOT_CHANGED;
     }
@@ -360,7 +363,7 @@ Status Conv2DTransposeWeightTransFusionPass::Run(GraphPtr& graph, CustomPassCont
             continue;
         }
         if (!InsertWeightConversion(*graph, conv, filterPair.first, filterPair.second, filterDesc, plan)) {
-            OPS_LOG_E(kPassName, "Insert weight conversion failed.");
+            OP_LOGE(kPassName, "Insert weight conversion failed.");
             return FAILED;
         }
         ++changed;
