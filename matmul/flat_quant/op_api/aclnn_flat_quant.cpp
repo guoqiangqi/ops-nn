@@ -71,14 +71,23 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_REGBASE 
     op::DataType::DT_INT32, op::DataType::DT_INT4, op::DataType::DT_FLOAT4_E2M1};
 
 // DAV_9201/DAV_9202 (v121) only: hif4 quantization (checked separately, not in REGBASE to keep DAV_3510 clean)
+// DT_HIFLOAT4/DT_HIFLOAT4_SCALE is only supported in CANN 9.3.0 and later; fall back to empty list on lower versions
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4};
+#else
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {};
+#endif
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_REGBASE = {op::DataType::DT_FLOAT,
                                                                                      op::DataType::DT_FLOAT8_E8M0};
 
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4_SCALE};
+#else
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {};
+#endif
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
