@@ -42,7 +42,7 @@ ge::graphStatus Conv2dBaseTiling::GetDisContinuousFlag()
     auto viewStridePtr = context_->GetInputStride(INPUT_FMAP_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, viewStridePtr);
     // check continuous
-    if (viewStridePtr->GetStride(FORMAT_NCHW_N_INDEX) == 0) {
+    if (viewStridePtr->GetDimNum() == 0 || viewStridePtr->GetStride(FORMAT_NCHW_N_INDEX) == 0) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -429,7 +429,7 @@ ge::graphStatus Conv2dBaseTiling::CheckInputDesc()
     bool formatMatchTag = false;
     std::vector<std::vector<ge::Format>> supportFormats;
     std::stringstream ss;
-    convBase_.GetSupportedFormats(flagInfo_.quantFlag, true, ss, supportFormats);
+    convBase_.GetSupportedFormats(true, ss, supportFormats);
     for (uint8_t kindId = 0; kindId < supportFormats.size(); kindId++) {
         if (ConvArrMatch(paramInfo_.paramsFormat, supportFormats[kindId], paramInfo_.paramsFormat.size())) {
             formatMatchTag = true;

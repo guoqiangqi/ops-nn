@@ -8,27 +8,27 @@
 <th style="text-align:center; width:100px">是否支持</th>
 </tr>
 <tr>
-<td><term>Ascend 950PR/Ascend 950DT</term></td>
+<td><term>Ascend 950PR&950DT系列产品</term></td>
 <td style="text-align:center">√</td>
 </tr>
 <tr>
-<td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
+<td><term>Atlas A3系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
 <tr>
-<td><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term></td>
+<td><term>Atlas A2系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
 <tr>
-<td><term>Atlas 200I/500 A2 推理产品</term></td>
+<td><term>Atlas 200I/500 A2推理产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
 <tr>
-<td><term>Atlas 推理系列产品</term></td>
+<td><term>Atlas推理系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
 <tr>
-<td><term>Atlas 训练系列产品</term></td>
+<td><term>Atlas训练系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
 </table>
@@ -138,7 +138,7 @@
 <tr>
 <td>groups</td>
 <td>可选属性</td>
-<td>从输入通道到输出通道的块链接个数，必须满足groups × filter的in_channels维度 = x的in_channels维度。支持范围 [1, 65535]。</td>
+<td>从输入通道到输出通道的块连接个数，必须满足groups × filter的in_channels维度 = x的in_channels维度。支持范围 [1, 65535]。</td>
 <td>INT32</td>
 <td>-</td>
 </tr>
@@ -175,7 +175,7 @@
 
 ## 约束说明
 
-- Ascend 950PR/Ascend 950DT：
+- Ascend 950PR&950DT系列产品：
   - `x`的数据类型必须与`filter`一致。
   - 对于`filter`输入，`H`、`W`的大小应该在 [1, 511] 的范围内。
   - `x`、`filter`、`bias`、`scale`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内。
