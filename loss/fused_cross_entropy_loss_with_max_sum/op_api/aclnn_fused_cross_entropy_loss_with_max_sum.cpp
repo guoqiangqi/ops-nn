@@ -29,7 +29,7 @@ using namespace op;
 extern "C" {
 #endif
 static const int64_t DIM0 = 0;
-static const int64_t LOGISTS_MAX = 1;
+static const int64_t LOGITS_MAX = 1;
 static const int64_t VOCAB_DIM = 2;
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_LOGITS = {DataType::DT_FLOAT};
@@ -47,6 +47,10 @@ static inline bool CheckNotNull(const aclTensor* logitsMax, const aclTensor* sum
     OP_CHECK_NULL(lossOut, return false);
     if (vocabParallelLogitsOptional != nullptr) {
         OP_CHECK_NULL(softMaxOutOptional, return false);
+    }
+    if (vocabParallelLogitsOptional == nullptr && softMaxOutOptional != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "softMaxOutOptional must be null when vocabParallelLogitsOptional is null.");
+        return false;
     }
     return true;
 }
@@ -73,8 +77,8 @@ static inline bool CheckShape(const aclTensor* logitsMax, const aclTensor* sumEx
                               const aclTensor* predictedLogits, const aclTensor* vocabParallelLogitsOptional,
                               const aclTensor* lossOut, const aclTensor* softMaxOutOptional)
 {
-    OP_CHECK_MAX_DIM(logitsMax, LOGISTS_MAX, return false);
-    OP_CHECK_MIN_DIM(logitsMax, LOGISTS_MAX, return false);
+    OP_CHECK_MAX_DIM(logitsMax, LOGITS_MAX, return false);
+    OP_CHECK_MIN_DIM(logitsMax, LOGITS_MAX, return false);
 
     OP_CHECK_SHAPE_NOT_EQUAL(logitsMax, sumExpLogits, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(logitsMax, predictedLogits, return false);
@@ -96,17 +100,17 @@ static aclnnStatus CheckParams(const aclTensor* logitsMax, const aclTensor* sumE
                                aclTensor* softMaxOutOptional)
 {
     // 错误码等DFX方案细化后刷新，错误日志在check接口内打印
-    // 1. 检查参数是否为空指针
+    // 检查参数是否为空指针
     CHECK_RET(CheckNotNull(logitsMax, sumExpLogits, predictedLogits, lossOut, vocabParallelLogitsOptional,
                            softMaxOutOptional),
               ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
+    // 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut,
                               softMaxOutOptional),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查shape是否满足约束
+    // 检查shape是否满足约束
     CHECK_RET(
         CheckShape(logitsMax, sumExpLogits, predictedLogits, vocabParallelLogitsOptional, lossOut, softMaxOutOptional),
         ACLNN_ERR_PARAM_INVALID);
@@ -159,12 +163,12 @@ aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(
     auto result = l0op::FusedCrossEntropyLossWithMaxSum(
         logitsMaxContiguous, sumExpLogitsContiguous, predictedLogitsContiguous, labelSmoothing, inputOptional,
         weightOptional, vocabParallelLogitsOptionalContiguous, lossOut, softMaxOutOptional, uniqueExecutor.get());
-    auto viewCopylossOutResult = l0op::ViewCopy(std::get<0>(result), lossOut, uniqueExecutor.get());
-    CHECK_RET(viewCopylossOutResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto viewCopyLossOutResult = l0op::ViewCopy(std::get<0>(result), lossOut, uniqueExecutor.get());
+    CHECK_RET(viewCopyLossOutResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (vocabParallelLogitsOptional != nullptr) {
-        auto viewCopysoftMaxOutOptionalResult = l0op::ViewCopy(std::get<1>(result), softMaxOutOptional,
+        auto viewCopySoftMaxOutOptionalResult = l0op::ViewCopy(std::get<1>(result), softMaxOutOptional,
                                                                uniqueExecutor.get());
-        CHECK_RET(viewCopysoftMaxOutOptionalResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(viewCopySoftMaxOutOptionalResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
