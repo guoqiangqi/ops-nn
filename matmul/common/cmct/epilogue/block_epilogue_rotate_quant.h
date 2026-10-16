@@ -489,7 +489,7 @@ private:
             aReg = CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = UpdateMask<bfloat16_t>(count);
 
-            LoadAlign<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            DataCopy<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
             if constexpr (needExp) {
                 And((RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg0, expMaskBF16, maskReg);
                 And((RegTensor<uint16_t>&)vSrcReg1, (RegTensor<uint16_t>&)vSrcReg1, expMaskBF16, maskReg);
@@ -532,7 +532,7 @@ private:
             aReg = CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = UpdateMask<bfloat16_t>(count);
 
-            LoadAlign<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            DataCopy<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
             And((RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg0, absMask16Bit, maskReg);
             And((RegTensor<uint16_t>&)vSrcReg1, (RegTensor<uint16_t>&)vSrcReg1, absMask16Bit, maskReg);
             Max(vdMaxExp, (RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg1, maskReg);
@@ -590,7 +590,7 @@ private:
         MaskReg preMaskScale;
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint16_t>(scaleNum);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
+            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
 
             if constexpr (isDynamic) {
                 And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
@@ -668,7 +668,7 @@ private:
         MaskReg dataMaskB16Half = UpdateMask<uint16_t>(SixtyFour);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint32_t>(scaleNum);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
+            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
 
             Cast<float, bfloat16_t, castTraitZero>((RegTensor<float>&)max32, (RegTensor<bfloat16_t>&)max16,
                                                    preMaskScale);
@@ -679,16 +679,16 @@ private:
             ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
             And(man32, max32, manMaskFP32, preMaskScale);
 
-            Compares<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, preMaskScale);
-            Compares<uint32_t, CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, preMaskScale);
-            Compares<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
-            And(p0, p0, p1, preMaskScale);
-            And(p0, p0, p2, preMaskScale);
+            CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, NUMBER_ZERO, preMaskScale);
+            CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32, NUMBER_TWO_FIVE_FOUR, preMaskScale);
+            CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_ZERO, preMaskScale);
+            MaskAnd(p0, p0, p1, preMaskScale);
+            MaskAnd(p0, p0, p2, preMaskScale);
             if constexpr (isFP8) {
-                Compares<uint32_t, CMPMODE::EQ>(p1, exp32, NUMBER_ZERO, preMaskScale);
-                Compares<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_HALF, preMaskScale);
-                And(p1, p1, p2, preMaskScale);
-                Or(p0, p0, p1, preMaskScale);
+                CompareScalar<uint32_t, CMPMODE::EQ>(p1, exp32, NUMBER_ZERO, preMaskScale);
+                CompareScalar<uint32_t, CMPMODE::GT>(p2, man32, NUMBER_HALF, preMaskScale);
+                MaskAnd(p1, p1, p2, preMaskScale);
+                MaskOr(p0, p0, p1, preMaskScale);
             }
 
             Adds(expAddOne32, exp32, 1, preMaskScale);
@@ -732,12 +732,12 @@ private:
             dataMask1 = UpdateMask<bfloat16_t>(oneRepeatSize);
             dataMask2 = UpdateMask<bfloat16_t>(oneRepeatSize);
 
-            LoadAlign<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcPtr,
-                                                                                            128 * 2);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(halfScaleForMul, src2Ptr, 8);
+            DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcPtr,
+                                                                                           128 * 2);
+            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(halfScaleForMul, src2Ptr, 8);
 
             if constexpr (needClamp) {
-                LoadAlign<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
+                DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
                 Xor((RegTensor<uint16_t>&)vnegLimitReg, (RegTensor<uint16_t>&)vLimitReg, signMaskBF16, dataMask1);
                 Max(vdExp0, vdExp0, vnegLimitReg, dataMask1);
                 Max(vdExp1, vdExp1, vnegLimitReg, dataMask1);
@@ -751,9 +751,9 @@ private:
             Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp0FP4, vdExp0, dataMask1);
             Cast<fp4x2_e2m1_t, bfloat16_t, castTrait>(vdExp1FP4, vdExp1, dataMask2);
 
-            StoreAlign<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
+            DataCopy<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
                 dstPtr, (RegTensor<int8_t>&)vdExp0FP4, 64, dataMask1);
-            StoreAlign<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
+            DataCopy<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK4_B32>(
                 dstPtr, (RegTensor<int8_t>&)vdExp1FP4, 64, dataMask2);
         }
     }
@@ -785,12 +785,12 @@ private:
         for (uint16_t i = 0; i < repeatTimes; i++) {
             aReg = CreateAddrReg<uint16_t>(i, oneRepeatSize);
 
-            LoadAlign<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcPtr,
-                                                                                            128 * 2);
-            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(halfScaleForMul, src2Ptr, 8);
+            DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcPtr,
+                                                                                           128 * 2);
+            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(halfScaleForMul, src2Ptr, 8);
 
             if constexpr (needClamp) {
-                LoadAlign<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
+                DataCopy<bfloat16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_E2B_B16>(vLimitReg, src3Ptr, 8);
                 Xor((RegTensor<uint16_t>&)vnegLimitReg, (RegTensor<uint16_t>&)vLimitReg, signMaskBF16, dataMaskB16);
                 Max(vdExp0, vdExp0, vnegLimitReg, dataMaskB16);
                 Max(vdExp1, vdExp1, vnegLimitReg, dataMaskB16);
@@ -818,7 +818,7 @@ private:
             Add((RegTensor<uint8_t>&)vdExp0FP8Zero, (RegTensor<uint8_t>&)vdExp0FP8Zero,
                 (RegTensor<uint8_t>&)vdExp1FP8Zero, dataMaskB8);
 
-            StoreAlign<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_NORM_B8>(
+            DataCopy<int8_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_NORM_B8>(
                 dstPtr, (RegTensor<int8_t>&)vdExp0FP8Zero, 128 * 2, dataMaskB8);
         }
     }
@@ -834,9 +834,9 @@ private:
             auto srcUb = scaleAddr + mIdx * scaleBlockN;
             auto dstUb = scaleBlkAddr + mIdx * SCALE_STORE_STRIDE;
 
-            LoadUnAlignPre(u0, srcUb);
-            LoadUnAlign(vReg0, u0, srcUb);
-            StoreAlign<int8_t, StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
+            DataCopyUnAlignPre(u0, srcUb);
+            DataCopyUnAlign(vReg0, u0, srcUb);
+            DataCopy<int8_t, StoreDist::DIST_NORM_B8>(dstUb, vReg0, maskScaleN);
         }
     }
 
@@ -868,9 +868,9 @@ private:
         UnalignReg u0;
         for (uint16_t i = 0; i < loopNum; ++i) {
             maskReg = UpdateMask<int8_t>(count);
-            LoadUnAlignPre(u0, srcAddr + i * vfLen8);
-            LoadUnAlign(vReg0, u0, srcAddr + i * vfLen8);
-            StoreAlign<int8_t, StoreDist::DIST_NORM_B8>(dstAddr + i * vfLen8, vReg0, maskReg);
+            DataCopyUnAlignPre(u0, srcAddr + i * vfLen8);
+            DataCopyUnAlign(vReg0, u0, srcAddr + i * vfLen8);
+            DataCopy<int8_t, StoreDist::DIST_NORM_B8>(dstAddr + i * vfLen8, vReg0, maskReg);
         }
     }
 };
