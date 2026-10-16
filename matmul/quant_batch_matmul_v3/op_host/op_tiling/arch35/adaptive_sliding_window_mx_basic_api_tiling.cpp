@@ -122,7 +122,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint
     scaleFactor = static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() {
+    return IsMxBasicApiCapable(inputParams_);
+ }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
