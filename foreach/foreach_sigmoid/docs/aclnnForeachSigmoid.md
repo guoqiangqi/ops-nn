@@ -1,7 +1,5 @@
 # aclnnForeachSigmoid
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_sigmoid)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -101,7 +99,7 @@ aclnnStatus aclnnForeachSigmoid(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
