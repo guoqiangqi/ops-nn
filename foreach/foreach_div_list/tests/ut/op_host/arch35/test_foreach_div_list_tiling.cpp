@@ -320,6 +320,7 @@ struct TilingRunResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     CapturedError error;       // 首错快照；count == 0 表示 tiling 失败但无上报
     size_t duplicateCount = 0; // 二次读取的记录数；非 0 即重复上报
+    uint64_t tilingKey = 0;
 };
 
 ForeachTensorSpec MakeSpec(const std::initializer_list<int64_t>& dims, ge::DataType dtype)
@@ -471,6 +472,9 @@ TilingRunResult TilingRunner::Run(const std::vector<std::vector<ForeachTensorSpe
     // 每个用例独立 ErrorManager 上下文；失败后快照首错，再二次读取确认无重复上报。
     ScopedErrorContext errorContext;
     result.status = opImpl->tiling(tilingContext);
+    if (result.status == ge::GRAPH_SUCCESS) {
+        result.tilingKey = tilingContext->GetTilingKey();
+    }
     result.error = CaptureError();
     result.duplicateCount = CaptureError().count;
     return result;
@@ -676,4 +680,45 @@ TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_first_error_
     EXPECT_EQ(result.error.code, "EZ0009");
     EXPECT_EQ(ErrorValue(result.error, "param_name"), "x2");
     EXPECT_EQ(result.duplicateCount, 0U) << "duplicate report detected";
+}
+
+namespace {
+
+void RunPairCase(const std::vector<ForeachTensorSpec>& x1, const std::vector<ForeachTensorSpec>& x2,
+                 ge::graphStatus expectStatus, uint64_t expectKey = 0)
+{
+    TilingRunner runner;
+    ASSERT_TRUE(runner.Init());
+    auto result = runner.Run({x1, x2}, x1);
+    ASSERT_EQ(result.status, expectStatus);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_EQ(result.tilingKey, expectKey);
+    }
+}
+
+} // namespace
+
+// x1 holds two tensors but x2 only one: the kernel would evaluate SimtGetTensorAddr(x2List, 1).
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_shorter_x2_tensor_list)
+{
+    RunPairCase(MakeList(2, {4, 4}, ge::DT_FLOAT), MakeList(1, {4, 4}, ge::DT_FLOAT), ge::GRAPH_FAILED);
+}
+
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_x2_dtype_mismatch)
+{
+    RunPairCase(MakeList(2, {4, 4}, ge::DT_FLOAT), MakeList(2, {4, 4}, ge::DT_FLOAT16), ge::GRAPH_FAILED);
+}
+
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_x2_shape_mismatch)
+{
+    auto x2 = MakeList(2, {4, 4}, ge::DT_FLOAT);
+    x2[1] = MakeSpec({2, 4}, ge::DT_FLOAT);
+    RunPairCase(MakeList(2, {4, 4}, ge::DT_FLOAT), x2, ge::GRAPH_FAILED);
+}
+
+// The matched pair must keep tiling unchanged: same success and same dtype-based tiling key.
+TEST_F(foreach_div_list_arch35_tiling_test, foreach_div_list_arch35_matched_tensor_list_pair)
+{
+    const std::vector<ForeachTensorSpec> x1 = {MakeSpec({4, 4}, ge::DT_FLOAT), MakeSpec({2, 3}, ge::DT_FLOAT)};
+    RunPairCase(x1, x1, ge::GRAPH_SUCCESS, 0);
 }
