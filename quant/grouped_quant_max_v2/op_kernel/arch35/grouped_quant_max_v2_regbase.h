@@ -304,7 +304,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeMaxB16(
         AscendC::Reg::MaskReg oneMask = AscendC::Reg::UpdateMask<uint16_t>(one);
         AscendC::Reg::Duplicate(absMask, static_cast<uint16_t>(0x7fff));
         AscendC::Reg::Duplicate(totalMax, static_cast<uint16_t>(0));
-        for (int64_t offset = 0; offset < dataCount; offset += 2 * pairCapacity) {
+        const uint16_t loopCount = static_cast<uint16_t>((dataCount + 2 * pairCapacity - 1) /
+                                                         (2 * pairCapacity));
+        for (uint16_t i = 0; i < loopCount; ++i) {
+            const int64_t offset = static_cast<int64_t>(i) * 2 * pairCapacity;
             const uint16_t pairs = static_cast<uint16_t>(
                 (dataCount - offset) / 2 < pairCapacity ? (dataCount - offset) / 2 : pairCapacity);
             uint32_t pairCount = pairs;
