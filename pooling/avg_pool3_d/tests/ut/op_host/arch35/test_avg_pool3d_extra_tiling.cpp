@@ -375,6 +375,27 @@ TEST_F(AvgPool3DExtraTiling, AvgPool3D_SmallKernelNDHWC_Padding_RealDiv)
                          ge::GRAPH_SUCCESS, 211111UL, 64);
 }
 
+// priority 12 SmallKernelNDHWC 单输出退化场景回归用例:
+// count_include_pad=false + divisor_override!=0 触发 RefineShape(kD 10->5, kW 7->6, pad 清零),
+// 且输出空间维全为 1, 并行度只能来自 batch 维(N=11). 修复前 DoUBTiling 会持续缩小 UB 直到
+// 退化成 SPLIT_ROWS(2)+GATHER_MULTI_ROW(1)(inUbSize=720); 修复后应保持 SPLIT_BATCHS(4)+
+// GATHER_MULTI_BATCH(3)(inUbSize=15840)。tiling data 字段顺序:
+// [dim, ksize, stride, dilation, pad, blockFactor/Tail, ubFactorN, outUbFactor{,D,H,W}, loops,
+//  channels, inUbSize, outUbSize, divisorUbSize, gatherMode, copyMode, onceCopyRow, splitMode,
+//  divisor, divisorMode, realCalcDivisor, useTraiTwo]
+TEST_F(AvgPool3DExtraTiling, AvgPool3D_SmallKernelNDHWC_SingleOutput_DivisorOverride)
+{
+    gert::StorageShape xShape = {{11, 10, 11, 11, 13}, {11, 10, 11, 11, 13}};
+    gert::StorageShape yShape = {{11, 1, 1, 1, 13}, {11, 1, 1, 1, 13}};
+    std::vector<int64_t> ksize = {10, 1, 7};
+    std::vector<int64_t> strides = {56, 108, 46};
+    std::vector<int64_t> pads = {5, 0, 1};
+    std::string expectTilingData = "10 11 11 11 1 1 1 5 1 6 5 1 6 1 1 1 0 0 0 0 0 0 0 11 1 1 1 1 11 1 1 1 13 15840 16 "
+                                   "0 3 0 1 4 371 10 0 0 ";
+    ExecuteAvgPool3DCase(xShape, yShape, ksize, strides, pads, false, false, 371, "NDHWC", ge::DT_FLOAT16,
+                         ge::GRAPH_SUCCESS, 200001UL, 64, expectTilingData);
+}
+
 // priority 19 Simt fallback: priority 10 rejected (padding && stride 6 >= 2 * effKsize 6),
 // priority 11 rejected (kernel 3*3*3*2 = 54 < 256)
 TEST_F(AvgPool3DExtraTiling, AvgPool3D_Simt_Fallback)

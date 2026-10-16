@@ -157,6 +157,9 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::BaseCompute()
 
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     Pool3D::GenNdhwcSmallGatherIndex<U, GATHER_MODE>(info, indexLocal, 2);
+    // 索引写入 UB 后，后续 gather 会把它 Load 回寄存器消费，补一次 UB 写后读同步，
+    // 避免向量 gather 读到未就绪的索引导致 UB 越界（vec error）。
+    __VEC_SCOPE__ { Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>(); }
     Pool3dParam paramInfo = {
         {static_cast<uint16_t>(tilingData_->kW), static_cast<uint16_t>(tilingData_->kH),
          static_cast<uint16_t>(tilingData_->kD)},
@@ -366,9 +369,9 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::ComputeMultiDep(const
 
     for (int i = 0; i < outInfo.n; i++) {
         auto srcAddr = xLocalAddr + i * inputInfo.dstStride[3];
-        auto dstAddr = dstLocalAddr + i * outInfo.depth * outInfo.height * outInfo.width;
+        auto dstAddr = dstLocalAddr + i * outInfo.depth * outInfo.height * outInfo.width * channels;
         Pool3DWithOneLoop<T, U, T, OP_TYPE, false, USE_TRAIT_TWO>(
-            dstAddr, xLocalAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb, oneLoopElements,
+            dstAddr, srcAddr, indexAddr, kD, kH, kW, depStrideInUb, rowStrideInUb, colStrideInUb, oneLoopElements,
             tailLoopElements, oneLoopStride, loopD, paramInfo.divisor);
     }
 
@@ -391,7 +394,14 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::ComputeMultiRow(const
 
     uint16_t channels = tilingData_->channels;
     uint32_t repeatElm = oneRepeatNum_ / sizeof(U);
-    uint16_t hFactor = static_cast<uint16_t>(repeatElm / (outInfo.width * channels));
+    // 索引生成器 (GenGatherIndexThreeDim) 以 gatherSize[1]=outUbFactorW 作为每个输出行的元素数
+    // 排布寄存器，这里必须用同一行宽推导每个寄存器承载的输出行数，否则最后一个 w 分块
+    // (outInfo.width < outUbFactorW) 或退化 tiling 下会按错误的行数递推索引导致越界。
+    uint32_t rowWidth = static_cast<uint32_t>(tilingData_->outUbFactorW) * channels;
+    uint16_t hFactor = rowWidth == 0 ? 1 : static_cast<uint16_t>(repeatElm / rowWidth);
+    if (hFactor == 0) {
+        hFactor = 1;
+    }
     uint16_t loopH = static_cast<uint16_t>(outInfo.height / hFactor);
     uint16_t tailH = static_cast<uint16_t>(outInfo.height - loopH * hFactor);
     uint16_t kD = paramInfo.kSize[2];

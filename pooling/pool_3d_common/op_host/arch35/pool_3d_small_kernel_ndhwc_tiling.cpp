@@ -517,15 +517,60 @@ void Pool3DSmallKernelNDHWCTiling::DoUBTilingSingle()
 
 void Pool3DSmallKernelNDHWCTiling::DoUBTiling()
 {
+    // 缩小 UB 的目的是提升并行度（块数）。当并行度已无法再提升时（例如输出空间维全为 1，
+    // 只能按 batch 切分，nLoop * dLoop * hLoop * wLoop 永远达不到 coreNum），继续缩小 UB
+    // 会退化到 SPLIT_ROWS/SPLIT_COLS 这类只搬运部分输入且毫无收益的分支。
+    // 因此记录一份并行度最大的切分（并行度相同时保留 UB 更大的那次），循环结束后回退。
+    struct UbTilingSnapshot {
+        int64_t totalLoop;
+        int64_t ubFactorN;
+        int64_t outUbFactorD;
+        int64_t outUbFactorH;
+        int64_t outUbFactorW;
+        int64_t nLoop;
+        int64_t dLoop;
+        int64_t hLoop;
+        int64_t wLoop;
+        int64_t splitMode;
+    };
+
     int64_t ubStep = BLOCK_SPLIT_THREHOLD / inputData_.dtypeSize;
+    UbTilingSnapshot best{};
+    best.totalLoop = -1;
     do {
         DoUBTilingSingle();
 
-        if (nLoop_ * dLoop_ * hLoop_ * wLoop_ >= static_cast<int64_t>(coreNum_) || isZero_) {
+        UbTilingSnapshot cur{};
+        cur.totalLoop = nLoop_ * dLoop_ * hLoop_ * wLoop_;
+        cur.ubFactorN = ubFactorN_;
+        cur.outUbFactorD = outUbFactorD_;
+        cur.outUbFactorH = outUbFactorH_;
+        cur.outUbFactorW = outUbFactorW_;
+        cur.nLoop = nLoop_;
+        cur.dLoop = dLoop_;
+        cur.hLoop = hLoop_;
+        cur.wLoop = wLoop_;
+        cur.splitMode = splitMode_;
+        if (cur.totalLoop > best.totalLoop) {
+            best = cur;
+        }
+        if (cur.totalLoop >= static_cast<int64_t>(coreNum_) || isZero_) {
             break;
         }
         availableUb_ -= ubStep;
     } while (availableUb_ > ubStep);
+
+    if (best.totalLoop >= 0) {
+        ubFactorN_ = best.ubFactorN;
+        outUbFactorD_ = best.outUbFactorD;
+        outUbFactorH_ = best.outUbFactorH;
+        outUbFactorW_ = best.outUbFactorW;
+        nLoop_ = best.nLoop;
+        dLoop_ = best.dLoop;
+        hLoop_ = best.hLoop;
+        wLoop_ = best.wLoop;
+        splitMode_ = best.splitMode;
+    }
 }
 
 ge::graphStatus Pool3DSmallKernelNDHWCTiling::DoOpTiling()
