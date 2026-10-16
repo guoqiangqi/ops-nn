@@ -29,11 +29,14 @@ def _as_cpu_tensor(value):
 
 
 def _torch_dtype(dtype):
-    return (
-        dtype
-        if isinstance(dtype, torch.dtype)
-        else getattr(torch, np.dtype(dtype).name)
-    )
+    if isinstance(dtype, torch.dtype):
+        return dtype
+    if isinstance(dtype, str):
+        # Resolve Torch names before NumPy, which needs ml_dtypes for bfloat16.
+        torch_dtype = getattr(torch, dtype, None)
+        if isinstance(torch_dtype, torch.dtype):
+            return torch_dtype
+    return getattr(torch, np.dtype(dtype).name)
 
 
 def _as_numpy(value):
