@@ -21,6 +21,8 @@
 #include "register/tilingdata_base.h"
 
 namespace optiling {
+inline constexpr uint64_t GATHER_ELEMENTS_DEFAULT_WORKSPACE_SIZE = 16ULL * 1024 * 1024;
+
 struct GatherElementsCompileInfo {
     int32_t core_num;
     int32_t ub_size;

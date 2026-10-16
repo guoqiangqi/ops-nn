@@ -191,6 +191,7 @@ private:
     int64_t indexDtypeSize_ = 0;
     int64_t xDtypeSize_ = 0;
     bool isIndexTranspose_ = false;
+    bool isDav920x_ = false;
 
     gert::Shape xShape_;
     gert::Shape indexShape_;
