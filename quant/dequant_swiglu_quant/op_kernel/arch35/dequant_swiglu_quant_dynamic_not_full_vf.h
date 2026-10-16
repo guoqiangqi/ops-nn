@@ -740,6 +740,11 @@ __aicore__ inline void CalculateReduceMax(__ubuf__ float* xTempPtr, __ubuf__ flo
 
     // vreg[0]为最大值，vreg[1]为最大值对应索引
     AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vreg4, vregTmpX, mask);
+    // FR-OP-DYNAMIC-ZERO-SCALE-NAN: Zero guard for all-zero row to prevent NaN
+    AscendC::Reg::RegTensor<float> vregEpsilon;
+    float epsilon = 1e-10f;
+    AscendC::Reg::Duplicate(vregEpsilon, epsilon);
+    AscendC::Reg::Max(vreg4, vreg4, vregEpsilon, maskOne); // Ensure scale >= epsilon
     AscendC::Reg::Div(vreg5, vreg4, vregDiv, mask);
     // 和Scale已有的最大值进行对比
     AscendC::Reg::LoadAlign(vregTempScale, scaleAddr);

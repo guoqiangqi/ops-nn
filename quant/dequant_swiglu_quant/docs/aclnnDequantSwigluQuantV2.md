@@ -379,7 +379,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
+      <td><ul><li>当activateDim对应的x的尾轴时，shape为[X1,X2,...,Xn-1]。</li><li>当activateDim对应的不是x的尾轴时，shape为[X1,X2,...,XactivateDim / 2,...,Xn-1]。</li><li>当quantModeOptional为static时，不计算scaleOut。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
@@ -719,14 +719,22 @@ int main() {
   }
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(x);
+  aclDestroyTensor(weightScale);
+  aclDestroyTensor(activationScale);
+  aclDestroyTensor(bias);
   aclDestroyTensor(scale);
   aclDestroyTensor(offset);
+  aclDestroyTensor(groupIndex);
   aclDestroyTensor(out);
   aclDestroyTensor(scaleOut);
   // 7. 释放device资源，需要根据具体API的接口定义修改
   aclrtFree(xDeviceAddr);
+  aclrtFree(weightScaleDeviceAddr);
+  aclrtFree(activationScaleDeviceAddr);
+  aclrtFree(biasDeviceAddr);
   aclrtFree(scaleDeviceAddr);
   aclrtFree(offsetDeviceAddr);
+  aclrtFree(groupIndexDeviceAddr);
   aclrtFree(outDeviceAddr);
   aclrtFree(scaleOutDeviceAddr);
   if (workspaceSize > 0) {

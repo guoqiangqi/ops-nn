@@ -1258,8 +1258,36 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, xStorageShape);
     xShape_ = EnsureNotScalar(xStorageShape->GetStorageShape());
 
+    // FR-OP-NLAST-TILING-NO-RANK-CHECK: Validate x rank and dimensions same as GetInputX
+    uint32_t xDimNum = xShape_.GetDimNum();
+    OP_CHECK_IF(xDimNum < 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                                             "greater than or equal to 2"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum > 8,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                                             "less than or equal to 8"),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < xDimNum; i++) {
+        OP_CHECK_IF(
+            xShape_.GetDim(i) <= 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape_).c_str(),
+                                                  ("the dim[" + std::to_string(i) + "] of x must be positive").c_str()),
+            return ge::GRAPH_FAILED);
+    }
+
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+
+    // FR-OP-NLAST-IGNORES-SWIGLU-VARIANT: Reject non-mode0 variants in Nlast path
+    auto* attrSwigluMode = attrs->GetAttrPointer<int>(ATTR_SWIGLU_MODE_INDEX);
+    int64_t swigluMode = (attrSwigluMode != nullptr) ? *attrSwigluMode : 0;
+    OP_CHECK_IF(swigluMode != 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "swiglu_mode",
+                                                      std::to_string(swigluMode).c_str(),
+                                                      "Nlast path only supports swiglu_mode=0"),
+                return ge::GRAPH_FAILED);
+
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ATTR_ACTIVATE_LEFT_INDEX);
     actRight_ = (attrActivateLeft == nullptr || *attrActivateLeft == false) ? 1 : 0;
 
@@ -1295,6 +1323,12 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
     FusedShape();
 
     outDim1_ = inDim1_ / SWI_FACTOR;
+
+    // 观察项 2: Validate y last dim <= 5120 for non-last activate_dim
+    OP_CHECK_IF(inDim2_ > 5120,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "y last dim", std::to_string(inDim2_).c_str(),
+                                              "When activate_dim is not the last dim, y last dim must <= 5120"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
