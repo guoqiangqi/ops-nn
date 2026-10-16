@@ -27,6 +27,7 @@
   $$
 
   其中，$R$表示空间维集合；输出为原始和，不进行均值缩放。
+  FLOAT16输入在乘法和累加前转换为FLOAT，两个输出的数据类型均为FLOAT。
 
 ## 参数说明
 
@@ -57,3 +58,34 @@
 | 调用方式 | 调用样例 | 说明 |
 | --- | --- | --- |
 | GE图模式 | [test_geir_in_training_reduce_v2](examples/arch35/test_geir_in_training_reduce_v2.cpp) | 通过[INTrainingReduceV2算子IR](op_graph/in_training_reduce_v2_proto.h)构图并调用算子。 |
+
+### 编译运行示例
+
+上述示例适用于<term>Ascend 950PR&950DT系列产品</term>，使用设备0。运行前需安装CANN Toolkit和包含本算子的算子包，准备方法参见[《算子调用指南》](../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。
+
+在仓库根目录执行以下命令。`CANN_INSTALL_DIR`为CANN安装目录，该目录下应包含`set_env.sh`；使用自定义算子包时，`OPP_VENDOR_DIR`为该包的`vendors/<vendor_name>`目录，需额外加载其环境。
+
+```bash
+source "${CANN_INSTALL_DIR}/set_env.sh"
+```
+
+使用自定义算子包时，再执行：
+
+```bash
+source "${OPP_VENDOR_DIR}/bin/set_env.bash"
+```
+
+编译并运行默认的FLOAT、NCHW示例：
+
+```bash
+bash build.sh --run_example in_training_reduce_v2 graph --soc=ascend950 -j8
+```
+
+可执行文件生成于`build/test_geir_in_training_reduce_v2`。第一个参数指定数据类型，取值为`fp16`或`fp32`；第二个参数指定输入格式。以下命令分别使用NHWC和NDHWC输入：
+
+```bash
+./build/test_geir_in_training_reduce_v2 fp16 NHWC
+./build/test_geir_in_training_reduce_v2 fp32 NDHWC
+```
+
+示例的NCHW、NHWC、NDHWC输入shape分别为`[2,3,8,8]`、`[2,8,8,3]`、`[2,4,4,8,3]`，对应输出shape分别为`[2,3,1,1]`、`[2,1,1,3]`、`[2,1,1,1,3]`。

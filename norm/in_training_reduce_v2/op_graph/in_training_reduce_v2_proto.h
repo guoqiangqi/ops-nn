@@ -27,15 +27,15 @@ namespace ge {
  *
  * @par Inputs:
  * @li x: A float16 or float32 tensor. NCHW/NHWC inputs are 4D and reduce H and W.
- *        Ascend 950PR/Ascend 950DT supports native 5D NDHWC [N,D,H,W,C], reducing D, H and W.
- *        On Ascend 950PR/Ascend 950DT, all dimensions must be positive.
+ *        "Ascend 950PR&950DT系列产品" supports native 5D NDHWC [N,D,H,W,C], reducing D, H and W.
+ *        On "Ascend 950PR&950DT系列产品", all dimensions must be positive.
  *        The input element count must not exceed 2^63-1 on these products.
  *        For NHWC/NDHWC, C*sizeof(x.dtype) must not exceed 2^40-1 bytes on these products.
  *
  * @par Outputs:
  * @li sum: A float32 tensor with logical shape [N,C,1,1] for NCHW input or
- *          [N,1,1,C] for NHWC input, or [N,1,1,1,C] for NDHWC input on Ascend 950PR/Ascend 950DT.
- *          On Ascend 950PR/Ascend 950DT the storage format is ND.
+ *          [N,1,1,C] for NHWC input, or [N,1,1,1,C] for NDHWC input on "Ascend 950PR&950DT系列产品".
+ *          On "Ascend 950PR&950DT系列产品" the storage format is ND.
  * @li square_sum: A float32 tensor with the same shape and storage format as sum.
  */
 
