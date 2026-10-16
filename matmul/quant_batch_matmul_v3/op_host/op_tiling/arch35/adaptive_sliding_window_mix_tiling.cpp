@@ -50,28 +50,27 @@ AdaptiveSlidingWindowMixTiling::AdaptiveSlidingWindowMixTiling(gert::TilingConte
 
 bool AdaptiveSlidingWindowMixTiling::IsCapable()
 {
-    return false;
     // Mandatory input descs have been validated by GetShapeAttrsInfo before IsCapable.
-    // isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
-    //                  !compileInfo_.supportMmadS8S4;
-    // const auto originADtype = inputParams_.aDtype;
-    // const auto originBDtype = inputParams_.bDtype;
-    // if (isSupportS4S4_) {
-    //     inputParams_.aDtype = ge::DT_INT8;
-    //     inputParams_.bDtype = ge::DT_INT8;
-    // }
-    // SetBf16Compat();
-    // bool isScaleVecPostProcess = inputParams_.isPerChannel &&
-    //                              !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
-    // bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    // bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix ||
-    //                 isSupportS4S4_) &&
-    //                inputParams_.cDtype != ge::DT_INT32;
-    // if (!capable && isSupportS4S4_) {
-    //     inputParams_.aDtype = originADtype;
-    //     inputParams_.bDtype = originBDtype;
-    // }
-    // return capable;
+    isSupportS4S4_ = inputParams_.aDtype == ge::DT_INT4 && inputParams_.bDtype == ge::DT_INT4 &&
+                     !compileInfo_.supportMmadS8S4;
+    const auto originADtype = inputParams_.aDtype;
+    const auto originBDtype = inputParams_.bDtype;
+    if (isSupportS4S4_) {
+        inputParams_.aDtype = ge::DT_INT8;
+        inputParams_.bDtype = ge::DT_INT8;
+    }
+    SetBf16Compat();
+    bool isScaleVecPostProcess = inputParams_.isPerChannel &&
+                                 !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
+    bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
+    bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix ||
+                    isSupportS4S4_) &&
+                   inputParams_.cDtype != ge::DT_INT32;
+    if (!capable && isSupportS4S4_) {
+        inputParams_.aDtype = originADtype;
+        inputParams_.bDtype = originBDtype;
+    }
+    return capable;
 }
 
 bool AdaptiveSlidingWindowMixTiling::CheckCoreNum() const

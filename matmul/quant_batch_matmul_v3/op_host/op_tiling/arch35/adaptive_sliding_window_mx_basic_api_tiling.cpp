@@ -97,8 +97,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() {
-    return false;
-    // return IsMxBasicApiCapable(inputParams_);
+    return IsMxBasicApiCapable(inputParams_);
  }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
