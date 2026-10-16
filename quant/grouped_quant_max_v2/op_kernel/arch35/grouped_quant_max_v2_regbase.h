@@ -378,6 +378,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
     inQueueGroupMax_.EnQue(groupMax);
     groupMax = inQueueGroupMax_.DeQue<float>();
+    int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+    SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     for (int64_t g = 0; g < numGroups_; ++g) {
@@ -406,6 +409,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
         DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
         inQueueGroupMax_.EnQue(groupMax);
         groupMax = inQueueGroupMax_.DeQue<float>();
+        int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+        SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+        WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
         for (int64_t g = 0; g < numGroups_; ++g) {
             float maximum = 0.0f;
             for (int64_t core = 0; core < actualCoreNum_; ++core) {
