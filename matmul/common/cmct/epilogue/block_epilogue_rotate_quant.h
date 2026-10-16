@@ -133,8 +133,17 @@ private:
     static constexpr int64_t MODE_FLOOR = 1;
 
     static constexpr int32_t GROUP_SIZE = 32;
+    // UB布局对齐cann_out(v121机器验证基线): x区128KB/y区32KB/max区2KB/eMax链4KB; 950主线布局在
+    // mL1=128大块时x区(16K bf16)恰好贴满无余量, 3510保持主线小布局不变
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    static constexpr int32_t MN_SIZE = 64 * 1024;
+    static constexpr int32_t OUT_SIZE = 32 * 1024;
+    static constexpr int32_t MAX_SIZE = 1 * 1024;
+    static constexpr int32_t EMAX_SIZE = 1 * 1024;
+#else
     static constexpr int32_t MN_SIZE = 16 * 1024;
     static constexpr int32_t EMAX_SIZE = 512;
+#endif
 
     static constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
     static constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
@@ -272,8 +281,14 @@ private:
         pipe_.InitBuffer(bufQueue_, TOTAL_UB_SIZE);
         xTensor_ = bufQueue_.Get<bfloat16_t>();
         yTensor_ = xTensor_[MN_SIZE].template ReinterpretCast<int8_t>();
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+        // v121: 切分基对齐cann_out(y区按OUT_SIZE, max区按MAX_SIZE), 与上方大布局常量配套
+        maxTensor_ = yTensor_[OUT_SIZE].template ReinterpretCast<bfloat16_t>();
+        eMaxTensor_ = maxTensor_[MAX_SIZE].template ReinterpretCast<uint16_t>();
+#else
         maxTensor_ = yTensor_[MN_SIZE].template ReinterpretCast<bfloat16_t>();
         eMaxTensor_ = maxTensor_[EMAX_SIZE].template ReinterpretCast<uint16_t>();
+#endif
         deQuantScaleTensor_ = eMaxTensor_[EMAX_SIZE];
         scaleTensor_ = deQuantScaleTensor_[EMAX_SIZE].template ReinterpretCast<int8_t>();
         scaleBlockTensor_ = scaleTensor_[EMAX_SIZE];
@@ -489,7 +504,7 @@ private:
             aReg = CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = UpdateMask<bfloat16_t>(count);
 
-            DataCopy<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            LoadAlign<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
             if constexpr (needExp) {
                 And((RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg0, expMaskBF16, maskReg);
                 And((RegTensor<uint16_t>&)vSrcReg1, (RegTensor<uint16_t>&)vSrcReg1, expMaskBF16, maskReg);
@@ -532,7 +547,7 @@ private:
             aReg = CreateAddrReg<uint32_t>(i, oneRepeatSize);
             maskReg = UpdateMask<bfloat16_t>(count);
 
-            DataCopy<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
+            LoadAlign<bfloat16_t, LoadDist::DIST_DINTLV_B16>(vSrcReg0, vSrcReg1, srcPtr, aReg);
             And((RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg0, absMask16Bit, maskReg);
             And((RegTensor<uint16_t>&)vSrcReg1, (RegTensor<uint16_t>&)vSrcReg1, absMask16Bit, maskReg);
             Max(vdMaxExp, (RegTensor<uint16_t>&)vSrcReg0, (RegTensor<uint16_t>&)vSrcReg1, maskReg);
@@ -590,7 +605,8 @@ private:
         MaskReg preMaskScale;
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint16_t>(scaleNum);
-            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
+            // cann_out原版此处为LoadAlign(v121验证过), 02b5811f7误改为DataCopy——回退
+            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE>(vdMaxExp, srcPtr, vfLen16);
 
             if constexpr (isDynamic) {
                 And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
@@ -614,7 +630,11 @@ private:
             Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
             StoreAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_PACK_B16>(dstPtr, scaleValue, vfLen32,
                                                                                           preMaskScale);
+            // zeroMask重算(sharedExp!=0)为主线c2ebb486f的subnormal修复, v121无此修复且机器验证
+            // sharedExp==0&&vdMaxExp!=0的组halfScale应为scaleBias而非0(否则y整组量化为0)
+#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
             Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
+#endif
             Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
@@ -668,7 +688,8 @@ private:
         MaskReg dataMaskB16Half = UpdateMask<uint16_t>(SixtyFour);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preMaskScale = UpdateMask<uint32_t>(scaleNum);
-            DataCopy<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
+            // cann_out原版此处为LoadAlign(v121验证过), 02b5811f7误改为DataCopy——回退
+            LoadAlign<uint16_t, PostLiteral::POST_MODE_UPDATE, LoadDist::DIST_UNPACK_B16>(max16, srcPtr, vfLen32);
 
             Cast<float, bfloat16_t, castTraitZero>((RegTensor<float>&)max32, (RegTensor<bfloat16_t>&)max16,
                                                    preMaskScale);
