@@ -207,6 +207,9 @@ REGRESSION_CASES = [
     _case("empty_experts", 4, 16, 256, 64, [0, 8, 0, 8]),
     _case("uneven_groups", 3, 37, 512, 128, [3, 30, 4]),
     _case("mx_m_tail_baseM", 2, 300, 512, 256, [256, 44]),
+    # On 32 Cube cores H=3072 is split into N96 tiles. The three valid
+    # scales per tile must not be overwritten by the preceding tile's pad.
+    _case("mx_n96_scale_overlap", 2, 55, 256, 6144, [27, 28]),
     _case("linear_beta_off", 2, 32, 256, 64, [16, 16], linear_beta=0.0),
     _case("activate_right", 2, 32, 256, 64, [16, 16], activate_left=False),
 ]
@@ -243,6 +246,30 @@ def make_inputs(case):
     return x, weight, scale_b, scale_a, group_list
 
 
+def fp8_values_match(actual_codes, expected_codes):
+    """Keep the existing 11.2% bound, allowing only +0/-0 sign differences.
+
+    A raw-code difference of 128 also occurs for +v versus -v, so it cannot
+    be used as an unconditional exception. A zero reference must not accept
+    an arbitrary nonzero result either.
+    """
+    actual = actual_codes.contiguous().view(torch.float8_e4m3fn).float()
+    expected = expected_codes.contiguous().view(torch.float8_e4m3fn).float()
+    error = (actual - expected).abs()
+    rel_error = error / expected.abs().clamp_min(1.0e-6)
+    both_zero = (actual == 0) & (expected == 0)
+    finite = torch.isfinite(actual) & torch.isfinite(expected)
+    return finite & ((actual_codes == expected_codes) | both_zero | (rel_error <= 0.112))
+
+
+def test_fp8_precision_guard_rejects_nonzero_sign_flip_and_zero_corruption():
+    # E4M3 codes: +1=0x38, -1=0xb8, +0=0x00, -0=0x80.
+    actual = torch.tensor([0x38, 0xb8, 0x80, 0x38, 0x00, 0x39], dtype=torch.uint8)
+    expected = torch.tensor([0x38, 0x38, 0x00, 0x00, 0x38, 0x38], dtype=torch.uint8)
+    # +1 -> 1.125 exceeds the existing 11.2% bound; do not relax it here.
+    assert fp8_values_match(actual, expected).tolist() == [True, False, True, False, False, False]
+
+
 def run_mx_case(case, row_chunk=4096):
     name, e, m, k, n, groups, beta, linear_beta, activate_left = case
     assert k % 64 == 0 and n % 64 == 0
@@ -277,16 +304,11 @@ def run_mx_case(case, row_chunk=4096):
             max_y_code_diff = max(max_y_code_diff, int(y_diff.max()) if y_diff.numel() else 0)
             max_scale_code_diff = max(max_scale_code_diff, int(scale_diff.max()) if scale_diff.numel() else 0)
             # Match the standalone SituMxQuant baseline's acceptance rule:
-            # E4M3 output must be within one ULP (11.2% relative error), while
+            # Preserve the existing E4M3 relative-error bound (11.2%), while
             # E8M0 exponent codes may differ by at most one.  Raw-code equality
             # is too strict because the vector tanh/sigmoid approximation and
             # the CPU reference do not execute the same transcendental path.
-            actual_value = actual_y.contiguous().view(torch.float8_e4m3fn).float()
-            expected_value = expected_y.contiguous().view(torch.float8_e4m3fn).float()
-            abs_diff = (actual_value - expected_value).abs()
-            rel_diff = abs_diff / expected_value.abs().clamp_min(1.0e-6)
-            sign_flip = y_diff == 128
-            y_ok = (y_diff == 0) | sign_flip | (expected_value.abs() <= 1.0e-6) | (rel_diff <= 0.112)
+            y_ok = fp8_values_match(actual_y, expected_y)
             scale_ok = scale_diff <= 1
             if not bool(y_ok.all()) or not bool(scale_ok.all()):
                 bad_rows = torch.nonzero((~y_ok).any(dim=1)).flatten()
@@ -294,7 +316,7 @@ def run_mx_case(case, row_chunk=4096):
                       f"max_y_code_diff={int(y_diff.max())} "
                       f"max_scale_code_diff={int(scale_diff.max())} "
                       f"bad_rows={bad_rows[:16].tolist()}")
-            assert bool(y_ok.all()), "E4M3 result exceeds standalone SituMxQuant's one-ULP criterion"
+            assert bool(y_ok.all()), "E4M3 result exceeds the existing 11.2% relative-error criterion"
             assert bool(scale_ok.all()), "E8M0 scale code differs from the reference by more than one"
     print(f"[PASS] {name}: E={e} M={m} K={k} N={n}, "
           f"y max code diff={max_y_code_diff}, scale max code diff={max_scale_code_diff}")
@@ -346,6 +368,8 @@ def test_grouped_matmul_situ_quant_mxfp8_mxfp4(case):
 
 def main():
     parser = argparse.ArgumentParser(description="MXFP8 x MXFP4 GMSQ verification")
+    parser.add_argument("--check-guard", action="store_true",
+                        help="check FP8 comparison acceptance on CPU without requiring an NPU")
     parser.add_argument("--suite", choices=("regression", "business", "all-business", "all"),
                         default="regression")
     parser.add_argument("--only", help="run one named case from any suite")
@@ -353,6 +377,10 @@ def main():
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=50)
     args = parser.parse_args()
+    if args.check_guard:
+        test_fp8_precision_guard_rejects_nonzero_sign_flip_and_zero_corruption()
+        print("FP8 precision guard passed; no NPU operator was executed.")
+        return 0
     reason = _skip_reason()
     if reason is not None:
         raise SystemExit(f"ERROR: {reason}")

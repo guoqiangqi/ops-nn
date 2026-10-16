@@ -511,3 +511,185 @@ bash build.sh --run_example grouped_matmul_situ_quant --vendor_name=/home/custom
 
 第一条可以尽早隔离 ops-tensor 头文件/模板问题；第二、三条覆盖 ops-nn kernel 和 host
 tiling；最后一条覆盖 ACLNN 参数顺序、tiling 调用和真实 launch。
+
+## 14. 2026-10-16 14:29:16 CST — CMPMODE 编译失败、MX scale 跨 tile 写回与验证补全
+
+记录时间：2026-10-16 14:29:16 CST（Asia/Shanghai）。本节针对当前 Phase B/C/D 组件版；
+与上一轮性能脚本要求安装的“精度已验证旧 workspace 版”是不同的 kernel 版本，
+不能把旧版的验证结果移用到此组件版。
+
+### 14.1 编译错误的确切来源
+
+真正出错的是相邻 ops-tensor 仓库中的：
+
+```text
+include/blaze/epilogue/tile/arch35/situ.h:135
+include/blaze/epilogue/tile/arch35/situ.h:166
+```
+
+这两处分别属于 gate 的 tanh 分支选择和可选 linear-beta 的 tanh 分支选择：
+
+```cpp
+// 修改前
+AscendC::Reg::Compare<float, CMPMODE::GE>(...);
+// 修改后
+AscendC::Reg::Compare<float, AscendC::CMPMODE::GE>(...);
+```
+
+本地 asc-devkit 源码 `impl/basic_api/utils/kernel_utils_mode.h` 明确把
+`enum class CMPMODE` 声明在 `namespace AscendC` 中。原 standalone/fusion-local
+SiTU 文件有局部 `using namespace AscendC;`，因此原文件中的短名称可解析。
+新组件位于 `Blaze::Epilogue::Tile`，没有该 using，却留下了两处短名称。
+这不是少安装库、不是 ACLNN 接口名错误，也不是需要定义一个 CMPMODE 宏。
+
+修复采用完整命名空间限定，避免要求每个调用者提前声明 using。两处必须一起修改，
+否则 linearBeta>0 与关闭分支的覆盖仍不完整。这一修复不改变数学运算、阈值或指令比较模式。
+
+### 14.2 为什么上一轮没有检视出来
+
+上一轮审核集中在已经报错的 host `CeilAlign`、新 kernel 的工具函数限定、
+DTO/参数顺序及 include 依赖，没有对 SiTU tile 的所有非依赖名称逐项检查，
+遗漏了这两处 `CMPMODE`。这是审核覆盖不完整。
+
+此前的 `py_compile` 只检查 Python，`git diff --check` 只检查文本格式；
+它们都不解析 AscendC C++。本机没有 CANN 编译器和设备，之前也没有执行成功的
+设备编译结果，因此先前“静态审核通过”不能作为“编译已通过”的证据。
+
+还需更正测试覆盖的解释：现有 ops-tensor UT 只覆盖类型组装和 epilogue Init/Update，
+没有执行 SiTU 计算与 MX 输出；但 `CMPMODE` 是非依赖名，在头文件被正常解析时就
+应被发现，并不一定要等到模板实例化。因此不能把此次漏检简单归因为“没有调用计算函数”。
+真实原因是没有成功执行相关 C++ 编译；不应假定已有 UT 已经替我们检查过它。
+
+本次新增独立头文件编译回归，调用方不写 `using namespace AscendC`，直接 include
+真实 `situ.h` 并显式实例化 `SituBf16<false>`、`SituBf16<true>`。其 SDK 声明 stub
+只用于普通 C++ 名称/类型检查，不能用于生成设备二进制或证明硬件数值精度。
+
+实际前后对照：
+
+- 修复前：本机 C++ 编译器在第 135、166 行复现 `use of undeclared identifier 'CMPMODE'`；
+- 修复后：`ASC_DEVKIT_MAJOR=8/9` 两个 include 分支都通过，两种 linear-beta 模板均被实例化。
+
+### 14.3 同轮发现的真实精度隐患：N96 tile 多写 scale
+
+代码证据是现有 host UT 明确期望：在 32 个 Cube 核上，业务输出 H=3072 按
+32 个 N96 tile 调度。此前 epilogue 使用：
+
+```text
+scaleBlockN = ceil(tileN / 64) * 2
+```
+
+作为 UB 量化/transpose 的行宽，并把同一宽度直接用于 GM 写回。对 N96：
+
+```text
+真实数据：96 / 32 = 3 个 MX scale
+UB 为量化补齐到 128 个值：4 个 scale（最后一个属于 padding）
+
+tile 0：真实 scale 索引 0,1,2；旧代码却写 0,1,2,3
+tile 1：真实 scale 索引 3,4,5；旧代码却写 3,4,5,6
+```
+
+不同核的 GM 写回存在交叠。tile 0 的零 padding 可能覆盖 tile 1 的第一个真实 scale，
+最终 tile 还可能越过本行末尾。该结论由地址范围直接推导，成立与否不依赖板端计时。
+但不能在没有新板端数据时宣称它解释了所有历史 empty-experts/M-tail/linear-beta 失败。
+
+修复没有调整 host 切块，也没有修改共享 MX quant 算法：
+
+1. `scaleBlockN_` 继续表示 UB 的 padded 行宽，`TransScaleLayout` 仍使用它作为源行距。
+   不能把它直接改成 3，否则下一行的 scale 读取也会错位。
+2. 新增 `scaleCopyN_`，表示本 tile 实际拥有、应写到 GM 的 scale 列数。
+3. 新增 SiTU 专用 `situ_mx_scale_layout.h`，计算有效 scale 数和最终行尾 padding 的归属。
+4. 内部 N96 tile 只写 3 个 scale；最终 tile 才能写公开 `[ceil(H/64),2]` 所需的 padding。
+5. 对“最终 tile 为偶数个 MX group，但此前已写奇数个 group”的情况，UB 量化没有生成
+   行尾 pad，需要在 32B 行缓冲中显式初始化那一个字节。该地址不保证 32B 对齐，
+   使用现有 Reg API `StoreUnAlign`/`StoreUnAlignPost`。
+6. pad 初始化位于 V→MTE3 同步之前，保证写回读到新值；正常业务 H=3072 无此额外分支。
+
+回归直接执行生产代码中的标量长度函数：输出宽度 32～6144（步长 32），
+分块模式 32/64/96/128 及混合分块，共 960 种，检查每个输出 scale 字节恰好一个写者、
+没有跨行越界、最终 padding 归属正确。结果为全部通过。
+
+### 14.4 精度验收脚本的误判通过条件也需要修正
+
+旧脚本存在两处判定漏洞：
+
+- `abs(actual_code - expected_code) == 128` 被无条件接受；这个差异不仅代表 +0/-0，
+  也可能是 +1/-1，因此可能放过非零值符号翻转。
+- `expected_value≈0` 被无条件接受，没有约束 actual；可能把“期望零、实际非零”判为通过。
+
+现改为有限值检查、同码、双方均为零或原有相对误差阈值 0.112。
+E8M0 code 差不超过 1 的现有阈值保持不变，没有通过放宽阈值来制造精度通过。
+新增 CPU 判定测试，覆盖 +1/-1、+0/-0、零/非零及超原阈值的 1.125/1。
+新增 NPU 回归 `mx_n96_scale_overlap`：E=2,M=55,K=256,N=6144，覆盖 N96 scale 边界。
+
+当前机器没有 PyTorch，CPU 判定测试仅完成语法检查，尚未执行；它将在下面的服务器
+验证入口中作为独立步骤执行。设备数值正确性仍必须通过真实 NPU 精度测试确认。
+
+### 14.5 文件范围与同步要求
+
+ops-tensor：
+
+```text
+include/blaze/epilogue/tile/arch35/situ.h
+include/blaze/epilogue/tile/arch35/situ_mx_scale_layout.h        # 新文件，必须同步
+include/blaze/epilogue/block/block_epilogue_situ_mx_quant.h
+```
+
+ops-nn：
+
+```text
+matmul/grouped_matmul_situ_quant/tests/compile/check_situ_header.sh
+matmul/grouped_matmul_situ_quant/tests/compile/situ_header_smoke.cpp
+matmul/grouped_matmul_situ_quant/tests/compile/situ_scale_layout_test.cpp
+matmul/grouped_matmul_situ_quant/tests/compile/stubs/kernel_operator.h
+matmul/grouped_matmul_situ_quant/tests/compile/stubs/kernel_basic_intf.h
+matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py
+matmul/grouped_matmul_situ_quant/tests/st/verify_installed_arch35.sh
+```
+
+其他 ops-nn 算子保持原样，包括 `quant/situ_mx_quant`。本次没有修改用户已有的
+`Anotes/sg/fix-bug.md` 或上一轮性能比较脚本。
+
+只同步 ops-nn 不够。`cmake/third_party/ops-tensor.cmake` 优先读取同级 `../ops-tensor`，
+必须把上述三个组件文件一并更新到实际编译使用的 ops-tensor，再重新构建算子包。
+不要只修改 `build_out` 中的暂存头文件；下次打包会被源码覆盖。
+
+### 14.6 从重新编译到调用、精度验收的完整步骤
+
+在服务器上确保两个仓同级并已同步，再执行：
+
+```bash
+cd /home/ops-nn
+
+# 普通 C++ 检查：两个 SiTU 模板、名称解析、960 组 scale 写回范围。
+bash matmul/grouped_matmul_situ_quant/tests/compile/check_situ_header.sh /home/ops-tensor
+
+# 真实 CANN 9.2 / Ascend950 设备编译；如仅验证融合，可只指定融合算子。
+bash build.sh --pkg --ops=grouped_matmul_situ_quant,situ_mx_quant --soc=ascend950
+
+# xxx.run 替换为上述本次编译实际生成的包名。
+./build_out/xxx.run --install-path=/home/custom
+source /home/custom/vendors/custom_nn/bin/set_env.bash
+pip install /home/ops-nn/torch_extension --no-deps --force-reinstall
+
+# 自动执行 host UT、已安装 ACLNN example、精度判定测试、regression+全部业务 shape。
+bash matmul/grouped_matmul_situ_quant/tests/st/verify_installed_arch35.sh /home/custom
+```
+
+最后一个脚本使用 `set -euo pipefail`，任何一步失败都返回非零，不会因为 `tee` 保存日志
+而吞掉原命令错误；日志保存在带时间的 `build_out/gmsq_validation_YYYYMMDD_HHMMSS/`。
+缺少 NPU 或型号不对会报错，不把 skip 当作成功。`--suite all` 包含历史回归、
+本次 N96 回归、A5 M1539 以及 M1/128/512/1024/21504/25600/516096/512000 的全部业务场景。
+
+### 14.7 本轮实际验证边界
+
+已实际执行通过：
+
+- 未修复版本的 CMPMODE 错误复现，以及修复后独立 C++ 头文件回归；
+- 生产 scalar layout helper 的 960 组写回归属检查；
+- 新 shell 脚本语法检查、修改后 Python 脚本语法检查；
+- ops-tensor diff 格式检查和本轮文件范围核对。
+
+尚未实际执行：CANN 设备编译、安装包 ACLNN launch、PyTorch 判定测试及 Ascend950
+全量数值精度测试。本机无 CANN 编译器、PyTorch 和 950 设备，因此本节不能记为
+“编译、调用、精度均通过”。当前可确认的是已修正可复现的命名空间编译错误、
+消除了已证明的 scale 写回范围交叠，并提供了不会把失败伪装为成功的完整板端验收入口。

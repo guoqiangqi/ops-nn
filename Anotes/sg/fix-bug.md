@@ -4,7 +4,7 @@ a5算子基线
 /Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/ops-transformer/gmm/grouped_matmul/op_kernel/arch35，/Users/sukie/Library/CloudStorage/OneDrive-个人/GIT/ops-nn/quant/situ_mx_quant；
 
 a5 shape
-gmm："1539,3584;28,112,384,16,32;;;;28,6144,56,2;;28;1539,56,2" DT_FLOAT8_EM3FN;DT_FLOAT4_E2M1;DT_BF16;UINT64;FLOAT;DT_FLOAT8_E8M0;DT_BF16;INT64;DT_FLOAT8_E8M0 ND;FRACTAL_NZ;ND;ND;ND;NCHW;ND;ND;NCL "1539,6144" DT_BF16 ND
+gmm(aclnnGroupedMatmulWeightNz_GroupedMatmul_GroupedMatmul)："1539,3584;28,112,384,16,32;;;;28,6144,56,2;;28;1539,56,2" DT_FLOAT8_EM3FN;DT_FLOAT4_E2M1;DT_BF16;UINT64;FLOAT;DT_FLOAT8_E8M0;DT_BF16;INT64;DT_FLOAT8_E8M0 ND;FRACTAL_NZ;ND;ND;ND;NCHW;ND;ND;NCL "1539,6144" DT_BF16 ND
 situmxquant: "1539,6144" DT_BF16 ND "1539,3072;1539,48,2"
 
 融合算子基线:C:\Users\l00957539\work\ops-transformer_5247\gmm\grouped_matmul_swiglu_quant_v2\op_kernel\arch35的 gmm作为框架，其中激活用以下算子替换：C:\Users\l00957539\work\vllm-ascend\csrc\moe\dequant_situ_quant；找到这两个算子对应部分的golden就是融合算子的Golden。现在需要你参考其他算子如C:\Users\l00957539\work\ops-nn\matmul\quant_matmul_activation_quant\torch_extension的验证方式编写python脚本验证精度，且精度标准需要严格与dequant_situ_quant的进行匹配；继续修改算子代码并且继续落盘C:\Users\l00957539\work\ops-nn\Anotes\lanqu\fix_bugs。注意，我们是基于C:\Users\l00957539\work\ops-tensor的，如果有需要也可以修改这个仓库下的文件
