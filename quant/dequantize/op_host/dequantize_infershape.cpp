@@ -11,6 +11,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include "graph/operator_reg.h"
 #include "util/shape_util.h"
 #include <algorithm>
 
@@ -80,5 +81,20 @@ static ge::graphStatus InferDtype4Dequantize(gert::InferDataTypeContext* context
 }
 
 IMPL_OP_INFERSHAPE(Dequantize).InferShape(InferShape4Dequantize).InferDataType(InferDtype4Dequantize);
+
+static ge::graphStatus InferShapeAndType4Dequantize(ge::Operator& op)
+{
+    const ge::TensorDesc x_desc = op.GetInputDesc(0);
+    ge::TensorDesc y_desc = op.GetOutputDesc(0);
+    y_desc.SetShape(x_desc.GetShape());
+    y_desc.SetDataType(ge::DT_FLOAT);
+    const ge::graphStatus ret = op.UpdateOutputDesc(0U, y_desc);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+COMMON_INFER_FUNC_REG(Dequantize, InferShapeAndType4Dequantize);
 
 } // namespace ops
