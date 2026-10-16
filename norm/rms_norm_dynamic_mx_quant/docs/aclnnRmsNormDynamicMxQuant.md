@@ -3,27 +3,27 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
-- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。RmsNormDynamicMxQuant算子将RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
+- 接口功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize分组进行动态MX量化的算子。RmsNormDynamicMxQuant算子将RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据roundMode转换到对应的dstType，得到量化结果y。在dstType为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scaleAlg的取值来指定计算mxscale的不同算法。
 - 计算公式：
 
   $$
@@ -227,7 +227,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
       <td>mxscaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示每个分组对应的量化尺度，对应公式中的mxscale和Sb。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape在尾轴上为x对应值除以blocksize=32向上取整，并对其进行偶数pad，pad填充值为0。</li><li>其余维度与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度。</li><li>具体计算过程见约束说明。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>沿x的尾轴每32个元素对应一个量化尺度，尺度数量向上取整后补齐为偶数，补齐位置填0。</li><li>shape为x.shape[:-1] + (ceil(ceil(x.shape[-1] / 32) / 2), 2)。</li><li>具体计算过程见约束说明。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8</td>
@@ -236,8 +236,8 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
     <tr>
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参`x`保持一致，除最后一维外各维度与`x`对应维度保持一致，最后一维为1。`rstdOut` shape与`x` shape关系举例：若`x` shape为(2,3,4,8)，则`rstdOut` shape为(2,3,4,1)。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
+      <td>表示归一化分母的倒数。对应公式中Rms(x)的倒数。</td>
+      <td><ul><li>支持空Tensor。</li><li>当outputRstd为True时，维度数与入参x保持一致，除最后一维外各维度与x对应维度保持一致，最后一维为1。rstdOut的shape与x的shape关系举例：若x的shape为(2,3,4,8)，则rstdOut的shape为(2,3,4,1)。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
@@ -380,7 +380,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 - **各产品型号支持数据类型说明**
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     | `x`数据类型 | `gamma`数据类型 | `beta`数据类型 | `yOut`数据类型 | `mxscaleOut`数据类型 | `rstdOut`数据类型 |
     | ----------- | -------------- | ------------- | -------------- | ------------------- | ---------------- |
@@ -404,7 +404,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 - mxscaleOut的shape约束说明如下：
   - rank(mxscaleOut) = rank(x) + 1。
-  - mxscaleOut.shape[-2] = (ceil(x.shape[-1] / 32) + 2 - 1) / 2。
+  - mxscaleOut.shape[-2] = ceil(ceil(x.shape[-1] / 32) / 2)。
   - mxscaleOut.shape[-1] = 2。
   - 其他维度与输入x一致。
 
@@ -418,11 +418,11 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-使用自行构建的算子包时，将下方代码保存为`test_aclnn_rms_norm_dynamic_mx_quant.cpp`。配置CANN环境后，按实际安装位置设置`VENDOR_OPP_PATH`，编译并运行：
+使用自行构建的算子包时，将下方代码保存为`test_aclnn_rms_norm_dynamic_mx_quant.cpp`。配置CANN环境后，将`VENDOR_OPP_PATH`设为自定义算子包的安装目录，加载该包的环境配置，编译并运行：
 
 ```bash
 export VENDOR_OPP_PATH="${ASCEND_HOME_PATH}/vendors/custom_nn"
-export LD_LIBRARY_PATH="${VENDOR_OPP_PATH}/op_api/lib:${LD_LIBRARY_PATH}"
+source "${VENDOR_OPP_PATH}/bin/set_env.bash"
 g++ -std=c++11 test_aclnn_rms_norm_dynamic_mx_quant.cpp \
     -I"${VENDOR_OPP_PATH}/op_api/include" -I"${ASCEND_HOME_PATH}/include" \
     -I"${ASCEND_HOME_PATH}/include/aclnnop" \
