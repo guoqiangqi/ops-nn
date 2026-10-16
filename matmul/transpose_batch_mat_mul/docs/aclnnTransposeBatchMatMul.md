@@ -182,7 +182,8 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>表示矩阵乘输出矩阵的转置序列，host侧的aclIntArray。</td>
         <td>
         <ul>
-            <li>支持[1, 0, 2]。</li>
+            <li>支持[1, 0, 2]、[0, 1, 2]。</li>
+            <li>[0, 1, 2]表示输出为(B, M, N)批次前置布局，仅Ascend 950PR&amp;950DT系列产品支持，且与scale、batchSplitFactor互斥。</li>
         </ul>
         </td>
         <td>INT64</td>
