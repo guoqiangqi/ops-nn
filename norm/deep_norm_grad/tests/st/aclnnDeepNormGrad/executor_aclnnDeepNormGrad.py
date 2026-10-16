@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import logging
 import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
@@ -60,7 +61,7 @@ def deep_norm_backward(grad_y, x1, x2, mean, rstd, gamma):
     dy_hp = grad_y
     rstd_hp = rstd
     mean_hp = mean
-    gamma_hp = gamma    
+    gamma_hp = gamma
 
     x_hp = alpha * x1.type(torch.float32) + x2.type(torch.float32)
     shape = x_hp.shape
@@ -103,7 +104,7 @@ def deep_norm_backward(grad_y, x1, x2, mean, rstd, gamma):
     dbeta = dbeta.type(torch.float32)
 
     return pd_x, pd_gx, dgamma, dbeta
-    
+
 class DeepNormFunction(torch.autograd.Function):
 
     @staticmethod
@@ -117,9 +118,9 @@ class DeepNormFunction(torch.autograd.Function):
         x1, x2, mean, rstd, gamma = ctx.saved_variables
         dx1, dx2, dgamma, dbeta = deep_norm_backward(grad_y, x1, x2, mean, rstd, gamma)
         return dx1, dx2, dgamma, dbeta
-    
+
 def compute_torch_golden(dy, x1, x2, beta, gamma):
-    input_dtype = x1.dtype 
+    input_dtype = x1.dtype
     if 'fp16' in str(input_dtype) or 'bf16' in str(input_dtype):
         tensor_x1 = x1.to(torch.float)
         tensor_x2 = x2.to(torch.float)
@@ -156,7 +157,7 @@ def compute_torch_golden(dy, x1, x2, beta, gamma):
 
     return pd_x, pd_gx, pd_gamma.type(torch.float).zero_(), pd_beta.type(torch.float).zero_()
 
-    
+
 @register("aclnn_deep_norm_grad")
 # 没有pro的判断 也没有with_output
 class DeepNormGradFunctionApi(BaseApi):
@@ -190,19 +191,19 @@ class DeepNormGradFunctionApi(BaseApi):
             diff = x - mean
             variance = torch.mean(torch.pow(diff, 2), reduce_axis, keepdims=True)
             rstd = 1 / torch.sqrt(variance + eps)
-            
+
             input_data.kwargs['mean'] = mean.type(torch.float)
             input_data.kwargs['rstd'] = rstd.type(torch.float)
-            
+
 
 @register("pyaclnn_deep_norm_grad")
 class SampleAclnnApi(AclnnBaseApi):  # SampleApi类型仅需设置唯一即可。
-    def init_by_input_data(self, input_data: InputDataset):             
-        input_args, output_packages = super().init_by_input_data(input_data)        
+    def init_by_input_data(self, input_data: InputDataset):
+        input_args, output_packages = super().init_by_input_data(input_data)
         # 把最后一个入参去除（默认处理会把标杆的输出拼到入参后，但实际上算子并无此参数）
         del input_args[3]
-        return input_args, output_packages            
-    
+        return input_args, output_packages
+
     def after_call(self, output_packages):
         output1, output2, output3, output4 = super().after_call(output_packages)
         output3.zero_()

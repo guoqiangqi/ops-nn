@@ -13,17 +13,25 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_adam_d": "apply_adam_d_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_adam_d": "apply_adam_d_golden"}}
 
 
-def apply_adam_d_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad, # inputs
-                        use_locking: bool=False, use_nesterov: bool=False, # attributes
-                        **kwargs):
-    '''
+def apply_adam_d_golden(
+    var,
+    m,
+    v,
+    beta1_power,
+    beta2_power,
+    lr,
+    beta1,
+    beta2,
+    epsilon,
+    grad,  # inputs
+    use_locking: bool = False,
+    use_nesterov: bool = False,  # attributes
+    **kwargs,
+):
+    """
     Golden function for apply_adam_d.
     All the parameters (names and order) follow @apply_adam_d_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +42,7 @@ def apply_adam_d_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, e
 
     Returns:
         Output tensor
-    '''
+    """
 
     input_dtype = var.dtype
     if input_dtype.name in ("bfloat16", "float16"):
@@ -48,7 +56,7 @@ def apply_adam_d_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, e
         beta1 = beta1.astype("float32")
         beta2 = beta2.astype("float32")
         epsilon = epsilon.astype("float32")
-    
+
     # scalars
     beta1_power = beta1_power[0]
     beta2_power = beta2_power[0]
@@ -56,12 +64,12 @@ def apply_adam_d_golden(var, m, v, beta1_power, beta2_power, lr, beta1, beta2, e
     beta1 = beta1[0]
     beta2 = beta2[0]
     epsilon = epsilon[0]
-    
+
     # update m/v
     m_new = beta1 * m + (1 - beta1) * grad
     v_new = beta2 * v + (1 - beta2) * grad * grad
     alpha = lr * np.sqrt(1 - beta2_power) / (1 - beta1_power)
-    
+
     # calculate var
     if use_nesterov:
         # Nesterov version

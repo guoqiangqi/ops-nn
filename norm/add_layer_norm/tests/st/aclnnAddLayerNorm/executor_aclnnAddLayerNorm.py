@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import logging
 import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
@@ -31,17 +32,17 @@ def compute_golden(input_x1, input_x2, input_beta, input_gamma, biasOptional,inp
         beta_hp = input_beta.astype(np_data_type)
         gamma_hp = input_gamma.astype(np_data_type)
         biasOptional_hp = biasOptional.astype(np_data_type)
-       
+
     else:
         x1_hp = input_x1
         x2_hp = input_x2
         beta_hp = input_beta
-        gamma_hp = input_gamma 
-        biasOptional_hp = biasOptional       
+        gamma_hp = input_gamma
+        biasOptional_hp = biasOptional
 
-    input_x = np.add(x1_hp, x2_hp)   
+    input_x = np.add(x1_hp, x2_hp)
 
-    input_x = np.add(input_x, biasOptional_hp) 
+    input_x = np.add(input_x, biasOptional_hp)
     input_mean = np.mean(input_x, reduce_axis, keepdims=True)
     input_var = np.var(input_x, reduce_axis, keepdims=True)
     input_rstd = 1.0 / np.sqrt(input_var + epsilon)
@@ -58,7 +59,7 @@ def compute_golden(input_x1, input_x2, input_beta, input_gamma, biasOptional,inp
     else:
         tensor_y = torch.from_numpy(input_y.astype(np.float32))
         tensor_x = torch.from_numpy(input_x.astype(np.float32))
-    
+
     tensor_mean = torch.from_numpy(input_mean.astype(np.float32))
     tensor_rstd = torch.from_numpy(input_rstd.astype(np.float32))
     if additional:
@@ -69,9 +70,9 @@ def compute_golden(input_x1, input_x2, input_beta, input_gamma, biasOptional,inp
 
 @register("aclnn_add_layer_norm")
 # 没有pro的判断 也没有with_output
-class FunctionApi(BaseApi):    
+class FunctionApi(BaseApi):
 
-    def __call__(self, input_data: InputDataset, with_output: bool = False):        
+    def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "npu":
            import torch_npu
            torch_npu.npu.set_compile_mode(jit_compile=False)
@@ -82,7 +83,7 @@ class FunctionApi(BaseApi):
         beta = input_data.kwargs["beta"]
         biasOptional = input_data.kwargs["biasOptional"]
         additional_output = input_data.kwargs["additional_output"]
-        dtype = input_x1.dtype    
+        dtype = input_x1.dtype
 
         eps = 1e-6
 
@@ -91,7 +92,7 @@ class FunctionApi(BaseApi):
                        input_x2.detach().clone().cpu().numpy(),
                        beta.detach().clone().cpu().numpy(),
                        gamma.detach().clone().cpu().numpy(),biasOptional.detach().clone().cpu().numpy(),
-                       dtype, additional_output, eps)            
+                       dtype, additional_output, eps)
         else:
             import torch_npu
             y, mean, rstd, x = torch_npu.npu_add_layer_norm(
