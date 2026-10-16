@@ -19,6 +19,7 @@
 #include "platform/platform_info.h"
 #include "log/log.h"
 #include "foreach_lerp_list_tiling.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 using namespace AscendC;
 
@@ -178,12 +179,20 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, selfInstanceInfoPtr);
     uint64_t tensorNum = selfInstanceInfoPtr->GetInstanceNum();
 
-    auto weightInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_WEIGHT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, weightInstanceInfoPtr);
-    uint64_t weightTensorNum = weightInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF((weightTensorNum != tensorNum),
-                OP_LOGE(context, "weight tensor count %lu != self tensor count %lu", weightTensorNum, tensorNum),
+    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
+                OP_LOGE(context, "tensorNum %lu exceeds max %d", tensorNum, MAX_TENSOR_NUM_FOREACH_LERP_LIST_TILING),
                 return ge::GRAPH_FAILED);
+
+    // The SIMT kernel walks every list with the flat offsets computed from x1 and reads the paired
+    // tensors with the x1 dtype, so x2 and weight must mirror x1 element by element. Nothing upstream
+    // enforces the coupling on the graph path (x1/x2/weight are independent DYNAMIC_INPUTs and the
+    // invalidation only happens downstream in the eager aclnn entry), hence the explicit checks here.
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_SELF, INPUT_IDX_END>(
+                     context, "x1", "x2") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "x2 tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_SELF, INPUT_IDX_WEIGHT>(
+                     context, "x1", "weight") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "weight tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
 
     ForeachLerpListTilingDataHost* tilingData = context->GetTilingData<ForeachLerpListTilingDataHost>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
