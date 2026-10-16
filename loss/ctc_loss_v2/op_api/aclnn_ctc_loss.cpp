@@ -81,7 +81,8 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
 {
     // 检查logProbs的数据类型是否在算子的支持列表内
     bool is910bSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
+                             GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+                             GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201);
     bool IsRegbaseSocVersion = Ops::NN::AclnnUtil::IsRegbase();
     int64_t inputN = logProbs->GetViewShape().GetDim(1);
     int64_t inputC = logProbs->GetViewShape().GetDim(CDIM);
