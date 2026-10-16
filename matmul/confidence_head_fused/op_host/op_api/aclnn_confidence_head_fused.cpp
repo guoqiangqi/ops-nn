@@ -11,8 +11,8 @@
 #include "aclnn_confidence_head_fused.h"
 #include <limits>
 #include "confidence_head_fused.h"
-#include "level0/contiguous.h"
-#include "level0/view_copy.h"
+#include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -29,8 +29,9 @@ constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::m
 
 bool CheckTensor(const aclTensor* tensor, DataType dtype, size_t rank, const char* name)
 {
-    if (tensor->GetDataType() != dtype || tensor->GetViewShape().GetDimNum() != rank ||
-        tensor->GetStorageFormat() != Format::FORMAT_ND) {
+    auto format = tensor->GetStorageFormat();
+    bool validFormat = format == Format::FORMAT_ND || (rank == BATCH_MATRIX_DIM_NUM && format == Format::FORMAT_NCL);
+    if (tensor->GetDataType() != dtype || tensor->GetViewShape().GetDimNum() != rank || !validFormat) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s has an invalid dtype, rank or format.", name);
         return false;
     }
@@ -117,10 +118,17 @@ aclnnStatus CheckParams(const aclTensor* hidden, const aclTensor* weight, const 
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* MakeContiguous(const aclTensor* input, aclOpExecutor* executor)
+const aclTensor* PrepareInput(const aclTensor* input, aclOpExecutor* executor)
 {
+    if (input == nullptr) {
+        return nullptr;
+    }
     // Empty reductions are consumed by the vector-only kernel path.
-    return input == nullptr || input->IsEmpty() ? input : l0op::Contiguous(input, executor);
+    auto contiguousInput = input->IsEmpty() ? input : l0op::Contiguous(input, executor);
+    if (contiguousInput == nullptr || contiguousInput->GetStorageFormat() == Format::FORMAT_ND) {
+        return contiguousInput;
+    }
+    return l0op::ReFormat(contiguousInput, Format::FORMAT_ND, executor);
 }
 } // namespace
 
@@ -147,16 +155,16 @@ aclnnStatus aclnnConfidenceHeadFusedGetWorkspaceSize(const aclTensor* hidden, co
     if (ret != ACLNN_SUCCESS) {
         return ret;
     }
-    if (out->IsEmpty() && temperatureOptional == nullptr) {
+    if (out->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    auto hiddenContiguous = MakeContiguous(hidden, uniqueExecutor.get());
-    auto weightContiguous = MakeContiguous(weight, uniqueExecutor.get());
-    auto markovContiguous = MakeContiguous(markovEmbOptional, uniqueExecutor.get());
-    auto temperatureContiguous = MakeContiguous(temperatureOptional, uniqueExecutor.get());
-    auto biasContiguous = MakeContiguous(biasOptional, uniqueExecutor.get());
+    auto hiddenContiguous = PrepareInput(hidden, uniqueExecutor.get());
+    auto weightContiguous = PrepareInput(weight, uniqueExecutor.get());
+    auto markovContiguous = PrepareInput(markovEmbOptional, uniqueExecutor.get());
+    auto temperatureContiguous = PrepareInput(temperatureOptional, uniqueExecutor.get());
+    auto biasContiguous = PrepareInput(biasOptional, uniqueExecutor.get());
     if (hiddenContiguous == nullptr || weightContiguous == nullptr ||
         (markovEmbOptional != nullptr && markovContiguous == nullptr) ||
         (temperatureOptional != nullptr && temperatureContiguous == nullptr) ||

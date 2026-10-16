@@ -46,7 +46,7 @@ def _confidence_head_compute(
 
     value = np.float32(1.0) if temperature is None else np.float32(temperature[0])
     if value == 0:
-        raise ValueError("temperature must be nonzero")
+        value = np.float32(1.0)
 
     # A zero K still executes bias, temperature, clamp and sigmoid.
     if features.shape[-1] == 0:

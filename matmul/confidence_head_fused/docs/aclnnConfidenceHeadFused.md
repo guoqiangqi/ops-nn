@@ -37,10 +37,10 @@
   $$
 
   $$
-  u_{b,n}=-\frac{z_{b,n}}{T},\qquad out_{b,n}=\frac{1}{1+\exp(u_{b,n})}
+  u_{b,n}=-\frac{z_{b,n}}{T_{\mathrm{eff}}},\qquad out_{b,n}=\frac{1}{1+\exp(u_{b,n})}
   $$
 
-  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr时，按T=1计算。定义 `C=FP32(INT32_MAX)=2147483648.0`，两个clamp参数分别转为FP32；nullptr分别映射为 `L=-C`、`H=C`。计算指数之前，L不等于-C时令 `u=max(u,L)`，H不等于C时再令 `u=min(u,H)`；等于对应约定值时跳过该侧截断。截断作用于指数的输入 `-z/T`，不是概率输出。biasOptional[N] 在不同 batch 之间广播。
+  二维输入省略下标b。markovEmbOptional为nullptr时，第二项为0，K2=0；biasOptional为nullptr时，不加偏置；temperatureOptional为nullptr，或当前值为+0/-0时，有效温度T_eff=1；其余情况T_eff取当前值，允许负值，不修改输入Tensor。定义 `C=FP32(INT32_MAX)=2147483648.0`，两个clamp参数分别转为FP32；nullptr分别映射为 `L=-C`、`H=C`。计算指数之前，L不等于-C时令 `u=max(u,L)`，H不等于C时再令 `u=min(u,H)`；等于对应约定值时跳过该侧截断。截断作用于指数的输入 `-z/T_eff`，不是概率输出。biasOptional[N] 在不同 batch 之间广播。
 
 ## 函数原型
 
@@ -102,7 +102,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>待投影的特征。</td>
         <td><li>必选，shape 为 [N,K1] 或 [B,N,K1]。</li></td>
         <td>FLOAT16、BFLOAT16</td>
-        <td>ND</td>
+        <td>ND、NCL（三维）</td>
         <td>2、3</td>
         <td>√</td>
       </tr>
@@ -122,15 +122,15 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>可选的 Markov 特征。</td>
         <td><li>可选参数。传入nullptr时不拼接Markov特征，K2=0；非空时shape为[N,K2]或[B,N,K2]，rank、前导维度和数据类型与hidden一致。</li></td>
         <td>FLOAT16、BFLOAT16</td>
-        <td>ND</td>
+        <td>ND、NCL（三维）</td>
         <td>2、3</td>
         <td>√</td>
       </tr>
       <tr>
         <td>temperatureOptional</td>
         <td>输入</td>
-        <td>温度系数 T。</td>
-        <td><li>可选参数。传入nullptr时按T=1计算；非空时为[1] Tensor，值必须非0，允许负值。</li></td>
+        <td>温度系数。</td>
+        <td><li>可选参数。非空时为[1] Tensor；传入nullptr或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor；接口仅校验类型、形状等元数据，数值由Kernel读取。</li></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
@@ -243,7 +243,7 @@ aclnnStatus aclnnConfidenceHeadFused(
       </tr>
   </tbody></table>
 
-  temperatureOptional 值为 0，或计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。
+  计算模板所需片上容量不足时，Tiling 失败，第一段接口返回非 SUCCESS；内部错误的包装状态以执行框架为准。temperatureOptional 的+0/-0是合法输入，执行时按温度1计算，不作为参数错误。
 
 ## aclnnConfidenceHeadFused
 
@@ -319,12 +319,13 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 约束说明
 
+- hidden、markovEmbOptional 为三维时支持 ND 或 NCL，两者的格式可以不同；二维时仅支持 ND。weight、temperatureOptional、biasOptional 和 out 仅支持 ND。NCL 输入仍按 [B,N,K] 解释，接口内部统一为 ND，不改变维度顺序。
 - hidden、weight、markovEmbOptional 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperatureOptional、biasOptional、out 仅支持 FLOAT32。
-- **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
+- **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续、格式统一和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。
 - 三维输入将 B、N 合并为行维计算，权重在所有 batch 共用。biasOptional[N] 按 batch 重复，不能传 [B,N] 或 [B*N]。
-- K1+K2=0 时仍执行 biasOptional、temperatureOptional、可选 clamp 和 Sigmoid。biasOptional为nullptr，且已启用的截断不改变 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍需满足其他参数校验；temperatureOptional非空时仍校验其值。
-- temperatureOptional 是输入 Tensor，每次调用使用当前值；值不能为 +0 或 -0。
+- K1+K2=0 时仍执行 biasOptional、temperatureOptional、可选 clamp 和 Sigmoid。biasOptional为nullptr，且已启用的截断不改变 0 时，输出全部为 0.5。B=0 或 N=0 时返回空输出，仍校验输入输出元数据；不读取temperatureOptional的数据值，也不安排计算任务。
+- temperatureOptional 是输入 Tensor，非空计算时由Kernel从GM读取当前值，不在Host Tiling中读取或固化。缺省或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor。ACLNN和Torch均不在Host读取温度数值；Tiling仅校验FP32 [1]元数据，不注册温度值依赖。
 - clampLowOptional、clampHighOptional分别控制下限和上限截断，按FP32计算。约定下限-2147483648.0、上限2147483648.0表示不启用对应截断；nullptr映射为该侧约定值，显式传入并转换为相同值时也跳过。显式0是有效阈值。两侧均启用时先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
 - 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
   <!-- npu="950,350" id8 -->
