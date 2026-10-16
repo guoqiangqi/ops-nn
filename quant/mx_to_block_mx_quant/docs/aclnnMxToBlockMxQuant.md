@@ -115,7 +115,7 @@ aclnnStatus aclnnMxToBlockMxQuant(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3-4</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dstType (int64_t)</td>
