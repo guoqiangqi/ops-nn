@@ -71,7 +71,7 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
     }
     np_type = d_type_dict[d_type]
     input_shape, _ = parse_str_to_shape_list(input_shape_str)
-    sample_shape, output_size = parse_str_to_shape_list(output_size_str)
+    sample_shape, _ = parse_str_to_shape_list(output_size_str)
 
     size = np.prod(input_shape)
     size2 = np.prod(sample_shape)
