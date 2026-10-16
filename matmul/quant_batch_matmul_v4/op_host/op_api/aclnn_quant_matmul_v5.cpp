@@ -461,8 +461,8 @@ static bool CheckBasicInputDtypes(const aclTensor* x1, const aclTensor* x2, cons
                                                   op::ToString(A8W4FLOAT_X1_SUPPORT_LIST).GetString());
         return false;
     }
-    std::initializer_list<op::DataType> x2SupportList = IsNpuArch92 ? FOUR_BIT_FLOAT_INPUT_LIST :
-                                                                      A8W4FLOAT_X2_SUPPORT_LIST_ARCH35;
+    std::initializer_list<op::DataType> x2SupportList = IsNpuArch92() ? FOUR_BIT_FLOAT_INPUT_LIST :
+                                                                        A8W4FLOAT_X2_SUPPORT_LIST_ARCH35;
     if (!CheckType(x2->GetDataType(), x2SupportList)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
