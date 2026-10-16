@@ -27,9 +27,6 @@
 namespace MaxPoolWithArgmaxV3SmallCNameSpace {
 using namespace AscendC;
 
-// VF 函数可见的 VREG 长度：原类内 constexpr static 成员提升到文件级（值一致）。
-constexpr static uint32_t V_REG_SIZE = platform::GetVRegSize();
-
 constexpr int64_t THREE = 3;
 constexpr int64_t DOUBLE = 2;
 
@@ -41,7 +38,7 @@ constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
 };
 
 template <typename T1, typename T2, const uint32_t IS_PAD = 0>
-__simd_callee__ inline void MaxPoolWithArgMaxV3GatherImpl(
+__aicore__ inline void MaxPoolWithArgMaxV3GatherImpl(
     __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
     uint32_t rowStrideInUb, uint16_t alignedC, int32_t gatterIndexOffset, Reg::RegTensor<uint32_t>& gatterStartIdx,
     int32_t count, Reg::RegTensor<T2>& argmaxHStart, Reg::RegTensor<T2>& argmaxWStart, T2 argmaxHOffset,
@@ -234,61 +231,6 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::MaxPoolWithArg
     this->argmaxQue_.template EnQue(argmaxLocal);
     this->helperTBuf_.template FreeTensor(helpTensor);
 }
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiBatch_simd_vf_1(
-    int32_t rate4D, int32_t num3D, int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D, T2 argNum3D,
-    T2 argNum2D, T2 argRate2D, T2 argNum1D, uint16_t hStride, int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
-    uint16_t loopN, uint16_t nFactor, int32_t ubNumHWC, uint32_t oneNOutScatterElements, int64_t hBlockArgmaxOffset,
-    int64_t wBlockArgmaxOffset, __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH,
-    uint16_t kW, uint32_t rowStrideInUb, uint16_t alignedC, uint32_t oneLoopElements, uint16_t padH, uint16_t padW,
-    int32_t wInput, uint32_t tailLoopElements)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<uint32_t> gatterNStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::RegTensor<uint32_t> scatterNStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
-
-    PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D,
-                                                rate2D, num1D);
-    PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
-    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D, 0);
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                scatterIdxNum1D);
-
-    for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
-        // 校正N
-        Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * nFactor * ubNumHWC, maskAllU32);
-        Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * nFactor * oneNOutScatterElements, maskAllU32);
-
-        int32_t gatterIndexOffset = 0;
-        T2 argmaxHOffset = hBlockArgmaxOffset;
-        T2 argmaxWOffset = wBlockArgmaxOffset;
-        int32_t scatterOffset = 0;
-
-        MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                      gatterIndexOffset, gatterNStartIdx, oneLoopElements, argmaxHStart,
-                                                      argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
-                                                      scatterOffset, padH, padW, wInput);
-    }
-
-    // tail N
-    Reg::Adds(gatterNStartIdx, gatterStartIdx, loopN * nFactor * ubNumHWC, maskAllU32);
-    Reg::Adds(scatterNStartIdx, scatterStartIdx, loopN * nFactor * oneNOutScatterElements, maskAllU32);
-
-    int32_t gatterIndexOffset = 0;
-    T2 argmaxHOffset = hBlockArgmaxOffset;
-    T2 argmaxWOffset = wBlockArgmaxOffset;
-    int32_t scatterOffset = 0;
-
-    MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                  gatterIndexOffset, gatterNStartIdx, tailLoopElements, argmaxHStart,
-                                                  argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
-                                                  scatterOffset, padH, padW, wInput);
-}
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiBatch(__ubuf__ T1* xAddr,
@@ -339,37 +281,43 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiBa
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
     // 产生N的输出索引的索引
-    ComputeMultiBatch_simd_vf_1<T1, T2, IS_PAD>(
-        rate4D, num3D, rate3D, num2D, rate2D, num1D, argNum3D, argNum2D, argRate2D, argNum1D, hStride, scatterIdxRate2D,
-        scatterIdxNum1D, loopN, nFactor, ubNumHWC, oneNOutScatterElements, hBlockArgmaxOffset, wBlockArgmaxOffset,
-        xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, oneLoopElements, padH, padW, wInput,
-        tailLoopElements);
-}
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_4(
-    __ubuf__ uint32_t* helpAddr, uint16_t loopN, uint16_t nFactor, int32_t ubNumHWC, uint32_t oneNOutScatterElements,
-    int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset, __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr,
-    __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint16_t alignedC,
-    uint32_t oneLoopElements, uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<uint32_t> gatterNStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::RegTensor<uint32_t> scatterNStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<uint32_t> gatterNStartIdx;
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::RegTensor<uint32_t> scatterNStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-    AscendC::Reg::LoadAlign(gatterStartIdx, helpAddr);
-    AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-    AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxWStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
-    AscendC::Reg::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+        PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D,
+                                                    num2D, rate2D, num1D);
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, static_cast<T2>(hStride), argNum2D, 0);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
-    for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
-        // 校正N
-        Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * nFactor * ubNumHWC, maskAllU32);
-        Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * nFactor * oneNOutScatterElements, maskAllU32);
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            // 校正N
+            Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * nFactor * ubNumHWC, maskAllU32);
+            Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * nFactor * oneNOutScatterElements, maskAllU32);
+
+            int32_t gatterIndexOffset = 0;
+            T2 argmaxHOffset = hBlockArgmaxOffset;
+            T2 argmaxWOffset = wBlockArgmaxOffset;
+            int32_t scatterOffset = 0;
+
+            MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb,
+                                                          alignedC, gatterIndexOffset, gatterNStartIdx, oneLoopElements,
+                                                          argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
+                                                          scatterNStartIdx, scatterOffset, padH, padW, wInput);
+        }
+
+        // tail N
+        Reg::Adds(gatterNStartIdx, gatterStartIdx, loopN * nFactor * ubNumHWC, maskAllU32);
+        Reg::Adds(scatterNStartIdx, scatterStartIdx, loopN * nFactor * oneNOutScatterElements, maskAllU32);
 
         int32_t gatterIndexOffset = 0;
         T2 argmaxHOffset = hBlockArgmaxOffset;
@@ -377,60 +325,10 @@ __simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_4(
         int32_t scatterOffset = 0;
 
         MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                      gatterIndexOffset, gatterNStartIdx, oneLoopElements, argmaxHStart,
-                                                      argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
-                                                      scatterOffset, padH, padW, wInput);
+                                                      gatterIndexOffset, gatterNStartIdx, tailLoopElements,
+                                                      argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
+                                                      scatterNStartIdx, scatterOffset, padH, padW, wInput);
     }
-
-    // tail N
-    Reg::Adds(gatterNStartIdx, gatterStartIdx, loopN * nFactor * ubNumHWC, maskAllU32);
-    Reg::Adds(scatterNStartIdx, scatterStartIdx, loopN * nFactor * oneNOutScatterElements, maskAllU32);
-
-    int32_t gatterIndexOffset = 0;
-    T2 argmaxHOffset = hBlockArgmaxOffset;
-    T2 argmaxWOffset = wBlockArgmaxOffset;
-    int32_t scatterOffset = 0;
-
-    MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                  gatterIndexOffset, gatterNStartIdx, tailLoopElements, argmaxHStart,
-                                                  argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
-                                                  scatterOffset, padH, padW, wInput);
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_3(T2 argNum3D, T2 argNum2D, T2 argRate2D, T2 argNum1D,
-                                                            int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
-                                                            __ubuf__ uint32_t* helpAddr)
-{
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-    PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                scatterIdxNum1D);
-
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
-                             maskAllU32);
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiBatchForInt64_simd_vf_2(int32_t rate4D, int32_t num3D, int32_t rate3D,
-                                                            int32_t num2D, int32_t rate2D, int32_t num1D, T2 argNum3D,
-                                                            uint16_t hStride, T2 argNum2D, __ubuf__ uint32_t* helpAddr)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-    PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D,
-                                                rate2D, num1D);
-    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
-
-    AscendC::Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), (Reg::RegTensor<uint32_t>&)argmaxHStart,
-                             maskAllU32);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
@@ -483,52 +381,62 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiBa
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
     // 产生N的输出索引的索引
-    ComputeMultiBatchForInt64_simd_vf_2<T1, T2, IS_PAD>(rate4D, num3D, rate3D, num2D, rate2D, num1D, argNum3D, hStride,
-                                                        argNum2D, helpAddr);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-    ComputeMultiBatchForInt64_simd_vf_3<T1, T2, IS_PAD>(argNum3D, argNum2D, argRate2D, argNum1D, scatterIdxRate2D,
-                                                        scatterIdxNum1D, helpAddr);
+        PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D,
+                                                    num2D, rate2D, num1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
 
-    ComputeMultiBatchForInt64_simd_vf_4<T1, T2, IS_PAD>(helpAddr, loopN, nFactor, ubNumHWC, oneNOutScatterElements,
-                                                        hBlockArgmaxOffset, wBlockArgmaxOffset, xAddr, maxValueAddr,
-                                                        argmaxAddr, kH, kW, rowStrideInUb, alignedC, oneLoopElements,
-                                                        padH, padW, wInput, tailLoopElements);
-}
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiRow_simd_vf_5(
-    int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D, T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D,
-    T2 argHRate3D, int32_t scatterIdxRate2D, int32_t scatterIdxNum1D, uint16_t loopN, int32_t ubNumHWC,
-    uint32_t oneNOutScatterElements, uint16_t loopH, uint32_t oneLoopStrideH, uint16_t hStride, uint16_t hFactor,
-    int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
-    __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
-    uint32_t rowStrideInUb, uint32_t oneLoopElements, uint16_t padH, uint16_t padW, int32_t wInput,
-    uint32_t tailLoopElements)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<uint32_t> gatterNStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::RegTensor<uint32_t> scatterNStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+        AscendC::Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), (Reg::RegTensor<uint32_t>&)argmaxHStart,
+                                 maskAllU32);
+    }
 
-    PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
-    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
-    PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                scatterIdxNum1D);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-    for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
-        // 校正N
-        Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
-        Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
-        for (uint16_t j = 0; j < loopH; j++) {
-            int32_t gatterIndexOffset = j * oneLoopStrideH;
-            T2 argmaxHOffset = j * hStride * hFactor + hBlockArgmaxOffset;
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE,
+                                 (Reg::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
+    }
+
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<uint32_t> gatterNStartIdx;
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::RegTensor<uint32_t> scatterNStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+
+        AscendC::Reg::LoadAlign(gatterStartIdx, helpAddr);
+        AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxWStart,
+                                helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+        AscendC::Reg::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            // 校正N
+            Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * nFactor * ubNumHWC, maskAllU32);
+            Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * nFactor * oneNOutScatterElements, maskAllU32);
+
+            int32_t gatterIndexOffset = 0;
+            T2 argmaxHOffset = hBlockArgmaxOffset;
             T2 argmaxWOffset = wBlockArgmaxOffset;
-            int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
+            int32_t scatterOffset = 0;
 
             MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb,
                                                           alignedC, gatterIndexOffset, gatterNStartIdx, oneLoopElements,
@@ -536,11 +444,14 @@ __simd_vf__ inline void ComputeMultiRow_simd_vf_5(
                                                           scatterNStartIdx, scatterOffset, padH, padW, wInput);
         }
 
-        // tail H
-        int32_t gatterIndexOffset = loopH * oneLoopStrideH;
-        T2 argmaxHOffset = loopH * hStride * hFactor + hBlockArgmaxOffset;
+        // tail N
+        Reg::Adds(gatterNStartIdx, gatterStartIdx, loopN * nFactor * ubNumHWC, maskAllU32);
+        Reg::Adds(scatterNStartIdx, scatterStartIdx, loopN * nFactor * oneNOutScatterElements, maskAllU32);
+
+        int32_t gatterIndexOffset = 0;
+        T2 argmaxHOffset = hBlockArgmaxOffset;
         T2 argmaxWOffset = wBlockArgmaxOffset;
-        int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
+        int32_t scatterOffset = 0;
 
         MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
                                                       gatterIndexOffset, gatterNStartIdx, tailLoopElements,
@@ -596,95 +507,53 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiRo
     int32_t scatterIdxNum1D = this->cInput_;
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
-    ComputeMultiRow_simd_vf_5<T1, T2, IS_PAD>(
-        rate3D, num2D, rate2D, num1D, argMaxNum2D, argMaxRate2D, argmaxNum1D, argHRate3D, scatterIdxRate2D,
-        scatterIdxNum1D, loopN, ubNumHWC, oneNOutScatterElements, loopH, oneLoopStrideH, hStride, hFactor,
-        hBlockArgmaxOffset, wBlockArgmaxOffset, wOutputActual, alignedC, xAddr, maxValueAddr, argmaxAddr, kH, kW,
-        rowStrideInUb, oneLoopElements, padH, padW, wInput, tailLoopElements);
-}
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_8(
-    __ubuf__ uint32_t* helpAddr, uint16_t loopN, int32_t ubNumHWC, uint32_t oneNOutScatterElements, uint16_t loopH,
-    uint32_t oneLoopStrideH, uint16_t hStride, uint16_t hFactor, int64_t hBlockArgmaxOffset, int64_t wBlockArgmaxOffset,
-    uint16_t wOutputActual, uint16_t alignedC, __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-    uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements, uint16_t padH, uint16_t padW,
-    int32_t wInput, uint32_t tailLoopElements)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<uint32_t> gatterNStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::RegTensor<uint32_t> scatterNStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<uint32_t> gatterNStartIdx;
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::RegTensor<uint32_t> scatterNStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-    AscendC::Reg::LoadAlign(gatterStartIdx, helpAddr);
-    AscendC::Reg::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-    AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxHStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
-    AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxWStart, helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+        PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D,
+                                                    num1D);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
-    for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
-        // 校正N
-        Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
-        Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            // 校正N
+            Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
+            Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
 
-        for (uint16_t j = 0; j < loopH; j++) {
-            int32_t gatterIndexOffset = j * oneLoopStrideH;
-            T2 argmaxHOffset = j * hStride * hFactor + hBlockArgmaxOffset;
+            for (uint16_t j = 0; j < loopH; j++) {
+                int32_t gatterIndexOffset = j * oneLoopStrideH;
+                T2 argmaxHOffset = j * hStride * hFactor + hBlockArgmaxOffset;
+                T2 argmaxWOffset = wBlockArgmaxOffset;
+                int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
+
+                MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                    xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
+                    gatterNStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
+                    scatterNStartIdx, scatterOffset, padH, padW, wInput);
+            }
+
+            // tail H
+            int32_t gatterIndexOffset = loopH * oneLoopStrideH;
+            T2 argmaxHOffset = loopH * hStride * hFactor + hBlockArgmaxOffset;
             T2 argmaxWOffset = wBlockArgmaxOffset;
-            int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
+            int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
 
-            MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb,
-                                                          alignedC, gatterIndexOffset, gatterNStartIdx, oneLoopElements,
-                                                          argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
-                                                          scatterNStartIdx, scatterOffset, padH, padW, wInput);
+            MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
+                tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
+                scatterOffset, padH, padW, wInput);
         }
-
-        // tail H
-        int32_t gatterIndexOffset = loopH * oneLoopStrideH;
-        T2 argmaxHOffset = loopH * hStride * hFactor + hBlockArgmaxOffset;
-        T2 argmaxWOffset = wBlockArgmaxOffset;
-        int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
-
-        MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                      gatterIndexOffset, gatterNStartIdx, tailLoopElements,
-                                                      argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
-                                                      scatterNStartIdx, scatterOffset, padH, padW, wInput);
     }
-}
-
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_7(T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D,
-                                                          T2 argHRate3D, __ubuf__ uint32_t* helpAddr)
-{
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
-    PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
-
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxHStart,
-                             maskAllU32);
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
-                             maskAllU32);
-}
-
-__simd_vf__ inline void ComputeMultiRowForInt64_simd_vf_6(int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D,
-                                                          int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
-                                                          __ubuf__ uint32_t* helpAddr)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-    PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                scatterIdxNum1D);
-
-    AscendC::Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
-    AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), scatterStartIdx, maskAllU32);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
@@ -735,68 +604,82 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeMultiRo
     int32_t scatterIdxNum1D = this->cInput_;
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
-    ComputeMultiRowForInt64_simd_vf_6(rate3D, num2D, rate2D, num1D, scatterIdxRate2D, scatterIdxNum1D, helpAddr);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-    ComputeMultiRowForInt64_simd_vf_7<T1, T2, IS_PAD>(argMaxNum2D, argMaxRate2D, argmaxNum1D, argHRate3D, helpAddr);
+        PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D,
+                                                    num1D);
+        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                    scatterIdxNum1D);
 
-    ComputeMultiRowForInt64_simd_vf_8<T1, T2, IS_PAD>(
-        helpAddr, loopN, ubNumHWC, oneNOutScatterElements, loopH, oneLoopStrideH, hStride, hFactor, hBlockArgmaxOffset,
-        wBlockArgmaxOffset, wOutputActual, alignedC, xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb,
-        oneLoopElements, padH, padW, wInput, tailLoopElements);
-}
-template <typename T1, typename T2, const uint32_t IS_PAD>
-__simd_vf__ inline void vec_scope_simd_vf_9(int32_t rate2D, int32_t num1D, T2 argmaxRate2D, int32_t argmaxNum1D,
-                                            int32_t scatterIdxRate2D, int32_t scatterIdxNum1D, uint16_t nIdex,
-                                            int32_t ubNumHWC, uint32_t oneNOutScatterElements, uint16_t loopH,
-                                            uint32_t oneLoopStrideH, uint16_t hStride, int64_t hBlockArgmaxOffset,
-                                            uint16_t loopW, uint32_t oneLoopStrideW, uint16_t wStride, uint16_t wFactor,
-                                            int64_t wBlockArgmaxOffset, uint16_t wOutputActual, uint16_t alignedC,
-                                            __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr,
-                                            uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements,
-                                            uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
-{
-    Reg::RegTensor<uint32_t> gatterStartIdx;
-    Reg::RegTensor<T2> argmaxHStart;
-    Reg::RegTensor<T2> argmaxWStart;
-    Reg::RegTensor<uint32_t> scatterStartIdx;
-    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+        AscendC::Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), scatterStartIdx, maskAllU32);
+    }
 
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate2D, num1D);
-    PoolUtils::Index::GenGatterIndex2D<T2>(argmaxWStart, argmaxRate2D, static_cast<T2>(argmaxNum1D), 0);
-    AscendC::Reg::Duplicate(argmaxHStart, 0);
-    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                scatterIdxNum1D);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
-    Reg::Adds(gatterStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
-    Reg::Adds(scatterStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+        PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
 
-    for (uint16_t i = 0; i < loopH; i++) {
-        int32_t hOffset = i * oneLoopStrideH;
-        T2 argmaxHOffset = i * hStride + hBlockArgmaxOffset;
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE,
+                                 (Reg::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
+        AscendC::Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE,
+                                 (Reg::RegTensor<uint32_t>&)argmaxWStart, maskAllU32);
+    }
 
-        for (uint16_t j = 0; j < loopW; j++) {
-            int32_t wOffset = j * oneLoopStrideW;
-            T2 argmaxWOffset = j * wStride * wFactor + wBlockArgmaxOffset;
-            int32_t gatterIndexOffset = hOffset + wOffset;
-            int32_t scatterOffset = (j * wFactor + i * wOutputActual) * alignedC;
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint32_t> gatterStartIdx;
+        Reg::RegTensor<uint32_t> gatterNStartIdx;
+        Reg::RegTensor<T2> argmaxHStart;
+        Reg::RegTensor<T2> argmaxWStart;
+        Reg::RegTensor<uint32_t> scatterStartIdx;
+        Reg::RegTensor<uint32_t> scatterNStartIdx;
+        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
 
-            MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb,
-                                                          alignedC, gatterIndexOffset, gatterStartIdx, oneLoopElements,
-                                                          argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
-                                                          scatterStartIdx, scatterOffset, padH, padW, wInput);
+        AscendC::Reg::LoadAlign(gatterStartIdx, helpAddr);
+        AscendC::Reg::LoadAlign(scatterStartIdx, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxHStart,
+                                helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE);
+        AscendC::Reg::LoadAlign((Reg::RegTensor<uint32_t>&)argmaxWStart,
+                                helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE);
+
+        for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
+            // 校正N
+            Reg::Adds(gatterNStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
+            Reg::Adds(scatterNStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+
+            for (uint16_t j = 0; j < loopH; j++) {
+                int32_t gatterIndexOffset = j * oneLoopStrideH;
+                T2 argmaxHOffset = j * hStride * hFactor + hBlockArgmaxOffset;
+                T2 argmaxWOffset = wBlockArgmaxOffset;
+                int32_t scatterOffset = j * hFactor * wOutputActual * alignedC;
+
+                MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                    xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
+                    gatterNStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
+                    scatterNStartIdx, scatterOffset, padH, padW, wInput);
+            }
+
+            // tail H
+            int32_t gatterIndexOffset = loopH * oneLoopStrideH;
+            T2 argmaxHOffset = loopH * hStride * hFactor + hBlockArgmaxOffset;
+            T2 argmaxWOffset = wBlockArgmaxOffset;
+            int32_t scatterOffset = loopH * hFactor * wOutputActual * alignedC;
+
+            MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterNStartIdx,
+                tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterNStartIdx,
+                scatterOffset, padH, padW, wInput);
         }
-
-        // tail w
-        int32_t wOffset = loopW * oneLoopStrideW;
-        T2 argmaxWOffset = loopW * wStride * wFactor + wBlockArgmaxOffset;
-        int32_t gatterIndexOffset = hOffset + wOffset;
-        int32_t scatterOffset = (loopW * wFactor + i * wOutputActual) * alignedC;
-
-        MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC,
-                                                      gatterIndexOffset, gatterStartIdx, tailLoopElements, argmaxHStart,
-                                                      argmaxWStart, argmaxHOffset, argmaxWOffset, scatterStartIdx,
-                                                      scatterOffset, padH, padW, wInput);
     }
 }
 
@@ -848,11 +731,52 @@ __aicore__ inline void MaxPoolWithArgmaxV3SmallC<T1, T2, IS_PAD>::ComputeSingleR
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
     for (uint16_t nIdex = 0; nIdex < loopN; nIdex++) {
-        vec_scope_simd_vf_9<T1, T2, IS_PAD>(
-            rate2D, num1D, argmaxRate2D, argmaxNum1D, scatterIdxRate2D, scatterIdxNum1D, nIdex, ubNumHWC,
-            oneNOutScatterElements, loopH, oneLoopStrideH, hStride, hBlockArgmaxOffset, loopW, oneLoopStrideW, wStride,
-            wFactor, wBlockArgmaxOffset, wOutputActual, alignedC, xAddr, maxValueAddr, argmaxAddr, kH, kW,
-            rowStrideInUb, oneLoopElements, padH, padW, wInput, tailLoopElements);
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<uint32_t> gatterStartIdx;
+            Reg::RegTensor<T2> argmaxHStart;
+            Reg::RegTensor<T2> argmaxWStart;
+            Reg::RegTensor<uint32_t> scatterStartIdx;
+            Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+            Reg::MaskReg maskAllT2 = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
+
+            PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate2D, num1D);
+            PoolUtils::Index::GenGatterIndex2D<T2>(argmaxWStart, argmaxRate2D, static_cast<T2>(argmaxNum1D), 0);
+            AscendC::Reg::Duplicate(argmaxHStart, 0);
+            PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                        scatterIdxNum1D);
+
+            Reg::Adds(gatterStartIdx, gatterStartIdx, nIdex * ubNumHWC, maskAllU32);
+            Reg::Adds(scatterStartIdx, scatterStartIdx, nIdex * oneNOutScatterElements, maskAllU32);
+
+            for (uint16_t i = 0; i < loopH; i++) {
+                int32_t hOffset = i * oneLoopStrideH;
+                T2 argmaxHOffset = i * hStride + hBlockArgmaxOffset;
+
+                for (uint16_t j = 0; j < loopW; j++) {
+                    int32_t wOffset = j * oneLoopStrideW;
+                    T2 argmaxWOffset = j * wStride * wFactor + wBlockArgmaxOffset;
+                    int32_t gatterIndexOffset = hOffset + wOffset;
+                    int32_t scatterOffset = (j * wFactor + i * wOutputActual) * alignedC;
+
+                    MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                        xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset,
+                        gatterStartIdx, oneLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset,
+                        scatterStartIdx, scatterOffset, padH, padW, wInput);
+                }
+
+                // tail w
+                int32_t wOffset = loopW * oneLoopStrideW;
+                T2 argmaxWOffset = loopW * wStride * wFactor + wBlockArgmaxOffset;
+                int32_t gatterIndexOffset = hOffset + wOffset;
+                int32_t scatterOffset = (loopW * wFactor + i * wOutputActual) * alignedC;
+
+                MaxPoolWithArgMaxV3GatherImpl<T1, T2, IS_PAD>(
+                    xAddr, maxValueAddr, argmaxAddr, kH, kW, rowStrideInUb, alignedC, gatterIndexOffset, gatterStartIdx,
+                    tailLoopElements, argmaxHStart, argmaxWStart, argmaxHOffset, argmaxWOffset, scatterStartIdx,
+                    scatterOffset, padH, padW, wInput);
+            }
+        }
     }
 }
 } // namespace MaxPoolWithArgmaxV3SmallCNameSpace

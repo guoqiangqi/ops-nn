@@ -39,9 +39,9 @@ constexpr int32_t EIGHT = 8;
 constexpr int32_t TWO = 2;
 
 template <typename T, typename U, typename TINDEX>
-__simd_callee__ inline void MergeMaxRes(Reg::RegTensor<U>& res, Reg::RegTensor<TINDEX>& realResIndex,
-                                        const __ubuf__ T* dstLocalAddr, const __ubuf__ TINDEX* indexLocalAddr,
-                                        int32_t offset)
+__aicore__ inline void MergeMaxRes(Reg::RegTensor<U>& res, Reg::RegTensor<TINDEX>& realResIndex,
+                                   const __ubuf__ T* dstLocalAddr, const __ubuf__ TINDEX* indexLocalAddr,
+                                   int32_t offset)
 {
     // merge cur result with pre result
     Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
@@ -319,18 +319,6 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::SplitKernel
         }
     }
 }
-template <bool CLEAR, typename T1, typename T2, typename TINDEX>
-__simd_vf__ inline void InitOutLocal_simd_vf_1(uint16_t repeatTimes, uint32_t num, uint32_t repeatElm,
-                                               __ubuf__ T1* dstAddr)
-{
-    Reg::RegTensor<T1> v0;
-    PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
-    for (uint16_t i = 0; i < repeatTimes; i++) {
-        Reg::MaskReg p0 = Reg::UpdateMask<T1>(num);
-        Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);
-        Reg::StoreAlign(dstAddr, v0, offsetReg, p0);
-    }
-}
 
 template <typename T1, typename T2, typename TINDEX>
 template <bool CLEAR>
@@ -353,7 +341,16 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernel<T1, T2, TINDEX>::InitOutLoca
     constexpr uint32_t repeatElm = platform::GetVRegSize() / sizeof(T1);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
-    InitOutLocal_simd_vf_1<CLEAR, T1, T2, TINDEX>(repeatTimes, num, repeatElm, dstAddr);
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<T1> v0;
+        PoolUtils::Compute::DuplicateNegInfReg<T1>(v0);
+        for (uint16_t i = 0; i < repeatTimes; i++) {
+            Reg::MaskReg p0 = Reg::UpdateMask<T1>(num);
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);
+            Reg::StoreAlign(dstAddr, v0, offsetReg, p0);
+        }
+    }
 }
 
 template <typename T1, typename T2, typename TINDEX>
