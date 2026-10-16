@@ -478,15 +478,27 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeX2scaleDtype(const gert::CompileTimeTe
             inputParams_.opName, "x2Scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str(),
             "When the quant mode is per_group, the dtype of x2Scale must be BF16 or FLOAT16"),
         return false);
-    // TODO 缺fp4->e8m0 hif4->hif4_scale的配套校验
-    OP_TILING_CHECK(
-        inputParams_.x2ScaleDtype != ge::DT_BF16 && inputParams_.x2ScaleDtype != ge::DT_FLOAT8_E8M0 &&
-            inputParams_.x2ScaleDtype != ge::DT_FLOAT16 && inputParams_.x2ScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2Scale",
-                                              ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str(),
-                                              "The dtype of x2Scale must be BF16, FLOAT16, HIFLOAT4_SCALE, or "
-                                              "FLOAT8_E8M0"),
-        return false);
+    if (inputParams_.antiQuantType == QuantType::MX) {
+        if (inputParams_.bDtype == ge::DT_FLOAT4_E2M1) {
+            OP_TILING_CHECK(
+                inputParams_.x2ScaleDtype != ge::DT_FLOAT8_E8M0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    inputParams_.opName, "x2Scale",
+                    ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str(),
+                    "When the quant mode is MX and the dtype of x2 is FLOAT4_E2M1, the dtype of x2Scale must be "
+                    "FLOAT8_E8M0"),
+                return false);
+        } else if (inputParams_.bDtype == Ops::NN::DT_HIFLOAT4) {
+            OP_TILING_CHECK(
+                inputParams_.x2ScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    inputParams_.opName, "x2Scale",
+                    ge::TypeUtils::DataTypeToSerialString(inputParams_.x2ScaleDtype).c_str(),
+                    "When the quant mode is MX and the dtype of x2 is HIFLOAT4, the dtype of x2Scale must be "
+                    "HIFLOAT4_SCALE"),
+                return false);
+        }
+    }
     return true;
 }
 
