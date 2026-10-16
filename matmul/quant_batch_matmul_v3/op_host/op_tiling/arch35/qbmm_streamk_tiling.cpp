@@ -1003,54 +1003,55 @@ bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
 
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    bool isMxInput = IsMxInput();
-    bool isPertensorStreamKInput = IsPertensorStreamKInput();
-    if (!isMxInput && !isPertensorStreamKInput) {
-        OP_LOGD(inputParams_.opName,
-                "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
-        return false;
-    }
-    if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch input, batchC=%lu.", inputParams_.batchC);
-        return false;
-    }
-    if (compileInfo_.aivNum == 0UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
-                compileInfo_.aicNum);
-        return false;
-    }
-    if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
-        compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
-                compileInfo_.aivNum, compileInfo_.aicNum);
-        return false;
-    }
-    if (context_ != nullptr) {
-        const int32_t deterministicLevel = context_->GetDeterministicLevel();
-        if (deterministicLevel > 1) {
-            OP_LOGD(inputParams_.opName,
-                    "StreamK strategy does not support deterministic_level greater than 1 and will be skipped. "
-                    "Current deterministic_level=%d.",
-                    deterministicLevel);
-            return false;
-        }
-    }
-    if (!IsTensorapiCapable()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
-        return false;
-    }
-    BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
-    LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
-    if (!benefitGate.admit) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
-        return false;
-    }
-    if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
-                benefitGate.skMnCnt, compileInfo_.aicNum);
-        return false;
-    }
-    return true;
+    return false;
+    // bool isMxInput = IsMxInput();
+    // bool isPertensorStreamKInput = IsPertensorStreamKInput();
+    // if (!isMxInput && !isPertensorStreamKInput) {
+    //     OP_LOGD(inputParams_.opName,
+    //             "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
+    //     return false;
+    // }
+    // if (inputParams_.batchC != 1UL) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch input, batchC=%lu.", inputParams_.batchC);
+    //     return false;
+    // }
+    // if (compileInfo_.aivNum == 0UL) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK requires AIV cores, aiv=%u aic=%u.", compileInfo_.aivNum,
+    //             compileInfo_.aicNum);
+    //     return false;
+    // }
+    // if (compileInfo_.aicNum == 0UL || compileInfo_.aivNum % CORE_RATIO != 0UL ||
+    //     compileInfo_.aivNum / CORE_RATIO != compileInfo_.aicNum) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%u aic=%u.",
+    //             compileInfo_.aivNum, compileInfo_.aicNum);
+    //     return false;
+    // }
+    // if (context_ != nullptr) {
+    //     const int32_t deterministicLevel = context_->GetDeterministicLevel();
+    //     if (deterministicLevel > 1) {
+    //         OP_LOGD(inputParams_.opName,
+    //                 "StreamK strategy does not support deterministic_level greater than 1 and will be skipped. "
+    //                 "Current deterministic_level=%d.",
+    //                 deterministicLevel);
+    //         return false;
+    //     }
+    // }
+    // if (!IsTensorapiCapable()) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
+    //     return false;
+    // }
+    // BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
+    // LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
+    // if (!benefitGate.admit) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
+    //     return false;
+    // }
+    // if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
+    //     OP_LOGD(inputParams_.opName, "QBMM StreamK post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
+    //             benefitGate.skMnCnt, compileInfo_.aicNum);
+    //     return false;
+    // }
+    // return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
