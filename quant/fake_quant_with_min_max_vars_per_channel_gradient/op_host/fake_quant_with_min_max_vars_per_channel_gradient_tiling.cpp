@@ -37,7 +37,7 @@ constexpr uint64_t MAX_ROW_MERGE_WORKSPACE_BYTES = 512ull * 1024ull * 1024ull;
 
 class FakeQuantWithMinMaxVarsPerChannelGradientTiling {
 public:
-    explicit FakeQuantWithMinMaxVarsPerChannelGradientTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit FakeQuantWithMinMaxVarsPerChannelGradientTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -189,8 +189,8 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     // the bounded d-chunk split (each core owns disjoint channels and writes GM directly).
     const uint32_t rowSplitCores = totalRows_ < coreNumPlatform_ ? totalRows_ : coreNumPlatform_;
     const uint32_t rowWsStride = ((channelNum_ + VL_FP32 - 1) / VL_FP32) * VL_FP32;
-    const uint64_t rowMergeWorkspaceBytes =
-        static_cast<uint64_t>(2) * rowSplitCores * rowWsStride * static_cast<uint64_t>(sizeof(float));
+    const uint64_t rowMergeWorkspaceBytes = static_cast<uint64_t>(2) * rowSplitCores * rowWsStride *
+                                            static_cast<uint64_t>(sizeof(float));
     if (totalRows_ > 1 && rowMergeWorkspaceBytes <= MAX_ROW_MERGE_WORKSPACE_BYTES) {
         splitMode_ = SPLIT_MODE_ROWS;
         usedCoreNum_ = rowSplitCores;

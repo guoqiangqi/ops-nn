@@ -41,10 +41,7 @@ using namespace ut_util;
 
 class FakeQuantWithMinMaxVarsPerChannelGradientTiling : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "FakeQuantWithMinMaxVarsPerChannelGradientTiling SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "FakeQuantWithMinMaxVarsPerChannelGradientTiling SetUp" << std::endl; }
     static void TearDownTestCase()
     {
         std::cout << "FakeQuantWithMinMaxVarsPerChannelGradientTiling TearDown" << std::endl;
@@ -63,7 +60,8 @@ static const char* kCompileInfoStr = R"({
                       })";
 
 // Per-case tiling context setup. 4 inputs (gradients, x, min, max), 3 outputs.
-#define SETUP_TILING_CTX(gradShapeV, xShapeV, mnShapeV, mxShapeV, bpxShapeV, bpmnShapeV, bpmxShapeV, numBitsVal, narrowRangeVal) \
+#define SETUP_TILING_CTX(gradShapeV, xShapeV, mnShapeV, mxShapeV, bpxShapeV, bpmnShapeV, bpmxShapeV, numBitsVal,       \
+                         narrowRangeVal)                                                                               \
     fe::PlatFormInfos platform_info;                                                                                   \
     map<string, string> soc_infos;                                                                                     \
     map<string, string> aicore_spec;                                                                                   \
@@ -149,14 +147,14 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_rows_split_rank2)
 
     const uint32_t* w = ExtractTilingWords(tiling_context);
     ASSERT_NE(w, nullptr);
-    EXPECT_EQ(w[4], 16U);                                                   // channelNum
-    EXPECT_EQ(w[3], 8U);                                                    // totalRows
-    EXPECT_EQ(w[10], 0U);                                                   // splitMode=0 (rows)
-    EXPECT_EQ(w[9], 1U);                                                    // numDChunks
-    EXPECT_EQ(w[8], 64U);                                                   // dTileLen = ceil(16, 64)
-    EXPECT_EQ(static_cast<int32_t>(w[6]), 0);                               // quantMin (narrow_range=false)
-    EXPECT_EQ(static_cast<int32_t>(w[7]), 255);                             // quantMax = 2^8 - 1
-    EXPECT_EQ(w[0], static_cast<uint32_t>(tiling_context->GetBlockDim()));  // usedCoreNum
+    EXPECT_EQ(w[4], 16U);                                                  // channelNum
+    EXPECT_EQ(w[3], 8U);                                                   // totalRows
+    EXPECT_EQ(w[10], 0U);                                                  // splitMode=0 (rows)
+    EXPECT_EQ(w[9], 1U);                                                   // numDChunks
+    EXPECT_EQ(w[8], 64U);                                                  // dTileLen = ceil(16, 64)
+    EXPECT_EQ(static_cast<int32_t>(w[6]), 0);                              // quantMin (narrow_range=false)
+    EXPECT_EQ(static_cast<int32_t>(w[7]), 255);                            // quantMax = 2^8 - 1
+    EXPECT_EQ(w[0], static_cast<uint32_t>(tiling_context->GetBlockDim())); // usedCoreNum
 }
 
 TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_single_row_dchunks)
@@ -174,9 +172,9 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_single_row_dchunk
 
     const uint32_t* w = ExtractTilingWords(tiling_context);
     ASSERT_NE(w, nullptr);
-    EXPECT_EQ(w[4], 16U);   // channelNum
-    EXPECT_EQ(w[3], 1U);    // totalRows
-    EXPECT_EQ(w[10], 1U);   // splitMode=1 (d-chunks)
+    EXPECT_EQ(w[4], 16U); // channelNum
+    EXPECT_EQ(w[3], 1U);  // totalRows
+    EXPECT_EQ(w[10], 1U); // splitMode=1 (d-chunks)
 }
 
 TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_num_bits_16_narrow_range_true)
@@ -194,15 +192,15 @@ TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_num_bits_16_narro
 
     const uint32_t* w = ExtractTilingWords(tiling_context);
     ASSERT_NE(w, nullptr);
-    EXPECT_EQ(static_cast<int32_t>(w[6]), 1);       // quantMin (narrow_range=true)
-    EXPECT_EQ(static_cast<int32_t>(w[7]), 65535);   // quantMax = 2^16 - 1
+    EXPECT_EQ(static_cast<int32_t>(w[6]), 1);     // quantMin (narrow_range=true)
+    EXPECT_EQ(static_cast<int32_t>(w[7]), 65535); // quantMax = 2^16 - 1
 }
 
 TEST_F(FakeQuantWithMinMaxVarsPerChannelGradientTiling, tiling_reject_min_length_mismatch)
 {
     gert::StorageShape grad_shape = {{8, 16}, {8, 16}};
     gert::StorageShape x_shape = {{8, 16}, {8, 16}};
-    gert::StorageShape mn_shape = {{8}, {8}};   // != C(16)
+    gert::StorageShape mn_shape = {{8}, {8}}; // != C(16)
     gert::StorageShape mx_shape = {{16}, {16}};
     gert::StorageShape bpx_shape = {{8, 16}, {8, 16}};
     gert::StorageShape bpmn_shape = {{16}, {16}};
