@@ -170,10 +170,8 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
         tc.dimNum != DIM_NUM_4D && tc.dimNum != DIM_NUM_5D,
         OP_LOGE_FOR_INVALID_SHAPEDIM(ctx->GetNodeName(), "x", std::to_string(tc.dimNum), "4 (NCHW) or 5 (NCD0D1D2)"),
         return ge::GRAPH_FAILED);
-    std::string shapeStr = "[";
     for (int64_t i = 0; i < tc.dimNum; ++i) {
         tc.shape[i] = storageShape.GetDim(static_cast<size_t>(i));
-        shapeStr += std::to_string(tc.shape[i]) + (i + 1 < tc.dimNum ? ", " : "]");
     }
 
     auto attrs = ctx->GetAttrs();
@@ -187,7 +185,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* ctx, TilingCtx& tc)
         return ge::GRAPH_FAILED);
     tc.p = *pPtr;
 
-    OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", shapeStr.c_str(),
+    OP_LOGD(ctx, "input: shape=%s dtype=%d dimNum=%ld dtypeSize=%ld p=%.6f", Ops::Base::ToString(storageShape).c_str(),
             static_cast<int>(tc.dtype), tc.dimNum, tc.dtypeSize, tc.p);
     return ge::GRAPH_SUCCESS;
 }
