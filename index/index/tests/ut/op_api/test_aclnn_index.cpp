@@ -59,7 +59,7 @@ TEST_F(l2_index_test, l2_test_self_empty_fp32)
 
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_index_test, l2_test_out_empty_fp32)
@@ -81,6 +81,28 @@ TEST_F(l2_index_test, l2_test_out_empty_fp32)
     uint64_t workspaceSize = 0;
     aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_test, l2_test_self_and_out_empty_fp32)
+{
+    vector<int64_t> self_shape = {0, 10};
+    vector<int64_t> indices_shape = {0};
+    vector<int64_t> out_shape = {{0, 10}};
+
+    auto self_desc = TensorDesc(self_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 4);
+    auto indices_desc = TensorDesc(indices_shape, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 25);
+    auto tensor_list_desc = TensorListDesc({
+        indices_desc,
+    });
+    auto out_desc = TensorDesc(out_shape, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), // host api输入
+                        OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+    EXPECT_EQ(workspaceSize, 0);
 }
 
 TEST_F(l2_index_test, l2_test_success_multi_indices_aicore)

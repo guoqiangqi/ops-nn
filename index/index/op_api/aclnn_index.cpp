@@ -200,6 +200,10 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensorList* indic
     // 4. 检查shape是否支持
     CheckShape(self, indices);
     CHECK_RET(CheckShapeDim(self, indices), ACLNN_ERR_PARAM_INVALID);
+    if (self->IsEmpty() && !out->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self is empty but out is non-empty.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -540,9 +544,8 @@ aclnnStatus aclnnIndexGetWorkspaceSize(const aclTensor* self, const aclTensorLis
     auto ret = CheckParams(self, indices, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
-    bool selfOrOutIsEmpty = self->IsEmpty() || out->IsEmpty();
-    if (selfOrOutIsEmpty) {
+    // 空输出不需要生成计算图；空self与非空out已在参数检查阶段拒绝。
+    if (out->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
