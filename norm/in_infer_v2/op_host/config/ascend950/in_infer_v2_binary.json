@@ -65,7 +65,7 @@
                     "index": 1,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [-2],
                     "format_match_mode": "FormatAgnostic"
                 },
@@ -74,7 +74,7 @@
                     "index": 2,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [-2],
                     "format_match_mode": "FormatAgnostic"
                 }
@@ -151,7 +151,7 @@
                     "index": 1,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [-2],
                     "format_match_mode": "FormatAgnostic"
                 },
@@ -160,7 +160,7 @@
                     "index": 2,
                     "dtype": "float32",
                     "format": "ND",
-                    "paramType": "optional",
+                    "paramType": "required",
                     "shape": [-2],
                     "format_match_mode": "FormatAgnostic"
                 }

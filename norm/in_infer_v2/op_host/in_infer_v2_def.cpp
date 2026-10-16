@@ -16,7 +16,7 @@
  *          x fp16/fp32；gamma/beta/mean/variance 恒 fp32（910b para_check 契约）
  *          gamma/beta/mean/variance 均 optional（与 proto 逐字一致）；
  *          gamma/beta 须同有同无、mean/variance 实际必须提供，由 tiling/infershape 拦截
- *          y 同 x；batch_mean/batch_variance fp32，optional 输出
+ *          y 同 x；batch_mean/batch_variance fp32，与 GE IR 一致为固定输出
  *        格式：仅 ND（dim0=N、dim1=C、后导维为归一化轴 R，统计量 [N,C]）
  */
 
@@ -60,13 +60,15 @@ public:
             .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        // Keep all three output buffers, matching the fixed GE IR output slots.
+        // Pruning an unused optional output can compact static launch arguments.
         this->Output("batch_mean")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Output("batch_variance")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
