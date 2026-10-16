@@ -178,9 +178,11 @@ static ge::graphStatus InferDataType4FlatQuant(gert::InferDataTypeContext* conte
             if (dstDtype == DTYPE_FLOAT4_E2M1) {
                 context->SetOutputDataType(0, ge::DT_FLOAT4_E2M1);
                 context->SetOutputDataType(1, ge::DT_FLOAT8_E8M0);
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
             } else if (dstDtype == DTYPE_HIFLOAT4) {
                 context->SetOutputDataType(0, ge::DT_HIFLOAT4);
                 context->SetOutputDataType(1, ge::DT_HIFLOAT4_SCALE);
+#endif
             } else {
                 context->SetOutputDataType(0, ge::DT_INT4);
                 context->SetOutputDataType(1, ge::DT_FLOAT);
