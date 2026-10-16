@@ -70,6 +70,8 @@ public:
             scaleCacheOff_ = (TOTAL_L1_SIZE - groupCount_ * scaleRowBytes) / sizeof(ScaleType);
         }
         scaleCacheValid_ = false;
+        scaleSlotPending_[0] = false;
+        scaleSlotPending_[1] = false;
         aCacheValid_[0] = false;
         aCacheValid_[1] = false;
         bCacheValid_[0] = false;
@@ -192,15 +194,30 @@ private:
 
     // Scale row of group g for the n-window lands in the L1 scale slot of the current L1 half
     // (uint64 row, 8 bytes per column, one row per group; the L1 tile carries both tiles' scale).
-    // Each group's FIX_S completion precedes the next scale load, so the previous Fixpipe has
-    // finished reading this L1 slot before MTE2 may overwrite it. MTE2_FIX is the landing barrier.
+    // A FIX_MTE2 credit protects each scale slot from overwrite while Fixpipe reads it.
+    // The broadcast cache occupies one shared L1 region, so a cache refill drains both credits.
+    __aicore__ inline void WaitScaleSlot(uint32_t slot)
+    {
+        if (scaleSlotPending_[slot]) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(slot);
+            scaleSlotPending_[slot] = false;
+        }
+    }
+
+    // MTE2_FIX is the landing barrier before Fixpipe consumes the scale row.
     __aicore__ inline void CopyScale1L1(uint64_t batchBOffset, uint32_t nStart, uint32_t nActual, uint64_t g,
                                         uint16_t l1Buf, uint32_t slot)
     {
+        WaitScaleSlot(slot);
         AscendC::DataCopyPadParams padParams;
         if (cacheBroadcastScale_) {
             if (!scaleCacheValid_ || scaleCacheBatch_ != batchBOffset || scaleCacheNStart_ != nStart ||
                 scaleCacheNActual_ != nActual) {
+                if (scaleCacheValid_) {
+                    // The previous group may have used the other ring slot but the same cache table.
+                    WaitScaleSlot(X2PG_SCALE_SLOT_0);
+                    WaitScaleSlot(X2PG_SCALE_SLOT_1);
+                }
                 for (uint64_t group = 0; group < groupCount_; ++group) {
                     const uint64_t gmOff = batchBOffset * groupCount_ * n_ + group * n_ + nStart;
                     AscendC::DataCopyPad(scaleL1Local_[scaleCacheOff_ + group * baseN_], scaleGm_[gmOff],
@@ -248,7 +265,10 @@ private:
         if (finalGroupSpan) {
             CopyScale1L1(batchBOffset, nStart, nTileActual, g, l1Buf, ringSlot);
         }
-        // The previous group's FIX_S wait has retired Fixpipe before this L0C slot is reused.
+        // The FIX_M event holds MMAD on this L0C slot until its previous Fixpipe completes.
+        if (firstGroupSpan) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+        }
         for (uint64_t ci = 0; ci < chunkCnt; ++ci) {
             const uint64_t curKL0 = AscendC::Std::min(baseK_, kChunkLen - ci * baseK_);
             const uint64_t computeKL0 = DequantBmm::Align(curKL0, B_C0);
@@ -298,10 +318,10 @@ private:
         AscendC::Fixpipe<GroupOutType, AccType, X2PG_FIX_TO_UB>(groupSlots[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[cacheBroadcastScale_ ? scaleCacheOff_ + g * baseN_ :
                                                             L1ScaleOff(l1Buf, ringSlot)], intriParams);
-        const auto fixDone = GetTPipePtr()->FetchEventID<AscendC::HardEvent::FIX_S>();
-        AscendC::SetFlag<AscendC::HardEvent::FIX_S>(fixDone);
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_S>(fixDone);
         X2pgSetCvFlag<PIPE_FIX, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot);
+        scaleSlotPending_[ringSlot] = true;
     }
 
     // cmct CopyInL0A (non-transA branch) with the m0 half slice (m1-row start/width) and the chunk
@@ -412,6 +432,7 @@ private:
     bool reuseBroadcastB_ = false;
     bool cacheBroadcastScale_ = false;
     bool scaleCacheValid_ = false;
+    bool scaleSlotPending_[2] = {false, false};
     uint64_t scaleCacheOff_ = 0;
     uint64_t scaleCacheBatch_ = 0;
     uint32_t scaleCacheNStart_ = 0;
@@ -441,8 +462,14 @@ public:
         // templates put in their constructor live here; every id is drained at the end ----
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_0);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_SCALE_SLOT_1);
+        scaleSlotPending_[0] = true;
+        scaleSlotPending_[1] = true;
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         AscendC::SetMMLayoutTransform(true); // column-first fixpipe_l0c2out (cmct verbatim)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         aGm_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
@@ -500,8 +527,12 @@ public:
         // ---- end drains: each prologue pre-set is closed exactly once (F27/S3) ----
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_L1_BUF_1);
+        WaitScaleSlot(X2PG_SCALE_SLOT_0);
+        WaitScaleSlot(X2PG_SCALE_SLOT_1);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_0);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_0);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_L0C_HALF_1);
         X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG);     // D7 step 3
         X2pgWaitCvFlag<PIPE_V, PIPE_FIX>(X2PG_VEC2CUBE_FLAG + 1); // D7 step 3
         AscendC::SetMMLayoutTransform(false);

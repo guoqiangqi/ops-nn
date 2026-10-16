@@ -41,7 +41,7 @@ using Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
 // ---------------------------------------------------------------------------------------------
 #if X2PG_CV_FUSION_ONLY
 // TQueSync uses in-core event IDs (0..7), unlike CrossCoreFlag.
-// MTE2_FIX IDs 0/1 already belong to the L1 scale slots; SDK IDs 6/7 are reserved.
+// MTE2_FIX/FIX_MTE2 IDs 0/1 already belong to the L1 scale slots; SDK IDs 6/7 are reserved.
 constexpr uint16_t X2PG_VEC2CUBE_FLAG = 2;   // V -> FIX: UB slot free, IDs 2/3
 constexpr uint16_t X2PG_CUBE2VEC_FLAG = 4;   // FIX -> MTE2: fresh P_g, IDs 4/5
 static_assert(X2PG_VEC2CUBE_FLAG >= 2 && X2PG_VEC2CUBE_FLAG + 1 < 6 &&
@@ -56,12 +56,16 @@ constexpr uint32_t X2PG_DEPTH = 2;           // ring slots per core; slot parity
 // In-core HardEvent IDs for the L1, scale, L0 and L0C buffers.
 constexpr uint8_t X2PG_L1_BUF_0 = 0;      // MTE1_MTE2 / MTE2_MTE1
 constexpr uint8_t X2PG_L1_BUF_1 = 1;
+constexpr uint8_t X2PG_SCALE_SLOT_0 = 0;  // FIX_MTE2 / MTE2_FIX
+constexpr uint8_t X2PG_SCALE_SLOT_1 = 1;
 constexpr uint8_t X2PG_L0_HALF_0 = 0;     // logical L0 slot / MTE1_M id
 constexpr uint8_t X2PG_L0_HALF_1 = 1;
 // TPipe pre-sets and drains M_MTE1 IDs 0/1/2. Same offset as block_mmad_pertile.
 constexpr uint8_t X2PG_L0_REUSE_EVENT_BASE = 3; // M_MTE1 IDs 3/4; memory slot indices stay 0/1.
 static_assert(X2PG_L0_REUSE_EVENT_BASE >= 3 && X2PG_L0_REUSE_EVENT_BASE + X2PG_L0_HALF_1 < 6,
               "L0 reuse events must avoid TPipe IDs 0/1/2 and SDK-reserved IDs 6/7");
+constexpr uint8_t X2PG_L0C_HALF_0 = 0;    // FIX_M / M_FIX
+constexpr uint8_t X2PG_L0C_HALF_1 = 1;
 
 constexpr uint32_t X2PG_L0_SPLIT = 2;     // M0 = baseM / 2; must equal host X2_PERGROUP_L0_M_SPLIT
 constexpr uint32_t X2PG_BLOCK_CUBE = 16;  // fractal m0 / n1 / transposed-LoadData step base
