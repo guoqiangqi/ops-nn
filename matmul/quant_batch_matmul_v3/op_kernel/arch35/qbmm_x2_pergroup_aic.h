@@ -318,6 +318,9 @@ private:
         AscendC::Fixpipe<GroupOutType, AccType, X2PG_FIX_TO_UB>(groupSlots[ringSlot * ringSlotHalfs_], c1Local_[l0cSlot * l0cHalfElems_],
                          scaleL1Local_[cacheBroadcastScale_ ? scaleCacheOff_ + g * baseN_ :
                                                             L1ScaleOff(l1Buf, ringSlot)], intriParams);
+        const auto fixDone = GetTPipePtr()->FetchEventID<AscendC::HardEvent::FIX_S>();
+        AscendC::SetFlag<AscendC::HardEvent::FIX_S>(fixDone);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_S>(fixDone);
         X2pgSetCvFlag<PIPE_FIX, PIPE_V>(X2PG_CUBE2VEC_FLAG + ringSlot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cSlot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(ringSlot);
