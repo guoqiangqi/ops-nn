@@ -81,6 +81,7 @@ private:
     std::string errorMsg_ = "";
     int64_t dtypeSizeX_{0};
     int64_t dtypeSizeY_{0};
+    int64_t bf16TileMaxBufferSize_{0};
 };
 
 } // namespace optiling
