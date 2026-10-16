@@ -85,7 +85,7 @@ $$
 
 当同时满足以下两个条件时，判定该用例通过：
 
-(1) `matched_ratio ≥ required_matched_ratio`  
+(1) `matched_ratio ≥ required_matched_ratio`
 (2) `max_abs_error ≤ max_abs_error_limit`
 
 其中：
@@ -142,7 +142,7 @@ $$
 </table>
 
 **注**：
-- 当前的阈值拦截在各数值精度下约为 1ULP左右，涉及到大数规约可能会引入更大精度误差导致误报，可酌情降低至2ULP。  
+- 当前的阈值拦截在各数值精度下约为 1ULP左右，涉及到大数规约可能会引入更大精度误差导致误报，可酌情降低至2ULP。
 - 表中 `max_abs_error_limit` 行的 `or` 表示取两项中较大者；`ULP` 的锚点与计算口径（随被测 dtype 与最大误差点值域自适应缩放）见 2.1.2 节定义
 
 ### 2.3 通过判定
