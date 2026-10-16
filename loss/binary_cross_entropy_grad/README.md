@@ -37,7 +37,7 @@
 
   $$
   out = grad\_output \cdot weight \cdot \frac {x-y}{x(1-x)} \\
-  out = mean(grad\_input) \ if \ reduction = mean
+  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-y_i}{x_i(1-x_i)} \cdot \frac{1}{N} \ if \ reduction = mean
   $$
 
 ## 参数说明
@@ -91,7 +91,7 @@
     <tr>
       <td>reduction</td>
       <td>属性</td>
-      <td>表示对二元交叉熵反向求梯度计算结果做的reduce操作。</td>
+      <td>mean模式下每个元素梯度乘以输出元素个数的倒数；none和sum模式不做额外缩放，输出shape不变。</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
