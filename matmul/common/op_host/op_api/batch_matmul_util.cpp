@@ -1013,15 +1013,6 @@ const aclTensor* ExecBmmOp(const aclTensor* self, const aclTensor* mat2, const a
 }
 
 namespace {
-// AB非连续(mbk×nbk)收编TBMM tensor-api灰度开关: 默认开启, ASCEND_BMM_AB_NONCONTIG_TO_TBMM=0关闭回退ASW_BASIC
-bool IsRouteABNonContiguousToTBMMEnabled()
-{
-    const char* routeEnv = std::getenv("ASCEND_BMM_AB_NONCONTIG_TO_TBMM");
-    if (routeEnv == nullptr || routeEnv[0] == '\0') {
-        return true;
-    }
-    return routeEnv[0] != '0';
-}
 
 // Blaze TBMM dtype组合门控: 按Blaze static_assert约束收窄, 不满足回退旧路径
 // (fp16输入仅fp16输出; bf16输入仅bf16输出; fp16+fp32输出等组合Blaze暂不支持)
@@ -1068,9 +1059,6 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
                                                       const aclTensor* bias, const aclTensor* out, bool transposeMat2,
                                                       int8_t cubeMathType, aclOpExecutor* executor)
 {
-    if (!IsRouteABNonContiguousToTBMMEnabled() || !IsNpuArch3510Series() || !transposeMat2) {
-        return nullptr;
-    }
     if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         mat2SwapView->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         return nullptr;
