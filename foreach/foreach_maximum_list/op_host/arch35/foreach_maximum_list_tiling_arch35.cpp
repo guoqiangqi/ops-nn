@@ -23,6 +23,7 @@
 #include "../../op_kernel/arch35/foreach_maximum_list_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_maximum_list_tiling_key.h"
 #include "op_api/op_api_def_nn.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 namespace optiling {
 
@@ -31,6 +32,7 @@ using namespace Ops::NN::Optiling;
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
 constexpr int32_t INPUT_IDX_1 = 1;
+constexpr int32_t INPUT_IDX_X2 = 1;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int32_t MAX_TENSOR_NUM = 256;
@@ -95,6 +97,13 @@ static ge::graphStatus ForeachMaximumListTilingFunc(gert::TilingContext* context
                             idxInstanceInfoX2Ptr->GetInstanceNum()),
                     return ge::GRAPH_FAILED);
     }
+
+    // The SIMT kernel reuses the x1 element counts and dtype to read x2, so a shorter or differently
+    // typed x2 list would be indexed out of bounds. The graph path does not couple the two lists
+    // (independent DYNAMIC_INPUTs, infershape only checks input 0 against the output list).
+    OP_CHECK_IF((ForeachFlatRegbaseValidation::ValidateTensorListPair<INPUT_IDX_0, INPUT_IDX_X2>(
+                     context, "x1", "x2") != ge::GRAPH_SUCCESS),
+                OP_LOGE(context, "x2 tensor list is incompatible with x1"), return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
