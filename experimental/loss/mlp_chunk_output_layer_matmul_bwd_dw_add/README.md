@@ -51,6 +51,8 @@ MIX Matmul：Cube 结果写 workspace，AIV 侧读回并与偏置 C 相加得到
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dw_add.cpp](./examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dw_add.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_output_layer_matmul_bwd_dw_add/tests/ut/op_host/test_mlp_chunk_output_layer_matmul_bwd_dw_add_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

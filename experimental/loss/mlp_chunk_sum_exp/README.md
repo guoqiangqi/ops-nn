@@ -53,6 +53,8 @@ submax = logits - logits_max；exp_logits = exp(submax)；local_sum_exp = sum_vo
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_sum_exp.cpp](./examples/test_aclnn_mlp_chunk_sum_exp.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_sum_exp/tests/ut/op_host/test_mlp_chunk_sum_exp_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

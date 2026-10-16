@@ -53,6 +53,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_random_normal.cpp](./examples/test_aclnn_mlp_random_normal.cpp)
+
 本算子为实验特性算子，当前未提供 aclnn / PTA 接口，通过内核方式调用与验证：
 
 | 调用方式 | 调用样例 | 说明 |

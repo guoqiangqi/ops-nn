@@ -40,6 +40,8 @@ output = input @ weight
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_matmul_splitk.cpp](./examples/test_aclnn_mlp_matmul_splitk.cpp)
+
 本算子通过算子 IR / 自定义算子工程方式调用。CPU 仿真功能用例见
 [tests/ut/op_kernel/arch22](./tests/ut/op_kernel/arch22)，shape/dtype 推导用例见
 [tests/ut/op_host](./tests/ut/op_host)。

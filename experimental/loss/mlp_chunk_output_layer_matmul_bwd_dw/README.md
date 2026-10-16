@@ -50,6 +50,8 @@ Cube 分块 Matmul，逐 chunk 计算并写回；tilingKey 编码 dtype 与转�
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dw.cpp](./examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dw.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_output_layer_matmul_bwd_dw/tests/ut/op_host/test_mlp_chunk_output_layer_matmul_bwd_dw_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

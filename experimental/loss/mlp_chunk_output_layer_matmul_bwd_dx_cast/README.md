@@ -50,6 +50,8 @@ MIX Matmul：AIV 侧把 bf16 B 转换为 fp32 写入 workspace，Cube 以 fp32 �
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dx_cast.cpp](./examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dx_cast.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_output_layer_matmul_bwd_dx_cast/tests/ut/op_host/test_mlp_chunk_output_layer_matmul_bwd_dx_cast_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

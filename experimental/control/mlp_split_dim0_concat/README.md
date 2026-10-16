@@ -85,6 +85,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_split_dim0_concat.cpp](./examples/test_aclnn_mlp_split_dim0_concat.cpp)
+
 请参考 [kernel UT](./tests/ut/op_kernel/test_mlp_split_dim0_concat.cpp) 与
 [infershape UT](./tests/ut/op_host/test_mlp_split_dim0_concat_infershape.cpp) 中的调用方式。
 

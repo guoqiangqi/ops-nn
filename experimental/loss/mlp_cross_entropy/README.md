@@ -54,6 +54,8 @@ loss = -log(softmax(logits)[target])；grad = softmax(logits) - onehot(target)�
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_cross_entropy.cpp](./examples/test_aclnn_mlp_cross_entropy.cpp)
+
 - op_host infershape/dtype UT：`mlp_cross_entropy/tests/ut/op_host/test_mlp_cross_entropy_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

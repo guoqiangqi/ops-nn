@@ -52,6 +52,8 @@ MIX Matmul：Cube 计算单 chunk 结果写入 workspace，AIV 侧对 chunk 结�
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dx.cpp](./examples/test_aclnn_mlp_chunk_output_layer_matmul_bwd_dx.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_output_layer_matmul_bwd_dx/tests/ut/op_host/test_mlp_chunk_output_layer_matmul_bwd_dx_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

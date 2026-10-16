@@ -71,6 +71,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_muon_acc.cpp](./examples/test_aclnn_mlp_muon_acc.cpp)
+
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
 | Kernel UT | [test_mlp_muon_acc.cpp](./tests/ut/op_kernel/test_mlp_muon_acc.cpp) | 通过 x86 CPU 仿真（ICPU）逐位验证 kernel 逻辑，覆盖 tilingKey 0/1/2/3、多核/单核、多 tile 与尾部非对齐场景。 |

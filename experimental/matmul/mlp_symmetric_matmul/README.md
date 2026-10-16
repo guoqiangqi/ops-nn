@@ -87,6 +87,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_symmetric_matmul.cpp](./examples/test_aclnn_mlp_symmetric_matmul.cpp)
+
 | 调用方式   | 调用样例 | 说明                                                                              |
 | ---------- | -------- | --------------------------------------------------------------------------------- |
 | Kernel UT  | [test_mlp_symmetric_matmul.cpp](./tests/ut/op_kernel/test_mlp_symmetric_matmul.cpp) | 通过 x86 CPU 仿真（TmSim）运行 kernel，并逐元素比对 golden。 |

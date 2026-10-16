@@ -42,6 +42,8 @@ y = a @ b + c
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_matmul_add.cpp](./examples/test_aclnn_mlp_matmul_add.cpp)
+
 本算子通过算子 IR / 自定义算子工程方式调用。shape/dtype 推导用例见
 [tests/ut/op_host](./tests/ut/op_host)。该算子为 AIC+AIV MIX 流水，x86 CPU 仿真无法完整建模，
 未提供 kernel UT。

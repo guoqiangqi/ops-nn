@@ -51,6 +51,8 @@ Cube 分块 Matmul，按 `singleM/singleN` 对 M/N 分块并用对角/块调度�
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_chunk_output_layer_matmul_fwd.cpp](./examples/test_aclnn_mlp_chunk_output_layer_matmul_fwd.cpp)
+
 - op_host infershape/dtype UT：`mlp_chunk_output_layer_matmul_fwd/tests/ut/op_host/test_mlp_chunk_output_layer_matmul_fwd_infershape.cpp`
 - 编译与部署命令（cwd 为仓根目录）：
 

@@ -50,6 +50,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_embedding_grad.cpp](./examples/test_aclnn_mlp_embedding_grad.cpp)
+
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
 | Kernel UT | [test_mlp_embedding_grad.cpp](./tests/ut/op_kernel/test_mlp_embedding_grad.cpp) | 通过 x86 CPU 仿真（ICPU）验证 kernel 逻辑正确性，覆盖 bf16/fp16、optZero 开关、多核/单核与列非对齐场景。 |

@@ -42,6 +42,8 @@ y = a @ b + c
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_matmul_add_fixpipe.cpp](./examples/test_aclnn_mlp_matmul_add_fixpipe.cpp)
+
 本算子通过算子 IR / 自定义算子工程方式调用。shape/dtype 推导用例见
 [tests/ut/op_host](./tests/ut/op_host)。该算子为 fixpipe 原子累加融合的 MIX 流水，x86 CPU 仿真
 无法完整建模，未提供 kernel UT。

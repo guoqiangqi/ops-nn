@@ -55,6 +55,8 @@
 
 ## 调用说明
 
+- aclnn 调用示例：[examples/test_aclnn_mlp_gather_elements.cpp](./examples/test_aclnn_mlp_gather_elements.cpp)
+
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
 | Kernel UT | [test_mlp_gather_elements.cpp](./tests/ut/op_kernel/test_mlp_gather_elements.cpp) | 通过 x86 CPU 仿真（ICPU）验证 kernel 逻辑正确性，覆盖单核/多核、行尾拆分与负索引场景。 |
