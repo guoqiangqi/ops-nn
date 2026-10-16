@@ -98,7 +98,7 @@ protected:
 
     ge::graphStatus AdjustOpTiling() override
     {
-        if (args_.hasBias) {
+        if (args_.hasBias && compileInfo_.npuArch != NpuArch::DAV_9201) {
             // 有bias时 baseN 小于btsize
             runInfo_.baseN = std::min(std::max(compileInfo_.btSize, BASIC_BLOCK_SIZE_256), runInfo_.baseN);
         }
@@ -134,6 +134,9 @@ protected:
     L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
         L2CacheMode cacheMode = L2CacheMode::L2_CACHE_DEFAULT;
+        if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+            return cacheMode;
+        }
         uint64_t innerA = args_.isATrans ? args_.mValue : args_.kValue;
         uint64_t innerB = args_.isBTrans ? args_.kValue : args_.nValue;
         // 判断切分部分是不是128B对齐
@@ -559,6 +562,7 @@ private:
         {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
         {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
         {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+        {ge::DT_HIFLOAT4, matmul_tiling::DataType::DT_HIFLOAT4},
         {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
         {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
 };
