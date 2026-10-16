@@ -217,7 +217,7 @@ __aicore__ inline void layer_norm_impl(...) {
 }
 ```
 
-`TILING_KEY_IS()`宏在编译期展开为常量比较，三个分支中只有匹配的一个会被保留，其余在编译优化阶段被删除，无运行时开销。宏的参数命名规则参见 [前置知识0.3.3](#033-tiling_key--算法选择键)。
+`TILING_KEY_IS()`宏在编译期展开为常量比较，三个分支中只有匹配的一个会被保留，其余在编译优化阶段被删除，无运行时开销。宏的参数命名规则参见 [前置知识0.3.3](#033-tiling_key-算法选择键)。
 
 ---
 
@@ -225,7 +225,7 @@ __aicore__ inline void layer_norm_impl(...) {
 
 ### 3.1 原理
 
-Welford算法 [1] 是一种**在线算法（online algorithm）**，能够以**单遍扫描**的方式数值稳定地计算均值和方差，从根源上避免了朴素两遍算法中因大数减小数导致的 **catastrophic cancellation（灾难性抵消）**（参见 [前置知识0.4.2](#042-catastrophic-cancellation灾难性抵消--相消误差)）。
+Welford算法 [1] 是一种**在线算法（online algorithm）**，能够以**单遍扫描**的方式数值稳定地计算均值和方差，从根源上避免了朴素两遍算法中因大数减小数导致的 **catastrophic cancellation（灾难性抵消）**（参见 [前置知识0.4.2](#042-catastrophic-cancellation灾难性抵消-相消误差)）。
 
 #### 3.1.1 Welford递推公式推导
 
