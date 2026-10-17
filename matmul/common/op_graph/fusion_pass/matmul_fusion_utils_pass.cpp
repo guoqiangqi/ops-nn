@@ -127,10 +127,10 @@ bool IsNpuArch3510Series()
 }
 
 // 判断当前ARCH是否为DAV_9201系列（v121/v122，即Ascend960dt/Ascend960pr），融合行为与3510系列一致，
-// 后续新增兼容ARCH在此函数内追加；short_soc_version兼容"Ascend960dt/Ascend960pr"与统一短名"Ascend960"两种形态
+// 后续新增兼容ARCH在此函数内追加
 bool IsNpuArch9201Series()
 {
-    static const std::set<std::string> arch9201SocList = {"Ascend960dt", "Ascend960pr", "Ascend960"};
+    static const std::set<std::string> arch9201SocList = {"Ascend960dt", "Ascend960pr"};
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
