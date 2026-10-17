@@ -13,7 +13,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -33,74 +33,66 @@
 #include "../../../op_kernel/hinge_loss_grad_tiling_data.h"
 
 extern "C" __global__ __aicore__ void hinge_loss_grad(GM_ADDR predict, GM_ADDR target, GM_ADDR gradOutput,
-                                                       GM_ADDR gradInput, GM_ADDR workspace, GM_ADDR tiling);
+                                                      GM_ADDR gradInput, GM_ADDR workspace, GM_ADDR tiling);
 
 using namespace std;
+
+// UT_TEST_DTYPE_ID 与 CMakeLists 中 -DDTYPE_PREDICT 的实例化类型须一致：
+// 0=float(float32), 1=half(float16), 2=bfloat16_t(bfloat16)
+#ifndef UT_TEST_DTYPE_ID
+#define UT_TEST_DTYPE_ID 0
+#endif
 
 class HingeLossGradTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        kernel_ut::SetupTestEnvironment(
-            "experimental/loss/hinge_loss_grad/tests/ut/op_kernel/hinge_loss_grad_data",
-            "hinge_loss_grad_data");
+        kernel_ut::SetupTestEnvironment("experimental/loss/hinge_loss_grad/tests/ut/op_kernel/hinge_loss_grad_data",
+                                        "hinge_loss_grad_data");
     }
     static void TearDownTestCase() {}
 };
 
-// ============================================================================
-// float32 测试用例
-// ============================================================================
-
-TEST_F(HingeLossGradTest, test_case_float32_1)
+// 单核跑一轮：gen_data 生成输入与 golden → 执行 kernel → compare_data 比对。
+// 尾块长度 totalNum % tileDataNum 可为任意值，非 64 对齐时覆盖比较窗口补齐路径。
+static void RunHingeLossGradCase(const string& dtype, size_t typeSize, uint32_t totalNum, const string& shapeStr,
+                                 uint32_t tileDataNum)
 {
-    // 1. 数据生成
-    kernel_ut::RunGenData("./hinge_loss_grad_data", {"'(256, 32)'", "float32"});
+    kernel_ut::RunGenData("./hinge_loss_grad_data", {shapeStr, dtype});
 
-    // 2. 申请内存并加载输入
-    uint32_t totalNum = 256 * 32; // 8192
-    size_t inputByteSize = totalNum * sizeof(float);
+    size_t byteSize = totalNum * typeSize;
+    string prefix = "./hinge_loss_grad_data/" + dtype;
 
-    std::string predFile = "./hinge_loss_grad_data/float32_predict_t_hinge_loss_grad.bin";
-    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    ReadFile(predFile, inputByteSize, x1, inputByteSize);
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(byteSize);
+    ReadFile(prefix + "_predict_t_hinge_loss_grad.bin", byteSize, x1, byteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(byteSize);
+    ReadFile(prefix + "_target_t_hinge_loss_grad.bin", byteSize, x2, byteSize);
+    uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(byteSize);
+    ReadFile(prefix + "_grad_output_t_hinge_loss_grad.bin", byteSize, x3, byteSize);
 
-    std::string targetFile = "./hinge_loss_grad_data/float32_target_t_hinge_loss_grad.bin";
-    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    ReadFile(targetFile, inputByteSize, x2, inputByteSize);
-
-    std::string gradOutputFile = "./hinge_loss_grad_data/float32_grad_output_t_hinge_loss_grad.bin";
-    uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
-    ReadFile(gradOutputFile, inputByteSize, x3, inputByteSize);
-
-    size_t outputByteSize = totalNum * sizeof(float);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
-
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(byteSize);
     uint8_t* ws = (uint8_t*)AscendC::GmAlloc(32);
     uint8_t* tl = (uint8_t*)AscendC::GmAlloc(sizeof(HingeLossGradTilingData));
 
-    // 3. 手动构造 TilingData（float32: 4B/elem, UB_NUM_FLOAT=15, tileDataNum≈2048）
+    uint32_t tileNum = (totalNum + tileDataNum - 1) / tileDataNum;
     HingeLossGradTilingData* tilingData = reinterpret_cast<HingeLossGradTilingData*>(tl);
-    tilingData->smallCoreDataNum = 8192;
+    tilingData->smallCoreDataNum = totalNum;
     tilingData->bigCoreDataNum = 0;
-    tilingData->tileDataNum = 2048;
-    tilingData->smallTailDataNum = 2048;
+    tilingData->tileDataNum = tileDataNum;
+    tilingData->smallTailDataNum = totalNum - (tileNum - 1) * tileDataNum;
     tilingData->bigTailDataNum = 0;
-    tilingData->finalSmallTileNum = 4;
+    tilingData->finalSmallTileNum = tileNum;
     tilingData->finalBigTileNum = 0;
     tilingData->tailBlockNum = 0;
 
-    // 4. 执行 kernel
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    auto kf = [](GM_ADDR p, GM_ADDR t, GM_ADDR go, GM_ADDR gi, GM_ADDR ws, GM_ADDR tl) {
-        ::hinge_loss_grad(p, t, go, gi, ws, tl);
+    auto kf = [](GM_ADDR p, GM_ADDR t, GM_ADDR go, GM_ADDR gi, GM_ADDR w, GM_ADDR til) {
+        ::hinge_loss_grad(p, t, go, gi, w, til);
     };
     ICPU_RUN_KF(kf, 1, x1, x2, x3, y, ws, tl);
 
-    // 5. 写出结果并比对
-    std::string outFile = "./hinge_loss_grad_data/float32_output_grad_input_t_hinge_loss_grad.bin";
-    WriteFile(outFile, y, outputByteSize);
+    WriteFile(prefix + "_output_grad_input_t_hinge_loss_grad.bin", y, byteSize);
 
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)x2);
@@ -109,5 +101,34 @@ TEST_F(HingeLossGradTest, test_case_float32_1)
     AscendC::GmFree((void*)ws);
     AscendC::GmFree((void*)tl);
 
-    kernel_ut::RunCompareData("./hinge_loss_grad_data", {"float32"});
+    kernel_ut::RunCompareData("./hinge_loss_grad_data", {dtype});
 }
+
+#if UT_TEST_DTYPE_ID == 0
+// ============================================================================
+// float32 测试用例（数据含 issue 6730 的紧邻阈值 margin 边界样本）
+// ============================================================================
+
+TEST_F(HingeLossGradTest, test_case_float32_1)
+{
+    RunHingeLossGradCase("float32", sizeof(float), 256 * 32, "'(256, 32)'", 2048);
+}
+
+// 8205 = 4 * 2048 + 13：尾块 13 非 64 对齐，覆盖比较窗口补齐路径
+TEST_F(HingeLossGradTest, test_case_float32_2)
+{
+    RunHingeLossGradCase("float32", sizeof(float), 8205, "'(8205)'", 2048);
+}
+#elif UT_TEST_DTYPE_ID == 1
+// ============================================================================
+// float16 测试用例
+// ============================================================================
+
+TEST_F(HingeLossGradTest, test_case_float16_1) { RunHingeLossGradCase("float16", 2, 8205, "'(8205)'", 2048); }
+#elif UT_TEST_DTYPE_ID == 2
+// ============================================================================
+// bfloat16 测试用例
+// ============================================================================
+
+TEST_F(HingeLossGradTest, test_case_bfloat16_1) { RunHingeLossGradCase("bfloat16", 2, 8205, "'(8205)'", 2048); }
+#endif

@@ -13,5 +13,7 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/hinge_loss_grad_tiling.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/hinge_loss_grad_infershape.cpp
     )
-    AddOpTestCase(hinge_loss_grad "ascend910B1" "-DDTYPE_PREDICT=float" "${hinge_loss_grad_tiling_files}")
+    # UT_TEST_DTYPE_ID 选择测试用例的 dtype（0=float32, 1=float16, 2=bfloat16），
+    # 须与 DTYPE_PREDICT 的 kernel 实例化类型一致；同算子多 dtype 通过切换此编译选项分轮执行
+    AddOpTestCase(hinge_loss_grad "ascend910B1" "-DDTYPE_PREDICT=float -DUT_TEST_DTYPE_ID=0" "${hinge_loss_grad_tiling_files}")
 endif()

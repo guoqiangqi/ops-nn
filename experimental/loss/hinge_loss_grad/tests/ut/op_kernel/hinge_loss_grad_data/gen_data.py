@@ -60,6 +60,23 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     tmp_target = np.random.choice(val_pool, size=size).reshape(shape)
     tmp_grad_output = np.random.choice(val_pool, size=size).reshape(shape)
 
+    # issue 6730: float32 注入紧邻阈值的 margin 边界样本（正/零/负各一个），
+    # target*predict = 1-2^-24 / 1 / 1+2^-23，对应 margin = +2^-24 / 0 / -2^-23，
+    # 用于暴露小正 margin 下门函数的精度衰减
+    if d_type == "float32" and size >= 3:
+        one = np.float32(1.0)
+        edge_predict = [
+            np.nextafter(one, np.float32(0.0)),
+            one,
+            np.nextafter(one, np.float32(2.0)),
+        ]
+        tmp_predict = tmp_predict.astype(np.float32)
+        tmp_target = tmp_target.astype(np.float32)
+        tmp_grad_output = tmp_grad_output.astype(np.float32)
+        tmp_predict.flat[:3] = edge_predict
+        tmp_target.flat[:3] = np.float32(1.0)
+        tmp_grad_output.flat[:3] = np.float32(1.0)
+
     if d_type == "bfloat16":
         # golden 在 float32 下计算
         golden = hinge_loss_grad_golden(
