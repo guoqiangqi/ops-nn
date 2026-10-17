@@ -20,7 +20,7 @@ namespace optiling {
 const static uint64_t LARGE_INNER_TILING_KEY = 200;
 const static uint64_t SMALL_INNER_TILING_KEY = 300;
 const static uint64_t SIMT_LOOP_TILING_KEY = 400;
-static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
+// static constexpr size_t WS_SYS_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr int32_t DCACHE_SIZE = 128 * 1024;
 constexpr int32_t INNER_POW2_THRESHOLD = 64;
 constexpr int32_t AVG_REDUCE_SIZE_POW2 = 1;
@@ -196,7 +196,11 @@ uint64_t SparseSegmentMeanSimtTiling::GetTilingKey() const
 
 ge::graphStatus SparseSegmentMeanSimtTiling::GetWorkspaceSize()
 {
-    auto sysWorkspace = WS_SYS_SIZE;
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    auto sysWorkspace = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // auto sysWorkspace = WS_SYS_SIZE;
     sysWorkspace += (inputData.segmentNum + 1) * sizeof(int64_t);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
