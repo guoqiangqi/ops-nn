@@ -65,7 +65,11 @@ int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
 }
 } // namespace
 
-namespace optiling {// ================= 960(DAV_9201/9202) StreamK/负载均衡基块算法（源自ops-nn-dev cann_out）=================
+namespace optiling {
+
+using Ops::NN::MathUtil;
+
+// ================= 960(DAV_9201/9202) StreamK/负载均衡基块算法（源自ops-nn-dev cann_out）=================
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputInfo,
                                          const QuantBatchMatmulV3CompileInfo& compileInfo,
