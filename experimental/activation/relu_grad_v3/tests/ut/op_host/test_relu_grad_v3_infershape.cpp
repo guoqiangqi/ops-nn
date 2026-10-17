@@ -25,7 +25,7 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 
-class ReluGradV3Infershape : public testing::Tes {
+class ReluGradV3Infershape : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "ReluGradV3Infershape SetUp" << std::endl; }
 

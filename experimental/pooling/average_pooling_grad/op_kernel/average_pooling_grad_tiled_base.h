@@ -29,7 +29,7 @@ public:
     __aicore__ inline AveragePoolingGradTiledBase() {}
 
     __aicore__ inline void Init(GM_ADDR origInputShape, GM_ADDR gradOutput, GM_ADDR gradInput,
-        const AveragePoolingGradTilingData& tiling)
+                                const AveragePoolingGradTilingData& tiling)
     {
         (void)origInputShape;
         gradOutputGm.SetGlobalBuffer((__gm__ float*)gradOutput, tiling.n * tiling.c * tiling.hOut * tiling.wOut);
@@ -84,8 +84,10 @@ protected:
         task.channel = ncIndex - task.batch * c;
         task.hStart = hTileId * tileH;
         task.wStart = wTileId * tileW;
-        task.hEnd = static_cast<uint32_t>(ScalarMin(static_cast<int32_t>(task.hStart + tileH), static_cast<int32_t>(hIn)));
-        task.wEnd = static_cast<uint32_t>(ScalarMin(static_cast<int32_t>(task.wStart + tileW), static_cast<int32_t>(wIn)));
+        task.hEnd = static_cast<uint32_t>(
+            ScalarMin(static_cast<int32_t>(task.hStart + tileH), static_cast<int32_t>(hIn)));
+        task.wEnd = static_cast<uint32_t>(
+            ScalarMin(static_cast<int32_t>(task.wStart + tileW), static_cast<int32_t>(wIn)));
         return task;
     }
 
@@ -123,8 +125,10 @@ protected:
         }
         const int32_t hStart = oh * static_cast<int32_t>(strideH) - static_cast<int32_t>(padTop);
         const int32_t wStart = ow * static_cast<int32_t>(strideW) - static_cast<int32_t>(padLeft);
-        const int32_t validH = ScalarMin(hStart + static_cast<int32_t>(kernelH), static_cast<int32_t>(hIn)) - ScalarMax(hStart, 0);
-        const int32_t validW = ScalarMin(wStart + static_cast<int32_t>(kernelW), static_cast<int32_t>(wIn)) - ScalarMax(wStart, 0);
+        const int32_t validH = ScalarMin(hStart + static_cast<int32_t>(kernelH), static_cast<int32_t>(hIn)) -
+                               ScalarMax(hStart, 0);
+        const int32_t validW = ScalarMin(wStart + static_cast<int32_t>(kernelW), static_cast<int32_t>(wIn)) -
+                               ScalarMax(wStart, 0);
         if (countIncludePad != 0) {
             return static_cast<int32_t>(kernelH * kernelW);
         }
@@ -150,7 +154,8 @@ protected:
         const uint32_t blockLenAligned = ((blockLenBytes + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
         const uint32_t rowStrideBytes = range.cacheStride * static_cast<uint32_t>(sizeof(float));
         const uint32_t dstStrideBlocks = (rowStrideBytes - blockLenAligned) / ALIGN_BYTES;
-        DataCopyExtParams copyParams{static_cast<uint16_t>(range.cacheH), blockLenBytes, srcStrideBytes, dstStrideBlocks, 0};
+        DataCopyExtParams copyParams{static_cast<uint16_t>(range.cacheH), blockLenBytes, srcStrideBytes,
+                                     dstStrideBlocks, 0};
         DataCopyPadExtParams<float> padParams{true, 0, 0, 0.0f};
         DataCopyPad(gradOutLocal[0], gradOutputGm[firstGmOffset], copyParams, padParams);
         gradOutQueue.EnQue(gradOutLocal);

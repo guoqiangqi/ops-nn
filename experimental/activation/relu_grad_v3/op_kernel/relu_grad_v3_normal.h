@@ -23,12 +23,11 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "relu_grad_v3_tiling_data.h"
+#include "relu_grad_v3_common.h"
 
 namespace NsReluGradV3 {
 
 using namespace AscendC;
-
-constexpr int32_t RELU_GRAD_V3_BUFFER_NUM = 2;
 
 template <typename T>
 class ReluGradV3Normal {
