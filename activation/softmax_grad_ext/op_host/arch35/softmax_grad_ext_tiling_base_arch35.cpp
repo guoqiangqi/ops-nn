@@ -179,12 +179,16 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetAndCheckAxes()
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto attrAxis = attrs->GetAttrPointer<int64_t>(CONST_ZERO); // 默认-1轴reduce
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrAxis);
-    reduceAxes_ = xShapeSize_ - CONST_ONE;
-    OP_TILING_CHECK((*attrAxis != -1 && *attrAxis != reduceAxes_),
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(), "Axes is: %ld, axes only support -1 or %ld", *attrAxis, reduceAxes_),
+    if (attrAxis == nullptr) {
+        // 属性未填写时取默认值-1，负轴归一化后即最后一轴
+        reduceAxes_ = xShapeSize_ - CONST_ONE;
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_TILING_CHECK((*attrAxis < -xShapeSize_ || *attrAxis > xShapeSize_ - CONST_ONE),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Axes is: %ld, out of range [-%ld, %ld]",
+                                                    *attrAxis, xShapeSize_, xShapeSize_ - CONST_ONE),
                     return ge::GRAPH_FAILED);
+    reduceAxes_ = *attrAxis < CONST_ZERO ? *attrAxis + xShapeSize_ : *attrAxis;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -209,6 +213,12 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetShapeAttrsInfo()
         }
     }
 
+    // r为1时退化：a0吸收a1，归一化为(1, 1, a1*a0)路径，路由到ara模板
+    if (r_ == DIM_NUM_ONE) {
+        a0_ = a1_ * a0_;
+        a1_ = CONST_ONE;
+    }
+
     OP_LOGD(context_->GetNodeName(), "inputs original shape is:(%s), axes is:%ld, fused shape is: (%ld, %ld, %ld)\n",
             VectorToString(xShape_).c_str(), reduceAxes_, a1_, r_, a0_);
 
@@ -229,14 +239,20 @@ ge::graphStatus SoftmaxGradExtTilingBase::GetPlatformInfo()
     if (platformInfoPtr == nullptr) {
         OP_LOGD(context_->GetNodeName(), "Entering into get core num from compile info."); // 说明是离线编译
         aicoreParams_.blockDim = static_cast<int32_t>(compileInfo->coreNum);
+        aicoreParams_.numBlocks = static_cast<int32_t>(compileInfo->coreNum);
         aicoreParams_.ubSize = static_cast<int64_t>(compileInfo->ubSize);
     } else {
         OP_LOGD(context_->GetNodeName(), "Entering into get core num from platform."); // 说明是在线运行环境
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
         aicoreParams_.blockDim = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
+        aicoreParams_.numBlocks = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
         uint64_t ubSizeTemp = CONST_ZERO;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizeTemp);
         aicoreParams_.ubSize = static_cast<int64_t>(ubSizeTemp);
+        // Detect target soc variants at tiling runtime via GetCurNpuArch (arch35),
+        // consistent with softmax_grad ara implementation.
+        isDav920x_ = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                      ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
     }
     return ge::GRAPH_SUCCESS;
 }
