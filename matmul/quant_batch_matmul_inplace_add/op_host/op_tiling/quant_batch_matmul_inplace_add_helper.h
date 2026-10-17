@@ -47,6 +47,7 @@ protected:
     bool CheckDtype() const override;
     const char* GetDefaultOpName() const override;
     bool IsFp8Dtype(const ge::DataType dtype) const;
+    bool IsFp4Dtype(const ge::DataType dtype) const;
     bool IsHiFloat8Dtype(const ge::DataType dtype) const;
     bool IsMxQuant() const;
     bool IsHiFloat8TTQuant() const;
@@ -182,6 +183,12 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsFp8Dtype(const ge::DataType dtyp
 }
 
 template <typename BaseT>
+bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsFp4Dtype(const ge::DataType dtype) const
+{
+    return dtype == ge::DT_FLOAT4_E2M1;
+}
+
+template <typename BaseT>
 bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsHiFloat8Dtype(const ge::DataType dtype) const
 {
     return dtype == ge::DT_HIFLOAT8;
@@ -190,7 +197,8 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsHiFloat8Dtype(const ge::DataType
 template <typename BaseT>
 bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsMxQuant() const
 {
-    return IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) &&
+    return (IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) ||
+            IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype)) &&
            this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
            this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
@@ -221,8 +229,9 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
                                                "transposeX1 must be true and transposeX2 must be false"),
         return false);
     bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
     bool isHiFloat8 = IsHiFloat8Dtype(this->inputParams_.aDtype) && IsHiFloat8Dtype(this->inputParams_.bDtype);
-    if (isFp8) {
+    if (isFp8 || isFp4) {
         OP_CHECK_IF(
             this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
                 this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
@@ -232,8 +241,8 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
                              ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
                              ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str())
                     .c_str(),
-                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be "
-                "FLOAT8_E8M0"),
+                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1, the dtype of x1Scale and "
+                "x2Scale must be FLOAT8_E8M0"),
             return false);
     } else if (isHiFloat8) {
         OP_CHECK_IF(
@@ -252,7 +261,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
             FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
                          ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str())
                 .c_str(),
-            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2 or both be HIFLOAT8");
+            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1 or both be HIFLOAT8");
         return false;
     }
     return true;
@@ -277,6 +286,21 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckShapeVaild(const gert::Shape&
                                                        FormatString("%lu, %lu", x1KDimValue, x2KDimValue).c_str(),
                                                        "the K dimension of x1 must be equal to the K dimension of x2"),
                 return false);
+    // MXFP4 packing requires even m and n (each byte holds two E2M1 elements).
+    if (IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype)) {
+        auto x1MDimValue = static_cast<uint64_t>(this->inputParams_.transA ? x1Shape.GetDim(1) : x1Shape.GetDim(0));
+        auto x2NDimValue = static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(0) : x2Shape.GetDim(1));
+        OP_CHECK_IF(x1MDimValue % 2 != 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        this->inputParams_.opName, "x1", FormatString("[%lu, %lu]", x1MDimValue, x1KDimValue).c_str(),
+                        "when the dtypes of x1 and x2 are FLOAT4_E2M1, the M dimension of x1 must be even"),
+                    return false);
+        OP_CHECK_IF(x2NDimValue % 2 != 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        this->inputParams_.opName, "x2", FormatString("[%lu, %lu]", x2KDimValue, x2NDimValue).c_str(),
+                        "when the dtypes of x1 and x2 are FLOAT4_E2M1, the N dimension of x2 must be even"),
+                    return false);
+    }
     return true;
 }
 
