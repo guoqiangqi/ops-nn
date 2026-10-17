@@ -40,8 +40,7 @@
 #define FORMAT_FRACTAL_NZ
 #endif
 
-#if (__NPU_ARCH__ != 9201 && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
-    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4))
+#if (__NPU_ARCH__ != 9201 && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0))
 #include "qbmm_mx_basic_api_cmct.h"
 #else
 #include "qbmm_cube_basic_api_cmct.h"
@@ -54,7 +53,7 @@
 #include "qbmm_pertensor_streamk_tensor_api_blaze.h"
 // MX(E8M0)与960DT HIF4(HIFLOAT4_SCALE)构建均需Blaze MX kernel：9201所有量化的StreamK统一走Blaze，
 // HIF4直接复用QbmmMxStreamKBasicApiKernel（tiling data已统一为StreamKBasicAPITilingData）。
-#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || (ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+#if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_l0c_pingpong.h"
 #include "qbmm_mx_streamk_tensor_api_blaze.h"
@@ -113,8 +112,7 @@ using namespace matmul;
 #define IS_MX                                                                                                     \
     ((ORIG_DTYPE_X1 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X1 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X1 == DT_FLOAT4_E2M1) && \
      (ORIG_DTYPE_X2 == DT_FLOAT8_E4M3FN || ORIG_DTYPE_X2 == DT_FLOAT8_E5M2 || ORIG_DTYPE_X2 == DT_FLOAT4_E2M1) && \
-     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) ||                                                                       \
-        (defined(DT_HIFLOAT4) && ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4)
+     ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #else
 #define IS_MX false
 #endif
@@ -170,7 +168,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 
 // MX Blaze宏组：MX(E8M0)原生使用；960DT
 // HIF4构建下QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS被StreamK复用（仅解析，非streamk宏不实例化）。
-#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 || ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE) && \
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) && \
     IS_BLAZE
 #define QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                               \
     do {                                                                                                       \
@@ -219,8 +217,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if (defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || \
-    (defined(ORIG_DTYPE_X2) && defined(DT_HIFLOAT4) && ORIG_DTYPE_X2 == DT_HIFLOAT4)
+#if (defined(ORIG_DTYPE_SCALE) && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #define QUANT_BMMV3_MX_CMCT_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                                \
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
@@ -472,7 +469,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
 // MX/HIF4共用Blaze子块：宏组对E8M0与HIFLOAT4_SCALE构建均有定义（IS_MX已含HIF4输入对），
 // HIF4的StreamK由块内kernelType{11}分支统一覆盖，无需单独分发。
-#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 || ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE) && \
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) && \
     IS_BLAZE
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
@@ -533,7 +530,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         }
 #endif
 #else
-#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0 || ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE) && \
+#if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) && \
     IS_BLAZE
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {

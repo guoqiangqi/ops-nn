@@ -70,9 +70,9 @@ bool QBMMV3StreamKTiling960::IsCapable()
     // 非MX per-tensor向量反量化）基础上追加HIF4 per-group。
     bool isQuantCapable = false;
     if (compileInfo_.npuArch == NpuArch::DAV_9202) {
-        isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup;
+        isQuantCapable = inputParams_.isMxPerGroup;
     } else {
-        isQuantCapable = inputParams_.isMxPerGroup|| inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
+        isQuantCapable = inputParams_.isMxPerGroup || IsPertensorStreamKInput();
     }
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
