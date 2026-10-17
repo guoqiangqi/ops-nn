@@ -167,8 +167,9 @@ TEST(OnnxSoftmaxPluginTest, ParseNegativeAndOutOfRangeAxis)
 // 场景4：同名 axis 重复——迁移前为"逐个追加"（无 break），得到多元素 axes=[1,3]
 TEST(OnnxSoftmaxPluginTest, DuplicateAxisAccumulatesWithoutBreak)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},)"
-                                               R"({"name":"axis","type":2,"i":3}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"axis","type":2,"i":1},)"
+        R"({"name":"axis","type":2,"i":3}]})");
 
     {
         ge::Operator op_dest = CreateOperator("softmax");

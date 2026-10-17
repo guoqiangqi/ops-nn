@@ -140,8 +140,9 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, IgnoreAxesWithMismatchedType)
 // 场景4：同名属性重复出现——追加而非覆盖
 TEST(OnnxMeanVarianceNormalizationPluginTest, AccumulateDuplicateAxesAttrs)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axes","type":7,"ints":[0]},)"
-                                               R"({"name":"axes","type":7,"ints":[2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"axes","type":7,"ints":[0]},)"
+        R"({"name":"axes","type":7,"ints":[2,3]}]})");
     ge::Operator op_dest = CreateOperator("mvn");
 
     EXPECT_EQ(domi::ParseParamsMeanVarianceNormalization(op_src, op_dest), domi::SUCCESS);
@@ -164,17 +165,16 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
     ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axes","type":7,"ints":[0,2,3]}]})");
     ge::Operator op_dest = CreateOperator("mvn");
     std::string str_value;
+    std::vector<int64_t> int64_vec;
 
     EXPECT_EQ(domi::ParseParamsMeanVarianceNormalization(op_src, op_dest), domi::SUCCESS);
     ExpectAxesAttr(op_dest, {0, 2, 3});
     EXPECT_EQ(op_dest.GetAttr("name", str_value), ge::GRAPH_FAILED);
     EXPECT_EQ(op_dest.GetAttr("original_type", str_value), ge::GRAPH_FAILED);
-    std::vector<int32_t> int32_vec;
-    EXPECT_EQ(op_dest.GetAttr("axes", int32_vec), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(int32_vec, (std::vector<int32_t>{0, 2, 3}));
-    // 注：原断言依赖 GE 不做隐式类型转换这一实现细节；CANN 9.1 的 GE
-    // 读取 int32 列表时会隐式转换为 int64 列表，故改为按 int32 读取。
-    // 插件迁移前后均以 std::vector<int> 写入 axes（逐字相同）。
+    // GE 的 AnyValue 读取时做整数向量转换：以 int64 向量读同一属性同样成功且数值一致，
+    // 故无法用 GetAttr 返回码区分底层存储类型；此处只固化"读回值一致"这一语义
+    EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3}));
 }
 
 // 场景3：输出个数校验（迁移前 node->output_size() != 1 → FAILED）——0 个输出与 2 个输出均

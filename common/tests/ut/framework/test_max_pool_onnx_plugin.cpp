@@ -47,8 +47,23 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
+
+// 插件源（max_pool_onnx_plugin.cpp）在 IsRegBasePlatform() 里调用 device runtime 的
+// rtGetSocVersion()（extern "C"，插件 .so 里由 libruntime.so 在加载期解析）。UT 进程不加载
+// libruntime，若不提供定义会在链接期报 undefined reference，故此处给出桩实现：写入 Ascend910B3，
+// 与 A2 实机返回一致（不在 Ascend950/MC62 名单内 → is_regbase=false，其余解析逻辑不受影响）。
+extern "C" int32_t rtGetSocVersion(char* version, const uint32_t maxLen)
+{
+    const char* soc = "Ascend910B3";
+    if (version == nullptr || maxLen < std::strlen(soc) + 1) {
+        return -1;
+    }
+    std::strcpy(version, soc);
+    return 0;
+}
 
 #include "../../../src/framework/max_pool_onnx_plugin.cpp"
 
@@ -96,12 +111,13 @@ void ExpectBoolAttr(const ge::Operator& op_dest, const char* name, bool expect)
 // kernel_shape/strides 经 [1,1,h,w] 重排，pads 经 [begin..., end...] 交错重排
 TEST(OnnxMaxPoolPluginTest, Parse2DAttributesAllSet)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,3]},)"
-                                               R"({"name":"strides","type":7,"ints":[1,2]},)"
-                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
-                                               R"({"name":"ceil_mode","type":2,"i":1},)"
-                                               R"({"name":"dilations","type":7,"ints":[2,2]},)"
-                                               R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,3]},)"
+        R"({"name":"strides","type":7,"ints":[1,2]},)"
+        R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
+        R"({"name":"ceil_mode","type":2,"i":1},)"
+        R"({"name":"dilations","type":7,"ints":[2,2]},)"
+        R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -141,8 +157,9 @@ TEST(OnnxMaxPoolPluginTest, UseDefaultsWhenOptionalAttributesMissing)
 // dilations 一元时补的是"首元素本身"（迁移前 attr.ints(0)），本用例取 [2] → [2,2]
 TEST(OnnxMaxPoolPluginTest, Parse1DAttributesSetTrans2d)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
-                                               R"({"name":"dilations","type":7,"ints":[2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[3]},)"
+        R"({"name":"dilations","type":7,"ints":[2]}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -157,11 +174,12 @@ TEST(OnnxMaxPoolPluginTest, Parse1DAttributesSetTrans2d)
 // pads 仍按 [begin..., end...] 逐元素交错重排（迁移前对任意偶数长度都如此处理）
 TEST(OnnxMaxPoolPluginTest, Parse3DAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
-                                               R"({"name":"strides","type":7,"ints":[1,1,1]},)"
-                                               R"({"name":"pads","type":7,"ints":[1,1,1,2,2,2]},)"
-                                               R"({"name":"dilations","type":7,"ints":[1,1,1]},)"
-                                               R"({"name":"ceil_mode","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
+        R"({"name":"strides","type":7,"ints":[1,1,1]},)"
+        R"({"name":"pads","type":7,"ints":[1,1,1,2,2,2]},)"
+        R"({"name":"dilations","type":7,"ints":[1,1,1]},)"
+        R"({"name":"ceil_mode","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -177,8 +195,9 @@ TEST(OnnxMaxPoolPluginTest, Parse3DAttributes)
 // 场景4：pads 长度为 2（len/2==1）——重排后补 {0,0}（迁移前 pads.push_back(0) 两次）
 TEST(OnnxMaxPoolPluginTest, ParseOneDimensionalPadsExpandsWithZeros)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                               R"({"name":"pads","type":7,"ints":[1,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+        R"({"name":"pads","type":7,"ints":[1,2]}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -193,29 +212,29 @@ TEST(OnnxMaxPoolPluginTest, ParseAutoPadMapping)
     const char* kKernelShape = R"({"name":"kernel_shape","type":7,"ints":[2,2]})";
 
     {
-        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
-                                                   R"(,{"name":"auto_pad","type":3,"s":"SAME_LOWER"}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"SAME_LOWER"}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "SAME");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
-                                                   R"(,{"name":"auto_pad","type":3,"s":"VALID"}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"VALID"}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "VALID");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
-                                                   R"(,{"name":"auto_pad","type":3,"s":"PICK_UNKNOWN"}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3,"s":"PICK_UNKNOWN"}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "");
     }
     {
-        ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kKernelShape +
-                                                   R"(,{"name":"auto_pad","type":3}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            std::string(R"({"attribute":[)") + kKernelShape + R"(,{"name":"auto_pad","type":3}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "padding_mode", "");
@@ -226,11 +245,12 @@ TEST(OnnxMaxPoolPluginTest, ParseAutoPadMapping)
 // strides/dilations/pads 有 type 无 ints（空列表）→ 按缺失补默认值
 TEST(OnnxMaxPoolPluginTest, ParseZeroIntKeysAndEmptyIntsLists)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                               R"({"name":"ceil_mode","type":2},)"
-                                               R"({"name":"strides","type":7},)"
-                                               R"({"name":"dilations","type":7},)"
-                                               R"({"name":"pads","type":7}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+        R"({"name":"ceil_mode","type":2},)"
+        R"({"name":"strides","type":7},)"
+        R"({"name":"dilations","type":7},)"
+        R"({"name":"pads","type":7}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -245,11 +265,12 @@ TEST(OnnxMaxPoolPluginTest, ParseZeroIntKeysAndEmptyIntsLists)
 // auto_pad 误标 INT、ceil_mode 误标 INTS，均不参与解析（保默认值）
 TEST(OnnxMaxPoolPluginTest, IgnoreAttributesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                               R"({"name":"strides","type":2,"i":5},)"
-                                               R"({"name":"pads","type":1,"f":"1"},)"
-                                               R"({"name":"auto_pad","type":2,"s":"SAME_UPPER"},)"
-                                               R"({"name":"ceil_mode","type":7,"ints":[1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+        R"({"name":"strides","type":2,"i":5},)"
+        R"({"name":"pads","type":1,"f":"1"},)"
+        R"({"name":"auto_pad","type":2,"s":"SAME_UPPER"},)"
+        R"({"name":"ceil_mode","type":7,"ints":[1]}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
@@ -269,7 +290,8 @@ TEST(OnnxMaxPoolPluginTest, ReturnFailedWhenOutputCountIsNotOne)
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+        ge::Operator op_src =
+            CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]}]})");
         op_src.DynamicOutputRegister("y2", 1); // 共 2 个输出
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
@@ -293,11 +315,13 @@ TEST(OnnxMaxPoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalid)
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1]}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"strides","type":7,"ints":[1,1]}]})");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
     }
     {
@@ -310,8 +334,9 @@ TEST(OnnxMaxPoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalid)
 // 场景3：pads 奇数长度 → FAILED（迁移前 OP_LOGE 后返回 FAILED）
 TEST(OnnxMaxPoolPluginTest, ReturnFailedWhenPadsOddLength)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                               R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+        R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
     ge::Operator op_dest = CreateOperator("maxpool");
 
     EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
@@ -321,22 +346,25 @@ TEST(OnnxMaxPoolPluginTest, ReturnFailedWhenPadsOddLength)
 TEST(OnnxMaxPoolPluginTest, HandleStorageOrder)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                                   R"({"name":"storage_order","type":2,"i":1}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+            R"({"name":"storage_order","type":2,"i":1}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                                   R"({"name":"storage_order","type":2,"i":0}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+            R"({"name":"storage_order","type":2,"i":0}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
         ExpectInt64Attr(op_dest, "dims", 2);
     }
     {
         // i 键缺省（proto3 零值省略）等价 storage_order=0，不失败
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-                                                   R"({"name":"storage_order","type":2}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+            R"({"name":"storage_order","type":2}]})");
         ge::Operator op_dest = CreateOperator("maxpool");
         EXPECT_EQ(domi::ParseParamsMaxPool(op_src, op_dest), domi::SUCCESS);
     }

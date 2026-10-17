@@ -56,9 +56,10 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——strides/paddings/dilations 原样写出，其余属性落初值，name/original_type 恒写
 TEST(OnnxNpuDeformableConv2dPluginTest, ParseListAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
-                                               R"({"name":"paddings","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"dilations","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
+        R"({"name":"paddings","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"dilations","type":7,"ints":[1,1,1,1]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;
@@ -97,12 +98,13 @@ TEST(OnnxNpuDeformableConv2dPluginTest, ParseListAttributes)
 // modulated（bool，i=0 → false）
 TEST(OnnxNpuDeformableConv2dPluginTest, ParseScalarAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"paddings","type":7,"ints":[0,0,0,0]},)"
-                                               R"({"name":"data_format","type":3,"s":"NCHW"},)"
-                                               R"({"name":"deformable_groups","type":2,"i":2},)"
-                                               R"({"name":"groups","type":2,"i":4},)"
-                                               R"({"name":"modulated","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"paddings","type":7,"ints":[0,0,0,0]},)"
+        R"({"name":"data_format","type":3,"s":"NCHW"},)"
+        R"({"name":"deformable_groups","type":2,"i":2},)"
+        R"({"name":"groups","type":2,"i":4},)"
+        R"({"name":"modulated","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     std::string data_format;
     int32_t deformable_groups = 0;
@@ -123,8 +125,9 @@ TEST(OnnxNpuDeformableConv2dPluginTest, ParseScalarAttributes)
 // 场景4：ints 键缺省（proto3 空列表）也视为"属性命中"——strides 写出空 vector，SUCCESS
 TEST(OnnxNpuDeformableConv2dPluginTest, EmptyStridesListCountsAsSet)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[]},)"
-                                               R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[]},)"
+        R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> pads;
@@ -139,11 +142,12 @@ TEST(OnnxNpuDeformableConv2dPluginTest, EmptyStridesListCountsAsSet)
 // 场景4：同名属性重复——strides 累加（不清空），dilations 先清空故后者生效
 TEST(OnnxNpuDeformableConv2dPluginTest, DuplicateStridesAccumulateAndDilationsLastWins)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"strides","type":7,"ints":[2,2,2,2]},)"
-                                               R"({"name":"paddings","type":7,"ints":[0,0,0,0]},)"
-                                               R"({"name":"dilations","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"dilations","type":7,"ints":[3,3,3,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"strides","type":7,"ints":[2,2,2,2]},)"
+        R"({"name":"paddings","type":7,"ints":[0,0,0,0]},)"
+        R"({"name":"dilations","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"dilations","type":7,"ints":[3,3,3,3]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     std::vector<int32_t> strides;
     std::vector<int32_t> dilations;
@@ -158,8 +162,9 @@ TEST(OnnxNpuDeformableConv2dPluginTest, DuplicateStridesAccumulateAndDilationsLa
 // 场景2：dilations 缺失——保留初值 [1,1,1,1]（其余属性不受影响）
 TEST(OnnxNpuDeformableConv2dPluginTest, DilationsKeepsDefaultWhenMissing)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
-                                               R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
+        R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     std::vector<int32_t> dilations;
 
@@ -171,10 +176,11 @@ TEST(OnnxNpuDeformableConv2dPluginTest, DilationsKeepsDefaultWhenMissing)
 // 场景4：proto3 零值缺键——INT 属性在但无 "i" 键时按 0 写出（modulated → false）
 TEST(OnnxNpuDeformableConv2dPluginTest, ZeroValuesWithoutIKey)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"paddings","type":7,"ints":[1,1,1,1]},)"
-                                               R"({"name":"deformable_groups","type":2},)"
-                                               R"({"name":"groups","type":2},{"name":"modulated","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"paddings","type":7,"ints":[1,1,1,1]},)"
+        R"({"name":"deformable_groups","type":2},)"
+        R"({"name":"groups","type":2},{"name":"modulated","type":2}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
     int32_t deformable_groups = -1;
     int32_t groups = -1;
@@ -193,8 +199,9 @@ TEST(OnnxNpuDeformableConv2dPluginTest, ZeroValuesWithoutIKey)
 // （迁移前为 node->input_size() / node->output_size()）
 TEST(OnnxNpuDeformableConv2dPluginTest, RegistersCountsFromSourceOperator)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
-                                               R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
+        R"({"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
     op_src.DynamicInputRegister("x", 3);
     op_src.DynamicOutputRegister("y", 2);
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
@@ -207,7 +214,8 @@ TEST(OnnxNpuDeformableConv2dPluginTest, RegistersCountsFromSourceOperator)
 // 场景3：strides 缺失 → FAILED（与 common/src 版"只告警"的语义不同）
 TEST(OnnxNpuDeformableConv2dPluginTest, ReturnFailedWhenStridesMissing)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"paddings","type":7,"ints":[1,1,1,1]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsNPUDeformableConv2D(op_src, op_dest), domi::FAILED);
@@ -216,7 +224,8 @@ TEST(OnnxNpuDeformableConv2dPluginTest, ReturnFailedWhenStridesMissing)
 // 场景3：paddings 缺失（只给 strides）→ FAILED
 TEST(OnnxNpuDeformableConv2dPluginTest, ReturnFailedWhenPaddingsMissing)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsNPUDeformableConv2D(op_src, op_dest), domi::FAILED);
@@ -225,8 +234,9 @@ TEST(OnnxNpuDeformableConv2dPluginTest, ReturnFailedWhenPaddingsMissing)
 // 场景3：属性名为 pads（common/src 版的写法）而非 paddings——本插件不识别 → FAILED
 TEST(OnnxNpuDeformableConv2dPluginTest, AttrNamedPadsIsIgnored)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
-                                               R"({"name":"pads","type":7,"ints":[1,1,1,1]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"strides","type":7,"ints":[1,1,2,2]},)"
+        R"({"name":"pads","type":7,"ints":[1,1,1,1]}]})");
     ge::Operator op_dest = CreateOperator("npu_deformable_conv2d");
 
     EXPECT_EQ(domi::ParseParamsNPUDeformableConv2D(op_src, op_dest), domi::FAILED);

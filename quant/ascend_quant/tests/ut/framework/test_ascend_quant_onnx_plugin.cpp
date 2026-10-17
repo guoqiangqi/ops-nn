@@ -16,10 +16,12 @@
  *     默认 0.0；
  *   - round_mode（仅 type=STRING=3）：attr.s() 写出 round_mode(std::string)；默认 "Round"；
  *     属性在但 s 键缺省（proto3 省略空串）→ 写出 ""，覆盖默认值；
+ *     框架的属性 JSON 对 "s" 做了 protobuf CEscape 转义，须按 UnescapeOnnxString 还原
+ *     （见 UnescapeRoundModeFromFrameworkEscapedString）；
  *   - sqrt_mode：迁移前**没有 type 校验**，属性名命中且 i != 0 → 写出 sqrt_mode(bool)=true；
  *   - dst_type：迁移前**没有 type 校验**，取 attr.s() 后只裁剪尾部空格
  *     （迁移前：int pos = find_last_not_of(' '); if (pos != 0) erase(pos + 1);），
- *     裁剪后 "INT16" → dtype=DT_INT16(4)、"INT4" → dtype=DT_INT4(29)，其余保持默认 DT_INT8(2)；
+ *     裁剪后 "INT16" → dtype=DT_INT16(6)、"INT4" → dtype=DT_INT4(29)，其余保持默认 DT_INT8(2)；
  *     首部空格不裁剪、空串 / 全空格 → 空串 → 默认；
  *   - 迁移前是单层 if/else if 链且无 break：同名属性重复时最后一个生效；
  *   - 属性缺失 / 无 attribute 键 / type 不符：使用默认值（dst_type=2、scale=0.0、offset=0.0、
@@ -66,9 +68,10 @@ TEST(OnnxAscendQuantPluginTest, ParseAllAttributes)
     int dst_type = -1;
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
-    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=4、DT_INT4=29
+    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=6、DT_INT4=29（见 CANN graph/c_types.h：
+    // C_DT_UINT8=4、C_DT_INT16=6，故 INT16 必须是 6 而非 4）
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, ge::DT_INT16);
+    EXPECT_EQ(dst_type, 6);
     EXPECT_EQ(op_dest.GetAttr("scale", scale), ge::GRAPH_SUCCESS);
     EXPECT_FLOAT_EQ(scale, 0.5f);
     // AscendQuant 的 offset 不做取反（与 AscendAntiQuant 相反）
@@ -134,12 +137,13 @@ TEST(OnnxAscendQuantPluginTest, ParseDstTypeInt4)
 // 场景4：dst_type 尾部空格被裁剪（迁移前的 find_last_not_of/erase 行为）
 TEST(OnnxAscendQuantPluginTest, TrimTrailingSpacesOfDstType)
 {
-    ge::Operator op_src_int16 = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT16   "}]})");
+    ge::Operator op_src_int16 =
+        CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT16   "}]})");
     ge::Operator op_dest1 = CreateOperator("ascend_quant");
     int dst_type1 = -1;
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src_int16, op_dest1), domi::SUCCESS);
     EXPECT_EQ(op_dest1.GetAttr("dst_type", dst_type1), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type1, ge::DT_INT16);
+    EXPECT_EQ(dst_type1, 6);
 
     ge::Operator op_src_int4 = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT4 "}]})");
     ge::Operator op_dest2 = CreateOperator("ascend_quant");
@@ -195,7 +199,7 @@ TEST(OnnxAscendQuantPluginTest, DstTypeIgnoresAttributeType)
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, ge::DT_INT16);
+    EXPECT_EQ(dst_type, 6);
 }
 
 // 场景4：同名属性重复时最后一个生效（迁移前无 break）；i 键缺省按 0 → sqrt_mode=false
@@ -229,6 +233,22 @@ TEST(OnnxAscendQuantPluginTest, RoundModeMissingSKeyOverrideDefault)
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
     EXPECT_EQ(op_dest.GetAttr("round_mode", round_mode), ge::GRAPH_SUCCESS);
     EXPECT_EQ(round_mode, "");
+}
+
+// 场景1（关键）：框架给出的属性 JSON 对单值字符串（"s"）按 protobuf CEscape 转义后再 JSON 转义，
+// 插件必须还原成原始字节才与迁移前的 attr.s() 等价。本用例喂入的是框架实机形态的文本：
+// 原始 protobuf 字符串 a\b"c<LF>d<TAB>~ → JSON 文本 "a\\\\b\\\"c\\nd\\t~" → 解析得到 CEscape
+// 文本 a\\b\"c\nd\t~ → 还原为原始字符串。若漏还原，反斜杠/引号/控制字符会多转义一层。
+TEST(OnnxAscendQuantPluginTest, UnescapeRoundModeFromFrameworkEscapedString)
+{
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"round_mode","type":3,"s":"a\\\\b\\\"c\\nd\\t~"}]})");
+    ge::Operator op_dest = CreateOperator("ascend_quant");
+    std::string round_mode;
+
+    EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
+    EXPECT_EQ(op_dest.GetAttr("round_mode", round_mode), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(round_mode, "a\\b\"c\nd\t~");
 }
 
 // 场景4：type 不符按缺失处理——scale 误标为 INT、round_mode 误标为 INT 均不生效

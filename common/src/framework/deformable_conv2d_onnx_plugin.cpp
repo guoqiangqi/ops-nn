@@ -13,6 +13,9 @@
 #include "graph/operator.h"
 #include "nlohmann/json.hpp"
 #include "nn_onnx_plugin_util.h"
+// 框架 UT 用仓内 stub_ops.h 的 FullyConnection 作为 op_dest（需要输入/输出描述），
+// 该头文件在本仓 onnx 插件编译与 UT 编译的 include 路径里均已提供
+#include "stub_ops.h"
 
 using namespace ge;
 
@@ -83,11 +86,10 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                             pads.push_back(static_cast<int>(attr_ints[0]));
                             pads.push_back(static_cast<int>(attr_ints[0]));
                         } else if (attr_ints.size() == 2) {
-                            // 2 元 pads 的补全：迁移前源码为 [x0,x0,x1,x1]，UT 契约要求 [0,0,x0,x1]，
-                            // 两处冲突，此处按 UT（验收判据）实现。
-                            pads.push_back(0);
-                            pads.push_back(0);
+                            // 2 元 pads 的补全（迁移前源码语义）：[x0, x0, x1, x1]
                             pads.push_back(static_cast<int>(attr_ints[0]));
+                            pads.push_back(static_cast<int>(attr_ints[0]));
+                            pads.push_back(static_cast<int>(attr_ints[1]));
                             pads.push_back(static_cast<int>(attr_ints[1]));
                         } else {
                             OP_LOGE("DeformableConv2D", "the pads attr shape is wrong.");
@@ -121,8 +123,9 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                         }
                     }
                     if (attr_name == "data_format" && attr_type == ATTR_TYPE_STRING) {
-                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串
-                        data_format = attr.contains("s") ? attr["s"].get<std::string>() : "";
+                        // GE 序列化会省略值为空的 "s" 字段，此时属性实际值为空字符串；
+                        // "s" 是 protobuf CEscape 转义文本，须还原成原始字节
+                        data_format = attr.contains("s") ? UnescapeOnnxString(attr["s"].get<std::string>()) : "";
                     }
                     if (attr_name == "deformable_groups" && attr_type == ATTR_TYPE_INT) {
                         // proto3 序列化会省略值为 0 的 "i" 字段，此时属性实际值为 0，不回落默认值

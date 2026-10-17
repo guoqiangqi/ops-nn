@@ -100,7 +100,8 @@ TEST(OnnxGemmPluginTest, UseDefaultsWhenAttributesMissing)
 // 场景4：fixed_shift_value 越界（>43）——回退默认值 42，不失败
 TEST(OnnxGemmPluginTest, FallbackDefaultWhenFixedShiftValueOutOfRange)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":100}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":100}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t fixed_shift = 0;
 
@@ -124,7 +125,8 @@ TEST(OnnxGemmPluginTest, SetNameFromSourceOperator)
 // 场景1：enable_uncache 存在即生效（无区间校验，区别于 fixed_shift_value）
 TEST(OnnxGemmPluginTest, ParseEnableUncache)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"enable_uncache","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"enable_uncache","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t enable_uncache = 0;
 
@@ -136,7 +138,8 @@ TEST(OnnxGemmPluginTest, ParseEnableUncache)
 // 场景4：fixed_shift_value 下边界——取端点值 34 生效（区间含端点，不触发回退）
 TEST(OnnxGemmPluginTest, KeepFixedShiftValueAtLowerBound)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":34}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":34}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t fixed_shift = 0;
 
@@ -148,7 +151,8 @@ TEST(OnnxGemmPluginTest, KeepFixedShiftValueAtLowerBound)
 // 场景4：fixed_shift_value 上边界——取端点值 43 生效（区间含端点，不触发回退）
 TEST(OnnxGemmPluginTest, KeepFixedShiftValueAtUpperBound)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":43}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":43}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t fixed_shift = 0;
 
@@ -160,7 +164,8 @@ TEST(OnnxGemmPluginTest, KeepFixedShiftValueAtUpperBound)
 // 场景4：fixed_shift_value 低于下界（33）——回退默认值 42，不失败
 TEST(OnnxGemmPluginTest, FallbackDefaultWhenBelowLowerBound)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":33}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"fixed_shift_value","type":2,"i":33}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     int64_t fixed_shift = 0;
 
@@ -205,7 +210,8 @@ TEST(OnnxGemmPluginTest, IgnoreAlphaWithMismatchedType)
 // 不得落回默认值 1.0（与迁移前 attr.f() 取到 0.0 一致）；两侧互不影响
 TEST(OnnxGemmPluginTest, ParseZeroAlphaBetaWhenFFieldOmitted)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1},{"name":"beta","type":1}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"alpha","type":1},{"name":"beta","type":1}]})");
     ge::Operator op_dest = CreateOperator("gemm");
     float alpha = 1.0f;
     float beta = 1.0f;

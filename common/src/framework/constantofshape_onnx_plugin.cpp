@@ -155,16 +155,19 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
                     const json tp = (attr.contains("t") && attr["t"].is_object()) ? attr["t"] : json::object();
                     if (tp.contains("raw_data") && tp["raw_data"].is_string() &&
                         (tp["raw_data"].get<std::string>().size() > 0U)) {
-                        raw_data = tp["raw_data"].get<std::string>();
+                        // "s"/"raw_data" 是 protobuf CEscape 转义文本，须还原成原始字节再当载荷
+                        raw_data = UnescapeOnnxString(tp["raw_data"].get<std::string>());
                         data = reinterpret_cast<uint8_t*>(const_cast<char*>(raw_data.data()));
                     } else {
                         data = ParseTensorValue(tp, tp_data);
                     }
                     DataType datatype0 = GetGeDataType(GetTensorDataType(tp));
-                    // 迁移前 size 恒由 GetSizeByDataType(data_type) 决定，与数据载荷形态无关；
-                    // data_type 缺省或超出 ONNX 枚举范围时为 DT_UNDEFINED，此时长度为 0
-                    size = (datatype0 == DT_UNDEFINED) ? 0U : static_cast<size_t>(GetSizeByDataType(datatype0));
                     tensorDesc.SetDataType(datatype0);
+                    // 值载荷字节数由 ParseTensorValue 的 switch 决定：只有 INT64/INT32/FLOAT/DOUBLE
+                    // 给出有效数据指针（对应 8/4/4/8 字节）；其余 dtype（含 BF16）指针为空 → GetSize() 为 0
+                    size = (data != nullptr && datatype0 != DT_UNDEFINED) ?
+                               static_cast<size_t>(GetSizeByDataType(datatype0)) :
+                               0U;
                 }
             }
         } catch (const nlohmann::json::exception& e) {
@@ -175,13 +178,8 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
             return FAILED;
         }
     }
-    // 迁移前 data 指向 protobuf 的容器，data_type 合法但 typed 载荷缺省时也是非空指针；
-    // 解耦后此处 data 可能为空，用等长零缓冲占位，保证 value 张量长度仍为 size 而非 0
-    vector<uint8_t> empty_payload;
-    if (data == nullptr && size > 0U) {
-        empty_payload.assign(size, 0U);
-        data = empty_payload.data();
-    }
+    // 迁移前 data 指向 protobuf 的容器：未命中属性时用默认 value（float 0，长度 4）；
+    // 命中属性但 dtype 不受支持（如 BF16）时数据指针为空、长度 0，这里不再补齐，保持迁移前 GetSize() 语义
     const ge::Tensor valueTensor(tensorDesc, data, size);
     op_dest.SetAttr("value", valueTensor);
     // 迁移前取 node->name()，解耦后取 op_src 的算子名

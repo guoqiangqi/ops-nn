@@ -22,8 +22,11 @@
  *     DynamicInputRegister("args",1) / DynamicOutputRegister("output",1) 为固定常量注册且先于属性
  *     解析，成功与失败路径均生效，UT 断言；
  *   - value（仅 type=TENSOR=4）：迁移前读 attr.t() 的 data_type → GetGeDataType →
- *     TensorDesc 的 DataType，并由 GetSizeByDataType 得张量字节数：
- *     FLOAT/INT32→4 字节、INT64/DOUBLE→8 字节、FLOAT16/BF16/INT16→2 字节、BOOL/INT8→1 字节；
+ *     TensorDesc 的 DataType；值载荷字节数由 ParseTensorValue 的 switch 决定：
+ *     只有 INT64/INT32/FLOAT/DOUBLE 会给出有效数据指针（进而张量 GetSize() 分别为
+ *     8/4/4/8 字节），其余 dtype（含 FLOAT16/BF16）走 default → 数据指针为空 →
+ *     张量 GetSize() 为 0（dtype 仍按 data_type 推出，如 BF16 → DT_BF16）；
+ *     data_type 为 0/超范围时 dtype 落 DT_UNDEFINED 且 size 为 0；
  *   - value 属性缺失 / type 不符（如误标 INT=2，即使带有张量载荷也不参与解析）→ 保留初始
  *     TensorDesc（DT_FLOAT）与 size=sizeof(float)=4；
  *   - type=TENSOR 但 "t" 键缺省 → 等价空 TensorProto：data_type=0 → DT_UNDEFINED → size=0
@@ -35,7 +38,8 @@
  * 覆盖范围与限制（如实说明）：
  *   - value 张量由真实 ge::Tensor 承载，UT 断言由 data_type 推导出的 dtype 与 size，并对
  *     typed data（float_data / int64_data / int32_data）逐例读回首元素数值（memcpy）；
- *     raw_data 分支只验证"不影响 dtype/size 语义"（迁移前 size 也恒由 GetSizeByDataType(data_type) 决定）；
+ *     raw_data 按框架实际形态（protobuf CEscape 转义文本）喂入并校验还原后的首元素数值
+ *     （见 ParseRawDataWithEscapedBytes；还原规则见 plugin_util.h 的 UnescapeOnnxString）；
  *   - JSON 张量形态约定：{"name":"value","type":4,"t":{...TensorProto 同名字段...}}
  *     （data_type / raw_data / float_data / int64_data / int32_data / double_data）；
  *     实机以框架实际序列化形态为准；
@@ -110,6 +114,40 @@ TEST(OnnxConstantOfShapePluginTest, ParseFloatValueTensor)
     ExpectCommonAttrs(op_dest);
 }
 
+// 场景1：raw_data 含需转义字节——框架给出的属性 JSON 按 protobuf CEscape 转义（不可打印字节写成
+// \ooo 三位八进制，另有 \\ \" 等两字符转义），插件必须还原成原始字节再当载荷用。本用例的
+// raw_data 转义文本 "\\000\\000`@" 还原后 = 00 00 60 40（小端 fp32 的 3.5）——正是实测中
+// "TENSOR 属性用 numpy_helper.from_array 编码"会命中的形态：迁移前插件读到原始字节 3.5，
+// 若照抄转义文本则会得到 6.41e-10(0x3030305c) 之类的错值。
+TEST(OnnxConstantOfShapePluginTest, ParseRawDataWithEscapedBytes)
+{
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"value","type":4,"t":{"data_type":1,"dims":[1],"raw_data":"\\000\\000`@"}}]})");
+    ge::Operator op_dest = CreateOperator("coshape");
+
+    EXPECT_EQ(domi::ParseParamsConstantOfShape(op_src, op_dest), domi::SUCCESS);
+    ExpectValueTensor(op_dest, ge::DT_FLOAT, sizeof(float));
+    ExpectFirstElementValue(op_dest, 3.5f);
+}
+
+// 场景1：raw_data 转义文本的字节级还原——覆盖 \ooo 三位八进制（NUL、0x7f 以上高位字节）与
+// 可打印 ASCII 原样保留；断言张量首 4 字节与原始字节逐一相同（NUL 不会截断载荷）
+TEST(OnnxConstantOfShapePluginTest, ParseRawDataRestoresAllEscapedBytes)
+{
+    // CEscape 文本 "\200\177\000\001"（JSON 文本里写作 "\\200\\177\\000\\001"）→ 字节 80 7f 00 01
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"value","type":4,"t":{"data_type":1,"dims":[1],"raw_data":"\\200\\177\\000\\001"}}]})");
+    ge::Operator op_dest = CreateOperator("coshape");
+    ge::Tensor value;
+
+    EXPECT_EQ(domi::ParseParamsConstantOfShape(op_src, op_dest), domi::SUCCESS);
+    ExpectValueTensor(op_dest, ge::DT_FLOAT, sizeof(float));
+    ASSERT_EQ(op_dest.GetAttr("value", value), ge::GRAPH_SUCCESS);
+    ASSERT_NE(value.GetData(), nullptr);
+    const uint8_t expect[4] = {0x80U, 0x7fU, 0x00U, 0x01U};
+    EXPECT_EQ(std::memcmp(value.GetData(), expect, sizeof(expect)), 0);
+}
+
 // 场景1/4：value 为 FP32 且以 raw_data 承载——dtype/size 仍由 data_type 推导（size 恒为
 // GetSizeByDataType(data_type)，与数据载荷形态无关，对照迁移前同款逻辑）
 TEST(OnnxConstantOfShapePluginTest, ParseFloatValueTensorWithRawData)
@@ -147,7 +185,11 @@ TEST(OnnxConstantOfShapePluginTest, ParseInt32ValueTensor)
     ExpectFirstElementValue(op_dest, static_cast<int32_t>(7)); // 张量载荷携带 int32_data[0]
 }
 
-// 场景4：边界——data_type=16（ONNX BFLOAT_16）→ DT_BF16、size=2
+// 场景4：边界——data_type=16（ONNX BFLOAT_16）→ **dtype 为 DT_BF16**，但值载荷为空：
+// 迁移前 ParseTensorValue 的 switch 只处理 INT64/INT32/FLOAT/DOUBLE，其余（含 BFLOAT_16）
+// 走 default 分支返回 nullptr → ge::Tensor(desc, nullptr, size) 的 GetSize() 为 0。
+// 即 dtype 由 data_type 推出（DT_BF16），字节数由数据指针是否有效决定（此处 0）；
+// 该行为迁移前后逐字相同（switch 与张量构造均未变），UT 如实固化。
 TEST(OnnxConstantOfShapePluginTest, ParseBfloat16ValueTensor)
 {
     ge::Operator op_src = CreateSourceOperator(
@@ -155,7 +197,7 @@ TEST(OnnxConstantOfShapePluginTest, ParseBfloat16ValueTensor)
     ge::Operator op_dest = CreateOperator("coshape");
 
     EXPECT_EQ(domi::ParseParamsConstantOfShape(op_src, op_dest), domi::SUCCESS);
-    ExpectValueTensor(op_dest, ge::DT_BF16, 2);
+    ExpectValueTensor(op_dest, ge::DT_BF16, 0);
 }
 
 // 场景2：默认值——无 attribute 键 / 空 attribute 数组：SUCCESS + 默认 value 张量
