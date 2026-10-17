@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
@@ -83,6 +84,7 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X2_QUANT_MODE_MAP = {
      {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE,
       BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
+    {Ops::NN::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE}},
 
@@ -96,6 +98,7 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X1_QUANT_MODE_MAP = {
      {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE, BasicQuantMode::PERBLOCK_MODE,
       BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
+    {Ops::NN::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE}},
 
@@ -430,6 +433,11 @@ bool QuantBatchMatmulV3TilingBase::CheckShape4WeightNz() const
 
 bool QuantBatchMatmulV3TilingBase::IsMicroScaling() const { return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0; }
 
+bool QuantBatchMatmulV3TilingBase::IsHif4Scale() const
+{
+    return inputParams_.aDtype == Ops::NN::DT_HIFLOAT4 && inputParams_.bDtype == Ops::NN::DT_HIFLOAT4;
+}
+
 std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quantMode) const
 {
     std::string mode = "default";
@@ -449,6 +457,9 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quant
         case BasicQuantMode::PERBLOCK_MODE:
             mode = "perblock";
             break;
+        case BasicQuantMode::HIF4_PERGROUP_MODE:
+            mode = "hifloat4_pergroup";
+            break;
         default:
             break;
     }
@@ -461,6 +472,8 @@ bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, b
     auto scaleShapeLen = scaleShape.GetDimNum();
     if (IsMicroScaling()) {
         x2QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
+    } else if (IsHif4Scale()) {
+        x2QuantMode = BasicQuantMode::HIF4_PERGROUP_MODE;
     } else if (isFp8Hif8Input && inputParams_.scaleDtype == ge::DT_FLOAT && scaleShapeLen > 1 &&
                (scaleShapeLen > SCALE_PERGROUP_MIN_DIM_NUM || scaleShape.GetDim(0) != 1 ||
                 inputParams_.groupSizeN > 1)) {
@@ -491,6 +504,8 @@ bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode& x1QuantMode, b
     auto pertokenLen = pertoken.GetDimNum();
     if (IsMicroScaling()) {
         x1QuantMode = BasicQuantMode::MX_PERGROUP_MODE;
+    } else if (IsHif4Scale()) {
+        x1QuantMode = BasicQuantMode::HIF4_PERGROUP_MODE;
     } else if (isFp8Hif8Input && inputParams_.perTokenScaleDtype == ge::DT_FLOAT && pertokenLen > 1) {
         x1QuantMode = BasicQuantMode::PERBLOCK_MODE;
     } else if (isFp8Hif8Input && pertokenLen == 1 && pertoken.GetDim(pertokenLen - LAST_FIRST_DIM_INDEX) == 1) {
@@ -546,9 +561,11 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     inputParams_.isPertoken = x1QuantMode == BasicQuantMode::PERTOKEN_MODE;
     inputParams_.isMxPerGroup = x1QuantMode == BasicQuantMode::MX_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     inputParams_.isPerBlock = x1QuantMode == BasicQuantMode::PERBLOCK_MODE;
+    inputParams_.isHif4PerGroup = x1QuantMode == BasicQuantMode::HIF4_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     OP_TILING_CHECK(
         !(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
-          inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock),
+          inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock ||
+          inputParams_.isHif4PerGroup),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "Unexpected quantification, quantification of x1: %s, quantification of x2: %s",
                               QuantModeToString(x1QuantMode).c_str(), QuantModeToString(x2QuantMode).c_str()),
@@ -948,6 +965,7 @@ void QuantBatchMatmulInfo::Reset()
     isMxPerGroup = false;
     isPerBlock = false;
     isPerBlockPerToken = false;
+    isHif4PerGroup = false;
     isLut = false;
     outDtype = 0L;
     libApiWorkSpaceSize = 0U;

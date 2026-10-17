@@ -32,6 +32,9 @@ constexpr int32_t MX_STREAMK = 8L;
 
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
+    static const std::vector<int32_t> ascend960SocPriorities = {
+        strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW,   strategy::PERBLOCK_BASIC_API_ASW,
+        strategy::MIX_ASW,    strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW};
     static const std::vector<int32_t> dav3510Priorities = {
         strategy::MX_STREAMK,        strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,    strategy::CUBE_ASW,
         strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
@@ -42,6 +45,9 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
                                                            strategy::CUBE_ASW};
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return ascend960SocPriorities;
         case NpuArch::DAV_3510:
             return dav3510Priorities;
         case NpuArch::DAV_9201:

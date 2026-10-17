@@ -172,6 +172,9 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(gert::TilingContext* context, cons
             return CheckDtypeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams);
         case NpuArch::DAV_RESV:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return CheckDtypeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName,
                                   "Failed to find CheckDtype function for current NPU architecture.");
@@ -197,6 +200,10 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(gert::TilingContext* context, cons
         case NpuArch::DAV_RESV:
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams, mandatoryShape,
                                                                              biasShape, pertokenShape, dimValueOfMKN);
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+            return CheckShapeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams, mandatoryShape,
+                                                                            biasShape, pertokenShape, dimValueOfMKN);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName,
                                   "Failed to find CheckShape function for current NPU architecture.");
