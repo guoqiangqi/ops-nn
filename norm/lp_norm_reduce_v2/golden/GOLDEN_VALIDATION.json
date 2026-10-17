@@ -1,0 +1,17 @@
+{
+  "cpu": {
+    "duration_ms": 6362.604,
+    "exit_code": 0,
+    "sha256": "sha256:59983c5f2812cd776922d3b9c158817261bcec970bc53a3361a144f801bc31d9",
+    "stable": true
+  },
+  "npu": {
+    "duration_ms": 10897.35,
+    "exit_code": 0,
+    "sha256": "sha256:a4b9bd2ba2faa4fe28d47d8ffb4ec544eeadab7f3eb390d5ff322380668202a9",
+    "stable": true
+  },
+  "op_name": "lp_norm_reduce_v2",
+  "schema_version": 2,
+  "spec_sha256": "sha256:9702b05fcc7cb1c3a69fa4d41cdbd80df03f8c2e773741329be5e4451ae36095"
+}
