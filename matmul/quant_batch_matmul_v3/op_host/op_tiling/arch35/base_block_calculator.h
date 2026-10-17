@@ -17,12 +17,11 @@
 #include <cstdint>
 
 #include "graph/types.h"
-#include "platform/platform_infos_def.h"
 // GetBatchCoreCnt等内联方法访问QuantBatchMatmulInfo成员，需完整定义（非前向声明）。
 #include "../quant_batch_matmul_v3_tiling_base.h"
 
 namespace fe {
-class PlatFormInfos
+class PlatFormInfos;
 }
 
 namespace optiling {
@@ -39,12 +38,15 @@ struct BaseBlockRes {
     bool useTailWinLogic = true;
 };
 
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE };
+// STREAMK为3510/960共用的StreamK基块模式（初始化已泛化：baseMax由l0c/ub资源决定）；
+// LOAD_BALANCE_MODE为960(DAV_9201/9202)负载均衡基块（源自ops-nn-dev cann_out）。
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_MODE };
+
+uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
 constexpr uint64_t GHZ_TO_MHZ = 1000UL;
 
-// DAV_9201/9202(960DT/960PR) 负载均衡基块搜索所需的SoC规格参数（缺失项用默认值，参照 ops-nn-dev
-// base_block_calculator.h）
+// 960 SocSpec参数（default v121），供负载均衡基块搜索与TilingCostEvaluator使用
 struct SocSpecifyParams {
     double hbmBw = 0;                  // HBM带宽 TB/s
     double l2Bw = 0;                   // L2带宽  TB/s
@@ -62,8 +64,6 @@ struct SocSpecifyParams {
     }
 };
 
-uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
-
 class BaseBlockCalculator {
 public:
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
@@ -74,7 +74,6 @@ public:
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
-    // 读取平台规格（带宽/频率/核数），用于 DAV_9201/9202 负载均衡基块搜索；查询失败返回 false。
     bool GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo) const;
 
 protected:
@@ -83,7 +82,6 @@ protected:
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
-    fe::PlatFormInfos* platformInfo_ = nullptr;
     BaseBlockRes baseBlockRes_;
 
 private:
@@ -98,19 +96,6 @@ private:
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
-    // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索：参照 ops-nn-dev BaseBlockCalculator（SocVersion 版）移植，
-    // 实现位于 base_block_load_balance_calculator.cpp
-    bool ComputeBaseBlockLoadBalance();
-    BaseBlockRes ComputeBaseBlockPlain();
-    bool RearrangeBasicBlock(const BaseBlockRes& baseBlockInit);
-    uint64_t CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
-                                     bool isSplite) const;
-    double CalBalanceRate(uint64_t baseM, uint64_t baseN) const;
-    bool IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) const;
-    void GetBaseK(BaseBlockRes& baseBlockTemp);
-    bool IsBaseK64Aligned(ge::DataType dtype) const;
-    bool IsDoubleEqual(double a, double b) const;
-    bool IsMxKOdd() const;
     bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
     void OptimizeBaseBlockForLoadBalance(BaseBlockMode mode);
     void SearchLoadBalanceBaseBlock(uint64_t roundLimit, uint64_t originLastRoundUsedCore,
