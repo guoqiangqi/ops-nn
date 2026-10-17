@@ -87,6 +87,10 @@ public:
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
+    static constexpr CubeFormat formatB = TagToFormat<typename BlockMmadBuilder::LayoutB>::format;
+    static constexpr bool isNdFormat = (formatB == CubeFormat::ND);
+    static constexpr bool isFp32 = (std::is_same_v<BType, float>);
+
     // no need to have tensortrait
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
@@ -130,19 +134,20 @@ public:
 
     __aicore__ inline void RunMmad(
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
-        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
+        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace,
+        uint64_t blkK = 0, bool isFirstSplitK = false, bool isEndSplitK = false)
     {
         if (useWorkspace) {
             // Store MMAD output in GM when the paired AIV epilogue cannot hold the aligned tile in UB.
             blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
                 workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
-                blockShape, mOffset, nOffset, false, true);
+                blockShape, mOffset, nOffset, false, true, blkK, isFirstSplitK, isEndSplitK);
             return;
         }
         auto cLocal = epilogueOp.GetTensor();
         blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
             cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset, nOffset, false,
-            true);
+            true, blkK, isFirstSplitK, isEndSplitK);
     }
 
     __aicore__ inline void Init(Params const &params)
@@ -182,8 +187,13 @@ public:
             curBlockIdx /= AscendC::GetTaskRation();
         }
 
-        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        bs.DisableSplitSingleK();
+        BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams, isFp32, isNdFormat);
+        if (bs.GetBL2CacheDisable()) {
+            bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        }
+        if (bs.GetAL2CacheDisable()) {
+            aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        }
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -204,7 +214,7 @@ public:
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
                 problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(),
-                bs.GetNonContinuousParams());
+                bs.GetNonContinuousParams(), false);
             if constexpr (BlockScheduler::FULL_LOAD_MODE == B_FULL_LOAD_MODE) {
                 blockMmadOp.template CopyInB1<BlockMmadBuilder::formatB>(
                     bGlobal_, Get<MNK_N>(problemShape_), Get<MNK_K>(problemShape_));
@@ -233,7 +243,7 @@ public:
                     }
                     auto blockOffset = GetOffsetWithoutLayout<BlockCoord, TupleShape, BlockMmadBuilder::formatB, BType>(
                         blockCoord, problemShape_, transA, transB, isBias_, bs.GetNonContinuousParams(),
-                        blockShape, tileL1, bs.GetSplitOffset(), bs.GetTailParams());
+                        blockShape, tileL1, bs.GetSplitOffset(), bs.GetTailParams(), false);
                     // calculate block-level offset
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
                         UnsetHf32(isHf32);
@@ -256,7 +266,8 @@ public:
                                 AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                         }
                         RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset,
-                            nOffset, useWorkspace);
+                            nOffset, useWorkspace, bs.blkK_, bs.splitSingleKIdx_ == 0,
+                            bs.splitSingleKIdx_ == (bs.splitSingleKRound_ - 1));
 
                         enableCVSync = true;
                         count++;
