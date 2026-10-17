@@ -226,7 +226,14 @@ ge::graphStatus IndexFullLoadTiling::DoOpTiling()
     } else {
         indicesQueueSize = Ops::Base::CeilAlign(ubIndices_ * indicesDtypeSize, blockSize_) * indicesTensorNum_;
     }
-    int64_t outputQueueSize = Ops::Base::CeilAlign(ubIndices_ * lastAxisSize_ * inputOutputDtypeSize, blockSize_);
+    int64_t lastDimBytes = lastAxisSize_ * inputOutputDtypeSize;
+    int64_t outputQueueSize = 0;
+    if (useDmaPath_) {
+        // DMA path: kernel 按行 32B 对齐步进写入(GatherDataCopy dstStride), 分配量需按行对齐
+        outputQueueSize = ubIndices_ * Ops::Base::CeilAlign(lastDimBytes, blockSize_);
+    } else {
+        outputQueueSize = Ops::Base::CeilAlign(ubIndices_ * lastDimBytes, blockSize_);
+    }
     tilingData_->inputQueSize = inputQueueSize;
     tilingData_->indicesQueSize = indicesQueueSize;
     tilingData_->outputQueSize = outputQueueSize;
