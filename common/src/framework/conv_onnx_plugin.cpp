@@ -84,7 +84,7 @@ static Status SetAttrToOp(const nlohmann::json& attrs, ge::Operator& op)
         } else if (attr.value("name", "") == "group" && attr.value("type", 0) == OpsNnOnnx::INT) {
             op.SetAttr("groups", attr.value("i", int64_t{0}));
         } else if (attr.value("name", "") == "auto_pad" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            op.SetAttr("auto_pad", attr.value("s", std::string{}));
+            op.SetAttr("auto_pad", UnescapeOnnxString(attr.value("s", std::string{})));
         } else if (attr.value("name", "") == "kernel_shape" && attr.value("type", 0) == OpsNnOnnx::INTS) {
             is_have_kernel_shape = true;
             is_trans_2d = attr.value("ints", std::vector<int64_t>{}).size() >= 2 ? false : true;

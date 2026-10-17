@@ -47,8 +47,23 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
+
+// 插件源（max_pool_onnx_plugin.cpp）在 IsRegBasePlatform() 里调用 device runtime 的
+// rtGetSocVersion()（extern "C"，插件 .so 里由 libruntime.so 在加载期解析）。UT 进程不加载
+// libruntime，若不提供定义会在链接期报 undefined reference，故此处给出桩实现：写入 Ascend910B3，
+// 与 A2 实机返回一致（不在 Ascend950/MC62 名单内 → is_regbase=false，其余解析逻辑不受影响）。
+extern "C" int32_t rtGetSocVersion(char* version, const uint32_t maxLen)
+{
+    const char* soc = "Ascend910B3";
+    if (version == nullptr || maxLen < std::strlen(soc) + 1) {
+        return -1;
+    }
+    std::strcpy(version, soc);
+    return 0;
+}
 
 #include "../../../src/framework/max_pool_onnx_plugin.cpp"
 

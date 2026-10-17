@@ -58,7 +58,7 @@ static Status AvgUpdateAttrFromOnnx(const nlohmann::json& attrs, AvgPoolAttr& no
 {
     for (const auto& attr : attrs) {
         if (attr.value("name", "") == "auto_pad" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            node_attr.auto_pad = attr.value("s", std::string{});
+            node_attr.auto_pad = UnescapeOnnxString(attr.value("s", std::string{}));
             if (node_attr.auto_pad == "SAME_LOWER") {
                 OP_LOGW("AveragePool", "Current auto_pad not surpport SAME_LOWER, please ignore");
             }

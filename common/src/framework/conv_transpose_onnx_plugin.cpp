@@ -86,7 +86,7 @@ static void SetSingleValueAttr(const nlohmann::json& attr, ge::Operator& op)
     if (attr.value("name", "") == "group" && attr.value("type", 0) == OpsNnOnnx::INT) {
         op.SetAttr("groups", attr.value("i", int64_t{0}));
     } else if (attr.value("name", "") == "auto_pad" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-        op.SetAttr("auto_pad", attr.value("s", std::string{}));
+        op.SetAttr("auto_pad", UnescapeOnnxString(attr.value("s", std::string{})));
         is_set_auto_pad = true;
     } else if (attr.value("name", "") == "fixed_shift_value" && attr.value("type", 0) == OpsNnOnnx::INT) {
         op.SetAttr("fixed_shift_value", attr.value("i", int64_t{0}));

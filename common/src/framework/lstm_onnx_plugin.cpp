@@ -27,7 +27,7 @@ static Status ParseParamsCommonLSTM(const ge::Operator& op_src, ge::Operator& op
                 hidden_size_flag = true;
             }
             if (attr.value("name", "") == "direction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-                op_dest.SetAttr("direction", attr.value("s", std::string{}));
+                op_dest.SetAttr("direction", UnescapeOnnxString(attr.value("s", std::string{})));
             }
         }
         if (!hidden_size_flag) {

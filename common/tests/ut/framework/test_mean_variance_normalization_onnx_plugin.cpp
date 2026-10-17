@@ -159,7 +159,7 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, ParseValuesTruncatedToInt32)
     ExpectAxesAttr(op_dest, {0});
 }
 
-// 场景1/4：只写 "axes" 一个属性（类型 int32 向量）——不写 name/original_type，GE 整数列表同时支持 int32/int64 读取
+// 场景1/4：只写 "axes" 一个属性（类型 int32 向量）——不写 name/original_type，也不写 int64 向量
 TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
 {
     ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axes","type":7,"ints":[0,2,3]}]})");
@@ -171,8 +171,10 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
     ExpectAxesAttr(op_dest, {0, 2, 3});
     EXPECT_EQ(op_dest.GetAttr("name", str_value), ge::GRAPH_FAILED);
     EXPECT_EQ(op_dest.GetAttr("original_type", str_value), ge::GRAPH_FAILED);
+    // GE 的 AnyValue 读取时做整数向量转换：以 int64 向量读同一属性同样成功且数值一致，
+    // 故无法用 GetAttr 返回码区分底层存储类型；此处只固化"读回值一致"这一语义
     EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3})); // GE normalizes integer-list storage.
+    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3}));
 }
 
 // 场景3：输出个数校验（迁移前 node->output_size() != 1 → FAILED）——0 个输出与 2 个输出均

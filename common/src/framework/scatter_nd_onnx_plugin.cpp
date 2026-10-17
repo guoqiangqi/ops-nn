@@ -35,7 +35,7 @@ static Status ParseParamsScatterND(const ge::Operator& op_src, ge::Operator& op_
         const auto attrs = ReadOnnxAttributes(op_src);
         for (const auto& attr : attrs) {
             if (attr.value("name", "") == "reduction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-                reduction = attr.value("s", std::string{});
+                reduction = UnescapeOnnxString(attr.value("s", std::string{}));
             }
         }
 

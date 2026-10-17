@@ -62,7 +62,7 @@ static Status UpdateOnnxAttrFromOnnx(const nlohmann::json& attrs, OnnxAttr& onnx
                 onnx_attr.strides.push_back(1);
             }
         } else if (attr.value("name", "") == "auto_pad" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            onnx_attr.auto_pad = attr.value("s", std::string{});
+            onnx_attr.auto_pad = UnescapeOnnxString(attr.value("s", std::string{}));
         } else if (attr.value("name", "") == "pads" && attr.value("type", 0) == OpsNnOnnx::INTS) {
             unsigned int len = attr.value("ints", std::vector<int64_t>{}).size();
             if (len & 1) {

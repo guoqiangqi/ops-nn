@@ -83,7 +83,7 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                 }
             }
             if (attr.value("name", "") == "data_format" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-                data_format = attr.value("s", std::string{});
+                data_format = UnescapeOnnxString(attr.value("s", std::string{}));
             }
             if (attr.value("name", "") == "deformable_groups" && attr.value("type", 0) == OpsNnOnnx::INT) {
                 deformable_groups = attr.value("i", int64_t{0});

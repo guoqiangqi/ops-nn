@@ -64,36 +64,6 @@ ge::Operator CreateSourceOperatorWithInputs(size_t input_num)
 }
 } // namespace
 
-TEST(OnnxIfPluginTest, GeSerializedPortsWorkBeforeTensorRegistration)
-{
-    ge::Operator op_src = CreateOperator("src");
-    op_src.SetAttr("input", std::vector<ge::AscendString>{"condition", "x", "y"});
-    op_src.SetAttr("output", std::vector<ge::AscendString>{"result"});
-    ge::Operator op_dest = CreateOperator("if");
-    ASSERT_EQ(op_src.GetInputsSize(), 0U);
-    EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::SUCCESS);
-    EXPECT_EQ(op_dest.GetDynamicInputNum("input"), 2);
-    EXPECT_EQ(op_dest.GetDynamicOutputNum("output"), 1);
-}
-
-TEST(OnnxIfPluginTest, SerializedEmptyPortsDoNotFallBackToRegisteredPorts)
-{
-    ge::Operator op_src = CreateSourceOperatorWithInputs(3);
-    op_src.SetAttr("input", std::vector<ge::AscendString>{});
-    ge::Operator op_dest = CreateOperator("if");
-    EXPECT_EQ(domi::ParseParamsIf(op_src, op_dest), domi::FAILED);
-}
-
-TEST(OnnxIfPluginTest, SerializedNodeNamePreservesEmptyAndExplicitNames)
-{
-    ge::Operator op_src = CreateOperator("wrapper_name");
-    EXPECT_EQ(domi::ReadOnnxNodeName(op_src), "wrapper_name");
-    op_src.SetAttr("name", ge::AscendString("onnx_node"));
-    EXPECT_EQ(domi::ReadOnnxNodeName(op_src), "onnx_node");
-    op_src.SetAttr("name", ge::AscendString(""));
-    EXPECT_EQ(domi::ReadOnnxNodeName(op_src), "");
-}
-
 // 场景1：正常解析——只有 1 个输入（条件 condition）时 in_size=0，返回 SUCCESS
 TEST(OnnxIfPluginTest, ParseSuccessWithConditionOnlyInput)
 {

@@ -83,7 +83,7 @@ static Status SetAttrToInt8Op(const nlohmann::json& attrs, ge::Operator& op)
             }
             op.SetAttr("kernels", kernel_list);
         } else if (attr.value("name", "") == "order" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            op.SetAttr("data_format", attr.value("s", std::string{}));
+            op.SetAttr("data_format", UnescapeOnnxString(attr.value("s", std::string{})));
         } else if (attr.value("name", "").find("scale") != std::string::npos && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
             scale_map[attr.value("name", "")] = ReadOnnxFloat(attr);
         } else if (attr.value("name", "").find("zero_point") != std::string::npos &&

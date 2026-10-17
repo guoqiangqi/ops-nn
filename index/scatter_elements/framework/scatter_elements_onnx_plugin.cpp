@@ -31,7 +31,7 @@ static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operato
         std::string reduction = "none";
         for (const auto& attr : attrs) {
             if (attr.value("name", "") == "reduction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-                reduction = attr.value("s", std::string{});
+                reduction = UnescapeOnnxString(attr.value("s", std::string{}));
                 break;
             }
         }

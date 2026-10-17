@@ -34,7 +34,7 @@
  *     （const ge::Operator&）下不可能触发，不在覆盖范围；
  *   - 本插件为 NPU 自定义算子（OriginOpType：npu::1::NPUScatter 与 ai.onnx::11~18::NPUScatter，
  *     注册的自定义算子名沿用仓内现状 "ArgMaxGrad"），onnxruntime 无法执行，
- *     数值 golden 由 om/gen_model_npu_scatter.py 的 numpy 参考实现生成（见该脚本 docstring）；
+ *     数值正确性由 om 精度用例（迁移前后两轮 om 比对，见 om/gen_model_npu_scatter.py）覆盖；
  *   - 本插件无 ParseOpToGraphFn，UT 不涉及拆图。
  */
 

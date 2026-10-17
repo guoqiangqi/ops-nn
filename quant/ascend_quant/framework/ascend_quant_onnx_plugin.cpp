@@ -25,11 +25,11 @@ static void SetAttrFun(const nlohmann::json& attrs, ge::Operator& op_dest)
         } else if (attr.value("name", "") == "offset" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
             offset = ReadOnnxFloat(attr);
         } else if (attr.value("name", "") == "round_mode" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            round_mode = attr.value("s", std::string{});
+            round_mode = UnescapeOnnxString(attr.value("s", std::string{}));
         } else if (attr.value("name", "") == "sqrt_mode" && attr.value("i", int64_t{0}) != 0) {
             sqrtmode = true;
         } else if (attr.value("name", "") == "dst_type") {
-            std::string str_dst_type = attr.value("s", std::string{});
+            std::string str_dst_type = UnescapeOnnxString(attr.value("s", std::string{}));
             int pos = str_dst_type.find_last_not_of(' ');
             if (pos != 0) {
                 str_dst_type.erase(pos + 1);

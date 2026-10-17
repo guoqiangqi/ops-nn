@@ -48,13 +48,14 @@ static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const nlohmann::json& a
             op_dest.SetAttr("activation_beta", nodeAttr.activation_beta);
         } else if (attr.value("name", "") == "activations" && attr.value("type", 0) == OpsNnOnnx::STRINGS) {
             for (auto s : attr.value("strings", std::vector<std::string>{})) {
+                s = UnescapeOnnxString(s);
                 nodeAttr.activations.push_back(s);
             }
             op_dest.SetAttr("activations", nodeAttr.activations);
         } else if (attr.value("name", "") == "clip" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
             op_dest.SetAttr("clip", ReadOnnxFloat(attr));
         } else if (attr.value("name", "") == "direction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            nodeAttr.direction = attr.value("s", std::string{});
+            nodeAttr.direction = UnescapeOnnxString(attr.value("s", std::string{}));
             op_dest.SetAttr("direction", nodeAttr.direction);
         } else if (attr.value("name", "") == "linear_before_reset" && attr.value("type", 0) == OpsNnOnnx::INT) {
             op_dest.SetAttr("linear_before_reset", attr.value("i", int64_t{0}));

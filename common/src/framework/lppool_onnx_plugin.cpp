@@ -109,7 +109,7 @@ static Status AvgUpdateAttrFromOnnx(const nlohmann::json& attrs, AvgLpPoolAttr& 
 {
     for (const auto& attr : attrs) {
         if (attr.value("name", "") == "auto_pad") {
-            node_attr.auto_pad = attr.value("s", std::string{});
+            node_attr.auto_pad = UnescapeOnnxString(attr.value("s", std::string{}));
         } else if (attr.value("name", "") == "ceil_mode") {
             OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
         } else if (attr.value("name", "") == "dilations") {

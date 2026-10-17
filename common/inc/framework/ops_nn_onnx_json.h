@@ -69,6 +69,49 @@ inline nlohmann::json ReadOnnxAttributes(const ge::Operator& op_src)
     return nlohmann::json::array();
 }
 
+// GE serializes TensorProto byte strings using C-style escapes inside JSON.
+// JSON decoding alone therefore does not recover the original tensor bytes.
+inline std::string UnescapeOnnxString(const std::string& encoded)
+{
+    std::string decoded;
+    decoded.reserve(encoded.size());
+    for (size_t i = 0; i < encoded.size(); ++i) {
+        char c = encoded[i];
+        if (c != '\\') {
+            decoded.push_back(c);
+            continue;
+        }
+        if (++i == encoded.size()) {
+            throw std::invalid_argument("Incomplete ONNX string escape");
+        }
+        c = encoded[i];
+        if (c >= '0' && c <= '7') {
+            unsigned int value = c - '0';
+            for (int digit = 1; digit < 3 && i + 1 < encoded.size() &&
+                                encoded[i + 1] >= '0' && encoded[i + 1] <= '7'; ++digit) {
+                value = value * 8 + encoded[++i] - '0';
+            }
+            if (value > 255) {
+                throw std::invalid_argument("ONNX string escape exceeds uint8");
+            }
+            decoded.push_back(static_cast<char>(value));
+            continue;
+        }
+        switch (c) {
+            case 'a': decoded.push_back('\a'); break;
+            case 'b': decoded.push_back('\b'); break;
+            case 'f': decoded.push_back('\f'); break;
+            case 'n': decoded.push_back('\n'); break;
+            case 'r': decoded.push_back('\r'); break;
+            case 't': decoded.push_back('\t'); break;
+            case 'v': decoded.push_back('\v'); break;
+            case '\\': case '\'': case '"': decoded.push_back(c); break;
+            default: throw std::invalid_argument("Invalid ONNX string escape");
+        }
+    }
+    return decoded;
+}
+
 inline float ReadOnnxFloat(const nlohmann::json& attr)
 {
     // An existing FLOAT attribute without f represents zero, not an operator default.

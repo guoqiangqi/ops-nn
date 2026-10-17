@@ -60,7 +60,7 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const nlohmann::json& attrs, const ge::O
         } else if (attr.value("name", "").find("scale") != std::string::npos) {
             tbeAttr.scale.push_back(ReadOnnxFloat(attr));
         } else if (attr.value("name", "") == "order" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            tbeAttr.order = attr.value("s", std::string{});
+            tbeAttr.order = UnescapeOnnxString(attr.value("s", std::string{}));
         }
     }
 

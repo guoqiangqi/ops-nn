@@ -20,7 +20,7 @@
  * 校验方式说明：axes 由真实 ge::Tensor 承载（SetAttr/GetAttr 往返保留数据与 Shape），用例断言
  * "属性存在 + dtype == DT_INT64 + 字节数（元素个数 * 8）+ 逐元素数值（memcpy 读回）"；
  * 空列表为空张量；负值与超 int32 范围值按 int64 原样保留（不归一化、不截断）。
- * 转置语义的正确性由 om 精度用例（numpy golden）覆盖。
+ * 转置语义的正确性由 om 精度用例（迁移前后两轮 om 比对）覆盖。
  * include 相对路径按仓内实际 UT 目录调整（建议放置：
  * common/tests/ut/framework/test_Int8Transpose_onnx_plugin.cpp）。
  */

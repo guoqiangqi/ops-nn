@@ -47,6 +47,7 @@ static Status BasicLSTMInplaceFillWindowCacheAttrFromOnnx(const nlohmann::json& 
         }
         if (attr.value("name", "") == "activations" && attr.value("type", 0) == OpsNnOnnx::STRINGS) {
             for (auto s : attr.value("strings", std::vector<std::string>{})) {
+                s = UnescapeOnnxString(s);
                 node_attr.activations.push_back(s);
             }
             op_dest.SetAttr("activations", node_attr.activations);
@@ -55,7 +56,7 @@ static Status BasicLSTMInplaceFillWindowCacheAttrFromOnnx(const nlohmann::json& 
             op_dest.SetAttr("clip", ReadOnnxFloat(attr));
         }
         if (attr.value("name", "") == "direction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
-            node_attr.direction = attr.value("s", std::string{});
+            node_attr.direction = UnescapeOnnxString(attr.value("s", std::string{}));
             op_dest.SetAttr("direction", node_attr.direction);
         }
         if (attr.value("name", "") == "input_forget" && attr.value("type", 0) == OpsNnOnnx::INT) {
