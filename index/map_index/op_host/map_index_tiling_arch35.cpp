@@ -242,7 +242,7 @@ inline static ge::graphStatus SetTilingData(gert::TilingContext* context, const 
                 return ge::GRAPH_FAILED);
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
-    context->SetBlockDim(tilingData.get_totalCoreNum());
+    context->SetBlockDim(tilingData.get_usedCoreNum());
     context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
     context->SetTilingKey(1);
     size_t* workspaces = context->GetWorkspaceSizes(1);
