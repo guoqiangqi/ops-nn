@@ -394,7 +394,7 @@ bool L1TilingDataCalculator::CalStepKs()
             l1TilingData_.stepKb_ = limitedStepKb;
         }
     }
-    if (inputParams_.isMxPerGroup) {
+    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
         // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
         l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
         l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);

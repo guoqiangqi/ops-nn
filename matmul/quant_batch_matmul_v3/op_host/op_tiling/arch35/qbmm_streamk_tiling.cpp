@@ -1107,11 +1107,11 @@ ge::graphStatus QBMMV3StreamKTiling::DoOpTiling()
 {
     if (!CalcBaseBlock()) {
         OP_LOGE(inputParams_.opName, "QBMM StreamK CalcBaseBlock failed.");
-        return ge::GRAPH_FAILED;
+        return ge::GRAPH_PARAM_INVALID;
     }
     if (!CalcL1Tiling()) {
         OP_LOGE(inputParams_.opName, "QBMM StreamK CalcL1Tiling failed.");
-        return ge::GRAPH_FAILED;
+        return ge::GRAPH_PARAM_INVALID;
     }
     SetTilingData();
     return ge::GRAPH_SUCCESS;

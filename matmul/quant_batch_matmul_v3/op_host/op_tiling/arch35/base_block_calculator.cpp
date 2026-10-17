@@ -158,7 +158,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             break;
         case BaseBlockMode::DEFAULT:
         default:
-            baseBlockRes_ = ComputeBaseBlockDefault();
+            ComputeBaseBlockDefault();
             break;
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
@@ -216,7 +216,7 @@ bool BaseBlockCalculator::ValidateBaseBlock() const
     return true;
 }
 
-BaseBlockRes BaseBlockCalculator::ComputeBaseBlockDefault()
+void BaseBlockCalculator::ComputeBaseBlockDefault()
 {
     // 基本块自适应l0csize
     baseBlockRes_ = ComputeBaseBlockPlain();
@@ -1001,7 +1001,7 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
         return false;
     }
 
-    BaseBlockRes baseBlockInit = ComputeBaseBlockDefault();
+    BaseBlockRes baseBlockInit = ComputeBaseBlockPlain();
     if (inputParams_.isPertoken && baseBlockInit.baseM * baseBlockInit.baseN > BASIC_BLOCK_LIMIT_ONE_VECTOR) {
         baseBlockInit.baseM = MAX_BASEM_ONE_VECTOR;
     }

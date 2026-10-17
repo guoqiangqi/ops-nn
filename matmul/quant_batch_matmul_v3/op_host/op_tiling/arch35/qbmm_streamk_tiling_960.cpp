@@ -213,10 +213,13 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
                                     baseBlockAwst.baseK);
     l1Tiling.Compute(L1TilingMode::DEFAULT);
     L1TilingData l1Res = l1Tiling.GetOutput();
-    uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * tilingData_.matmulTiling.baseK;
+    uint64_t awstKl1 = std::min(l1Res.stepKa_, l1Res.stepKb_) * baseBlockAwst.baseK;
 
     SocSpecifyParams socParams;
-    baseBlockDatabalance.GetSocSpecAdjustBalanceInfo(socParams);
+    bool isValidInfo = baseBlockDatabalance.GetSocSpecAdjustBalanceInfo(socParams);
+    if(!isValidInfo){
+        return false;
+    }
 
     // Evaluate ASWT cost
     uint64_t aswtUsedCore = MathUtil::CeilDivision(inputParams_.mSize, baseBlockAwst.baseM) *
