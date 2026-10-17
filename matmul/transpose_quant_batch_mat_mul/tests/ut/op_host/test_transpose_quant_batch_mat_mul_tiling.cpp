@@ -743,6 +743,16 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_1)
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8OutHifp8Success)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ and HIFLOAT8 (T-C) output, perm_x2 = [0, 1, 2]
+    ge::graphStatus ret = RunTqbmmTiling({64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96},
+                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8,
+                                         DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND,
+                                         ge::FORMAT_FRACTAL_NZ);
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzFp8_Fail)
 {
     // non-mx and non-hifp8 (FP8) mode with x2 = FRACTAL_NZ must fail in CheckWeightNz (!isMxfp && !isHIFP8 branch)

@@ -139,6 +139,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - x1_scale传入None，该参数不参与计算。
   - K、N无特殊对齐约束（均为正数即可），perm_x2支持[0, 1, 2]和[0, 2, 1]。
   - x2支持FRACTAL_NZ格式（与MXFP8一致，x2的NZ转换为viewshape视角下shape不变，仅物理排布不同）。
+  - dtype支持1(fp16)、27(bf16)、34(HIFLOAT8)；dtype=34（T-C）时输出HIFLOAT8，torch侧以torch.uint8承载，需自行按HIFLOAT8解析；x2是否NZ均支持。
   - group_sizes传[0, 0, 0]。
 
 ## 确定性计算

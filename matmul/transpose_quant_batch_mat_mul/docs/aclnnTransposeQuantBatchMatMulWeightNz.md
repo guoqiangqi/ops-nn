@@ -155,11 +155,12 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <tr>
         <td>dtype（int32_t）</td>
         <td>输入</td>
-        <td>用于指定输出矩阵的数据类型，支持的值为：1、27。</td>
+        <td>用于指定输出矩阵的数据类型，支持的值为：1、27、34。</td>
         <td>
         <ul>
           <li>取值为1,表示输出矩阵类型为FLOAT16。</li>
           <li>取值为27,表示输出矩阵类型为BFLOAT16。</li>
+          <li>取值为34,表示输出矩阵类型为HIFLOAT8（仅HIFP8量化场景支持，需用户自行按HIFLOAT8解析）。</li>
         </ul>
         </td>
         <td>INT32</td>
@@ -228,7 +229,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
         <td>
         不支持空Tensor。
         </td>
-        <td>BFLOAT16、FLOAT16</td>
+        <td>BFLOAT16、FLOAT16、HIFLOAT8（仅HIFP8量化场景）</td>
         <td>ND</td>
         <td>3</td>
         <td>√</td>
@@ -356,7 +357,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - <term>Ascend 950PR&950DT系列产品</term>：
   - x1只支持3维，x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
   - MX量化场景：K仅支持64的倍数。groupSize的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
-  - HIFP8量化场景：x1、x2为HIFLOAT8，x1Scale可选（为空或(1,)），x2Scale为UINT64类型且shape为(N,)，groupSize传0，K、N为正数即可，无对齐要求。
+  - HIFP8量化场景：x1、x2为HIFLOAT8，x1Scale可选（为空或(1,)），x2Scale为UINT64类型且shape为(N,)，groupSize传0，K、N为正数即可，无对齐要求；dtype为34时输出HIFLOAT8（T-C场景），需用户自行按HIFLOAT8解析。
   - groupSize相关约束：
     - 仅在MX量化场景中生效。
     - 传入的groupSize内部会按如下公式分解得到groupSizeM、groupSizeN、groupSizeK，当其中有1个或多个为0，会根据x1/x2/x1Scale/x2Scale输入shape重新设置groupSizeM、groupSizeN、groupSizeK用于计算。原理：假设groupSizeM=0，表示M方向量化分组值由接口推断，推断公式为groupSizeM = M / scaleM（需保证M能被scaleM整除），其中M与x1 shape中的M一致，scaleM与x1Scale shape中的M一致。
