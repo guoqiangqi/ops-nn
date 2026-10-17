@@ -106,6 +106,8 @@ HPTG1@ops-nn:
                 - ops/ops-nn/index/broadcast_gradient_args/op_host/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/op_kernel/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/docs/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/
             opensource_style: null
             kernel_style: null
         unrelease:
