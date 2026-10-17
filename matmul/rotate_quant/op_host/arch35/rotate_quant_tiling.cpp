@@ -13,7 +13,6 @@
  * \brief RotateQuant算子arch35 tiling实现
  */
 #include "rotate_quant_tiling.h"
-#include "../../op_kernel/arch35/rotate_quant_struct.h" // TPL tiling key声明(archTag+capTag编码, cann_out同款)
 #include "error_util.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -594,16 +593,8 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
 
 ge::graphStatus RotateQuantAptTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-// TPL tiling key(对齐cann_out): archTag(3510=0/9201=1)+capTag(mxfp=0/hif4=1)编码, 运行时按key路由binary;
-// 950(3510+mxfp)编码后仍为0, 零回归; v121 mxfp/hif4为非0值, 用于分辨远端路由是否依赖tiling key
-uint64_t RotateQuantAptTiling::GetTilingKey() const
-{
-    uint64_t archTag = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
-                           TPL_ARCH_9201 :
-                           TPL_ARCH_3510;
-    uint64_t capTag = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? TPL_CAP_HIF4 : TPL_CAP_MXFP;
-    return GET_TPL_TILING_KEY(archTag, capTag);
-}
+// 统一kernel入口(REGISTER_TILING_DEFAULT)下tiling key恒为0; hif4与mxfp的binary按输入输出dtype区分(binary.json驱动)
+uint64_t RotateQuantAptTiling::GetTilingKey() const { return DEFAULT_TILING_KEY; }
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
