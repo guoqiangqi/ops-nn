@@ -183,10 +183,6 @@ public:
         const bool enableCrossGroupPrefetch =
             static_cast<uint64_t>(tilingData_->params.groupSizeK) <= kL1_;
         CopyScale(tile, groupIndex, groupBufferId);
-
-        // L0C is retained across every baseK iteration in this group. Wait for
-        // the previous group's FixPipe before the first write to the same C1.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
@@ -194,6 +190,11 @@ public:
         if (!enableCrossGroupPrefetch || groupIndex == 0UL) {
             BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
         }
+
+        // The GM->L1 transfer is independent of C1. Issue it before waiting
+        // for the previous FixPipe that used the same L0C buffer, so MTE2 can
+        // make progress while the M pipeline is waiting for its C1 credit.
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         bool firstK = true;
         uint64_t chunkIndex = 0;
         while (l1KOffset < groupK) {
