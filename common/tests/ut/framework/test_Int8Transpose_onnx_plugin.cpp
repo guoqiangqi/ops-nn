@@ -8,7 +8,22 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
+/**
+ * 用例说明：Int8Transpose onnx 插件 protobuf 解耦迁移的行为契约。
+ * 期望迁移后的解析函数保持签名 domi::ParseParamsInt8Transpose(const ge::Operator&, ge::Operator&)，
+ * 并保持迁移前语义：
+ *   - axes：仅 INTS(7) 属性 "axes"，逐元素入 vector<int64>；无负值归一、无长度校验、
+ *     同名属性重复出现为追加；缺失 / 类型不符 / 空列表 → 空列表；
+ *   - axes 以 int64 张量写出（dims={元素个数}，空列表时 dims={0}、字节数为 0）；
+ *   - name 取 op_src 名称（迁移前为 node->name()）；
+ *   - original_type = "ai.onnx::11::Int8Transpose"；非法 attribute JSON → FAILED。
+ * 校验方式说明：axes 由真实 ge::Tensor 承载（SetAttr/GetAttr 往返保留数据与 Shape），用例断言
+ * "属性存在 + dtype == DT_INT64 + 字节数（元素个数 * 8）+ 逐元素数值（memcpy 读回）"；
+ * 空列表为空张量；负值与超 int32 范围值按 int64 原样保留（不归一化、不截断）。
+ * 转置语义的正确性由 om 精度用例（迁移前后两轮 om 比对）覆盖。
+ * include 相对路径按仓内实际 UT 目录调整（建议放置：
+ * common/tests/ut/framework/test_Int8Transpose_onnx_plugin.cpp）。
+ */
 
 #include <gtest/gtest.h>
 

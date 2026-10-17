@@ -58,7 +58,7 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& node, AvgPoolAttr& node_
 {
     for (const auto& attr : GetOnnxAttributes(node)) {
         if (attr.value("name", std::string{}) == "auto_pad" && attr.value("type", 0) == 3) {
-            node_attr.auto_pad = attr.value("s", std::string{});
+            node_attr.auto_pad = GetOnnxString(attr);
             if (node_attr.auto_pad == "SAME_LOWER") {
                 OP_LOGW("AveragePool", "Current auto_pad not surpport SAME_LOWER, please ignore");
             }

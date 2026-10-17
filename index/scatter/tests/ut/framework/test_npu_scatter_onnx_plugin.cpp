@@ -8,7 +8,35 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
+/**
+ * 用例说明：NPUScatter onnx 插件 protobuf 解耦迁移的行为契约。
+ * 覆盖对象：index/scatter/framework/npu_scatter_onnx_plugin.cpp（迁移前函数名 ParseParamsNPUScatter，
+ * 迁移后保持同名，UT 直接调用 domi::ParseParamsNPUScatter(const ge::Operator&, ge::Operator&)）。
+ * include 相对路径按仓内实际 UT 目录调整（建议放置：
+ * index/scatter/tests/ut/framework/test_npu_scatter_onnx_plugin.cpp）。
+ *
+ * 迁移前语义（逐属性核对，迁移后必须一致）：
+ *   - dim（INT，type=2）是**必需属性且只能出现一次**：迁移前用计数器 req_attr_count 统计
+ *     "名字与类型均命中"的属性个数，要求 `req_attr_count == REQ_ATTR_NUM(=1)`，
+ *     否则 OP_LOGE("Node must have attr dim.") 并返回 FAILED。因此三种情况均失败：
+ *     (a) dim 缺失（含 attribute 为空数组 / 无 attribute 键）——计数 0；
+ *     (b) dim 的 type 不是 INT（如误标为 FLOAT）——不算命中，计数 0；
+ *     (c) dim 出现两次——计数 2（"必须且仅有 1 个"的判据，不是">= 1"）；
+ *   - 命中时写出属性 dimension = attr.i()：键名由 onnx 的 dim 改为 dimension（int32）；
+ *     i 键缺省（proto3 省略值为 0 的标量）按 0；取值按 `int dim = attr.i();` 的 int64 → int32
+ *     收窄赋值；不做范围校验、不做负值归一化（负 dim 原值透传）；
+ *     属性名不匹配（如 axis）的无关属性被忽略、不计数；
+ *   - 不写 name / original_type，不做 DynamicInputRegister / DynamicOutputRegister；
+ *   - 非法 attribute JSON（语法错误，或 i 字段类型非法触发 nlohmann 异常）→ FAILED。
+ * 覆盖范围与限制（如实说明）：
+ *   - 本插件不读取任何算子输入（无 GetInputConstData / GetInputDesc / GetInputsSize）；
+ *   - 迁移前 node == nullptr（dynamic_cast 失败）→ FAILED 的分支在迁移后签名
+ *     （const ge::Operator&）下不可能触发，不在覆盖范围；
+ *   - 本插件为 NPU 自定义算子（OriginOpType：npu::1::NPUScatter 与 ai.onnx::11~18::NPUScatter，
+ *     注册的自定义算子名沿用仓内现状 "ArgMaxGrad"），onnxruntime 无法执行，
+ *     数值正确性由 om 精度用例（迁移前后两轮 om 比对，见 om/gen_model_npu_scatter.py）覆盖；
+ *   - 本插件无 ParseOpToGraphFn，UT 不涉及拆图。
+ */
 
 #include <gtest/gtest.h>
 

@@ -63,44 +63,8 @@ static std::vector<uint8_t> ParseTensorValue(const nlohmann::json& tensor)
 {
     const auto raw = tensor.value("raw_data", std::string{});
     if (!raw.empty()) {
-        // GE represents protobuf bytes with C-style escapes, including octal bytes.
-        std::vector<uint8_t> bytes;
-        for (size_t index = 0; index < raw.size(); ++index) {
-            if (raw[index] != '\\') {
-                bytes.push_back(static_cast<uint8_t>(raw[index]));
-                continue;
-            }
-            if (++index == raw.size()) {
-                throw std::invalid_argument("Incomplete ONNX tensor byte escape");
-            }
-            const char escaped = raw[index];
-            if (escaped >= '0' && escaped <= '7') {
-                unsigned int value = static_cast<unsigned int>(escaped - '0');
-                for (int digit = 1; digit < 3 && index + 1 < raw.size() &&
-                    raw[index + 1] >= '0' && raw[index + 1] <= '7'; ++digit) {
-                    value = value * 8 + static_cast<unsigned int>(raw[++index] - '0');
-                }
-                if (value > 255) {
-                    throw std::invalid_argument("Invalid ONNX tensor octal byte");
-                }
-                bytes.push_back(static_cast<uint8_t>(value));
-                continue;
-            }
-            switch (escaped) {
-                case 'a': bytes.push_back('\a'); break;
-                case 'b': bytes.push_back('\b'); break;
-                case 'f': bytes.push_back('\f'); break;
-                case 'n': bytes.push_back('\n'); break;
-                case 'r': bytes.push_back('\r'); break;
-                case 't': bytes.push_back('\t'); break;
-                case 'v': bytes.push_back('\v'); break;
-                case '\\': bytes.push_back('\\'); break;
-                case '\"': bytes.push_back('\"'); break;
-                case '\'': bytes.push_back('\''); break;
-                default: throw std::invalid_argument("Invalid ONNX tensor byte escape");
-            }
-        }
-        return bytes;
+        const auto decoded = UnescapeOnnxString(raw);
+        return std::vector<uint8_t>(decoded.begin(), decoded.end());
     }
     switch (tensor.value("data_type", 0)) {
         case INT_64: return ParseTypedTensorValue<int64_t>(tensor, "int64_data");

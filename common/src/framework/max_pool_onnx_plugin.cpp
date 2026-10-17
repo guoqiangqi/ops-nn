@@ -62,7 +62,7 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& node, OnnxAttr& onnx_at
                 onnx_attr.strides.push_back(1);
             }
         } else if (attr.value("name", std::string{}) == "auto_pad" && attr.value("type", 0) == 3) {
-            onnx_attr.auto_pad = attr.value("s", std::string{});
+            onnx_attr.auto_pad = GetOnnxString(attr);
         } else if (attr.value("name", std::string{}) == "pads" && attr.value("type", 0) == 7) {
             unsigned int len = static_cast<int>(GetOnnxInts(attr).size());
             if (len & 1) {

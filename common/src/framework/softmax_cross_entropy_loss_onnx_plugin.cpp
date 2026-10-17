@@ -26,7 +26,7 @@ static Status ParseParamsSoftmaxCrossEntropyLoss(const ge::Operator& op_src, ge:
                 op_dest.SetAttr("ignore_index", ignore_index);
             }
             if (attr.value("name", std::string{}) == "reduction" && attr.value("type", 0) == 3) {
-                std::string reduction = attr.value("s", std::string{});
+                std::string reduction = GetOnnxString(attr);
                 op_dest.SetAttr("reduction", reduction);
             }
         }

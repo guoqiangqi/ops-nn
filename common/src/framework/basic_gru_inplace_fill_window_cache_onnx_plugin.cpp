@@ -54,7 +54,7 @@ static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const ge::Operator& nod
         } else if (attr.value("name", std::string{}) == "clip" && attr.value("type", 0) == 1) {
             op_dest.SetAttr("clip", GetOnnxFloat(attr));
         } else if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 3) {
-            nodeAttr.direction = attr.value("s", std::string{});
+            nodeAttr.direction = GetOnnxString(attr);
             op_dest.SetAttr("direction", nodeAttr.direction);
         } else if (attr.value("name", std::string{}) == "linear_before_reset" && attr.value("type", 0) == 2) {
             op_dest.SetAttr("linear_before_reset", attr.value("i", int64_t{0}));

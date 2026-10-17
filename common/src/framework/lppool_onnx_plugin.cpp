@@ -109,7 +109,7 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& node, AvgLpPoolAttr& nod
 {
     for (const auto& attr : GetOnnxAttributes(node)) {
         if (attr.value("name", std::string{}) == "auto_pad") {
-            node_attr.auto_pad = attr.value("s", std::string{});
+            node_attr.auto_pad = GetOnnxString(attr);
         } else if (attr.value("name", std::string{}) == "ceil_mode") {
             OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
         } else if (attr.value("name", std::string{}) == "dilations") {

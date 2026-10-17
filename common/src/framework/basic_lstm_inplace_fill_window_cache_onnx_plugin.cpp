@@ -55,7 +55,7 @@ static Status BasicLSTMInplaceFillWindowCacheAttrFromOnnx(const ge::Operator& no
             op_dest.SetAttr("clip", GetOnnxFloat(attr));
         }
         if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 3) {
-            node_attr.direction = attr.value("s", std::string{});
+            node_attr.direction = GetOnnxString(attr);
             op_dest.SetAttr("direction", node_attr.direction);
         }
         if (attr.value("name", std::string{}) == "input_forget" && attr.value("type", 0) == 2) {

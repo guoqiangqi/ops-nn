@@ -8,7 +8,28 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
+/**
+ * 用例说明：MeanVarianceNormalization（注册算子名 MVNV2）onnx 插件 protobuf 解耦迁移的行为契约。
+ * 覆盖对象：common/src/framework/mean_variance_normalization_onnx_plugin.cpp（迁移前函数名
+ * domi::ParseParamsMeanVarianceNormalization，迁移后保持同名，UT 直接调用
+ * domi::ParseParamsMeanVarianceNormalization(const ge::Operator&, ge::Operator&)）。
+ * 建议放置：common/tests/ut/framework/test_mean_variance_normalization_onnx_plugin.cpp，
+ * include 路径为 "../../../src/framework/mean_variance_normalization_onnx_plugin.cpp"。
+ *
+ * 迁移须保持的语义（逐条对照迁移前源码 ParseParamsMeanVarianceNormalization /
+ * UpdateAttrFromOnnx / SetAttrToDesc）：
+ *   - 属性 axes：仅 type==INTS(7) 才命中；命中即 set_axes_flag=true——**空列表也算命中**
+ *     （v_axes 为空但 flag 为真，最终写出空向量，**不落回默认值**）；元素按序 push_back
+ *     （int64→int 截断）；同名属性重复出现**追加而非覆盖**；
+ *   - SetAttrToDesc：flag 真 → SetAttr("axes", v_axes)；flag 假（无 attribute 键 / 空数组 /
+ *     属性缺失 / type 不符）→ SetAttr("axes", {0, 2, 3})（内置默认值）；两条路径都写 "axes"；
+ *   - 除 "axes" 外不写任何其它属性（不写 name/original_type）；
+ *   - 非法 attribute JSON（语法错误或 ints 元素非数字触发 nlohmann 异常）→ FAILED；
+ *   - 迁移前 `node->output_size() != 1 → FAILED`（不支持多输出）分支：迁移后对应
+ *     op_src.GetOutputsSize() != 1 → FAILED，且先于属性解析执行——成功用例一律在 op_src 上
+ *     挂载 1 个输出，另有专门用例断言 0 个 / 2 个输出均 FAILED。
+ * 覆盖边界说明：迁移前 `dynamic_cast 失败 → FAILED` 分支在解耦后消失。
+ */
 
 #include <gtest/gtest.h>
 
@@ -150,8 +171,10 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
     ExpectAxesAttr(op_dest, {0, 2, 3});
     EXPECT_EQ(op_dest.GetAttr("name", str_value), ge::GRAPH_FAILED);
     EXPECT_EQ(op_dest.GetAttr("original_type", str_value), ge::GRAPH_FAILED);
+    // GE 的 AnyValue 读取时做整数向量转换：以 int64 向量读同一属性同样成功且数值一致，
+    // 故无法用 GetAttr 返回码区分底层存储类型；此处只固化"读回值一致"这一语义
     EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3})); // axes 必须是 int32 向量
+    EXPECT_EQ(int64_vec, (std::vector<int64_t>{0, 2, 3}));
 }
 
 // 场景3：输出个数校验（迁移前 node->output_size() != 1 → FAILED）——0 个输出与 2 个输出均

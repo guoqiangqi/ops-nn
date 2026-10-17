@@ -60,7 +60,7 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const ge::Operator& node, const ge::Oper
         } else if (attr.value("name", std::string{}).find("scale") != std::string::npos) {
             tbeAttr.scale.push_back(GetOnnxFloat(attr));
         } else if (attr.value("name", std::string{}) == "order" && attr.value("type", 0) == 3) {
-            tbeAttr.order = attr.value("s", std::string{});
+            tbeAttr.order = GetOnnxString(attr);
         }
     }
 

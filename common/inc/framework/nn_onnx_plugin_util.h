@@ -110,6 +110,52 @@ inline nlohmann::json GetOnnxAttributes(const ge::Operator& source)
     return nlohmann::json::array();
 }
 
+inline std::string UnescapeOnnxString(const std::string& raw)
+{
+    std::string bytes;
+    for (size_t index = 0; index < raw.size(); ++index) {
+        if (raw[index] != '\\') {
+            bytes.push_back(raw[index]);
+            continue;
+        }
+        if (++index == raw.size()) {
+            throw std::invalid_argument("Incomplete ONNX string escape");
+        }
+        const char escaped = raw[index];
+        if (escaped >= '0' && escaped <= '7') {
+            unsigned int value = static_cast<unsigned int>(escaped - '0');
+            for (int digit = 1; digit < 3 && index + 1 < raw.size() &&
+                raw[index + 1] >= '0' && raw[index + 1] <= '7'; ++digit) {
+                value = value * 8 + static_cast<unsigned int>(raw[++index] - '0');
+            }
+            if (value > 255) {
+                throw std::invalid_argument("Invalid ONNX octal byte");
+            }
+            bytes.push_back(static_cast<char>(value));
+            continue;
+        }
+        switch (escaped) {
+            case 'a': bytes.push_back('\a'); break;
+            case 'b': bytes.push_back('\b'); break;
+            case 'f': bytes.push_back('\f'); break;
+            case 'n': bytes.push_back('\n'); break;
+            case 'r': bytes.push_back('\r'); break;
+            case 't': bytes.push_back('\t'); break;
+            case 'v': bytes.push_back('\v'); break;
+            case '\\': bytes.push_back('\\'); break;
+            case '\"': bytes.push_back('\"'); break;
+            case '\'': bytes.push_back('\''); break;
+            default: throw std::invalid_argument("Invalid ONNX string escape");
+        }
+    }
+    return bytes;
+}
+
+inline std::string GetOnnxString(const nlohmann::json& attribute)
+{
+    return UnescapeOnnxString(attribute.value("s", std::string{}));
+}
+
 inline float GetOnnxFloat(const nlohmann::json& attribute)
 {
     float value = 0.0f;

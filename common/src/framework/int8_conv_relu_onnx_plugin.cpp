@@ -83,7 +83,7 @@ static Status SetAttrToInt8Op(const ge::Operator& node, ge::Operator& op)
             }
             op.SetAttr("kernels", kernel_list);
         } else if (attr.value("name", std::string{}) == "order" && attr.value("type", 0) == 3) {
-            op.SetAttr("data_format", attr.value("s", std::string{}));
+            op.SetAttr("data_format", GetOnnxString(attr));
         } else if (attr.value("name", std::string{}).find("scale") != std::string::npos && attr.value("type", 0) == 1) {
             scale_map[attr.value("name", std::string{})] = GetOnnxFloat(attr);
         } else if (attr.value("name", std::string{}).find("zero_point") != std::string::npos &&

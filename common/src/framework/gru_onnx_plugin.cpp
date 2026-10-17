@@ -27,7 +27,7 @@ static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_
                 hidden_size = attr.value("i", int64_t{0});
             }
             if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 3) {
-                op_dest.SetAttr("direction", attr.value("s", std::string{}));
+                op_dest.SetAttr("direction", GetOnnxString(attr));
             }
         }
         op_dest.SetAttr("hidden_size", hidden_size);

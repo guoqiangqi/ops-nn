@@ -8,13 +8,62 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-
+/**
+ * 用例说明：MaxPool onnx 插件 protobuf 解耦迁移的行为契约。
+ * 期望迁移后的解析函数保持签名 domi::ParseParamsMaxPool(const ge::Operator&, ge::Operator&)
+ * （函数名保持迁移前拼写；该插件注册为 PartitionedCall，同时挂 ParseOpToGraphFn，
+ * 拆图函数不在本次迁移范围），并保持迁移前语义（逐条对照迁移前源码 ParseParamsMaxPool /
+ * UpdateOnnxAttrFromOnnx / MaybeChangeAttr）：
+ *   - kernel_shape（INTS，type=7，唯一必选属性）：按序追加全部元素，一元时追加常量 1 且
+ *     trans_2d=true；解析后长度必须为 2 或 3（dims）——长度 4/5 等返回 FAILED；kernel_shape
+ *     缺失（空属性数组 / 无 attribute 键 / type 非 INTS）返回 FAILED；
+ *   - strides（INTS）：一元时追加常量 1；缺失/type 不符 → 默认 {1,1,1,1}（2D，dims 决定长度）；
+ *     MaybeChangeAttr 对非空且长度 4、num!=0 的列表做 [1,1,x,y] 重排（3 元 kernel/strides 的
+ *     [1,1,h,w] 语义）；
+ *   - dilations（INTS）：一元时追加**首元素本身**（迁移前 attr.ints(0)，不是常量 1）且
+ *     trans_2d=true；缺失 → 默认 {1,1,1,1}；
+ *   - pads（INTS）：奇数长度 → FAILED；按 [begin..., end...] 交错重排（ints[i] 与 ints[i+len/2]）；
+ *     长度为 2（len/2==1）时再补 {0,0}；缺失 → 默认 {0,0,0,0}；
+ *   - auto_pad（STRING，type=3，初值 "NOTSET"）→ padding_mode 映射：
+ *     NOTSET→CALCULATED、SAME_UPPER/SAME_LOWER→SAME、VALID→VALID、未知值→""；
+ *     s 键缺省（proto3 省略空串）按 "" 处理（同样映射为 ""）；
+ *   - ceil_mode（INT，type=2，默认 0；i 键缺省按 0）→ 同名属性（int64）；
+ *   - storage_order（INT）：值为 1 → FAILED（只支持 0），值为 0 不失败；
+ *   - 写出属性：name（GetOpName(op_src)）、dims（int64）、ceil_mode（int64）、trans_2d（bool）、
+ *     padding_mode（string）、ksize/strides/pads/dilation（int64 列表）、
+ *     original_type（恒定 "ai.onnx::11::MaxPool"）；
+ *   - 非法 attribute JSON（语法错误，或 ints 中出现非整数触发 nlohmann 异常）→ FAILED。
+ * 覆盖边界说明（UT 不覆盖，迁移落仓时须保留）：
+ *   - 迁移前 node->output_size() != 1 → FAILED（不支持 Indices 第二输出）：迁移后对应
+ *     op_src.GetOutputsSize() != 1 → FAILED，且该检查先于属性解析执行——UT 的成功用例一律在
+ *     op_src 上挂载 1 个输出，另有专门用例断言 0 个输出与 2 个输出均 FAILED；
+ *   - 迁移前 node == nullptr → FAILED 随 protobuf 解耦消失；
+ *   - DynamicInputRegister("x", 1) / DynamicOutputRegister("y", 1) 为固定常量注册，UT 断言；
+ *     本插件不读取任何算子输入（无 GetInputConstData / GetInputDesc）。
+ * include 相对路径按仓内实际 UT 目录调整（建议放置：common/tests/ut/framework/test_max_pool_onnx_plugin.cpp，
+ * 本文件 include 路径即按此位置书写）。
+ */
 
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
+
+// 插件源（max_pool_onnx_plugin.cpp）在 IsRegBasePlatform() 里调用 device runtime 的
+// rtGetSocVersion()（extern "C"，插件 .so 里由 libruntime.so 在加载期解析）。UT 进程不加载
+// libruntime，若不提供定义会在链接期报 undefined reference，故此处给出桩实现：写入 Ascend910B3，
+// 与 A2 实机返回一致（不在 Ascend950/MC62 名单内 → is_regbase=false，其余解析逻辑不受影响）。
+extern "C" int32_t rtGetSocVersion(char* version, const uint32_t maxLen)
+{
+    const char* soc = "Ascend910B3";
+    if (version == nullptr || maxLen < std::strlen(soc) + 1) {
+        return -1;
+    }
+    std::strcpy(version, soc);
+    return 0;
+}
 
 #include "../../../src/framework/max_pool_onnx_plugin.cpp"
 

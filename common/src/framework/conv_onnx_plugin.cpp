@@ -84,7 +84,7 @@ static Status SetAttrToOp(const ge::Operator& node, ge::Operator& op)
         } else if (attr.value("name", std::string{}) == "group" && attr.value("type", 0) == 2) {
             op.SetAttr("groups", attr.value("i", int64_t{0}));
         } else if (attr.value("name", std::string{}) == "auto_pad" && attr.value("type", 0) == 3) {
-            op.SetAttr("auto_pad", attr.value("s", std::string{}));
+            op.SetAttr("auto_pad", GetOnnxString(attr));
         } else if (attr.value("name", std::string{}) == "kernel_shape" && attr.value("type", 0) == 7) {
             is_have_kernel_shape = true;
             is_trans_2d = static_cast<int>(GetOnnxInts(attr).size()) >= 2 ? false : true;
