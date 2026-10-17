@@ -177,6 +177,11 @@ public:
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        // A complete group that fits in one L1 span can use the same ping/pong
+        // phase as its scale slot. Its first input span is prefetched by the
+        // previous group, except for group zero of each half-tile.
+        const bool enableCrossGroupPrefetch =
+            static_cast<uint64_t>(tilingData_->params.groupSizeK) <= kL1_;
         CopyScale(tile, groupIndex, groupBufferId);
 
         // L0C is retained across every baseK iteration in this group. Wait for
@@ -185,8 +190,10 @@ public:
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
-        uint8_t l1BufferId = 0;
-        BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
+        uint8_t l1BufferId = enableCrossGroupPrefetch ? groupBufferId : 0U;
+        if (!enableCrossGroupPrefetch || groupIndex == 0UL) {
+            BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
+        }
         bool firstK = true;
         uint64_t chunkIndex = 0;
         while (l1KOffset < groupK) {
@@ -199,6 +206,17 @@ public:
                 // Issue the next GM->L1 move before consuming the current span
                 // so the two L1 buffers form an actual ping/pong pipeline.
                 BeginCopyInputs(tile, groupKOffset + nextL1KOffset, nextL1K, nextL1BufferId);
+            } else if (enableCrossGroupPrefetch) {
+                // The current group has only one L1 span. Prefetch the next
+                // group's A/B into the opposite slot before consuming this
+                // span, overlapping its MTE2 transfer with current MMAD work.
+                const uint64_t nextGroupKOffset = groupKOffset + tilingData_->params.groupSizeK;
+                if (nextGroupKOffset < tilingData_->matmulTiling.k) {
+                    const uint32_t nextGroupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                        static_cast<uint64_t>(tilingData_->params.groupSizeK),
+                        static_cast<uint64_t>(tilingData_->matmulTiling.k) - nextGroupKOffset));
+                    BeginCopyInputs(tile, nextGroupKOffset, nextGroupK, nextL1BufferId);
+                }
             }
 
             WaitInputsReady(l1BufferId);
