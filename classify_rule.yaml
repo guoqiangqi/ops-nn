@@ -106,12 +106,30 @@ HPTG1@ops-nn:
                 - ops/ops-nn/index/broadcast_gradient_args/op_host/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/op_kernel/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/docs/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/op_host/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/op_kernel/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/op_api/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/op_graph/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/docs/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/README.md
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/op_host/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/op_kernel/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/op_api/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/op_graph/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/docs/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/README.md
             opensource_style: null
             kernel_style: null
         unrelease:
             test_code:
                 - ops/ops-nn/index/broadcast_gradient_args/examples/
                 - ops/ops-nn/index/broadcast_gradient_args/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/examples/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/torch_extension/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/examples/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/torch_extension/
             non_delivery: null
             open_source: null
 
