@@ -105,7 +105,7 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetPlatformInfo()
     if (platformPtr == nullptr) {
         auto compileInfoPtr = static_cast<const MaxPoolWithArgmaxCompileInfo*>(context_->GetCompileInfo());
         OP_TILING_CHECK(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-                        return ge::GRAPH_FAILED);
+                        return ge::GRAPH_FAILED); // E9保留：platformInfo为空时compileInfo兜底分支真实可达
         coreNum = compileInfoPtr->coreNum;
 
         ubSize = compileInfoPtr->ubSize;
@@ -117,7 +117,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = static_cast<int64_t>(ubSizePlatform);
     }
-    OP_TILING_CHECK(coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"),
+                    return ge::GRAPH_FAILED); // E9保留：平台核数查询异常属内部错误，路径可达
 
     return ge::GRAPH_SUCCESS;
 }
@@ -125,7 +126,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetPlatformInfo()
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
 {
     auto inputX = context_->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputShape = EnsureNotScalar(inputX->GetStorageShape());
 
     OP_TILING_CHECK(
@@ -137,7 +137,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
                                                   std::to_string(inputShape.GetShapeSize()).c_str(), "greater than 0"),
                     return ge::GRAPH_FAILED);
     auto inputDesc = context_->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
     dtype = inputDesc->GetDataType();
     if (dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", Ops::Base::ToString(dtype).c_str(),
@@ -146,10 +145,8 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     }
 
     auto outX = context_->GetOutputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, outX);
     auto outShape = EnsureNotScalar(outX->GetStorageShape());
     auto indicesX = context_->GetOutputShape(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, indicesX);
     auto indicesShape = EnsureNotScalar(indicesX->GetStorageShape());
     if (indicesShape != outShape) {
         std::string errorMsg = Ops::Base::ToString(outShape) + " and " + Ops::Base::ToString(indicesShape);
@@ -158,7 +155,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
     auto runtimeAttrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
 
     std::string inputFormatStr("NHWC");
     const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(DATA_FORMAT_POS);
@@ -201,7 +197,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     int32_t hValue = 0;
     int32_t wValue = 0;
     const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
     nValue = *(kernelSize->GetData());
     cValue = *(kernelSize->GetData() + c_dim);
     OP_TILING_CHECK((nValue != DIGIT_ONE) || (cValue != DIGIT_ONE),
@@ -221,7 +216,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
 
     const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, stride);
     nValue = *(stride->GetData());
     cValue = *(stride->GetData() + c_dim);
     OP_TILING_CHECK((nValue != DIGIT_ONE) || (cValue != DIGIT_ONE),
@@ -286,7 +280,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
     }
 
     const bool* includeBatchInIndex = runtimeAttrs->GetAttrPointer<bool>(INCLUDE_BATCH_IN_INDEX_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, includeBatchInIndex);
     inputData.includeBatchInIndex = static_cast<int64_t>(*includeBatchInIndex);
     // only support false now
     OP_TILING_CHECK(inputData.includeBatchInIndex != 0,
@@ -296,7 +289,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
 
     const bool* nanProp = runtimeAttrs->GetAttrPointer<bool>(NAN_PROP_POS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, nanProp);
     inputData.nanProp = static_cast<int64_t>(*nanProp);
 
     return ge::GRAPH_SUCCESS;
@@ -314,7 +306,6 @@ ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sys_workspace;
 
     return ge::GRAPH_SUCCESS;

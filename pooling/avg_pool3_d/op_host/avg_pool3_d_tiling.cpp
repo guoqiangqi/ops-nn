@@ -178,7 +178,8 @@ using namespace avgPool3DTilingCompileInfo;
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context)
 {
     auto json_str = context->GetCompiledJson();
-    OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"), return nullptr);
+    OP_CHECK_IF(json_str == nullptr, OP_LOGE(context->GetNodeName(), "json_str is nullptr!"),
+                return nullptr); // E9保留：编译产物内部异常
     std::unique_ptr<nlohmann::json> parsed_object_cinfo = std::make_unique<nlohmann::json>(
         nlohmann::json::parse(json_str));
     return parsed_object_cinfo;
@@ -532,7 +533,6 @@ static ge::graphStatus KernelTiling(gert::TilingContext* context, TilingParams& 
         context->SetScheduleMode(1);
     }
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = params.atomicAddNum == 0UL ? static_cast<size_t>(WORK_SPACE_SIZE) :
                                                        static_cast<size_t>(WORK_SPACE_SIZE + CORE_SYNC_SPACE_SIZE);
 
@@ -549,41 +549,43 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
     auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
 
     const gert::Shape xShape = context->GetInputShape(X_INDEX)->GetStorageShape();
-    OP_CHECK_IF(xShape.GetDimNum() != X_DIMS, OP_LOGE(nodeName, "Check x shape failed, the dims of x not equal to 5."),
+    OP_CHECK_IF(xShape.GetDimNum() != X_DIMS,
+                OP_LOGE_FOR_INVALID_SHAPEDIM("AvgPool3D", "x", std::to_string(xShape.GetDimNum()).c_str(), "5"),
                 return ge::GRAPH_FAILED);
 
     auto dataType = context->GetInputDesc(X_INDEX)->GetDataType();
     int32_t dataTypeKey = FP32_DTYPE_KEY;
     OP_CHECK_IF(GetDataTypeKey(dataType, dataTypeKey) == false,
-                OP_LOGE(nodeName, "The dtype of input must be in [float32, float16, bfloat16]."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("AvgPool3D", "x", Ops::Base::ToString(dataType),
+                                                      "The dtype of input must be in [float32, float16, bfloat16]"),
                 return ge::GRAPH_FAILED);
 
     const gert::Shape yShape = context->GetOutputShape(Y_INDEX)->GetStorageShape();
-    OP_CHECK_IF(yShape.GetDimNum() != Y_DIMS, OP_LOGE(nodeName, "Check y shape failed, the dims of y not equal to 5."),
+    OP_CHECK_IF(yShape.GetDimNum() != Y_DIMS,
+                OP_LOGE_FOR_INVALID_SHAPEDIM("AvgPool3D", "y", std::to_string(yShape.GetDimNum()).c_str(), "5"),
                 return ge::GRAPH_FAILED);
 
     auto attrPtr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrPtr);
 
     auto ksizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(KSIZE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     OP_CHECK_IF(ksizePtr->GetSize() != 5 && ksizePtr->GetSize() != 3 && ksizePtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check kernel_size failed, the size of kernel_size not equal to 5, 3 or 1."),
+                OP_LOGE_FOR_INVALID_LISTSIZE("AvgPool3D", "kernel_size", std::to_string(ksizePtr->GetSize()).c_str(),
+                                             "[5, 3, 1]"),
                 return ge::GRAPH_FAILED);
     auto ksize = static_cast<const int64_t*>(ksizePtr->GetData());
 
     auto stridesPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(STRIDES_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     OP_CHECK_IF(stridesPtr->GetSize() != 5 && stridesPtr->GetSize() != 3 && stridesPtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check stride failed, the size of strides not equal to 5, 3 or 1."),
+                OP_LOGE_FOR_INVALID_LISTSIZE("AvgPool3D", "strides", std::to_string(stridesPtr->GetSize()).c_str(),
+                                             "[5, 3, 1]"),
                 return ge::GRAPH_FAILED);
     auto strides = static_cast<const int64_t*>(stridesPtr->GetData());
 
     auto padsPtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(PADS_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
-    OP_CHECK_IF(padsPtr->GetSize() != COMPATIABLE_PAD_DIM && padsPtr->GetSize() != 3 && padsPtr->GetSize() != 1,
-                OP_LOGE(nodeName, "Check pad failed, the size of pad not equal to 6, 3 or 1."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        padsPtr->GetSize() != COMPATIABLE_PAD_DIM && padsPtr->GetSize() != 3 && padsPtr->GetSize() != 1,
+        OP_LOGE_FOR_INVALID_LISTSIZE("AvgPool3D", "pads", std::to_string(padsPtr->GetSize()).c_str(), "[6, 3, 1]"),
+        return ge::GRAPH_FAILED);
     auto pads = static_cast<const int64_t*>(padsPtr->GetData());
 
     const bool* ceilMode = attrPtr->GetAttrPointer<bool>(CEIL_MODE_INDEX);
@@ -592,7 +594,8 @@ static ge::graphStatus Tiling4AvgPool3DVec(gert::TilingContext* context)
 
     const std::string dataFormat = static_cast<std::string>(attrPtr->GetStr(DATA_FORMAT_INDEX));
     OP_CHECK_IF(dataFormat != "NDHWC" && dataFormat != "NCDHW",
-                OP_LOGE(nodeName, "Check data_format failed, the value of data_format should be NDHWC or NCDHW."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("AvgPool3D", "data_format", dataFormat.c_str(),
+                                                      "The value of data_format should be NDHWC or NCDHW"),
                 return ge::GRAPH_FAILED);
 
     TilingParams params;
@@ -672,17 +675,19 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
     auto nodeName = context->GetNodeName();
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector start.");
     auto compileInfo = context->GetCompiledInfo<AvgPool3DCubeCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo); // E9保留：TilingPrepare首道防御，内部环境错误非用户输入
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo); // E9保留：TilingPrepare首道防御，内部环境错误非用户输入
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->platform_soc_version = ascendcPlatform.GetSocVersion();
     compileInfo->core_num = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->core_num <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->core_num <= 0), OP_LOGE(nodeName, "Failed to get core num."),
+                return ge::GRAPH_FAILED); // E9保留：平台核数查询异常属内部环境错误
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(nodeName, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(nodeName, "Failed to get ub size."),
+                return ge::GRAPH_FAILED); // E9保留：平台UB查询异常属内部环境错误
     compileInfo->is_ascend_c = true;
     compileInfo->is_regbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     OP_LOGD(nodeName, "TilingPrepare4AvgPool3D Vector end.");
@@ -694,9 +699,7 @@ static ge::graphStatus TilingPrepare4AvgPool3DVec(gert::TilingParseContext* cont
 
 ge::graphStatus Tiling4AvgPool3D(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("AvgPool3D", "context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = static_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     if (compileInfo->is_regbase) {
         return Tiling4AvgPool3DNNRegBase(context);
     } else if (compileInfo->is_ascend_c) {
@@ -711,6 +714,9 @@ ge::graphStatus Tiling4AvgPool3D(gert::TilingContext* context)
 static ge::graphStatus TilingPrepare4AvgPool3D(gert::TilingParseContext* context)
 {
     std::unique_ptr<nlohmann::json> parsedObjectInfo = GetCompileInfoJson(context);
+    OP_CHECK_IF(parsedObjectInfo == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "failed to get compiled json."),
+                return ge::GRAPH_FAILED); // GetCompileInfoJson失败已上报，此处仅防空指针解引用
     const nlohmann::json& compileInfoJson = (*parsedObjectInfo)["_pattern"]; // old version has keyword "_pattern"
     bool isAscendC = compileInfoJson.empty();
     if (isAscendC) {

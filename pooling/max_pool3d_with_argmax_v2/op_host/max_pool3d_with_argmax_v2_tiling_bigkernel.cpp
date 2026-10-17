@@ -28,7 +28,6 @@ namespace optiling {
 bool MaxPool3DWithArgmaxV2BigKernelTiling::IsCapable()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return false;

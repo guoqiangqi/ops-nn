@@ -48,12 +48,8 @@ ge::graphStatus AdaptiveMaxPool3dBigPoolTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveMaxPool3dBigPoolTiling DoOpTiling start.");
     calInfo_.totalIdx = input_.N * input_.C * input_.Do * input_.Ho * input_.Wo; // 总共的输出点
-    if (input_.coreNum != 0) {
-        calInfo_.blockFactor = calInfo_.totalIdx / input_.coreNum;
-        calInfo_.blockTail = calInfo_.totalIdx % input_.coreNum;
-    } else {
-        return ge::GRAPH_FAILED;
-    }
+    calInfo_.blockFactor = calInfo_.totalIdx / input_.coreNum;
+    calInfo_.blockTail = calInfo_.totalIdx % input_.coreNum;
     if (calInfo_.blockFactor == 0) {
         calInfo_.useCoreNum = calInfo_.totalIdx;
     } else {

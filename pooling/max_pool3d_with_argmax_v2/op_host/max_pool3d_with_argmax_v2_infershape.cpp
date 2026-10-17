@@ -48,11 +48,9 @@ static constexpr size_t INT64_DTYPE = 9;
 static int64_t DivRtn(int64_t x, int64_t y)
 {
     if (y == 0) {
-        OP_LOGE("MaxPool3DWithArgmaxV2", "strides value cannot be zero.");
         return GRAPH_FAILED;
     }
     if (x < 0) {
-        OP_LOGE("MaxPool3DWithArgmaxV2", "x value cannot be smaller than zero.");
         return GRAPH_FAILED;
     }
     int64_t q = x / y;
@@ -79,10 +77,8 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
 {
     OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPool3DWithArgmaxV2 infershape running");
     auto src_td = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, src_td);
     auto input_format = src_td->GetOriginFormat();
     auto indices_td = context->GetOutputDesc(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, indices_td);
     auto indices_dtype = indices_td->GetDataType();
     OP_LOGD(context->GetNodeName(), "indices_dtype = %d", indices_dtype);
     if (input_format != FORMAT_ND && input_format != FORMAT_NCDHW && input_format != FORMAT_NDHWC) {
@@ -99,10 +95,8 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     size_t input_w_dim = SHAPE_W_DIM;
 
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ksize);
     if (ksize->GetSize() != ATTR_LIST_SHAPE_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "ksize", std::to_string(ksize->GetSize()).c_str(),
                                      std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
@@ -111,7 +105,6 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto ksize_data = static_cast<const int64_t*>(ksize->GetData());
 
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, strides);
     if (strides->GetSize() != ATTR_LIST_SHAPE_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "strides", std::to_string(strides->GetSize()).c_str(),
                                      std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
@@ -120,7 +113,6 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto strides_data = static_cast<const int64_t*>(strides->GetData());
 
     auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, pads);
     if (pads->GetSize() != ATTR_LIST_SHAPE_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads", std::to_string(pads->GetSize()).c_str(),
                                      std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
@@ -128,8 +120,16 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     }
     auto pads_data = static_cast<const int64_t*>(pads->GetData());
 
+    for (size_t i = 0; i < ATTR_LIST_SHAPE_SIZE; i++) {
+        if (ksize_data[i] <= 0 || strides_data[i] <= 0) {
+            std::string valueMsg = std::to_string(ksize_data[i]) + ", " + std::to_string(strides_data[i]);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "ksize and strides", valueMsg.c_str(),
+                                                   "each element of ksize and strides must be greater than 0");
+            return GRAPH_FAILED;
+        }
+    }
+
     auto dilation = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_DILATION);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dilation);
     if (dilation->GetSize() != ATTR_LIST_SHAPE_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "dilation", std::to_string(dilation->GetSize()).c_str(),
                                      std::to_string(ATTR_LIST_SHAPE_SIZE).c_str());
@@ -138,10 +138,8 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     auto dilation_data = static_cast<const int64_t*>(dilation->GetData());
 
     auto ceil_mode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, ceil_mode);
 
     const char* data_format = attrs->GetAttrPointer<char>(INDEX_DATA_FORMAT);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, data_format);
 
     std::string data_format_str = data_format;
     if (data_format_str == "NDHWC") {
@@ -151,12 +149,9 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
     }
 
     const gert::Shape* in_shape = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, in_shape);
     gert::Shape* out_max_shape = context->GetOutputShape(INDEX_OUT_MAX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_max_shape);
     *out_max_shape = *in_shape;
     gert::Shape* out_indices_shape = context->GetOutputShape(INDEX_OUT_INDICES);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, out_indices_shape);
     *out_indices_shape = *in_shape;
 
     if (Ops::Base::IsUnknownRank(*in_shape) || Ops::Base::IsUnknownShape(*in_shape)) {
@@ -202,16 +197,11 @@ ge::graphStatus InferShape4MaxPool3DWithArgmaxV2(gert::InferShapeContext* contex
 
 static ge::graphStatus InferDataType4MaxPool3DWithArgmaxV2(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
     const ge::DataType x = context->GetInputDataType(0);
     context->SetOutputDataType(INDEX_OUT_MAX, x);
 
     auto attrsPtr = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
     const int64_t* dstDtype = attrsPtr->GetAttrPointer<int64_t>(INDEX_DTYPE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dstDtype);
     ge::DataType indicesDtype = *dstDtype == INT32_DTYPE ? ge::DT_INT32 : ge::DT_INT64;
 
     context->SetOutputDataType(INDEX_OUT_INDICES, indicesDtype);

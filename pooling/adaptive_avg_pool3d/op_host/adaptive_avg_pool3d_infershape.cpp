@@ -40,13 +40,9 @@ namespace ops {
 static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* context)
 {
     const gert::Shape* x_shape = context->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
     gert::Shape* y_shape = context->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
     auto attr_ptr = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attr_ptr);
     auto output_size_ptr = attr_ptr->GetAttrPointer<gert::ContinuousVector>(OUTPUT_SIZE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_size_ptr);
     auto output_size = static_cast<const int64_t*>(output_size_ptr->GetData());
     if (Ops::Base::IsUnknownRank(*x_shape)) {
         Ops::Base::SetUnknownRank(*y_shape);
@@ -65,7 +61,6 @@ static ge::graphStatus InferShape4AdaptiveAvgPool3d(gert::InferShapeContext* con
     y_shape->SetDimNum(input_dim_num);
 
     const char* data_format = attr_ptr->GetAttrPointer<char>(DATA_FORTMAT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, data_format);
     std::string data_format_str = data_format;
     size_t s_idx = 0;
     if (data_format_str == "NCDHW") {

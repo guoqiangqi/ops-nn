@@ -29,43 +29,20 @@ template <typename Context>
 ge::graphStatus CalculateOutputWidth(Context* context, int64_t inputWidth, int64_t& outputWidth)
 {
     auto* attrs = context->GetAttrs();
-    if (attrs == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr ksize failed");
-        return ge::GRAPH_FAILED;
-    }
     const auto* ksize = attrs->template GetAttrPointer<int64_t>(kAttrKsize);
-    if (ksize == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr ksize failed");
-        return ge::GRAPH_FAILED;
-    }
     const auto* strides = attrs->template GetAttrPointer<int64_t>(kAttrStrides);
-    if (strides == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr strides failed");
-        return ge::GRAPH_FAILED;
-    }
     if (*strides == 0) {
-        OP_LOGE(context->GetNodeName(), "Value of strides should not be 0");
+        OP_LOGE_FOR_INVALID_STRIDE(context->GetNodeName(), "strides", std::to_string(*strides).c_str(), "not 0");
         return ge::GRAPH_FAILED;
     }
     const auto* pads = attrs->template GetAttrPointer<gert::ContinuousVector>(kAttrPads);
-    if (pads == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr pads_list failed!");
-        return ge::GRAPH_FAILED;
-    }
     const auto* ceilMode = attrs->template GetAttrPointer<bool>(kAttrCeilMode);
-    if (ceilMode == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr ceil_mode failed");
-        return ge::GRAPH_FAILED;
-    }
     if (pads->GetSize() < kPadsMinSize) {
-        OP_LOGE(context->GetNodeName(), "Size of pads_list must greater than 1!");
+        OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads", std::to_string(pads->GetSize()).c_str(),
+                                     "greater than 1");
         return ge::GRAPH_FAILED;
     }
     const auto* padsData = static_cast<const int64_t*>(pads->GetData());
-    if (padsData == nullptr) {
-        OP_LOGE(context->GetNodeName(), "GetOpAttr pads_list failed!");
-        return ge::GRAPH_FAILED;
-    }
 
     const int64_t padLeft = padsData[0];
     const int64_t padRight = padsData[1];
@@ -82,9 +59,6 @@ ge::graphStatus CalculateOutputWidth(Context* context, int64_t inputWidth, int64
 
 ge::graphStatus GetWidthIndex(const gert::CompileTimeTensorDesc* inputDesc, const char* opName, size_t& widthIndex)
 {
-    if (inputDesc == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
     const auto format = static_cast<ge::Format>(ge::GetPrimaryFormat(inputDesc->GetOriginFormat()));
     if (format == ge::FORMAT_NCHW) {
         widthIndex = kNchwWidth;
@@ -94,7 +68,7 @@ ge::graphStatus GetWidthIndex(const gert::CompileTimeTensorDesc* inputDesc, cons
         widthIndex = kNhwcWidth;
         return ge::GRAPH_SUCCESS;
     }
-    OP_LOGE(opName, "Input format only support NCHW or NHWC");
+    OP_LOGE_FOR_INVALID_FORMAT(opName, "x", Ops::Base::ToString(format).c_str(), "NCHW or NHWC");
     return ge::GRAPH_FAILED;
 }
 
@@ -122,16 +96,9 @@ int64_t GetDimWithLegacyDefault(const gert::Shape& shape, size_t index)
 
 static ge::graphStatus InferShapeForAvgPool1DAvgMatrix(gert::InferShapeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
     const auto* inputShape = context->GetInputShape(kInputX);
     auto* outputShape = context->GetOutputShape(kOutputY);
     const auto* inputDesc = context->GetInputDesc(kInputX);
-    if (inputShape == nullptr || outputShape == nullptr || inputDesc == nullptr) {
-        OP_LOGE(context->GetNodeName(), "Get input shape, output shape or input desc failed");
-        return ge::GRAPH_FAILED;
-    }
 
     size_t widthIndex = 0;
     if (GetWidthIndex(inputDesc, context->GetNodeName(), widthIndex) != ge::GRAPH_SUCCESS) {
@@ -148,17 +115,9 @@ static ge::graphStatus InferShapeForAvgPool1DAvgMatrix(gert::InferShapeContext* 
 
 static ge::graphStatus InferShapeRangeForAvgPool1DAvgMatrix(gert::InferShapeRangeContext* context)
 {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
     const auto* inputRange = context->GetInputShapeRange(kInputX);
     auto* outputRange = context->GetOutputShapeRange(kOutputY);
     const auto* inputDesc = context->GetInputDesc(kInputX);
-    if (inputRange == nullptr || inputRange->GetMin() == nullptr || inputRange->GetMax() == nullptr ||
-        outputRange == nullptr || outputRange->GetMin() == nullptr || outputRange->GetMax() == nullptr) {
-        OP_LOGE(context->GetNodeName(), "Get input or output shape range failed");
-        return ge::GRAPH_FAILED;
-    }
 
     size_t widthIndex = 0;
     if (GetWidthIndex(inputDesc, context->GetNodeName(), widthIndex) != ge::GRAPH_SUCCESS) {

@@ -40,12 +40,9 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
 {
     const char* opName_ = "MaxPoolV2";
     auto inShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *inShape;
     auto ksize = context->GetInputTensor(INPUT_KSIZE_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
     if (ksize->GetShapeSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of ksize", std::to_string(ksize->GetShapeSize()).c_str(), "4");
         return GRAPH_FAILED;
@@ -53,7 +50,6 @@ static ge::graphStatus InferShapePaddingValid(gert::InferShapeContext* context, 
     int64_t hksizeData = static_cast<int64_t>(ksize->GetData<int32_t>()[hDim]);
     int64_t wksizeData = static_cast<int64_t>(ksize->GetData<int32_t>()[wDim]);
     auto strides = context->GetInputTensor(INPUT_STRIDES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     if (strides->GetShapeSize() != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides", std::to_string(strides->GetShapeSize()).c_str(),
                                      "4");
@@ -78,12 +74,9 @@ static ge::graphStatus InferShapePaddingSame(gert::InferShapeContext* context, s
 {
     const char* opName_ = "MaxPoolV2";
     auto inShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *inShape;
     auto strides = context->GetInputTensor(INPUT_STRIDES_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
     if (static_cast<uint64_t>(strides->GetShapeSize()) != SHAPE_NHWC_SIZE) {
         OP_LOGE_FOR_INVALID_LISTSIZE(opName_, "Length of strides",
                                      std::to_string(static_cast<uint64_t>(strides->GetShapeSize())).c_str(), "4");
@@ -113,25 +106,20 @@ static ge::graphStatus InferShape4MaxPoolV2(gert::InferShapeContext* context)
 {
     const char* opName_ = "MaxPoolV2";
     auto inShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     if (Ops::Base::IsUnknownRank(*inShape)) {
         Ops::Base::SetUnknownShape(INSHAPE_DIM_NUM, *outShape);
         return ge::GRAPH_SUCCESS;
     }
 
     auto srcTd = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, srcTd);
     auto inputFormat = srcTd->GetOriginFormat();
     size_t hDim = inputFormat == FORMAT_NHWC ? 1 : 2;
     size_t wDim = inputFormat == FORMAT_NHWC ? 2 : 3;
 
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     auto paddingMode = attrs->GetAttrPointer<char>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
     auto it = std::find_if(kFuncMap.begin(), kFuncMap.end(),
                            [&paddingMode](const std::pair<std::string, InferShapePaddingFunc>& item) -> bool {
                                return item.first == paddingMode;

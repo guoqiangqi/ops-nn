@@ -200,7 +200,7 @@ ge::graphStatus AdaMaxPool2dTilingSIMT::PostTiling()
     OP_CHECK_IF(context_->GetRawTilingData()->GetCapacity() < tiling.GetDataSize(),
                 OP_LOGE(context_, "tiling data's[%zu] is larger than capacity[%zu].", tiling.GetDataSize(),
                         context_->GetRawTilingData()->GetCapacity()),
-                return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED); // E9保留：tiling data超容量越界防御，内部缓冲校验
     tiling.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     return ge::GRAPH_SUCCESS;

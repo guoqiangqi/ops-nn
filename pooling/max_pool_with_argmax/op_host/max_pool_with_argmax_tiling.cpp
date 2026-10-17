@@ -27,10 +27,12 @@ ge::graphStatus Tiling4MaxPoolWithArgmax(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4MaxPoolWithArgmax(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "platformInfoPtr is null");
+    OP_LOGE_IF(platformInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(),
+               "platformInfoPtr is null"); // E9保留：TilingPrepare框架注入资源首道防御
 
     auto compileInfoPtr = context->GetCompiledInfo<MaxPoolWithArgmaxCompileInfo>();
-    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "compileInfoPtr is null");
+    OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(),
+               "compileInfoPtr is null"); // E9保留：TilingPrepare框架注入资源首道防御
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();

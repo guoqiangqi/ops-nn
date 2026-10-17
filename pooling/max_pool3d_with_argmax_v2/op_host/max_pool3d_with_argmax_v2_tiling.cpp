@@ -25,10 +25,12 @@ static ge::graphStatus Tiling4MaxPool3DWithArgmaxV2(gert::TilingContext* context
 static ge::graphStatus TilingPrepare4MaxPool3DWithArgmaxV2(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"),
+                return ge::GRAPH_FAILED); // 内部异常保留：平台信息获取异常
 
     auto compileInfoPtr = context->GetCompiledInfo<MaxPool3DWithArgmaxV2CompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"),
+                return ge::GRAPH_FAILED); // 内部异常保留：compileInfo 异常
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();
@@ -37,11 +39,11 @@ static ge::graphStatus TilingPrepare4MaxPool3DWithArgmaxV2(gert::TilingParseCont
     OP_CHECK_IF(compileInfoPtr->coreNum <= 0,
                 OP_LOGE(context->GetNodeName(), "MaxPool3DWithArgmaxV2: coreNum = %zu, should be greater than 0",
                         compileInfoPtr->coreNum),
-                return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED); // 内部异常保留：平台核数查询异常
     OP_CHECK_IF(compileInfoPtr->ubSize <= 0,
                 OP_LOGE(context->GetNodeName(), "MaxPool3DWithArgmaxV2: ubSize = %zu, should be greater than 0",
                         compileInfoPtr->ubSize),
-                return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED); // 内部异常保留：UB 容量查询异常
 
     return ge::GRAPH_SUCCESS;
 }

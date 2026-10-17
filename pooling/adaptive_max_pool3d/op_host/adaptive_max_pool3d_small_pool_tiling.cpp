@@ -92,8 +92,6 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::DoOpTiling()
     auto kernelD = calInfo_.kernelDMax;
     auto kernelH = calInfo_.kernelHMax;
     auto kernelW = calInfo_.kernelWMax;
-    OP_CHECK_IF((kernelW <= 0 || kernelH <= 0 || kernelD <= 0),
-                OP_LOGE(context_->GetNodeName(), "Kernel size <= 0, not support"), return ge::GRAPH_FAILED);
 
     calInfo_.ncFactor = BLOCK_LEN / sizeof(float);
 
@@ -115,8 +113,6 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::DoOpTiling()
     calInfo_.doFactor = kernelDFactorMax1 > kernelDFactorMax2 ? kernelDFactorMax2 : kernelDFactorMax1;
     OP_LOGD(context_->GetNodeName(), "Tiling result: ub factor %lu, %lu, %lu, %lu", calInfo_.ncFactor,
             calInfo_.doFactor, calInfo_.hoFactor, calInfo_.woFactor);
-    OP_CHECK_IF((calInfo_.doFactor <= 0 || calInfo_.hoFactor <= 0 || calInfo_.woFactor <= 0),
-                OP_LOGE(context_->GetNodeName(), "Kernel multiply <= 0, not support"), return ge::GRAPH_FAILED);
 
     calInfo_.doOuter = (input_.Do + calInfo_.doFactor - 1) / calInfo_.doFactor;
     calInfo_.doTail = input_.Do - (calInfo_.doOuter - 1) * calInfo_.doFactor;
@@ -160,7 +156,7 @@ ge::graphStatus AdaptiveMaxPool3dSmallPoolTiling::PostTiling()
     OP_CHECK_IF(tilingdata_.GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
                         tilingdata_.GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
-                return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED); // E9保留：tiling data超容量越界防御，内部缓冲校验
     tilingdata_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingdata_.GetDataSize());
 

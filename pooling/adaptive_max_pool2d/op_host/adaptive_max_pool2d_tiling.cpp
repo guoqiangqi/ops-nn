@@ -45,10 +45,8 @@ uint64_t AdaMaxPool2dBaseTiling::GetTilingKey() const { return 0; }
 ge::graphStatus AdaMaxPool2dBaseTiling::GetPlatformInfo()
 {
     auto compileInfo = context_->GetCompileInfo<AdaptiveMaxPool2dCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     input_.coreNum = compileInfo->coreNum;
     input_.ubSizePlatForm = compileInfo->ubSizePlatForm;
-    OP_CHECK_IF(input_.coreNum <= 0, OP_LOGE(context_, "GetPlatformInfo get corenum <= 0"), return ge::GRAPH_FAILED);
     sysWorkspaceSize_ = compileInfo->sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
@@ -59,9 +57,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
     auto inputX = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
     auto inputXDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputXDesc);
     auto xDtype = inputXDesc->GetDataType();
     OP_CHECK_IF((xDtype != ge::DT_FLOAT && xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16),
                 OP_LOGE_FOR_INVALID_DTYPE(nodeName, "x", ge::TypeUtils::DataTypeToSerialString(xDtype).c_str(),
@@ -88,9 +84,7 @@ ge::graphStatus AdaMaxPool2dBaseTiling::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
 
     auto attrPtr = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrPtr);
     auto outputSizePtr = attrPtr->GetAttrPointer<gert::ContinuousVector>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outputSizePtr);
     OP_CHECK_IF(
         outputSizePtr->GetSize() != OUTPUTSIZE_DIM_MAX,
         OP_LOGE_WITH_INVALID_ATTR(nodeName, "output_size", std::to_string(outputSizePtr->GetSize()).c_str(), "2"),
@@ -125,9 +119,9 @@ static ge::graphStatus TilingPrepare4AdaptiveMaxPool2d(gert::TilingParseContext*
     OP_LOGD(context, "TilingPrepare4AdaptiveMaxPool2d enter.");
 
     auto compileInfo = context->GetCompiledInfo<AdaptiveMaxPool2dCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo); // E9保留：TilingPrepare首道防御，内部环境错误非用户输入
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo); // E9保留：TilingPrepare首道防御，内部环境错误非用户输入
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -138,8 +132,10 @@ static ge::graphStatus TilingPrepare4AdaptiveMaxPool2d(gert::TilingParseContext*
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     compileInfo->sysWorkspaceSize = sysWorkspaceSize;
 
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get corenum size"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get corenum size"),
+                return ge::GRAPH_FAILED); // E9保留：平台核数查询异常属内部环境错误
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size"),
+                return ge::GRAPH_FAILED); // E9保留：平台UB查询异常属内部环境错误
     OP_LOGD(context, "ub_size_platform is %lu", compileInfo->ubSizePlatForm);
     OP_LOGD(context, "TilingPrepare4AdaptiveMaxPool2d end");
     return ge::GRAPH_SUCCESS;
