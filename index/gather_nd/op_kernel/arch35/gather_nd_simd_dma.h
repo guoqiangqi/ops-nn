@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file gather_ND_simd_dma.h
+ * \file gather_nd_simd_dma.h
  * \brief
  */
-#ifndef GATHER_ND_SIMD_DMA_H
-#define GATHER_ND_SIMD_DMA_H
+#ifndef ASCENDC_GATHER_ND_SIMD_DMA_H_
+#define ASCENDC_GATHER_ND_SIMD_DMA_H_
 
 #include "kernel_operator.h"
 #include "../inc/platform.h"

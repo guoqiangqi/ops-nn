@@ -47,7 +47,7 @@ static const std::initializer_list<op::DataType> ASCEND950_DTYPE_DTYPE_SUPPORT_L
 static const std::initializer_list<op::DataType> ASCEND960_DTYPE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT,    op::DataType::DT_FLOAT16, op::DataType::DT_BOOL,        op::DataType::DT_BF16,
     op::DataType::DT_INT64,    op::DataType::DT_INT8,    op::DataType::DT_FLOAT8_E5M2, op::DataType::DT_FLOAT8_E4M3FN,
-    op::DataType::DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4};
+    op::DataType::DT_HIFLOAT8, Ops::NN::DT_HIFLOAT4,     op::DataType::DT_UINT8};
 
 static const std::initializer_list<op::DataType> INDEX_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64,
                                                                              op::DataType::DT_INT32};
@@ -109,16 +109,17 @@ static bool IsNonContiguous(const aclTensor* varRef)
     if (static_cast<int64_t>(shapeIStride.size()) != dimNum) {
         return false;
     }
-    constexpr int64_t DIM_TWO = 2;
-    // 尾轴stride不为1，非连续
-    if (shapeIStride[dimNum - 1] != 1) {
-        return true;
-    }
-    // 其他轴的stride[i]!=shape[i+1]*stride[i+1]，非连续
-    for (int64_t j = dimNum - DIM_TWO; j >= 0; j--) {
-        if (shapeIStride[j] != shapeIStride[j + 1] * shapeI[j + 1]) {
+    // size 为 1 的维度其 stride 不参与内存布局，跳过连续性判定（与 IsAxesContiguous 语义一致），
+    // 避免合法的连续输入（如部分 reshape/squeeze 后 size=1 维 stride 不规范）被误判为非连续
+    int64_t validStride = 1;
+    for (int64_t j = dimNum - 1; j >= 0; j--) {
+        if (shapeI.GetDim(j) == 1) {
+            continue;
+        }
+        if (shapeIStride[j] != validStride) {
             return true;
         }
+        validStride *= shapeI.GetDim(j);
     }
 
     return false;
