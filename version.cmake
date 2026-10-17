@@ -8,6 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+set(OP_CATEGORY_LIST "matmul" "quant")
+
 set_cann_package(ops-nn VERSION "9.2.0")
 
 set_cann_build_dependencies(runtime ">=8.5")
