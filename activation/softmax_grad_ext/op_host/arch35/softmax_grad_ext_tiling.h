@@ -74,18 +74,61 @@ TILING_DATA_FIELD_DEF(int64_t, binAddCacheBufferCount);
 TILING_DATA_FIELD_DEF(int64_t, binAddResultCacheID);
 END_TILING_DATA_DEF;
 
+// ara 全载
+BEGIN_TILING_DATA_DEF(SoftmaxGradExtARATilingData)
+TILING_DATA_FIELD_DEF(int64_t, totalRLen);
+TILING_DATA_FIELD_DEF(int64_t, totalA0Len);
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Outer);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Len);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Tail);
+TILING_DATA_FIELD_DEF(int64_t, a1Outer);
+TILING_DATA_FIELD_DEF(int64_t, a1Inner);
+TILING_DATA_FIELD_DEF(int64_t, a1Tail);
+TILING_DATA_FIELD_DEF(int64_t, x2IsScalar); // x2是否为单点输入
+END_TILING_DATA_DEF;
+
+// ara重计算
+BEGIN_TILING_DATA_DEF(SoftmaxGradExtARARecomputeTilingData)
+TILING_DATA_FIELD_DEF(int64_t, totalRLen);
+TILING_DATA_FIELD_DEF(int64_t, totalA0Len);
+TILING_DATA_FIELD_DEF(int64_t, totalTiles);
+TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Outer);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Len);
+TILING_DATA_FIELD_DEF(int64_t, tileA0Tail);
+// 二分累加
+TILING_DATA_FIELD_DEF(int64_t, binAddRFactor);
+TILING_DATA_FIELD_DEF(int64_t, binAddRLoop);
+TILING_DATA_FIELD_DEF(int64_t, binAddRTotalLoop);
+TILING_DATA_FIELD_DEF(int64_t, binAddRTail);
+TILING_DATA_FIELD_DEF(int64_t, binAddBasicBlockLoop);
+TILING_DATA_FIELD_DEF(int64_t, binAddMainFoldCount);
+TILING_DATA_FIELD_DEF(int64_t, binAddCacheBufferCount);
+TILING_DATA_FIELD_DEF(int64_t, binAddResultCacheID);
+TILING_DATA_FIELD_DEF(int64_t, x2IsScalar); // x2是否为单点输入
+END_TILING_DATA_DEF;
+
 constexpr int32_t TEMPLATE_AR_SMALL_R_PRIORITY = 50;
 constexpr int32_t TEMPLATE_AR_FULL_LOAD_PRIORITY = 100;
 constexpr int32_t TEMPLATE_AR_RECOMPUTE_PRIORITY = 200;
+constexpr int32_t TEMPLATE_ARA_FULL_LOAD_PRIORITY = 300;
+constexpr int32_t TEMPLATE_ARA_RECOMPUTE_PRIORITY = 400;
 
 constexpr int64_t TILINGKEY_AR_SMALL_R = 500;
 constexpr int64_t TILINGKEY_AR = 1000;
 constexpr int64_t TILINGKEY_AR_RECOMPUTE = 2000;
+constexpr int64_t TILINGKEY_ARA = 10000;
+constexpr int64_t TILINGKEY_ARA_RECOMPUTE = 20000;
 
 // softmax_grad_ext
 REGISTER_TILING_DATA_CLASS(SoftmaxGradExt, SoftmaxGradExtARSmallRTilingData);
 REGISTER_TILING_DATA_CLASS(SoftmaxGradExt_1000, SoftmaxGradExtARTilingData);
 REGISTER_TILING_DATA_CLASS(SoftmaxGradExt_2000, SoftmaxGradExtARRecomputeTilingData);
+REGISTER_TILING_DATA_CLASS(SoftmaxGradExt_10000, SoftmaxGradExtARATilingData);
+REGISTER_TILING_DATA_CLASS(SoftmaxGradExt_20000, SoftmaxGradExtARARecomputeTilingData);
 
 struct SoftmaxGradExtCompileInfo {
     // std::shared_ptr<AutoTilingCompileInfo> dslCompileInfo;
@@ -185,6 +228,7 @@ protected:
     int64_t vlFp32_{0};
     int64_t vlFp16_{0};
     bool isX2Scalar_ = true;
+    bool isDav920x_{false};
 
     ge::DataType xDtype_{ge::DataType::DT_FLOAT};
     ge::DataType yDtype_{ge::DataType::DT_FLOAT};
@@ -267,6 +311,70 @@ private:
     int64_t baseFactor_{0};
     int64_t aLoopCountCeil_{0};
     int64_t aLoopCountFloor_{0};
+    int64_t binAddRFactor_{0};
+    int64_t binAddRLoop_{0};
+    int64_t binAddRTotalLoop_{0};
+    int64_t binAddRTail_{0};
+    int64_t binAddBasicBlockLoop_{0};
+    int64_t mainFoldCount_{0};
+    int64_t binAddCacheBufferCount_{0};
+    int64_t binAddResultCacheID_{0};
+};
+
+// ara 全载
+class SoftmaxGradExtTilingARA : virtual public SoftmaxGradExtTilingBase {
+public:
+    explicit SoftmaxGradExtTilingARA(gert::TilingContext* context)
+        : TilingBaseClass(context), SoftmaxGradExtTilingBase(context)
+    {}
+    ~SoftmaxGradExtTilingARA() override = default;
+
+    void Reset(gert::TilingContext* context) override { SoftmaxGradExtTilingBase::Reset(context); }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+    ge::graphStatus ComputeBinaryAddParams();
+    int64_t GetCacheID(const int64_t idx);
+
+private:
+    SoftmaxGradExtARATilingData tilingData_;
+};
+
+// ara重计算
+class SoftmaxGradExtARARecomputeTiling : virtual public SoftmaxGradExtTilingBase {
+public:
+    explicit SoftmaxGradExtARARecomputeTiling(gert::TilingContext* context)
+        : TilingBaseClass(context), SoftmaxGradExtTilingBase(context)
+    {}
+    ~SoftmaxGradExtARARecomputeTiling() override = default;
+
+    void Reset(gert::TilingContext* context) override { SoftmaxGradExtTilingBase::Reset(context); }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+    ge::graphStatus ComputeBinaryAddParams();
+    int64_t GetCacheID(const int64_t idx);
+
+private:
+    SoftmaxGradExtARARecomputeTilingData tilingData_;
+
+    // tiling 切分
+    int64_t totalTiles_{0};
+    int64_t tilesPerCore_{0};
+    int64_t a0TileBase_{0};
+    int64_t a0Outer_{0};
+    int64_t tileA0Len_{0};
+    int64_t tileA0Tail_{0};
+
+    // 二分累加
     int64_t binAddRFactor_{0};
     int64_t binAddRLoop_{0};
     int64_t binAddRTotalLoop_{0};
