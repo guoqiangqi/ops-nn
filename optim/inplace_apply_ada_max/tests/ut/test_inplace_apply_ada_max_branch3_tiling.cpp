@@ -15,7 +15,7 @@
  * inplace_apply_apply_ada_max_package/tests/ut/test_inplace_apply_ada_max_branch3_tiling.cpp
  *   (corrected path: inplace_apply_ada_max_package/tests/ut/...)
  * =============================================================================
- * Role: gtest unit test for Branch-3 (fp16-unalign, tilingKey=3) tiling of
+ * Role: gtest unit test for Branch-3 (fp16-unalign, tilingKey=1) tiling of
  *       InplaceApplyAdaMax (Task 33, DESIGN-BRANCH-3.md §2, TDD red baseline).
  *
  * Coverage (DESIGN-BRANCH-3.md §2 切分公式 + §9 用例 B3-1..B3-6 tiling 侧):
@@ -51,7 +51,7 @@
  *   test are two independent implementations of the same spec.
  *
  * TDD baseline (Task 33, stub):
- *   The impl (inplace_apply_ada_max_tiling_host.cpp ComputeBranch3Tiling) is a
+ *   The impl (inplace_apply_ada_max_tiling_host_arch35.cpp ComputeBranchTiling) is a
  *   STUB that fills INT64_MIN sentinels for ALL fields (including N==0, where
  *   oracle returns 0 — INT64_MIN != 0 guarantees 0 pass). Every test case has
  *   all assertions failing (INT64_MIN != oracle value) →
@@ -67,7 +67,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "graph/types.h"                              // ge::DataType
-#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranch3Tiling
+#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranchTiling
 #include "inplace_apply_ada_max_tiling_data.h"        // SplitResult, MultiCoreResult
 
 namespace {
@@ -216,10 +216,10 @@ OracleBranch3 Branch3TilingOracle(const int64_t* maxBroShape, int64_t rank, int6
 } // namespace
 
 // ===========================================================================
-// Parameterized test: 被测 ComputeBranch3Tiling vs oracle, 逐字段比较.
+// Parameterized test: 被测 ComputeBranchTiling vs oracle, 逐字段比较.
 //
 // Additional oracle self-check on tailAlignElems (§2 formula):
-//   The impl (ComputeBranch3Tiling) returns SplitResult + MultiCoreResult,
+//   The impl (ComputeBranchTiling) returns SplitResult + MultiCoreResult,
 //   which do NOT carry tailAlignElems (it's a kernel-side derived quantity).
 //   To explicitly cover the §2 formula `tailAlignElems = ceil(tailElems, 8)`,
 //   each case carries a hand-computed `expectedTailAlignElems` constant,
