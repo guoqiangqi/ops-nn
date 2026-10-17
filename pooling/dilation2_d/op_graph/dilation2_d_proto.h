@@ -47,10 +47,8 @@ namespace ge {
 #define OPS_PROTO_DEF_DILATION2D
 REG_OP(Dilation2D)
     .INPUT(x, TensorType({DT_FLOAT16}))
-    .INPUT(filter,
-           TensorType({DT_FLOAT16}))
-    .OUTPUT(y,
-            TensorType({DT_FLOAT16}))
+    .INPUT(filter, TensorType({DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(rates, ListInt)
     .ATTR(padding_mode, String, "SAME")
