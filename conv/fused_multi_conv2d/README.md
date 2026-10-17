@@ -55,8 +55,8 @@ conv2 的出口不同：int32 累加器按通道乘一个 fp32 系数、转成 f
 `GetQuantPreInt32` 里对 `OutputT == half` 给的正是这两个
 （`conv/common/op_kernel/arch35/conv_instr_impl.h:309`）。
 
-**通路只由 dtype 组合选择**（四条仅靠 x/filter/y 的 dtype 就两两可分，这正是
-`fused_multi_conv2d_binary.json` 四条 op_list 的分法）。四个 list 恒长之后，「传了哪几张
+**通路只由 dtype 组合选择**，四条仅靠 x/filter/y 的 dtype 就两两可分，支持组合由
+OpDef 统一声明。四个 list 恒长之后，「传了哪几张
 定标表」不再携带任何信息，于是它从**判据**变成了**结论**。`scale` 的两个实例占端口
 5、6（`relu_weight` 占 7、8）。四条通路里哪一张表会被读由 dtype 组合算出来；
 int8→fp16 和 A16W8 必须传 q1+dq2。缺表、多传表或长度不是对应 Cout，host tiling
@@ -358,7 +358,7 @@ NOTSET 是本算子增加的保留编号，不据此增加自动补边或改变�
 ### 私有定标
 
 `fixed_shift_value` 是私有 ListInt，默认 `[0,0]`，不进入公开 OpDef、GE proto、
-binary 属性表和生成的 ACLNN 签名。ONNX 解析器或融合阶段写入同名私有属性，
+OpDef 属性定义和生成的 ACLNN 签名。ONNX 解析器或融合阶段写入同名私有属性，
 `IMPL_OP_INFERSHAPE` 注册其缺省值。旧名 `fixed_shift`、`a16w8_shift` 和 `relu` 不再接受。
 
 全 fp16 通路按层使用 S，范围为 `[0,58]`；累加器定标为 `2^(58-S)`。
@@ -819,10 +819,15 @@ conv1 的 fixpipe 把 mid 写成 NZ，conv2 的 img2col 把它当一张平铺的
 
 ## 验证
 
+二进制编译所需的 dtype、format 和属性配置由框架从 OpDef 自动生成，无需手工维护
+二进制规格 JSON。面向在线 ATC，使用 `--jit` 构建包含 host 库、ONNX 解析插件和
+kernel 源码的安装包，不预置设备二进制；安装并加载该包后，由 ATC 生成新的 OM。
+
 ```bash
 bash build.sh -u --ophost   --ops=fused_multi_conv2d --soc=mc62 --ut_mode=fast -j8
 bash build.sh -u --opkernel --ops=fused_multi_conv2d --soc=mc62 --ut_mode=fast --ut_timeout=1800 -j8
-bash build.sh          --ops=fused_multi_conv2d --soc=mc62 -j8     # 出包（设备侧编译）
+bash build.sh --opkernel --ops=fused_multi_conv2d --soc=mc62 -j8  # 检查自动生成配置的设备编译
+bash build.sh --jit --ops=fused_multi_conv2d --soc=mc62 -j8       # 在线 ATC 使用的源码包
 ```
 
 **四条通路在 CPU 仿真里的数值覆盖不同，这一点必须先说清楚：**
