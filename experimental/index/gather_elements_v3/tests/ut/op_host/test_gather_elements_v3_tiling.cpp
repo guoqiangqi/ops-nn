@@ -99,8 +99,8 @@ TEST(GatherElementsV3Tiling, flattened_shape_product_overflow_fails)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GatherElementsV3"), nullptr);
     gert::StorageShape xShape = {{1, 2, 65536, 65536}, {1, 2, 65536, 65536}};
-    gert::StorageShape indexShape = {{1, 2, 65536, 65536}, {1, 2, 65536, 65536}};
-    gert::StorageShape yShape = {{1, 2, 65536, 65536}, {1, 2, 65536, 65536}};
+    gert::StorageShape indexShape = {{1, 2, 1, 1}, {1, 2, 1, 1}};
+    gert::StorageShape yShape = {{1, 2, 1, 1}, {1, 2, 1, 1}};
 
     EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_FAILED);
 }
