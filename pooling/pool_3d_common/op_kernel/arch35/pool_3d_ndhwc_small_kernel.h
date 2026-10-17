@@ -138,6 +138,10 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::BaseCompute()
         oneRowElements = tilingData_->wInDim * channels;
         onePlaneElements = oneRowElements * ((outUbFactorH - 1) * sH + effectiveKh);
         oneBatchElements = onePlaneElements * ((outUbFactorD - 1) * sD + effectiveKd);
+        // SPLIT_ROWS 的 batch 维步长经 loop1DstStride 写进 LOOP1_STRIDE_OUTTOUB 寄存器，
+        // 该字段要求 32B 对齐（见 SetLoopModeOutParaImpl 的断言），否则 SetLoopModePara 报错。
+        // batch 在 UB 中是独立的“间隙”，向上对齐不影响 batch 内布局。
+        oneBatchElements = ops::Aligned(oneBatchElements, eleInBlk_);
     } else if (tilingData_->splitMode == SPLIT_DEPTHS) {
         oneRowElements = tilingData_->wInDim * channels;
         onePlaneElements = oneRowElements * tilingData_->hInDim;
@@ -204,6 +208,9 @@ __aicore__ inline void Pool3dNDHWCSmallKernel<T, OP_TYPE>::BaseCompute()
         if (tilingData_->splitMode == SPLIT_COLS) {
             onePlaneElements = ops::Aligned(onePlaneElements, eleInBlk_);
             oneBatchElements = onePlaneElements * inDeps;
+        } else if (tilingData_->splitMode == SPLIT_ROWS) {
+            // loop1DstStride = oneBatchElements * sizeof(T) 必须 32B 对齐
+            oneBatchElements = ops::Aligned(oneBatchElements, eleInBlk_);
         }
         TensorDescInfo inputInfo = {
             {static_cast<uint32_t>(inCols * channels), static_cast<uint32_t>(inRows), static_cast<uint32_t>(inDeps),
