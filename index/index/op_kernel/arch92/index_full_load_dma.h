@@ -11,13 +11,13 @@
 /*!
  * \file index_full_load_dma.h
  * \brief DV121(960) DMA path: input 留 GM 用 GatherDataCopy, 仅单维索引 (DIM1/DIM2 MODE_0) 适用.
- *        仅在 __NPU_ARCH__ == 9201 平台编译.
+ *        仅在 __NPU_ARCH__ == 9201/9202 (960dt/960pr) 平台编译.
  */
 
 #ifndef ASCENDC_INDEX_FULL_LOAD_DMA_H_
 #define ASCENDC_INDEX_FULL_LOAD_DMA_H_
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 
 #include "../arch35/index_full_load.h"
 
@@ -253,5 +253,5 @@ __aicore__ inline void KernelIndexFullLoadDma<T, U, SrcU, MASK_MODE, DIM_NUM>::C
 }
 } // namespace Index
 
-#endif // defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#endif // defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #endif // ASCENDC_INDEX_FULL_LOAD_DMA_H_

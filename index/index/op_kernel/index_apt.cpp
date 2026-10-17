@@ -120,7 +120,7 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
         op.Process();
         // ---------------- Full-load --------------------
     } else if constexpr (FULL_LOAD_TYPE == INDEX_FULL_LOAD_DMA_1D) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         REGISTER_TILING_FOR_TILINGKEY("FULL_LOAD_TYPE == INDEX_FULL_LOAD_DMA_1D", IndexFullLoadTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
         KernelIndexFullLoadDma<inputComputeType, int32_t, DTYPE_INDICES, 1, 1> op(tPipe, tilingData);
@@ -128,7 +128,7 @@ __global__ __aicore__ void index(GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR i
         op.Process();
 #endif
     } else if constexpr (FULL_LOAD_TYPE == INDEX_FULL_LOAD_DMA_2D_MASK_0) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         REGISTER_TILING_FOR_TILINGKEY("FULL_LOAD_TYPE == INDEX_FULL_LOAD_DMA_2D_MASK_0", IndexFullLoadTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexFullLoadTilingData, tilingData, tiling);
         KernelIndexFullLoadDma<inputComputeType, int32_t, DTYPE_INDICES, 0, DIM2> op(tPipe, tilingData);

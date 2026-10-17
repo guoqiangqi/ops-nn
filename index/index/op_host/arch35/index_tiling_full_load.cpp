@@ -282,7 +282,8 @@ ge::graphStatus IndexFullLoadTiling::GetPlatformInfo()
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        isDv121_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+        isDv121_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                   ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
     }
     return ge::GRAPH_SUCCESS;
 }

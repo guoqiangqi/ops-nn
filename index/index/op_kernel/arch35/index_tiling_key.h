@@ -83,7 +83,7 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_BOOL_SEL(IS_OVERLENGTH, 0), ASCENDC_TPL_BOOL_SEL(IS_BROADCAST, 0),
                          ASCENDC_TPL_TILING_STRUCT_SEL(IndexFullLoadTilingData)),
 
-#if ((!defined(__CCE_AICORE__)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)))
+#if ((!defined(__CCE_AICORE__)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)))
     // index_tiling_full_load.cpp: Full load DMA 模板（仅 DV121/960 平台生效）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_DTYPE_SEL(X_DTYPE, INDEX_TPL_B8, INDEX_TPL_B16, INDEX_TPL_B32, INDEX_TPL_B64),
