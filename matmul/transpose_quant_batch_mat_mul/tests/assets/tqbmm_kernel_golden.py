@@ -33,7 +33,7 @@ Ascend 950 constraints (tiling checks, documented for test-case reference):
     - perm_x1: [1, 0, 2] only; perm_y: [1, 0, 2] only;
     - perm_x2: [0, 1, 2] for every mode, [0, 2, 1] only for MXFP8 / HIFP8;
     - FP8 mode: K == 512 and N == 128; MXFP8: K % 64 == 0, x2 may be FRACTAL_NZ
-      (only MXFP8), scales e4m3fn x e4m3fn; HIFP8: ND only;
+      (MXFP8/MXFP4 and HIFP8), scales e4m3fn x e4m3fn; HIFP8: ND or x2 FRACTAL_NZ;
     - batch_split_factor == 1 for all modes; bias is never consumed by the
       kernel (kept in the signature for argument compatibility).
 """
@@ -198,7 +198,7 @@ class TransposeQuantBatchMatMulTestSpec:
         batch_split_factor=1,
         **kwargs,
     ):
-        """Kernel golden: FRACTAL_NZ -> ND conversion for x2 (MXFP8 only) + compute."""
+        """Kernel golden: FRACTAL_NZ -> ND conversion for x2 (MXFP8/MXFP4 and HIFP8) + compute."""
         input_formats = kwargs.get("input_formats", ())
         input_ori_shapes = kwargs.get("input_ori_shapes", ())
 
