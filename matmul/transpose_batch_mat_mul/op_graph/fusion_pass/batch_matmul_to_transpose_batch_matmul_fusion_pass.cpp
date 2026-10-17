@@ -534,7 +534,7 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, in
     FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias,
                       OPS_LOG_W(kPassName, "tbmm does not support bias"), return false);
 
-    if (!(IsNpuArch3510Series() || IsNpuArch9201Series())) {
+    if (!IsNpuArch3510Series()) {
         int64_t inputK = inputShapeX2[1];
         int64_t inputN = inputShapeX2[kNDimIdx];
         bool isFp32 = x1Desc.GetDataType() == ge::DT_FLOAT && x1Desc.GetDataType() == x2Desc.GetDataType() &&
@@ -591,7 +591,7 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
     auto inputShapeX1 = x1Desc.GetShape().GetDims();
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
 
-    bool supportInnerAxis = ((IsNpuArch3510Series() || IsNpuArch9201Series()) ||
+    bool supportInnerAxis = (IsNpuArch3510Series() ||
                              inputShapeX1[kPattern2B1DimIdx] * inputShapeX1[kPattern2LastDimIdx] <
                                  kPattern2InnerAxisLimit);
     FUSION_PASS_CHECK(!supportInnerAxis, OPS_LOG_W(kPassName, "inner axis must be less than 65536"), return false);
@@ -665,7 +665,7 @@ Status CollectTransposeNodesPattern1(const GNode& bmmNode, GNodePtr& transNode1,
     if (!CheckTransposeNode(transNode1, kPerm102)) {
         transNode1 = nullptr;
     }
-    if (!(IsNpuArch3510Series() || IsNpuArch9201Series())) {
+    if (!IsNpuArch3510Series()) {
         transNode2 = nullptr;
     } else {
         FUSION_PASS_CHECK(!CheckBmmTransposePattern1(transNode1, transNode2),

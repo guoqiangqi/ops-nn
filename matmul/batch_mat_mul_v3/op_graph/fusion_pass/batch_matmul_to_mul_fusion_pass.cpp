@@ -232,7 +232,7 @@ bool CheckSocNeedBatchMatMulToMul(const PlatformInfo& platformInfo, const BatchM
     if (soc == "Ascend910B" || soc == "Ascend910_93") {
         return CheckSocNeedBatchMatMulToMul910B(args, x1Dtype, x2Dtype, outDtype);
     }
-    if (IsNpuArch3510Series() || IsNpuArch9201Series()) {
+    if (IsNpuArch3510Series()) {
         return CheckSocNeedBatchMatMulToMul91095(platformInfo, args, x1Dtype, x2Dtype, outDtype, shapeX1, shapeX2);
     }
     // default

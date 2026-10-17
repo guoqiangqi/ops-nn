@@ -117,26 +117,13 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
 // 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
 bool IsNpuArch3510Series()
 {
-    static const std::set<std::string> arch35SocList = {"Ascend950", "Ascend350"};
+    static const std::set<std::string> arch35SocList = {"Ascend950", "Ascend350", "Ascend960dt", "Ascend960pr"};
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
         return false;
     }
     return arch35SocList.count(platformInfo.str_info.short_soc_version) > 0;
-}
-
-// 判断当前ARCH是否为DAV_9201系列（v121/v122，即Ascend960dt/Ascend960pr），融合行为与3510系列一致，
-// 后续新增兼容ARCH在此函数内追加
-bool IsNpuArch9201Series()
-{
-    static const std::set<std::string> arch9201SocList = {"Ascend960dt", "Ascend960pr"};
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        return false;
-    }
-    return arch9201SocList.count(platformInfo.str_info.short_soc_version) > 0;
 }
 
 constexpr int32_t kGeCompilerVersion900 = 90000000;
