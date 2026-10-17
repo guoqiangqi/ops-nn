@@ -83,10 +83,10 @@ namespace ge {
                        out_width = (in_width + pad_left + pad_right - ksize_w) / stride_w + 1
                 else :
                        out_height = (in_height + pad_top + pad_bottom - ksize_h + stride_h - 1) / stride_h + 1
-                       out_width = (in_width + in_width + pad_right - ksize_w + stride_w - 1) / stride_w + 1
+                       out_width = (in_width + pad_left + pad_right - ksize_w + stride_w - 1) / stride_w + 1
                        if  (out_height - 1) * stride_h >= in_height + pad_top :
                                out_height = out_height - 1
-                       if  (out_width - 1) * stride_w >= in_width + in_width :
+                       if  (out_width - 1) * stride_w >= in_width + pad_left :
                                out_width = out_width - 1
   It not support out_height < 0 or out_width < 0.
 * @endcode
