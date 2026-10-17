@@ -54,6 +54,7 @@ public:
     uint64_t baseK_{16};
     uint64_t kAlign_{1};
     uint64_t l0PingPong_{1};
+    uint64_t subBlockId_{0}; // master原版: 3510侧Fixpipe subBlockId自增(乒乓), v121侧不使用
     constexpr static uint64_t BUFFER_NUM = 2;
     constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / BUFFER_NUM / sizeof(A_T);
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / BUFFER_NUM / sizeof(L0cType);
@@ -123,6 +124,7 @@ public:
         uint64_t nl1Align = Cmct::Gemm::Align(nL1_, AscendC::BLOCK_CUBE);
         uint64_t kl1Align = Cmct::Gemm::Align(kL1_, AscendC::BLOCK_CUBE);
         l0PingPong_ = 0;
+        subBlockId_ = 0; // master原版(3510侧)
     }
 
     __aicore__ inline void CopyInA1(const AscendC::GlobalTensor<A_T>& aGlobal,
@@ -190,14 +192,9 @@ public:
 
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal,
                                    const AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM, uint64_t baseN,
-                                   uint64_t ubOffset
-#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
-                                   ,
-                                   uint8_t subBlockId
-#endif
-    )
+                                   uint64_t ubOffset)
     {
-        // 决策点②: FixpipeParams类型为编译期差异, 保留平台分支(3510用Arch3510, v121用C310)
+        // FixpipeParams类型为编译期差异(3510用Arch3510+subBlockId自增, v121用C310+subBlockId恒0)
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
 #else
@@ -212,9 +209,9 @@ public:
         fixpipeParams.dualDstCtl = 0;
         fixpipeParams.unitFlag = 0;
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-        fixpipeParams.subBlockId = 0; // v121贴cann_out: subBlockId恒0(ratio=1无路由)
+        fixpipeParams.subBlockId = 0; // v121(1:1): cann_out同款, 无路由恒0
 #else
-        fixpipeParams.subBlockId = subBlockId;
+        fixpipeParams.subBlockId = (subBlockId_++) & 0x1; // master原版(1:2): 乒乓自增
 #endif
         fixpipeParams.params.ndNum = 1;
         fixpipeParams.params.srcNdStride = baseM * Cmct::Gemm::Align(baseN, c0) / AscendC::BLOCK_CUBE;
@@ -224,12 +221,7 @@ public:
 
     template <typename T>
     __aicore__ inline void operator()(T cTensor, AscendC::GlobalTensor<A_T> aGlobal,
-                                      AscendC::GlobalTensor<B_T> rotGlobal, TupleL1L0Shape tileShape, bool isFirstRound
-#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
-                                      ,
-                                      uint8_t subBlockId
-#endif
-    )
+                                      AscendC::GlobalTensor<B_T> rotGlobal, TupleL1L0Shape tileShape, bool isFirstRound)
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
@@ -318,7 +310,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0PingPong_ & 0x1);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0PingPong_ & 0x1);
-        CopyOut(cTensor, c1Local_[l0cOffset], curML1, curNL0, 0, subBlockId);
+        CopyOut(cTensor, c1Local_[l0cOffset], curML1, curNL0, 0); // master原版(1:2): CopyOut内subBlockId自增
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0PingPong_ & 0x1);
         l0PingPong_++;
 #endif
