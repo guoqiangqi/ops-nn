@@ -123,7 +123,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
                 return false;
             }
             break;
-        case BaseBlockMode::LOAD_BALANCE_MODE:
+        case BaseBlockMode::LOAD_BALANCE:
             return ComputeBaseBlockLoadBalance();
         case BaseBlockMode::DEFAULT:
         default:
@@ -132,7 +132,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     }
     // StreamK base block is bound to split-K scheduling. ASWT base optimization can change baseM/baseN without
     // recomputing streamKCnt and singleCoreK, so skip those adjustments and use the common validation below.
-    if (mode != BaseBlockMode::STREAMK) {
+    if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::LOAD_BALANCE) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
             OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
@@ -653,12 +653,11 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     // baseK对齐规则（按960）：K为内轴(A转B不转)时按量化模式区分——MX/HIF4取64、其他取32B；
     // K为外轴时统一128B。
     uint64_t baseKAlignNum;
-    if (!inputParams_.transA || inputParams_.transB) {
-        baseKAlignNum = GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
-    } else if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
+    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
+                                 GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
+                                 GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
+    if (IsMxBackwardTrans()) {
         baseKAlignNum = GetShapeWithDataType(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, inputParams_.aDtype);
-    } else {
-        baseKAlignNum = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype);
     }
     OP_TILING_CHECK(
         baseMAlignNum == 0UL || baseNAlignNum == 0UL || baseKAlignNum == 0UL,
@@ -933,7 +932,7 @@ bool BaseBlockCalculator::CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN
 
 bool BaseBlockCalculator::IsMxBackwardTrans() const
 {
-    return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
+    return (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || inputParams_.isHif4PerGroup) && (inputParams_.transA || !inputParams_.transB);
 }
 
 } // namespace optiling

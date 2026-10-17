@@ -46,7 +46,7 @@ struct MxTilingCapabilities {
 const MxTilingCapabilities& GetMxTilingCapabilities(NpuArch npuArch)
 {
     static const MxTilingCapabilities defaultCapabilities = {optiling::BaseBlockMode::DEFAULT, false, true, true, true};
-    static const MxTilingCapabilities loadBalanceCapabilities = {optiling::BaseBlockMode::LOAD_BALANCE_MODE, true,
+    static const MxTilingCapabilities loadBalanceCapabilities = {optiling::BaseBlockMode::LOAD_BALANCE, true,
                                                                  false, false, false};
     switch (npuArch) {
         case NpuArch::DAV_9201:
@@ -186,7 +186,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CheckShape(const std::vector<gert::S
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
     const MxTilingCapabilities& capabilities = GetMxTilingCapabilities(compileInfo_.npuArch);
-    fe::PlatFormInfos* platformInfo = capabilities.baseBlockMode == BaseBlockMode::LOAD_BALANCE_MODE ?
+    fe::PlatFormInfos* platformInfo = capabilities.baseBlockMode == BaseBlockMode::LOAD_BALANCE ?
                                           context_->GetPlatformInfo() :
                                           nullptr;
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt(), platformInfo);

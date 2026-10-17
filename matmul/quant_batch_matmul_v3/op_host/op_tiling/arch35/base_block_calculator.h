@@ -39,8 +39,8 @@ struct BaseBlockRes {
 };
 
 // STREAMK为3510/960共用的StreamK基块模式（初始化已泛化：baseMax由l0c/ub资源决定）；
-// LOAD_BALANCE_MODE为960(DAV_9201/9202)负载均衡基块（源自ops-nn-dev cann_out）。
-enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE_MODE };
+// LOAD_BALANCE为960(DAV_9201/9202)负载均衡基块（源自ops-nn-dev cann_out）。
+enum class BaseBlockMode { DEFAULT = 0, PERBLOCK, MMAD_S8S4, STREAMK, CUBE_BASIC, LOAD_BALANCE };
 
 uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype);
 
