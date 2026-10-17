@@ -26,8 +26,7 @@ namespace ge {
  *@brief Computes morphological dilation 2D.
  *@par Inputs:
  *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Must be one of the following types: float16, float32, float64, int8, int16, int32,
- int64, uint8, uint16.
+ * @li x: A 4D Tensor (NHWC or NCHW). Must be float16.
  * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x. \n
 
  *@par Outputs:
@@ -47,11 +46,11 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_DILATION2D
 #define OPS_PROTO_DEF_DILATION2D
 REG_OP(Dilation2D)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
+    .INPUT(x, TensorType({DT_FLOAT16}))
     .INPUT(filter,
-           TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
+           TensorType({DT_FLOAT16}))
     .OUTPUT(y,
-            TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
+            TensorType({DT_FLOAT16}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(rates, ListInt)
     .ATTR(padding_mode, String, "SAME")
