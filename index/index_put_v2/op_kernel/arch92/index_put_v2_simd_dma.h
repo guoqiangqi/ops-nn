@@ -132,6 +132,7 @@ __aicore__ inline void IndexPutV2SimdDma<TX, TIDX, IsAtomicAdd>::Process()
                                     colId * this->colsFactor_;
 
             this->CopyInValue(curRows, curCols, valueGmOffset);
+            PipeBarrier<PIPE_MTE2>();
             LocalTensor<TX> valueLocal = this->valueQue_.template DeQue<TX>();
 
             int64_t colOffset = this->colGmOffset_ + colId * this->colsFactor_;

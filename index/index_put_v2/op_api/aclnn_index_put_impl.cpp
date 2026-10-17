@@ -134,12 +134,6 @@ static bool CheckNotNull(const aclTensor* self, const aclTensorList* indices, co
     return true;
 }
 
-static bool IsIndexPutRegbase()
-{
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return Ops::NN::AclnnUtil::IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
-}
-
 static bool CheckDtypeValid(const aclTensor* self, const aclTensorList* indices, const aclTensor* value)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -1242,7 +1236,7 @@ static bool IsNonContiguousScene(const aclTensor* self, const aclTensorList* ind
 
 static bool IsIndexPutV2Scene()
 {
-    if (IsIndexPutRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         int64_t deterministicValue = 0;
         aclError retRts = aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
         if (retRts != ACL_ERROR_NONE) {
@@ -1439,7 +1433,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
-    if (IsIndexPutRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         int64_t deterministicValue = 0;
         aclError retRts = aclrtCtxGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
         if (retRts != ACL_ERROR_NONE) {

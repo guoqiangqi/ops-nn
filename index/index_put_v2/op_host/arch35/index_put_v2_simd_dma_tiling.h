@@ -8,10 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INDEX_PUT_V2_SIMD_DMA_TILING_ARCH92_H
-#define INDEX_PUT_V2_SIMD_DMA_TILING_ARCH92_H
+#ifndef INDEX_PUT_V2_SIMD_DMA_TILING_H
+#define INDEX_PUT_V2_SIMD_DMA_TILING_H
 
-#include "../arch35/index_put_v2_simd_tiling.h"
+#include "index_put_v2_simd_tiling.h"
 
 namespace optiling {
 class IndexPutV2SimdDmaTiling : public IndexPutV2SimdTiling {
@@ -24,4 +24,4 @@ protected:
     void DoUBTiling() override;
 };
 } // namespace optiling
-#endif // INDEX_PUT_V2_SIMD_DMA_TILING_ARCH92_H
+#endif // INDEX_PUT_V2_SIMD_DMA_TILING_H
