@@ -13,5 +13,6 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/hinge_loss_grad_tiling.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/hinge_loss_grad_infershape.cpp
     )
+    # float32 测试生产入口；float16/bfloat16 在同一 UT 中实例化生产 kernel 模板。
     AddOpTestCase(hinge_loss_grad "ascend910B1" "-DDTYPE_PREDICT=float" "${hinge_loss_grad_tiling_files}")
 endif()
