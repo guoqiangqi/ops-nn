@@ -26,6 +26,8 @@ namespace {
 constexpr int32_t VEC_BLOCK_BYTES = 32;
 // 255：DataCopyPadExtParams 单侧填充/拷贝元素计数上限（uint8_t 编码）
 constexpr int32_t DATACOPY_PAD_MAX_ELEMS = 255;
+// 512：FP32 行内补偿链生效的最小行宽（元素）。更短的行上实测补偿量为 0（等价无补偿累加）
+constexpr uint32_t FP32_KAHAN_MIN_ELEMS = 512U;
 } // namespace
 
 constexpr uint64_t FP32_VEC_ROW_BYTES = 20ULL;
@@ -194,7 +196,8 @@ private:
         if constexpr (!std::is_same<T, float>::value) {
             return false;
         } else {
-            if (!Fp32PadExceedsVecLimit()) {
+            // 短行（< FP32_KAHAN_MIN_ELEMS）行内补偿链不产生补偿，同样改走 dh 分块两级累加
+            if (!Fp32PadExceedsVecLimit() && alignedWi >= FP32_KAHAN_MIN_ELEMS) {
                 return false;
             }
             const uint64_t need = static_cast<uint64_t>(alignedWi) * (FP32_VEC_ROW_BYTES + sizeof(float)) +
@@ -452,8 +455,8 @@ private:
     template <bool UseUbAcc>
     __aicore__ inline void AccumulateScalarRowTaps(uint64_t goPlaneBase, uint32_t hi, uint64_t rowBase,
                                                    LocalTensor<float>& rowAcc, LocalTensor<T>& weightDilated);
+    __aicore__ inline void ComputeRowBf16Vec(uint64_t r);
     __aicore__ inline void ComputeRowBf16VecPlain(uint64_t r);
-    __aicore__ inline void WriteRowToGm(uint64_t rowBase, const LocalTensor<T>& outH);
     __aicore__ inline void ComputeRowBf16VecStrided(uint64_t r);
     __aicore__ inline void ComputeRowScalarAcc(uint64_t r);
     __aicore__ inline void ComputeRow(uint64_t r);
@@ -497,6 +500,68 @@ private:
     GlobalTensor<T> weightGm;
     GlobalTensor<T> gradInputGm;
 };
+
+// BF16/FP16 标量兜底：UB 内 FP32 行累加、行末单次舍入，消除逐 tap 舍入漂移满足 L2
+// 本文件承载该函数以控制 conv3d_dx_v2_vec_impl_row.h 的 nbnc 行数
+template <typename T>
+__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(uint64_t r)
+{
+    uint32_t n, ci, diRow, hi;
+    DecomposeRow(r, n, ci, diRow, hi);
+    const uint64_t rowBase = GetRowBase(n, ci, diRow, hi);
+
+    LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
+    LocalTensor<T> outH = tmpBufOutH.Get<T>();
+    LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+
+    Duplicate(rowAcc, 0.0f, alignedWi);
+    if constexpr (std::is_same<T, float>::value) {
+        scalarComp = outH;
+        Duplicate(scalarComp, 0.0f, alignedWi);
+    }
+    // V->S 同步：清零完成后标量才能读 rowAcc
+    SetFlag<HardEvent::V_S>(evtVToS_);
+    WaitFlag<HardEvent::V_S>(evtVToS_);
+
+    uint32_t ciLocal, coStart, coEnd;
+    GetGroupRange(ci, ciLocal, coStart, coEnd);
+    for (uint32_t co = coStart; co < coEnd; co++) {
+        for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
+            for (uint32_t dk = 0; dk < kernelD; dk++) {
+                const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                   padFront;
+                if (di != static_cast<int32_t>(diRow)) {
+                    continue;
+                }
+                BuildWeightDilated(co, ciLocal, dk, weightDilated);
+                AccumulateScalarRowTaps<true>(GetGoPlaneBase(n, co, doIdx), hi, rowBase, rowAcc, weightDilated);
+            }
+        }
+    }
+
+    // S->V 同步：标量累加完成后 Cast 才能读 rowAcc
+    SetFlag<HardEvent::S_V>(evtSToV_);
+    WaitFlag<HardEvent::S_V>(evtSToV_);
+
+    if constexpr (std::is_same<T, float>::value) {
+        Add(rowAcc, rowAcc, scalarComp, alignedWi);
+    }
+    CastRowAccToOutH(rowAcc, outH, alignedWi);
+    SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
+    WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
+
+    // 分段回写：DataCopyPad 长度受限，按固定段拆分支持任意 gradInW
+    constexpr uint32_t kMaxCopyElems = 0x7FF8;
+    uint32_t wiOffset = 0;
+    while (wiOffset < gradInW) {
+        const uint32_t segLen = (gradInW - wiOffset < kMaxCopyElems) ? (gradInW - wiOffset) : kMaxCopyElems;
+        DataCopyExtParams segParams(1, segLen * sizeof(T), 0, 0, 0);
+        DataCopyPad<T>(gradInputGm[rowBase + wiOffset], outH[wiOffset], segParams);
+        wiOffset += segLen;
+    }
+    SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+    WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+}
 
 #include "conv3d_dx_v2_vec_impl_row.h"
 
