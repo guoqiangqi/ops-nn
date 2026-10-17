@@ -70,7 +70,7 @@ def nz_to_nd(values, logical_shape):
 
 
 def reference(x1, x2_nd, scale_u64, group_k, transpose_x2=False, bias=None):
-    """Bias is added before group-0 dequant; each group is rounded to FP16.
+    """Each group is rounded to FP16; FP16 bias is added after FP32 reduction.
 
     Multiply uses FP32 (int32 converted first), then FP16 RNE; groups are added
     in ascending K order using FP32, followed by a final FP16 RNE cast. This is
@@ -99,21 +99,22 @@ def reference(x1, x2_nd, scale_u64, group_k, transpose_x2=False, bias=None):
     bias_view = None
     if bias is not None:
         bias = np.asarray(bias)
-        if bias.dtype != np.int32:
-            raise ValueError("bias must be INT32")
+        if bias.dtype != np.float16:
+            raise ValueError("bias must be FLOAT16")
         if bias.shape != (n,) and not (len(batch) == 1 and bias.shape == batch + (1, n)):
             raise ValueError("bias must be [N], or [B,1,N] for 3D output")
-        bias_view = np.broadcast_to(bias, batch + (m, n))
+        # The kernel converts FP16 bias to FP32 exactly and broadcasts it over M.
+        bias_view = np.broadcast_to(bias, batch + (m, n)).astype(np.float32)
     acc = np.zeros(batch + (m, n), dtype=np.float32)
     for g in range(groups):
         start, end = g * group_k, min((g + 1) * group_k, k)
         integers = np.matmul(a[..., start:end].astype(np.int32),
                              b[..., start:end, :].astype(np.int32))
-        if g == 0 and bias_view is not None:
-            integers = integers + bias_view
         dequant = integers.astype(np.float32) * scale[..., g, None, :]
         partial = dequant.astype(np.float16).astype(np.float32)
         acc = partial if g == 0 else np.add(acc, partial, dtype=np.float32)
+    if bias_view is not None:
+        acc = np.add(acc, bias_view, dtype=np.float32)
     return acc.astype(np.float16)
 
 
@@ -139,7 +140,7 @@ def make_inputs(a_shape, b_shape, group_k, transpose_x2=False, bias_shape=None,
         raw = np.broadcast_to((np.arange(groups, dtype=np.float32) + 1)[:, None] / 64,
                               scale_shape).copy()
     scale = encode_scale(raw)
-    bias = None if bias_shape is None else rng.integers(-127, 128, size=bias_shape, dtype=np.int32)
+    bias = None if bias_shape is None else rng.uniform(-2.0, 2.0, size=bias_shape).astype(np.float16)
     if bias is not None and pattern == "zero_bias":
         bias.fill(64)
     return a, b, scale, bias

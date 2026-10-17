@@ -71,10 +71,10 @@ def golden(context):
         if tuple(arrays[index].shape) != expected:
             raise ValueError(f"original input {index} must be logical ND {expected}, "
                              f"got {arrays[index].shape}")
-    if bias is not None and context.stc_input_dtypes[4] != "int32":
-        raise ValueError("A8W4 per-group bias must be INT32")
+    if bias is not None and context.stc_input_dtypes[4] != "float16":
+        raise ValueError("A8W4 per-group bias must be FLOAT16")
     result = reference(np.asarray(a, dtype=np.int8), np.asarray(b, dtype=np.int8),
                        np.asarray(scale), gk, trans_b,
-                       None if bias is None else np.asarray(bias, dtype=np.int32))
-    print("[A8W4_PERGROUP_GOLDEN] group INT32 -> FP16 -> FP32 sum -> FP16")
+                       None if bias is None else np.asarray(bias, dtype=np.float16))
+    print("[A8W4_PERGROUP_GOLDEN] group INT32 -> FP16 -> FP32 sum + FP16 bias -> FP16")
     return result
