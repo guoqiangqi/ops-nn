@@ -217,7 +217,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
 
     SocSpecifyParams socParams;
     bool isValidInfo = baseBlockDatabalance.GetSocSpecAdjustBalanceInfo(socParams);
-    if(!isValidInfo){
+    if (!isValidInfo) {
         return false;
     }
 

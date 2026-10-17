@@ -423,8 +423,9 @@ uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
-    return (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-                                       GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    return (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) ?
+               qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+               GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)

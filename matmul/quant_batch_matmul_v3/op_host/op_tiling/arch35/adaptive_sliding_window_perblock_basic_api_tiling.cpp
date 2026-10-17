@@ -57,9 +57,7 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::ResetTilingData()
     }
 }
 
-bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { 
-    return IsPerblockBasicApiCapable(inputParams_);
- }
+bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable() { return IsPerblockBasicApiCapable(inputParams_); }
 
 ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoOpTiling()
 {

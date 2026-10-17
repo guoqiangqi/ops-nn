@@ -46,8 +46,8 @@ struct MxTilingCapabilities {
 const MxTilingCapabilities& GetMxTilingCapabilities(NpuArch npuArch)
 {
     static const MxTilingCapabilities defaultCapabilities = {optiling::BaseBlockMode::DEFAULT, false, true, true, true};
-    static const MxTilingCapabilities loadBalanceCapabilities = {optiling::BaseBlockMode::LOAD_BALANCE_MODE, true, false,
-                                                                 false, false};
+    static const MxTilingCapabilities loadBalanceCapabilities = {optiling::BaseBlockMode::LOAD_BALANCE_MODE, true,
+                                                                 false, false, false};
     switch (npuArch) {
         case NpuArch::DAV_9201:
         case NpuArch::DAV_9202:
@@ -122,9 +122,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AdjustScaleFactorForL0CPingpong(uint
     scaleFactor = static_cast<uint32_t>(std::min<uint64_t>(scaleFactor, adjustedScaleFactor));
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() {
-    return IsMxBasicApiCapable(inputParams_);
- }
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
 
 uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 

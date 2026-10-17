@@ -271,7 +271,8 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
                                              inputParams_.aDtype);
 
     if (baseMax > qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 && compileInfo_.l0cSize == LB_SPLITMN_LOC_SIZE) {
-        uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK), LB_MAX_SPLITNM_NUM) *
+        uint64_t maxSplitedBase = ops::CeilDiv(ops::CeilDiv(baseMax, qmmv3_tiling_const::CUBE_BLOCK),
+                                               LB_MAX_SPLITNM_NUM) *
                                   qmmv3_tiling_const::CUBE_BLOCK;
         maxBaseK = GetShapeWithDataType(
             compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM / std::max(maxSplitedBase, baseMin),
@@ -298,8 +299,9 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
         baseBlockTemp.baseK = ops::FloorAlign(
             maxBaseK,
             GetShapeWithDataType(static_cast<uint64_t>(qmmv3_tiling_const::BASIC_BLOCK_SIZE_256), inputParams_.aDtype));
-        baseBlockTemp.baseK = baseBlockTemp.baseK > LB_BASEK_LIMIT ? baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
-                                                                  baseBlockTemp.baseK;
+        baseBlockTemp.baseK = baseBlockTemp.baseK > LB_BASEK_LIMIT ?
+                                  baseBlockTemp.baseK / qmmv3_tiling_const::NUM_HALF :
+                                  baseBlockTemp.baseK;
         return;
     }
 
