@@ -23,6 +23,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 #include "../quant_batch_matmul_v3_compile_info.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -132,7 +133,7 @@ inline bool IsTensorapiCapable()
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype ==ge::DT_HIFLOAT4) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype ==Ops::NN::DT_HIFLOAT4) {
         return size + size;
     }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
@@ -141,7 +142,7 @@ inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 
 inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 {
-    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 || dtype ==ge::DT_HIFLOAT4) {
+    if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 || dtype == ge::DT_INT4 || dtype ==Ops::NN::DT_HIFLOAT4) {
         return (shape + 1UL) >> 1UL;
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));

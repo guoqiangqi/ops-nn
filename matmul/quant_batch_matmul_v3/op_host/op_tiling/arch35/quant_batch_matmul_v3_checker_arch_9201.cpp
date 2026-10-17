@@ -14,6 +14,7 @@
  */
 
 #include "common/op_host/op_tiling/tiling_type_mm.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
@@ -113,7 +114,7 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckScaleDtypeWithPertoken() const
 {
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2;
     bool isFp8 = inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN;
-    bool isHif4 = inputParams_.aDtype == ge::DT_HIFLOAT4;
+    bool isHif4 = inputParams_.aDtype == Ops::NN::DT_HIFLOAT4;
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 && inputParams_.perTokenScaleDtype != inputParams_.scaleDtype,
                     CUBE_INNER_ERR_REPORT(
                         inputParams_.opName, "When input is not INT8, pertokenScale and scale should have the same \
@@ -128,8 +129,8 @@ dtypes, actual pertokeScale is %s and scale is %s.",
                         ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
                     return false);
     OP_TILING_CHECK(
-        isHif4 && (inputParams_.scaleDtype != ge::DT_HIFLOAT4_SCALE ||
-                   inputParams_.perTokenScaleDtype != ge::DT_HIFLOAT4_SCALE),
+        isHif4 && (inputParams_.scaleDtype != Ops::NN::DT_HIFLOAT4_SCALE ||
+                   inputParams_.perTokenScaleDtype != Ops::NN::DT_HIFLOAT4_SCALE),
         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                               "When input is HIFLOAT4 with pertokenScale, scale must be HIFLOAT4_SCALE, actual is %s.",
                               ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
@@ -168,7 +169,7 @@ should be FLOAT/BFLOAT16, actual dtype is %s.",
 bool QuantBatchMatmulV3CheckerArch9201::CheckScalesDtype() const
 {
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2;
-    bool isHifp4 = inputParams_.aDtype == ge::DT_HIFLOAT4;
+    bool isHifp4 = inputParams_.aDtype == Ops::NN::DT_HIFLOAT4;
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
         context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr) {
         OP_TILING_CHECK(!CheckScaleDtypeWithPertoken(),
@@ -311,7 +312,7 @@ bool QuantBatchMatmulV3CheckerArch9201::CheckDtypesInRange() const
 {
     static const std::vector<ge::DataType> legalInputDtypes = {
         ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8,
-        ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,   ge::DT_HIFLOAT4};
+        ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,   Ops::NN::DT_HIFLOAT4};
     static const std::vector<ge::DataType> legalOutputDtypes = {
         ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8, ge::DT_FLOAT, ge::DT_INT32};
     OP_TILING_CHECK(
@@ -1030,7 +1031,7 @@ bool QuantBatchMatmulV3CheckerArch9201::ExtraInputCheck() const
 {
     bool isInt8Input = !(inputParams_.aDtype == ge::DT_HIFLOAT8 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
                          inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_FLOAT4_E2M1 ||
-                         inputParams_.aDtype == ge::DT_HIFLOAT4);
+                         inputParams_.aDtype == Ops::NN::DT_HIFLOAT4);
     OP_TILING_CHECK(!isInt8Input && context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Not support offset with input dtype(%s) yet.",
                                           ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str()),

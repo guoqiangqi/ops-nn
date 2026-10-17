@@ -14,6 +14,7 @@
  *        保留 PR 的 StreamK/负载均衡实现。
  */
 #include "base_block_calculator.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 #include <algorithm>
 #include <cmath>
@@ -320,7 +321,7 @@ void BaseBlockCalculator::GetBaseK(BaseBlockRes& baseBlockTemp)
 
 bool BaseBlockCalculator::IsBaseK64Aligned(const ge::DataType dtype) const
 {
-    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == ge::DT_HIFLOAT4) {
+    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
         return true;
     }
     return false;

@@ -14,6 +14,7 @@
  */
 
 #include "quant_batch_matmul_v3_tiling_base.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -83,7 +84,7 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X2_QUANT_MODE_MAP = {
      {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE,
       BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
-    {ge::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
+    {Ops::NN::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERCHANNEL_MODE}},
 
@@ -97,7 +98,7 @@ const std::map<ge::DataType, std::vector<BasicQuantMode>> X1_QUANT_MODE_MAP = {
      {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE, BasicQuantMode::PERBLOCK_MODE,
       BasicQuantMode::MX_PERGROUP_MODE}},
     {ge::DT_FLOAT4_E2M1, {BasicQuantMode::MX_PERGROUP_MODE}},
-    {ge::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
+    {Ops::NN::DT_HIFLOAT4, {BasicQuantMode::HIF4_PERGROUP_MODE}},
     {ge::DT_HIFLOAT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE, BasicQuantMode::PERBLOCK_MODE}},
     {ge::DT_INT8, {BasicQuantMode::PERTENSOR_MODE, BasicQuantMode::PERTOKEN_MODE}},
 
@@ -434,7 +435,7 @@ bool QuantBatchMatmulV3TilingBase::IsMicroScaling() const { return inputParams_.
 
 bool QuantBatchMatmulV3TilingBase::IsHif4Scale() const
 {
-    return inputParams_.aDtype == ge::DT_HIFLOAT4 && inputParams_.bDtype == ge::DT_HIFLOAT4;
+    return inputParams_.aDtype == Ops::NN::DT_HIFLOAT4 && inputParams_.bDtype == Ops::NN::DT_HIFLOAT4;
 }
 
 std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quantMode) const
