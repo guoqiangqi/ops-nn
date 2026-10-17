@@ -239,6 +239,8 @@
 
 ## 调用说明
 
+上述数据类型组合为Kernel/GE图接口的原生组合。aclnn API还支持第一路量化参数的类型兼容处理，具体转换条件和转换后的类型约束参见[aclnnAddRmsNormQuantV2接口文档](docs/aclnnAddRmsNormQuantV2.md#约束说明)。
+
 | 调用方式 | 调用样例 | 说明 |
 | --- | --- | --- |
 | aclnn API | [test_aclnn_add_rms_norm_quant_v2](examples/test_aclnn_add_rms_norm_quant_v2.cpp) | 通过[aclnnAddRmsNormQuantV2接口文档](docs/aclnnAddRmsNormQuantV2.md)中的两段式接口调用AddRmsNormQuantV2算子。 |

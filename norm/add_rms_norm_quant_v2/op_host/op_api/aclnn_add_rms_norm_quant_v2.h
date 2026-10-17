@@ -41,13 +41,17 @@ extern "C" {
  * @param [in] scales1:
  * 公式中的输入`scales1`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
+ * Ascend 950PR&950DT系列产品上，x1为FLOAT16或BFLOAT16时，按量化参数组合需要将FLOAT16转换为FLOAT。
+ * 原生FLOAT16量化参数组合保持原有类型，转换后仍须满足产品的数据类型组合约束。
  * @param [in] scales2Optional:
  * 公式中的输入`scales2`，数据类型支持BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。在Ascend 950上，当本参数为空且zeroPoints2Optional非空时，
  * scales2按1处理；其他产品不支持该参数组合。
  * @param [in] zeroPoints1Optional:
- * 公式中的输入`zero_points1`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
+ * 公式中的输入`zero_points1`，可选参数，数据类型支持INT8、INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。
+ * Ascend 950PR&950DT系列产品上，x1为FLOAT16或BFLOAT16时支持将INT8转换为INT32。
+ * 第一段接口的类型组合校验使用转换后的参数，第二路量化参数不进行上述转换。
  * @param [in] zeroPoints2Optional:
  * 公式中的输入`zero_points2`，可选参数，数据类型支持INT32、BFLOAT16、FLOAT、FLOAT16，shape维度需要小于或等于8维。
  * 支持非连续的Tensor，数据格式支持ND。在Ascend 950以外的产品上，本参数非空时scales2Optional必须非空。

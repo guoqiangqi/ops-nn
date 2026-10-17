@@ -164,7 +164,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>scales2Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到y2Out进行的scales张量。对应公式中的`scales2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape、数据类型与`scales1`保持一致，与`zeroPoints2Optional`的组合约束参见<a href="#约束说明">约束说明</a>。</li><li>当参数`divMode`的值为True时，该参数的值不能为0。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape与`scales1`保持一致，数据类型关系及与`zeroPoints2Optional`的组合约束参见<a href="#约束说明">约束说明</a>。</li><li>当参数`divMode`的值为True时，该参数的值不能为0。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>输入</td>
       <td>表示量化过程中得到y1Out进行的offset张量。对应公式中的`zero_points1`。</td>
       <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape与`scales1`保持一致。</li></ul></td>
-      <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>INT8、INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
       <td>√</td>
@@ -184,7 +184,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>zeroPoints2Optional（const aclTensor*）</td>
       <td>输入</td>
       <td>表示量化过程中得到y2Out进行的offset张量。对应公式中的`zero_points2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape与`scales1`保持一致，数据类型与`zeroPoints1Optional`保持一致，与`scales2Optional`的组合约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>可选参数，支持传入空指针。shape与`scales1`保持一致，数据类型关系及与`scales2Optional`的组合约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>INT32、FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -295,7 +295,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：
-    - 数据类型：
+    - 数据类型（以下为兼容转换后的类型，转换规则参见[约束说明](#约束说明)）：
       - 入参`x1`、`x2`、`gamma`和出参`xOut`、`rmsNormOut`仅支持FLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32。
@@ -306,7 +306,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
-    - 数据类型：
+    - 数据类型（以下为兼容转换后的类型，转换规则参见[约束说明](#约束说明)）：
       - 入参`x1`、`x2`、`gamma`和出参`xOut`、`rmsNormOut`仅支持FLOAT16、BFLOAT16。
       - 入参`scales1`、`scales2Optional`仅支持FLOAT32、BFLOAT16。
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
@@ -397,6 +397,17 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 ## 约束说明
 
+<!-- npu="950" id17 -->
+- <term>Ascend 950PR&950DT系列产品</term>：当`x1`为FLOAT16或BFLOAT16时，第一路量化参数支持以下类型兼容处理：
+  - `zeroPoints1Optional`为INT8时，接口将其转换为INT32。
+  - `scales1`为FLOAT16时，若`x1`为FLOAT16且非空的`scales2Optional`、`zeroPoints1Optional`和`zeroPoints2Optional`均为FLOAT16，则保留原生FLOAT16组合；否则将`scales1`转换为FLOAT32。
+  - 转换后的参数仍须满足本产品下表中的合法数据类型组合。非空的`scales2Optional`须与转换后的`scales1`类型一致；两路zero point均非空时，须在转换后类型一致。接口不转换`scales2Optional`和`zeroPoints2Optional`，后者不支持INT8。
+<!-- end id17 -->
+
+<!-- npu="A3,910b,310p" id18 -->
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>：第一路`scales1`为FLOAT16时，接口将其转换为FLOAT32；第一路`zeroPoints1Optional`为INT8时，接口将其转换为INT32。转换后的参数仍须满足本产品下表中的合法数据类型组合，第二路量化参数不进行上述转换。
+<!-- end id18 -->
+
 - 本接口接收具体的 Tensor shape，rank 为1-8；动态 shape/rank 的 `-1`、`[-2]` 属于 GE 图定义，调用本接口前必须具体化。rank=0标量不在支持范围内。
 - `scales2Optional` 与 `zeroPoints2Optional` 同时为空指针时，第二路量化未启用。`y2Out` 仍须满足参数表的非空、shape、dtype约束，但不写入有效量化结果，不应作为有效输出读取。图模式对应 `y2` 为 shape `[1]` 的占位输出。
 - 参数表中标注支持非连续的输入由本接口连续化，启用的输出回写到调用者提供的视图；GE 图通路的布局约定参见[算子说明](../README.md)。
@@ -426,7 +437,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
   所有输入输出Tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。
 
-- 各产品型号支持数据类型说明：
+- 各产品型号支持数据类型说明（第一路参数按上述兼容规则转换后）：
 
   <!-- npu="A3,910b" id10 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
