@@ -54,6 +54,8 @@ bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
 bool IsNpuArch3510Series();
 
+bool IsNpuArch9201Series();
+
 int32_t GetGeCompilerVersionNum();
 
 ge::CustomPassStage GetCompatPassStage();

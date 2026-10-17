@@ -147,7 +147,7 @@ bool CheckInputDtype(const GNode& matchedNode)
         OPS_LOG_W(kPassName, "Get platform info failed.");
         return false;
     }
-    if (!IsNpuArch3510Series()) {
+    if (!(IsNpuArch3510Series() || IsNpuArch9201Series())) {
         return notHif8;
     }
     bool notSupportInt8ToInt32 = !(x1Dtype == DT_INT8 && x2Dtype == DT_INT8 && yDtype == DT_INT32);
