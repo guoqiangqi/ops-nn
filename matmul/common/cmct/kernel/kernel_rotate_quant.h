@@ -175,53 +175,46 @@ public:
 #endif
 
         auto ubLocal = epilogueOp.GetTensor();
-        // 核配比由tiling层下发(3510=2即1:2, v121=1即1:1), 驱动3510侧的同步flag路由与subBlockId路由;
-        // v121走cann_out原版结构(单flag), 不消费该字段
-#if !(defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202)))
-        uint64_t aivNumRatio = params.schParams.tilingData->aivNumRatio;
-#endif
         for (int64_t tileIdx = curBlockIdx, roundIdx = 0; tileIdx < tileNum; tileIdx += blockNum, roundIdx++) {
             TupleL1L0Shape blockShape = bs.GetBlockShape(tileIdx);
             int64_t offset = bs.GetOffset(tileIdx);
             int64_t rotOffset = bs.GetRotOffset(tileIdx);
             int64_t blkM = Get<MNK_M>(blockShape);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-            // v121: cann_out原版结构——单flag, 无ratio路由, 无subBlockId路由, AIV无条件执行;
-            // AIC首轮(roundIdx==0)跳过跨核等待亦为cann_out原版行为(首轮UB空闲无需等待AIV释放),
-            // 034c3f391曾误删该条件导致首轮死等超时(机器实测), 0017ebdf1恢复
+            // v121(1:1): cann_out原版结构——AIC→AIV方向用flag 9(AIC Set/AIV Wait),
+            // AIV→AIC方向用flag 8(AIV Set/AIC Wait), 两方向flag id隔离避免互踩;
+            // AIC首轮跳过等待为cann_out原版行为(034c3f391曾误删致死锁, 0017ebdf1恢复)
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
                     CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
                 }
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
                     ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
             }
             if ASCEND_IS_AIV {
-                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
+                CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
                 epilogueOp(offset, blkM, k_); // ub receives blkM * k elements
                 if (tileIdx + blockNum < tileNum) {
                     CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
                 }
             }
 #else
-            // 3510: ratio泛化路由(flag按subBlockIdx路由, Fixpipe按subBlockId路由, AIV按subBlockIdx认领round)
+            // 3510(1:2): master原版——乒乓双flag路由(AIC→AIV方向flag 9, AIV→AIC方向flag 8),
+            // AIV按subBlockIdx认领round
             if ASCEND_IS_AIC {
                 if (roundIdx > 0) {
-                    // 等待上一round的AIV(subBlockIdx=(roundIdx-1)%ratio)完成量化搬出、释放UB
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG +
-                                                                     ((roundIdx - 1) % aivNumRatio) * FLAG_ID_MAX);
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
+                        (roundIdx & 1) == 1 ? SYNC_AIV_AIC_FLAG : SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
                 }
-                // Fixpipe按subBlockId路由到本轮目标AIV的UB窗口
-                uint8_t subBlockId = static_cast<uint8_t>(roundIdx % aivNumRatio);
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>>(
-                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum, subBlockId);
-                // 通知本轮目标AIV(subBlockIdx=roundIdx%ratio)读取Fixpipe写入UB的数据
-                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(SYNC_AIV_AIC_FLAG + subBlockId * FLAG_ID_MAX);
+                    ubLocal, aGlobal_[offset * k_], rotGlobal_[rotOffset], blockShape, tileIdx < blockNum);
+                CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>((roundIdx & 1) == 0 ? SYNC_AIC_AIV_FLAG :
+                                                                                      SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
             }
             if ASCEND_IS_AIV {
-                if ((roundIdx % aivNumRatio) == AscendC::GetSubBlockIdx()) {
-                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIV_AIC_FLAG);
+                if ((roundIdx & 1) == AscendC::GetSubBlockIdx()) {
+                    CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(SYNC_AIC_AIV_FLAG);
                     epilogueOp(offset, blkM, k_); // 给ub的是blkM * k的数据量
                     if (tileIdx + blockNum < tileNum) {
                         CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
