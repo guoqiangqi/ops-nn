@@ -1305,6 +1305,10 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     if (tunerTiling == nullptr) {
         return false;
     }
+    // Temporarily reject cached kernel split tilings while the split templates are disabled.
+    if (tunerTiling->enableSplitKernelFlag || tunerTiling->kernelSplitMode != NO_SPLIT_KERNEL) {
+        return false;
+    }
 
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);

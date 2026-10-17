@@ -2718,7 +2718,20 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
     });
 }
 
-TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
+TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases)
+{
+    const auto& param = GetParam();
+    if (param.case_name.find("kernel_split") != string::npos) {
+        // Split fixtures retain their shapes, but must now select a non-split tiling key.
+        TestOneParamCase(param, {}, false, false, [](gert::TilingContext* context) {
+            auto tilingKey = context->GetOutputPointer<uint64_t>(0);
+            ASSERT_NE(tilingKey, nullptr);
+            EXPECT_EQ((*tilingKey >> 8) & 0xff, 0);
+        });
+        return;
+    }
+    TestOneParamCase(param);
+}
 
 INSTANTIATE_TEST_CASE_P(CONV3DDX_cases_params_950, Conv3DBackpropInputV2TilingRunTime3,
                         testing::ValuesIn(cases_params_950));

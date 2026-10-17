@@ -31,8 +31,9 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeSmallKernelTiling, 96);
-REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeKernelSplitFullLoadTiling, 97);
-REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeKernelSplitTiling, 98);
+// Temporarily disable both kernel split templates for all ExtendConvTranspose cases.
+// REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeKernelSplitFullLoadTiling, 97);
+// REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeKernelSplitTiling, 98);
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeSmallShapeTiling, 99);
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeFullLoadTiling, 100);
 REGISTER_TILING_TEMPLATE("ExtendConvTranspose", ExtendConvTransposeInnerProductTiling, 101);

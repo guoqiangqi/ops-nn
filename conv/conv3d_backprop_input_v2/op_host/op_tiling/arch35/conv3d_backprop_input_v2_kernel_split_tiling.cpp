@@ -949,7 +949,8 @@ void Conv3DDXV2KernelSplitTiling::PrintTilingSummary()
     PrintTilingData();
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2KernelSplitTiling, 98);
+// Temporarily disable kernel split tiling for all Conv3DBackpropInputV2 cases.
+// REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2KernelSplitTiling, 98);
 
 } // namespace Conv
 } // namespace NN
