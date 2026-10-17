@@ -34,6 +34,8 @@ constexpr uint32_t REGBASE_CCEC_CACHE_SIZE = static_cast<uint32_t>(8) * 1024;
 constexpr uint32_t RESERVED_WORKSPACE_SIZE = static_cast<uint32_t>(16) * 1024 * 1024;
 constexpr uint32_t INPUT_ADDRESS_IN_INT32 = 0;
 constexpr uint32_t INPUT_ADDRESS_IN_INT64 = 20;
+// 960dt ScatterDataCopy DMA 模板使用独立 tilingKey 段（原 key + 1000），kernel 入口按 key 追加分发
+constexpr uint32_t SCATTER_DATA_COPY_KEY_OFFSET = 1000;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t TWO = 2;
 constexpr uint32_t THREE = 3;
@@ -548,6 +550,7 @@ uint64_t ScatterNdTiling::GetTilingKey() const
                                   "float16, float32 or int32");
     }
     if (isScatterDataCopy_) {
+        tilingKey += SCATTER_DATA_COPY_KEY_OFFSET;
         if (indiceDtypeSize_ < sizeof(int64_t) && indiceShapeSize_ < INT32_MAX && updateShapeSize_ < INT32_MAX &&
             outputShapeSize_ < INT32_MAX) {
             tilingKey += INPUT_ADDRESS_IN_INT32;
