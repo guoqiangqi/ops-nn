@@ -8,55 +8,62 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
 static const uint32_t DIVID_SIZE = 2;
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsLRN(const Message* op_src, ge::Operator& op_dst)
+static Status ParseParamsLRN(const ge::Operator& op_src, ge::Operator& op_dst)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dst).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    float alpha = 0.0001;
-    float beta = 0.75;
-    float bias = 1.0;
-    int32_t size = -1;
-    int32_t depth_radius = -1;
-    bool bfind_size = false;
+    try {
+        const auto& node = op_src;
+        float alpha = 0.0001;
+        float beta = 0.75;
+        float bias = 1.0;
+        int32_t size = -1;
+        int32_t depth_radius = -1;
+        bool bfind_size = false;
 
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
-        } else if (attr.name() == "beta") {
-            beta = attr.f();
-        } else if (attr.name() == "bias") {
-            bias = attr.f();
-        } else if (attr.name() == "size") {
-            bfind_size = true;
-            size = attr.i();
+        for (auto attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "alpha") {
+                alpha = GetOnnxFloat(attr);
+            } else if (attr.value("name", std::string{}) == "beta") {
+                beta = GetOnnxFloat(attr);
+            } else if (attr.value("name", std::string{}) == "bias") {
+                bias = GetOnnxFloat(attr);
+            } else if (attr.value("name", std::string{}) == "size") {
+                bfind_size = true;
+                size = attr.value("i", int64_t{0});
+            }
         }
-    }
 
-    if (!bfind_size) {
-        OP_LOGE(GetOpName(op_dst).c_str(), "Message do not have attr size");
+        if (!bfind_size) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "Message do not have attr size");
+            return FAILED;
+        }
+
+        if (size == 0) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "Attr size must be odd num");
+            return FAILED;
+        }
+        alpha = alpha / size;
+        depth_radius = (size - 1) / DIVID_SIZE;
+        op_dst.SetAttr("depth_radius", depth_radius);
+        op_dst.SetAttr("bias", bias);
+        op_dst.SetAttr("alpha", alpha);
+        op_dst.SetAttr("beta", beta);
+        op_dst.SetAttr("norm_region", "ACROSS_CHANNELS");
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    if (size == 0) {
-        OP_LOGE(GetOpName(op_dst).c_str(), "Attr size must be odd num");
-        return FAILED;
-    }
-    alpha = alpha / size;
-    depth_radius = (size - 1) / DIVID_SIZE;
-    op_dst.SetAttr("depth_radius", depth_radius);
-    op_dst.SetAttr("bias", bias);
-    op_dst.SetAttr("alpha", alpha);
-    op_dst.SetAttr("beta", beta);
-    op_dst.SetAttr("norm_region", "ACROSS_CHANNELS");
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("LRN")
@@ -67,6 +74,6 @@ REGISTER_CUSTOM_OP("LRN")
                    ge::AscendString("ai.onnx::14::LRN"), ge::AscendString("ai.onnx::15::LRN"),
                    ge::AscendString("ai.onnx::16::LRN"), ge::AscendString("ai.onnx::17::LRN"),
                    ge::AscendString("ai.onnx::18::LRN")})
-    .ParseParamsFn(ParseParamsLRN)
+    .ParseParamsByOperatorFn(ParseParamsLRN)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

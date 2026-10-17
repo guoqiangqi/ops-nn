@@ -8,24 +8,32 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
 
-static Status ParseParamsGlobalLpPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGlobalLpPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        float p = 2;
+        for (auto attr : GetOnnxAttributes(node)) {
+            p = static_cast<float>(attr.value("i", int64_t{0}));
+        }
+        op_dest.SetAttr("p", p);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    float p = 2;
-    for (auto attr : node->attribute()) {
-        p = static_cast<float>(attr.i());
-    }
-    op_dest.SetAttr("p", p);
-    return SUCCESS;
 }
 
 // register Gemm op info to GE
@@ -37,6 +45,6 @@ REGISTER_CUSTOM_OP("GlobalLpPool")
                    ge::AscendString("ai.onnx::14::GlobalLpPool"), ge::AscendString("ai.onnx::15::GlobalLpPool"),
                    ge::AscendString("ai.onnx::16::GlobalLpPool"), ge::AscendString("ai.onnx::17::GlobalLpPool"),
                    ge::AscendString("ai.onnx::18::GlobalLpPool")})
-    .ParseParamsFn(ParseParamsGlobalLpPool)
+    .ParseParamsByOperatorFn(ParseParamsGlobalLpPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

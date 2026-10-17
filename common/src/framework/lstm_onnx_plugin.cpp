@@ -12,35 +12,43 @@
  * \file common_lstm_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
 
-static Status ParseParamsCommonLSTM(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsCommonLSTM(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        int hidden_size = 0;
+        bool hidden_size_flag = false;
+        for (const auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "hidden_size" && attr.value("type", 0) == 2) {
+                hidden_size_flag = true;
+            }
+            if (attr.value("name", std::string{}) == "direction" && attr.value("type", 0) == 3) {
+                op_dest.SetAttr("direction", GetOnnxString(attr));
+            }
+        }
+        if (!hidden_size_flag) {
+            OP_LOGD(GetOpName(op_dest).c_str(), "onnx LSTM op has no hidden_size attr.");
+            hidden_size = 0;
+        }
+        op_dest.SetAttr("hidden_size", hidden_size);
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    int hidden_size = 0;
-    bool hidden_size_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            hidden_size_flag = true;
-        }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op_dest.SetAttr("direction", attr.s());
-        }
-    }
-    if (!hidden_size_flag) {
-        OP_LOGD(GetOpName(op_dest).c_str(), "onnx LSTM op has no hidden_size attr.");
-        hidden_size = 0;
-    }
-    op_dest.SetAttr("hidden_size", hidden_size);
-
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("CommonLSTM")
@@ -51,6 +59,6 @@ REGISTER_CUSTOM_OP("CommonLSTM")
                    ge::AscendString("ai.onnx::14::LSTM"), ge::AscendString("ai.onnx::15::LSTM"),
                    ge::AscendString("ai.onnx::16::LSTM"), ge::AscendString("ai.onnx::17::LSTM"),
                    ge::AscendString("ai.onnx::18::LSTM")})
-    .ParseParamsFn(ParseParamsCommonLSTM)
+    .ParseParamsByOperatorFn(ParseParamsCommonLSTM)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
