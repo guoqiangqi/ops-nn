@@ -556,9 +556,8 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, in
         FUSION_PASS_CHECK(!(supportTransNode1 || notSupportTransNode1),
                           OPS_LOG_W(kPassName, "bmm node's shape does not support fusion"), return false);
     } else {
-        // 950/350/960 平台不需要 KN 对齐检查，而是走 CheckOptimizedBatch 判断是否可走 matmultomul 或
-        // iterbatch 优化模板。 transNode1 必须为 null（950/350/960 上 A 的 transpose 由 TBE 内部处理，
-        // 不需要外挂 transpose 节点）。
+        // 950/350 平台不需要 KN 对齐检查，而是走 CheckOptimizedBatch 判断是否可走 matmultomul 或 iterbatch 优化模板。
+        // transNode1 必须为 null（950/350 上 A 的 transpose 由 TBE 内部处理，不需要外挂 transpose 节点）。
         FUSION_PASS_CHECK(transNode1 == nullptr && CheckOptimizedBatch(bmmNode),
                           OPS_LOG_W(kPassName, "bmm node's shape does not support fusion."), return false);
     }
@@ -655,7 +654,7 @@ bool CheckBmmTransposePattern1(GNodePtr& transNode1, GNodePtr& transNode2)
 }
 
 // 收集 Pattern1 周围的 Transpose 节点：
-// transNode2 仅在 950/350/960 平台保留（B 的 transpose 在非 950/350/960 上不融合）；
+// transNode2 仅在 950/350 平台保留（B 的 transpose 在非 950/350 上不融合）；
 // transNode1 输出有多个消费者时丢弃（不能安全移除）。
 Status CollectTransposeNodesPattern1(const GNode& bmmNode, GNodePtr& transNode1, GNodePtr& transNode2,
                                      GNodePtr& transNode3)
