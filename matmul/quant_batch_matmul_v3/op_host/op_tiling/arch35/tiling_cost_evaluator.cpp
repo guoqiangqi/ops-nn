@@ -14,6 +14,7 @@
  * \brief
  */
 #include "tiling_cost_evaluator.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include <algorithm>
@@ -183,7 +184,7 @@ void TilingCostEvaluator::EstimateMte1Time(const CaseInfo& caseInfo, const Quant
 
     // FP4/HIF4 且 K 为外轴时才使用 l0ABwB4KoutterAxis，其余情况均用 l0ABw
     bool isFp4Type = (inputInfo.aDtype == ge::DT_FLOAT4_E2M1 || inputInfo.aDtype == ge::DT_FLOAT4_E1M2 ||
-                      inputInfo.aDtype == ge::DT_HIFLOAT4);
+                      inputInfo.aDtype == Ops::NN::DT_HIFLOAT4);
     double aBw = (isFp4Type && inputInfo.transA) ? socParams_.l0BwB4KoutterAxis : socParams_.l0Bw;
     double bBw = (isFp4Type && !inputInfo.transB) ? socParams_.l0BwB4KoutterAxis : socParams_.l0Bw;
     double freqMhz = static_cast<double>(socParams_.freq * GHZ_TO_MHZ);
