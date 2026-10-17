@@ -58,9 +58,13 @@ struct SocSpecifyParams {
     uint64_t mmadFracM = 16;           // 元素数
     uint64_t mmadFracN = 16;           // 元素数
     uint64_t mmadFracK = 32;           // 32B
-    void CalSingleCoreComputePower()
+    bool CalSingleCoreComputePower()
     {
+        if (freq <= 0 || mmadFracM == 0UL || mmadFracN == 0UL || mmadFracK == 0UL) {
+            return false;
+        }
         singleCoreComputePower = mmadFracM * mmadFracN * mmadFracK * freq / 1024; // 1024: KB to B
+        return singleCoreComputePower > 0;
     }
 };
 
@@ -70,6 +74,8 @@ public:
                         uint64_t batchCoreCnt = 1UL);
     BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
                         fe::PlatFormInfos* platformInfo);
+    BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+                        uint64_t batchCoreCnt, fe::PlatFormInfos* platformInfo);
     virtual ~BaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
