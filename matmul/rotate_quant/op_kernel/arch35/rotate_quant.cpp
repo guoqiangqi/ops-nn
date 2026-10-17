@@ -25,8 +25,8 @@ using RotateQuantAptOpt::RotateQuantAptTilingData;
 extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
                                                    GM_ADDR workSpace, GM_ADDR tiling)
 {
-    AscendC::InitSocState(); // 主线框架soc状态初始化; v121机器实测去除后死锁超时
-                             // (本仓框架下跨核flag初始态依赖其初始化, 与cann_out框架行为不同)
+    AscendC::InitSocState(); // 主线框架soc状态初始化(两平台统一保留; 034c3f391曾随"贴cann_out"误删,
+                             // 与AIC首轮等待条件同时恢复, 死锁根因为后者误删而非本调用)
     REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // v121(9201/9202, AIC:AIV=1:1)
