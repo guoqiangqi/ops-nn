@@ -201,22 +201,30 @@ static inline bool IsHiFloat4Input(const aclTensor* x1, const aclTensor* x2)
            x2->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4);
 }
 
-static bool CheckMKN(int64_t m, int64_t k, int64_t n)
+static inline bool IsMx4Input(const aclTensor* x1, const aclTensor* x2)
+{
+    return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+}
+
+static bool CheckMKN(int64_t m, int64_t k, int64_t n, bool allowEmptyK = false)
 {
     if (m < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1 M",
-                                              std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
+                                               std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
         return false;
     }
     if (k <= 0) {
+        if (k == 0 && allowEmptyK) {
+            return true;
+        }
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "K",
-                                              std::to_string(k).c_str(),
-                                              "the K dimension of x1 and x2 must be positive");
+                                               std::to_string(k).c_str(),
+                                               "the K dimension of x1 and x2 must be positive");
         return false;
     }
     if (n < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2 N",
-                                              std::to_string(n).c_str(), "the N dimension of x2 must be non-negative");
+                                               std::to_string(n).c_str(), "the N dimension of x2 must be non-negative");
         return false;
     }
     return true;
@@ -479,7 +487,19 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     CHECK_COND(CheckShapeInfoMatch(params, shapeInfo) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                "CheckShapeInfoMatch failed.");
 
-    if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim)) {
+    // MXFP4 packing requires even m and n (each byte holds two E2M1 elements).
+    if (IsMx4Input(params.x1, params.x2)) {
+        if (shapeInfo.mDim % 2 != 0 || shapeInfo.nDim % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, N",
+                FormatString("%ld, %ld", shapeInfo.mDim, shapeInfo.nDim).c_str(),
+                "when the dtypes of x1 and x2 are FLOAT4_E2M1, M and N must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    bool allowEmptyK = IsMx4Input(params.x1, params.x2);
+    if (!CheckMKN(shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim, allowEmptyK)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -658,8 +678,12 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     auto x2Dtype = params.x2->GetDataType();
     auto x1ScaleDtype = params.x1ScaleOptional->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
-    if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2)) {
+    const bool isMx8 =
+        (x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
+        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2);
+    const bool isMx4 =
+        x1Dtype == DataType::DT_FLOAT4_E2M1 && x2Dtype == DataType::DT_FLOAT4_E2M1;
+    if (isMx8 || isMx4) {
         CHECK_COND(CheckScaleQuantDim(params, "mx") == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                    "Check CheckScaleQuantDim for mx failed.");
         return CheckMxfp8DtypeValid(params);
@@ -852,6 +876,12 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
     if (shapeInfo.mDim == 0 || shapeInfo.nDim == 0) {
         OP_LOGD("aclnnQuantBatchMatmulInplaceAdd empty tensor m/n=0");
+        return ACLNN_SUCCESS;
+    }
+    // MXFP4 k=0 is a valid empty reduction: preserve original yRef without
+    // launching the kernel (which does not support empty k).
+    if (IsMx4Input(params.x1, params.x2) && shapeInfo.kDim == 0) {
+        OP_LOGD("aclnnQuantBatchMatmulInplaceAdd MXFP4 empty reduction k=0, preserve yRef");
         return ACLNN_SUCCESS;
     }
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
