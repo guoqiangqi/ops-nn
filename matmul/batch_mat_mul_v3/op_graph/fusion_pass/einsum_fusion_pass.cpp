@@ -2295,7 +2295,7 @@ ge::Status EinsumPass::ReduceAndSumPairForDynamic(const GNode& matchedNode, int6
                       OPS_LOG_W(kPassName.c_str(), "failed to process input A ReduceSum"), return FAILED);
     FUSION_PASS_CHECK(ReduceSumInput(matchedNode, bDimsToSum, 1, true) != SUCCESS,
                       OPS_LOG_W(kPassName.c_str(), "failed to process input B ReduceSum"), return FAILED);
-    SumproductPair(matchedNode, sumDims, true);
+    SumproductPair(matchedNode, sumDims);
     return SUCCESS;
 }
 
@@ -3805,7 +3805,9 @@ Status EinsumPass::BuildSumproductBmm(const GNode& matchedNode, const DimClassif
     return SUCCESS;
 }
 
-Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim)
+Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<int64_t>& sumDims)
+// NOTE: the legacy signature carried an unused `keepdim` param (the legacy body also
+// hard-coded keep_dims=true); removed here, the behavior stays keep_dims=true.
 {
     auto leftDesc = GetPrevOutputDesc(matchedNode, 0);
     auto rightDesc = GetPrevOutputDesc(matchedNode, 1);
@@ -3821,9 +3823,9 @@ Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<in
         return SUCCESS;
     }
     auto cls = ClassifySumproductDims(leftDesc, rightDesc, sumDims);
-    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.leftSumDims, 0, keepdim) != SUCCESS,
+    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.leftSumDims, 0, true) != SUCCESS,
                       OPS_LOG_W(kPassName.c_str(), "failed to process sum out a"), return GRAPH_NOT_CHANGED);
-    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.rightSumDims, 1, keepdim) != SUCCESS,
+    FUSION_PASS_CHECK(ReduceSumInput(matchedNode, cls.rightSumDims, 1, true) != SUCCESS,
                       OPS_LOG_W(kPassName.c_str(), "failed to process sum out b"), return GRAPH_NOT_CHANGED);
     int64_t outNumDim = cls.lro.size() + cls.lo.size() + sumDims.size() + cls.ro.size();
     return BuildSumproductBmm(matchedNode, cls, sumDims, outNumDim, rightDesc);

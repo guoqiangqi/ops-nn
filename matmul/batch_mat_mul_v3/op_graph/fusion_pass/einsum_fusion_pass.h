@@ -211,7 +211,7 @@ private:
                                   const std::vector<int64_t>& sumDims, int64_t outNumDim,
                                   std::shared_ptr<ge::TensorDesc>& rightDesc);
 
-    ge::Status SumproductPair(const ge::GNode& matchedNode, const std::vector<int64_t>& sumDims, bool keepdim);
+    ge::Status SumproductPair(const ge::GNode& matchedNode, const std::vector<int64_t>& sumDims);
     ge::Status SumDimEmptyMul(const ge::GNode& matchedNode, std::shared_ptr<ge::TensorDesc>& leftDesc,
                               std::shared_ptr<ge::TensorDesc>& rightDesc, const std::vector<int64_t>& sumDims);
     ge::Status InsertGatherShape(const std::vector<std::vector<int64_t>>& axes);
