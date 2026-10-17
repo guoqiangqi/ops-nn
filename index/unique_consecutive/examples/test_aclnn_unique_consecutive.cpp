@@ -9,6 +9,7 @@
  */
 
 #include <cstdio>
+#include <cstring>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_unique_consecutive.h"
@@ -82,9 +83,17 @@ int main()
     // check根据自己的需要处理
     CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
     // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> selfShape = {4, 2};
+    // 展平模式（dim=1000）去除连续重复元素，保留每段连续重复元素的第一个元素（Pre语义，对齐torch.unique_consecutive）
+    // 输入含 +0/-0 混合段（IEEE754 中 +0 与 -0 数值相等，属同一段）：
+    //   x = [1, +0, -0, -0, 2, 2, 3, 3]，连续等值段为 [1] [+0,-0,-0] [2,2] [3,3]
+    // 期望输出（保留段首，Ascend950 AICore 路径 return_idx 仅支持 false，idx 不产出）：
+    //   y      = [1, +0, 2, 3]（bits: 0x3F800000 0x00000000 0x40000000 0x40400000，
+    //            +0/-0 段保留段首 +0；若保留段尾 -0 则 bits 为 0x80000000）
+    //   counts = [1, 3, 2, 2]（各段长度，Post/Pre 语义下不变）
+    // 输出个数 K=4 由计算决定，输出张量按满长度预分配，算子仅写入前 K 个有效元素
+    std::vector<int64_t> selfShape = {8};
     std::vector<int64_t> valueShape = {8};
-    std::vector<int64_t> inverseShape = {4, 2};
+    std::vector<int64_t> inverseShape = {8};
     std::vector<int64_t> countsShape = {8};
     void* selfDeviceAddr = nullptr;
     void* valueDeviceAddr = nullptr;
@@ -94,13 +103,13 @@ int main()
     aclTensor* valueOut = nullptr;
     aclTensor* inverseOut = nullptr;
     aclTensor* countsOut = nullptr;
-    std::vector<float> selfHostData = {0, 1, 1, 3, 3, 1, 1, 3};
+    std::vector<float> selfHostData = {1.0f, 0.0f, -0.0f, -0.0f, 2.0f, 2.0f, 3.0f, 3.0f};
     std::vector<float> valueHostData = {0, 0, 0, 0, 0, 0, 0, 0};
     std::vector<int64_t> inverseHostData = {0, 0, 0, 0, 0, 0, 0, 0};
     std::vector<int64_t> countsHostData = {0, 0, 0, 0, 0, 0, 0, 0};
     bool returnInverse = false;
-    bool returnCounts = false;
-    int64_t dim = 0;
+    bool returnCounts = true;
+    int64_t dim = 1000;
 
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
@@ -136,22 +145,56 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 输出个数 K 由计算决定（OutputShapeDependOnCompute），counts 每项均 >= 1 且算子仅写前 K 项，
+    // 预分配区其余元素保持初始 0，因此可用 counts 中非零项个数推断 K
     auto size = GetShapeSize(valueShape);
     std::vector<float> resultData(size, 0);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), valueDeviceAddr,
                       size * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    std::vector<int64_t> countsData(GetShapeSize(countsShape), 0);
+    ret = aclrtMemcpy(countsData.data(), countsData.size() * sizeof(countsData[0]), countsDeviceAddr,
+                      countsData.size() * sizeof(int64_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy counts from device to host failed. ERROR: %d\n", ret); return ret);
+    int64_t outNum = 0;
+    while (outNum < static_cast<int64_t>(countsData.size()) && countsData[outNum] != 0) {
+        outNum++;
     }
+    LOG_PRINT("unique consecutive output num K = %ld\n", outNum);
+    for (int64_t i = 0; i < outNum; i++) {
+        uint32_t bits = 0;
+        memcpy(&bits, &resultData[i], sizeof(bits));
+        LOG_PRINT("result[%ld] is: %f (bits: 0x%08x)\n", i, resultData[i], bits);
+    }
+    for (int64_t i = 0; i < outNum; i++) {
+        LOG_PRINT("counts[%ld] is: %ld\n", i, countsData[i]);
+    }
+    // 6. 结果校验（Pre 语义：y 保留段首元素位模式，counts 为各段长度）
+    const std::vector<float> expectedY = {1.0f, 0.0f, 2.0f, 3.0f};
+    const std::vector<int64_t> expectedCounts = {1, 3, 2, 2};
+    bool checkOk = (outNum == static_cast<int64_t>(expectedY.size()));
+    for (int64_t i = 0; checkOk && i < outNum; i++) {
+        uint32_t gotBits = 0;
+        uint32_t expBits = 0;
+        memcpy(&gotBits, &resultData[i], sizeof(gotBits));
+        memcpy(&expBits, &expectedY[i], sizeof(expBits));
+        checkOk = (gotBits == expBits) && (countsData[i] == expectedCounts[i]);
+    }
+    if (!checkOk) {
+        LOG_PRINT("check result failed, expected y = [1, +0, 2, 3] (bits 0x3F800000/0x00000000/0x40000000/0x40400000),"
+                  " counts = [1, 3, 2, 2]\n");
+        return 1;
+    }
+    LOG_PRINT("check result success: y keeps the first element of each consecutive group (Pre semantics),"
+              " +0/-0 group keeps leading +0\n");
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 7. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
     aclDestroyTensor(self);
     aclDestroyTensor(valueOut);
     aclDestroyTensor(inverseOut);
     aclDestroyTensor(countsOut);
 
-    // 7.释放device资源，需要根据具体API的接口定义修改
+    // 8.释放device资源，需要根据具体API的接口定义修改
     aclrtFree(selfDeviceAddr);
     aclrtFree(valueDeviceAddr);
     aclrtFree(inverseDeviceAddr);
