@@ -103,8 +103,35 @@ bool Conv2dBaseTiling::EnableOptGroup()
         return true;
     }
 
+    if ((opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+        optGroupInfo_.enlarge == 1) {
+        return false;
+    }
+
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
     auto n0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX);
+    uint64_t coutOptAlign = ConvAlignB(optGroupInfo_.coutOpt, n0);
+    /*
+     * When the soc is Ascend960DT, if kh = kw = 3, vector will use vselr to transform the weight format.
+     * On the previous basis, it is necessary to increase the index size and the offset size of vscatter.
+     * index size: 256B
+     * offset size: ci1Opt * kh * kw * 17 * 32B
+     */
+    if ((apiInputPlatformInfo.npuArch == NpuArch::DAV_9201 || apiInputPlatformInfo.npuArch == NpuArch::DAV_9202) &&
+        shapeInfo_.kh == VSELR_KERNEL_SIZE && shapeInfo_.kw == VSELR_KERNEL_SIZE &&
+        coutOptAlign <= VSELR_COUT_OPT_SIZE) {
+        bool vselrFlag = ConvAlignB(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw * coutOptAlign *
+                                 WEIGHT_UB_NUMS * dtypeSizeTab.at(descInfo_.weightDtype) +
+                             ConvCeilDiv(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw * VSELR_OFFSET_SIZE *
+                                 C0_BYTE_SIZE <=
+                         (apiInputPlatformInfo.ubSize - OPT_GROUP_RESERVED_SIZE * INDEX_UB_NUMS);
+        if (vselrFlag) {
+            OP_LOGD(context_->GetNodeName(), "%s AscendC: Opt Group use vselr to trans weight.",
+                    paramInfo_.nodeType.c_str());
+        }
+        return vselrFlag;
+    }
+
     return ConvAlignB(optGroupInfo_.cinOpt, k0) * shapeInfo_.kh * shapeInfo_.kw *
                ConvAlignB(optGroupInfo_.coutOpt, n0) * WEIGHT_UB_NUMS * dtypeSizeTab.at(descInfo_.weightDtype) <=
            (apiInputPlatformInfo.ubSize - OPT_GROUP_RESERVED_SIZE);
@@ -230,7 +257,7 @@ bool Conv2dBaseTiling::IsEnableC04()
         return descInfo_.weightFormat == ge::Format::FORMAT_FRACTAL_Z_C04;
     }
 
-    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG) {
+    if (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_DMA_FLAG || descInfo_.weightFormat == ge::Format::FORMAT_NHWC) {
         return false;
     }
 
@@ -528,7 +555,7 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     if (flagInfo_.isASWT) {
         uint64_t totalM = shapeInfo_.ho * shapeInfo_.wo;
-        uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, GetASWTMTile());
+        uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, tilingData_.get_hoL1());
         uint64_t nBlocks = ConvCeilDiv(shapeInfo_.co, tilingData_.get_nBL1());
         uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
         context_->SetBlockDim(std::min<uint64_t>(batchBlocks * mBlocks * nBlocks, opInfo_->aicoreNum));
@@ -539,17 +566,6 @@ ge::graphStatus Conv2dBaseTiling::PostTiling()
                               numBlocksRes.groupDim);
     }
     return ge::GRAPH_SUCCESS;
-}
-
-uint64_t Conv2dBaseTiling::GetASWTMTile()
-{
-    // Match Conv2dIntf::isMPreLoad using the same values that form the tiling key.
-    uint64_t smallWeight = GetSmallWeightVal();
-    bool isMPreLoad = (smallWeight == CONV_FULLLOAD_KL1_NL0 || smallWeight == CONV_WEIGHT_SMALLER_THAN_BL0) &&
-                      flagInfo_.mSplitModeFlag && GetEnableInnerBatch() == CONV_INNER_BATCH_SINGLE &&
-                      GetL1PingPongVal() == CONV_L1_PINGPONG_AL1_OPEN;
-    // Group two existing L1 blocks into one task; keep the L1 allocation and copy size unchanged.
-    return static_cast<uint64_t>(tilingData_.get_hoL1()) * (isMPreLoad ? 2 : 1);
 }
 
 void Conv2dBaseTiling::CalcASWTStrategy()
@@ -577,9 +593,13 @@ void Conv2dBaseTiling::CalcASWTStrategy()
     if (!supported) {
         return;
     }
+    // Keep small-weight specializations on the original per-core schedule.
+    if (GetSmallWeightVal() != CONV_NOT_SMALL_WEIGHT) {
+        return;
+    }
 
     uint64_t totalM = shapeInfo_.ho * shapeInfo_.wo;
-    uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, GetASWTMTile());
+    uint64_t mBlocks = tilingData_.get_innerBatch() > 1 ? 1 : ConvCeilDiv(totalM, tilingData_.get_hoL1());
     uint64_t nBlocks = ConvCeilDiv(shapeInfo_.co, tilingData_.get_nBL1());
     uint64_t batchBlocks = ConvCeilDiv(shapeInfo_.batch, tilingData_.get_innerBatch());
     uint64_t totalBlocks = batchBlocks * mBlocks * nBlocks;
@@ -588,6 +608,10 @@ void Conv2dBaseTiling::CalcASWTStrategy()
     uint32_t mWindows = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(opInfo_->aicoreNum))));
     mWindows = (mWindows + 1) / 2 * 2;
     mWindows = static_cast<uint32_t>(std::min<uint64_t>(batchBlocks * mBlocks, mWindows));
+    // A single-block window provides no ASWT L2 locality benefit.
+    if (mWindows <= 1) {
+        return;
+    }
     tilingData_.set_mWindows(mWindows);
     flagInfo_.isASWT = true;
     OP_LOGI(context_->GetNodeName(),
