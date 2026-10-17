@@ -43,8 +43,8 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——axis 与 dtype 按原值写入
 TEST(OnnxNpuAscendQuantV2PluginTest, ParseAxisAndDtype)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},{"name":"dtype","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"axis","type":2,"i":1},{"name":"dtype","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("ascend_quant_v2");
     int32_t axis = -100;
     int32_t dtype = -100;
@@ -59,8 +59,7 @@ TEST(OnnxNpuAscendQuantV2PluginTest, ParseAxisAndDtype)
 // 场景2/4：proto3 省略零值——属性存在但 i 键缺省，应按 0 写出（而不是按属性缺失跳过）
 TEST(OnnxNpuAscendQuantV2PluginTest, MissingIKeyDefaultsToZero)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2},{"name":"dtype","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2},{"name":"dtype","type":2}]})");
     ge::Operator op_dest = CreateOperator("ascend_quant_v2");
     int32_t axis = -100;
     int32_t dtype = -100;
@@ -75,8 +74,8 @@ TEST(OnnxNpuAscendQuantV2PluginTest, MissingIKeyDefaultsToZero)
 // 场景4：边界——属性名匹配但 type 不是 INT，按缺失处理（不写属性）
 TEST(OnnxNpuAscendQuantV2PluginTest, TypeMismatchIgnored)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(R"({"attribute":[{"name":"axis","type":1,"f":"1"},{"name":"dtype","type":7,"ints":[2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"axis","type":1,"f":"1"},{"name":"dtype","type":7,"ints":[2]}]})");
     ge::Operator op_dest = CreateOperator("ascend_quant_v2");
     int32_t axis = -100;
     int32_t dtype = -100;

@@ -161,7 +161,11 @@ static Status ParseParamsConv(const ge::Operator& op_src, ge::Operator& op)
     const int n = static_cast<int>(GetOnnxInputCount(op_src));
     op.SetAttr("input_num", n);
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op.SetAttr("name", onnx_op_name);
     op.DynamicInputRegister("args", n);
     op.DynamicOutputRegister("output", 1);
     op.SetAttr("original_type", "ai.onnx::11::Conv");

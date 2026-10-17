@@ -221,7 +221,11 @@ static Status ChangeInt8Format(ge::Operator& op, const size_t idx, ge::Format& f
 static Status ParseParamsInt8ConvRelu(const ge::Operator& op_src, ge::Operator& op)
 {
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op.SetAttr("name", onnx_op_name);
     // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
     int n = static_cast<int>(GetOnnxInputCount(op_src));
     op.SetAttr("input_num", n);

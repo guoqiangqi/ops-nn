@@ -155,7 +155,11 @@ static Status ParseParamsInt8Conv(const ge::Operator& op_src, ge::Operator& op_d
     }
 
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("strides", Int8ConvAttr.strides);
     op_dest.SetAttr("pads", Int8ConvAttr.pads);
     op_dest.SetAttr("dilations", Int8ConvAttr.dilations);

@@ -27,10 +27,22 @@
 
 namespace domi {
 
+// 统一从源算子取节点名：GetOpName 在取名失败时返回字面量 "None"，直接写进 name 属性会把
+// “取名失败”伪装成“取名成功”；统一入口在失败时返回 FAILED，避免静默生成同名子图节点。
+inline Status GetOpNameChecked(const ge::Operator& op, std::string& name)
+{
+    name = GetOpName(op);
+    if (name.empty() || name == "None") {
+        OP_LOGE("OnnxPlugin", "get op name from source operator failed.");
+        return FAILED;
+    }
+    return SUCCESS;
+}
+
 // 迁移前的 node->input_size() 在新接口下没有直接等价物：
-// ParseParams 阶段 op_src 的输入/输出描述尚未挂接，GetInputsSize()/GetOutputsSize() 恒为 0。
+// ParseParams 阶段 op_src 的输入/输出描述通常尚未挂接（GetInputsSize()/GetOutputsSize() 为 0），
 // GE 会把 ONNX 节点的输入/输出"名字列表"作为 attribute "input"/"output" 挂在源 Operator 上，
-// 列表长度即声明个数；取不到时再回退到描述符计数。
+// 列表长度即声明个数；取不到时回退到描述符计数（框架 UT 会显式挂接描述来覆盖这一分支）。
 inline int GetOnnxInputCount(const ge::Operator& source)
 {
     std::vector<ge::AscendString> names;

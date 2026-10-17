@@ -76,7 +76,11 @@ static Status ParseParamsNpuLSTMCell(const ge::Operator& op_src, ge::Operator& o
     op_dest.SetAttr("is_training", train);
     op_dest.SetAttr("flag_bias", flag_bias);
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "npu::1::NPULstmCell");
 
     // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数

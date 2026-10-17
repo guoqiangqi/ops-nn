@@ -13,6 +13,7 @@
  * \brief
  */
 #include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
 #include "register/register.h"
 #include "graph/operator.h"
 #include "graph/graph.h"
@@ -28,7 +29,11 @@ static Status ParseParamsNonZero(const ge::Operator& op_src, ge::Operator& op_de
 {
     // 本插件不解析任何 onnx 属性（迁移前 ParseParamsNonZero 也无属性遍历），
     // 解析结果与节点属性内容无关，恒为 SUCCESS；迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::NonZero");

@@ -186,7 +186,8 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
 
 static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // 迁移前 node->output_size()，解耦后等价读取 op_src 已挂接的输出个数，该检查先于属性解析
+    // 迁移前 node->output_size()；解耦后从 op_src 读 ONNX 声明个数（"output" 属性列表，
+    // 取不到时回退描述符计数）。声明了 Indices 输出（个数 != 1）时不支持转换。
     if (GetOnnxOutputCount(op_src) != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
         return FAILED;
@@ -207,7 +208,11 @@ static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_de
     }
 
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("dims", dims);
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("trans_2d", node_attr.trans_2d);

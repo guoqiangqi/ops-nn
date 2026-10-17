@@ -124,10 +124,9 @@ TEST(OnnxNpuScatterPluginTest, ReturnFailedWhenDimTypeMismatched)
 // 同时其中混入无关属性（名不匹配）不参与计数
 TEST(OnnxNpuScatterPluginTest, ReturnFailedWhenDimDuplicated)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"dim","type":2,"i":1},)"
-        R"({"name":"axis","type":2,"i":3},)"
-        R"({"name":"dim","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"dim","type":2,"i":1},)"
+                                               R"({"name":"axis","type":2,"i":3},)"
+                                               R"({"name":"dim","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("npu_scatter");
 
     EXPECT_EQ(domi::ParseParamsNPUScatter(op_src, op_dest), domi::FAILED);

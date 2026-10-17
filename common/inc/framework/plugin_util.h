@@ -60,17 +60,39 @@ inline std::string UnescapeOnnxString(const std::string& str)
         }
         const char esc = str[++i];
         switch (esc) {
-            case 'n': out.push_back('\n'); break;
-            case 'r': out.push_back('\r'); break;
-            case 't': out.push_back('\t'); break;
-            case 'v': out.push_back('\v'); break;
-            case 'f': out.push_back('\f'); break;
-            case 'a': out.push_back('\a'); break;
-            case 'b': out.push_back('\b'); break;
-            case '\\': out.push_back('\\'); break;
-            case '\'': out.push_back('\''); break;
-            case '"': out.push_back('"'); break;
-            case '?': out.push_back('?'); break;
+            case 'n':
+                out.push_back('\n');
+                break;
+            case 'r':
+                out.push_back('\r');
+                break;
+            case 't':
+                out.push_back('\t');
+                break;
+            case 'v':
+                out.push_back('\v');
+                break;
+            case 'f':
+                out.push_back('\f');
+                break;
+            case 'a':
+                out.push_back('\a');
+                break;
+            case 'b':
+                out.push_back('\b');
+                break;
+            case '\\':
+                out.push_back('\\');
+                break;
+            case '\'':
+                out.push_back('\'');
+                break;
+            case '"':
+                out.push_back('"');
+                break;
+            case '?':
+                out.push_back('?');
+                break;
             case 'x': {
                 int value = 0;
                 size_t digits = 0U;

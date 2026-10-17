@@ -17,7 +17,8 @@
  *   - alpha / beta 仅当 type=FLOAT 时生效（类型不符按缺失处理，取默认值）；
  *     FLOAT 而 f 字段缺省时按 0.0 取值（proto3 零值省略语义，会覆盖默认值）；
  *   - 非法 attribute JSON：返回 FAILED。
- * include 相对路径按仓内实际 UT 目录调整（建议放置：activation/hard_sigmoid/tests/ut/framework/test_hard_sigmoid_onnx_plugin.cpp）。
+ * include 相对路径按仓内实际 UT
+ * 目录调整（建议放置：activation/hard_sigmoid/tests/ut/framework/test_hard_sigmoid_onnx_plugin.cpp）。
  */
 
 #include <gtest/gtest.h>

@@ -9,6 +9,7 @@
  */
 
 #include "plugin_util.h"
+#include "nn_onnx_plugin_util.h"
 #include "register/register.h"
 #include "graph/operator.h"
 #include "graph/types.h"
@@ -183,7 +184,11 @@ static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operato
     const ge::Tensor valueTensor(tensorDesc, data, size);
     op_dest.SetAttr("value", valueTensor);
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     return SUCCESS;
 }
 

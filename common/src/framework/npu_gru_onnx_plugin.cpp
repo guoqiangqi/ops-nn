@@ -48,7 +48,11 @@ static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_des
     }
     op_dest.SetAttr("gate_order", "rzh");
     // 迁移前取 node->name()，解耦后取 op_src 的算子名
-    op_dest.SetAttr("name", GetOpName(op_src));
+    std::string onnx_op_name;
+    if (GetOpNameChecked(op_src, onnx_op_name) != SUCCESS) {
+        return FAILED;
+    }
+    op_dest.SetAttr("name", onnx_op_name);
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
     // 迁移前取 node->input_size()，解耦后优先读 ONNX 声明的输入个数（input 属性列表），取不到时回退描述符计数
     int input_size = static_cast<int>(GetOnnxInputCount(op_src));

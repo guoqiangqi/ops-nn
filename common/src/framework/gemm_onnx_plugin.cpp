@@ -109,12 +109,10 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
 
     op_dest.SetAttr("alpha", alpha_value);
     op_dest.SetAttr("beta", beta_value);
-    // 迁移前取 node->name()。解耦后优先取 op_src 的算子名（UT 断言 name == op_src 名）；
-    // ATC 转换时 op_src 可能尚未挂名，ParseOpToGraphGemm 会用 op.GetName() 兜底。
+    // 迁移前取 node->name()；解耦后统一从 op_src 取名，取名失败返回 FAILED（与其他插件一致）
     std::string src_name_str;
-    ge::AscendString src_name;
-    if (op_src.GetName(src_name) == ge::GRAPH_SUCCESS && src_name.GetString() != nullptr) {
-        src_name_str = src_name.GetString();
+    if (GetOpNameChecked(op_src, src_name_str) != SUCCESS) {
+        return FAILED;
     }
     op_dest.SetAttr("name", src_name_str);
     op_dest.SetAttr("transpose_x1", trans_a);
@@ -136,12 +134,6 @@ static Status ParseOpToGraphGemm(const ge::Operator& op, Graph& graph)
 {
     std::string ori_name;
     if (op.GetAttr("name", ori_name) != SUCCESS || ori_name.empty()) {
-        ge::AscendString op_node_name;
-        if (op.GetName(op_node_name) == ge::GRAPH_SUCCESS && op_node_name.GetString() != nullptr) {
-            ori_name = op_node_name.GetString();
-        }
-    }
-    if (ori_name.empty()) {
         OP_LOGE(GetOpName(op).c_str(), "get name from op failed.");
         return FAILED;
     }
