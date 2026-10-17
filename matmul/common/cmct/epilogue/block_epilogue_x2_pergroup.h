@@ -80,10 +80,9 @@ public:
         return groupResult_[slot];
     }
 
-    __aicore__ inline void BeginConsumeGroup(uint64_t m0Index, uint64_t group,
-                                              uint32_t actualM, uint32_t actualN)
+    __aicore__ inline void BeginConsumeGroup(uint64_t m0Index, uint64_t group, uint8_t slot, uint32_t actualM,
+                                             uint32_t actualN)
     {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
         AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
         WaitRingReady(slot);
         // No group DMA: FIX has already written groupResult_[slot]. Relay
@@ -97,9 +96,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
     }
 
-    __aicore__ inline void EndConsumeGroup(uint64_t group)
+    __aicore__ inline void EndConsumeGroup(uint8_t slot)
     {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
         // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
         // Return the UB credit only after Vector has finished reading the slot.
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
