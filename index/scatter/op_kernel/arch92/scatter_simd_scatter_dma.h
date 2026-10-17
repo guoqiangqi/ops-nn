@@ -320,6 +320,9 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
         ScatterDataCopy(yGm_, yLocal, offsetLocal, scatterParams);
         inQueue_.FreeTensor(yLocal);
         offsetQue_.FreeTensor(offsetLocal);
+        event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+        SetFlag<HardEvent::MTE3_V>(eventMTE32V);
+        WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
     }
 }
 

@@ -13,15 +13,19 @@
  * \brief
  */
 
-#include "../arch35/scatter_nd.h"
-#include "../arch35/scatter_nd_deterministic.h"
-#include "../arch35/scatter_nd_empty.h"
-#include "scatter_nd_dma.h"
+#include "arch35/scatter_nd.h"
+#include "arch35/scatter_nd_deterministic.h"
+#include "arch35/scatter_nd_empty.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#include "arch92/scatter_nd_dma.h"
+#endif
 
 using namespace ScatterNdSimt;
 using namespace ScatterNdDeterministic;
 using namespace ScatterNdEmpty;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
 using namespace ScatterNdDmaSimd;
+#endif
 
 namespace {
 #define INT_INT_INT32_TILING_KEY 101
@@ -58,21 +62,28 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
     if (TILING_KEY_IS(INT_INT_INT32_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, int32_t, int32_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
-        } else {
+        } else
+#endif
+        {
             ScatterNd<int32_t, int32_t, uint32_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_HALF_INT32_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, half, int32_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<half, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -82,11 +93,15 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_FLOAT_INT32_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, float, int32_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<float, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -120,21 +135,28 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_INT_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, int32_t, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
-        } else {
+        } else
+#endif
+        {
             ScatterNd<int32_t, int32_t, uint64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_HALF_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, half, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<half, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -144,11 +166,15 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT_FLOAT_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int32_t, float, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<float, int32_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -158,21 +184,28 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_INT_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int64_t, int32_t, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
-        } else {
+        } else
+#endif
+        {
             ScatterNd<int64_t, int32_t, uint64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_HALF_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int64_t, half, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<half, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
@@ -182,11 +215,15 @@ extern "C" __global__ __aicore__ void scatter_nd(GM_ADDR indices, GM_ADDR x, GM_
             op.Process(&tilingData);
         }
     } else if (TILING_KEY_IS(INT64_FLOAT_INT64_TILING_KEY)) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
         if (tilingData.isScatterDataCopy) {
             ScatterNdDma<int64_t, float, int64_t> op;
             op.Init(indices, x, shape, y, &tilingData, &pipe);
             op.Process(&tilingData);
         } else if (tilingData.isDeterminTemplate) {
+#else
+        if (tilingData.isDeterminTemplate) {
+#endif
             ScatterNdDeterministicImpl<float, int64_t> op(tilingData, pipe);
             op.Init(indices, x, y, userWS);
             op.Process();
