@@ -14,14 +14,14 @@
  */
 
 #include <type_traits>
-#include "../../index/arch35/index.h"
-#include "../../index/arch35/index_no_continuous.h"
-#include "index_put_v2_simd.h"
+#include "../index/arch35/index.h"
+#include "../index/arch35/index_no_continuous.h"
+#include "arch35/index_put_v2_simd.h"
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
-#include "../arch92/index_put_v2_simd_dma.h"
+#include "arch92/index_put_v2_simd_dma.h"
 #endif
-#include "index_put_v2_tiling_key.h"
-#include "index_put_v2_tiling_data.h"
+#include "arch35/index_put_v2_tiling_key.h"
+#include "arch35/index_put_v2_tiling_data.h"
 
 using namespace IndexPutV2;
 
