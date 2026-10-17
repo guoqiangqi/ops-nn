@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,7 +18,7 @@ namespace ge {
 * @brief Calculates the backward outputs of the function "GLU".
 
 * @par Inputs:
-* @li y_grad: A Tensor. Must be one of the following types: float16, float32.
+* @li y_grad: A Tensor. Must be one of the following types: float16, float32, bfloat16.
 * @li x: A Tensor of the same type as `y_grad`, but with a size that is twice as large as `y_grad` along the axis `dim`.
 
 * @par Attributes:
@@ -32,11 +32,11 @@ namespace ge {
 */
 
 REG_OP(GLUGrad)
-      .INPUT(y_grad, TensorType::FloatingDataType())
-      .INPUT(x, TensorType::FloatingDataType())
-      .OUTPUT(x_grad, TensorType::FloatingDataType())
-      .ATTR(dim, Int, -1)
-      .OP_END_FACTORY_REG(GLUGrad)
-}
+    .INPUT(y_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(x_grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .ATTR(dim, Int, -1)
+    .OP_END_FACTORY_REG(GLUGrad)
+} // namespace ge
 
 #endif
