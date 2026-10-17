@@ -21,6 +21,8 @@
 namespace {
 
 constexpr uint64_t MTE2_MIN_LOAD_SIZE = 32768UL;
+// 960(DAV_9201/9202)算法专属（源自ops-nn-dev cann_out）
+constexpr uint64_t HIF4_GROUP_SIZE = 64UL;
 constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32UL * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64UL * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
@@ -75,7 +77,10 @@ L1TilingDataCalculator::L1TilingDataCalculator(const QuantBatchMatmulInfo& input
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
 {
     l1TilingData_ = L1TilingData();
-    if (!ValidateInput() || !InitLeftL1Size()) {
+    if (!ValidateInput()) {
+        return false;
+    }
+    if (!InitLeftL1Size()) {
         return false;
     }
     bool computeResult = false;
@@ -179,18 +184,21 @@ bool L1TilingDataCalculator::InitLeftL1Size()
 
 bool L1TilingDataCalculator::ComputeL1TilingDefault()
 {
-    if (inputParams_.isMxPerGroup) {
+    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
         uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
         uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
-        uint64_t scaleBaseK = ops::CeilAlign(ops::CeilDiv(baseK_, qmmv3_tiling_const::MX_GROUP_SIZE),
-                                             qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE);
+        // MX：32元素/组、每组2个e8m0值（对齐到2倍基）；HIF4：64元素/组、每组1个hif4_scale值（直除）。
+        uint64_t scaleBaseK = inputParams_.isMxPerGroup ?
+                                  ops::CeilAlign(ops::CeilDiv(baseK_, qmmv3_tiling_const::MX_GROUP_SIZE),
+                                                 qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE) :
+                                  ops::CeilDiv(baseK_, HIF4_GROUP_SIZE);
         uint64_t baseScaleASize = GetSizeWithDataType(scaleBaseK * baseM_, inputParams_.perTokenScaleDtype);
         uint64_t baseScaleBSize = GetSizeWithDataType(scaleBaseK * baseN_, inputParams_.scaleDtype);
         uint64_t baseL1Size = baseASize + baseBSize + baseScaleASize + baseScaleBSize;
         OP_TILING_CHECK(
             baseL1Size == 0UL,
             CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                  "Invalid MX L1 divisor: baseL1Size(%lu) should be greater than 0.", baseL1Size),
+                                  "Invalid MX/HIF4 L1 divisor: baseL1Size(%lu) should be greater than 0.", baseL1Size),
             return false);
         uint64_t depthInit = GetDepthA1B1();
         l1TilingData_.depthKa_ = depthInit;
@@ -289,6 +297,7 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
                                                    uint64_t baseBSize, bool requireKAxisTailMte2Align)
 {
     uint64_t kL1 = std::min(stepK * baseK_, targetK);
+    // 当前KL1是否256B对齐
     if (requireKAxisTailMte2Align && !IsKAxisTailMte2Aligned(kL1, inputParams_)) {
         return false;
     }
@@ -300,12 +309,15 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
     l1TilingData_.scaleFactorB_ = qmmv3_tiling_const::SCALER_FACTOR_MIN;
 
     uint64_t usedL1Size = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
+    // 超l1,当前解也无效，如果不超l1 则可以将当前解返回。
     if (usedL1Size > leftL1Size_) {
         return false;
     }
     if (!inputParams_.isMxPerGroup) {
         return true;
     }
+
+    // 计算scale的多载系数，如果不
     if (!CalScaleFactorsStreamK(baseASize, baseBSize, targetK)) {
         return false;
     }
@@ -316,6 +328,7 @@ bool L1TilingDataCalculator::TryApplyStreamKL1Step(uint64_t stepK, uint64_t targ
 bool L1TilingDataCalculator::SearchStreamKL1Step(uint64_t stepKMax, uint64_t targetK, uint64_t baseASize,
                                                  uint64_t baseBSize, bool requireKAxisTailMte2Align)
 {
+    // stepk 最大到最小值
     for (uint64_t stepKOffset = 0UL; stepKOffset < stepKMax; ++stepKOffset) {
         uint64_t stepK = stepKMax - stepKOffset;
         if (TryApplyStreamKL1Step(stepK, targetK, baseASize, baseBSize, requireKAxisTailMte2Align)) {
@@ -333,6 +346,7 @@ bool L1TilingDataCalculator::ComputeL1TilingStreamK()
     uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
     bool needKAxisTailMte2Align = !inputParams_.transA || inputParams_.transB;
     for (uint32_t alignPass = 0U; alignPass < qmmv3_tiling_const::DOUBLE_BUFFER_NUM; ++alignPass) {
+        //
         bool requireKAxisTailMte2Align = needKAxisTailMte2Align && alignPass == 0U;
         if (SearchStreamKL1Step(stepKMax, targetK, baseASize, baseBSize, requireKAxisTailMte2Align)) {
             return true;
@@ -380,7 +394,7 @@ bool L1TilingDataCalculator::CalStepKs()
             l1TilingData_.stepKb_ = limitedStepKb;
         }
     }
-    if (inputParams_.isMxPerGroup) {
+    if (inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup) {
         // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
         l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
         l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
@@ -408,11 +422,12 @@ bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBS
     uint64_t stepK = std::min(l1TilingData_.stepKa_, l1TilingData_.stepKb_);
     uint64_t kL1 = stepK * baseK_;
 
-    // One MX scale group covers 64 K elements and stores two scale values. A/B scale buffers are double-buffered,
-    // so this is the L1 cost for extending scaleKL1 by one 64-element group.
+    // One scale group covers 64 K elements: MX stores two e8m0 values, HIF4 stores one hif4_scale value (4B).
+    // A/B scale buffers are double-buffered, so this is the L1 cost for extending scaleKL1 by one 64-element group.
+    const uint64_t scaleValsPerGroup = inputParams_.isHif4PerGroup ? 1UL : qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
     uint64_t scaleGroupL1Size = (GetSizeWithDataType(baseM_, inputParams_.perTokenScaleDtype) +
                                  GetSizeWithDataType(baseN_, inputParams_.scaleDtype)) *
-                                qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+                                scaleValsPerGroup * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     OP_TILING_CHECK(scaleGroupL1Size == 0UL || kL1 == 0UL,
                     CUBE_INNER_ERR_REPORT(
                         inputParams_.opName,
