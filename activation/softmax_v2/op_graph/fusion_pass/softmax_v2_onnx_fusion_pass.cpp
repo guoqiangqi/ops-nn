@@ -57,6 +57,8 @@ struct SoftmaxInfo {
     int64_t axis = 0;
     DataType dtype = DT_FLOAT;
     Format format = FORMAT_ND;
+    DataType out_dtype = DT_FLOAT;   // 原节点输出 dtype（half_to_float=true 时与输入不同）
+    Format out_format = FORMAT_ND;
     bool half_to_float = false;
     bool valid = false;
 };
@@ -97,6 +99,16 @@ SoftmaxInfo GetSoftmaxInfo(const GNode& softmax_node)
     int64_t raw_axis = axes[0];
     info.axis = raw_axis >= 0 ? raw_axis : raw_axis + static_cast<int64_t>(info.dims.size());
     (void)softmax_node.GetAttr(AscendString("half_to_float"), info.half_to_float);
+
+    // 读取原节点输出 desc（half_to_float=true 时输出 dtype 可能与输入不同）
+    TensorDesc output_desc;
+    if (softmax_node.GetOutputDesc(0, output_desc) == GRAPH_SUCCESS) {
+        info.out_dtype = output_desc.GetDataType();
+        info.out_format = output_desc.GetFormat();
+    } else {
+        info.out_dtype = info.dtype;
+        info.out_format = info.format;
+    }
     info.valid = true;
     return info;
 }
@@ -251,9 +263,9 @@ GraphUniqPtr ASoftmaxFusionPass::Replacement(const std::unique_ptr<MatchResult>&
 
     auto softmax_out = BuildSoftmaxV2Node(graph_builder, reshape1_out, {1}, info.half_to_float);
     GNode softmax_new_node = *softmax_out.GetProducer();
-    SetNodeOutputDesc(softmax_new_node, 0, {dim_1, dim_2}, info.dtype, info.format);
+    SetNodeOutputDesc(softmax_new_node, 0, {dim_1, dim_2}, info.out_dtype, info.out_format);
 
-    auto reshape2_out = BuildReshapeNode(graph_builder, softmax_out, info.dims, info.dtype, info.format,
+    auto reshape2_out = BuildReshapeNode(graph_builder, softmax_out, info.dims, info.out_dtype, info.out_format,
                                          "ReshapeRestore");
 
     GraphUniqPtr replace_graph = graph_builder.BuildAndReset({reshape2_out});
