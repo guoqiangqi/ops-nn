@@ -57,6 +57,7 @@ struct SoftmaxInfo {
     int64_t axis = 0;
     DataType dtype = DT_FLOAT;
     Format format = FORMAT_ND;
+    bool half_to_float = false;
     bool valid = false;
 };
 
@@ -95,6 +96,7 @@ SoftmaxInfo GetSoftmaxInfo(const GNode& softmax_node)
 
     int64_t raw_axis = axes[0];
     info.axis = raw_axis >= 0 ? raw_axis : raw_axis + static_cast<int64_t>(info.dims.size());
+    (void)softmax_node.GetAttr(AscendString("half_to_float"), info.half_to_float);
     info.valid = true;
     return info;
 }
@@ -164,7 +166,7 @@ es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& graph_builder, const es:
 }
 
 es::EsTensorHolder BuildSoftmaxV2Node(es::EsGraphBuilder& graph_builder, const es::EsTensorHolder& input,
-                                      const std::vector<int64_t>& axes)
+                                      const std::vector<int64_t>& axes, bool half_to_float)
 {
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
@@ -177,7 +179,7 @@ es::EsTensorHolder BuildSoftmaxV2Node(es::EsGraphBuilder& graph_builder, const e
                              .IrDefAttrs({{"axes", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt",
                                           es::CreateFrom(axes)},
                                          {"half_to_float", es::CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                                          es::CreateFrom(false)}})
+                                          es::CreateFrom(half_to_float)}})
                              .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), softmax_node, 0);
     return es::EsTensorHolder(c_builder->GetTensorHolderFromNode(softmax_node, 0));
@@ -247,7 +249,7 @@ GraphUniqPtr ASoftmaxFusionPass::Replacement(const std::unique_ptr<MatchResult>&
 
     auto reshape1_out = BuildReshapeNode(graph_builder, x, {dim_1, dim_2}, info.dtype, info.format, "ReshapeFlatten");
 
-    auto softmax_out = BuildSoftmaxV2Node(graph_builder, reshape1_out, {1});
+    auto softmax_out = BuildSoftmaxV2Node(graph_builder, reshape1_out, {1}, info.half_to_float);
     GNode softmax_new_node = *softmax_out.GetProducer();
     SetNodeOutputDesc(softmax_new_node, 0, {dim_1, dim_2}, info.dtype, info.format);
 
