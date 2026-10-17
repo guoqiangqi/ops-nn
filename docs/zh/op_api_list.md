@@ -318,6 +318,7 @@
 | [aclnnLeakyRelu&aclnnInplaceLeakyRelu](../../activation/leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md) | 激活函数，用于解决Relu函数在输入小于0时输出为0的问题，避免神经元无法更新参数。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnLeakyReluBackward](../../activation/leaky_relu_grad/docs/aclnnLeakyReluBackward.md) | LeakyRelu激活函数反向。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnLinalgVectorNorm](../../norm/lp_norm_v2/docs/aclnnLinalgVectorNorm.md) | 计算输入张量的向量范数。 | 默认非确定性实现，支持配置开启 | 默认确定性实现 |
+| [aclnnLpNormReduceV2](../../norm/lp_norm_reduce_v2/docs/aclnnLpNormReduceV2.md) | 计算Lp范数的归约阶段，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。 | - | 默认确定性实现 |
 | [aclnnLogit](../../loss/logit/docs/aclnnLogit.md) | 该算子是概率到对数几率（log-odds）转换的一个数学运算，常用于概率值的反变换。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnLogitGrad](../../loss/logit_grad/docs/aclnnLogitGrad.md) | 完成aclnnLogit的反向传播。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnLogSigmoid](../../activation/log_sigmoid/docs/aclnnLogSigmoid.md) | 对输入张量逐元素实现LogSigmoid运算。 | 默认确定性实现 | 默认确定性实现 |

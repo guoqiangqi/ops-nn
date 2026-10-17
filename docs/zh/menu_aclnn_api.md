@@ -286,6 +286,7 @@
 - [aclnnLeakyRelu&aclnnInplaceLeakyRelu](../../activation/leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu.md)
 - [aclnnLeakyReluBackward](../../activation/leaky_relu_grad/docs/aclnnLeakyReluBackward.md)
 - [aclnnLinalgVectorNorm](../../norm/lp_norm_v2/docs/aclnnLinalgVectorNorm.md)
+- [aclnnLpNormReduceV2](../../norm/lp_norm_reduce_v2/docs/aclnnLpNormReduceV2.md)
 - [aclnnLogSigmoid](../../activation/log_sigmoid/docs/aclnnLogSigmoid.md)
 - [aclnnLogSigmoidBackward](../../activation/logsigmoid_grad/docs/aclnnLogSigmoidBackward.md)
 - [aclnnLogSigmoidForward](../../activation/log_sigmoid/docs/aclnnLogSigmoidForward.md)
