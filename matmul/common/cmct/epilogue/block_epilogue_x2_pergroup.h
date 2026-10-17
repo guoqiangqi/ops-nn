@@ -80,7 +80,8 @@ public:
         return groupResult_[slot];
     }
 
-    __aicore__ inline void ConsumeGroup(uint64_t m0Index, uint64_t group, uint32_t actualM, uint32_t actualN)
+    __aicore__ inline void BeginConsumeGroup(uint64_t m0Index, uint64_t group,
+                                              uint32_t actualM, uint32_t actualN)
     {
         const uint8_t slot = static_cast<uint8_t>(group & 1UL);
         AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
@@ -90,9 +91,17 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
-        // V -> MTE2 -> FIX releases the destination only after Vector reads it.
-        // Alternating UB slots does not by itself enable cross-group overlap.
+        // Only publish Vector completion here. The kernel delays the matching
+        // wait/credit relay until after the next group has been produced, so
+        // that group's Cube/FixPipe can overlap this Vector accumulation.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+    }
+
+    __aicore__ inline void EndConsumeGroup(uint64_t group)
+    {
+        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+        // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
+        // Return the UB credit only after Vector has finished reading the slot.
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         NotifyRingCredit(slot);
     }

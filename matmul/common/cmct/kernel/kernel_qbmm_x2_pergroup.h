@@ -67,14 +67,37 @@ private:
                 halfTile.mOffset += m0Offset;
                 halfTile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
                     m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
-                for (uint64_t group = 0; group < groupCount_; ++group) {
-                    const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-                    const uint64_t kOffset = group * groupSizeK;
-                    const uint32_t groupK = static_cast<uint32_t>(
-                        QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-                    groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
-                    aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
+                if (groupCount_ == 0UL) {
+                    continue;
                 }
+
+                // Prologue: produce group 0 and launch its Vector reduction.
+                // BeginConsumeGroup only publishes V completion; it does not
+                // wait for the Vector pipe or return the UB slot credit.
+                uint64_t group = 0UL;
+                uint64_t kOffset = 0UL;
+                uint32_t groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                    groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k)));
+                groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(0U));
+                aiv.BeginConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
+
+                // Steady state: Cube/FixPipe of group g overlaps Vector of
+                // group g-1. Finish the previous Vector task before launching
+                // the next one because the epilogue intentionally owns one
+                // V_MTE2 completion event id.
+                for (group = 1UL; group < groupCount_; ++group) {
+                    const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+                    kOffset = group * groupSizeK;
+                    groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                        groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
+                    groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
+                    aiv.EndConsumeGroup(group - 1UL);
+                    aiv.BeginConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
+                }
+
+                // Epilogue: the final group has no following Cube work to hide
+                // its Vector tail, but its slot must be returned before reuse.
+                aiv.EndConsumeGroup(groupCount_ - 1UL);
             }
             aiv.StoreTile(tile);
         }
