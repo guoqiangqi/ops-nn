@@ -8,57 +8,60 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 
-static Status ParseParamsAscendAntiQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        float scale = 0.0;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "scale" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
+                scale = ReadOnnxFloat(attr);
+                break;
+            }
+        }
+
+        float offset = 0.0;
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "offset" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
+                offset = ReadOnnxFloat(attr) * (-1);
+                break;
+            }
+        }
+
+        op_dest.SetAttr("scale", scale);
+        op_dest.SetAttr("offset", offset);
+
+        int dtype = 0; // DT_FLOAT
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "dtype" && attr.value("type", 0) == OpsNnOnnx::INT) {
+                dtype = attr.value("i", int64_t{0});
+                break;
+            }
+        }
+
+        bool sqrt_mode = false;
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "sqrt_mode" && attr.value("i", int64_t{0}) != 0) {
+                sqrt_mode = true;
+                break;
+            }
+        }
+
+        op_dest.SetAttr("dtype", dtype);
+        op_dest.SetAttr("sqrt_mode", sqrt_mode);
+
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    float scale = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-            break;
-        }
-    }
-
-    float offset = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f() * (-1);
-            break;
-        }
-    }
-
-    op_dest.SetAttr("scale", scale);
-    op_dest.SetAttr("offset", offset);
-
-    int dtype = 0; // DT_FLOAT
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dtype = attr.i();
-            break;
-        }
-    }
-
-    bool sqrt_mode = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "sqrt_mode" && attr.i() != 0) {
-            sqrt_mode = true;
-            break;
-        }
-    }
-
-    op_dest.SetAttr("dtype", dtype);
-    op_dest.SetAttr("sqrt_mode", sqrt_mode);
-
-    return SUCCESS;
 }
 
 // register AscendAntiQuant op info to GE
@@ -72,6 +75,6 @@ REGISTER_CUSTOM_OP("AscendAntiQuant")
                    ge::AscendString("ai.onnx::18::AscendAntiQuant"), ge::AscendString("ai.onnx::19::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::20::AscendAntiQuant"), ge::AscendString("ai.onnx::21::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::22::AscendAntiQuant")})
-    .ParseParamsFn(ParseParamsAscendAntiQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendAntiQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

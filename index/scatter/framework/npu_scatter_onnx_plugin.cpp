@@ -13,40 +13,42 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
 // Required attr judge
 static const int REQ_ATTR_NUM = 1;
 
-static Status ParseParamsNPUScatter(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNPUScatter(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    try {
+        // The initialization of required attribute count
+        int req_attr_count = 0;
 
-    // The initialization of required attribute count
-    int req_attr_count = 0;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dim = attr.i();
-            op_dest.SetAttr("dimension", dim);
-            ++req_attr_count;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "dim" && attr.value("type", 0) == OpsNnOnnx::INT) {
+                int dim = attr.value("i", int64_t{0});
+                op_dest.SetAttr("dimension", dim);
+                ++req_attr_count;
+            }
         }
-    }
 
-    // Node must have required attribute dim
-    if (req_attr_count != REQ_ATTR_NUM) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Node must have attr dim.");
+        // Node must have required attribute dim
+        if (req_attr_count != REQ_ATTR_NUM) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "Node must have attr dim.");
+            return FAILED;
+        }
+
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    return SUCCESS;
 }
 
 // register Scatter op info to GE
@@ -57,6 +59,6 @@ REGISTER_CUSTOM_OP("ArgMaxGrad")
                    ge::AscendString("ai.onnx::14::NPUScatter"), ge::AscendString("ai.onnx::15::NPUScatter"),
                    ge::AscendString("ai.onnx::16::NPUScatter"), ge::AscendString("ai.onnx::17::NPUScatter"),
                    ge::AscendString("ai.onnx::18::NPUScatter")})
-    .ParseParamsFn(ParseParamsNPUScatter)
+    .ParseParamsByOperatorFn(ParseParamsNPUScatter)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

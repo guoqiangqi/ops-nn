@@ -39,6 +39,23 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         endif()
     endif()
 
+    # Framework parsers are host-only and must also be tested for operators whose
+    # device implementation is not selected for the current compute unit.
+    if(OP_HOST_UT OR UT_TEST_ALL)
+        foreach(_category ${OP_CATEGORY_LIST})
+            if(ENABLE_EXPERIMENTAL)
+                set(_framework_root ${OPS_NN_DIR}/experimental/${_category})
+            else()
+                set(_framework_root ${OPS_NN_DIR}/${_category})
+            endif()
+            file(GLOB _framework_ut_dirs ${_framework_root}/*/tests/ut/framework)
+            foreach(_framework_ut_dir ${_framework_ut_dirs})
+                add_modules_ut_sources(HOSTNAME ${OP_FRAMEWORK_MODULE_NAME}
+                                       MODE PRIVATE DIR ${_framework_ut_dir})
+            endforeach()
+        endforeach()
+    endif()
+
     ## add ophost_nn_ut so
     if(TARGET ${OPHOST_NAME}_infer_obj)
         message(STATUS "Found infershape file.")
