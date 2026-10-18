@@ -8,29 +8,32 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 
-static Status ParseParamsAscendDequantS16(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendDequantS16(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        bool relu_flag = false;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "relu_flag" && attr.value("i", int64_t{0}) != 0) {
+                relu_flag = true;
+                break;
+            }
+        }
+
+        op_dest.SetAttr("relu_flag", relu_flag);
+
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
-            relu_flag = true;
-            break;
-        }
-    }
-
-    op_dest.SetAttr("relu_flag", relu_flag);
-
-    return SUCCESS;
 }
 
 // register AscendDequantS16 op info to GE
@@ -44,6 +47,6 @@ REGISTER_CUSTOM_OP("AscendDequantS16")
                    ge::AscendString("ai.onnx::18::AscendDequantS16"), ge::AscendString("ai.onnx::19::AscendDequantS16"),
                    ge::AscendString("ai.onnx::20::AscendDequantS16"), ge::AscendString("ai.onnx::21::AscendDequantS16"),
                    ge::AscendString("ai.onnx::22::AscendDequantS16")})
-    .ParseParamsFn(ParseParamsAscendDequantS16)
+    .ParseParamsByOperatorFn(ParseParamsAscendDequantS16)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

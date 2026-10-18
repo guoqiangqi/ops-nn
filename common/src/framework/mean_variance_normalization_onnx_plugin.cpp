@@ -12,7 +12,7 @@
  * \file mean_variance_normalization_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 static const int OUTPUT_SIZE = 1;
@@ -23,13 +23,13 @@ struct MeanVarianceNormalizationAttr {
     bool set_axes_flag = false;
 };
 
-static Status UpdateAttrFromOnnx(const ge::onnx::NodeProto* node, MeanVarianceNormalizationAttr& node_attr)
+static Status UpdateAttrFromOnnx(const nlohmann::json& attrs, MeanVarianceNormalizationAttr& node_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axes" && attr.type() == ge::onnx::AttributeProto::INTS) {
+    for (const auto& attr : attrs) {
+        if (attr.value("name", "") == "axes" && attr.value("type", 0) == OpsNnOnnx::INTS) {
             node_attr.set_axes_flag = true;
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.v_axes.push_back(attr.ints(i));
+            for (int i = 0; i < attr.value("ints", std::vector<int64_t>{}).size(); i++) {
+                node_attr.v_axes.push_back(attr.at("ints").at(i).get<int64_t>());
             }
         }
     }
@@ -48,28 +48,32 @@ static Status SetAttrToDesc(ge::Operator& op_dest, MeanVarianceNormalizationAttr
     return SUCCESS;
 }
 
-static Status ParseParamsMeanVarianceNormalization(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMeanVarianceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    int op_output_size = node->output_size();
-    if (op_output_size != OUTPUT_SIZE) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "The output of Indices is not support, transforming failed.");
-        return FAILED;
-    }
-    MeanVarianceNormalizationAttr node_attr;
-    if (UpdateAttrFromOnnx(node, node_attr) != SUCCESS) {
-        return FAILED;
-    }
+    try {
+        int op_output_size = ReadOnnxOutputCount(op_src);
+        if (op_output_size != OUTPUT_SIZE) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "The output of Indices is not support, transforming failed.");
+            return FAILED;
+        }
+        MeanVarianceNormalizationAttr node_attr;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        if (UpdateAttrFromOnnx(attrs, node_attr) != SUCCESS) {
+            return FAILED;
+        }
 
-    if (SetAttrToDesc(op_dest, node_attr) != SUCCESS) {
+        if (SetAttrToDesc(op_dest, node_attr) != SUCCESS) {
+            return FAILED;
+        }
+
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("MVNV2")
@@ -84,6 +88,6 @@ REGISTER_CUSTOM_OP("MVNV2")
                    ge::AscendString("ai.onnx::16::MeanVarianceNormalization"),
                    ge::AscendString("ai.onnx::17::MeanVarianceNormalization"),
                    ge::AscendString("ai.onnx::18::MeanVarianceNormalization")})
-    .ParseParamsFn(ParseParamsMeanVarianceNormalization)
+    .ParseParamsByOperatorFn(ParseParamsMeanVarianceNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

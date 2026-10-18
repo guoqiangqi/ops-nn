@@ -178,6 +178,7 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE
         ${OP_FRAMEWORK_MODULE_NAME}_cases_obj
         opbase_ut_common
+        runtime
     )
 endfunction()
 
