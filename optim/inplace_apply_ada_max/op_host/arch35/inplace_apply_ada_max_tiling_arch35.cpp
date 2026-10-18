@@ -95,8 +95,7 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, const gert::Storage
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16};
     if (supportedDtypes.count(dtype) == 0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var",
-                                              ge::TypeUtils::DataTypeToAscendString(dtype).GetString(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var", ge::TypeUtils::DataTypeToAscendString(dtype).GetString(),
                                               "dtype must be DT_FLOAT or DT_FLOAT16");
         return ge::GRAPH_FAILED;
     }

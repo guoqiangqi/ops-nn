@@ -132,9 +132,9 @@ static std::vector<gert::StorageShape> MakeShapes(const gert::Shape& varShape)
     gert::StorageShape varS;
     varS.MutableOriginShape() = varShape;
     varS.MutableStorageShape() = varShape;
-    shapes.push_back(varS); // var
-    shapes.push_back(varS); // m
-    shapes.push_back(varS); // v
+    shapes.push_back(varS);       // var
+    shapes.push_back(varS);       // m
+    shapes.push_back(varS);       // v
     for (int i = 0; i < 5; ++i) { // beta1_power / lr / beta1 / beta2 / epsilon: scalar [1]
         gert::Shape scalar = {1};
         gert::StorageShape s;

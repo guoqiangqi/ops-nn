@@ -4,7 +4,7 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You should not use this file except in compliance with the License.
+# Please refer to the License for details. You may not use this file except in compliance with the License.
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
@@ -57,9 +57,13 @@ Import discipline: torch is imported lazily inside function bodies only —
 TTK loads this file inside the aclnn process where aclrt is already
 initialized, and a module-level competitor-framework import risks SIGSEGV.
 """
+
 import numpy
 
-__spec__ = {"inplace_apply_ada_max": "InplaceApplyAdaMaxTestSpec", "InplaceApplyAdaMax": "InplaceApplyAdaMaxTestSpec"}
+__spec__ = {
+    "inplace_apply_ada_max": "InplaceApplyAdaMaxTestSpec",
+    "InplaceApplyAdaMax": "InplaceApplyAdaMaxTestSpec",
+}
 
 
 def _is_low_precision(dtype_str):
@@ -70,8 +74,19 @@ def _is_low_precision(dtype_str):
 class InplaceApplyAdaMaxTestSpec:
     """InplaceApplyAdaMax 算子测试规范（kernel 流程，numpy 入参）。"""
 
-    def golden(var, m, v, beta1_power, lr, beta1, beta2, epsilon, grad,
-               use_locking=False, **kwargs):
+    def golden(
+        var,
+        m,
+        v,
+        beta1_power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        use_locking=False,
+        **kwargs,
+    ):
         import torch
 
         input_dtypes = kwargs.get("input_dtypes", [])
@@ -117,21 +132,19 @@ class InplaceApplyAdaMaxTestSpec:
             grad = grad.to(torch.float32)
 
         # === Computation (all in FP32 when upcast) ===
-        m_out = torch.add(
-            torch.mul(beta1, m),
-            torch.mul(torch.sub(1.0, beta1), grad))
+        m_out = torch.add(torch.mul(beta1, m), torch.mul(torch.sub(1.0, beta1), grad))
 
-        v_out = torch.maximum(
-            torch.mul(beta2, v),
-            torch.abs(grad))
+        v_out = torch.maximum(torch.mul(beta2, v), torch.abs(grad))
 
         _lr_f64 = numpy.float64(lr.cpu().item())
         _b1p_f64 = numpy.float64(beta1_power.cpu().item())
-        lr_adj = torch.tensor(numpy.float32(_lr_f64 / (numpy.float64(1.0) - _b1p_f64)), dtype=m_out.dtype)
+        lr_adj = torch.tensor(
+            numpy.float32(_lr_f64 / (numpy.float64(1.0) - _b1p_f64)), dtype=m_out.dtype
+        )
 
         var_out = torch.sub(
-            var,
-            torch.mul(lr_adj, torch.div(m_out, torch.add(v_out, epsilon))))
+            var, torch.mul(lr_adj, torch.div(m_out, torch.add(v_out, epsilon)))
+        )
 
         # === Cast back to original dtype for FP16 (matching kernel output) ===
         if "float16" in orig_dtype.lower():

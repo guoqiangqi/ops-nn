@@ -158,9 +158,9 @@ static std::vector<gert::StorageShape> MakeShapes(const gert::Shape& varShape)
     gert::StorageShape varS;
     varS.MutableOriginShape() = varShape;
     varS.MutableStorageShape() = varShape;
-    shapes.push_back(varS); // var
-    shapes.push_back(varS); // m
-    shapes.push_back(varS); // v
+    shapes.push_back(varS);       // var
+    shapes.push_back(varS);       // m
+    shapes.push_back(varS);       // v
     for (int i = 0; i < 5; ++i) { // beta1_power / lr / beta1 / beta2 / epsilon: scalar [1]
         gert::Shape scalar = {1};
         gert::StorageShape s;
@@ -231,7 +231,7 @@ TEST_F(InplaceApplyAdaMaxTilingRankGuardTest, tiling_fp32_rank2_inner_dominant_l
     auto res = RunTilingFuncWithTd(MakeShapes(varShape), MakeDtypes(ge::DT_FLOAT));
     EXPECT_EQ(res.status, ge::GRAPH_SUCCESS);
     const auto& td = res.td;
-    EXPECT_EQ(td.tilingKey, 0); // 400000 % 8 == 0 -> align branch
+    EXPECT_EQ(td.tilingKey, 0);       // 400000 % 8 == 0 -> align branch
     EXPECT_EQ(td.perBufBytes, 28160); // (253952/9) & ~255, 256B vector-reg width
     EXPECT_EQ(td.maxBroShape[0], 1);
     EXPECT_EQ(td.maxBroShape[1], 1);
