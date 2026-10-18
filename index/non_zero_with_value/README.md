@@ -69,7 +69,7 @@
     <tr>
       <td>transpose</td>
       <td>属性</td>
-      <td>标识index排布，仅支持true（坐标主序）。</td>
+      <td>标识index排布，省略时默认为true；仅支持true（坐标主序）。</td>
       <td>BOOL</td>
       <td>-</td>
     </tr>
