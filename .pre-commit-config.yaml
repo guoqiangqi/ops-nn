@@ -94,3 +94,13 @@ repos:
         require_serial: true
         stages: [pre-push]
         verbose: true
+
+  # Keep the real empty-config CLI regressions in the native Python gate.
+  - repo: local
+    hooks:
+      - id: empty-binary-split-tests
+        name: Empty Binary Split Host Tests
+        entry: python3 scripts/kernel/binary_script/test_empty_binary_split.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/kernel/binary_script/(gen_opc_json_with_threadnum|gen_opc_json_with_impl_mode|merge_ops_config_json|test_empty_binary_split)\.py|\.pre-commit-config\.yaml)$
