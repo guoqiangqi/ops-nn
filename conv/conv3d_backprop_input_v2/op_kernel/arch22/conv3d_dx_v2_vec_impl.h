@@ -314,8 +314,8 @@ private:
             Add(tmpE, tmpE, prod, alignedWi);
             Add(comp, comp, tmpE, alignedWi);
             Adds(rowAcc, tmpT, 0.0f, alignedWi);
-        } else if constexpr (std::is_same<T, half>::value) {
-            // FP16 复用 fp32 的行内残差补偿（95868f903 方案）：残差单独累加、行末折回 rowAcc
+        } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+            // FP16/BF16 复用 fp32 的行内残差补偿（95868f903 方案）：残差单独累加、行末折回 rowAcc
             LocalTensor<float> tmpT = tmpBufRowTmp.Get<float>(), tmpE = tmpBufRowTmp2.Get<float>();
             LocalTensor<float> comp = tmpBufRowComp.Get<float>();
             Add(tmpT, rowAcc, prod, alignedWi);  // t = rowAcc + prod
@@ -439,7 +439,13 @@ private:
         Muls(prod, prod, wv, alignedLen);
         SetFlag<HardEvent::V_S>(evtVToS_);
         WaitFlag<HardEvent::V_S>(evtVToS_);
-        Add(rowAcc, rowAcc, prod, alignedLen);
+        // stride 相位分解路：奇偶双累加器分流，相位末合并，降低长链舍入
+        LocalTensor<float> alt = tmpBufRowComp.Get<float>();
+        if ((scalarTapParity ^= 1U) == 0U) {
+            Add(alt, alt, prod, alignedLen);
+        } else {
+            Add(rowAcc, rowAcc, prod, alignedLen);
+        }
     }
 
     // 行计算相关：声明在类内，定义见 conv3d_dx_v2_vec_impl_row.h
@@ -488,6 +494,7 @@ private:
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
     uint32_t dhBlocked = 0;
+    uint32_t scalarTapParity = 0; // strided 双累加器的奇偶选择
     // 标量 UB 累加（UseUbAcc=true）在 T=float 时使用的补偿数组（复用 outH，行末折回 rowAcc）
     LocalTensor<float> scalarComp;
     uint32_t blockDim;
