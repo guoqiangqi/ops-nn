@@ -8,20 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNpuSoftmaxCrossEntropyWithLogits(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuSoftmaxCrossEntropyWithLogits(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    return SUCCESS;
 }
 
 // register op info to GE
@@ -36,6 +37,6 @@ REGISTER_CUSTOM_OP("SoftmaxCrossEntropyWithLogits")
                    ge::AscendString("ai.onnx::16::NPUSoftmaxCrossEntropyWithLogits"),
                    ge::AscendString("ai.onnx::17::NPUSoftmaxCrossEntropyWithLogits"),
                    ge::AscendString("ai.onnx::18::NPUSoftmaxCrossEntropyWithLogits")})
-    .ParseParamsFn(ParseParamsNpuSoftmaxCrossEntropyWithLogits)
+    .ParseParamsByOperatorFn(ParseParamsNpuSoftmaxCrossEntropyWithLogits)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

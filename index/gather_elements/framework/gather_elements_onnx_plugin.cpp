@@ -12,26 +12,29 @@
  * \file gather_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 
-static Status ParseParamsGatherElements(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGatherElements(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        int dim_value = 0;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "axis" && attr.value("type", 0) == OpsNnOnnx::INT) {
+                dim_value = attr.value("i", int64_t{0});
+            }
+        }
+        op_dest.SetAttr("dim", dim_value);
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    int dim_value = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim_value = attr.i();
-        }
-    }
-    op_dest.SetAttr("dim", dim_value);
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("GatherElements")
@@ -42,6 +45,6 @@ REGISTER_CUSTOM_OP("GatherElements")
                    ge::AscendString("ai.onnx::14::GatherElements"), ge::AscendString("ai.onnx::15::GatherElements"),
                    ge::AscendString("ai.onnx::16::GatherElements"), ge::AscendString("ai.onnx::17::GatherElements"),
                    ge::AscendString("ai.onnx::18::GatherElements")})
-    .ParseParamsFn(ParseParamsGatherElements)
+    .ParseParamsByOperatorFn(ParseParamsGatherElements)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

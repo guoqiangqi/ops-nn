@@ -12,40 +12,44 @@
  * \file adaptive_max_pool2d__plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 static const uint32_t ATTR_LOOP_SIZE = 2;
 
-static Status ParseParamsAdaptiveMaxPool2d(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAdaptiveMaxPool2d(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        std::vector<int> v_output_size = {};
+        bool set_output_size_flag = false;
+
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "output_size" && attr.value("type", 0) == OpsNnOnnx::INTS) {
+                if (attr.value("ints", std::vector<int64_t>{}).size() == ATTR_LOOP_SIZE) {
+                    for (int i = 0; i < attr.value("ints", std::vector<int64_t>{}).size(); i++) {
+                        v_output_size.push_back(attr.at("ints").at(i).get<int64_t>());
+                    }
+                } else {
+                    OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
+                }
+                set_output_size_flag = true;
+            }
+        }
+
+        if (set_output_size_flag) {
+            op_dest.SetAttr("output_size", v_output_size);
+        } else {
+            OP_LOGE(GetOpName(op_dest).c_str(), "onnx AdaptiveMaxPool2d op has no output_size attr.");
+        }
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-    std::vector<int> v_output_size = {};
-    bool set_output_size_flag = false;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "output_size" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ATTR_LOOP_SIZE) {
-                for (int i = 0; i < attr.ints_size(); i++) {
-                    v_output_size.push_back(attr.ints(i));
-                }
-            } else {
-                OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
-            }
-            set_output_size_flag = true;
-        }
-    }
-
-    if (set_output_size_flag) {
-        op_dest.SetAttr("output_size", v_output_size);
-    } else {
-        OP_LOGE(GetOpName(op_dest).c_str(), "onnx AdaptiveMaxPool2d op has no output_size attr.");
-    }
-    return SUCCESS;
 }
 
 // register AdaptiveMaxPool2d op info to GE
@@ -57,6 +61,6 @@ REGISTER_CUSTOM_OP("AdaptiveMaxPool2d")
          ge::AscendString("ai.onnx::11::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::12::AdaptiveMaxPool2d"),
          ge::AscendString("ai.onnx::13::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::14::AdaptiveMaxPool2d"),
          ge::AscendString("ai.onnx::15::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::16::AdaptiveMaxPool2d")})
-    .ParseParamsFn(ParseParamsAdaptiveMaxPool2d)
+    .ParseParamsByOperatorFn(ParseParamsAdaptiveMaxPool2d)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
