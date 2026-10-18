@@ -36,7 +36,7 @@ COL_WIDTHS = {"op": 20, "testcase": 70, "type": 8, "status": 8}
 def _read_csv(csv_path):
     """Return (headers, rows) of a csv file, or (None, None) on error."""
     try:
-        with open(csv_path, "r") as f:
+        with open(csv_path, "r", newline="") as f:
             reader = csv.reader(f)
             headers = next(reader)
             return headers, list(reader)
@@ -90,19 +90,32 @@ def summarize(result_csv, op_name, test_type, summary_file):
 
     headers, rows = _read_csv(result_csv)
     if headers is None:
-        return
+        raise ValueError(f"Failed to read result csv: {result_csv}")
 
     idx = _precision_index(headers)
     if not os.path.exists(summary_file):
-        with open(summary_file, "w") as f:
+        with open(summary_file, "w", newline="") as f:
             f.write(SUMMARY_HEADER + "\n")
 
-    with open(summary_file, "a") as f:
+    with open(summary_file, "a", newline="") as f:
+        writer = csv.writer(f, lineterminator="\n")
         for row in rows:
             if len(row) == 0:
                 continue
-            status = "PASS" if idx == -1 else row[idx] if len(row) > idx else "FAIL"
-            f.write(f"{op_name},{row[0]},{test_type},{result_csv},{status}\n")
+            status = row[idx] if 0 <= idx < len(row) else "FAIL"
+            writer.writerow([op_name, row[0], test_type, result_csv, status])
+
+
+def read_summary(summary_file):
+    """Decode CSV fields for Bash without losing quotes or embedded newlines."""
+    with open(summary_file, newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        next(reader, None)
+        for row in reader:
+            if len(row) != 5 or any("\0" in field for field in row):
+                raise ValueError("Summary rows must contain five NUL-free fields")
+            for field in row:
+                print(field, end="\0")
 
 
 def print_table(log_path):
@@ -200,7 +213,7 @@ def main():
     parser.add_argument(
         "--action",
         required=True,
-        choices=["check_precision", "summarize", "print_table"],
+        choices=["check_precision", "summarize", "read_summary", "print_table"],
         help="Action to perform",
     )
     parser.add_argument("--result_csv", help="Result CSV file path")
@@ -216,6 +229,8 @@ def main():
         sys.exit(check_precision(args.result_csv, args.op_name, args.testcase_name))
     elif args.action == "summarize":
         summarize(args.result_csv, args.op_name, args.test_type, args.summary_file)
+    elif args.action == "read_summary":
+        read_summary(args.summary_file)
     elif args.action == "print_table":
         print_table(args.log_path)
 

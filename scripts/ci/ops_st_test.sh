@@ -698,6 +698,21 @@ run_e2e_test() {
     fi
 }
 
+# Decode a complete summary before consuming any rows; process substitution
+# alone does not propagate a failing Python reader to the calling shell.
+read_summary_to_file() {
+    local summary_file="$1"
+    local parsed_file
+    parsed_file=$(mktemp "${log_path}/.parsed_summary.XXXXXX") || return 1
+    if ! python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+        --action=read_summary --summary_file="${summary_file}" > "${parsed_file}"; then
+        rm -f -- "${parsed_file}"
+        print_error "Failed to read summary: ${summary_file}"
+        return 1
+    fi
+    printf '%s\n' "${parsed_file}"
+}
+
 # Summarize test results to CSV and print pass rate for an op
 summarize_op_results() {
     local op_name="$1"
@@ -725,19 +740,26 @@ summarize_op_results() {
             --result_csv="${result_csv}" \
             --op_name="${op_name}" \
             --test_type="${test_type}" \
-            --summary_file="${summary_file}"
+            --summary_file="${summary_file}" || return 1
     done
 
     local total_cases=0
     local passed_cases=0
-    while IFS=',' read -r csv_op csv_testcase csv_type csv_result csv_status; do
+    local parsed_summary
+    parsed_summary=$(read_summary_to_file "${summary_file}") || return 1
+    while IFS= read -r -d '' csv_op &&
+          IFS= read -r -d '' csv_testcase &&
+          IFS= read -r -d '' csv_type &&
+          IFS= read -r -d '' csv_result &&
+          IFS= read -r -d '' csv_status; do
         if [[ "${csv_op}" == "${op_name}" && "${csv_type}" == "${test_type}" ]]; then
-            ((total_cases++))
+            ((total_cases += 1))
             if [[ "${csv_status}" == "PASS" ]]; then
-                ((passed_cases++))
+                ((passed_cases += 1))
             fi
         fi
-    done < <(tail -n +2 "${summary_file}")
+    done < "${parsed_summary}"
+    rm -f -- "${parsed_summary}"
 
     if [[ ${total_cases} -gt 0 ]]; then
         print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed"
@@ -770,9 +792,14 @@ print_reproduction_commands() {
         local summary_path="${log_path}/${sf}"
         [[ ! -f "${summary_path}" ]] && continue
         local test_type="${sf%%_summary.csv}"
+        local parsed_summary
+        parsed_summary=$(read_summary_to_file "${summary_path}") || return 1
 
-        while IFS=',' read -r f_op f_tc f_tt f_csv f_status || [[ -n "${f_op}" ]]; do
-            [[ "${f_op}" == "op_name" ]] && continue
+        while IFS= read -r -d '' f_op &&
+              IFS= read -r -d '' f_tc &&
+              IFS= read -r -d '' f_tt &&
+              IFS= read -r -d '' f_csv &&
+              IFS= read -r -d '' f_status; do
             [[ "${f_status}" == "PASS" ]] && continue
             [[ -z "${f_op}" ]] && continue
 
@@ -805,7 +832,14 @@ print_reproduction_commands() {
                 *)      ttk_mode="${test_type}"; extra_flags="";;
             esac
 
-            local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} --pc=16 --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
+            local -a extra_args=() repro_args=()
+            read -r -a extra_args <<< "${extra_flags}"
+            repro_args=(python3 -m ttk "${ttk_mode}" -i "${input_csv}" -o "${f_csv}"
+                --plugin "${ops_test_path}" "${extra_args[@]}" --pc=16 --run 1
+                --compare close --task-prof false --no-memory-check -t "${f_tc}")
+            local repro_cmd quoted_args
+            printf -v quoted_args '%q ' "${repro_args[@]}"
+            printf -v repro_cmd 'cd %q && %s' "${ttk_path}" "${quoted_args% }"
 
             {
                 echo "  # [${test_type}] ${f_op} / ${f_tc}"
@@ -816,7 +850,8 @@ print_reproduction_commands() {
             echo "[${test_type}] ${f_op} / ${f_tc}" >> "${repro_file}"
             echo "${repro_cmd}" >> "${repro_file}"
             echo "" >> "${repro_file}"
-        done < "${summary_path}"
+        done < "${parsed_summary}"
+        rm -f -- "${parsed_summary}"
     done
 
     if [[ ${has_failed} -eq 0 ]]; then
@@ -899,9 +934,9 @@ run_single_op_test() {
         fi
     done
 
-    summarize_op_results "${op_name}" "kernel" "${kernel_csvs[*]}"
-    summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}"
-    summarize_op_results "${op_name}" "e2e" "${e2e_csvs[*]}"
+    summarize_op_results "${op_name}" "kernel" "${kernel_csvs[*]}" || return 1
+    summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}" || return 1
+    summarize_op_results "${op_name}" "e2e" "${e2e_csvs[*]}" || return 1
 
     # Emit lines in 'op_name:testcase_name:result_csv' format for the caller
     for csv in "${result_csvs[@]}"; do
