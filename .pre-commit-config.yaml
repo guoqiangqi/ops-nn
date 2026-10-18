@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  # Host-only CSV regressions; unittest needs no third-party test dependency.
+  - repo: local
+    hooks:
+      - id: precision-summary-tests
+        name: Precision Summary CSV Consumers
+        entry: python3 -m unittest discover -s tests/host -p test_precision_summary_csv_quoting.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/ci/ops_(test_util\.py|st_test\.sh)|tests/host/test_precision_summary_csv_quoting\.py|\.pre-commit-config\.yaml)$
