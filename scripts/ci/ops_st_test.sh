@@ -769,14 +769,19 @@ summarize_op_results() {
 
     local total_cases=0
     local passed_cases=0
-    while IFS=',' read -r csv_op csv_testcase csv_type csv_result csv_status; do
+    while IFS= read -r -d '' csv_op &&
+          IFS= read -r -d '' csv_testcase &&
+          IFS= read -r -d '' csv_type &&
+          IFS= read -r -d '' csv_result &&
+          IFS= read -r -d '' csv_status; do
         if [[ "${csv_op}" == "${op_name}" && "${csv_type}" == "${test_type}" ]]; then
             ((total_cases++))
             if [[ "${csv_status}" == "PASS" ]]; then
                 ((passed_cases++))
             fi
         fi
-    done < <(tail -n +2 "${summary_file}")
+    done < <(python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+        --action=read_summary --summary_file="${summary_file}")
 
     if [[ ${total_cases} -gt 0 ]]; then
         print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed"
@@ -810,8 +815,11 @@ print_reproduction_commands() {
         [[ ! -f "${summary_path}" ]] && continue
         local test_type="${sf%%_summary.csv}"
 
-        while IFS=',' read -r f_op f_tc f_tt f_csv f_status || [[ -n "${f_op}" ]]; do
-            [[ "${f_op}" == "op_name" ]] && continue
+        while IFS= read -r -d '' f_op &&
+              IFS= read -r -d '' f_tc &&
+              IFS= read -r -d '' f_tt &&
+              IFS= read -r -d '' f_csv &&
+              IFS= read -r -d '' f_status; do
             [[ "${f_status}" == "PASS" ]] && continue
             [[ -z "${f_op}" ]] && continue
 
@@ -844,7 +852,14 @@ print_reproduction_commands() {
                 *)      ttk_mode="${test_type}"; extra_flags="";;
             esac
 
-            local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} --pc=16 --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
+            local -a extra_args=() repro_args=()
+            read -r -a extra_args <<< "${extra_flags}"
+            repro_args=(python3 -m ttk "${ttk_mode}" -i "${input_csv}" -o "${f_csv}"
+                --plugin "${ops_test_path}" "${extra_args[@]}" --pc=16 --run 1
+                --compare close --task-prof false --no-memory-check -t "${f_tc}")
+            local repro_cmd quoted_args
+            printf -v quoted_args '%q ' "${repro_args[@]}"
+            printf -v repro_cmd 'cd %q && %s' "${ttk_path}" "${quoted_args% }"
 
             {
                 echo "  # [${test_type}] ${f_op} / ${f_tc}"
@@ -855,7 +870,8 @@ print_reproduction_commands() {
             echo "[${test_type}] ${f_op} / ${f_tc}" >> "${repro_file}"
             echo "${repro_cmd}" >> "${repro_file}"
             echo "" >> "${repro_file}"
-        done < "${summary_path}"
+        done < <(python3 "${framework_path}/scripts/ci/ops_test_util.py" \
+            --action=read_summary --summary_file="${summary_path}")
     done
 
     if [[ ${has_failed} -eq 0 ]]; then
