@@ -244,6 +244,8 @@ __simd_vf__ __aicore__ void GenIndexBuf(ubuf int32_t* helpAddr, int32_t colFacto
     AscendC::MicroAPI::RegTensor<int32_t> v0;
     AscendC::MicroAPI::RegTensor<int32_t> v1;
     AscendC::MicroAPI::RegTensor<int32_t> vd1;
+    AscendC::MicroAPI::RegTensor<int32_t> vd2;
+    AscendC::MicroAPI::RegTensor<int32_t> vd3;
 
     // 创建全量掩码
     AscendC::MicroAPI::MaskReg preg =
@@ -264,10 +266,13 @@ __simd_vf__ __aicore__ void GenIndexBuf(ubuf int32_t* helpAddr, int32_t colFacto
 
 ```cpp
 // 动态掩码：处理尾部不完整数据
-__simd_vf__ __aicore__ void GatherProcess(ubuf int8_t* curYAddr, uint16_t repeatTimes, uint16_t computeSize)
+__simd_vf__ __aicore__ void GatherProcess(ubuf int8_t* curXAddr, ubuf int8_t* curYAddr,
+                                       uint16_t repeatTimes, uint16_t computeSize, uint32_t elementCount)
 {
+    using namespace AscendC;
     MicroAPI::RegTensor<int8_t> vregTemp;
     MicroAPI::MaskReg preg;
+    uint32_t sreg = elementCount;  // 剩余有效元素数，由UpdateMask逐轮更新
 
     for (uint16_t r = 0; r < repeatTimes; r++) {
         // 根据剩余元素数更新掩码
