@@ -443,10 +443,10 @@ __aicore__ inline void AddExample<T>::Process()
 
 5. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts```目录会生成`uninstall.sh`，其中`${vendor_name}`需与编译和安装时使用的自定义算子包名一致，默认名为custom。通过该脚本可卸载自定义算子包，命令如下：
 
     ```bash
-    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
+    bash ${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts/uninstall.sh
     ```
 
 ## 算子验证
@@ -722,8 +722,7 @@ uint32_t blockDim = tilingInfo.blockNum;
 
 - 可使用`tests/ut/op_kernel/data_utils.h`的`ReadFile/WriteFile`读写二进制。
 - 结合`gen_data.py`/`compare_data.py`脚本生成与比对数据，可参考以下脚本所在的数据目录：
-  [gen_data.py](../../../activation/clipped_swiglu/tests/ut/op_kernel/
-clipped_swiglu_data/gen_data.py)、
+  [gen_data.py](../../../activation/clipped_swiglu/tests/ut/op_kernel/clipped_swiglu_data/gen_data.py)、
   [compare_data.py](../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/compare_data.py)。
 - 简单算子可直接在UT中计算期望值并比对。
     - 浮点比较建议使用`EXPECT_NEAR/ASSERT_NEAR`并设置合理容差。
