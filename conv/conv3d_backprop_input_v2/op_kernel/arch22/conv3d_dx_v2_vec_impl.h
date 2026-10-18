@@ -26,6 +26,8 @@ namespace {
 constexpr int32_t VEC_BLOCK_BYTES = 32;
 // 255：DataCopyPadExtParams 单侧填充/拷贝元素计数上限（uint8_t 编码）
 constexpr int32_t DATACOPY_PAD_MAX_ELEMS = 255;
+// 512：FP32 行内补偿链生效的最小行宽（元素）。更短的行上实测补偿量为 0（等价无补偿累加）
+constexpr uint32_t FP32_KAHAN_MIN_ELEMS = 512U;
 } // namespace
 
 constexpr uint64_t FP32_VEC_ROW_BYTES = 20ULL;
@@ -194,7 +196,8 @@ private:
         if constexpr (!std::is_same<T, float>::value) {
             return false;
         } else {
-            if (!Fp32PadExceedsVecLimit()) {
+            // 短行（< FP32_KAHAN_MIN_ELEMS）行内补偿链不产生补偿，同样改走 dh 分块两级累加
+            if (!Fp32PadExceedsVecLimit() && alignedWi >= FP32_KAHAN_MIN_ELEMS) {
                 return false;
             }
             const uint64_t need = static_cast<uint64_t>(alignedWi) * (FP32_VEC_ROW_BYTES + sizeof(float)) +
@@ -311,19 +314,34 @@ private:
             Add(tmpE, tmpE, prod, alignedWi);
             Add(comp, comp, tmpE, alignedWi);
             Adds(rowAcc, tmpT, 0.0f, alignedWi);
+        } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
+            // FP16/BF16 复用 fp32 的行内残差补偿（95868f903 方案）：残差单独累加、行末折回 rowAcc
+            LocalTensor<float> tmpT = tmpBufRowTmp.Get<float>(), tmpE = tmpBufRowTmp2.Get<float>();
+            LocalTensor<float> comp = tmpBufRowComp.Get<float>();
+            Add(tmpT, rowAcc, prod, alignedWi);  // t = rowAcc + prod
+            Sub(tmpE, rowAcc, tmpT, alignedWi);  // rowAcc - t
+            Add(tmpE, tmpE, prod, alignedWi);    // e = (rowAcc - t) + prod
+            Add(comp, comp, tmpE, alignedWi);    // comp += e
+            Adds(rowAcc, tmpT, 0.0f, alignedWi); // rowAcc = t
         } else {
             Add(rowAcc, rowAcc, prod, alignedWi);
         }
     }
 
-    // FP32 下 Cast 同型不被支持，用 Adds+0 等价拷贝
-    __aicore__ inline void CastRowAccToOutH(const LocalTensor<float>& rowAcc, const LocalTensor<T>& outH, uint32_t len)
+    // 行末单次舍入后回写 GM（FP32 下 Cast 同型不支持，用 Adds+0 等价拷贝）
+    __aicore__ inline void CastAndWriteRow(uint64_t rowBase, const LocalTensor<float>& acc, const LocalTensor<T>& outH)
     {
         if constexpr (std::is_same<T, float>::value) {
-            Adds(outH, rowAcc, 0.0f, len);
+            Adds(outH, acc, 0.0f, alignedWi);
         } else {
-            Cast(outH, rowAcc, RoundMode::CAST_RINT, len);
+            Cast(outH, acc, RoundMode::CAST_RINT, alignedWi);
         }
+        SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
+        DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
+        SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+        WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
     }
 
     __aicore__ inline void AccumulateBf16TapBlocked(uint64_t goRowBase, uint32_t dw, float wv,
@@ -421,7 +439,13 @@ private:
         Muls(prod, prod, wv, alignedLen);
         SetFlag<HardEvent::V_S>(evtVToS_);
         WaitFlag<HardEvent::V_S>(evtVToS_);
-        Add(rowAcc, rowAcc, prod, alignedLen);
+        // stride 相位分解路：奇偶双累加器分流，相位末合并，降低长链舍入
+        LocalTensor<float> alt = tmpBufRowComp.Get<float>();
+        if ((scalarTapParity ^= 1U) == 0U) {
+            Add(alt, alt, prod, alignedLen);
+        } else {
+            Add(rowAcc, rowAcc, prod, alignedLen);
+        }
     }
 
     // 行计算相关：声明在类内，定义见 conv3d_dx_v2_vec_impl_row.h
@@ -452,8 +476,8 @@ private:
     template <bool UseUbAcc>
     __aicore__ inline void AccumulateScalarRowTaps(uint64_t goPlaneBase, uint32_t hi, uint64_t rowBase,
                                                    LocalTensor<float>& rowAcc, LocalTensor<T>& weightDilated);
+    __aicore__ inline void ComputeRowBf16Vec(uint64_t r);
     __aicore__ inline void ComputeRowBf16VecPlain(uint64_t r);
-    __aicore__ inline void WriteRowToGm(uint64_t rowBase, const LocalTensor<T>& outH);
     __aicore__ inline void ComputeRowBf16VecStrided(uint64_t r);
     __aicore__ inline void ComputeRowScalarAcc(uint64_t r);
     __aicore__ inline void ComputeRow(uint64_t r);
@@ -470,6 +494,7 @@ private:
     uint32_t vecScalarOnly = 0;
     uint32_t useScalarAcc = 0;
     uint32_t dhBlocked = 0;
+    uint32_t scalarTapParity = 0; // strided 双累加器的奇偶选择
     // 标量 UB 累加（UseUbAcc=true）在 T=float 时使用的补偿数组（复用 outH，行末折回 rowAcc）
     LocalTensor<float> scalarComp;
     uint32_t blockDim;
@@ -478,6 +503,8 @@ private:
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
     TBuf<QuePosition::VECCALC> tmpBufRowComp; // FP32 补偿缓冲
+    TBuf<QuePosition::VECCALC> tmpBufRowTmp;  // fp16/bf16 补偿累加的临时缓冲（fp32 域）
+    TBuf<QuePosition::VECCALC> tmpBufRowTmp2; // fp16 补偿累加的第二临时缓冲（fp32 域）
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;
@@ -497,6 +524,51 @@ private:
     GlobalTensor<T> weightGm;
     GlobalTensor<T> gradInputGm;
 };
+
+// BF16/FP16 标量兜底：UB 内 FP32 行累加、行末单次舍入，消除逐 tap 舍入漂移满足 L2
+// 本文件承载该函数以控制 conv3d_dx_v2_vec_impl_row.h 的 nbnc 行数
+template <typename T>
+__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(uint64_t r)
+{
+    uint32_t n, ci, diRow, hi;
+    DecomposeRow(r, n, ci, diRow, hi);
+    const uint64_t rowBase = GetRowBase(n, ci, diRow, hi);
+
+    LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
+    LocalTensor<T> outH = tmpBufOutH.Get<T>();
+    LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+
+    Duplicate(rowAcc, 0.0f, alignedWi);
+    // 补偿数组各 dtype 通用（fp32 域），行末折回 rowAcc
+    scalarComp = tmpBufRowComp.Get<float>();
+    Duplicate(scalarComp, 0.0f, alignedWi);
+    // V->S 同步：清零完成后标量才能读 rowAcc
+    SetFlag<HardEvent::V_S>(evtVToS_);
+    WaitFlag<HardEvent::V_S>(evtVToS_);
+
+    uint32_t ciLocal, coStart, coEnd;
+    GetGroupRange(ci, ciLocal, coStart, coEnd);
+    for (uint32_t co = coStart; co < coEnd; co++) {
+        for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
+            for (uint32_t dk = 0; dk < kernelD; dk++) {
+                const int32_t di = static_cast<int32_t>(doIdx) * strideD + static_cast<int32_t>(dk) * dilationD -
+                                   padFront;
+                if (di != static_cast<int32_t>(diRow)) {
+                    continue;
+                }
+                BuildWeightDilated(co, ciLocal, dk, weightDilated);
+                AccumulateScalarRowTaps<true>(GetGoPlaneBase(n, co, doIdx), hi, rowBase, rowAcc, weightDilated);
+            }
+        }
+    }
+
+    // S->V 同步：标量累加完成后 Cast 才能读 rowAcc
+    SetFlag<HardEvent::S_V>(evtSToV_);
+    WaitFlag<HardEvent::S_V>(evtSToV_);
+
+    Add(rowAcc, rowAcc, scalarComp, alignedWi);
+    CastAndWriteRow(rowBase, rowAcc, outH);
+}
 
 #include "conv3d_dx_v2_vec_impl_row.h"
 
