@@ -14,37 +14,40 @@
  *        Only support same case with UnqiueWithCountsAndSorting, so onnx's axis attribute
  *        and indices output are currently unavailable for use.
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 #include "op_nn_proto_extend.h"
 #include "../op_graph/unique_with_counts_and_sorting_proto.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsUnique(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsUnique(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "dynamic cast op_src to NodeProto failed.");
+    try {
+        bool sorted = true;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "sorted" && attr.value("type", 0) == OpsNnOnnx::INT &&
+                attr.value("i", int64_t{0}) == 0) {
+                sorted = false;
+            }
+        }
+        op_dest.SetAttr("name", ReadOnnxNodeName(op_src));
+        op_dest.SetAttr("sorted", sorted);
+        op_dest.SetAttr("original_type", "ai.onnx::11::Unique");
+
+        int input_size = static_cast<int>(ReadOnnxInputCount(op_src));
+        int output_size = static_cast<int>(ReadOnnxOutputCount(op_src));
+        op_dest.DynamicInputRegister("x", input_size);
+        op_dest.DynamicOutputRegister("y", output_size);
+        op_dest.SetAttr("num_output", output_size);
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    bool sorted = true;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "sorted" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 0) {
-            sorted = false;
-        }
-    }
-    op_dest.SetAttr("name", node->name());
-    op_dest.SetAttr("sorted", sorted);
-    op_dest.SetAttr("original_type", "ai.onnx::11::Unique");
-
-    auto input_size = node->input_size();
-    auto output_size = node->output_size();
-    op_dest.DynamicInputRegister("x", input_size);
-    op_dest.DynamicOutputRegister("y", output_size);
-    op_dest.SetAttr("num_output", output_size);
-    return SUCCESS;
 }
 
 static Status ParseOpToGraphUnique(const ge::Operator& op, ge::Graph& graph)
@@ -107,7 +110,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Unique"), ge::AscendString("ai.onnx::14::Unique"),
                    ge::AscendString("ai.onnx::15::Unique"), ge::AscendString("ai.onnx::16::Unique"),
                    ge::AscendString("ai.onnx::17::Unique"), ge::AscendString("ai.onnx::18::Unique")})
-    .ParseParamsFn(ParseParamsUnique)
+    .ParseParamsByOperatorFn(ParseParamsUnique)
     .ParseOpToGraphFn(ParseOpToGraphUnique)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

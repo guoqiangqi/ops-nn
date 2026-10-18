@@ -8,26 +8,28 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsIf(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsIf(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        int in_size = ReadOnnxInputCount(op_src) - 1;
+        if (in_size < 0) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "If input num is less than 0.");
+            return FAILED;
+        }
+        int out_size = ReadOnnxOutputCount(op_src);
+        (void)op_dest.DynamicInputRegister("input", in_size);
+        (void)op_dest.DynamicOutputRegister("output", out_size);
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-    int in_size = node->input_size() - 1;
-    if (in_size < 0) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "If input num is less than 0.");
-        return FAILED;
-    }
-    int out_size = node->output_size();
-    (void)op_dest.DynamicInputRegister("input", in_size);
-    (void)op_dest.DynamicOutputRegister("output", out_size);
-    return SUCCESS;
 }
 static Status ParseSubgraphPostFnIf(const ge::AscendString& subgraph_name, const ge::Graph& graph)
 {
@@ -58,7 +60,7 @@ REGISTER_CUSTOM_OP("If")
                    ge::AscendString("ai.onnx::14::If"), ge::AscendString("ai.onnx::15::If"),
                    ge::AscendString("ai.onnx::16::If"), ge::AscendString("ai.onnx::17::If"),
                    ge::AscendString("ai.onnx::18::If")})
-    .ParseParamsFn(ParseParamsIf)
+    .ParseParamsByOperatorFn(ParseParamsIf)
     .ParseSubgraphPostFn(ParseSubgraphPostFnIf)
     .ImplyType(ImplyType::GELOCAL);
 } // namespace domi
