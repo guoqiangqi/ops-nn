@@ -12,6 +12,7 @@
  * \file rotate_quant_tiling.cpp
  * \brief RotateQuant算子arch35 tiling实现
  */
+#include "../../../../common/inc/op_host/op_const_def_nn.h"
 #include "rotate_quant_tiling.h"
 #include "error_util.h"
 #include "log/log.h"
@@ -292,7 +293,7 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
         auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
         if (alphaDesc != nullptr) {
             OP_TILING_CHECK(
-                inputParams_.yDtype == ge::DT_HIFLOAT4,
+                inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
                 OP_LOGE(inputParams_.opName, "alpha is only supported for mxfp4/mxfp8 output, not for hif4."),
                 return ge::GRAPH_FAILED);
             auto alphaDtype = alphaDesc->GetDataType();
@@ -326,7 +327,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                     OP_LOGE(inputParams_.opName, "x and rotation dtype should be same."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(yDtype != ge::DT_FLOAT4_E2M1 && yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2 &&
-                        yDtype != ge::DT_HIFLOAT4,
+                        yDtype != Ops::NN::DT_HIFLOAT4,
                     OP_LOGE(inputParams_.opName,
                             "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT4] for ascend950."),
                     return ge::GRAPH_FAILED);
@@ -335,7 +336,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                         OP_LOGE(inputParams_.opName, "When y's data type is FLOAT4_E2M1, scaleAlg must be %d or %d.",
                                 MIN_SCALE_ALG, MAX_SCALE_ALG),
                         return ge::GRAPH_FAILED);
-    } else if (yDtype == ge::DT_HIFLOAT4) {
+    } else if (yDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(
             inputParams_.scaleAlg != MIN_SCALE_ALG,
             OP_LOGE(inputParams_.opName, "When y's data type is HIFLOAT4, scaleAlg must be %d.", MIN_SCALE_ALG),
@@ -368,8 +369,8 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                         return ge::GRAPH_FAILED);
     }
 
-    if (yDtype == ge::DT_HIFLOAT4) {
-        OP_TILING_CHECK(scaleDtype != ge::DT_HIFLOAT4_SCALE,
+    if (yDtype == Ops::NN::DT_HIFLOAT4) {
+        OP_TILING_CHECK(scaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
                         OP_LOGE(inputParams_.opName, "scale dtype should be HIFLOAT4_SCALE for hif4 output."),
                         return ge::GRAPH_FAILED);
     } else {
@@ -391,7 +392,7 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
                     return ge::GRAPH_FAILED);
 
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
-    if (inputParams_.yDtype == ge::DT_HIFLOAT4) {
+    if (inputParams_.yDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(rotShape.GetDimNum() != MIN_ROT_DIM_NUM,
                         OP_LOGE(inputParams_.opName,
                                 "For hif4 output, rotation only supports 2D (per-axis=-1 quant), got rot rank[%zu].",
@@ -474,7 +475,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
-    int64_t scaleLastDim = (inputParams_.yDtype == ge::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_SIZE;
+    int64_t scaleLastDim = (inputParams_.yDtype == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_SIZE;
     mxScaleShape.AppendDim(scaleLastDim);
     OP_TILING_CHECK(ValidateScaleShape(mxScaleShape, scaleShape) != ge::GRAPH_SUCCESS,
                     OP_LOGE(inputParams_.opName, "Invalid scale shape."), return ge::GRAPH_FAILED);

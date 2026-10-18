@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include <gtest/gtest.h>
 #include <iostream>
 #include "infershape_test_util.h"
@@ -211,11 +212,11 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k64)
                       .OutputShapes({&y_shape, &scale_shape})
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_HIFLOAT4))},
-                           {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .NodeOutputTd(0, Ops::NN::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, Ops::NN::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"y_dtype",
+                                   Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(Ops::NN::DT_HIFLOAT4))},
+                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -256,11 +257,11 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_2d_k128)
                       .OutputShapes({&y_shape, &scale_shape})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_HIFLOAT4))},
-                           {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .NodeOutputTd(0, Ops::NN::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, Ops::NN::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"y_dtype",
+                                   Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(Ops::NN::DT_HIFLOAT4))},
+                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -391,11 +392,11 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_hif4_3d_k64)
                       .OutputShapes({&y_shape, &scale_shape})
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(
-                          {{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_HIFLOAT4))},
-                           {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .NodeOutputTd(0, Ops::NN::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, Ops::NN::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"y_dtype",
+                                   Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(Ops::NN::DT_HIFLOAT4))},
+                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -428,18 +429,18 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_hif4)
 
     ge::DataType input_x_ref = ge::DT_BF16;
     ge::DataType input_rot_ref = ge::DT_BF16;
-    ge::DataType output_y_ref = ge::DT_HIFLOAT4;
-    ge::DataType output_scale_ref = ge::DT_HIFLOAT4_SCALE;
+    ge::DataType output_y_ref = Ops::NN::DT_HIFLOAT4;
+    ge::DataType output_scale_ref = Ops::NN::DT_HIFLOAT4_SCALE;
     auto context_holder = gert::InferDataTypeContextFaker()
                               .IrInputNum(2)
                               .NodeIoNum(2, 2)
                               .IrInstanceNum({1, 1})
                               .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                               .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(0, ge::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
-                              .NodeOutputTd(1, ge::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, Ops::NN::DT_HIFLOAT4, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, Ops::NN::DT_HIFLOAT4_SCALE, ge::FORMAT_ND, ge::FORMAT_ND)
                               .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(
-                                                          static_cast<int64_t>(ge::DT_HIFLOAT4))},
+                                                          static_cast<int64_t>(Ops::NN::DT_HIFLOAT4))},
                                           {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
                               .InputDataTypes({&input_x_ref, &input_rot_ref})
                               .OutputDataTypes({&output_y_ref, &output_scale_ref})

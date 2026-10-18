@@ -13,6 +13,7 @@
  * \brief RotateQuant算子形状推导实现
  */
 
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
@@ -231,7 +232,7 @@ static ge::graphStatus InferShape4Mx(gert::InferShapeContext* context)
             yDtype = static_cast<ge::DataType>(*pDstDtype);
         }
     }
-    int64_t scaleLastDim = (yDtype == ge::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_DIM;
+    int64_t scaleLastDim = (yDtype == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_DIM;
 
     size_t xDimNum = xShape->GetDimNum();
     int64_t xN = xShape->GetDim(xDimNum - 1);
@@ -271,7 +272,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
 
     if (IsRotateQuant950Support()) {
         if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2 ||
-            yDtype == ge::DT_HIFLOAT4) {
+            yDtype == Ops::NN::DT_HIFLOAT4) {
             OP_CHECK_IF(CheckInputShape4Mx(context) == ge::GRAPH_FAILED,
                         OP_LOGE(context, "Invalid input shape for mxfp8"), return ge::GRAPH_FAILED);
             return InferShape4Mx(context);
@@ -314,9 +315,9 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
         } else if (yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
             context->SetOutputDataType(Y_INDEX, yDtype);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
-        } else if (yDtype == ge::DT_HIFLOAT4) {
-            context->SetOutputDataType(Y_INDEX, ge::DT_HIFLOAT4);
-            context->SetOutputDataType(SCALE_INDEX, ge::DT_HIFLOAT4_SCALE);
+        } else if (yDtype == Ops::NN::DT_HIFLOAT4) {
+            context->SetOutputDataType(Y_INDEX, Ops::NN::DT_HIFLOAT4);
+            context->SetOutputDataType(SCALE_INDEX, Ops::NN::DT_HIFLOAT4_SCALE);
         } else {
             OP_LOGE(context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, float8_e5m2 or hifloat4");
             return ge::GRAPH_FAILED;
