@@ -43,7 +43,7 @@ TTK 默认整块比对 buffer，会把这段未定义尾部算进判定（通过
 Canonical IO order (non_zero_with_value_def.cpp):
     input : x（严格 2D，dtype-generic）
     output: value(同 x dtype), index(int32), count(int32)
-    attrs : transpose(OPTIONAL bool=false), dtype(OPTIONAL int=DT_INT32)
+    attrs : transpose(OPTIONAL bool=true), dtype(OPTIONAL int=DT_INT32)
 """
 
 import numpy as np
