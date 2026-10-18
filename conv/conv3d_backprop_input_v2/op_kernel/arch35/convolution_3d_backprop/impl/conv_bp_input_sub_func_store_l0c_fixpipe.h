@@ -25,26 +25,6 @@ using AscendC::LocalTensor;
 
 namespace Convolution3DBackpropFunc {
 
-template <typename DstType, bool subBlock = false, typename SrcType>
-__aicore__ inline void PolyphaseFixpipeToUb(LocalTensor<DstType>& dst, LocalTensor<SrcType>& src,
-                                            uint32_t m, uint32_t n, uint32_t srcStride,
-                                            uint32_t dstStride, QuantMode_t quant)
-{
-    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params;
-    params.params.dnNum = 1;
-    params.params.srcNzMatrixStride = 0;
-    params.params.dstDnMatrixStride = 0;
-    params.params.srcNzC0Stride = 1;
-    params.mSize = static_cast<uint16_t>(m);
-    params.nSize = static_cast<uint16_t>(n);
-    params.srcStride = static_cast<uint16_t>(srcStride);
-    params.dstStride = static_cast<uint16_t>(dstStride);
-    params.quantPre = quant;
-    params.dualDstCtl = 0;
-    params.subBlockId = subBlock;
-    Fixpipe<DstType, SrcType, CFG_COLUMN_MAJOR_UB>(dst, src, params);
-}
-
 // 选当前输出对应的 scalar scale GM：第二路输出(y1)用 scale1Global_，第一路(y0)用 scale0Global_。
 // scale1Global_ 仅在双输出编译(DTYPE_Y1)下存在，而 IsSecondOutput=true 的 Intf 也只在 DTYPE_Y1 下实例化，
 // 故第二路分支由 if constexpr 编译期隔离，单输出编译不会引用到不存在的成员。

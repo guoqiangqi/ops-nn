@@ -20,8 +20,7 @@ namespace Conv {
 class Conv3DBackpropInputV2PolyphaseTiling : public Conv3DDXV2InnerProductTiling {
 public:
     explicit Conv3DBackpropInputV2PolyphaseTiling(
-        gert::TilingContext* context,
-        optiling::OpTypeV2 opType = optiling::OpTypeV2::kConv3DBackpropInputV2);
+        gert::TilingContext* context, optiling::OpTypeV2 opType = optiling::OpTypeV2::kConv3DBackpropInputV2);
     ~Conv3DBackpropInputV2PolyphaseTiling() override = default;
 
 protected:

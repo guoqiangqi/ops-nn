@@ -83,3 +83,7 @@
 | 调用方式  | 样例代码  | 说明                 |
 | -----------  | ------------------- | ---------- |
 | aclnn接口   | [test_aclnn_conv3d_backprop_input_v2](examples/test_aclnn_conv3d_backprop_input_v2.cpp)  | 通过[aclnnConvolutionBackward](../convolution_backward/docs/aclnnConvolutionBackward.md)接口方式调用Conv3DBackpropInputV2算子 |
+
+## 实现说明
+
+- [Polyphase 一维反卷积需求与实现](docs/polyphase_design.md)：DAV_3510 下与 Conv3DTransposeV2 共用的 Polyphase 实现，包含实际准入、DIRECT_DENSE/PHASED 原理、tiling、数据搬运与验证状态。

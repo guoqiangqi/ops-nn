@@ -29,17 +29,6 @@ using AscendC::Nd2NzParams;
 
 namespace Convolution3DBackpropFunc {
 
-template <typename DataType>
-__aicore__ inline void PolyphaseZeroL1(const LocalTensor<DataType>& tensor)
-{
-    AscendC::InitConstValueParams<DataType> params;
-    params.repeatTimes = 1;
-    params.blockNum = tensor.GetSize() * sizeof(DataType) / AscendC::GetDataBlockSizeInBytes();
-    params.initValue = static_cast<DataType>(0);
-    Fill(tensor, params);
-    PipeBarrier<PIPE_MTE2>();
-}
-
 template <class Intf>
 __aicore__ inline void LoadToB1Dn2Nz(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
                                      uint64_t out2B1SrcAddrOffset, const LocalTensor<typename Intf::SrcBT>& useB1Buf)
