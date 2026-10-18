@@ -94,3 +94,13 @@ repos:
         require_serial: true
         stages: [pre-push]
         verbose: true
+
+  # Exercise the documented offline dependency downloader when it changes.
+  - repo: local
+    hooks:
+      - id: third-party-download-tests
+        name: Offline Dependency Downloader Tests
+        entry: python3 scripts/tools/test_third_lib_download.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/tools/(third_lib_download|test_third_lib_download)\.py|\.pre-commit-config\.yaml)$

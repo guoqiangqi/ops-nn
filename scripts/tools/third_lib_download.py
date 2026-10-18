@@ -30,7 +30,7 @@ def execute_process(cmd_list: list, cwd=None):
         cmd_list, capture_output=True, text=True, check=False, cwd=cwd
     )
     if result.returncode != 0:
-        raise Exception(
+        raise RuntimeError(
             f"Failed to execute command: {cmd_list}, error: {result.stderr}"
         )
 
@@ -174,26 +174,17 @@ if __name__ == "__main__":
     all_urls = get_all_urls(cmake_dir)
     failed_downloads = down_files_native(all_urls)
     failed_clones = git_download()
-    execute_process(["rm", "-fr", "cann-cmake"], cwd=download_dir)
-    execute_process(["mv", "cmake", "cann-cmake"], cwd=download_dir)
-    third_partys = [
-        "json",
-        "abseil-cpp",
-        "eigen",
-        "gtest",
-        "protobuf",
-        "makeself-fetch",
-    ]
-    for third_lib in third_partys:
-        path = (
-            script_path.parent.parent.parent
-            / "third_party"
-            / "cann-cmake"
-            / "third_party"
-            / f"{third_lib}.cmake"
-        )
-        (urls, repo_urls) = extract_urls_from_cmake(path)
-        failed_downloads.extend(down_files_native(urls))
+    manifests_dir = Path(download_dir) / "cann-cmake" / "third_party"
+    try:
+        execute_process(["rm", "-fr", "cann-cmake"], cwd=download_dir)
+        execute_process(["mv", "cmake", "cann-cmake"], cwd=download_dir)
+        transitive_urls = get_all_urls(manifests_dir)
+    except (OSError, RuntimeError) as ex:
+        print(f"Failed to read cann-cmake dependency manifests: {ex}")
+        failed_downloads.append(str(manifests_dir))
+    else:
+        failed_downloads.extend(down_files_native(transitive_urls))
+        failed_clones.extend(git_download())
 
     if failed_downloads or failed_clones:
         print(
