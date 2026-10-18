@@ -135,7 +135,7 @@ __aicore__ inline float CompensatedLrAdj(float lr, float b1p)
 } // anonymous namespace
 
 // ============================================================
-// FP32 Kernel (tilingKey 0/1)
+// FP32 Kernel (dtype 由编译期 DTYPE_VAR 驱动; tilingKey 0=对齐 / 1=非对齐)
 // 2-stage layout: stage s 数据节点 = s*4 + {B_VAR, B_M, B_V, B_GRAD}，标量节点 8
 // ============================================================
 
@@ -238,6 +238,11 @@ public:
             }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        for (int64_t s = 0; s < STAGES; ++s) {
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_V>(static_cast<AscendC::TEventID>(evIn[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(static_cast<AscendC::TEventID>(evOut[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(static_cast<AscendC::TEventID>(evFree[s]));
+        }
         AscendC::SyncAll();
     }
 
@@ -403,7 +408,7 @@ private:
 };
 
 // ============================================================
-// FP16 Kernel (tilingKey 2/3)
+// FP16 Cast Kernel (dtype 由编译期 DTYPE_VAR 驱动; tilingKey 0=对齐 / 1=非对齐)
 // 2-stage layout: stage s 数据节点 = s*5 + {0..4}，标量节点 10
 // Stage 内 Cast 轮转: B4←B0(var), B0←B1(m), B1←B2(v), B2←B3(grad)
 // ============================================================
@@ -509,6 +514,11 @@ public:
             }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
+        for (int64_t s = 0; s < STAGES; ++s) {
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_V>(static_cast<AscendC::TEventID>(evIn[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(static_cast<AscendC::TEventID>(evOut[s]));
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_MTE2>(static_cast<AscendC::TEventID>(evFree[s]));
+        }
         AscendC::SyncAll();
     }
 

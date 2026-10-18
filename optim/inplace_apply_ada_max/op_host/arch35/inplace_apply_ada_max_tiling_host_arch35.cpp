@@ -29,7 +29,10 @@ namespace {
 
 constexpr int64_t ALIGN_ELEM_FP32 = 8;
 constexpr int64_t ALIGN_ELEM_FP16 = 16;
-constexpr int64_t ALIGN_BYTES = 32;
+// 向量寄存器宽度（arch35 VECTOR_REG_WIDTH=256B）：perBufBytes 须为 256B 整数倍，使
+// perBufElems 为向量宽度（64 float）整数倍——kernel 侧 VF 全宽 LoadAlign 尾块无掩码，
+// 仅靠该对齐保证物理读取不越过节点 buffer 末端（I-015）。
+constexpr int64_t VEC_REG_BYTES = 256;
 constexpr int64_t FP32_BYTES_PER_ELEM = 4;
 
 void AlignDownAi(SplitResult& split, int64_t alignElem, const int64_t* maxBroShape)
@@ -63,7 +66,7 @@ void ComputeCommonQuantities(int64_t ubBytes, int64_t P, CommonTilingOutputs& ou
 {
     out.P = P;
     int64_t raw = ubBytes / P;
-    out.perBufBytes = (raw / ALIGN_BYTES) * ALIGN_BYTES;
+    out.perBufBytes = (raw / VEC_REG_BYTES) * VEC_REG_BYTES;
     out.perBufElems = out.perBufBytes / FP32_BYTES_PER_ELEM;
     out.ubUsedBytes = out.P * out.perBufBytes;
 }

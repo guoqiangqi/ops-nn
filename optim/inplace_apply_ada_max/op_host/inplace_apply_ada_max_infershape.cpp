@@ -39,9 +39,15 @@ static ge::graphStatus InferShape4InplaceApplyAdaMax(gert::InferShapeContext* co
 {
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
-    *context->GetOutputShape(OUT_VAR) = *varShape;
-    *context->GetOutputShape(OUT_M) = *varShape;
-    *context->GetOutputShape(OUT_V) = *varShape;
+    gert::Shape* varOutShape = context->GetOutputShape(OUT_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    gert::Shape* mOutShape = context->GetOutputShape(OUT_M);
+    OP_CHECK_NULL_WITH_CONTEXT(context, mOutShape);
+    gert::Shape* vOutShape = context->GetOutputShape(OUT_V);
+    OP_CHECK_NULL_WITH_CONTEXT(context, vOutShape);
+    *varOutShape = *varShape;
+    *mOutShape = *varShape;
+    *vOutShape = *varShape;
     return ge::GRAPH_SUCCESS;
 }
 
