@@ -314,19 +314,34 @@ private:
             Add(tmpE, tmpE, prod, alignedWi);
             Add(comp, comp, tmpE, alignedWi);
             Adds(rowAcc, tmpT, 0.0f, alignedWi);
+        } else if constexpr (std::is_same<T, half>::value) {
+            // FP16 复用 fp32 的行内残差补偿（95868f903 方案）：残差单独累加、行末折回 rowAcc
+            LocalTensor<float> tmpT = tmpBufRowTmp.Get<float>(), tmpE = tmpBufRowTmp2.Get<float>();
+            LocalTensor<float> comp = tmpBufRowComp.Get<float>();
+            Add(tmpT, rowAcc, prod, alignedWi);  // t = rowAcc + prod
+            Sub(tmpE, rowAcc, tmpT, alignedWi);  // rowAcc - t
+            Add(tmpE, tmpE, prod, alignedWi);    // e = (rowAcc - t) + prod
+            Add(comp, comp, tmpE, alignedWi);    // comp += e
+            Adds(rowAcc, tmpT, 0.0f, alignedWi); // rowAcc = t
         } else {
             Add(rowAcc, rowAcc, prod, alignedWi);
         }
     }
 
-    // FP32 下 Cast 同型不被支持，用 Adds+0 等价拷贝
-    __aicore__ inline void CastRowAccToOutH(const LocalTensor<float>& rowAcc, const LocalTensor<T>& outH, uint32_t len)
+    // 行末单次舍入后回写 GM（FP32 下 Cast 同型不支持，用 Adds+0 等价拷贝）
+    __aicore__ inline void CastAndWriteRow(uint64_t rowBase, const LocalTensor<float>& acc, const LocalTensor<T>& outH)
     {
         if constexpr (std::is_same<T, float>::value) {
-            Adds(outH, rowAcc, 0.0f, len);
+            Adds(outH, acc, 0.0f, alignedWi);
         } else {
-            Cast(outH, rowAcc, RoundMode::CAST_RINT, len);
+            Cast(outH, acc, RoundMode::CAST_RINT, alignedWi);
         }
+        SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
+        DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
+        SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+        WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
     }
 
     __aicore__ inline void AccumulateBf16TapBlocked(uint64_t goRowBase, uint32_t dw, float wv,
@@ -481,6 +496,8 @@ private:
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
     TBuf<QuePosition::VECCALC> tmpBufRowComp; // FP32 补偿缓冲
+    TBuf<QuePosition::VECCALC> tmpBufRowTmp;  // fp16/bf16 补偿累加的临时缓冲（fp32 域）
+    TBuf<QuePosition::VECCALC> tmpBufRowTmp2; // fp16 补偿累加的第二临时缓冲（fp32 域）
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;
@@ -543,21 +560,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     WaitFlag<HardEvent::S_V>(evtSToV_);
 
     Add(rowAcc, rowAcc, scalarComp, alignedWi);
-    CastRowAccToOutH(rowAcc, outH, alignedWi);
-    SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
-    WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
-
-    // 分段回写：DataCopyPad 长度受限，按固定段拆分支持任意 gradInW
-    constexpr uint32_t kMaxCopyElems = 0x7FF8;
-    uint32_t wiOffset = 0;
-    while (wiOffset < gradInW) {
-        const uint32_t segLen = (gradInW - wiOffset < kMaxCopyElems) ? (gradInW - wiOffset) : kMaxCopyElems;
-        DataCopyExtParams segParams(1, segLen * sizeof(T), 0, 0, 0);
-        DataCopyPad<T>(gradInputGm[rowBase + wiOffset], outH[wiOffset], segParams);
-        wiOffset += segLen;
-    }
-    SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
-    WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+    CastAndWriteRow(rowBase, rowAcc, outH);
 }
 
 #include "conv3d_dx_v2_vec_impl_row.h"

@@ -40,7 +40,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-            // 补偿累加缓冲：fp16/bf16 与 fp32 一样在 fp32 域做补偿，抑制长链/抵消误差
+            // 补偿缓冲：标量兜底路径使用（fp32 域）
             pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         }
     } else if constexpr (std::is_same<T, half>::value) {
@@ -58,6 +58,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp2, alignedWi * sizeof(float));
         } else {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
@@ -345,7 +347,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
-    if constexpr (std::is_same<T, float>::value) {
+    if constexpr (!std::is_same<T, bfloat16_t>::value) {
         Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
     }
 
@@ -365,19 +367,10 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
         }
     }
 
-    if constexpr (std::is_same<T, float>::value) {
+    if constexpr (!std::is_same<T, bfloat16_t>::value) {
         Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
     }
-    CastRowAccToOutH(rowAcc, outH, alignedWi);
-    SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
-    WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
-
-    DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
-    DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
-
-    // 等待 MTE3 读完 outH 后才能覆写
-    SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
-    WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+    CastAndWriteRow(rowBase, rowAcc, outH);
 }
 
 template <typename T>
@@ -429,15 +422,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(ui
         } else {
             Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
         }
-        CastRowAccToOutH(rowAcc, outH, alignedWi);
-        SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
-        WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
-
-        DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
-        DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
-
-        SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
-        WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+        CastAndWriteRow(rowBase, rowAcc, outH);
     }
 }
 
