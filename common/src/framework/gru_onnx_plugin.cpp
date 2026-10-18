@@ -12,31 +12,33 @@
  * \file gru_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 
-static Status ParseParamsCommonGRU(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
+    try {
+        int hidden_size = 0;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "hidden_size" && attr.value("type", 0) == OpsNnOnnx::INT) {
+                hidden_size = attr.value("i", int64_t{0});
+            }
+            if (attr.value("name", "") == "direction" && attr.value("type", 0) == OpsNnOnnx::STRING) {
+                op_dest.SetAttr("direction", UnescapeOnnxString(attr.value("s", std::string{})));
+            }
+        }
+        op_dest.SetAttr("hidden_size", hidden_size);
 
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-
-    int hidden_size = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            hidden_size = attr.i();
-        }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op_dest.SetAttr("direction", attr.s());
-        }
-    }
-    op_dest.SetAttr("hidden_size", hidden_size);
-
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("CommonGRU")
@@ -47,7 +49,7 @@ REGISTER_CUSTOM_OP("CommonGRU")
                    ge::AscendString("ai.onnx::14::GRU"), ge::AscendString("ai.onnx::15::GRU"),
                    ge::AscendString("ai.onnx::16::GRU"), ge::AscendString("ai.onnx::17::GRU"),
                    ge::AscendString("ai.onnx::18::GRU")})
-    .ParseParamsFn(ParseParamsCommonGRU)
+    .ParseParamsByOperatorFn(ParseParamsCommonGRU)
     .ImplyType(ImplyType::TVM);
 
 } // namespace domi

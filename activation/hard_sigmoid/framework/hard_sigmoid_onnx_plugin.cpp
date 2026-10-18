@@ -13,29 +13,33 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 
 namespace domi {
 
-static Status parse_params_hard_sigmoid(const Message* op_src, ge::Operator& op_dest)
+static Status parse_params_hard_sigmoid(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        float alpha = 0.2;
+        float beta = 0.5;
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "alpha" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
+                alpha = static_cast<float>(ReadOnnxFloat(attr));
+            } else if (attr.value("name", "") == "beta" && attr.value("type", 0) == OpsNnOnnx::FLOAT) {
+                beta = static_cast<float>(ReadOnnxFloat(attr));
+            }
+        }
+        op_dest.SetAttr("alpha", alpha);
+        op_dest.SetAttr("beta", beta);
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-    float alpha = 0.2;
-    float beta = 0.5;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha = static_cast<float>(attr.f());
-        } else if (attr.name() == "beta" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            beta = static_cast<float>(attr.f());
-        }
-    }
-    op_dest.SetAttr("alpha", alpha);
-    op_dest.SetAttr("beta", beta);
-    return SUCCESS;
 }
 
 // register HardSigmoid op info to GE
@@ -48,6 +52,6 @@ REGISTER_CUSTOM_OP("HardSigmoid")
                    ge::AscendString("ai.onnx::14::HardSigmoid"), ge::AscendString("ai.onnx::15::HardSigmoid"),
                    ge::AscendString("ai.onnx::16::HardSigmoid"), ge::AscendString("ai.onnx::17::HardSigmoid"),
                    ge::AscendString("ai.onnx::18::HardSigmoid")})
-    .ParseParamsFn(parse_params_hard_sigmoid)
+    .ParseParamsByOperatorFn(parse_params_hard_sigmoid)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

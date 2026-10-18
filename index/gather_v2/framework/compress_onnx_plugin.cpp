@@ -12,40 +12,44 @@
  * \file compress_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_json.h"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
 namespace domi {
 
-static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
+static Status parseParamsCompress(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        int input = 3;
+        int output = 1;
+        op_dest.SetAttr("original_type", "ai.onnx::11::Compress");
+        op_dest.DynamicInputRegister("x", input);
+        op_dest.DynamicOutputRegister("y", output);
+        int32_t axis_val = 0;
+        int32_t need_flatten = 1;
+
+        const auto attrs = ReadOnnxAttributes(op_src);
+        for (const auto& attr : attrs) {
+            if (attr.value("name", "") == "axis" && attr.value("type", 0) == OpsNnOnnx::INT) {
+                axis_val = attr.value("i", int64_t{0});
+                need_flatten = 0;
+            }
+        }
+
+        ge::Tensor scalar_axis = CreateScalar(axis_val, DT_INT32);
+
+        op_dest.SetAttr("need_flatten", need_flatten);
+        op_dest.SetAttr("axis_value", scalar_axis);
+        op_dest.SetAttr("name", ReadOnnxNodeName(op_src));
+        return SUCCESS;
+    } catch (const std::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "ONNX attribute parse error: %s", e.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Unknown ONNX attribute parse error.");
         return FAILED;
     }
-    int input = 3;
-    int output = 1;
-    op_dest.SetAttr("original_type", "ai.onnx::11::Compress");
-    op_dest.DynamicInputRegister("x", input);
-    op_dest.DynamicOutputRegister("y", output);
-    int32_t axis_val = 0;
-    int32_t need_flatten = 1;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
-            need_flatten = 0;
-        }
-    }
-
-    ge::Tensor scalar_axis = CreateScalar(axis_val, DT_INT32);
-
-    op_dest.SetAttr("need_flatten", need_flatten);
-    op_dest.SetAttr("axis_value", scalar_axis);
-    op_dest.SetAttr("name", node->name());
-    return SUCCESS;
 }
 
 static Status ParseOpToGraphCompress(const ge::Operator& op, Graph& graph)
@@ -107,7 +111,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Compress"), ge::AscendString("ai.onnx::14::Compress"),
                    ge::AscendString("ai.onnx::15::Compress"), ge::AscendString("ai.onnx::16::Compress"),
                    ge::AscendString("ai.onnx::17::Compress"), ge::AscendString("ai.onnx::18::Compress")})
-    .ParseParamsFn(parseParamsCompress)
+    .ParseParamsByOperatorFn(parseParamsCompress)
     .ParseOpToGraphFn(ParseOpToGraphCompress)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
