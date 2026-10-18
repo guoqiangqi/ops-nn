@@ -9,16 +9,20 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
+import hashlib
+import urllib.parse
 import urllib.request
 import urllib.error
 import subprocess
 import os
-import re
 import sys
 from pathlib import Path
 
+from third_lib_manifest import extract_downloads
+
 
 git_repo_urls = []
+archive_hashes = {}
 current_dir = os.path.dirname(os.path.abspath(__file__))
 # 创建子目录（例如：downloads）
 download_dir = os.path.join(current_dir, "cann_3rd_lib_path_download")
@@ -30,7 +34,7 @@ def execute_process(cmd_list: list, cwd=None):
         cmd_list, capture_output=True, text=True, check=False, cwd=cwd
     )
     if result.returncode != 0:
-        raise Exception(
+        raise RuntimeError(
             f"Failed to execute command: {cmd_list}, error: {result.stderr}"
         )
 
@@ -58,73 +62,47 @@ def git_download():
     return failed_urls
 
 
+def verify_archive(path, expected):
+    algorithm, digest = expected.split("=", 1)
+    checksum = hashlib.new(algorithm)
+    with open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            checksum.update(block)
+    if checksum.hexdigest() != digest:
+        raise RuntimeError(f"Archive hash mismatch: {path}")
+
+
 def down_files_native(url_list):
     failed_urls = []
     for url in url_list:
-        file_name = url.split("/")[-1]
-
-        if not file_name:
-            file_name = "downloaded_file"
-
-        # 将文件保存到新建的目录下
-        file_path = os.path.join(download_dir, file_name)
+        expected = archive_hashes.get(url)
+        if not expected:
+            raise RuntimeError(f"Missing trusted archive hash: {url}")
+        file_name = Path(urllib.parse.urlsplit(url).path).name
+        if file_name in {"", ".", ".."}:
+            raise RuntimeError(f"Invalid archive filename: {url}")
+        file_path = Path(download_dir) / file_name
+        partial = file_path.with_name(file_name + ".part")
         print(f"正在下载 {url} 到 {file_path}")
         try:
-            urllib.request.urlretrieve(url, file_path)
-        except (urllib.error.URLError, urllib.error.HTTPError, OSError) as ex:
+            urllib.request.urlretrieve(url, partial)
+            verify_archive(partial, expected)
+            partial.replace(file_path)
+        except (urllib.error.URLError, OSError) as ex:
             print(f"Failed to download {url}, error: {ex}")
             failed_urls.append(url)
-            if os.path.exists(file_path):
-                os.remove(file_path)
-
+        finally:
+            partial.unlink(missing_ok=True)
     return failed_urls
 
 
 def extract_urls_from_cmake(cmake_file):
-    """
-    从单个 .cmake 文件中提取所有 HTTPS URL
-
-    支持格式：
-    - set(REQ_URL "https://...")
-    - set(DOWNLOAD_URL "https://...")
-    - URL https://...
-    - "https://..."
-    """
-    urls = []
-    repo_urls = []
-    content = cmake_file.read_text(encoding="utf-8")
-
-    # 匹配模式1: set(XXX "https://...")
-    # 匹配模式2: set(XXX https://...)
-    # 匹配模式3: 裸 URL
-    patterns = [
-        # set(VAR "https://..." ) 或 set(VAR https://... )
-        r'set\s*\(\s*\w+\s+["\']?(https://[^"\'\s)]+)["\']?\s*\)',
-        # URL https://... (ExternalProject_Add)
-        r'URL\s+["\']?(https://[^"\'\s)]+)["\']?',
-        # 引号包裹的 URL
-        r'["\'](https://[^"\']+)["\']',
-        # 裸 URL (行首或空格后)
-        r"(^|\s)(https://\S+)",
-    ]
-
-    for pattern in patterns:
-        matches = re.findall(pattern, content, re.MULTILINE)
-        for match in matches:
-            # 处理捕获组的情况
-            if isinstance(match, tuple):
-                url = match[1] if len(match) > 1 and match[1] else match[0]
-            else:
-                url = match
-            # 清理 URL
-            url = url.strip().rstrip(")")
-            if url.endswith(".git"):
-                repo_urls.append(url)
-                continue
-            if url not in urls:
-                urls.append(url)
-
-    return (urls, repo_urls)
+    archives, repositories = extract_downloads(cmake_file.read_text(encoding="utf-8"))
+    for url, expected in archives.items():
+        if url in archive_hashes and archive_hashes[url] != expected:
+            raise RuntimeError(f"Conflicting archive hashes for {url}")
+        archive_hashes[url] = expected
+    return list(archives), repositories
 
 
 def scan_cmake_files(directory: Path) -> dict[str, list[str]]:
@@ -174,26 +152,17 @@ if __name__ == "__main__":
     all_urls = get_all_urls(cmake_dir)
     failed_downloads = down_files_native(all_urls)
     failed_clones = git_download()
-    execute_process(["rm", "-fr", "cann-cmake"], cwd=download_dir)
-    execute_process(["mv", "cmake", "cann-cmake"], cwd=download_dir)
-    third_partys = [
-        "json",
-        "abseil-cpp",
-        "eigen",
-        "gtest",
-        "protobuf",
-        "makeself-fetch",
-    ]
-    for third_lib in third_partys:
-        path = (
-            script_path.parent.parent.parent
-            / "third_party"
-            / "cann-cmake"
-            / "third_party"
-            / f"{third_lib}.cmake"
-        )
-        (urls, repo_urls) = extract_urls_from_cmake(path)
-        failed_downloads.extend(down_files_native(urls))
+    manifests_dir = Path(download_dir) / "cann-cmake" / "third_party"
+    try:
+        execute_process(["rm", "-fr", "cann-cmake"], cwd=download_dir)
+        execute_process(["mv", "cmake", "cann-cmake"], cwd=download_dir)
+        transitive_urls = get_all_urls(manifests_dir)
+    except (OSError, RuntimeError) as ex:
+        print(f"Failed to read cann-cmake dependency manifests: {ex}")
+        failed_downloads.append(str(manifests_dir))
+    else:
+        failed_downloads.extend(down_files_native(transitive_urls))
+        failed_clones.extend(git_download())
 
     if failed_downloads or failed_clones:
         print(

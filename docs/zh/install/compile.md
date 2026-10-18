@@ -181,13 +181,15 @@
 
     - 方式1：根据第三方软件依赖提供的表格手动下载，若从其他地址下载，请确保版本号一致。
 
-    - 方式2：通过[third_lib_download.py](../../../scripts/tools/third_lib_download.py)脚本一键下载，该脚本在本项目`scripts/tools/`目录，下载该脚本并执行如下命令：
+    - 方式2：通过[third_lib_download.py](../../../scripts/tools/third_lib_download.py)脚本一键下载，该脚本在本项目`scripts/tools/`目录，从同一代码版本获取该脚本与同目录的 `third_lib_manifest.py`，然后执行如下命令：
 
         ```bash
         python ${scripts_dir}/third_lib_download.py
         ```
 
-    \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在当前脚本所在目录。
+        离线下载器仅收集清单中显式声明的 HTTPS 归档，按每个 `ExternalProject_Add` / `FetchContent_Declare` 的 `URL_HASH` 或 `file(DOWNLOAD)` 的 `EXPECTED_HASH` 分别验证 SHA256/SHA512。临时文件校验成功后才发布；哈希缺失、冲突、未解析的 HTTPS 变量或内容不匹配均终止，不继续下载后续归档。解析器只读取字面量和 `set` 变量元数据，不执行下载后的 CMake 命令或模拟配置条件。若上游清单没有可信哈希，应先由依赖维护方补齐，禁止跳过校验。
+
+    \$\{scripts\_dir\}表示脚本存放路径，下载的第三方软件包默认存放在脚本所在目录的 `cann_3rd_lib_path_download` 子目录；脚本从其中下载的 `cann-cmake` 读取间接依赖清单，无需预先联网构建工程。
 
 2. **编译算子包**
 
@@ -240,6 +242,8 @@
 > 说明：执行UT用例依赖googletest单元测试框架，详细介绍参见[googletest官网](https://google.github.io/googletest/advanced.html#running-a-subset-of-the-tests)。
 
 ```bash
+
+
 # 安装UT测试依赖，其中已包含项目根目录requirements.txt中的依赖约束
 pip3 install -r tests/requirements.txt
 # 方式1: 编译并执行指定算子和对应功能的UT测试用例（选其一）
