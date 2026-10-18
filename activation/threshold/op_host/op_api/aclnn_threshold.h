@@ -22,7 +22,7 @@ extern "C" {
  * @domain aclnn_math
  *
  * 算子功能: 对输入self进行阈值操作。当self中的元素大于threshold时，返回元素本身；否则，返回value。
- * @param [in] self: npu device侧的aclTensor，支持数据类型FLOAT、FLOAT16、INT32、INT8、UINT8、INT16、INT64。
+ * @param [in] self: npu device侧的aclTensor，支持数据类型BFLOAT16、FLOAT、FLOAT16、INT32、INT8、UINT8、INT16、INT64。
  * 支持[非连续的Tensor](),数据格式支持ND[参考](#)
  * @param [in] threshold: npu device侧的aclScalar，支持数据类型FLOAT、FLOAT16、INT32、INT8、UINT8、INT16、INT64。
  * 表示对输入self的元素进行大小判断的阈值。
