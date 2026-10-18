@@ -24,6 +24,18 @@
  *   var_out = var - lr_adj · m_out / (v_out + ε)
  *
  * 使用 PRECISION_0ULP_FTZ_FALSE Div 确保 IEEE 754 0-ULP 精度，匹配 numpy golden。
+ *
+ * 极端值防中间溢出（REQUIREMENTS §4 数值防护，golden=FP64 参考语义）：
+ * 真实 update = lrAdj·m_out/(v_out+ε) 为有限值时不得因 FP32 中间量溢出产生
+ * inf·0=NaN / inf-inf=NaN（如 lr=0 冻结更新、|lrAdj|<1 收缩商、var=±inf）。
+ * 1) 标量 |lrAdj|<=1：先乘后除 u=(m_out·lrAdj)/d。|m_out·lrAdj|<=FLT_MAX 恒不
+ *    溢出，u 溢出当且仅当真实 update 溢出（lr=0 时 u=0/d=0，var 保持不变）。
+ * 2) 标量 |lrAdj|>1：先除后乘 u=(m_out/d)·lrAdj。m_out/d 溢出时
+ *    |lrAdj·m_out/d|>|lrAdj|·FLT_MAX 必然真实溢出，inf 结果正确。
+ * 3) NaN 修复：varNew=NaN 且 var=±inf 且 u=±inf 且 m_out 有限时 varNew=var。
+ *    m_out 有限则真实 update 有限（实数运算），var=±inf 减有限值仍为 var；
+ *    u=±inf 与 m_out 有限共同排除了合法 NaN/±inf 传播路径（v 输入 NaN → d=NaN →
+ *    u=NaN；m/grad 输入 NaN/±inf → m_out NaN/±inf），golden 同源 NaN 不被吞掉。
  */
 
 #ifndef INPLACE_APPLY_ADA_MAX_VF_H
@@ -43,8 +55,15 @@ __simd_vf__ inline void AdaMaxVF(__ubuf__ T* varAddr, __ubuf__ T* mAddr, __ubuf_
                                  T beta1, T oneMinusBeta1, T beta2, T epsilon, T lrAdj, uint32_t count,
                                  uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> regVar, regM, regV, regGrad, regTmp;
+    AscendC::Reg::RegTensor<T> regVar, regM, regV, regGrad, regTmp, regU;
     AscendC::Reg::MaskReg mask;
+    AscendC::Reg::MaskReg nanMask, infVarMask, infUMask, mFiniteMask, repairMask;
+    // 标量序选择：|lrAdj|<=1 先乘后除（乘积恒不溢出），否则先除后乘（当前序）
+    const T scalarOne = static_cast<T>(1.0);
+    const bool mulFirst = (lrAdj >= -scalarOne) && (lrAdj <= scalarOne);
+    // +inf（|x|==inf ⟺ x=±inf，NaN 比较恒 false）与 FLT_MAX（|x|<=FLT_MAX ⟺ x 有限非 NaN）
+    const T infVal = static_cast<T>(__builtin_inff());
+    const T fltMax = static_cast<T>(3.4028234663852886e+38f);
 
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         uint32_t off = i * oneRepeatSize;
@@ -65,11 +84,35 @@ __simd_vf__ inline void AdaMaxVF(__ubuf__ T* varAddr, __ubuf__ T* mAddr, __ubuf_
         AscendC::Reg::Muls(regV, regV, beta2, mask);
         AscendC::Reg::Max(regV, regV, regTmp, mask);
 
-        AscendC::Reg::Adds(regTmp, regV, epsilon, mask);
-        AscendC::Reg::Div<T, &kHighPrecDiv>(regTmp, regM, regTmp, mask);
+        if (mulFirst) {
+            // |lrAdj|<=1：t=m_out·lrAdj 恒不溢出；u=t/d 仅在真实 update 溢出时为 ±inf
+            AscendC::Reg::Adds(regTmp, regV, epsilon, mask);
+            AscendC::Reg::Muls(regGrad, regM, lrAdj, mask);
+            AscendC::Reg::Div<T, &kHighPrecDiv>(regU, regGrad, regTmp, mask);
+        } else {
+            // |lrAdj|>1：m_out/d 溢出时 lrAdj·(m_out/d) 必然真实溢出，±inf 正确
+            AscendC::Reg::Adds(regTmp, regV, epsilon, mask);
+            AscendC::Reg::Div<T, &kHighPrecDiv>(regU, regM, regTmp, mask);
+            AscendC::Reg::Muls(regU, regU, lrAdj, mask);
+        }
+        AscendC::Reg::Sub(regGrad, regVar, regU, mask);
 
-        AscendC::Reg::Muls(regTmp, regTmp, lrAdj, mask);
-        AscendC::Reg::Sub(regVar, regVar, regTmp, mask);
+        // NaN 修复：varNew=NaN 且 var=±inf 且 u=±inf 且 m_out 有限时 varNew=var。
+        // 该形态仅来自 ±inf-±inf 同号相减（真实 update 为有限实数，FP32 中间量溢出，
+        // var=±inf 减有限值仍为 var）。三重排除保证合法 NaN 传播不被吞掉：
+        // u=NaN 排除（v 输入 NaN → d=NaN → u=NaN，golden 同源 NaN）；m_out ±inf/NaN
+        // 排除（m/grad 输入 NaN/±inf 的传播）；varNew=NaN 且 var=±inf 已蕴含 u 同号 ±inf。
+        AscendC::Reg::Compare<T, AscendC::CMPMODE::NE>(nanMask, regGrad, regGrad, mask);
+        AscendC::Reg::Abs(regTmp, regVar, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::EQ>(infVarMask, regTmp, infVal, mask);
+        AscendC::Reg::Abs(regTmp, regU, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::EQ>(infUMask, regTmp, infVal, mask);
+        AscendC::Reg::Abs(regTmp, regM, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::LE>(mFiniteMask, regTmp, fltMax, mask);
+        AscendC::Reg::And(repairMask, nanMask, infVarMask, mask);
+        AscendC::Reg::And(repairMask, repairMask, infUMask, mask);
+        AscendC::Reg::And(repairMask, repairMask, mFiniteMask, mask);
+        AscendC::Reg::Select<T>(regVar, regVar, regGrad, repairMask);
 
         AscendC::Reg::StoreAlign(varAddr + off, regVar, mask);
         AscendC::Reg::StoreAlign(mAddr + off, regM, mask);

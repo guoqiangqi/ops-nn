@@ -18,7 +18,8 @@
  * \file inplace_apply_ada_max.cpp
  * \brief InplaceApplyAdaMax Kernel 入口（arch35 / Ascend950）
  *
- * 通过 tilingKey 自分发：FP32 路径 (key 0/1) 和 FP16 Cast 路径 (key 2/3)。
+ * tilingKey 仅区分对齐 (key 0) / 非对齐 (key 1) 两种切分；FP32 / FP16 Cast 路径
+ * 由编译期 DTYPE_VAR 模板类型驱动（构造侧选择 Kernel），dtype 不参与 tilingKey 编码。
  * 3 输出 (var/m/v) 端口名与输入同名，GE inplace 别名。
  */
 

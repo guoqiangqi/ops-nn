@@ -53,9 +53,10 @@ namespace ge {
  *
  *@par Attributes:
  * use_locking: An optional bool. Defaults to "False".
- *     If "True", updating of the "var", "m", and "v" tensors is protected
- *     by a lock; otherwise the behavior is undefined, but may exhibit less
- *     contention.
+ *     Semantic placeholder in the current implementation: no mutual-exclusion
+ *     lock is enforced. Setting it to "True" does NOT add lock protection to
+ *     the "var"/"m"/"v" updates (the operator implementation does not read
+ *     this attribute; behavior is identical for true/false).
  *
  *@par Outputs:
  *@li var: A mutable tensor. Has the same type as input "var".

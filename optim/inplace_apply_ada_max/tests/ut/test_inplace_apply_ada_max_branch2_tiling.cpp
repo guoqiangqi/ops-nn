@@ -14,7 +14,7 @@
  * =============================================================================
  * inplace_apply_ada_max_package/tests/ut/test_inplace_apply_ada_max_branch2_tiling.cpp
  * =============================================================================
- * Role: gtest unit test for Branch-2 (fp16-align, tilingKey=2) tiling of
+ * Role: gtest unit test for Branch-2 (fp16-align, tilingKey=0) tiling of
  *       InplaceApplyAdaMax (Task 29, DESIGN-BRANCH-2.md §2, TDD red baseline).
  *
  * Coverage (DESIGN-BRANCH-2.md §2 切分公式 + §9 用例 B2-1..B2-6 tiling 侧):
@@ -40,7 +40,7 @@
  *   test are two independent implementations of the same spec.
  *
  * TDD baseline (Task 29, stub):
- *   The impl (inplace_apply_ada_max_tiling_host.cpp ComputeBranch2Tiling) is a
+ *   The impl (inplace_apply_ada_max_tiling_host_arch35.cpp ComputeBranchTiling) is a
  *   STUB that fills INT64_MIN sentinels for ALL fields (including N==0, where
  *   oracle returns 0 — INT64_MIN != 0 guarantees 0 pass). Every test case has
  *   all assertions failing (INT64_MIN != oracle value) →
@@ -56,7 +56,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "graph/types.h"                              // ge::DataType
-#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranch2Tiling
+#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranchTiling
 #include "inplace_apply_ada_max_tiling_data.h"        // SplitResult, MultiCoreResult
 
 namespace {
@@ -189,7 +189,7 @@ OracleBranch2 Branch2TilingOracle(const int64_t* maxBroShape, int64_t rank, int6
 } // namespace
 
 // ===========================================================================
-// Parameterized test: 被测 ComputeBranch2Tiling vs oracle, 逐字段比较.
+// Parameterized test: 被测 ComputeBranchTiling vs oracle, 逐字段比较.
 // ===========================================================================
 struct Branch2Case {
     const char* name;

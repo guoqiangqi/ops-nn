@@ -39,7 +39,7 @@
  *   test are two independent implementations of the same spec.
  *
  * TDD baseline (Task 25, stub):
- *   The impl (inplace_apply_ada_max_tiling_host.cpp ComputeBranch1Tiling) is a
+ *   The impl (inplace_apply_ada_max_tiling_host_arch35.cpp ComputeBranchTiling) is a
  *   STUB that fills INT64_MIN sentinels. Oracle returns real values. Every test
  *   case has all assertions failing (INT64_MIN != oracle value) →
  *   0 passed / 6 failed (red baseline).
@@ -54,7 +54,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "graph/types.h"                              // ge::DataType
-#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranch1Tiling
+#include "inplace_apply_ada_max_tiling_host_arch35.h" // optiling::ComputeBranchTiling
 #include "inplace_apply_ada_max_tiling_data.h"        // SplitResult, MultiCoreResult
 
 namespace {
@@ -178,7 +178,7 @@ OracleBranch1 Branch1TilingOracle(const int64_t* maxBroShape, int64_t rank, int6
 } // namespace
 
 // ===========================================================================
-// Parameterized test: 被测 ComputeBranch1Tiling vs oracle, 逐字段比较.
+// Parameterized test: 被测 ComputeBranchTiling vs oracle, 逐字段比较.
 // ===========================================================================
 struct Branch1Case {
     const char* name;

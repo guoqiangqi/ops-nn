@@ -17,8 +17,10 @@
 #   - Common TilingUT (Task 19/20, DESIGN §5.2/§5.5/§5.3 里程碑 M2)
 #   - Branch-0 TilingUT (Task 21/22, DESIGN-BRANCH-0.md §2, fp32-align tilingKey=0)
 #   - Branch-1 TilingUT (Task 25/26, DESIGN-BRANCH-1.md §2, fp32-unalign tilingKey=1)
-#   - Branch-2 TilingUT (Task 29/30, DESIGN-BRANCH-2.md §2, fp16-align tilingKey=2)
-#   - Branch-3 TilingUT (Task 33/34, DESIGN-BRANCH-3.md §2, fp16-unalign tilingKey=3)
+#   - Branch-2 TilingUT (Task 29/30, DESIGN-BRANCH-2.md §2, fp16-align tilingKey=0)
+#   - Branch-3 TilingUT (Task 33/34, DESIGN-BRANCH-3.md §2, fp16-unalign tilingKey=1)
+#   (注: ChooseTilingKey 仅返回 0=对齐 / 1=非对齐; dtype 由构造侧驱动, 不参与 tilingKey 编码.
+#    Branch-N 为设计期切分方案编号: Branch-0/2=对齐, Branch-1/3=非对齐.)
 #
 # Design (per tiling-developer skill):
 #   - Same-source compile: the UT links ${PKG_DIR}/op_host/inplace_apply_ada_max_tiling_host.cpp
