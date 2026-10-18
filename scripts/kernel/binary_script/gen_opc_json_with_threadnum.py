@@ -13,6 +13,7 @@
 """
 gen_opc_json_with_impl_mode.py
 """
+
 import sys
 import os
 import json
@@ -36,15 +37,22 @@ def main(ori_json, split_num):
     op_list = binary_json.get("op_list", list())
     op_list_num = len(op_list)
     split_value = (op_list_num + split_num - 1) // split_num
-    split_real_num = (op_list_num + split_value - 1) // split_value
-    split_value_list = [split_value] * split_real_num + [0] * (split_num - split_real_num)
-    split_tail_value = op_list_num - (split_real_num - 1) * split_value
-    split_value_list[split_real_num - 1] = split_tail_value
+    split_real_num = (
+        (op_list_num + split_value - 1) // split_value if op_list_num else 0
+    )
+    split_value_list = [split_value] * split_real_num + [0] * (
+        split_num - split_real_num
+    )
+    if split_real_num:
+        split_tail_value = op_list_num - (split_real_num - 1) * split_value
+        split_value_list[split_real_num - 1] = split_tail_value
     for idx, _split_value in enumerate(split_value_list):
         new_binary_json = {"op_type": op_type}
         new_binary_json["op_list"] = list()
         if binary_json.get("optional_input_mode"):
-            new_binary_json["optional_input_mode"] = binary_json.get("optional_input_mode")
+            new_binary_json["optional_input_mode"] = binary_json.get(
+                "optional_input_mode"
+            )
         new_binary_file = ori_json + "_" + str(idx)
         start_idx = idx * split_value
         if start_idx < op_list_num:
@@ -54,6 +62,5 @@ def main(ori_json, split_num):
         wr_json(new_binary_json, new_binary_file)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
-
