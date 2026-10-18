@@ -104,3 +104,13 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  # Run real CLI/CMake merge regressions whenever the merger changes.
+  - repo: local
+    hooks:
+      - id: merge-ini-host-tests
+        name: INI Merge Host Tests
+        entry: python3 scripts/kernel/binary_script/test_merge_ini_files.py -v
+        language: system
+        pass_filenames: false
+        files: ^(scripts/kernel/binary_script/(merge_ini_files|test_merge_ini_files)\.py|\.pre-commit-config\.yaml)$
