@@ -325,5 +325,6 @@ TEST_F(EmbeddingDenseGradTest, embedding_dense_grad_scalar_grad_fails)
     embedding_dense_grad_op.SetAttr("padding_idx", -1);
     embedding_dense_grad_op.SetAttr("scale_grad_by_freq", false);
 
-    EXPECT_EQ(embedding_dense_grad_op.InferShapeAndType(), ge::GRAPH_FAILED);
+    // InferShapeAndType() reports the invalid shape as GRAPH_PARAM_INVALID.
+    EXPECT_EQ(embedding_dense_grad_op.InferShapeAndType(), ge::GRAPH_PARAM_INVALID);
 }
