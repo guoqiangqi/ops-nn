@@ -42,13 +42,13 @@ namespace ge {
  * @li Compatible with the MMCV operator FusedBiasLeakyReLU backward.
  */
 REG_OP(FusedBiasLeakyReluGrad)
-    .INPUT(y_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .INPUT(features, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
+    .INPUT(y_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(features, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(negative_slope, Float, 0.2f)
     .ATTR(scale, Float, 1.414213562373f)
-    .OUTPUT(x_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
+    .OUTPUT(x_grad, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OP_END_FACTORY_REG(FusedBiasLeakyReluGrad)
 
-}
+} // namespace ge
 
 #endif // FUSED_BIAS_LEAKY_RELU_GRAD_PROTO_H_
