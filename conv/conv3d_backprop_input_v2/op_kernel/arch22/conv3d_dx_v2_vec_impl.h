@@ -515,10 +515,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
-    if constexpr (std::is_same<T, float>::value) {
-        scalarComp = outH;
-        Duplicate(scalarComp, 0.0f, alignedWi);
-    }
+    // 补偿数组各 dtype 通用（fp32 域），行末折回 rowAcc
+    scalarComp = tmpBufRowComp.Get<float>();
+    Duplicate(scalarComp, 0.0f, alignedWi);
     // V->S 同步：清零完成后标量才能读 rowAcc
     SetFlag<HardEvent::V_S>(evtVToS_);
     WaitFlag<HardEvent::V_S>(evtVToS_);
@@ -543,9 +542,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     SetFlag<HardEvent::S_V>(evtSToV_);
     WaitFlag<HardEvent::S_V>(evtSToV_);
 
-    if constexpr (std::is_same<T, float>::value) {
-        Add(rowAcc, rowAcc, scalarComp, alignedWi);
-    }
+    Add(rowAcc, rowAcc, scalarComp, alignedWi);
     CastRowAccToOutH(rowAcc, outH, alignedWi);
     SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);

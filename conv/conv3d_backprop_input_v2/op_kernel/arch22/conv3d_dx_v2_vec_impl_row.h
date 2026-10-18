@@ -26,6 +26,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             if (useScalarAcc) {
                 pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
             }
         } else if (CanUseBf16VecStridedRow()) {
             // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
@@ -39,6 +40,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            // 补偿累加缓冲：fp16/bf16 与 fp32 一样在 fp32 域做补偿，抑制长链/抵消误差
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         }
     } else if constexpr (std::is_same<T, half>::value) {
         // FP16 与 BF16 共用：快路径需全行缓冲，标量兜底只需 rowAcc/outH
@@ -47,15 +50,18 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             if (useScalarAcc) {
                 pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
                 pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+                pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
             }
         } else if (CanUseBf16VecRow()) {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         } else {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         }
     } else if constexpr (std::is_same<T, float>::value) {
         // FP32：strideW==1 走 W 维向量化快路径，否则降级 ComputeRowScalarAcc
@@ -70,6 +76,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
         } else {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
         }
     }
     if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value || std::is_same<T, float>::value) {
@@ -307,16 +314,13 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateScalarRowT
                 }
                 const float gVal = VecToFloat(gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
                 if constexpr (UseUbAcc) {
-                    if constexpr (std::is_same<T, float>::value) {
-                        const float prod = gVal * wv;
-                        const float acc = rowAcc.GetValue(wi);
-                        const float t = acc + prod;
-                        const float e = (acc - t) + prod;
-                        scalarComp.SetValue(wi, scalarComp.GetValue(wi) + e);
-                        rowAcc.SetValue(wi, t);
-                    } else {
-                        rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
-                    }
+                    // 各 dtype 统一在 fp32 域做补偿累加（fp16/bf16 同样抑制长链与抵消误差）
+                    const float prod = gVal * wv;
+                    const float acc = rowAcc.GetValue(wi);
+                    const float t = acc + prod;
+                    const float e = (acc - t) + prod;
+                    scalarComp.SetValue(wi, scalarComp.GetValue(wi) + e);
+                    rowAcc.SetValue(wi, t);
                 } else {
                     const float cur = VecToFloat(gradInputGm.GetValue(rowBase + wi));
                     gradInputGm.SetValue(rowBase + wi, VecFromFloat<T>(cur + gVal * wv));
