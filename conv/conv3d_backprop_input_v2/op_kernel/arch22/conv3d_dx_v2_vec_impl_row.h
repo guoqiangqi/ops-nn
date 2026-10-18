@@ -103,6 +103,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
             } else {
                 ComputeRow(r);
             }
+        } else if (alignedWi < FP32_KAHAN_MIN_ELEMS) {
+            // 短行：行内补偿链不生效，改走带补偿的标量累加（精度优先）
+            ComputeRowScalarAcc(r);
         } else if (CanUseBf16VecRow()) {
             ComputeRowBf16VecPlain(r);
         } else if (CanUseBf16VecStridedRow()) {
@@ -118,6 +121,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
             } else {
                 ComputeRow(r);
             }
+        } else if (alignedWi < FP32_KAHAN_MIN_ELEMS) {
+            // 短行：行内补偿链不生效，改走带补偿的标量累加（精度优先）
+            ComputeRowScalarAcc(r);
         } else if (CanUseBf16VecRow()) {
             ComputeRowBf16VecPlain(r);
         } else {
