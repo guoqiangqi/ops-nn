@@ -33,7 +33,7 @@
 可通过`build.sh`快速创建算子目录，进入项目根目录，执行如下命令：
 
 ```bash
-# 创建指定算子目录，如bash build.sh --genop=activation/op_example
+# 创建指定AI CPU算子目录，如bash build.sh --genop_aicpu=activation/op_example
 # ${op_class}表示算子类型，如activation类。
 # ${op_name}表示算子名的小写下划线形式，如`AddExample`算子对应为add_example，新增算子不允许与已有算子重名。
 bash build.sh --genop_aicpu=${op_class}/${op_name}
@@ -145,7 +145,7 @@ Compute函数实现与AI CPU算子注册
 
 namespace {
 // 算子名
-const char* const kAddExample = "AddExample";
+const char* const kAddExample = "AddExampleAicpu";
 const uint32_t kParamInvalid = 1;
 }  // namespace
 
@@ -208,13 +208,13 @@ REGISTER_CPU_KERNEL(kAddExample, AddExampleCpuKernel);
     以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example_aicpu)目录。
 
     ```bash
-    # 编译指定算子，如bash build.sh --pkg --ops=add_example -j16
+    # 编译AI CPU样例算子，如bash build.sh --pkg --ops=add_example_aicpu -j16
     bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
     ```
 
     - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR&950DT系列产品产品使用"ascend950"。
     - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
-    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
+    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。本文AI CPU样例使用"--ops=add_example_aicpu"；"--ops=add_example"对应另一个AI Core样例。
     - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。
     - -j（可选）：指定编译线程数，加快编译速度。
 
