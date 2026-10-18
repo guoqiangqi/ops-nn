@@ -36,13 +36,14 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape& s)
     return v;
 }
 
-static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reduction, gert::Shape& y, gert::Shape& isTgt)
+static ge::graphStatus RunInfer(const gert::Shape& x, const std::string& reduction, gert::Shape& y, gert::Shape& isTgt,
+                                const gert::Shape* targetInput = nullptr)
 {
     auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("MultilabelMarginLoss");
     EXPECT_NE(opImpl, nullptr);
     auto fn = opImpl->infer_shape;
     EXPECT_NE(fn, nullptr);
-    gert::Shape target = x;
+    gert::Shape target = targetInput == nullptr ? x : *targetInput;
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 2)
                       .IrInstanceNum({1, 1})
@@ -139,4 +140,10 @@ TEST_F(MultilabelMarginLossInferShapeTest, multilabelmarginloss_infer_datatype)
     EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
     EXPECT_EQ(context->GetOutputDataType(1), ge::DT_INT32);
+}
+
+TEST_F(MultilabelMarginLossInferShapeTest, target_shape_mismatch_rejected)
+{
+    gert::Shape x = {2, 4}, target = {2, 1}, y, it;
+    EXPECT_EQ(RunInfer(x, "none", y, it, &target), ge::GRAPH_FAILED);
 }

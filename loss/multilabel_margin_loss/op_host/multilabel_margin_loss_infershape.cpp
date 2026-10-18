@@ -38,6 +38,28 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
 {
     const gert::Shape* x1_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
+    const gert::Shape* target_shape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, target_shape);
+
+    // The graph contract requires target to have the same shape as x. Dynamic
+    // dimensions remain compatible here; concrete mismatches must fail before tiling.
+    if (!IsUnknownRank(x1_shape) && !IsUnknownRank(target_shape)) {
+        if (x1_shape->GetDimNum() != target_shape->GetDimNum()) {
+            OP_LOGE(context->GetNodeName(), "x and target must have the same rank (%zu vs %zu).", x1_shape->GetDimNum(),
+                    target_shape->GetDimNum());
+            return GRAPH_FAILED;
+        }
+        for (size_t i = 0; i < x1_shape->GetDimNum(); ++i) {
+            const int64_t x_dim = x1_shape->GetDim(i);
+            const int64_t target_dim = target_shape->GetDim(i);
+            if (x_dim >= 0 && target_dim >= 0 && x_dim != target_dim) {
+                OP_LOGE(context->GetNodeName(), "x and target dimension %zu must match (%ld vs %ld).", i, x_dim,
+                        target_dim);
+                return GRAPH_FAILED;
+            }
+        }
+    }
+
     gert::Shape* y_shape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
     gert::Shape* is_target_shape = context->GetOutputShape(1);
