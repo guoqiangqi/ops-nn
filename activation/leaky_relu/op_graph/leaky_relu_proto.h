@@ -35,9 +35,9 @@ namespace ge {
 * Compatible with the TensorFlow operator LeakyRelu.
 */
 REG_OP(LeakyRelu)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(negative_slope, Float, 0.0)
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OP_END_FACTORY_REG(LeakyRelu)
 
 } // namespace ge

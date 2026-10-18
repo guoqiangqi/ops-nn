@@ -345,7 +345,7 @@ TEST_F(LeakyReluTilingTest, test_leaky_relu_tiling_negative_slope_004)
     EXPECT_GT(tiling_key, 0);
 }
 
-TEST_F(LeakyReluTilingTest, test_leaky_relu_tiling_failed_unsupported_dtype_005)
+TEST_F(LeakyReluTilingTest, test_leaky_relu_tiling_failed_unsupported_double_dtype_005)
 {
     gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
     std::map<std::string, std::string> soc_infos;
@@ -404,8 +404,8 @@ TEST_F(LeakyReluTilingTest, test_leaky_relu_tiling_failed_unsupported_dtype_005)
                       .OutputShapes({&Shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .NodeAttrs({{"alpha", Ops::NN::AnyValue::CreateFrom<float>(0.01f)}})
