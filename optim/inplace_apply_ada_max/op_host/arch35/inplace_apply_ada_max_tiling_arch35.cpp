@@ -95,8 +95,9 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, const gert::Storage
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16};
     if (supportedDtypes.count(dtype) == 0) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var", ge::TypeUtils::DataTypeToAscendString(dtype).GetString(),
-                                         "DT_FLOAT, DT_FLOAT16");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, "var",
+                                              ge::TypeUtils::DataTypeToAscendString(dtype).GetString(),
+                                              "dtype must be DT_FLOAT or DT_FLOAT16");
         return ge::GRAPH_FAILED;
     }
 
@@ -107,9 +108,9 @@ ge::graphStatus ValidateInputs(gert::TilingContext* context, const gert::Storage
             return ge::GRAPH_FAILED;
         }
         if (t->GetDataType() != dtype) {
-            OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, INPUT_NAMES[idx],
-                                             ge::TypeUtils::DataTypeToAscendString(t->GetDataType()).GetString(),
-                                             "same as var");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(opName, INPUT_NAMES[idx],
+                                                  ge::TypeUtils::DataTypeToAscendString(t->GetDataType()).GetString(),
+                                                  "dtype must be same as var");
             return ge::GRAPH_FAILED;
         }
     }
@@ -191,13 +192,10 @@ void DispatchBranchTiling(int32_t tilingKey, ge::DataType dtype, int64_t coreNum
     ComputeBranchTiling(tilingKey, bin, split, multicore);
 }
 
-void FillTilingData(gert::TilingContext* context, const SplitResult& split, const MultiCoreResult& multicore,
-                    int32_t tilingKey, int64_t perBufBytes, const int64_t* maxBroShapePadded)
+void FillTilingData(InplaceApplyAdaMaxTilingData<TILING_RANK>* td, const SplitResult& split,
+                    const MultiCoreResult& multicore, int32_t tilingKey, int64_t perBufBytes,
+                    const int64_t* maxBroShapePadded)
 {
-    auto* td = context->GetTilingData<InplaceApplyAdaMaxTilingData<TILING_RANK>>();
-    if (td == nullptr) {
-        return;
-    }
     std::memset(td, 0, sizeof(InplaceApplyAdaMaxTilingData<TILING_RANK>));
 
     td->split = split;
@@ -274,7 +272,9 @@ ge::graphStatus TilingFuncInplaceApplyAdaMax(gert::TilingContext* context)
     MultiCoreResult multicore{};
     DispatchBranchTiling(tilingKey, dtype, coreNumAiv, maxBroShapePadded, N, common.perBufElems, split, multicore);
 
-    FillTilingData(context, split, multicore, tilingKey, common.perBufBytes, maxBroShapePadded);
+    auto* td = context->GetTilingData<InplaceApplyAdaMaxTilingData<TILING_RANK>>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, td);
+    FillTilingData(td, split, multicore, tilingKey, common.perBufBytes, maxBroShapePadded);
 
     uint32_t blockDim = (multicore.numCores > 0) ? static_cast<uint32_t>(multicore.numCores) : 1U;
     context->SetBlockDim(blockDim);

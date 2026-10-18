@@ -149,10 +149,10 @@
 ## 约束说明
 
 - **值域前提**：beta1、beta2 ∈ [0, 1)；epsilon > 0；须保证 $1 - \beta_1^t \neq 0$。值域为数学有效性前提，算子侧不做逐值拦截，超界取值（如 beta1 ≥ 1、epsilon ≤ 0）产生的更新结果不保证数值有效。
-- **dtype 一致性**：9 个输入的 dtype 必须一致（var/m/v/grad 与五个标量输入同为 FLOAT 或同为 FLOAT16，标量不支持以低精度整型等传入），不一致或非法 dtype 时 Tiling 阶段拦截并上报 EZ0007。
+- **dtype 一致性**：9 个输入的 dtype 必须一致（var/m/v/grad 与五个标量输入同为 FLOAT 或同为 FLOAT16，标量不支持以低精度整型等传入），不一致或非法 dtype 时 Tiling 阶段拦截并上报 EZ0020。
 - **shape 一致性**：var/m/v/grad 的 shape 必须完全一致，不一致时 Tiling 阶段拦截并上报 EZ0010；rank 仅支持 1-8 维，越界由 CANN 框架参数检查上报 E80012（Tiling 同段兜底拦截）。
 - **标量输入**：beta1_power/lr/beta1/beta2/epsilon 必须为 scalar Tensor（推荐 shape [1]，接受总元素数为 1 的 Tensor，如 (1, 1)），否则 Tiling 阶段拦截并上报 EZ0010。
-- **空 Tensor**：不支持。shape 含 0 维的空 Tensor 输入会被 Tiling 阶段拦截并上报 EZ0010。
+- **空 Tensor**：var/m/v/grad 支持 numel=0 的空 Tensor（Tiling 下发零工作量 tiling，输出与输入一致为空）；五个标量输入不支持空 Tensor（须恰含 1 个元素），shape 含 0 维时 Tiling 阶段拦截并上报 EZ0010。
 - **动态 shape**：支持 -1（未知维度）与 -2（未知 rank）动态标记，由 InferShape 透传，Tiling 按实际 ShapeSize 切分。
 - **必选输入缺失**：由 CANN 框架拦截并上报 E80001。
 - **use_locking**：语义占位属性，当前实现不强制互斥锁（取 true/false 行为一致）。
