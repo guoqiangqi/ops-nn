@@ -92,3 +92,63 @@ TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dy
     auto outputTensor = op.GetOutputDesc("output");
     EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
 }
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_num_heads)
+{
+    // regular layout, num_heads (dim2) unknown (-1): y[2] must stay -1,
+    // not the bogus product -1 * 4 = -4
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 70, -1, 1, 6, 2}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, 70, -1};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_value_channels)
+{
+    // value channels (dim3) unknown (-1): y[2] must stay -1,
+    // not the bogus product 2 * -1 = -2
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 70, 2, 1, 6, 2}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, 70, -1};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_both_multipliers)
+{
+    // both multipliers unknown (-1): unknown * unknown must stay -1,
+    // not the bogus product (-1) * (-1) = 1
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 70, -1, 1, 6, 2}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, 70, -1};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
+
+TEST_F(MultiScaleDeformableAttnFunProto, multi_scale_deformable_attn_function_dynamic_value_channels_transposed)
+{
+    // transposed layout with value channels (dim3) unknown (-1): y[2] must stay -1,
+    // not the bogus product 8 * -1 = -8
+    ge::op::MultiScaleDeformableAttnFunction op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 1, -1}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({5, 8, 1, 1, 2, 70}, ge::DT_FLOAT));
+
+    std::vector<int64_t> expectedOutShape = {8, 70, -1};
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    auto outputTensor = op.GetOutputDesc("output");
+    EXPECT_EQ(outputTensor.GetShape().GetDims(), expectedOutShape);
+}
