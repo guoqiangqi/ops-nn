@@ -34,14 +34,19 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutHP, classAlignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp2, alignedWi * sizeof(float));
         } else {
             // strideW==1 快路径或标量兜底：全行缓冲
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-            // 补偿缓冲：标量兜底路径使用（fp32 域）
+            // 补偿缓冲：fast 路径行内补偿与标量兜底共用（fp32 域）
             pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufRowTmp2, alignedWi * sizeof(float));
         }
     } else if constexpr (std::is_same<T, half>::value) {
         // FP16 与 BF16 共用：快路径需全行缓冲，标量兜底只需 rowAcc/outH
@@ -353,9 +358,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
-    if constexpr (!std::is_same<T, bfloat16_t>::value) {
-        Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
-    }
+    Duplicate(tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
 
     uint32_t ciLocal, coStart, coEnd;
     GetGroupRange(ci, ciLocal, coStart, coEnd);
@@ -373,9 +376,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
         }
     }
 
-    if constexpr (!std::is_same<T, bfloat16_t>::value) {
-        Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
-    }
+    Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
     CastAndWriteRow(rowBase, rowAcc, outH);
 }
 
@@ -484,8 +485,11 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecStr
         const int32_t c0 = (dw0 + static_cast<int32_t>(p) - padLDx) / static_cast<int32_t>(sW);
 
         Duplicate(rowAccP, 0.0f, kAligned);
+        Duplicate(tmpBufRowComp.Get<float>(), 0.0f, kAligned);
+        scalarTapParity = 0U;
         AccumulateBf16VecStridedTaps(ciLocal, coStart, coEnd, n, diRow, hi, kMax, kAligned, dw0, c0, sW, rowAccP, prodP,
                                      gradRowP);
+        Add(rowAccP, rowAccP, tmpBufRowComp.Get<float>(), kAligned);
 
         // 累加完成 → 单次 CAST_RINT（与快路径/兜底同一舍入口径）
         SetFlag<HardEvent::V_S>(evtVToS_);
