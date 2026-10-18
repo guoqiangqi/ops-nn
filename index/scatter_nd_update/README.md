@@ -42,7 +42,7 @@
       <td>var</td>
       <td>输入</td>
       <td>表示一个待被更新的张量,等同于公式中的`ref`</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -56,14 +56,14 @@
       <td>updates</td>
       <td>输入</td>
       <td>使用此张量来更新var张量，必须跟输入var张量保持一样的数据类型</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>var</td>
       <td>输出</td>
       <td>表示更新后的张量</td>
-      <td>DT_INT8、DT_INT64、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
+      <td>DT_INT8、DT_INT16、DT_INT32、DT_INT64、DT_UINT8、DT_BOOL、DT_FLOAT16、DT_BF16、DT_FLOAT、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -74,7 +74,8 @@
       <td>-</td>
     </tr>
   </tbody></table>
-  <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型在该型号中不支持。
+  <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>支持DT_INT16、DT_INT32；<term>Ascend 950PR&950DT系列产品</term>支持DT_UINT8。
+  <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>不支持FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8数据类型。
 
 ## 约束说明
 
