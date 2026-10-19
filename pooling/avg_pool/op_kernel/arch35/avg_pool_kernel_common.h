@@ -66,7 +66,7 @@ constexpr int32_t THIRTEEN = 13;
 constexpr int32_t FOURTEEN = 14;
 constexpr int32_t FIFTEEN = 15;
 constexpr int32_t SIXTEEN = 16;
-#if __NPU_ARCH == 9201 || __NPU_ARCH == 9202
+#if __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202
 constexpr bool SUPPORT_MERGE_MODE = true;
 #else
 constexpr bool SUPPORT_MERGE_MODE = false;
