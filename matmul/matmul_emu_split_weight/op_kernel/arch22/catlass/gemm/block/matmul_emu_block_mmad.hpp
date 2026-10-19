@@ -11,11 +11,13 @@
 #ifndef MATMUL_EMU_CATLASS_GEMM_BLOCK_BLOCK_MMAD_HPP
 #define MATMUL_EMU_CATLASS_GEMM_BLOCK_BLOCK_MMAD_HPP
 
-#include "../../matmul_emu_catlass.hpp"
-#include "../matmul_emu_dispatch_policy.hpp"
+#include "catlass/catlass.hpp"
+#include "catlass/arch/resource.hpp"
+#include "catlass/gemm/dispatch_policy.hpp"
 #include "../tile/matmul_emu_tile_copy.hpp"
-#include "../../matmul_emu_gemm_coord.hpp"
-#include "../../../tla/matmul_emu_layout.hpp"
+#include "catlass/gemm_coord.hpp"
+#include "tla/layout.hpp"
+#include "tla/tensor.hpp"
 
 namespace Catlass::Gemm::Block {
 

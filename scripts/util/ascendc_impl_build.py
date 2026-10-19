@@ -176,6 +176,7 @@ def {}({}, kernel_name="{}", impl_mode=""):
         tikcpp_path = os.path.realpath(os.path.join(bisheng_path, "..", "..", "tikcpp"))
     else:
         tikcpp_path = os.path.realpath("/usr/local/Ascend/cann/compiler/tikcpp")
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "catlass", "include"))
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "include"))
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api"))
     options.append("-I" + tikcpp_path)
@@ -396,7 +397,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
                 src_file = os.path.join(impl_path, op_dir, self.kernel_src + kernel_ext)
             else:
                 src_file = os.path.join(
-                    impl_path, self.op_file, self.kernel_src + kernel_ext
+                    impl_path, self.op_file, self.kernel_src + ".cpp"
                 )
             if not os.path.exists(src_file):
                 print(
@@ -649,7 +650,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
             kern_name = self.kern_name
         else:
             kern_name = self.op_intf
-        src = self.kernel_src + (".py" if self.is_pypto else ".cpp")
+        src = self.kernel_src + ".cpp"
         virt_exprs = self._build_virtual()
         fd.write(
             IMPL_API.format(

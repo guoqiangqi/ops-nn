@@ -13,11 +13,13 @@
 
 #include <type_traits>
 
-#include "../../matmul_emu_catlass.hpp"
-#include "../../arch/matmul_emu_arch.hpp"
-#include "../matmul_emu_gemm_type.hpp"
-#include "../../layout/matmul_emu_layout.hpp"
-#include "../../../tla/matmul_emu_layout.hpp"
+#include "catlass/catlass.hpp"
+#include "catlass/arch/resource.hpp"
+#include "catlass/arch/arch.hpp"
+#include "catlass/gemm/gemm_type.hpp"
+#include "catlass/layout/layout.hpp"
+#include "tla/layout.hpp"
+#include "tla/tensor.hpp"
 
 namespace Catlass::detail {
 
