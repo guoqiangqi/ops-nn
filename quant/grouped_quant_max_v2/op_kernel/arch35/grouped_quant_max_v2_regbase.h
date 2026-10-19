@@ -531,7 +531,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
                                                                            maskAll);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregTileMax2,
                                                                            maskAll);
-        AscendC::Reg::ReduceMaxWithDataBlock(vregTileMax0, vregTileMax0, maskAll);
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax0, vregTileMax0, maskAll);
         AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
             tileMaxAddr + tileMaxCount_, vregTileMax0, maskOne);
