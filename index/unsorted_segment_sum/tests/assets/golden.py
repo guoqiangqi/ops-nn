@@ -130,14 +130,17 @@ class _TfUnsortedSegmentSum:
 
         def _to_np(t):
             # 远端 CPU 腿可能送 ml_dtypes.bfloat16 ndarray 或 torch.Tensor，统一转 numpy。
+            # float16/bfloat16 提升为 float32 计算：tf 的 UnsortedSegmentSum CPU 侧
+            # 未注册低精度 kernel，防御性提升避免运行期报错（L1 容差下不影响判定）。
             if isinstance(t, torch.Tensor):
-                if t.dtype == torch.bfloat16:
+                if t.dtype in (torch.bfloat16, torch.float16):
                     return t.detach().to(torch.float32).cpu().numpy()
                 return t.detach().cpu().numpy()
             import numpy as _np
 
-            if isinstance(t, _np.ndarray) and t.dtype == _np.dtype(
-                "ml_dtypes.bfloat16"
+            if isinstance(t, _np.ndarray) and t.dtype in (
+                _np.dtype("ml_dtypes.bfloat16"),
+                _np.float16,
             ):
                 return t.astype(_np.float32)
             return _np.asarray(t)
@@ -157,7 +160,16 @@ class _TfUnsortedSegmentSum:
 class AclnnUnsortedSegmentSumSpec:
     golden = aclnn_unsorted_segment_sum_golden
     customize_inputs = aclnn_unsorted_segment_sum_customize_inputs
-    tolerance = {"float32": {"standard": "mix_tolerance", "rtol": 0.0001}}
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "int32": {"standard": "binary_equal"},
+        "int64": {"standard": "binary_equal"},
+        "uint32": {"standard": "binary_equal"},
+        "uint64": {"standard": "binary_equal"},
+    }
     third_party = {
+        "torch": _TorchUnsortedSegmentSum,
         "tf": _TfUnsortedSegmentSum,
     }

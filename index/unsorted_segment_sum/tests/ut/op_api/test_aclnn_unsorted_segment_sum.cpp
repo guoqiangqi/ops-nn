@@ -115,3 +115,47 @@ TEST_F(l2_unsorted_segment_sum_test, case_006_x_rank_less_than_ids_rank)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// 异常场景: 输入/输出为空指针
+TEST_F(l2_unsorted_segment_sum_test, case_007_nullptr_input)
+{
+    int64_t numSegments = 4;
+
+    auto ut = OP_API_UT(aclnnUnsortedSegmentSum,
+                        INPUT((aclTensor*)nullptr, (aclTensor*)nullptr, numSegments),
+                        OUTPUT((aclTensor*)nullptr));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 空tensor场景: x 为空时 out 填充全0, 覆盖 UINT64 先按 INT64 填充再 Cast 的路径
+TEST_F(l2_unsorted_segment_sum_test, case_008_empty_x_uint64_out_fill_zeros)
+{
+    auto xTensor = TensorDesc({0, 3}, ACL_UINT64, ACL_FORMAT_ND);
+    auto idsTensor = TensorDesc({0}, ACL_INT32, ACL_FORMAT_ND);
+    int64_t numSegments = 2;
+    auto outTensor = TensorDesc({2, 3}, ACL_UINT64, ACL_FORMAT_ND).Precision(0.001, 0.001);
+
+    auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// 空tensor场景: out 为空时无需计算
+TEST_F(l2_unsorted_segment_sum_test, case_009_empty_out)
+{
+    auto xTensor = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto idsTensor = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 3);
+    int64_t numSegments = 4;
+    auto outTensor = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT(xTensor, idsTensor, numSegments), OUTPUT(outTensor));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
