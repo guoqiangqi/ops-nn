@@ -554,7 +554,7 @@ ge::graphStatus AvgPool3DGradTilingBase::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = kMinWorkspaceBytes;
+    currentWorkspace[0] = IsPool3dAscend950(context_) ? 0U : static_cast<size_t>(kMinWorkspaceBytes);
     return ge::GRAPH_SUCCESS;
 }
 
