@@ -86,7 +86,7 @@ experimental/random/
 2. **def / tiling / infershape 路径适配**：tiling 头与实现放入 `op_host/arch22/`；`IMPL_OP_OPTILING` 保留在 tiling cpp；def 与 infershape 位于 `op_host/`。原因：对齐 ops-nn 的 `TILING_DIR`/`COMPUTE_UNIT` 目录约定。
 3. **多芯片配置**：源 def 已是显式 `AddConfig("ascend910b")` / `AddConfig("ascend910_93")`，本次**逐字保留**；未携带任何 A5/ascend950 分支。
 4. **内部头替换**：`mlp_random_normal_common.h` 原引用 `utils/inc/error/ops_error.h`、`utils/inc/log/ops_log.h`（mt 内部头）。改为 `#include "log/log.h"`，`OP_LOGD/OP_LOGE/OP_LOGI/OP_LOGW/OP_CHECK_IF/OP_CHECK_NULL_WITH_CONTEXT` 均由 ops-nn 提供，删除重复宏定义。原因：源 `utils/` 为 mt 仓私有，不随算子迁移，且会导致 unresolved include。
-5. **属性类型**：`count/dims/seed/offset` 按 Int 以 `GetAttrPointer<int64_t>` 读取；`mean/std_val` 以 `GetAttrPointer<float>` 读取；`global_stride/local_shape/global_start_offset` 以 `GetAttrPointer<gert::ContinuousVector>` 读取。与源实现一致。
+5. **属性类型与校验**：`count/dims/seed/offset` 按 Int 以 `GetAttrPointer<int64_t>` 读取；`mean/std_val` 以 `GetAttrPointer<float>` 读取；`global_stride/local_shape/global_start_offset` 以 `GetAttrPointer<gert::ContinuousVector>` 读取。在源实现基础上补充 `count > 0` 校验，并对三个 ListInt 属性做判空、长度等于 `dims` 且不超过 64 的校验，避免空张量除零与定长数组越界。
 6. **原地 IO 约定**：`Input("self")` + `Output("self")` 原样保留；kernel 入口首两个 GM 参数 `self`、`self_ref` 亦保留。
 7. **格式化**：全部新增 `.cpp/.h` 经 `clang-format -i --style=file`，`clang-format | diff` 为 0；无行尾空格；文件以单个换行结尾。
 8. **kernel UT 头**：新增 `mlp_random_normal_tiling_def.h` 镜像 tiling 结构（字段顺序与 `op_host/arch22/mlp_random_normal_tiling.h` 完全一致）并重定义 `GET_TILING_DATA`，由 `AddOpTestCase` 通过 `-include` 注入。

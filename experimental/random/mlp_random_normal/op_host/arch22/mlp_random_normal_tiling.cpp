@@ -38,6 +38,7 @@ constexpr int64_t STREAM_PROCESSOR_COUNT = 132;
 constexpr uint32_t TILING_K_TWO = 2;
 constexpr uint32_t TILING_K_THREE = 3;
 constexpr uint32_t SHIFT_LEFT_32 = 32;
+constexpr size_t LIST_ATTR_MAX_SIZE = 64;
 inline int64_t Ceil(int64_t a, int64_t b)
 {
     if (b == 0) {
@@ -128,8 +129,7 @@ ge::graphStatus MlpRandomNormalTiling::GetInputTensorInfo()
 {
     auto nodeName = context->GetNodeName();
 
-    OP_CHECK_IF(count < 0, OP_LOGE(nodeName, "Count %ld must be greater than or equal to 0.", count),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(count <= 0, OP_LOGE(nodeName, "Count %ld must be greater than 0.", count), return ge::GRAPH_FAILED);
     OP_CHECK_IF(threadPerProcessor <= 0,
                 OP_LOGE(nodeName, "ThreadPerProcessor %d must be greater than 0.", threadPerProcessor),
                 return ge::GRAPH_FAILED);
@@ -190,6 +190,7 @@ ge::graphStatus MlpRandomNormalTiling::Tiling4Block()
 
 ge::graphStatus MlpRandomNormalTiling::SetAttrParams()
 {
+    auto nodeName = context->GetNodeName();
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* countPtr = attrs->GetAttrPointer<int64_t>(ATTR_0);
@@ -198,6 +199,9 @@ ge::graphStatus MlpRandomNormalTiling::SetAttrParams()
     const int64_t* tensorDimPtr = attrs->GetAttrPointer<int64_t>(ATTR_1);
     OP_CHECK_NULL_WITH_CONTEXT(context, tensorDimPtr);
     tensorDims = static_cast<uint32_t>(*tensorDimPtr);
+    OP_CHECK_IF(tensorDims > LIST_ATTR_MAX_SIZE,
+                OP_LOGE(nodeName, "dims %u must be less than or equal to %zu.", tensorDims, LIST_ATTR_MAX_SIZE),
+                return ge::GRAPH_FAILED);
     const int64_t* seedPtr = attrs->GetAttrPointer<int64_t>(ATTR_2);
     OP_CHECK_NULL_WITH_CONTEXT(context, seedPtr);
     seed = static_cast<uint64_t>(*seedPtr);
@@ -214,22 +218,37 @@ ge::graphStatus MlpRandomNormalTiling::SetAttrParams()
     OP_CHECK_NULL_WITH_CONTEXT(context, stdPtr);
     std_val = static_cast<float>(*stdPtr);
     const gert::ContinuousVector* global_stridePtr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_6);
-    size_t global_stride_size = global_stridePtr->GetSize();
-    const uint64_t* global_strideData = static_cast<const uint64_t*>(global_stridePtr->GetData());
-    for (int i = 0; i < global_stride_size; i++) {
-        global_strides[i] = global_strideData[i];
+    OP_CHECK_NULL_WITH_CONTEXT(context, global_stridePtr);
+    const size_t globalStrideSize = global_stridePtr->GetSize();
+    OP_CHECK_IF(globalStrideSize != tensorDims || globalStrideSize > LIST_ATTR_MAX_SIZE,
+                OP_LOGE(nodeName, "global_stride size %zu must equal dims %u and be <= %zu.", globalStrideSize,
+                        tensorDims, LIST_ATTR_MAX_SIZE),
+                return ge::GRAPH_FAILED);
+    const uint64_t* globalStrideData = static_cast<const uint64_t*>(global_stridePtr->GetData());
+    for (size_t i = 0; i < globalStrideSize; ++i) {
+        global_strides[i] = globalStrideData[i];
     }
-    const gert::ContinuousVector* local_shapePtr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_7);
-    size_t local_shape_size = local_shapePtr->GetSize();
-    const uint64_t* local_shapeData = static_cast<const uint64_t*>(local_shapePtr->GetData());
-    for (int i = 0; i < local_shape_size; i++) {
-        local_shape[i] = local_shapeData[i];
+    const gert::ContinuousVector* localShapePtr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_7);
+    OP_CHECK_NULL_WITH_CONTEXT(context, localShapePtr);
+    const size_t localShapeSize = localShapePtr->GetSize();
+    OP_CHECK_IF(localShapeSize != tensorDims || localShapeSize > LIST_ATTR_MAX_SIZE,
+                OP_LOGE(nodeName, "local_shape size %zu must equal dims %u and be <= %zu.", localShapeSize, tensorDims,
+                        LIST_ATTR_MAX_SIZE),
+                return ge::GRAPH_FAILED);
+    const uint64_t* localShapeData = static_cast<const uint64_t*>(localShapePtr->GetData());
+    for (size_t i = 0; i < localShapeSize; ++i) {
+        local_shape[i] = localShapeData[i];
     }
-    const gert::ContinuousVector* local_offsetPtr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_8);
-    size_t local_offset_size = local_shapePtr->GetSize();
-    const uint64_t* local_offsetData = static_cast<const uint64_t*>(local_offsetPtr->GetData());
-    for (int i = 0; i < local_offset_size; i++) {
-        local_offset[i] = local_offsetData[i];
+    const gert::ContinuousVector* localOffsetPtr = attrs->GetAttrPointer<gert::ContinuousVector>(ATTR_8);
+    OP_CHECK_NULL_WITH_CONTEXT(context, localOffsetPtr);
+    const size_t localOffsetSize = localOffsetPtr->GetSize();
+    OP_CHECK_IF(localOffsetSize != tensorDims || localOffsetSize > LIST_ATTR_MAX_SIZE,
+                OP_LOGE(nodeName, "global_start_offset size %zu must equal dims %u and be <= %zu.", localOffsetSize,
+                        tensorDims, LIST_ATTR_MAX_SIZE),
+                return ge::GRAPH_FAILED);
+    const uint64_t* localOffsetData = static_cast<const uint64_t*>(localOffsetPtr->GetData());
+    for (size_t i = 0; i < localOffsetSize; ++i) {
+        local_offset[i] = localOffsetData[i];
     }
 
     return ge::GRAPH_SUCCESS;

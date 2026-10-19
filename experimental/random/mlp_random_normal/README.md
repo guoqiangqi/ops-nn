@@ -46,16 +46,16 @@
 ## 约束说明
 
 - 仅支持 `self` 原地读写（`Input("self")` 与 `Output("self")` 同名）。
-- `count` 必须大于等于 0，且等于输入 `self` 的元素总数。
+- `count` 必须大于 0，且等于输入 `self` 的元素总数。
 - `self` 的数据类型必须为 FP32、FP16 或 BFLOAT16；不同 dtype 通过 tilingKey 分发（FP16=1、BF16=2、FP32=3）。
-- `local_shape` 各维乘积必须等于 `count`，`global_stride`/`global_start_offset` 长度必须等于 `dims`。
+- `local_shape` 各维乘积必须等于 `count`；`global_stride`/`local_shape`/`global_start_offset` 的长度必须均等于 `dims`，且 `dims <= 64`。
 - 当前支持 Atlas A2 和 Atlas A3 系列产品（ascend910b、ascend910_93）。
 
 ## 调用说明
 
 - aclnn 调用示例：[examples/test_aclnn_mlp_random_normal.cpp](./examples/test_aclnn_mlp_random_normal.cpp)
 
-本算子为实验特性算子，当前未提供 aclnn / PTA 接口，通过内核方式调用与验证：
+本算子为实验特性算子，提供由 opbuild 根据 OpDef 自动生成的 aclnn 两段式接口，也可通过内核方式调用与验证：
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
