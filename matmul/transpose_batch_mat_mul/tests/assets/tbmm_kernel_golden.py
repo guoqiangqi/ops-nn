@@ -17,7 +17,7 @@ Kernel golden receives numpy.ndarray inputs/outputs.  The FRACTAL_NZ layout of
 x2 (when input_formats[1] == 'FRACTAL_NZ') is converted back to logical ND via
 ``matmul_golden_util.nz_to_nd`` before the matmul.  HF32 execution is simulated
 when ``enable_hf32`` is True.  Scale (INT64/UINT64) is decoded via
-``matmul_quant_util.u64_to_deq_scale`` before quantization.
+``matmul_golden_util.u64_to_deq_scale`` before quantization.
 """
 
 import os
@@ -29,7 +29,7 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
 )
 import matmul_golden_util as _util
-from matmul_quant_util import u64_to_deq_scale
+from matmul_golden_util import u64_to_deq_scale
 
 
 def _kernel_compute(

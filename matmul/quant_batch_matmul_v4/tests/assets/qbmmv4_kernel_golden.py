@@ -39,8 +39,6 @@ from matmul_golden_util import (
     dtype_to_str,
     cast_output_dtype,
     np_bfloat16,
-)
-from matmul_quant_util import (
     gen_axes_for_transpose,
     get_effective_group_size,
     u64_to_deq_scale,

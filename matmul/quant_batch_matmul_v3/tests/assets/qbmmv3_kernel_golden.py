@@ -30,8 +30,6 @@ from matmul_golden_util import (
     dtype_to_str,
     cast_output_dtype,
     nz_to_nd,
-)
-from matmul_quant_util import (
     unpack_groupsize,
     u64_to_deq_scale,
     u64_to_offset,
@@ -474,7 +472,7 @@ def compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype):
 
     注: 仅 INT8×INT8+UINT64 scale 支持 requant
     """
-    from matmul_quant_util import f32_2_s9
+    from matmul_golden_util import f32_2_s9
 
     out = matmul_out
     if bias is not None and bias_dtype == "int32":

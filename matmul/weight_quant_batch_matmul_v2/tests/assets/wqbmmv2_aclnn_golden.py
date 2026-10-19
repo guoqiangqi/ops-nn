@@ -28,7 +28,7 @@ for _d in (_common, _assets):
         sys.path.insert(0, _d)
 
 _util = import_module("matmul_golden_util")
-_quant_util = import_module("matmul_quant_util")
+_validate = import_module("wqbmmv2_validate_util")
 _kernel = import_module("wqbmmv2_kernel_golden")
 
 
@@ -116,8 +116,8 @@ def _preprocess_scale_dtype(np_args, tensor_dtypes, kwargs):
         tensor_dtypes[2] if tensor_dtypes and len(tensor_dtypes) > 2 else None
     )
     if scale_dtype_str == "float8_e8m0" and np_args[2] is not None:
-        np_args[2] = np_args[2].astype(_quant_util.np_mx_scale)
-        np_args[2] = _quant_util.sanitize_e8m0_scale(
+        np_args[2] = np_args[2].astype(_util.np_mx_scale)
+        np_args[2] = _util.sanitize_e8m0_scale(
             np_args[2],
             kwargs.get("testcase_name", "unknown"),
         )
@@ -129,15 +129,13 @@ def _unpack_packed_weight(np_args, weight_dtype_str, transpose_weight):
     if weight_dtype_str == "int32":
         if transpose_weight:
             np_args[1] = np.ascontiguousarray(np_args[1].T)
-        np_args[1] = _quant_util.unpack_int32_to_int4(np_args[1], axis=-1)
+        np_args[1] = _util.unpack_int32_to_int4(np_args[1], axis=-1)
         if transpose_weight:
             np_args[1] = np.swapaxes(np_args[1], -2, -1)
     elif weight_dtype_str == "float32":
         if transpose_weight:
             np_args[1] = np.ascontiguousarray(np_args[1].T)
-        np_args[1] = _quant_util.unpack_float_to_fp4(
-            np_args[1].astype(np.float32), axis=-1
-        )
+        np_args[1] = _util.unpack_float_to_fp4(np_args[1].astype(np.float32), axis=-1)
         if transpose_weight:
             np_args[1] = np.swapaxes(np_args[1], -2, -1)
 
@@ -160,11 +158,11 @@ def _aclnn_customize_inputs(
     testcase_name = kwargs.get("testcase_name", "unknown")
 
     if antiquantScale is not None:
-        sanitized = _quant_util.sanitize_e8m0_scale(antiquantScale, testcase_name)
+        sanitized = _util.sanitize_e8m0_scale(antiquantScale, testcase_name)
         if sanitized is not antiquantScale:
             _util.write_back(antiquantScale, sanitized)
 
-    _quant_util.validate_wqbmmv2_constraints(
+    _validate.validate_wqbmmv2_constraints(
         x,
         weight,
         antiquantScale,

@@ -29,7 +29,7 @@ sys.path.insert(
     ),
 )
 import matmul_golden_util as _util
-from matmul_quant_util import (
+from matmul_golden_util import (
     unpack_groupsize,
     scale_generate,
     ceil_div,

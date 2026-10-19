@@ -48,7 +48,7 @@ sys.path.insert(
 )
 
 import matmul_golden_util as _util
-from matmul_quant_util import pack_u64_scale, u64_to_deq_scale
+from matmul_golden_util import pack_u64_scale, u64_to_deq_scale
 
 # CANN dtype enum -> numpy dtype for the "dtype" attribute (DT_FLOAT16 / DT_BF16).
 _DTYPE_ATTR_MAP = {1: np.float16, 27: _util.np_bfloat16}
