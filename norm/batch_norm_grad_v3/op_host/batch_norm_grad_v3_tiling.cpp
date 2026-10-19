@@ -604,11 +604,13 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
     if (r0Dim == 1) {
         return false;
     }
-    // UB内二分累加buffer按32KB的float数算，占512字节
-    // dgamma和dbeta的UB间二分累加buffer各占3KB
-    // mean rstd gamma各占128字节，共512字节
-    // 总共7KB
-    constexpr uint64_t extraUbSize = 7 * 1024 + 512;
+    // 与 kernel 的 InitBuffer 清单逐项对账(见 split_r1/recompute_split_r0 的 Init):
+    //   cacheBuf_                    6 * 1024 + 2 * VL(256)      = 6656
+    //   mean/rstd/gamma/dbeta/dgamma 5 个队列 x BUFFER_NUM x 32B =  320
+    //   binaryAddBuf_                RoundUpOneBlock(...) x BUFFER_NUM <= 1024
+    // 合计 8000。原值 7680 少记 320B, 会让 dy/x 的预算多出一档:
+    // NCHW(512,1024,7,7) fp32 实测 4*61568+8000 = 254272 > 248KB, 越界写 320B。
+    constexpr uint64_t extraUbSize = 8000;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
 
     // R0不可全载，核内切R0
