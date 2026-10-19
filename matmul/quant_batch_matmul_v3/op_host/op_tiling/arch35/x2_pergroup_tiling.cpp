@@ -275,7 +275,9 @@ bool X2PerGroupTiling::CalcL1Tiling()
 
     // Full K is rounded only for tiling metadata. The kernel allocates/copies
     // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
-    const uint64_t stepK = CanFullKLoad() ? ops::CeilDiv(inputParams_.kSize, basicTiling_.baseK) : CalcL1StepK();
+    const uint64_t stepK = CanFullKLoad() ?
+                               ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
+                               CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "L1 cannot hold one kL1 tile: baseM %u, baseN %u, baseK %u, G %lu, "
