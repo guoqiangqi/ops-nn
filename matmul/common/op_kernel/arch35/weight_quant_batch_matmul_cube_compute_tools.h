@@ -24,17 +24,17 @@
 #include "kernel_utils.h"
 #include "math_util.h"
 
-using AscendC::IsSameType;
 using AscendC::GlobalTensor;
+using AscendC::IsSameType;
 using AscendC::LocalTensor;
 
 namespace WeightQuantBatchMatmul::Arch35 {
 
-static constexpr uint64_t C0_SIZE = 32L;                 // 单位Byte
-static constexpr uint64_t BLOCK_SIZE = 32L;              // 单位Byte
-static constexpr uint64_t L0AB_OPERATE_UNIT = 512L;      // L0上搬运单位512Byte
-static constexpr int32_t UNIT_FLAG_UPDATE = 3;           // 检查并更新标记位
-static constexpr int32_t UNIT_FLAG_CHECK_ONLY = 2;       // 只检查标记位
+static constexpr uint64_t C0_SIZE = 32L;            // 单位Byte
+static constexpr uint64_t BLOCK_SIZE = 32L;         // 单位Byte
+static constexpr uint64_t L0AB_OPERATE_UNIT = 512L; // L0上搬运单位512Byte
+static constexpr int32_t UNIT_FLAG_UPDATE = 3;      // 检查并更新标记位
+static constexpr int32_t UNIT_FLAG_CHECK_ONLY = 2;  // 只检查标记位
 
 struct L0CopyAndCalcParams {
     uint64_t mL0Size;      // M方向当前在L0上实际计算的大小
@@ -56,11 +56,7 @@ struct FixL0CToDstParams {
     uint64_t dstNdStride = 0; // fixp输出多个矩阵时,目的相邻DN矩阵起始地址间的偏移
 };
 
-enum QuantPreMode {
-    NO_QUANT = 0,
-    VEC_QUANT = 1,
-    SCALAR_QUANT = 2
-};
+enum QuantPreMode { NO_QUANT = 0, VEC_QUANT = 1, SCALAR_QUANT = 2 };
 
 /**
  * @brief 将A矩阵数据从L1加载到AL0
@@ -70,14 +66,11 @@ enum QuantPreMode {
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcType>
-__aicore__ inline void LoadAL1ToL0(
-    const LocalTensor<DstType>& aL0Tensor, const LocalTensor<SrcType>& aL1Tensor,
-    const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void LoadAL1ToL0(const LocalTensor<DstType>& aL0Tensor, const LocalTensor<SrcType>& aL1Tensor,
+                                   const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
-    uint64_t mL0AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.mL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-    uint64_t mL1AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.mL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t mL0AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.mL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t mL1AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.mL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     AscendC::LoadData2DParamsV2 aL0Load2dParams;
     aL0Load2dParams.mStartPosition = 0;
     aL0Load2dParams.kStartPosition = 0;
@@ -97,14 +90,12 @@ __aicore__ inline void LoadAL1ToL0(
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcType, typename XScaleType>
-__aicore__ inline void LoadAAndScaleL1ToL0(
-    const LocalTensor<DstType>& aL0Tensor, const LocalTensor<SrcType>& aL1Tensor,
-    const LocalTensor<XScaleType>& scaleL1Tensor, const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void LoadAAndScaleL1ToL0(const LocalTensor<DstType>& aL0Tensor, const LocalTensor<SrcType>& aL1Tensor,
+                                           const LocalTensor<XScaleType>& scaleL1Tensor,
+                                           const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
-    uint64_t mL0AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.mL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-    uint64_t mL1AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.mL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t mL0AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.mL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t mL1AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.mL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     AscendC::LoadData2DParamsV2 aL0Load2dParams;
     aL0Load2dParams.mStartPosition = 0;
     aL0Load2dParams.kStartPosition = 0;
@@ -117,8 +108,8 @@ __aicore__ inline void LoadAAndScaleL1ToL0(
     aL0Load2dMx.xStartPosition = 0;
     aL0Load2dMx.yStartPosition = 0;
     aL0Load2dMx.xStep = mL0AlignSize / static_cast<uint64_t>(AscendC::BLOCK_CUBE);
-    aL0Load2dMx.yStep =
-        Ops::NN::CeilDiv(l0CopyAndCalcParams.kL0Size, 64UL); // 64: 表示K方向跨过了几个32B分形,计算过程为k/32/2
+    aL0Load2dMx.yStep = Ops::NN::CeilDiv(l0CopyAndCalcParams.kL0Size,
+                                         64UL); // 64: 表示K方向跨过了几个32B分形,计算过程为k/32/2
     aL0Load2dMx.srcStride = Ops::NN::CeilDiv(l0CopyAndCalcParams.scaleKL1Size, 64UL); // 64:计算同yStep
     aL0Load2dMx.dstStride = aL0Load2dMx.yStep;
     AscendC::LoadData(aL0Tensor, aL1Tensor, scaleL1Tensor, aL0Load2dParams, aL0Load2dMx);
@@ -132,16 +123,12 @@ __aicore__ inline void LoadAAndScaleL1ToL0(
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcType, bool bTrans = true>
-__aicore__ inline void LoadBL1ToL0(
-    const LocalTensor<DstType>& bL0Tensor, const LocalTensor<SrcType>& bL1Tensor,
-    const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void LoadBL1ToL0(const LocalTensor<DstType>& bL0Tensor, const LocalTensor<SrcType>& bL1Tensor,
+                                   const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
-    uint64_t nL0AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.nL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-    uint64_t nL1AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.nL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-    uint64_t kL1AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.kL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t nL0AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.nL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t nL1AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.nL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t kL1AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.kL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
 
     AscendC::LoadData2DParamsV2 bL0Load2dParams;
     bL0Load2dParams.mStartPosition = 0;
@@ -149,8 +136,8 @@ __aicore__ inline void LoadBL1ToL0(
     if constexpr (bTrans) {
         bL0Load2dParams.mStep = nL0AlignSize / static_cast<uint64_t>(AscendC::BLOCK_CUBE);
         if constexpr (AscendC::IsSupportB4<SrcType>()) {
-            bL0Load2dParams.kStep =
-                Ops::NN::CeilDiv(l0CopyAndCalcParams.kL0Size, 64UL); // 64: 单位32B, B4类型要多除一个2
+            bL0Load2dParams.kStep = Ops::NN::CeilDiv(l0CopyAndCalcParams.kL0Size,
+                                                     64UL); // 64: 单位32B, B4类型要多除一个2
         } else {
             bL0Load2dParams.kStep = Ops::NN::CeilDiv(l0CopyAndCalcParams.kL0Size * sizeof(SrcType), C0_SIZE);
         }
@@ -165,15 +152,13 @@ __aicore__ inline void LoadBL1ToL0(
             kL0AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.kL0Size, C0_SIZE / sizeof(SrcType));
             bL0Load2dParams.kStep = Ops::NN::CeilDiv(nL0AlignSize * sizeof(SrcType), C0_SIZE);
         }
-        bL0Load2dParams.mStep = 
-            Ops::NN::CeilDiv(kL0AlignSize, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        bL0Load2dParams.mStep = Ops::NN::CeilDiv(kL0AlignSize, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         bL0Load2dParams.srcStride = Ops::NN::CeilDiv(kL1AlignSize * C0_SIZE, L0AB_OPERATE_UNIT);
         bL0Load2dParams.dstStride = Ops::NN::CeilDiv(nL0AlignSize * C0_SIZE, L0AB_OPERATE_UNIT);
         bL0Load2dParams.ifTranspose = true;
     }
     AscendC::LoadData(bL0Tensor, bL1Tensor, bL0Load2dParams);
 }
-
 
 /**
  * @brief 将B矩阵数据从L1加载到BL0
@@ -184,14 +169,12 @@ __aicore__ inline void LoadBL1ToL0(
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcType, typename WScaleType>
-__aicore__ inline void LoadBAndScaleL1ToL0(
-    const LocalTensor<DstType>& bL0Tensor, const LocalTensor<SrcType>& bL1Tensor,
-    const LocalTensor<WScaleType>& scaleL1Tensor, const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void LoadBAndScaleL1ToL0(const LocalTensor<DstType>& bL0Tensor, const LocalTensor<SrcType>& bL1Tensor,
+                                           const LocalTensor<WScaleType>& scaleL1Tensor,
+                                           const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
-    uint64_t nL0AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.nL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
-    uint64_t nL1AlignSize =
-        Ops::NN::CeilAlign(l0CopyAndCalcParams.nL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t nL0AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.nL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+    uint64_t nL1AlignSize = Ops::NN::CeilAlign(l0CopyAndCalcParams.nL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     AscendC::LoadData2DParamsV2 bL0Load2dParams;
     bL0Load2dParams.mStartPosition = 0;
     bL0Load2dParams.kStartPosition = 0;
@@ -210,8 +193,8 @@ __aicore__ inline void LoadBAndScaleL1ToL0(
     bL0Load2dMx.yStartPosition = 0;
     // yStep的含义是源矩阵Y轴(横向)搬运的32B的个数，不是Y轴本身的长度，而是包含了分形
     // mxfp4的scale是e8m0,ystep计算方式为:
-    // kL0/mx_gsize / 2 * (2 * 16) * sizeof(e8m0) / 32[B] = kL0/64，其中mx_gsize固定为32， 除以2是表示2个e8m0构成一个分形，
-    // 2 * 16 * sizeof(e8m0)表示一个分形的大小，32B是单位
+    // kL0/mx_gsize / 2 * (2 * 16) * sizeof(e8m0) / 32[B] = kL0/64，其中mx_gsize固定为32，
+    // 除以2是表示2个e8m0构成一个分形， 2 * 16 * sizeof(e8m0)表示一个分形的大小，32B是单位
     // hif4的scale是b32类型，到L0Mx会拆分成（e6m2 + e1_8 + e1_16）, 凑成2个16*2的分形上ystep的计算方式为：
     // kL0/hif4_gsize * 2 * (2 * 16) * sizeof(b8) / 32[B] = kL0 / 32
     // srcStride和dstStride计算过程类似
@@ -235,8 +218,8 @@ __aicore__ inline void LoadBAndScaleL1ToL0(
  * @param nSize 搬运量
  */
 template <typename DstType, typename SrcType>
-__aicore__ inline void CopyBiasL1ToBT(
-    const LocalTensor<DstType>& biasBtTensor, const LocalTensor<SrcType>& biasL1Tensor, uint64_t nSize)
+__aicore__ inline void CopyBiasL1ToBT(const LocalTensor<DstType>& biasBtTensor,
+                                      const LocalTensor<SrcType>& biasL1Tensor, uint64_t nSize)
 {
     constexpr auto biasDataType = IsSameType<float, SrcType>::value ? 2 : 1;
     uint16_t lenBurst = Ops::NN::CeilDiv(nSize * biasDataType * 2, 32UL);
@@ -255,9 +238,9 @@ __aicore__ inline void CopyBiasL1ToBT(
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcAType, typename SrcBType, bool useUnitFlag = true>
-__aicore__ inline void MmadCompute(
-    const LocalTensor<DstType>& cL0Tensor, const LocalTensor<SrcAType>& aL0Tensor,
-    const LocalTensor<SrcBType>& bL0Tensor, const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void MmadCompute(const LocalTensor<DstType>& cL0Tensor, const LocalTensor<SrcAType>& aL0Tensor,
+                                   const LocalTensor<SrcBType>& bL0Tensor,
+                                   const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
     AscendC::MmadParams mmadParams;
     mmadParams.m = l0CopyAndCalcParams.mL0Size;
@@ -282,10 +265,9 @@ __aicore__ inline void MmadCompute(
  * @param l0CopyAndCalcParams 搬运和计算参数
  */
 template <typename DstType, typename SrcAType, typename SrcBType, typename BiasType>
-__aicore__ inline void MmadCompute(
-    const LocalTensor<DstType>& cL0Tensor, const LocalTensor<SrcAType>& aL0Tensor,
-    const LocalTensor<SrcBType>& bL0Tensor, const LocalTensor<BiasType>& biasBtTensor,
-    const L0CopyAndCalcParams& l0CopyAndCalcParams)
+__aicore__ inline void MmadCompute(const LocalTensor<DstType>& cL0Tensor, const LocalTensor<SrcAType>& aL0Tensor,
+                                   const LocalTensor<SrcBType>& bL0Tensor, const LocalTensor<BiasType>& biasBtTensor,
+                                   const L0CopyAndCalcParams& l0CopyAndCalcParams)
 {
     AscendC::MmadParams mmadParams;
     mmadParams.m = l0CopyAndCalcParams.mL0Size;
@@ -304,8 +286,8 @@ __aicore__ inline void MmadCompute(
  * @param fixParams fixpipe接口参数
  */
 template <typename DstType, typename SrcType, QuantPreMode QuantMode>
-__aicore__ inline void SetQuantPre(
-    AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixParams, uint64_t quantPreScalar = 1)
+__aicore__ inline void SetQuantPre(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixParams,
+                                   uint64_t quantPreScalar = 1)
 {
     if constexpr (QuantMode == QuantPreMode::NO_QUANT) {
         if constexpr (IsSameType<DstType, SrcType>::value) {
@@ -353,16 +335,16 @@ __aicore__ inline void SetQuantPre(
  * @tparam OutSplitN 是否要在N方向切分，搬运成多个ND矩阵. 如果为true, 需要fixL0CToDstParams中指定splitNSize和dstNdStride
  */
 template <typename DstType, typename SrcType, bool OutSplitN = false, bool useUnitFlag = true>
-__aicore__ inline void FillFixParams(
-    AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixParams, const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FillFixParams(AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>& fixParams,
+                                     const FixL0CToDstParams& fixL0CToDstParams)
 {
     uint64_t mL0AlignSize = Ops::NN::CeilAlign(fixL0CToDstParams.mL0Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
     if constexpr (OutSplitN) {
         fixParams.nSize = fixL0CToDstParams.splitNSize;
         fixParams.params.ndNum = Ops::NN::CeilDiv(fixL0CToDstParams.nL0Size, fixL0CToDstParams.splitNSize);
-        fixParams.params.srcNdStride =
-            mL0AlignSize * fixL0CToDstParams.splitNSize /
-            (static_cast<uint64_t>(AscendC::BLOCK_CUBE)); // 不同NZ矩阵起始地址之间的间隔,单位C0_SIZE[16]
+        fixParams.params.srcNdStride = mL0AlignSize * fixL0CToDstParams.splitNSize /
+                                       (static_cast<uint64_t>(
+                                           AscendC::BLOCK_CUBE)); // 不同NZ矩阵起始地址之间的间隔,单位C0_SIZE[16]
         fixParams.params.dstNdStride = fixL0CToDstParams.dstNdStride;
     } else {
         fixParams.nSize = fixL0CToDstParams.nL0Size;
@@ -383,9 +365,8 @@ __aicore__ inline void FillFixParams(
  * @param fixL0CToDstParams 搬运参数
  */
 template <typename DstType, typename SrcType, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
-    const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, false, useUnitFlag>(fixParams, fixL0CToDstParams);
@@ -402,9 +383,9 @@ __aicore__ inline void FixL0CToDst(
  * @param fixL0CToDstParams 搬运参数
  */
 template <typename DstType, typename SrcType, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
-    const LocalTensor<uint64_t>& quantPreTensor, const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const LocalTensor<uint64_t>& quantPreTensor,
+                                   const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, false, useUnitFlag>(fixParams, fixL0CToDstParams);
@@ -421,9 +402,8 @@ __aicore__ inline void FixL0CToDst(
  * @param fixL0CToDstParams 搬运参数
  */
 template <typename DstType, typename SrcType, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor, const uint64_t& quantPreScalar,
-    const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const GlobalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const uint64_t& quantPreScalar, const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, false, useUnitFlag>(fixParams, fixL0CToDstParams);
@@ -443,9 +423,8 @@ __aicore__ inline void FixL0CToDst(
  */
 
 template <typename DstType, typename SrcType, bool OutSplitN = false, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
-    const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, OutSplitN, useUnitFlag>(fixParams, fixL0CToDstParams);
@@ -465,15 +444,15 @@ __aicore__ inline void FixL0CToDst(
  * @tparam OutSplitN 是否要在N方向切分，搬运成多个ND矩阵
  */
 template <typename DstType, typename SrcType, bool OutSplitN = false, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
-    const LocalTensor<uint64_t>& quantPreTensor, const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const LocalTensor<uint64_t>& quantPreTensor,
+                                   const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, OutSplitN, useUnitFlag>(fixParams, fixL0CToDstParams);
     SetQuantPre<DstType, SrcType, QuantPreMode::VEC_QUANT>(fixParams);
-    AscendC::Fixpipe<DstType, SrcType, AscendC::Impl::CFG_ROW_MAJOR_UB>(
-        outTensor, cL0Tensor, quantPreTensor, fixParams);
+    AscendC::Fixpipe<DstType, SrcType, AscendC::Impl::CFG_ROW_MAJOR_UB>(outTensor, cL0Tensor, quantPreTensor,
+                                                                        fixParams);
 }
 
 /**
@@ -488,9 +467,8 @@ __aicore__ inline void FixL0CToDst(
  * @tparam OutSplitN 是否要在N方向切分，搬运成多个ND矩阵
  */
 template <typename DstType, typename SrcType, bool OutSplitN = false, bool useUnitFlag = true>
-__aicore__ inline void FixL0CToDst(
-    const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
-    const uint64_t& quantPreScalar, const FixL0CToDstParams& fixL0CToDstParams)
+__aicore__ inline void FixL0CToDst(const LocalTensor<DstType>& outTensor, const LocalTensor<SrcType>& cL0Tensor,
+                                   const uint64_t& quantPreScalar, const FixL0CToDstParams& fixL0CToDstParams)
 {
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     FillFixParams<DstType, SrcType, OutSplitN, useUnitFlag>(fixParams, fixL0CToDstParams);

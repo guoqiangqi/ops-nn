@@ -29,22 +29,22 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 struct ASWTilingParam {
     uint64_t singleCoreM;
     uint64_t singleCoreN;
-    uint64_t mCnt;                  // M 方向的基本块数
-    uint64_t nCnt;                  // N 方向的基本块数
-    uint64_t totalCnt;              // 基本块总数, totalCnt = mCnt * nCnt
-    uint64_t mCoreNum;              // 单个滑动窗口 M 方向长度，单位：基本块个数
+    uint64_t mCnt;     // M 方向的基本块数
+    uint64_t nCnt;     // N 方向的基本块数
+    uint64_t totalCnt; // 基本块总数, totalCnt = mCnt * nCnt
+    uint64_t mCoreNum; // 单个滑动窗口 M 方向长度，单位：基本块个数
     uint64_t mTailCoreNum;
-    uint64_t mBaseTail;             // M 方向最后一个基本块（尾块）大小，单位：元素个数
-    uint64_t nBaseTail;             // N 方向最后一个基本块（尾块）大小，单位：元素个数
-    uint64_t mIndex;                // 基本块相对于 [0, 1, ..., mCnt - 1]（即 M 方向）的索引号
-    uint64_t nIndex;                // 基本块相对于 [0, 1, ..., nCnt - 1]（即 M 方向）的索引号
+    uint64_t mBaseTail; // M 方向最后一个基本块（尾块）大小，单位：元素个数
+    uint64_t nBaseTail; // N 方向最后一个基本块（尾块）大小，单位：元素个数
+    uint64_t mIndex;    // 基本块相对于 [0, 1, ..., mCnt - 1]（即 M 方向）的索引号
+    uint64_t nIndex;    // 基本块相对于 [0, 1, ..., nCnt - 1]（即 M 方向）的索引号
     uint64_t mSplitAddrOffset;
     uint64_t nSplitAddrOffset;
     uint64_t totalTailTile;
     uint64_t mainRow;
-    uint64_t round;                 // 滑动窗口轮数
-    uint64_t index;                 // 基本块相对于 [0, 1, ..., totalCnt - 1] 的索引号
-    uint64_t kSize;                 // 原始矩阵k的大小
+    uint64_t round; // 滑动窗口轮数
+    uint64_t index; // 基本块相对于 [0, 1, ..., totalCnt - 1] 的索引号
+    uint64_t kSize; // 原始矩阵k的大小
 };
 
 struct ASWOffsetParam {
@@ -61,7 +61,8 @@ struct ASWOffsetParam {
 class WeightQuantBmmAswBlock {
 public:
     __aicore__ inline WeightQuantBmmAswBlock() {}
-    __aicore__ inline void Init(const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData *tilingData, uint32_t blockIdx);
+    __aicore__ inline void Init(const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData* tilingData,
+                                uint32_t blockIdx);
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
     __aicore__ inline void UpdateBlockParams(uint64_t roundIdx);
     template <bool aTrans, bool bTrans, typename wType, CubeFormat formatX2 = CubeFormat::ND, bool scaleTrans = false,
@@ -72,7 +73,7 @@ public:
 public:
     ASWTilingParam params_;
     ASWOffsetParam offset_;
-    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData *tilingData_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData* tilingData_;
     bool evadeDuplicateBlock_;
 
 private:
@@ -81,7 +82,8 @@ private:
     uint32_t blockIdx_;
 };
 
-__aicore__ inline void WeightQuantBmmAswBlock::Init(const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData *tilingData, uint32_t blockIdx)
+__aicore__ inline void WeightQuantBmmAswBlock::Init(
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData* tilingData, uint32_t blockIdx)
 {
     params_.mSplitAddrOffset = 0;
     params_.nSplitAddrOffset = 0;
@@ -136,23 +138,21 @@ __aicore__ inline void WeightQuantBmmAswBlock::UpdateBlockParams(uint64_t roundI
     if (evadeDuplicateBlock_) {
         if (params_.nIndex < tilingData_->mainTileNum) {
             params_.singleCoreN = tilingData_->matmulTiling.baseN;
-        } else if (params_.nIndex < params_.nCnt - 1)  {
-             params_.singleCoreN = tilingData_->lastRoundBaseN;
+        } else if (params_.nIndex < params_.nCnt - 1) {
+            params_.singleCoreN = tilingData_->lastRoundBaseN;
         } else {
             params_.singleCoreN = tilingData_->lastRoundBaseNTail;
         }
     } else {
-        params_.singleCoreN =
-            params_.nIndex != (params_.nCnt - 1) ? tilingData_->matmulTiling.baseN : params_.nBaseTail;
+        params_.singleCoreN = params_.nIndex != (params_.nCnt - 1) ? tilingData_->matmulTiling.baseN :
+                                                                     params_.nBaseTail;
     }
     if (tilingData_->mTailTile == 1 && tilingData_->nTailTile == 1) {
         return;
     }
     if (roundIdx == params_.round - 1) {
-        uint64_t singleCoreMSplit = (params_.singleCoreM + tilingData_->mTailTile - 1) /
-                                    tilingData_->mTailTile;
-        uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->nTailTile - 1) /
-                                    tilingData_->nTailTile;
+        uint64_t singleCoreMSplit = (params_.singleCoreM + tilingData_->mTailTile - 1) / tilingData_->mTailTile;
+        uint64_t singleCoreNSplit = (params_.singleCoreN + tilingData_->nTailTile - 1) / tilingData_->nTailTile;
         uint64_t mSplitIdx = (blockIdx_ % params_.totalTailTile) % tilingData_->mTailTile;
         uint64_t nSplitIdx = (blockIdx_ % params_.totalTailTile) / tilingData_->mTailTile;
         params_.mSplitAddrOffset = mSplitIdx * singleCoreMSplit;
@@ -189,7 +189,8 @@ __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
         if (params_.nIndex < tilingData_->mainTileNum) {
             offset_.offsetN = params_.nIndex * tilingData_->matmulTiling.baseN;
         } else {
-            offset_.offsetN = tilingData_->mainTileNum * tilingData_->matmulTiling.baseN + (params_.nIndex - tilingData_->mainTileNum) * tilingData_->lastRoundBaseN;
+            offset_.offsetN = tilingData_->mainTileNum * tilingData_->matmulTiling.baseN +
+                              (params_.nIndex - tilingData_->mainTileNum) * tilingData_->lastRoundBaseN;
         }
     } else {
         offset_.offsetN = params_.nIndex * tilingData_->matmulTiling.baseN + params_.nSplitAddrOffset;
@@ -220,4 +221,4 @@ __aicore__ inline void WeightQuantBmmAswBlock::CalcGMOffset()
     offset_.offsetBias = offset_.offsetN;
 }
 
-}  // namespace WeightQuantBatchMatmulV2::Arch35
+} // namespace WeightQuantBatchMatmulV2::Arch35

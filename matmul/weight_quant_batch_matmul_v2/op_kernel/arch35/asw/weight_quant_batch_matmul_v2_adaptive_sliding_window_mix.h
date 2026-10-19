@@ -45,13 +45,13 @@ using AscendC::TPipe;
 using AscendC::TPosition;
 using AscendC::WaitFlag;
 namespace MicroAPI = AscendC::MicroAPI;
-using matmul::MatmulImpl;
-using matmul::MatmulType;
 using AscendC::fp8_e8m0_t;
 using AscendC::IsSameType;
+using matmul::MatmulImpl;
+using matmul::MatmulType;
 using FixpipeParams = AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR>;
-using WeightQuantBatchMatmul::Arch35::L0CopyAndCalcParams;
 using WeightQuantBatchMatmul::Arch35::FixL0CToDstParams;
+using WeightQuantBatchMatmul::Arch35::L0CopyAndCalcParams;
 
 #ifndef LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
 #define LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX                                                                            \
@@ -63,11 +63,11 @@ using WeightQuantBatchMatmul::Arch35::FixL0CToDstParams;
     xType, wType, biasType, yType, bTrans, antiQuantType, hasAntiQuantOffset, quantType, hasBias, useL14Buff, useUb4Buff
 #endif
 
-namespace WeightQuantBatchMatmulV2::Arch35
-{
+namespace WeightQuantBatchMatmulV2::Arch35 {
 
-template<typename T>
-__aicore__ inline constexpr bool IsSupportB8Type() {
+template <typename T>
+__aicore__ inline constexpr bool IsSupportB8Type()
+{
     return AscendC::SupportType<T, int8_t, fp8_e4m3fn_t>();
 }
 
@@ -86,8 +86,7 @@ struct ScaleAccParam {
 };
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
-class WeightQuantBatchMatmulV2ASWMixKernel
-{
+class WeightQuantBatchMatmulV2ASWMixKernel {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2ASWMixKernel(){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
@@ -110,8 +109,8 @@ public:
     __aicore__ inline void CopyResToGM(uint64_t mOffset, uint64_t nOffset);
     __aicore__ inline void UpdateMmParams(uint64_t mOffset, uint64_t nOffset, L0CopyAndCalcParams& l0CopyAndCalcParams,
                                           FixL0CToDstParams& fixL0CToDstParams);
-    __aicore__ inline void IterateMatmul(uint64_t mOffset, uint64_t nOffset, uint64_t kOutIdx,
-                                         uint64_t kInnerIdx, uint64_t singleK);
+    __aicore__ inline void IterateMatmul(uint64_t mOffset, uint64_t nOffset, uint64_t kOutIdx, uint64_t kInnerIdx,
+                                         uint64_t singleK);
     __aicore__ inline void IterateMatmulForQuadrupleBuff(uint64_t kInnerIdx,
                                                          const L0CopyAndCalcParams& l0CopyAndCalcParams,
                                                          const FixL0CToDstParams& fixL0CToDstParams);
@@ -124,10 +123,10 @@ public:
                                       uint64_t tailMAlign, uint64_t tailNAlign);
 
 public:
-    using inputXType =
-        MatmulType<TPosition::TSCM, CubeFormat::NZ, xType, false, LayoutMode::NONE, false, TPosition::GM>;
-    using inputWType =
-        MatmulType<TPosition::TSCM, CubeFormat::NZ, wType, bTrans, LayoutMode::NONE, false, TPosition::GM>;
+    using inputXType = MatmulType<TPosition::TSCM, CubeFormat::NZ, xType, false, LayoutMode::NONE, false,
+                                  TPosition::GM>;
+    using inputWType = MatmulType<TPosition::TSCM, CubeFormat::NZ, wType, bTrans, LayoutMode::NONE, false,
+                                  TPosition::GM>;
     using cType = MatmulType<TPosition::VECIN, CubeFormat::ND, float>;
     using inputBiasType = MatmulType<TPosition::GM, CubeFormat::ND, yType>;
     TPipe* pipe_;
@@ -268,12 +267,14 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
     singleCoreKCount_ = CeilDiv<uint64_t>(tiling_->matmulTiling.Ka, tiling_->matmulTiling.baseK);
     if constexpr (useUb4Buff) {
         // 4为double buff，最后四次不用设置同步
-        pipeVToFixSyncCount_ =
-            singleCoreKCount_ * block_.params_.round > 4 ? singleCoreKCount_ * block_.params_.round - 4 : 0;
+        pipeVToFixSyncCount_ = singleCoreKCount_ * block_.params_.round > 4 ?
+                                   singleCoreKCount_ * block_.params_.round - 4 :
+                                   0;
     } else {
         // 2为double buff，最后两次不用设置同步
-        pipeVToFixSyncCount_ =
-            singleCoreKCount_ * block_.params_.round > 2 ? singleCoreKCount_ * block_.params_.round - 2 : 0;
+        pipeVToFixSyncCount_ = singleCoreKCount_ * block_.params_.round > 2 ?
+                                   singleCoreKCount_ * block_.params_.round - 2 :
+                                   0;
     }
 }
 
@@ -320,7 +321,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
     if constexpr (IsSupportB8Type<wType>()) {
         bL1DataBytes = bL1DataSizes;
     } else {
-        bL1DataBytes = bL1DataSizes >> 1;  // BL1 是 bit4 类型
+        bL1DataBytes = bL1DataSizes >> 1; // BL1 是 bit4 类型
     }
 
     bL1LocalBuf0_ = LocalTensor<wType>(TPosition::TSCM, l1BufOffsetPart1, bL1DataSizes);
@@ -357,7 +358,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint64_t scaleWL1DataSizes = tiling_->matmulTiling.baseN * tiling_->matmulTiling.baseK /
-                                     static_cast<uint64_t>(32);  // mx 规定 groupsize 为 32
+                                     static_cast<uint64_t>(32); // mx 规定 groupsize 为 32
         if constexpr (useL14Buff) {
             scaleWL1DataSizes *= tiling_->matmulTiling.stepKb;
         }
@@ -457,7 +458,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 
     if constexpr (hasBias) {
         ubBufOffset += scaleUbSize;
-        // 第一个 4: bias 只存储在 bank0，但需要连续分配ub空间，附带申请 bank1、bank2 和 bank3；第二个 4 指 sizeof(float32)
+        // 第一个 4: bias 只存储在 bank0，但需要连续分配ub空间，附带申请 bank1、bank2 和 bank3；第二个 4 指
+        // sizeof(float32)
         uint64_t biasUbSize = 4 * tiling_->matmulTiling.baseN * 4;
         biasUbTensor_ = bankBuf.template GetWithOffset<biasType>(biasUbSize, ubBufOffset);
     }
@@ -529,7 +531,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
     curMAlignSize_ = CeilAlign<uint64_t>(curMSize_, BLOCK_CUBE);
     curNAlignSize_ = CeilAlign<uint64_t>(curNSize_, BLOCK_CUBE);
 
-    uint64_t tailNAlign64 = CeilAlign<uint64_t>(curNAlignSize_, 64UL);  // 在L0上N方向64对齐，使能unitflag
+    uint64_t tailNAlign64 = CeilAlign<uint64_t>(curNAlignSize_, 64UL); // 在L0上N方向64对齐，使能unitflag
 
     l0CopyAndCalcParams.mL0Size = curMSize_;
     l0CopyAndCalcParams.kL0Size = tiling_->matmulTiling.baseK;
@@ -546,8 +548,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
-__aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::CopyScaleToUB(uint64_t nOffset,
-                                                                                                       uint64_t kOffset)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::CopyScaleToUB(
+    uint64_t nOffset, uint64_t kOffset)
 {
     if constexpr (useUb4Buff) {
         if (dbFlag_ != IDX_0) {
@@ -555,8 +557,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
         }
     }
     // 将scale从GM搬运到UB中
-    scaleDbFlag_ == IDX_0 ? WaitFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_)
-                          : WaitFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
+    scaleDbFlag_ == IDX_0 ? WaitFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_) :
+                            WaitFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
     AscendC::DataCopyParams dataCopyParams;
     if constexpr (useUb4Buff) {
         // 2：scale 多倍载入
@@ -591,8 +593,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
 __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::CopyBiasToUB(
-    uint64_t nOffset
-)
+    uint64_t nOffset)
 {
     if ASCEND_IS_AIC {
         return;
@@ -649,7 +650,7 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
             if constexpr (hasBias) {
                 MicroAPI::AddrReg biasReg;
                 if constexpr (useUb4Buff) {
-                    if constexpr(IsSameType<biasType, float>::value) {
+                    if constexpr (IsSameType<biasType, float>::value) {
                         biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, floatStride);
                     } else {
                         biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, b16Stride);
@@ -657,10 +658,9 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
                 } else {
                     biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, stride);
                 }
-                if constexpr(IsSameType<biasType, float>::value) {
-                    MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_NORM>(
-                        biasFloatRegTensor, biasUbAddr, biasReg
-                    );
+                if constexpr (IsSameType<biasType, float>::value) {
+                    MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_NORM>(biasFloatRegTensor, biasUbAddr,
+                                                                                biasReg);
                 } else {
                     MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_US_B16>(biasRegTensor, biasUbAddr, biasReg);
                     MicroAPI::Cast<float, biasType, castTrait>(biasFloatRegTensor, biasRegTensor, castMask);
@@ -673,15 +673,14 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
             }
             MicroAPI::Cast<yType, float, castTrait>(castRegTensor, accRegTensor, castMask);
             MicroAPI::AddrReg castReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride);
-            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
-                destUbAddr, castRegTensor, castReg, datacopyToUbMask
-            );
+            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(destUbAddr, castRegTensor, castReg,
+                                                                          datacopyToUbMask);
         }
     }
 
     if (param.nCount == 1) {
         if constexpr (hasBias) {
-            if constexpr(IsSameType<biasType, float>::value) {
+            if constexpr (IsSameType<biasType, float>::value) {
                 MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_NORM>(biasFloatRegTensor, biasUbAddr);
             } else {
                 MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_US_B16>(biasRegTensor, biasUbAddr);
@@ -696,9 +695,8 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
             }
             MicroAPI::Cast<yType, float, castTrait>(castRegTensor, accRegTensor, castMask);
             MicroAPI::AddrReg castReg = MicroAPI::CreateAddrReg<yType>(mIdx, stride);
-            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
-                destUbAddr, castRegTensor, castReg, datacopyToUbMask
-            );
+            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(destUbAddr, castRegTensor, castReg,
+                                                                          datacopyToUbMask);
         }
         return;
     }
@@ -707,7 +705,7 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
         if constexpr (hasBias) {
             MicroAPI::AddrReg biasReg;
             if constexpr (useUb4Buff) {
-                if constexpr(IsSameType<biasType, float>::value) {
+                if constexpr (IsSameType<biasType, float>::value) {
                     biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, floatStride);
                 } else {
                     biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, b16Stride);
@@ -715,7 +713,7 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
             } else {
                 biasReg = MicroAPI::CreateAddrReg<biasType>(nIdx, stride);
             }
-            if constexpr(IsSameType<biasType, float>::value) {
+            if constexpr (IsSameType<biasType, float>::value) {
                 MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_NORM>(biasFloatRegTensor, biasUbAddr, biasReg);
             } else {
                 MicroAPI::DataCopy<biasType, MicroAPI::LoadDist::DIST_US_B16>(biasRegTensor, biasUbAddr, biasReg);
@@ -723,18 +721,16 @@ __aicore__ inline void CastToYType(const ScaleAccParam<yType, biasType>& param)
             }
         }
         for (uint16_t mIdx = 0; mIdx < param.mCount; mIdx++) {
-            MicroAPI::AddrReg accReg = MicroAPI::CreateAddrReg<float>(
-                nIdx, floatStride, mIdx, param.nCount * floatStride
-            );
+            MicroAPI::AddrReg accReg = MicroAPI::CreateAddrReg<float>(nIdx, floatStride, mIdx,
+                                                                      param.nCount * floatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(accRegTensor, accUbAddr, accReg);
             if constexpr (hasBias) {
                 MicroAPI::Add(accRegTensor, biasFloatRegTensor, accRegTensor, castMask);
             }
             MicroAPI::Cast<yType, float, castTrait>(castRegTensor, accRegTensor, castMask);
             MicroAPI::AddrReg castReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride, mIdx, param.nCount * stride);
-            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
-                destUbAddr, castRegTensor, castReg, datacopyToUbMask
-            );
+            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(destUbAddr, castRegTensor, castReg,
+                                                                          datacopyToUbMask);
         }
     }
 }
@@ -779,8 +775,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
-__aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::ProcessBaseBlockCompute(
-    uint64_t mOffset, uint64_t nOffset, uint64_t kBlockSize, uint64_t totalKBlocks)
+__aicore__ inline void
+WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::ProcessBaseBlockCompute(uint64_t mOffset,
+                                                                                                  uint64_t nOffset,
+                                                                                                  uint64_t kBlockSize,
+                                                                                                  uint64_t totalKBlocks)
 {
     if constexpr (hasBias) {
         CopyBiasToUB(nOffset);
@@ -851,21 +850,21 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
             if constexpr (useUb4Buff) {
                 dbFlag_ = dbFlag_ ^ 1;
                 if (dbFlag_ == IDX_0 || kOutIdx == totalKBlocks - 1) {
-                    scaleDbFlag_ == IDX_0 ? SetFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_)
-                                          : SetFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
+                    scaleDbFlag_ == IDX_0 ? SetFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_) :
+                                            SetFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
                     scaleDbFlag_ = scaleDbFlag_ ^ 1;
                 }
                 if (kOutIdx == totalKBlocks - 1) {
                     dbFlag_ = IDX_0;
                 }
             } else {
-                scaleDbFlag_ == IDX_0 ? SetFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_)
-                                      : SetFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
+                scaleDbFlag_ == IDX_0 ? SetFlag<HardEvent::V_MTE2>(eventIdUbPingVToMte2_) :
+                                        SetFlag<HardEvent::V_MTE2>(eventIdUbPongVToMte2_);
                 scaleDbFlag_ = scaleDbFlag_ ^ 1;
             }
         }
     }
-    curL1BufIdx_ = 0; //下一轮计算需要从第0个buff开始，保证尾块场景无问题
+    curL1BufIdx_ = 0; // 下一轮计算需要从第0个buff开始，保证尾块场景无问题
     CastAndCopyToGm(mOffset, nOffset);
 }
 
@@ -977,8 +976,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
     dataCopyParams.dstStride = 0;
 
     /* 每次L1按照4 buff搬运 */
-    uint64_t blockCount =
-        Min<uint64_t>(CeilDiv(tiling_->matmulTiling.Ka - kOffset, singleKSize_), QUADRUPLE_BUFFER_NUM);
+    uint64_t blockCount = Min<uint64_t>(CeilDiv(tiling_->matmulTiling.Ka - kOffset, singleKSize_),
+                                        QUADRUPLE_BUFFER_NUM);
     if (blockCount > IDX_0) {
         // MTE2 等待 MTE1 完成，即等待 L1 buffer 可写入。A、B 从 GM 搬运至 L1 时共用一组同步
         WaitFlag<HardEvent::MTE1_MTE2>(eventIdsMte1ToMte2_[0]);
@@ -1094,15 +1093,18 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
             // 32为MX量化的group-size，2为一个分形在K方向上的字节数，2*32UL=64UL
             scaleWLoad2dMxParams.yStep = CeilDiv(l0LoadKSize_, 64UL) << 1;
             scaleWLoad2dMxParams.srcStride = CeilDiv(l0LoadKSize_, 64UL);
-            scaleWLoad2dMxParams.dstStride = scaleWLoad2dMxParams.srcStride << 1; // L0B和L0B_MX的数据量是16:1的关系，buffer大小是8:1的关系
+            scaleWLoad2dMxParams.dstStride = scaleWLoad2dMxParams.srcStride
+                                             << 1; // L0B和L0B_MX的数据量是16:1的关系，buffer大小是8:1的关系
 
             AscendC::LoadData(bL0Tensor, bL1Tensor, scaleWL1LocalBuf_, bL0Load2dParams, scaleWLoad2dMxParams);
         } else {
             l0CopyAndCalcParams.scaleKL1Size = l0LoadKSize_ / 32UL;
-            WeightQuantBatchMatmul::Arch35::LoadBAndScaleL1ToL0<wType, wType, fp8_e8m0_t>(bL0Tensor, bL1Tensor, scaleWL1LocalBuf_, l0CopyAndCalcParams);
+            WeightQuantBatchMatmul::Arch35::LoadBAndScaleL1ToL0<wType, wType, fp8_e8m0_t>(
+                bL0Tensor, bL1Tensor, scaleWL1LocalBuf_, l0CopyAndCalcParams);
         }
     } else {
-        l0CopyAndCalcParams.nL0Size = CeilAlign<uint64_t>(curNSize_, 64UL); // 在L0上N方向64对齐，原先的curNAlignSize_为16对齐
+        l0CopyAndCalcParams.nL0Size = CeilAlign<uint64_t>(curNSize_,
+                                                          64UL); // 在L0上N方向64对齐，原先的curNAlignSize_为16对齐
         WeightQuantBatchMatmul::Arch35::LoadBL1ToL0<wType, wType>(bL0Tensor, bL1Tensor, l0CopyAndCalcParams);
     }
 }
@@ -1111,9 +1113,9 @@ LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
 __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::GetTensorC(
     const LocalTensor<float>& dstTensor, uint64_t tailM, uint64_t tailN, uint64_t tailMAlign, uint64_t tailNAlign)
 {
-    uint64_t tailK =
-        Min<uint64_t>(tiling_->matmulTiling.Ka - (kIterateIdx_ % singleCoreKCount_) * tiling_->matmulTiling.baseK,
-                      tiling_->matmulTiling.baseK);
+    uint64_t tailK = Min<uint64_t>(
+        tiling_->matmulTiling.Ka - (kIterateIdx_ % singleCoreKCount_) * tiling_->matmulTiling.baseK,
+        tiling_->matmulTiling.baseK);
     // L0A 容量64KB，A 矩阵为 16 bits，可存放 2^15 个数，Ping下标为0，Pong下标为 2^14
     LocalTensor<xType> aL0Tensor = aL0Tensor_[(kIterateIdx_ & 1) << 14];
     LocalTensor<wType> bL0Tensor;
@@ -1134,16 +1136,17 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
         cL0Tensor = cL0Tensor_[(kIterateIdx_ & 1) << 15];
     }
 
-    uint64_t tailNAlign64 = CeilAlign<uint64_t>(tailNAlign, 64UL);  // 在L0上N方向64对齐，使能unitflag
+    uint64_t tailNAlign64 = CeilAlign<uint64_t>(tailNAlign, 64UL); // 在L0上N方向64对齐，使能unitflag
     L0CopyAndCalcParams l0CopyAndCalcParams;
     l0CopyAndCalcParams.mL0Size = tailMAlign;
     l0CopyAndCalcParams.kL0Size = tailK;
     l0CopyAndCalcParams.nL0Size = tailNAlign64;
     l0CopyAndCalcParams.isFirstKLoop = true;
     l0CopyAndCalcParams.isLastKLoop = true;
-    
+
     WaitFlag<HardEvent::MTE1_M>(l0BufIdx_ & 1);
-    WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType>(cL0Tensor, aL0Tensor, bL0Tensor, l0CopyAndCalcParams);
+    WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType>(cL0Tensor, aL0Tensor, bL0Tensor,
+                                                                     l0CopyAndCalcParams);
     SetFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[l0BufIdx_]);
 
     FixL0CToDstParams fixL0CToDstParams;
@@ -1172,12 +1175,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
                    (curL1BufIdx_ == IDX_0) ? bL1LocalBuf0_[bL1Offset] : bL1LocalBuf1_[bL1Offset]);
         SetFlag<HardEvent::MTE1_M>(l0BufIdx_ & 1);
         if constexpr (useUb4Buff) {
-            GetTensorC(
-                addLocalTensor_[(((kIterateIdx_ & 2) == 0) ? 0 : add2Offset_) + ((kIterateIdx_ & 1) << 6)],
-                tailM, tailN, tailM, tailNAlign);
-        } else {
-            GetTensorC(addLocalTensor_[(kIterateIdx_ & 1) << 6],
+            GetTensorC(addLocalTensor_[(((kIterateIdx_ & 2) == 0) ? 0 : add2Offset_) + ((kIterateIdx_ & 1) << 6)],
                        tailM, tailN, tailM, tailNAlign);
+        } else {
+            GetTensorC(addLocalTensor_[(kIterateIdx_ & 1) << 6], tailM, tailN, tailM, tailNAlign);
         }
         l0BufIdx_ ^= 1;
     }
@@ -1191,13 +1192,14 @@ WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::Iterat
     if ASCEND_IS_AIC {
         uint64_t aL0Offset = kInnerIdx * tiling_->matmulTiling.baseK * curMAlignSize_;
         // 以下 bL0Offset 计算公式按照 B 矩阵转置为前提
-        uint64_t tailNAlign64 = CeilAlign<uint64_t>(curNAlignSize_, 64UL);  // 在L0上N方向64对齐，使能unitflag
+        uint64_t tailNAlign64 = CeilAlign<uint64_t>(curNAlignSize_, 64UL); // 在L0上N方向64对齐，使能unitflag
         uint64_t bL0Offset = kInnerIdx * tiling_->matmulTiling.baseK * tailNAlign64;
-        // L0B 容量64KB:B 矩阵为 8 bits，可存放 2^16 个数，Ping下标为0，Pong下标为 2^15; B 矩阵为 4 bits，可存放 2^17 个数，Ping下标为0，Pong下标为 2^16
+        // L0B 容量64KB:B 矩阵为 8 bits，可存放 2^16 个数，Ping下标为0，Pong下标为 2^15; B 矩阵为 4 bits，可存放 2^17
+        // 个数，Ping下标为0，Pong下标为 2^16
         constexpr uint8_t bL0BitOffset = IsSupportB8Type<wType>() ? 15 : 16;
         LocalTensor<xType> aL0Tensor = aL0Tensor_[((l0BufIdx_ & 1) << 14) + aL0Offset];
         LocalTensor<wType> bL0Tensor = bL0Tensor_[((l0BufIdx_ & 1) << bL0BitOffset) + bL0Offset];
-        uint64_t l0cOffsetBit = 16 - (L1_BUFFER_NUM >> 1);  // 16:L0C 256K/sizeof(float32)
+        uint64_t l0cOffsetBit = 16 - (L1_BUFFER_NUM >> 1); // 16:L0C 256K/sizeof(float32)
         LocalTensor<float> cL0Tensor = cL0Tensor_[(kIterateIdx_ & L1_BUFFER_MASK) << l0cOffsetBit];
 
         WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType>(cL0Tensor, aL0Tensor, bL0Tensor,
@@ -1238,8 +1240,8 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
             MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::Mul(mulResFloatRegTensor, scaleFloatRegTensor, addRegTensor, scaleCastMask);
-            MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(
-                destUbAddr, mulResFloatRegTensor, addReg, datacopyToUbMask);
+            MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(destUbAddr, mulResFloatRegTensor, addReg,
+                                                                          datacopyToUbMask);
         }
         return;
     }
@@ -1263,12 +1265,14 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
         for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
-            MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx, mFloatStride);
+            MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx,
+                                                                      mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::Mul(mulResFloatRegTensor, scaleFloatRegTensor, addRegTensor, scaleCastMask);
-            MicroAPI::AddrReg destReg = MicroAPI::CreateAddrReg<float>(nIdx, mFloatStride, mIdx, param.nCount * mFloatStride);
-            MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(
-                destUbAddr, mulResFloatRegTensor, destReg, datacopyToUbMask);
+            MicroAPI::AddrReg destReg = MicroAPI::CreateAddrReg<float>(nIdx, mFloatStride, mIdx,
+                                                                       param.nCount * mFloatStride);
+            MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(destUbAddr, mulResFloatRegTensor, destReg,
+                                                                          datacopyToUbMask);
         }
     }
 }
@@ -1308,7 +1312,8 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(accRegTensor, accUbAddr, addReg);
 
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor, addRegTensor, mask);
+            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor,
+                                                                         addRegTensor, mask);
             MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(destUbAddr, accRegTensor, addReg, mask);
         }
         return;
@@ -1322,7 +1327,8 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(accRegTensor, accUbAddr, addReg);
 
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor, addRegTensor, mask);
+            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor,
+                                                                         addRegTensor, mask);
             MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(destUbAddr, accRegTensor, addReg, mask);
         }
 
@@ -1334,13 +1340,16 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
         for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
-            MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx, mFloatStride);
+            MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx,
+                                                                      mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
 
-            MicroAPI::AddrReg destReg = MicroAPI::CreateAddrReg<float>(nIdx, mFloatStride, mIdx, param.nCount * mFloatStride);
+            MicroAPI::AddrReg destReg = MicroAPI::CreateAddrReg<float>(nIdx, mFloatStride, mIdx,
+                                                                       param.nCount * mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(accRegTensor, accUbAddr, destReg);
 
-            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor, addRegTensor, mask);
+            MicroAPI::MulAddDst<float, MicroAPI::MaskMergeMode::ZEROING>(accRegTensor, scaleFloatRegTensor,
+                                                                         addRegTensor, mask);
             MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM_B32>(destUbAddr, accRegTensor, destReg, mask);
         }
     }
@@ -1370,10 +1379,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
     accParam.scaleAddr = (__local_mem__ xType*)scaleTensor[scaleOffset].GetPhyAddr();
 
     if constexpr (useUb4Buff) {
-        accParam.addAddr =
-            (__local_mem__ float *)
-                addLocalTensor_[(((kIterateIdx_ & 2) == 0) ? 0 : add2Offset_) + ((kIterateIdx_ & 1) << 6)]
-                    .GetPhyAddr();
+        accParam.addAddr = (__local_mem__ float*)addLocalTensor_[(((kIterateIdx_ & 2) == 0) ? 0 : add2Offset_) +
+                                                                 ((kIterateIdx_ & 1) << 6)]
+                               .GetPhyAddr();
     } else {
         accParam.addAddr = (__local_mem__ float*)addLocalTensor_[(kIterateIdx_ & 1) << 6].GetPhyAddr();
     }
@@ -1389,8 +1397,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW_MIX
-__aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::CopyResToGM(uint64_t mOffset,
-                                                                                                     uint64_t nOffset)
+__aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::CopyResToGM(
+    uint64_t mOffset, uint64_t nOffset)
 {
     DataCopyParams dataCopyParams;
     constexpr uint64_t dataBlockSize = 32;
@@ -1406,4 +1414,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_
 
     DataCopy(yGlobal_[outOffset], resUbTensor_, dataCopyParams);
 }
-}  // namespace WeightQuantBatchMatmulV2::Arch35
+} // namespace WeightQuantBatchMatmulV2::Arch35

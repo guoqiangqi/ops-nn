@@ -24,8 +24,7 @@
 #include "basic_api/kernel_basic_intf.h"
 #include "../../weight_quant_batch_matmul_v2_constant.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35
-{
+namespace WeightQuantBatchMatmulV2::Arch35 {
 
 static constexpr uint64_t L1_BUFFER_HALF_SIZE = 256 * 1024;
 static constexpr uint64_t L1_BUFFER_SIZE = 512 * 1024;
@@ -63,25 +62,12 @@ constexpr uint64_t GetMxGroupSize()
     }
 }
 
+__aicore__ inline void NotifyVector() { AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_FIX>(SYNC_AIV_AIC_FLAG); }
 
-__aicore__ inline void NotifyVector()
-{
-    AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_FIX>(SYNC_AIV_AIC_FLAG);
-}
+__aicore__ inline void WaitForCube() { AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_V>(SYNC_AIV_AIC_FLAG); }
 
-__aicore__ inline void WaitForCube()
-{
-    AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_V>(SYNC_AIV_AIC_FLAG);
-}
+__aicore__ inline void WaitForVector() { AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_FIX>(SYNC_AIC_AIV_FLAG); }
 
-__aicore__ inline void WaitForVector()
-{
-    AscendC::CrossCoreWaitFlag<SYNC_MODE4, PIPE_FIX>(SYNC_AIC_AIV_FLAG);
-}
+__aicore__ inline void NotifyCube() { AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_V>(SYNC_AIC_AIV_FLAG); }
 
-__aicore__ inline void NotifyCube()
-{
-    AscendC::CrossCoreSetFlag<SYNC_MODE4, PIPE_V>(SYNC_AIC_AIV_FLAG);
-}
-
-}  // namespace WeightQuantBatchMatmulV2::Arch35
+} // namespace WeightQuantBatchMatmulV2::Arch35
