@@ -21,6 +21,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -61,6 +62,33 @@ struct Pool3DInputInfo {
     int64_t poolMode;
     int64_t dtypeSize = 0;
 };
+
+// Ascend950 的 arch35 kernel 不消费系统 workspace：kernel 入口未透传 workspace，模板内也无
+// SyncAll / GetUserWorkspace，故可置 0。其余 SoC（含同走 arch35 的 mc62/ascend350）未在本次
+// 核实范围内，一律沿用原值。
+inline bool IsPool3dAscend950(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+}
+
+// 取不到平台信息时返回 false，按“非 950”沿用调用点原有预留，不把平台信息缺失当成 950。
+inline bool IsPool3dAscend950(const gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return IsPool3dAscend950(platform_ascendc::PlatformAscendC(platformInfo));
+}
+
+// Ascend950 返回 0，其余 SoC 返回平台接口真实值。调用方负责先校验 PlatformInfo 非空。
+inline uint32_t GetPool3dSysWorkspaceSize(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return IsPool3dAscend950(ascendcPlatform) ? 0U : ascendcPlatform.GetLibApiWorkSpaceSize();
+}
 
 int64_t DivRtn(const int64_t x, const int64_t y);
 
