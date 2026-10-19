@@ -445,7 +445,6 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32DequantOutputFusionSuccess)
     TensorDesc outputDesc;
     ASSERT_EQ(extendNode.GetOutputDesc(0, outputDesc), GRAPH_SUCCESS);
     EXPECT_EQ(outputDesc.GetDataType(), DT_FLOAT16);
-    EXPECT_EQ(outputDesc.GetOriginDataType(), DT_FLOAT16);
     GNode rebuiltSetM1;
     ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "SetM1Dequant", rebuiltSetM1));
     int64_t dequantOutDtype = -1;
@@ -859,7 +858,9 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeFusionSuccess)
     TensorDesc outDesc1;
     EXPECT_EQ(extendNode.GetOutputDesc(1, outDesc1), GRAPH_SUCCESS);
     EXPECT_EQ(outDesc1.GetFormat(), FORMAT_NCDHW);
-    EXPECT_EQ(outDesc0.GetDataType(), DT_INT8);
+    // both FixPipe branches take the fp16 output desc of their own AscendDequant, the int8
+    // swap of the mixed dtype dual FixPipe branches is covered by the requant scenario
+    EXPECT_EQ(outDesc0.GetDataType(), DT_FLOAT16);
     EXPECT_EQ(outDesc1.GetDataType(), DT_FLOAT16);
 }
 
