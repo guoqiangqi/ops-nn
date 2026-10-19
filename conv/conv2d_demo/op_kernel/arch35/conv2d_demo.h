@@ -75,7 +75,7 @@ static __aicore__ inline void Compute(const TConv2DDemoTiling* conv2dApiTiling, 
         LocalTensor<float> &cl0, uint64_t iterK, bool ifFirst, bool ifTail, event_t &eventID)
 {
     // 3. load fmap to al0
-    wait_flag(PIPE_M, PIPE_MTE1, eventID);
+    WaitFlag<HardEvent::M_MTE1>(eventID);
     uint64_t posK = iterK * conv2dApiTiling->kL0;
     LoadData3DParamsV2<FmapTypeT> loadData3Dv2Params;
     // the data is fully loaded into L1, so this is the channel size in the origin shape.
@@ -102,8 +102,8 @@ static __aicore__ inline void Compute(const TConv2DDemoTiling* conv2dApiTiling, 
     loadData2dParams.kStartPosition = posK / k0;
     loadData2dParams.kStep = conv2dApiTiling->kL0 / k0;
     LoadData<WeightTypeT>(bl0, bl1, loadData2dParams);
-    set_flag(PIPE_MTE1, PIPE_M, eventID);
-    wait_flag(PIPE_MTE1, PIPE_M, eventID);
+    SetFlag<HardEvent::MTE1_M>(eventID);
+    WaitFlag<HardEvent::MTE1_M>(eventID);
     // 5. mmad, accumulate over K tiles (cmatrixInitVal only on the first tile)
     MmadParams mmadParams;
     mmadParams.m = conv2dApiTiling->hoL0;
@@ -113,7 +113,7 @@ static __aicore__ inline void Compute(const TConv2DDemoTiling* conv2dApiTiling, 
     mmadParams.cmatrixSource = false;
     mmadParams.unitFlag = 3;
     Mmad<float, FmapTypeT, WeightTypeT>(cl0, al0, bl0, mmadParams);
-    set_flag(PIPE_M, PIPE_MTE1, eventID);
+    SetFlag<HardEvent::M_MTE1>(eventID);
 }
 
 template<class TypeT>
@@ -140,9 +140,6 @@ GlobalTensor<TypeT> &outputGm, uint64_t offset, LocalTensor<float> &cl0)
 
 __aicore__ inline void Conv2dDefaultTiling(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const Conv2DDemoTilingData* tilingData)
 {
-    // we use one core to finish conv2d
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
-
     const TConv2DDemoTiling* conv2dApiTiling = &(tilingData->conv2dApiDemoTiling);
     const Conv2DDemoRunInfo* conv2dRunInfo = &(tilingData->conv2dDemoRunInfo);
 
@@ -154,6 +151,9 @@ __aicore__ inline void Conv2dDefaultTiling(GM_ADDR x, GM_ADDR filter, GM_ADDR bi
     }
 
     // init global tensor for store x, filter, y
+    // MIX_AIC_1_2 kernels compile the body twice (AIC + AIV flavors); cube intrinsics
+    // are AIC-only, so guard the compute body like the repo's conv kernels do.
+    if ASCEND_IS_AIC_CONV {
     #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)
         using FmapT = DTYPE_X;
         using WeightT = DTYPE_FILTER;
@@ -227,7 +227,7 @@ __aicore__ inline void Conv2dDefaultTiling(GM_ADDR x, GM_ADDR filter, GM_ADDR bi
         CopyWeightIn<WeightT>(conv2dApiTiling, conv2dRunInfo, bl1, filterGm);
         event_t eventID = static_cast<event_t>(0);
         // 2.5 iterate all K tiles (kh*kw*cin split by kL0), Mmad accumulates into L0C
-        set_flag(PIPE_M, PIPE_MTE1, eventID); // release MTE1 before the first Compute wait
+        SetFlag<HardEvent::M_MTE1>(eventID); // release MTE1 before the first Compute wait
         uint64_t kTotal = conv2dRunInfo->kh * conv2dRunInfo->kw * conv2dRunInfo->cin;
         uint64_t kIters = (kTotal + conv2dApiTiling->kL0 - 1) / conv2dApiTiling->kL0;
         for (uint64_t iterK = 0; iterK < kIters; ++iterK) {
@@ -238,12 +238,13 @@ __aicore__ inline void Conv2dDefaultTiling(GM_ADDR x, GM_ADDR filter, GM_ADDR bi
         queueAL1.FreeTensor(al1);
         queueBL1.FreeTensor(bl1);
         // 6. fixpipe
-        set_flag(PIPE_M, PIPE_FIX, eventID);
-        wait_flag(PIPE_M, PIPE_FIX, eventID);
+        SetFlag<HardEvent::M_FIX>(eventID);
+        WaitFlag<HardEvent::M_FIX>(eventID);
         CopyOut<OutputT>(conv2dApiTiling, conv2dRunInfo, outputGm, 0, cl0);
         // 7. free event
         queueAL1.FreeAllEvent();
         queueBL1.FreeAllEvent();
         #endif
+    }
 }
 #endif // IMPL_ASCENDC_CONV2D_DEMO_H

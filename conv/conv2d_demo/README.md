@@ -88,19 +88,35 @@ python3 -m ttk kernel \
 
 ## 已知问题：950DT 上新编 AIC kernel 的栈映射缺陷（环境级）
 
-在 CANN 9.2.0 weekly.20260819 + Ascend950DT_9582 环境上，本算子包构建、安装、tiling、kernel 编译、
-binary 发现全部正常（ttk 日志 `source=vendor`），但 kernel 在 NPU 上启动即报
-`AIC error 263 (scalar 地址越界)`。系统性二分定位结论：
+在 CANN 9.2.0 weekly.20260819 + Ascend950DT_9582（以及 /usr/local 的 9.2.0-latest ≈0920）上，本算子包
+构建、安装、tiling、kernel 编译、binary 发现全部正常（ttk 日志 `source=vendor/custom`），但 kernel 在
+NPU 上启动即报 `AIC error 263 (scalar 地址越界)`。系统性二分定位结论：
 
 - **代码无罪**：不含栈帧的最小 kernel（入口+tiling 读取+守卫）在同链路上 PASS（BIN 3.93us）；
   任何带栈帧的 kernel（哪怕只有一行 `volatile int a[8]` 探针）第一条 SP 访存即崩；
 - **npusim 仿真同样复现**：仿真日志 `pem_lsu invalid ldst addr 65/89/105...`，即 AIC 函数栈
   （SP 基址）在该 launch 通路下未映射；
-- **预编内置算子不受影响**（builtin conv2d_v2 同机正常），在线动态编译（ttk 默认模式）与
-  `-b release` 预编二进制同样触发，`KERNEL_TYPE_MIX_AIC_1_2` 也一样；
-- tbe 的 `ccec.py` 对 ascend950 不加任何 `-cce-aicore-stack-size`（910B 显式加 32768）；
-  本算子已在 op_kernel/CMakeLists 显式补上 32768 栈 flags（已确认进入编译命令），但该 weekly
-  的 runtime 仍不映射——属 CANN 版本缺陷，待升级后复验（预期本算子可直接跑通）。
+- **kernel 口味无关**：AIC_ONLY 与完整 MIX_AIC_1_2（json kernelList 带
+  `kernelType=MIX_AIC/taskRation=1:2/crossCoreSync=1`，与内置 conv2d_v2 同款）均 263；
+  在线动态编译与 `-b release` 预编二进制同样触发；算子侧补
+  `-cce-aicore-stack-size/function-stack-size=32768`、`addr-transform`、`record-stack-size`
+  （均已确认进入编译命令）均无效；
+- **预编内置算子不受影响**（builtin conv2d_v2 同机正常）；
+- tbe 的 `ccec.py` 对 ascend950 不加任何 `-cce-aicore-stack-size`（910B 显式加 32768），
+  且补齐编译侧后 runtime 仍不映射——**编译器与 runtime 双侧缺失**，属 CANN 版本缺陷，
+  需内部提单（tbe ccec.py 950 分支 + runtime 自定义算子通路 AIC 栈映射）或升级修复版后复验。
+
+复验（拿到修复版 CANN 后一条命令链）：
+
+```bash
+bash build.sh --pkg --soc=ascend950 --ops=conv2d_demo --vendor_name=conv2ddemo
+# run 包 --noexec --extract 后拷入 opp/vendors 并登记 load_priority，然后：
+python3 -m ttk kernel -i conv/conv2d_demo/tests/st/arch35/ttk_kernel_conv2ddemo_st.csv \
+  --plugin conv/conv2d_demo/tests/assets/ -b release --no-memory-check --run=1 --compare close
+```
+
+复验观察点：① ccec.py 的 ascend950 分支是否补上 `-cce-aicore-stack-size`；② vendor/custom 通路
+AIC 栈映射是否随之生效；③ 无栈最小 kernel 回归应继续 PASS。
 
 ## 目录结构（补充）
 
