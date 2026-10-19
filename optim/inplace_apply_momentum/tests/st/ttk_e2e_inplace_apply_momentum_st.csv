@@ -1,0 +1,6 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,attributes,output_tensor_indexes,input_data_ranges,precision_tolerances,absolute_precision,remark
+mom_f32_1d,tf.raw_ops.ResourceApplyMomentum,"((256,),(256,),(),(256,),())","('float32','float32','float32','float32','float32')",,{'use_locking':False},,"((-2,2),(-2,2),(0.1,0.1),(-2,2),(0.9,0.9))",,,fp32 标准模式+1d（当前态路由ApplyMomentum）
+mom_f32_2d,tf.raw_ops.ResourceApplyMomentum,"((8,32),(8,32),(),(8,32),())","('float32','float32','float32','float32','float32')",,{'use_locking':False},,"((-2,2),(-2,2),(0.1,0.1),(-2,2),(0.9,0.9))",,,fp32 标准模式+2d（当前态路由ApplyMomentum）
+mom_f32_1d_nesterov,tf.raw_ops.ResourceApplyMomentum,"((256,),(256,),(),(256,),())","('float32','float32','float32','float32','float32')",,"{'use_locking':False,'use_nesterov':True}",,"((-2,2),(-2,2),(0.1,0.1),(-2,2),(0.9,0.9))",,,fp32 Nesterov分支+1d（当前态路由ApplyMomentum）
+mom_f16_1d,tf.raw_ops.ResourceApplyMomentum,"((256,),(256,),(),(256,),())","('float16','float16','float16','float16','float16')",,{'use_locking':False},,"((-2,2),(-2,2),(0.1,0.1),(-2,2),(0.9,0.9))",,,fp16 标准模式（golden升fp32计算）
+mom_f16_2d,tf.raw_ops.ResourceApplyMomentum,"((8,32),(8,32),(),(8,32),())","('float16','float16','float16','float16','float16')",,{'use_locking':False},,"((-2,2),(-2,2),(0.1,0.1),(-2,2),(0.9,0.9))",,,fp16 标准模式+2d（golden升fp32计算）
