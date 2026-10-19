@@ -1052,6 +1052,41 @@ bool IsTBMMABNonContigBiasSupported(const aclTensor* bias, op::DataType aType)
 }
 } // namespace
 
+// TBMM tensor-api非连续路由公共调用: bias连续化 + perm固定x2=[0,2,1]/y=[0,1,2](bmn输出) + l0op调用 + ReFormat
+static const aclTensor* BuildTBMMNonContigRoute(const aclTensor* x1View, const aclTensor* x2NbkView,
+                                                const aclTensor* bias, const aclTensor* out, bool enableHf32,
+                                                const int64_t* permX1List, aclOpExecutor* executor)
+{
+    auto contiguousBias = bias;
+    if (contiguousBias != nullptr) {
+        contiguousBias = l0op::Contiguous(bias, executor);
+        OP_CHECK(contiguousBias != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "contiguous bias failed in non-contiguous TBMM route."),
+                 return nullptr);
+    }
+
+    const int64_t permX2List[3] = {0, 2, 1};
+    const int64_t permYList[3] = {0, 1, 2};
+    auto permX1 = executor->AllocIntArray(permX1List, 3UL);
+    auto permX2 = executor->AllocIntArray(permX2List, 3UL);
+    auto permY = executor->AllocIntArray(permYList, 3UL);
+    OP_CHECK(permX1 != nullptr && permX2 != nullptr && permY != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc perm int array failed in non-contiguous TBMM route."),
+             return nullptr);
+
+    auto tbmmOut = l0op::TransposeBatchMatMul(x1View, x2NbkView, contiguousBias, nullptr, permX1, permX2, permY,
+                                              enableHf32, 1, executor);
+    OP_CHECK(tbmmOut != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "call TransposeBatchMatMul failed in non-contiguous route."),
+             return nullptr);
+    auto reformatTbmmOut = l0op::ReFormat(tbmmOut, out->GetViewFormat());
+    OP_CHECK(reformatTbmmOut != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reformat TBMM output failed in non-contiguous route."),
+             return nullptr);
+    OP_LOGI("Non-contiguous batchmatmul routed to TransposeBatchMatMul tensor-api.");
+    return reformatTbmmOut;
+}
+
 // AB双非连续(mbk×nbk)路由到TBMM tensor-api(permY=[0,1,2]批次前置输出):
 // x1重构为(m,b,k)实际shape视图匹配permX1=[1,0,2]; x2复用已构造的换轴视图匹配permX2=[0,2,1];
 // 门控不过返回nullptr, 由调用方回退ASW_BASIC旧路径
@@ -1059,6 +1094,10 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
                                                       const aclTensor* bias, const aclTensor* out, bool transposeMat2,
                                                       int8_t cubeMathType, aclOpExecutor* executor)
 {
+    // TBMM advanced tiling/permY=[0,1,2]仅3510系列注册支持, 其余arch回退旧路径
+    if (!IsNpuArch3510Series()) {
+        return nullptr;
+    }
     if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
         mat2SwapView->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         return nullptr;
@@ -1096,36 +1135,56 @@ static const aclTensor* TryRouteABNonContiguousToTBMM(const aclTensor* self, con
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "re-create nbk view for x2 failed in AB non-contiguous TBMM route."),
              return nullptr);
 
-    auto contiguousBias = bias;
-    if (contiguousBias != nullptr) {
-        contiguousBias = l0op::Contiguous(bias, executor);
-        OP_CHECK(contiguousBias != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "contiguous bias failed in AB non-contiguous TBMM route."),
-                 return nullptr);
-    }
-
     // perm映射: x1=[1,0,2](mbk), x2=[0,2,1](nbk换轴视图), y=[0,1,2](bmn输出)
     const int64_t permX1List[3] = {1, 0, 2};
-    const int64_t permX2List[3] = {0, 2, 1};
-    const int64_t permYList[3] = {0, 1, 2};
-    auto permX1 = executor->AllocIntArray(permX1List, 3UL);
-    auto permX2 = executor->AllocIntArray(permX2List, 3UL);
-    auto permY = executor->AllocIntArray(permYList, 3UL);
-    OP_CHECK(permX1 != nullptr && permX2 != nullptr && permY != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc perm int array failed in AB non-contiguous TBMM route."),
+    return BuildTBMMNonContigRoute(x1MbkView, x2NbkView, bias, out, enableHf32, permX1List, executor);
+}
+
+// B单非连续(nbk, A连续)路由到TBMM tensor-api+iterbatch(收编BMM iterbatch模板能力):
+// x1为连续(b,m,k)匹配permX1=[0,1,2]; x2按dim1/dim2换轴构造(b,n,k)视图匹配permX2=[0,2,1];
+// 门控不过返回nullptr, 由调用方回退BMM iterbatch旧路径
+static const aclTensor* TryRouteBNonContiguousToTBMM(const aclTensor* self, const aclTensor* mat2,
+                                                     const aclTensor* bias, const aclTensor* out,
+                                                     int8_t cubeMathType, aclOpExecutor* executor)
+{
+    // TBMM advanced tiling/permY=[0,1,2]仅3510系列注册支持, 其余arch回退旧路径
+    if (!IsNpuArch3510Series()) {
+        return nullptr;
+    }
+    if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        mat2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        return nullptr;
+    }
+    auto aType = self->GetDataType();
+    bool enableHf32 = false;
+    if (aType == op::DataType::DT_FLOAT) {
+        // fp32仅在允许降精度(HF32)时收编, KEEP_DTYPE保精度场景回退旧路径
+        enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
+        if (!enableHf32) {
+            return nullptr;
+        }
+    } else if (!IsTBMMABNonContigDtypeSupported(self, mat2, out)) {
+        return nullptr;
+    }
+    if (!IsTBMMABNonContigBiasSupported(bias, aType)) {
+        return nullptr;
+    }
+    // x2: mat2视图(b,k,n) -> 换轴(b,n,k)视图(交换dim1/dim2的shape与stride), 5参CreateView携带完整描述符;
+    // 覆盖nbk两种stride模式({2,0,1}与{1,0,2}), 避免经l0op节点丢失stride描述符
+    op::Shape mat2Shape = mat2->GetViewShape();
+    op::Shape nbkShape = mat2Shape;
+    nbkShape.SetDim(1, mat2Shape.GetDim(NUM_TWO));
+    nbkShape.SetDim(NUM_TWO, mat2Shape.GetDim(1));
+    op::Strides nbkStrides = mat2->GetViewStrides();
+    std::swap(nbkStrides[1], nbkStrides[NUM_TWO]);
+    auto x2NbkView = executor->CreateView(mat2, nbkShape, mat2->GetStorageShape(), nbkStrides, mat2->GetViewOffset());
+    OP_CHECK(x2NbkView != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "create nbk view for x2 failed in B non-contiguous TBMM route."),
              return nullptr);
 
-    auto tbmmOut = l0op::TransposeBatchMatMul(x1MbkView, x2NbkView, contiguousBias, nullptr, permX1, permX2, permY,
-                                              enableHf32, 1, executor);
-    OP_CHECK(tbmmOut != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "call TransposeBatchMatMul failed in AB non-contiguous route."),
-             return nullptr);
-    auto reformatTbmmOut = l0op::ReFormat(tbmmOut, out->GetViewFormat());
-    OP_CHECK(reformatTbmmOut != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reformat TBMM output failed in AB non-contiguous route."),
-             return nullptr);
-    OP_LOGI("AB non-contiguous batchmatmul routed to TransposeBatchMatMul tensor-api.");
-    return reformatTbmmOut;
+    // perm映射: x1=[0,1,2](连续), x2=[0,2,1](nbk换轴视图), y=[0,1,2](bmn输出)
+    const int64_t permX1List[3] = {0, 1, 2};
+    return BuildTBMMNonContigRoute(self, x2NbkView, bias, out, enableHf32, permX1List, executor);
 }
 
 const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias,
@@ -1225,6 +1284,15 @@ const aclTensor* ExecBmmOpWithBiasV2(const aclTensor* self, const aclTensor* mat
     if (nonContiguousMode == NonContiguousMode::AB_NON_CONTINUOUS) {
         auto tbmmOut = TryRouteABNonContiguousToTBMM(self, contiguousMat2, bias, out, transposeMat2, cubeMathType,
                                                      executor);
+        if (tbmmOut != nullptr) {
+            return tbmmOut;
+        }
+    }
+
+    // B单非连续(A连续nbk B)场景优先路由TBMM tensor-api+iterbatch(收编BMM iterbatch模板);
+    // A内轴转置(permX1仅支持[0,1,2]/[1,0,2])与bias场景不路由; 门控不过回退BMM iterbatch旧路径
+    if (nonContiguousMode == NonContiguousMode::B_NON_CONTINUOUS && !transposeSelf) {
+        auto tbmmOut = TryRouteBNonContiguousToTBMM(contiguousSelf, mat2, bias, out, cubeMathType, executor);
         if (tbmmOut != nullptr) {
             return tbmmOut;
         }

@@ -29,6 +29,7 @@ public:
     TBMMTilingKey& SetPermX2(TBMMPermX2 permX2);
     TBMMTilingKey& SetBatchSplitMode(TBMMBatchSplit batchSplitMode);
     TBMMTilingKey& SetPermY(TBMMPermY permY);
+    TBMMTilingKey& SetIterModel(TBMMIterModel iterModel);
 
 private:
     TBMMApiLevel apiLevel_ = TBMMApiLevel::TBMM_HIGH_LEVEL;
@@ -36,6 +37,7 @@ private:
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     TBMMBatchSplit batchSplitMode_ = TBMMBatchSplit::BATCH_SPLIT_FALSE;
     TBMMPermY permY_ = TBMMPermY::PERM_Y_1_0_2;
+    TBMMIterModel iterModel_ = TBMMIterModel::FOR_BATCH;
 };
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling
