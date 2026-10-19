@@ -126,6 +126,7 @@ private:
     bool CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum,
                                uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
+    bool IsHif4BackwardTrans() const;
 };
 
 } // namespace optiling
