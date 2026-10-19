@@ -29,7 +29,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
                 pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
             }
         } else if (CanUseBf16VecStridedRow()) {
-            // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
+            // strideW>1 相位分解向量化（仅 BF16）：主缓冲约 gradInW/strideW 宽
             pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
@@ -37,6 +37,12 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
             pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufRowTmp, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufRowTmp2, alignedWi * sizeof(float));
+            if (alignedWi < FP32_KAHAN_MIN_ELEMS) {
+                // 短行在 ProcessRow 中先于 strided 判据路由到 ComputeRowScalarAcc，
+                // 该路径使用全行 rowAcc/outH，必须在此补齐，否则会访问未 InitBuffer 的 TBuf
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
         } else {
             // strideW==1 快路径或标量兜底：全行缓冲
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
