@@ -13,6 +13,7 @@
  * \brief tiling implementation for foreach_exp (arch35 / Ascend950)
  */
 
+#include <limits>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -30,8 +31,98 @@ constexpr int32_t INPUT_IDX_0 = 0;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr size_t MAX_DIM_NUM = 8U;
 
 struct ForeachExpCompileInfo {};
+
+static bool IsSupportedInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_INT16 ||
+           dtype == ge::DT_INT8 || dtype == ge::DT_UINT8;
+}
+
+// 整型输入(int16/int8/uint8)按 foreach_exp_def.cpp 索引配对提升 DT_FLOAT 输出，浮点输入输出同 dtype
+static ge::DataType GetExpectedOutputDtype(ge::DataType inputDtype)
+{
+    if (inputDtype == ge::DT_INT16 || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
+        return ge::DT_FLOAT;
+    }
+    return inputDtype;
+}
+
+static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
+{
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
+    auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
+    uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
+    OP_CHECK_IF(tensorNum == 0 || tensorNum > MAX_TENSOR_NUM,
+                OP_LOGE(context, "x tensor-list size must be in [1, %u], but got %lu", MAX_TENSOR_NUM, tensorNum),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
+                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%lu, y=%zu",
+                        tensorNum, context->GetComputeNodeOutputNum()),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType listDtype = ge::DT_UNDEFINED;
+    int64_t totalElements = 0;
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, i);
+        auto inputShape = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        OP_CHECK_IF(inputDesc == nullptr || inputShape == nullptr,
+                    OP_LOGE(context, "x[%lu] descriptor or shape is null", i), return ge::GRAPH_FAILED);
+
+        ge::DataType inputDtype = inputDesc->GetDataType();
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE(context, "x[%lu] has an unsupported dtype: %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                    return ge::GRAPH_FAILED);
+        if (listDtype == ge::DT_UNDEFINED) {
+            listDtype = inputDtype;
+        } else {
+            OP_CHECK_IF(inputDtype != listDtype,
+                        OP_LOGE(context,
+                                "all tensors in the x tensor list must have the same dtype, but x[%lu] is %s while "
+                                "x[0] is %s",
+                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        return ge::GRAPH_FAILED);
+        }
+
+        const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
+        OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE(context, "x[%lu] supports at most %zu dimensions, but got %zu", i, MAX_DIM_NUM,
+                            inputStorageShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        int64_t dataCount = inputStorageShape.GetShapeSize();
+        OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
+                    OP_LOGE(context, "invalid or overflowing element count in the x tensor list at x[%lu]", i),
+                    return ge::GRAPH_FAILED);
+        totalElements += dataCount;
+
+        auto outputDesc = context->GetOutputDesc(i);
+        auto outputShape = context->GetOutputShape(i);
+        OP_CHECK_IF(outputDesc == nullptr || outputShape == nullptr,
+                    OP_LOGE(context, "y[%lu] descriptor or shape is null", i), return ge::GRAPH_FAILED);
+        ge::DataType expectedOutputDtype = GetExpectedOutputDtype(listDtype);
+        OP_CHECK_IF(outputDesc->GetDataType() != expectedOutputDtype,
+                    OP_LOGE(context, "y[%lu] dtype must be %s when x dtype is %s, but got %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(expectedOutputDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
+                    return ge::GRAPH_FAILED);
+        const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
+        OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                    OP_LOGE(context, "y[%lu] supports at most %zu dimensions, but got %zu", i, MAX_DIM_NUM,
+                            outputStorageShape.GetDimNum()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputStorageShape.GetShapeSize() < dataCount,
+                    OP_LOGE(context, "y[%lu] must contain at least as many elements as x[%lu]", i, i),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -47,6 +138,10 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
 {
+    if (ValidateForeachExp(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -67,9 +162,6 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tiling, sizeof(ForeachExpTilingData), 0, sizeof(ForeachExpTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
-                return ge::GRAPH_FAILED);
     tiling->tensorCount = static_cast<int32_t>(tensorNum);
     int64_t totalElements = 0;
 
