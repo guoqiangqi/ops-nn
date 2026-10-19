@@ -11,7 +11,6 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import torch.nn.functional as F
 import numpy as np
 import math
 from atk.configs.dataset_config import InputDataset
@@ -26,25 +25,14 @@ class MethodBinaryCrossEntropyBackwardApi(BaseApi):
     def __init__(self, task_result: TaskResult):
         super(MethodBinaryCrossEntropyBackwardApi, self).__init__(task_result)
         OpsDataset.seed_everything()
-        self.change_flag = None
-
-    def init_by_input_data(self, input_data: InputDataset):
-        if input_data.kwargs['self'].dtype == torch.float16:
-            input_data.kwargs['gradOutput'] = input_data.kwargs['gradOutput'].to(torch.float32)
-            input_data.kwargs['self'] = input_data.kwargs['self'].to(torch.float32)
-            input_data.kwargs['target'] = input_data.kwargs['target'].to(torch.float32)
-            if len(input_data.kwargs["weightOptional"].shape) != 0:
-                input_data.kwargs['weightOptional'] = input_data.kwargs['weightOptional'].to(torch.float32)
-            
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
-        ori_dtype = input_data.kwargs['self'].dtype
-
-        gradOutput = np.array(input_data.kwargs['gradOutput'].to(torch.float32)).astype(np.float32)
-        x = np.array(input_data.kwargs['self'].to(torch.float32)).astype(np.float32)
-        y = np.array(input_data.kwargs['target'].to(torch.float32)).astype(np.float32)
-        reduction = input_data.kwargs['reduction']
+        gradOutput = np.array(input_data.kwargs["gradOutput"].to(torch.float32)).astype(
+            np.float32
+        )
+        x = np.array(input_data.kwargs["self"].to(torch.float32)).astype(np.float32)
+        y = np.array(input_data.kwargs["target"].to(torch.float32)).astype(np.float32)
+        reduction = input_data.kwargs["reduction"]
 
         gradOutput = np.broadcast_to(gradOutput, x.shape)
         val1 = np.subtract(x, y)
@@ -55,14 +43,18 @@ class MethodBinaryCrossEntropyBackwardApi(BaseApi):
         grad_val = np.multiply(gradOutput, val1)
         res = np.divide(grad_val, val2)
         if len(input_data.kwargs["weightOptional"].shape) != 0:
-            weight = np.array(input_data.kwargs['weightOptional'].to(torch.float32)).astype(np.float32)
+            weight = np.array(
+                input_data.kwargs["weightOptional"].to(torch.float32)
+            ).astype(np.float32)
             res = np.multiply(weight, res)
-        
+
         if reduction == 1:
             reduce_elts = 1.0
             for i in x.shape:
                 reduce_elts *= i
             cof = reduce_elts if math.isclose(reduce_elts, 0.0) else reduce_elts ** (-1)
             res = np.multiply(res, cof)
-        
-        return torch.from_numpy(res).to(ori_dtype)
+
+        # FR-21 fix: use out dtype from CaseSet instead of self dtype
+        out_dtype = input_data.expected_output_data["out"].dtype
+        return torch.from_numpy(res).to(out_dtype)
