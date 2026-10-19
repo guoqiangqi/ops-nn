@@ -132,9 +132,10 @@ void WeightQuantBatchMatmulV2TilingASWVC::MapToVcTilingData()
     std::cout << "baseM: " << vcTilingData_->baseM << ", baseN: " << vcTilingData_->baseN
               << ", baseK: " << vcTilingData_->baseK << std::endl;
     std::cout << "mTailCnt: " << vcTilingData_->mTailCnt << ", nTailCnt: " << vcTilingData_->nTailCnt << std::endl;
-    std::cout << "mmadParam: " << vcTilingData_->mmadParam << std::endl;
-    std::cout << "l1BufferNum: " << vcTilingData_->l1BufferNum << ", l0cDB: " << vcTilingData_->l0cDB
-              << ", l2CacheDisable: " << vcTilingData_->l2CacheDisable << std::endl;
+    std::cout << "mmadParam: " << static_cast<uint32_t>(vcTilingData_->mmadParam) << std::endl;
+    std::cout << "l1BufferNum: " << static_cast<uint32_t>(vcTilingData_->l1BufferNum)
+              << ", l0cDB: " << static_cast<uint32_t>(vcTilingData_->l0cDB)
+              << ", l2CacheDisable: " << static_cast<uint32_t>(vcTilingData_->l2CacheDisable) << std::endl;
     std::cout << "batchDimAll: " << vcTilingData_->batchDimAll << std::endl;
     std::cout << "stepKa: " << vcTilingData_->stepKa << ", stepKb: " << vcTilingData_->stepKb << std::endl;
     std::cout << "isBias: " << vcTilingData_->isBias << ", groupSize: " << vcTilingData_->groupSize << std::endl;
