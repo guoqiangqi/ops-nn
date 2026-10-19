@@ -87,8 +87,15 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
 
     yShape->SetDim(OUTPUT_DIM_0, valueShape->GetDim(INPUT_VALUE_DIM_0));
     yShape->SetDim(OUTPUT_DIM_1, samplingLocationsShape->GetDim(numQueries));
-    yShape->SetDim(OUTPUT_DIM_2, samplingLocationsShape->GetDim(numHeads) *
-                                     valueShape->GetDim(INPUT_VALUE_DIM_3)); // 1: dim 2; 3: dim 3
+    const int64_t numHeadsDim = samplingLocationsShape->GetDim(numHeads); // 1: dim 1; 2: dim 2
+    const int64_t channelsDim = valueShape->GetDim(INPUT_VALUE_DIM_3);
+    if ((numHeadsDim < 0) || (channelsDim < 0)) {
+        // Either multiplier unknown (-1): the product is undefined, propagate the
+        // unknown dim instead of a bogus negative product (e.g. -1 * 4 = -4).
+        yShape->SetDim(OUTPUT_DIM_2, -1);
+    } else {
+        yShape->SetDim(OUTPUT_DIM_2, numHeadsDim * channelsDim);
+    }
 
     return GRAPH_SUCCESS;
 }

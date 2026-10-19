@@ -39,27 +39,42 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttentionGrad(gert::Infe
     if ((gradValueShape == nullptr) || (gradSampleLocShape == nullptr) || (gradAttnWeightShape == nullptr)) {
         return ge::GRAPH_FAILED;
     }
-    if (Ops::Base::IsUnknownRank(*valueShape) || Ops::Base::IsUnknownRank(*samplingLocationsShape)) {
+    // Each grad output follows only its own source input: grad_value <- value,
+    // grad_sampling_locations / grad_attention_weights <- sampling_locations.
+    // Only outputs whose source has unknown rank degrade to unknown rank, so a
+    // single-sided unknown rank input does not erase precisely derivable shapes.
+    const bool valueUnknownRank = Ops::Base::IsUnknownRank(*valueShape);
+    const bool locUnknownRank = Ops::Base::IsUnknownRank(*samplingLocationsShape);
+    if (valueUnknownRank && locUnknownRank) {
         Ops::Base::SetUnknownRank(*gradValueShape);
         Ops::Base::SetUnknownRank(*gradSampleLocShape);
         Ops::Base::SetUnknownRank(*gradAttnWeightShape);
         return ge::GRAPH_SUCCESS;
     }
-    if (valueShape->GetDimNum() != 4) {
-        OP_LOGE(context->GetNodeName(), "Expected value to be a 4-D tensor, but got %zu dims.",
-                valueShape->GetDimNum());
-        return ge::GRAPH_FAILED;
+    if (valueUnknownRank) {
+        Ops::Base::SetUnknownRank(*gradValueShape);
+    } else {
+        if (valueShape->GetDimNum() != 4) {
+            OP_LOGE(context->GetNodeName(), "Expected value to be a 4-D tensor, but got %zu dims.",
+                    valueShape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        gradValueShape->SetDimNum(0);
+        gradValueShape->AppendDim(valueShape->GetDim(0));
+        gradValueShape->AppendDim(valueShape->GetDim(1));
+        gradValueShape->AppendDim(valueShape->GetDim(2)); // dim 2
+        gradValueShape->AppendDim(valueShape->GetDim(3)); // dim 3
+    }
+    if (locUnknownRank) {
+        Ops::Base::SetUnknownRank(*gradSampleLocShape);
+        Ops::Base::SetUnknownRank(*gradAttnWeightShape);
+        return ge::GRAPH_SUCCESS;
     }
     if (samplingLocationsShape->GetDimNum() != 6) {
         OP_LOGE(context->GetNodeName(), "Expected sampling_locations to be a 6-D tensor, but got %zu dims.",
                 samplingLocationsShape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
-    gradValueShape->SetDimNum(0);
-    gradValueShape->AppendDim(valueShape->GetDim(0));
-    gradValueShape->AppendDim(valueShape->GetDim(1));
-    gradValueShape->AppendDim(valueShape->GetDim(2)); // dim 2
-    gradValueShape->AppendDim(valueShape->GetDim(3)); // dim 3
     gradSampleLocShape->SetDimNum(0);
     gradSampleLocShape->AppendDim(samplingLocationsShape->GetDim(0));
     gradSampleLocShape->AppendDim(samplingLocationsShape->GetDim(1));
