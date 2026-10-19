@@ -23,6 +23,7 @@
 #include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -36,7 +37,7 @@ static const std::initializer_list<DataType> dtype_support_list_with_bf16 = {
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return dtype_support_list_with_bf16;
     }
     return dtype_support_list;
