@@ -13,6 +13,7 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "version/metadef_version.h"
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace ops {
@@ -23,6 +24,7 @@ constexpr float DEFAULT_ALPHA = 1.0f;
 constexpr float DEFAULT_BIAS = 0.0f;
 constexpr uint32_t SWIGLU_GROUP_QUANT_VERSION_TWO = 2;
 
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
 static const std::vector<ge::DataType> xDataType960dt = {
     ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
     ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16,
@@ -68,6 +70,7 @@ static const std::vector<ge::DataType> yScaleDataType960dt = {ge::DT_FLOAT,
                                                               Ops::NN::DT_HIFLOAT4_SCALE};
 static const std::vector<ge::DataType> yOriginDataType960dt = xDataType960dt;
 static const std::vector<ge::Format> formatNd960dt(25, ge::FORMAT_ND);
+#endif
 } // namespace
 
 class SwigluGroupQuant : public OpDef {
@@ -207,6 +210,7 @@ public:
         this->AICore().AddConfig("ascend950", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
 
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
         OpAICoreConfig config960dt;
         config960dt.Input("x")
             .ParamType(REQUIRED)
@@ -253,6 +257,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
         this->AICore().AddConfig("ascend960dt", config960dt);
+#endif
     }
 };
 
