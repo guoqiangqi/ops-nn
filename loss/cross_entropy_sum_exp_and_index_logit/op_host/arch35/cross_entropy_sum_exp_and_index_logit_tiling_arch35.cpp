@@ -220,7 +220,7 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     if (vocabEnd_ - vocabStart_ != vLocal) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "vocab_end_index",
                                               std::to_string(vocabEnd_).c_str(),
-                                              "it must equal vocab_start_index + vocab_local");
+                                              "it must equal vocab_start_index + V_local");
         return false;
     }
 
