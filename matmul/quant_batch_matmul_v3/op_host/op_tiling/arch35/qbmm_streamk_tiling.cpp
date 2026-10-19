@@ -1202,9 +1202,7 @@ uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize +
-                     aicoreParams_.aicNum * basicTiling_.baseM *
-                         ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), FIXPIPE_N_ALIGN_ELEMENTS) *
-                         DATA_SIZE_L0C +
+                     aicoreParams_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_L0C +
                      STREAMK_RPC_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
