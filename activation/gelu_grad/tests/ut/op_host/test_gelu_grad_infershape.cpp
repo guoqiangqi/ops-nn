@@ -27,16 +27,24 @@ protected:
     static void TearDownTestCase() { std::cout << "gelugrad TearDown" << std::endl; }
 };
 
+// 平台桩: CheckNpuArch 走 PlatFormInfos 的 NpuArch 资源(与 ASoftmax 样板一致)
+static void SetPlatform(const std::string& npuArch, const std::string& soc)
+{
+    fe::PlatFormInfos platform_infos;
+    (void)platform_infos.Init();
+    std::map<std::string, std::string> version_res{{"NpuArch", npuArch}, {"Short_SoC_version", soc}};
+    platform_infos.SetPlatformRes("version", version_res);
+    fe::OptionalInfos optional_infos;
+    (void)optional_infos.Init();
+    optional_infos.SetSocVersion(soc);
+    fe::PlatformInfoManager::Instance().platform_infos_map_[soc] = platform_infos;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional_infos);
+}
+
 TEST_F(gelugrad, gelugrad_infershape_95_test)
 {
     // set version
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
     ge::op::GeluGrad op;
 
     std::vector<std::pair<int64_t, int64_t>> shape_range = {{1, 16}, {1, 16}};
@@ -69,13 +77,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_test2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -99,13 +101,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_test2)
 }
 TEST_F(gelugrad, gelugrad_infershape_910_93)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910_93";
-    optiCompilationInfo.soc_version = "Ascend910_93";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("2201", "Ascend910_93");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -130,13 +126,7 @@ TEST_F(gelugrad, gelugrad_infershape_910_93)
 
 TEST_F(gelugrad, gelugrad_infershape_95_float16_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -161,13 +151,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_float16_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_4d_nchw_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -192,13 +176,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_4d_nchw_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_5d_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -223,13 +201,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_5d_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_empty_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -254,13 +226,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_empty_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_scalar_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -285,13 +251,7 @@ TEST_F(gelugrad, gelugrad_infershape_95_scalar_test)
 
 TEST_F(gelugrad, gelugrad_infershape_95_large_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatform("3510", "Ascend950");
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGrad")->infer_shape;
 
@@ -312,4 +272,43 @@ TEST_F(gelugrad, gelugrad_infershape_95_large_test)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+// 分支看护: arch=3510 时 z 为 (dy,x,y) 的 broadcast 结果
+TEST_F(gelugrad, gelugrad_infershape_3510_broadcast_diff_shape_test)
+{
+    SetPlatform("3510", "Ascend950");
+    ge::op::GeluGrad op;
+    auto dyDesc = create_desc_shape_range({16, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {16, 16}, ge::FORMAT_ND,
+                                          {{16, 16}, {16, 16}});
+    auto xDesc = create_desc_shape_range({1, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {1, 16}, ge::FORMAT_ND,
+                                         {{1, 1}, {16, 16}});
+    auto yDesc = create_desc_shape_range({16, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {16, 16}, ge::FORMAT_ND,
+                                         {{16, 16}, {16, 16}});
+    op.UpdateInputDesc("dy", dyDesc);
+    op.UpdateInputDesc("x", xDesc);
+    op.UpdateInputDesc("y", yDesc);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    auto outputDesc = op.GetOutputDesc("z");
+    std::vector<int64_t> expectedShape = {16, 16};
+    EXPECT_EQ(outputDesc.GetShape().GetDims(), expectedShape);
+}
+
+// 分支看护: 非3510 arch 时 z 拷贝自输入 x
+TEST_F(gelugrad, gelugrad_infershape_non3510_copy_from_x_test)
+{
+    SetPlatform("2201", "Ascend910_93");
+    ge::op::GeluGrad op;
+    auto dyDesc = create_desc_shape_range({16, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {16, 16}, ge::FORMAT_ND,
+                                          {{16, 16}, {16, 16}});
+    auto xDesc = create_desc_shape_range({1, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {1, 16}, ge::FORMAT_ND,
+                                         {{1, 1}, {16, 16}});
+    auto yDesc = create_desc_shape_range({16, 16}, ge::DT_FLOAT, ge::FORMAT_ND, {16, 16}, ge::FORMAT_ND,
+                                         {{16, 16}, {16, 16}});
+    op.UpdateInputDesc("dy", dyDesc);
+    op.UpdateInputDesc("x", xDesc);
+    op.UpdateInputDesc("y", yDesc);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    auto outputDesc = op.GetOutputDesc("z");
+    std::vector<int64_t> expectedShape = {1, 16};
+    EXPECT_EQ(outputDesc.GetShape().GetDims(), expectedShape);
 }
