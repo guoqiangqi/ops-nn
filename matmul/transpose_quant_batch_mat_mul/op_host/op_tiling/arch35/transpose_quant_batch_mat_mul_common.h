@@ -17,6 +17,7 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "exe_graph/runtime/compute_node_info.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
 namespace transpose_quant_batch_mat_mul_advanced {
@@ -114,9 +115,9 @@ bool inline IsHIFP4(const gert::CompileTimeTensorDesc* x1, const gert::CompileTi
     if (x1 == nullptr || x2 == nullptr || x1Scale == nullptr || x2Scale == nullptr) {
         return false;
     }
-    bool isHifp4Data = x1->GetDataType() == ge::DT_HIFLOAT4 && x2->GetDataType() == ge::DT_HIFLOAT4;
-    bool isHifp4Scale = x1Scale->GetDataType() == ge::DT_HIFLOAT4_SCALE &&
-                        x2Scale->GetDataType() == ge::DT_HIFLOAT4_SCALE;
+    bool isHifp4Data = x1->GetDataType() == Ops::NN::DT_HIFLOAT4 && x2->GetDataType() == Ops::NN::DT_HIFLOAT4;
+    bool isHifp4Scale = x1Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE &&
+                        x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE;
     return isHifp4Data && isHifp4Scale;
 }
 } // namespace transpose_quant_batch_mat_mul_advanced

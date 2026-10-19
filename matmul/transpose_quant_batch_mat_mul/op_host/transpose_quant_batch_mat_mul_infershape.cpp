@@ -17,6 +17,7 @@
 
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 using namespace gert;
 namespace {
 #define CHECK(cond, log_func, return_expr) \
@@ -55,7 +56,7 @@ static inline bool IsHIFP8(const ge::DataType& dtypeX1, const ge::DataType& dtyp
 
 static inline bool IsHIFP4(const ge::DataType& dtypeX1, const ge::DataType& dtypeX2)
 {
-    return dtypeX1 == ge::DT_HIFLOAT4 && dtypeX2 == ge::DT_HIFLOAT4;
+    return dtypeX1 == Ops::NN::DT_HIFLOAT4 && dtypeX2 == Ops::NN::DT_HIFLOAT4;
 }
 
 static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dtypeX2, const ge::DataType& dtypeX1Scale,
@@ -81,7 +82,7 @@ static bool CheckDtypeValid(const ge::DataType& dtypeX1, const ge::DataType& dty
     }
     // MXFP8/FP8/HIFP4 scale dtype check
     if (IsHIFP4(dtypeX1, dtypeX2)) {
-        CHECK(dtypeX1Scale != ge::DT_HIFLOAT4_SCALE || dtypeX2Scale != ge::DT_HIFLOAT4_SCALE,
+        CHECK(dtypeX1Scale != Ops::NN::DT_HIFLOAT4_SCALE || dtypeX2Scale != Ops::NN::DT_HIFLOAT4_SCALE,
               CUBE_INNER_ERR_REPORT("TQBMM", "the dtype of scale only supports HIFLOAT4_SCALE in HIFP4 mode."),
               return false);
     } else if (!IsHIFP8(dtypeX1, dtypeX2)) {

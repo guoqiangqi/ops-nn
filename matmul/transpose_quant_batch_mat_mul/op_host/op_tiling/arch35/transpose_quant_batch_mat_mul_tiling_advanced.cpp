@@ -21,6 +21,7 @@
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace {
 using namespace optiling;
@@ -248,8 +249,10 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         {ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_UINT64, ge::DT_UINT64, ge::DT_FLOAT16},
         {ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_UINT64, ge::DT_UINT64, ge::DT_BF16},
         {ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_UINT64, ge::DT_UINT64, ge::DT_HIFLOAT8},
-        {ge::DT_HIFLOAT4, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE, ge::DT_FLOAT16},
-        {ge::DT_HIFLOAT4, ge::DT_HIFLOAT4, ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE, ge::DT_BF16}};
+        {Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE,
+         ge::DT_FLOAT16},
+        {Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE,
+         ge::DT_BF16}};
     for (auto& supported : dtypeSuportList) {
         if (std::equal(dtype.begin(), dtype.end(), supported.begin())) {
             return ge::GRAPH_SUCCESS;
@@ -354,10 +357,12 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckMxScaleShape(const gert::S
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TransposeQuantBatchMatMulTiling::CheckHifp4ScaleShape(
-    const gert::StorageShape* scaleX1ShapePtr, const gert::StorageShape* scaleX2ShapePtr, const size_t scaleX1DimNum,
-    const size_t scaleX2DimNum, const int64_t b, const int64_t m, const int64_t n, const int64_t k,
-    const int64_t* bPerm) const
+ge::graphStatus TransposeQuantBatchMatMulTiling::CheckHifp4ScaleShape(const gert::StorageShape* scaleX1ShapePtr,
+                                                                      const gert::StorageShape* scaleX2ShapePtr,
+                                                                      const size_t scaleX1DimNum,
+                                                                      const size_t scaleX2DimNum, const int64_t b,
+                                                                      const int64_t m, const int64_t n, const int64_t k,
+                                                                      const int64_t* bPerm) const
 {
     int64_t numGroup = ops::CeilDiv(static_cast<uint64_t>(k), HIF4_GROUP_SIZE);
     bool invalidScaleX1 = scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
