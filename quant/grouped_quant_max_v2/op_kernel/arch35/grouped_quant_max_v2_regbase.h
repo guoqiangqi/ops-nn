@@ -465,27 +465,72 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::RegTensor<uint16_t> vregInput;
         AscendC::Reg::RegTensor<uint16_t> vregAbs;
         AscendC::Reg::RegTensor<uint16_t> vregAbsMask;
-        AscendC::Reg::RegTensor<uint16_t> vregTileMax;
+        AscendC::Reg::RegTensor<uint16_t> vregTileMax0;
+        AscendC::Reg::RegTensor<uint16_t> vregTileMax1;
+        AscendC::Reg::RegTensor<uint16_t> vregTileMax2;
+        AscendC::Reg::RegTensor<uint16_t> vregTileMax3;
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<uint16_t>();
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint16_t>();
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<uint16_t>(vlB16);
         uint32_t one = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<uint16_t>(one);
 
         AscendC::Reg::Duplicate<uint16_t>(vregAbsMask, 0x7fff, maskAll);
-        AscendC::Reg::Duplicate<uint16_t>(vregTileMax, 0, maskAll);
-        uint32_t count = dataCount;
-        for (uint16_t i = 0; i < loopNum; ++i) {
-            mask = AscendC::Reg::UpdateMask<uint16_t>(count);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregInput, xLocalAddr + i * vlB16);
+        AscendC::Reg::Duplicate<uint16_t>(vregTileMax0, 0, maskAll);
+        AscendC::Reg::Duplicate<uint16_t>(vregTileMax1, 0, maskAll);
+        AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
+        AscendC::Reg::Duplicate<uint16_t>(vregTileMax3, 0, maskAll);
+        uint16_t i = 0;
+        for (; i + 3 < loopNum; i += 4) {
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xLocalAddr + i * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
+                                                                               maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (i + 1) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
+                                                                               maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (i + 2) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
+                                                                               maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (i + 3) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
+                                                                               maskFull);
+        }
+        for (; i < loopNum; ++i) {
+            uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
+            mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xLocalAddr + i * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(
-                vregTileMax, vregTileMax, vregAbs, mask);
+            if ((i & 3) == 0) {
+                AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0,
+                                                                                   vregAbs, mask);
+            } else if ((i & 3) == 1) {
+                AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1,
+                                                                                   vregAbs, mask);
+            } else if ((i & 3) == 2) {
+                AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2,
+                                                                                   vregAbs, mask);
+            } else {
+                AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3,
+                                                                                   vregAbs, mask);
+            }
         }
 
-        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax, vregTileMax, maskAll);
+        AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregTileMax1,
+                                                                           maskAll);
+        AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregTileMax3,
+                                                                           maskAll);
+        AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregTileMax2,
+                                                                           maskAll);
+        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax0, vregTileMax0, maskAll);
         AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
-            tileMaxAddr + tileMaxCount_, vregTileMax, maskOne);
+            tileMaxAddr + tileMaxCount_, vregTileMax0, maskOne);
     }
 
     ++tileMaxCount_;
