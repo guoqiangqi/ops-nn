@@ -34,8 +34,6 @@ public:
                                 GM_ADDR workspace);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Process();
-    __aicore__ inline bool CanProcessDynamicGroups() const { return useGroupIndependentDynamic_; }
-    __aicore__ inline void ProcessDynamicGroups();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
 
@@ -95,7 +93,6 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
-    bool useGroupIndependentDynamic_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -169,33 +166,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
-
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        if (tilingData_->isDynamic && tilingData_->hasGroupList && numGroups_ >= actualCoreNum_ &&
-            actualCoreNum_ > 0) {
-            int64_t previousEnd = 0;
-            int64_t minGroupRows = (1LL << 62);
-            int64_t maxGroupRows = 0;
-            bool hasEmptyGroup = false;
-            for (int64_t g = 0; g < numGroups_; ++g) {
-                const int64_t groupEnd = groupListLocal.GetValue(g);
-                const int64_t groupRows = groupEnd - previousEnd;
-                hasEmptyGroup = hasEmptyGroup || groupRows <= 0;
-                minGroupRows = (groupRows < minGroupRows) ? groupRows : minGroupRows;
-                maxGroupRows = (groupRows > maxGroupRows) ? groupRows : maxGroupRows;
-                previousEnd = groupEnd;
-            }
-            useGroupIndependentDynamic_ = !hasEmptyGroup && minGroupRows > 0 &&
-                                          maxGroupRows <= minGroupRows * 2 && maxGroupRows <= blockFactor_;
-            for (int64_t core = 0; useGroupIndependentDynamic_ && core < actualCoreNum_; ++core) {
-                const int64_t firstGroup = core * numGroups_ / actualCoreNum_;
-                const int64_t endGroup = (core + 1) * numGroups_ / actualCoreNum_;
-                const int64_t firstRow = firstGroup == 0 ? 0 : groupListLocal.GetValue(firstGroup - 1);
-                const int64_t endRow = groupListLocal.GetValue(endGroup - 1);
-                useGroupIndependentDynamic_ = (endRow - firstRow) <= blockFactor_;
-            }
-        }
-    }
 
 }
 
@@ -317,108 +287,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessDynamicGroups()
-{
-    if (coreIdx_ >= actualCoreNum_ || !useGroupIndependentDynamic_) { return; }
-    const int64_t firstGroup = coreIdx_ * numGroups_ / actualCoreNum_;
-    const int64_t endGroup = (coreIdx_ + 1) * numGroups_ / actualCoreNum_;
-
-    for (int64_t g = firstGroup; g < endGroup; ++g) {
-        const int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
-        const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
-        const int64_t groupLen = groupEnd - groupStart;
-        if (groupLen <= 0) { continue; }
-
-        tileMaxCount_ = 0;
-        const int64_t maxLoopNum = groupLen / ubFactor_;
-        const int64_t maxLoopTail = groupLen % ubFactor_;
-        if (maxLoopNum != 0) { CopyInX(ubFactor_, groupStart); }
-        for (int64_t i = 0; i < maxLoopNum; ++i) {
-            if (i == 0 && (maxLoopNum > 1 || maxLoopTail != 0)) {
-                const int64_t nextLen = (maxLoopNum > 1) ? ubFactor_ : maxLoopTail;
-                CopyInX(nextLen, groupStart + ubFactor_);
-            } else if (i > 0 && i + 1 < maxLoopNum) {
-                CopyInX(ubFactor_, groupStart + (i + 1) * ubFactor_);
-            } else if (i + 1 == maxLoopNum && maxLoopTail != 0) {
-                CopyInX(maxLoopTail, groupStart + maxLoopNum * ubFactor_);
-            }
-            Compute<false, true>(ubFactor_, g);
-        }
-        if (maxLoopTail != 0) {
-            if (maxLoopNum == 0) {
-                CopyInX(maxLoopTail, groupStart);
-                Compute<false, true>(maxLoopTail, g);
-            } else {
-                Compute<false, true>(maxLoopTail, g);
-            }
-        }
-        FinalizeDynamicBf16GroupMax(g);
-        const float amax = maxLocal.GetValue(g);
-        scaleValue_ = amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f;
-        scaleLocal.SetValue(g, scaleValue_);
-
-        const int64_t loopNum = groupLen / ubFactor_;
-        const int64_t loopTail = groupLen % ubFactor_;
-        if (loopNum != 0) { CopyInX(ubFactor_, groupStart); }
-        for (int64_t i = 0; i < loopNum; ++i) {
-            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
-                const int64_t nextLen = (loopNum > 1) ? ubFactor_ : loopTail;
-                CopyInX(nextLen, groupStart + ubFactor_);
-            } else if (i > 0 && i + 1 < loopNum) {
-                CopyInX(ubFactor_, groupStart + (i + 1) * ubFactor_);
-            } else if (i + 1 == loopNum && loopTail != 0) {
-                CopyInX(loopTail, groupStart + loopNum * ubFactor_);
-            }
-            Compute<true, false>(ubFactor_, g);
-            if (i > 0) { CopyOutY(ubFactor_, groupStart + (i - 1) * ubFactor_); }
-        }
-        if (loopTail != 0) {
-            if (loopNum == 0) {
-                CopyInX(loopTail, groupStart);
-                Compute<true, false>(loopTail, g);
-                CopyOutY(loopTail, groupStart);
-            } else {
-                Compute<true, false>(loopTail, g);
-                CopyOutY(ubFactor_, groupStart + (loopNum - 1) * ubFactor_);
-                CopyOutY(loopTail, groupStart + loopNum * ubFactor_);
-            }
-        } else if (loopNum != 0) {
-            CopyOutY(ubFactor_, groupStart + (loopNum - 1) * ubFactor_);
-        }
-    }
-
-    if (tilingData_->outputAmax && endGroup > firstGroup) {
-        LocalTensor<float> compactAmax = maxBuf_.Get<float>();
-        const int64_t ownedGroupCount = endGroup - firstGroup;
-        for (int64_t i = 0; i < ownedGroupCount; ++i) {
-            compactAmax.SetValue(i, maxLocal.GetValue(firstGroup + i));
-        }
-        LocalTensor<T> amaxLocal = outQueueAmax_.AllocTensor<T>();
-        __local_mem__ float* compactAmaxAddr = (__local_mem__ float*)compactAmax.GetPhyAddr();
-        __local_mem__ T* amaxLocalAddr = (__local_mem__ T*)amaxLocal.GetPhyAddr();
-        uint32_t count = static_cast<uint32_t>(ownedGroupCount);
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<float> vregAmax;
-            AscendC::Reg::RegTensor<T> vregAmaxOut;
-            AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::MaskReg maskU8 = AscendC::Reg::CreateMask<uint8_t>();
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregAmax, compactAmaxAddr);
-            AscendC::Reg::Cast<T, float,
-                               GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_X_DETYPE>(
-                vregAmaxOut, vregAmax, maskU8);
-            AscendC::Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(amaxLocalAddr, vregAmaxOut, mask);
-        }
-        int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
-        SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
-        WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(ownedGroupCount * sizeof(T)), 0, 0, 0};
-        DataCopyPad(amaxGm_[firstGroup], amaxLocal, copyParams);
-        outQueueAmax_.FreeTensor(amaxLocal);
-    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
