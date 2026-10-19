@@ -33,7 +33,6 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 
-#include "experiment_ops.h"
 #include "nn_other.h"
 #include "../op_graph/threshold_relu_proto.h"
 
@@ -183,7 +182,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_INPUT(1, x, inDtype, xShape);
 
     // Set threshold attribute
-    add1.set_attr("threshold", ge::AttrValue::CreateFrom<AttrValue::FLOAT>(0.0f));
+    add1.set_attr_threshold(0.0f);
 
     ADD_OUTPUT(1, y, inDtype, xShape);
 
