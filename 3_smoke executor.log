@@ -1,0 +1,917 @@
+[2026-10-18 19:28:09.471+08:00] No shell specified, using platform default: default-bash
+[2026-10-18 19:28:09.471+08:00] ::debug::Script file created: /workspace/runner/workers/***.version/_temp/ac096c79-d7d9-47cf-a35b-39d8ceaa5a5e.sh
+[2026-10-18 19:28:09.471+08:00] ::debug::Executing: bash -e /workspace/runner/workers/***.version/_temp/ac096c79-d7d9-47cf-a35b-39d8ceaa5a5e.sh
+[2026-10-18 19:28:09.471+08:00] start run test case, please wait ...
+[2026-10-18 19:28:09.471+08:00] ====================================================================
+[2026-10-18 19:28:09.471+08:00] 20261018.192808 : init test case, please wait ...
+[2026-10-18 19:28:09.471+08:00] ====================================================================
+[2026-10-18 19:28:09.471+08:00] ====================================================================
+[2026-10-18 19:28:09.471+08:00] 20261018.192808 : start run test case, please wait ...
+[2026-10-18 19:28:09.471+08:00] ====================================================================
+[2026-10-18 19:28:09.471+08:00] Starting to download file: single.tar.gz
+[2026-10-18 19:28:12.687+08:00] 2026-10-18 19:28:12 URL:https://ascend-ci.obs.cn-north-4.myhuaweicloud.com/CANN/ops-nn/ci/package/11691/single.tar.gz [232326307/232326307] -> "single.tar.gz" [1]
+[2026-10-18 19:28:12.692+08:00] File download completed, size 232326307, starting decompression.
+[2026-10-18 19:28:12.697+08:00] single/
+[2026-10-18 19:28:12.697+08:00] single/cann-ops-nn-batch_mat_mul_v3_linux-aarch64.run
+[2026-10-18 19:28:13.222+08:00] single/cann-ops-nn-mat_mul_v3_linux-aarch64.run
+[2026-10-18 19:28:13.754+08:00] single/cann-ops-nn-transpose_batch_mat_mul_linux-aarch64.run
+[2026-10-18 19:28:14.297+08:00] single/cann-ops-nn-weight_quant_batch_matmul_v2_linux-aarch64.run
+[2026-10-18 19:28:14.365+08:00] single/cann-ops-nn-quant_batch_matmul_v3_linux-aarch64.run
+[2026-10-18 19:28:17.271+08:00] Processing: fatrelu_mul
+[2026-10-18 19:28:19.119+08:00] --------------------------------
+[2026-10-18 19:28:19.119+08:00] batch_mat_mul_v3
+[2026-10-18 19:28:19.144+08:00] Verifying archive integrity...
+[2026-10-18 19:28:19.431+08:00]      0% 
+[2026-10-18 19:28:19.436+08:00]     7% 
+[2026-10-18 19:28:19.443+08:00]    15% 
+[2026-10-18 19:28:19.447+08:00]    23% 
+[2026-10-18 19:28:19.454+08:00]    31% 
+[2026-10-18 19:28:19.458+08:00]    38% 
+[2026-10-18 19:28:19.464+08:00]    46% 
+[2026-10-18 19:28:19.622+08:00]    54%    62%    70%    77%    85%    93%  100%   SHA256 checksums are OK. All good.
+[2026-10-18 19:28:19.622+08:00] Uncompressing version:1.0
+[2026-10-18 19:28:20.955+08:00]      0% 
+[2026-10-18 19:28:20.963+08:00]     7% 
+[2026-10-18 19:28:20.972+08:00]    15% 
+[2026-10-18 19:28:20.978+08:00]    23% 
+[2026-10-18 19:28:20.985+08:00]    31% 
+[2026-10-18 19:28:20.990+08:00]    38% 
+[2026-10-18 19:28:20.996+08:00]    46% 
+[2026-10-18 19:28:21.003+08:00]    54% 
+[2026-10-18 19:28:21.008+08:00]    62% 
+[2026-10-18 19:28:21.014+08:00]    70% 
+[2026-10-18 19:28:21.019+08:00]    77% 
+[2026-10-18 19:28:21.026+08:00]    85% 
+[2026-10-18 19:28:21.032+08:00]    93% 
+[2026-10-18 19:28:21.035+08:00]  100%  
+[2026-10-18 19:28:21.041+08:00] 
+[2026-10-18 19:28:21.060+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/batch_mat_mul_v3_nn.
+[2026-10-18 19:28:21.065+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] validate shared libraries before installation
+[2026-10-18 19:28:21.067+08:00] [ops_custom] [2026-10-18 19:28:21] [WARNING] --force is enabled, skip shared library validation.
+[2026-10-18 19:28:21.069+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade framework
+[2026-10-18 19:28:21.070+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] no need to upgrade ops framework files
+[2026-10-18 19:28:21.071+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade op proto
+[2026-10-18 19:28:21.074+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/batch_mat_mul_v3_nn/op_proto.
+[2026-10-18 19:28:21.079+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] copy new ops op_proto files ......
+[2026-10-18 19:28:21.097+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade op impl
+[2026-10-18 19:28:21.099+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/batch_mat_mul_v3_nn/op_impl.
+[2026-10-18 19:28:21.105+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] copy new ops op_impl files ......
+[2026-10-18 19:28:21.331+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade op api
+[2026-10-18 19:28:21.334+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/batch_mat_mul_v3_nn/op_api.
+[2026-10-18 19:28:21.340+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] copy new ops op_api files ......
+[2026-10-18 19:28:21.352+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade uninstall
+[2026-10-18 19:28:21.358+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] copy new uninstall.sh files ......
+[2026-10-18 19:28:21.369+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] upgrade version.info
+[2026-10-18 19:28:21.371+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] copy new version.info files ......
+[2026-10-18 19:28:21.379+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] no need to upgrade custom.proto files
+[2026-10-18 19:28:21.387+08:00] [ops_custom] [2026-10-18 19:28:21] [INFO] using requirements: when custom module install finished or before you run the custom module, execute the command [ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.3.0/opp/vendors/batch_mat_mul_v3_nn/op_api/lib/:${LD_LIBRARY_PATH} ] to set the environment path
+[2026-10-18 19:28:21.387+08:00] SUCCESS
+[2026-10-18 19:28:21.464+08:00] [EXECUTE_COMMAND] bash build.sh --run_example batch_mat_mul_v3 eager cust --vendor_name=batch_mat_mul_v3
+[2026-10-18 19:28:21.521+08:00] [2026-10-18 19:28:21] CMAKE_ARGS: -DBUILD_PATH=/workspace/runner/workers/***.version/worker_dir/cann/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -DMODULE_EXT= -UASCEND_OP_NAME -DVENDOR_NAME=batch_mat_mul_v3 -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=FALSE -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DENABLE_CCACHE=TRUE -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DENABLE_UT_SYMBOLIZE=TRUE -DUT_CASE_TIMEOUT=120 -DUT_DEBUG_FLAG=-g -UASCEND_COMPUTE_UNIT -DCANN_3RD_LIB_PATH=/workspace/runner/workers/0.0.4.9.version/worker_dir/cann/ops-nn/third_party
+[2026-10-18 19:28:21.523+08:00] [2026-10-18 19:28:21] ----------------------------------------------------------------
+[2026-10-18 19:28:21.926+08:00] [2026-10-18 19:28:21] Start to run example,op_name:batch_mat_mul_v3 example_name:einsum mode:eager.
+[2026-10-18 19:28:28.669+08:00] [2026-10-18 19:28:28] result[20] is: 198
+[2026-10-18 19:28:28.670+08:00] [2026-10-18 19:28:28] result[21] is: 216
+[2026-10-18 19:28:28.671+08:00] [2026-10-18 19:28:28] result[22] is: 130
+[2026-10-18 19:28:28.673+08:00] [2026-10-18 19:28:28] result[23] is: 47
+[2026-10-18 19:28:28.674+08:00] [2026-10-18 19:28:28] result[24] is: 153
+[2026-10-18 19:28:28.675+08:00] [2026-10-18 19:28:28] result[25] is: 43
+[2026-10-18 19:28:28.678+08:00] [2026-10-18 19:28:28] result[26] is: 129
+[2026-10-18 19:28:28.679+08:00] [2026-10-18 19:28:28] result[27] is: 101
+[2026-10-18 19:28:28.681+08:00] [2026-10-18 19:28:28] result[28] is: 18
+[2026-10-18 19:28:28.682+08:00] [2026-10-18 19:28:28] result[29] is: 62
+[2026-10-18 19:28:28.684+08:00] [2026-10-18 19:28:28] 
+[2026-10-18 19:28:28.685+08:00] [2026-10-18 19:28:28] ----------------------------------------------------------------
+[2026-10-18 19:28:28.687+08:00] [2026-10-18 19:28:28] Run test_aclnn_einsum success.
+[2026-10-18 19:28:28.689+08:00] [2026-10-18 19:28:28] ----------------------------------------------------------------
+[2026-10-18 19:28:28.691+08:00] [2026-10-18 19:28:28] 
+[2026-10-18 19:28:28.693+08:00] [2026-10-18 19:28:28] Start to run example,op_name:batch_mat_mul_v3 example_name:addbmm mode:eager.
+[2026-10-18 19:28:34.390+08:00] [2026-10-18 19:28:34] 
+[2026-10-18 19:28:34.393+08:00] [2026-10-18 19:28:34] test aclnnInplaceAddbmm
+[2026-10-18 19:28:34.395+08:00] [2026-10-18 19:28:34] result[0] is: 7.200000
+[2026-10-18 19:28:34.397+08:00] [2026-10-18 19:28:34] result[1] is: 9.400001
+[2026-10-18 19:28:34.398+08:00] [2026-10-18 19:28:34] result[2] is: 11.600000
+[2026-10-18 19:28:34.400+08:00] [2026-10-18 19:28:34] result[3] is: 13.800000
+[2026-10-18 19:28:34.401+08:00] [2026-10-18 19:28:34] result[4] is: 18.400002
+[2026-10-18 19:28:34.404+08:00] [2026-10-18 19:28:34] result[5] is: 21.800001
+[2026-10-18 19:28:34.406+08:00] [2026-10-18 19:28:34] result[6] is: 25.200001
+[2026-10-18 19:28:34.407+08:00] [2026-10-18 19:28:34] result[7] is: 28.600000
+[2026-10-18 19:28:34.408+08:00] [2026-10-18 19:28:34] 
+[2026-10-18 19:28:34.410+08:00] [2026-10-18 19:28:34] ----------------------------------------------------------------
+[2026-10-18 19:28:34.411+08:00] [2026-10-18 19:28:34] Run test_aclnn_addbmm success.
+[2026-10-18 19:28:34.414+08:00] [2026-10-18 19:28:34] ----------------------------------------------------------------
+[2026-10-18 19:28:34.416+08:00] [2026-10-18 19:28:34] 
+[2026-10-18 19:28:34.417+08:00] [2026-10-18 19:28:34] Start to run example,op_name:batch_mat_mul_v3 example_name:batchmatmul mode:eager.
+[2026-10-18 19:28:40.093+08:00] [2026-10-18 19:28:40] result[0] is: 8.000000
+[2026-10-18 19:28:40.095+08:00] [2026-10-18 19:28:40] result[1] is: 10.000000
+[2026-10-18 19:28:40.096+08:00] [2026-10-18 19:28:40] result[2] is: 11.000000
+[2026-10-18 19:28:40.098+08:00] [2026-10-18 19:28:40] result[3] is: 11.000000
+[2026-10-18 19:28:40.100+08:00] [2026-10-18 19:28:40] result[4] is: 26.000000
+[2026-10-18 19:28:40.102+08:00] [2026-10-18 19:28:40] result[5] is: 31.000000
+[2026-10-18 19:28:40.103+08:00] [2026-10-18 19:28:40] result[6] is: 35.000000
+[2026-10-18 19:28:40.105+08:00] [2026-10-18 19:28:40] result[7] is: 38.000000
+[2026-10-18 19:28:40.106+08:00] [2026-10-18 19:28:40] 
+[2026-10-18 19:28:40.108+08:00] [2026-10-18 19:28:40] ----------------------------------------------------------------
+[2026-10-18 19:28:40.110+08:00] [2026-10-18 19:28:40] Run test_aclnn_batchmatmul success.
+[2026-10-18 19:28:40.113+08:00] [2026-10-18 19:28:40] ----------------------------------------------------------------
+[2026-10-18 19:28:40.113+08:00] [2026-10-18 19:28:40] 
+[2026-10-18 19:28:40.115+08:00] [2026-10-18 19:28:40] Start to run example,op_name:batch_mat_mul_v3 example_name:baddbmm mode:eager.
+[2026-10-18 19:28:45.864+08:00] [2026-10-18 19:28:45] 
+[2026-10-18 19:28:45.865+08:00] [2026-10-18 19:28:45] test aclnnInplaceBaddbmm
+[2026-10-18 19:28:45.867+08:00] [2026-10-18 19:28:45] result[0] is: 7.200000
+[2026-10-18 19:28:45.868+08:00] [2026-10-18 19:28:45] result[1] is: 9.400001
+[2026-10-18 19:28:45.871+08:00] [2026-10-18 19:28:45] result[2] is: 11.600000
+[2026-10-18 19:28:45.873+08:00] [2026-10-18 19:28:45] result[3] is: 13.800000
+[2026-10-18 19:28:45.873+08:00] [2026-10-18 19:28:45] result[4] is: 18.400002
+[2026-10-18 19:28:45.875+08:00] [2026-10-18 19:28:45] result[5] is: 21.800001
+[2026-10-18 19:28:45.876+08:00] [2026-10-18 19:28:45] result[6] is: 25.200001
+[2026-10-18 19:28:45.879+08:00] [2026-10-18 19:28:45] result[7] is: 28.600000
+[2026-10-18 19:28:45.880+08:00] [2026-10-18 19:28:45] 
+[2026-10-18 19:28:45.881+08:00] [2026-10-18 19:28:45] ----------------------------------------------------------------
+[2026-10-18 19:28:45.883+08:00] [2026-10-18 19:28:45] Run test_aclnn_baddbmm success.
+[2026-10-18 19:28:45.884+08:00] [2026-10-18 19:28:45] ----------------------------------------------------------------
+[2026-10-18 19:28:45.887+08:00] [2026-10-18 19:28:45] 
+[2026-10-18 19:28:45.888+08:00] [2026-10-18 19:28:45] Start to run example,op_name:batch_mat_mul_v3 example_name:batchmatmul_vector mode:eager.
+[2026-10-18 19:28:52.666+08:00] [2026-10-18 19:28:52] result[239998] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.669+08:00] [2026-10-18 19:28:52] result[239999] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.672+08:00] [2026-10-18 19:28:52] result[240000] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.674+08:00] [2026-10-18 19:28:52] result[240001] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.676+08:00] [2026-10-18 19:28:52] result[240002] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.677+08:00] [2026-10-18 19:28:52] result[240003] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.679+08:00] [2026-10-18 19:28:52] result[240004] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.682+08:00] [2026-10-18 19:28:52] result[240005] is: 8.000000 (expected: 8.000000)
+[2026-10-18 19:28:52.683+08:00] [2026-10-18 19:28:52] 
+[2026-10-18 19:28:52.685+08:00] [2026-10-18 19:28:52] ===== All vector kernel tests completed =====
+[2026-10-18 19:28:52.686+08:00] [2026-10-18 19:28:52] 
+[2026-10-18 19:28:52.688+08:00] [2026-10-18 19:28:52] ----------------------------------------------------------------
+[2026-10-18 19:28:52.689+08:00] [2026-10-18 19:28:52] Run test_aclnn_batchmatmul_vector success.
+[2026-10-18 19:28:52.691+08:00] [2026-10-18 19:28:52] ----------------------------------------------------------------
+[2026-10-18 19:28:52.693+08:00] [2026-10-18 19:28:52] 
+[2026-10-18 19:28:52.695+08:00] --------------------------------
+[2026-10-18 19:28:52.695+08:00] mat_mul_v3
+[2026-10-18 19:28:52.718+08:00] Verifying archive integrity...
+[2026-10-18 19:28:53.006+08:00]      0% 
+[2026-10-18 19:28:53.010+08:00]     7% 
+[2026-10-18 19:28:53.017+08:00]    15% 
+[2026-10-18 19:28:53.022+08:00]    23% 
+[2026-10-18 19:28:53.029+08:00]    31% 
+[2026-10-18 19:28:53.034+08:00]    38% 
+[2026-10-18 19:28:53.040+08:00]    46% 
+[2026-10-18 19:28:53.045+08:00]    54% 
+[2026-10-18 19:28:53.051+08:00]    62% 
+[2026-10-18 19:28:53.057+08:00]    70% 
+[2026-10-18 19:28:53.062+08:00]    77% 
+[2026-10-18 19:28:53.068+08:00]    85% 
+[2026-10-18 19:28:53.073+08:00]    93% 
+[2026-10-18 19:28:53.076+08:00]  100%  
+[2026-10-18 19:28:53.079+08:00]  SHA256 checksums are OK.
+[2026-10-18 19:28:53.088+08:00]  All good.
+[2026-10-18 19:28:53.091+08:00] Uncompressing version:1.0
+[2026-10-18 19:28:54.516+08:00]      0% 
+[2026-10-18 19:28:54.522+08:00]     7% 
+[2026-10-18 19:28:54.526+08:00]    15% 
+[2026-10-18 19:28:54.532+08:00]    23% 
+[2026-10-18 19:28:54.538+08:00]    31% 
+[2026-10-18 19:28:54.543+08:00]    38% 
+[2026-10-18 19:28:54.550+08:00]    46% 
+[2026-10-18 19:28:54.555+08:00]    54% 
+[2026-10-18 19:28:54.562+08:00]    62% 
+[2026-10-18 19:28:54.566+08:00]    70% 
+[2026-10-18 19:28:54.572+08:00]    77% 
+[2026-10-18 19:28:54.578+08:00]    85% 
+[2026-10-18 19:28:54.583+08:00]    93% 
+[2026-10-18 19:28:54.586+08:00]  100%  
+[2026-10-18 19:28:54.591+08:00] 
+[2026-10-18 19:28:54.623+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/mat_mul_v3_nn.
+[2026-10-18 19:28:54.628+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] validate shared libraries before installation
+[2026-10-18 19:28:54.630+08:00] [ops_custom] [2026-10-18 19:28:54] [WARNING] --force is enabled, skip shared library validation.
+[2026-10-18 19:28:54.632+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade framework
+[2026-10-18 19:28:54.633+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] no need to upgrade ops framework files
+[2026-10-18 19:28:54.634+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade op proto
+[2026-10-18 19:28:54.636+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/mat_mul_v3_nn/op_proto.
+[2026-10-18 19:28:54.641+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] copy new ops op_proto files ......
+[2026-10-18 19:28:54.659+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade op impl
+[2026-10-18 19:28:54.661+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/mat_mul_v3_nn/op_impl.
+[2026-10-18 19:28:54.666+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] copy new ops op_impl files ......
+[2026-10-18 19:28:54.885+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade op api
+[2026-10-18 19:28:54.887+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/mat_mul_v3_nn/op_api.
+[2026-10-18 19:28:54.891+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] copy new ops op_api files ......
+[2026-10-18 19:28:54.901+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade uninstall
+[2026-10-18 19:28:54.904+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] copy new uninstall.sh files ......
+[2026-10-18 19:28:54.914+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] upgrade version.info
+[2026-10-18 19:28:54.914+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] copy new version.info files ......
+[2026-10-18 19:28:54.919+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] no need to upgrade custom.proto files
+[2026-10-18 19:28:54.934+08:00] [ops_custom] [2026-10-18 19:28:54] [INFO] using requirements: when custom module install finished or before you run the custom module, execute the command [ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.3.0/opp/vendors/mat_mul_v3_nn/op_api/lib/:${LD_LIBRARY_PATH} ] to set the environment path
+[2026-10-18 19:28:54.934+08:00] SUCCESS
+[2026-10-18 19:28:55.006+08:00] [EXECUTE_COMMAND] bash build.sh --run_example mat_mul_v3 eager cust --vendor_name=mat_mul_v3
+[2026-10-18 19:28:55.070+08:00] [2026-10-18 19:28:55] CMAKE_ARGS: -DBUILD_PATH=/workspace/runner/workers/***.version/worker_dir/cann/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -DMODULE_EXT= -UASCEND_OP_NAME -DVENDOR_NAME=mat_mul_v3 -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=FALSE -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DENABLE_CCACHE=TRUE -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DENABLE_UT_SYMBOLIZE=TRUE -DUT_CASE_TIMEOUT=120 -DUT_DEBUG_FLAG=-g -UASCEND_COMPUTE_UNIT -DCANN_3RD_LIB_PATH=/workspace/runner/workers/0.0.4.9.version/worker_dir/cann/ops-nn/third_party
+[2026-10-18 19:28:55.072+08:00] [2026-10-18 19:28:55] ----------------------------------------------------------------
+[2026-10-18 19:28:55.411+08:00] [2026-10-18 19:28:55] Start to run example,op_name:mat_mul_v3 example_name:mm mode:eager.
+[2026-10-18 19:29:02.220+08:00] [2026-10-18 19:29:02] result[246] is: 32.000000
+[2026-10-18 19:29:02.221+08:00] [2026-10-18 19:29:02] result[247] is: 32.000000
+[2026-10-18 19:29:02.223+08:00] [2026-10-18 19:29:02] result[248] is: 32.000000
+[2026-10-18 19:29:02.224+08:00] [2026-10-18 19:29:02] result[249] is: 32.000000
+[2026-10-18 19:29:02.226+08:00] [2026-10-18 19:29:02] result[250] is: 32.000000
+[2026-10-18 19:29:02.227+08:00] [2026-10-18 19:29:02] result[251] is: 32.000000
+[2026-10-18 19:29:02.230+08:00] [2026-10-18 19:29:02] result[252] is: 32.000000
+[2026-10-18 19:29:02.231+08:00] [2026-10-18 19:29:02] result[253] is: 32.000000
+[2026-10-18 19:29:02.233+08:00] [2026-10-18 19:29:02] result[254] is: 32.000000
+[2026-10-18 19:29:02.235+08:00] [2026-10-18 19:29:02] result[255] is: 32.000000
+[2026-10-18 19:29:02.236+08:00] [2026-10-18 19:29:02] 
+[2026-10-18 19:29:02.238+08:00] [2026-10-18 19:29:02] ----------------------------------------------------------------
+[2026-10-18 19:29:02.240+08:00] [2026-10-18 19:29:02] Run test_aclnn_mm success.
+[2026-10-18 19:29:02.241+08:00] [2026-10-18 19:29:02] ----------------------------------------------------------------
+[2026-10-18 19:29:02.244+08:00] [2026-10-18 19:29:02] 
+[2026-10-18 19:29:02.245+08:00] [2026-10-18 19:29:02] Start to run example,op_name:mat_mul_v3 example_name:matmul_weight_nz_btrans_at mode:eager.
+[2026-10-18 19:29:09.018+08:00] [2026-10-18 19:29:09] result[0] is: 5120.000000
+[2026-10-18 19:29:09.019+08:00] [2026-10-18 19:29:09] result[1] is: 5120.000000
+[2026-10-18 19:29:09.021+08:00] [2026-10-18 19:29:09] result[2] is: 5120.000000
+[2026-10-18 19:29:09.022+08:00] [2026-10-18 19:29:09] result[3] is: 5120.000000
+[2026-10-18 19:29:09.025+08:00] [2026-10-18 19:29:09] result[4] is: 5120.000000
+[2026-10-18 19:29:09.026+08:00] [2026-10-18 19:29:09] result[5] is: 5120.000000
+[2026-10-18 19:29:09.028+08:00] [2026-10-18 19:29:09] result[6] is: 5120.000000
+[2026-10-18 19:29:09.029+08:00] [2026-10-18 19:29:09] result[7] is: 5120.000000
+[2026-10-18 19:29:09.031+08:00] [2026-10-18 19:29:09] 
+[2026-10-18 19:29:09.032+08:00] [2026-10-18 19:29:09] ----------------------------------------------------------------
+[2026-10-18 19:29:09.034+08:00] [2026-10-18 19:29:09] Run test_aclnn_matmul_weight_nz_btrans_at success.
+[2026-10-18 19:29:09.037+08:00] [2026-10-18 19:29:09] ----------------------------------------------------------------
+[2026-10-18 19:29:09.038+08:00] [2026-10-18 19:29:09] 
+[2026-10-18 19:29:09.041+08:00] [2026-10-18 19:29:09] Start to run example,op_name:mat_mul_v3 example_name:matmul mode:eager.
+[2026-10-18 19:29:15.823+08:00] [2026-10-18 19:29:15] result[246] is: 32.000000
+[2026-10-18 19:29:15.825+08:00] [2026-10-18 19:29:15] result[247] is: 32.000000
+[2026-10-18 19:29:15.826+08:00] [2026-10-18 19:29:15] result[248] is: 32.000000
+[2026-10-18 19:29:15.828+08:00] [2026-10-18 19:29:15] result[249] is: 32.000000
+[2026-10-18 19:29:15.829+08:00] [2026-10-18 19:29:15] result[250] is: 32.000000
+[2026-10-18 19:29:15.831+08:00] [2026-10-18 19:29:15] result[251] is: 32.000000
+[2026-10-18 19:29:15.833+08:00] [2026-10-18 19:29:15] result[252] is: 32.000000
+[2026-10-18 19:29:15.836+08:00] [2026-10-18 19:29:15] result[253] is: 32.000000
+[2026-10-18 19:29:15.836+08:00] [2026-10-18 19:29:15] result[254] is: 32.000000
+[2026-10-18 19:29:15.838+08:00] [2026-10-18 19:29:15] result[255] is: 32.000000
+[2026-10-18 19:29:15.839+08:00] [2026-10-18 19:29:15] 
+[2026-10-18 19:29:15.841+08:00] [2026-10-18 19:29:15] ----------------------------------------------------------------
+[2026-10-18 19:29:15.843+08:00] [2026-10-18 19:29:15] Run test_aclnn_matmul success.
+[2026-10-18 19:29:15.845+08:00] [2026-10-18 19:29:15] ----------------------------------------------------------------
+[2026-10-18 19:29:15.848+08:00] [2026-10-18 19:29:15] 
+[2026-10-18 19:29:15.848+08:00] [2026-10-18 19:29:15] Start to run example,op_name:mat_mul_v3 example_name:addmm_aclnninplace_addmm mode:eager.
+[2026-10-18 19:29:22.548+08:00] [2026-10-18 19:29:22] 
+[2026-10-18 19:29:22.550+08:00] [2026-10-18 19:29:22] test aclnnInplaceAddmm
+[2026-10-18 19:29:22.552+08:00] [2026-10-18 19:29:22] result[0] is: 7.200000
+[2026-10-18 19:29:22.558+08:00] [2026-10-18 19:29:22] result[1] is: 9.400001
+[2026-10-18 19:29:22.559+08:00] [2026-10-18 19:29:22] result[2] is: 11.600000
+[2026-10-18 19:29:22.563+08:00] [2026-10-18 19:29:22] result[3] is: 13.800000
+[2026-10-18 19:29:22.566+08:00] [2026-10-18 19:29:22] result[4] is: 18.400002
+[2026-10-18 19:29:22.568+08:00] [2026-10-18 19:29:22] result[5] is: 21.800001
+[2026-10-18 19:29:22.569+08:00] [2026-10-18 19:29:22] result[6] is: 25.200001
+[2026-10-18 19:29:22.572+08:00] [2026-10-18 19:29:22] result[7] is: 28.600000
+[2026-10-18 19:29:22.573+08:00] [2026-10-18 19:29:22] 
+[2026-10-18 19:29:22.575+08:00] [2026-10-18 19:29:22] ----------------------------------------------------------------
+[2026-10-18 19:29:22.576+08:00] [2026-10-18 19:29:22] Run test_aclnn_addmm_aclnninplace_addmm success.
+[2026-10-18 19:29:22.578+08:00] [2026-10-18 19:29:22] ----------------------------------------------------------------
+[2026-10-18 19:29:22.580+08:00] [2026-10-18 19:29:22] 
+[2026-10-18 19:29:22.582+08:00] [2026-10-18 19:29:22] Start to run example,op_name:mat_mul_v3 example_name:matmul_weight_nz_at mode:eager.
+[2026-10-18 19:29:28.220+08:00] [2026-10-18 19:29:28] result[246] is: 32.000000
+[2026-10-18 19:29:28.222+08:00] [2026-10-18 19:29:28] result[247] is: 32.000000
+[2026-10-18 19:29:28.223+08:00] [2026-10-18 19:29:28] result[248] is: 32.000000
+[2026-10-18 19:29:28.225+08:00] [2026-10-18 19:29:28] result[249] is: 32.000000
+[2026-10-18 19:29:28.226+08:00] [2026-10-18 19:29:28] result[250] is: 32.000000
+[2026-10-18 19:29:28.229+08:00] [2026-10-18 19:29:28] result[251] is: 32.000000
+[2026-10-18 19:29:28.233+08:00] [2026-10-18 19:29:28] result[252] is: 32.000000
+[2026-10-18 19:29:28.234+08:00] [2026-10-18 19:29:28] result[253] is: 32.000000
+[2026-10-18 19:29:28.235+08:00] [2026-10-18 19:29:28] result[254] is: 32.000000
+[2026-10-18 19:29:28.237+08:00] [2026-10-18 19:29:28] result[255] is: 32.000000
+[2026-10-18 19:29:28.240+08:00] [2026-10-18 19:29:28] 
+[2026-10-18 19:29:28.241+08:00] [2026-10-18 19:29:28] ----------------------------------------------------------------
+[2026-10-18 19:29:28.244+08:00] [2026-10-18 19:29:28] Run test_aclnn_matmul_weight_nz_at success.
+[2026-10-18 19:29:28.244+08:00] [2026-10-18 19:29:28] ----------------------------------------------------------------
+[2026-10-18 19:29:28.246+08:00] [2026-10-18 19:29:28] 
+[2026-10-18 19:29:28.248+08:00] --------------------------------
+[2026-10-18 19:29:28.248+08:00] quant_batch_matmul_v3
+[2026-10-18 19:29:28.273+08:00] Verifying archive integrity...
+[2026-10-18 19:29:28.642+08:00]      0% 
+[2026-10-18 19:29:28.648+08:00]     6% 
+[2026-10-18 19:29:28.655+08:00]    13% 
+[2026-10-18 19:29:28.660+08:00]    19% 
+[2026-10-18 19:29:28.667+08:00]    26% 
+[2026-10-18 19:29:28.671+08:00]    32% 
+[2026-10-18 19:29:28.677+08:00]    39% 
+[2026-10-18 19:29:28.682+08:00]    45% 
+[2026-10-18 19:29:28.688+08:00]    52% 
+[2026-10-18 19:29:28.693+08:00]    58% 
+[2026-10-18 19:29:28.699+08:00]    65% 
+[2026-10-18 19:29:28.704+08:00]    71% 
+[2026-10-18 19:29:28.710+08:00]    78% 
+[2026-10-18 19:29:28.715+08:00]    84% 
+[2026-10-18 19:29:28.720+08:00]    91% 
+[2026-10-18 19:29:28.725+08:00]    97% 
+[2026-10-18 19:29:28.728+08:00]  100%  
+[2026-10-18 19:29:28.731+08:00]  SHA256 checksums are OK.
+[2026-10-18 19:29:28.739+08:00]  All good.
+[2026-10-18 19:29:28.741+08:00] Uncompressing version:1.0
+[2026-10-18 19:29:30.482+08:00]      0% 
+[2026-10-18 19:29:30.486+08:00]     6% 
+[2026-10-18 19:29:30.494+08:00]    13% 
+[2026-10-18 19:29:30.498+08:00]    19% 
+[2026-10-18 19:29:30.505+08:00]    26% 
+[2026-10-18 19:29:30.510+08:00]    32% 
+[2026-10-18 19:29:30.516+08:00]    39% 
+[2026-10-18 19:29:30.521+08:00]    45% 
+[2026-10-18 19:29:30.528+08:00]    52% 
+[2026-10-18 19:29:30.534+08:00]    58% 
+[2026-10-18 19:29:30.541+08:00]    65% 
+[2026-10-18 19:29:30.547+08:00]    71% 
+[2026-10-18 19:29:30.554+08:00]    78% 
+[2026-10-18 19:29:30.559+08:00]    84% 
+[2026-10-18 19:29:30.566+08:00]    91% 
+[2026-10-18 19:29:30.571+08:00]    97% 
+[2026-10-18 19:29:30.573+08:00]  100%  
+[2026-10-18 19:29:30.579+08:00] 
+[2026-10-18 19:29:30.626+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn.
+[2026-10-18 19:29:30.632+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] validate shared libraries before installation
+[2026-10-18 19:29:30.633+08:00] [ops_custom] [2026-10-18 19:29:30] [WARNING] --force is enabled, skip shared library validation.
+[2026-10-18 19:29:30.635+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] upgrade framework
+[2026-10-18 19:29:30.637+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] no need to upgrade ops framework files
+[2026-10-18 19:29:30.639+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] upgrade op proto
+[2026-10-18 19:29:30.641+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_proto.
+[2026-10-18 19:29:30.645+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] copy new ops op_proto files ......
+[2026-10-18 19:29:30.667+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] upgrade op impl
+[2026-10-18 19:29:30.670+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_impl.
+[2026-10-18 19:29:30.675+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] copy new ops op_impl files ......
+[2026-10-18 19:29:30.977+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] upgrade op api
+[2026-10-18 19:29:30.979+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api.
+[2026-10-18 19:29:30.983+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] copy new ops op_api files ......
+[2026-10-18 19:29:30.994+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] upgrade uninstall
+[2026-10-18 19:29:30.997+08:00] [ops_custom] [2026-10-18 19:29:30] [INFO] copy new uninstall.sh files ......
+[2026-10-18 19:29:31.007+08:00] [ops_custom] [2026-10-18 19:29:31] [INFO] upgrade version.info
+[2026-10-18 19:29:31.008+08:00] [ops_custom] [2026-10-18 19:29:31] [INFO] copy new version.info files ......
+[2026-10-18 19:29:31.014+08:00] [ops_custom] [2026-10-18 19:29:31] [INFO] no need to upgrade custom.proto files
+[2026-10-18 19:29:31.029+08:00] [ops_custom] [2026-10-18 19:29:31] [INFO] using requirements: when custom module install finished or before you run the custom module, execute the command [ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/lib/:${LD_LIBRARY_PATH} ] to set the environment path
+[2026-10-18 19:29:31.029+08:00] SUCCESS
+[2026-10-18 19:29:31.134+08:00] [EXECUTE_COMMAND] bash build.sh --run_example quant_batch_matmul_v3 eager cust --vendor_name=quant_batch_matmul_v3
+[2026-10-18 19:29:31.191+08:00] [2026-10-18 19:29:31] CMAKE_ARGS: -DBUILD_PATH=/workspace/runner/workers/***.version/worker_dir/cann/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=TRUE -DENABLE_STATIC=FALSE -DMODULE_EXT= -UASCEND_OP_NAME -DVENDOR_NAME=quant_batch_matmul_v3 -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=FALSE -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DENABLE_CCACHE=TRUE -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DENABLE_UT_SYMBOLIZE=TRUE -DUT_CASE_TIMEOUT=120 -DUT_DEBUG_FLAG=-g -UASCEND_COMPUTE_UNIT -DCANN_3RD_LIB_PATH=/workspace/runner/workers/0.0.4.9.version/worker_dir/cann/ops-nn/third_party
+[2026-10-18 19:29:31.192+08:00] [2026-10-18 19:29:31] ----------------------------------------------------------------
+[2026-10-18 19:29:31.568+08:00] [2026-10-18 19:29:31] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3_at2_at3 mode:eager.
+[2026-10-18 19:29:31.925+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp: In function ‘int aclnnQuantMatmulV3Test(int32_t, void*&)’:
+[2026-10-18 19:29:31.925+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:236:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:31.925+08:00]   236 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:31.925+08:00]       |                                                                       ^
+[2026-10-18 19:29:31.925+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:17:
+[2026-10-18 19:29:31.925+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:29:31.925+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:31.925+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:31.925+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:236:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:31.925+08:00]   236 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:31.925+08:00]       |                                                                       ^
+[2026-10-18 19:29:31.925+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:17:
+[2026-10-18 19:29:31.925+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:29:31.925+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:31.925+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:31.925+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:248:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:31.925+08:00]   248 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:31.925+08:00]       |                                                                            ^
+[2026-10-18 19:29:31.925+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:17:
+[2026-10-18 19:29:31.925+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:29:31.925+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:31.925+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:31.925+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:248:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:31.925+08:00]   248 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:31.925+08:00]       |                                                                            ^
+[2026-10-18 19:29:31.925+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3.cpp:17:
+[2026-10-18 19:29:31.925+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:29:31.925+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:31.925+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:38.374+08:00] double free or corruption (!prev)
+[2026-10-18 19:29:38.548+08:00] build.sh: line 1514:  2973 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:29:38.548+08:00]       2974 Done                    | tail -n 10
+[2026-10-18 19:29:38.551+08:00] [2026-10-18 19:29:38] 
+[2026-10-18 19:29:38.552+08:00] [2026-10-18 19:29:38] ----------------------------------------------------------------
+[2026-10-18 19:29:38.554+08:00] [2026-10-18 19:29:38] Run test_aclnn_quant_matmul_v3_at2_at3 failed. 
+[2026-10-18 19:29:38.556+08:00] [2026-10-18 19:29:38] ----------------------------------------------------------------
+[2026-10-18 19:29:38.559+08:00] [2026-10-18 19:29:38] 
+[2026-10-18 19:29:38.560+08:00] [2026-10-18 19:29:38] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v4_at2_at3 mode:eager.
+[2026-10-18 19:29:38.898+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp: In function ‘int aclnnQuantMatmulV4Test(int32_t, void*&)’:
+[2026-10-18 19:29:38.898+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:247:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:38.898+08:00]   247 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:38.898+08:00]       |                                                                       ^
+[2026-10-18 19:29:38.898+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:17:
+[2026-10-18 19:29:38.898+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:29:38.898+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:38.898+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:38.898+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:247:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:38.898+08:00]   247 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:38.898+08:00]       |                                                                       ^
+[2026-10-18 19:29:38.898+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:17:
+[2026-10-18 19:29:38.898+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:29:38.898+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:38.898+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:38.898+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:259:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:38.898+08:00]   259 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:38.898+08:00]       |                                                                            ^
+[2026-10-18 19:29:38.898+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:17:
+[2026-10-18 19:29:38.898+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:29:38.898+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:38.898+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:38.898+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:259:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:38.898+08:00]   259 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:38.898+08:00]       |                                                                            ^
+[2026-10-18 19:29:38.898+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3.cpp:17:
+[2026-10-18 19:29:38.898+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:29:38.898+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:38.898+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:45.396+08:00] double free or corruption (!prev)
+[2026-10-18 19:29:45.581+08:00] build.sh: line 1514:  3004 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:29:45.581+08:00]       3005 Done                    | tail -n 10
+[2026-10-18 19:29:45.584+08:00] [2026-10-18 19:29:45] 
+[2026-10-18 19:29:45.585+08:00] [2026-10-18 19:29:45] ----------------------------------------------------------------
+[2026-10-18 19:29:45.587+08:00] [2026-10-18 19:29:45] Run test_aclnn_quant_matmul_v4_at2_at3 failed. 
+[2026-10-18 19:29:45.590+08:00] [2026-10-18 19:29:45] ----------------------------------------------------------------
+[2026-10-18 19:29:45.591+08:00] [2026-10-18 19:29:45] 
+[2026-10-18 19:29:45.593+08:00] [2026-10-18 19:29:45] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_weight_nz mode:eager.
+[2026-10-18 19:29:52.377+08:00] double free or corruption (!prev)
+[2026-10-18 19:29:52.557+08:00] build.sh: line 1514:  3036 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:29:52.557+08:00]       3037 Done                    | tail -n 10
+[2026-10-18 19:29:52.560+08:00] [2026-10-18 19:29:52] 
+[2026-10-18 19:29:52.561+08:00] [2026-10-18 19:29:52] ----------------------------------------------------------------
+[2026-10-18 19:29:52.563+08:00] [2026-10-18 19:29:52] Run test_aclnn_quant_matmul_weight_nz failed. 
+[2026-10-18 19:29:52.566+08:00] [2026-10-18 19:29:52] ----------------------------------------------------------------
+[2026-10-18 19:29:52.568+08:00] [2026-10-18 19:29:52] 
+[2026-10-18 19:29:52.569+08:00] [2026-10-18 19:29:52] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3 mode:eager.
+[2026-10-18 19:29:52.906+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp: In function ‘int aclnnQuantMatmulV3Test(int32_t, void*&)’:
+[2026-10-18 19:29:52.906+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:184:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:52.906+08:00]   184 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:52.906+08:00]       |                                                                       ^
+[2026-10-18 19:29:52.906+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:16:
+[2026-10-18 19:29:52.906+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:29:52.906+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:52.906+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:52.906+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:184:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:52.906+08:00]   184 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:52.906+08:00]       |                                                                       ^
+[2026-10-18 19:29:52.906+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:16:
+[2026-10-18 19:29:52.906+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:29:52.906+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:52.906+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:52.908+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:196:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:52.908+08:00]   196 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:52.908+08:00]       |                                                                            ^
+[2026-10-18 19:29:52.908+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:16:
+[2026-10-18 19:29:52.908+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:29:52.908+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:52.908+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:52.908+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:196:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:52.908+08:00]   196 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:52.908+08:00]       |                                                                            ^
+[2026-10-18 19:29:52.908+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3.cpp:16:
+[2026-10-18 19:29:52.908+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:29:52.908+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:52.908+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:59.407+08:00] double free or corruption (!prev)
+[2026-10-18 19:29:59.606+08:00] build.sh: line 1514:  3069 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:29:59.606+08:00]       3070 Done                    | tail -n 10
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] 
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] ----------------------------------------------------------------
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] Run test_aclnn_quant_matmul_v3 failed. 
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] ----------------------------------------------------------------
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] 
+[2026-10-18 19:29:59.606+08:00] [2026-10-18 19:29:59] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v4_950 mode:eager.
+[2026-10-18 19:29:59.931+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp: In function ‘int aclnnQuantMatmulV4Test(int32_t, void*&)’:
+[2026-10-18 19:29:59.931+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:169:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:59.931+08:00]   169 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:59.931+08:00]       |                                                                       ^
+[2026-10-18 19:29:59.931+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:16:
+[2026-10-18 19:29:59.931+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:29:59.931+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:59.931+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:59.931+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:169:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:59.931+08:00]   169 |                                              &workspaceSize, &executor);
+[2026-10-18 19:29:59.931+08:00]       |                                                                       ^
+[2026-10-18 19:29:59.931+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:16:
+[2026-10-18 19:29:59.931+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:29:59.931+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:29:59.931+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:59.933+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:180:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:59.933+08:00]   180 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:59.933+08:00]       |                                                                            ^
+[2026-10-18 19:29:59.933+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:16:
+[2026-10-18 19:29:59.933+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:29:59.933+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:59.933+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:29:59.933+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:180:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:29:59.933+08:00]   180 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:29:59.933+08:00]       |                                                                            ^
+[2026-10-18 19:29:59.933+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_950.cpp:16:
+[2026-10-18 19:29:59.933+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:29:59.933+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:29:59.933+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:05.425+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:05.586+08:00] build.sh: line 1514:  3100 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:05.586+08:00]       3101 Done                    | tail -n 10
+[2026-10-18 19:30:05.588+08:00] [2026-10-18 19:30:05] 
+[2026-10-18 19:30:05.589+08:00] [2026-10-18 19:30:05] ----------------------------------------------------------------
+[2026-10-18 19:30:05.595+08:00] [2026-10-18 19:30:05] Run test_aclnn_quant_matmul_v4_950 failed. 
+[2026-10-18 19:30:05.597+08:00] [2026-10-18 19:30:05] ----------------------------------------------------------------
+[2026-10-18 19:30:05.600+08:00] [2026-10-18 19:30:05] 
+[2026-10-18 19:30:05.602+08:00] [2026-10-18 19:30:05] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_weight_nz_at2_at3_int4 mode:eager.
+[2026-10-18 19:30:12.622+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:12.788+08:00] build.sh: line 1514:  3131 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:12.788+08:00]       3132 Done                    | tail -n 10
+[2026-10-18 19:30:12.790+08:00] [2026-10-18 19:30:12] 
+[2026-10-18 19:30:12.792+08:00] [2026-10-18 19:30:12] ===== Matrix Parameters =====
+[2026-10-18 19:30:12.793+08:00] [2026-10-18 19:30:12] Matrix m size: 6256
+[2026-10-18 19:30:12.796+08:00] [2026-10-18 19:30:12] Kernel k size: 5120
+[2026-10-18 19:30:12.797+08:00] [2026-10-18 19:30:12] Matrix n size: 15360
+[2026-10-18 19:30:12.799+08:00] [2026-10-18 19:30:12] Bias enabled: false
+[2026-10-18 19:30:12.801+08:00] [2026-10-18 19:30:12] =============================
+[2026-10-18 19:30:12.802+08:00] [2026-10-18 19:30:12] 
+[2026-10-18 19:30:12.805+08:00] [2026-10-18 19:30:12] 
+[2026-10-18 19:30:12.806+08:00] [2026-10-18 19:30:12] ----------------------------------------------------------------
+[2026-10-18 19:30:12.809+08:00] [2026-10-18 19:30:12] Run test_aclnn_quant_matmul_weight_nz_at2_at3_int4 failed. 
+[2026-10-18 19:30:12.809+08:00] [2026-10-18 19:30:12] ----------------------------------------------------------------
+[2026-10-18 19:30:12.811+08:00] [2026-10-18 19:30:12] 
+[2026-10-18 19:30:12.812+08:00] [2026-10-18 19:30:12] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3_at mode:eager.
+[2026-10-18 19:30:13.138+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp: In function ‘int aclnnQuantMatmulV3Test(int32_t, void*&)’:
+[2026-10-18 19:30:13.138+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:267:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:13.138+08:00]   267 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:13.138+08:00]       |                                                                       ^
+[2026-10-18 19:30:13.138+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:17:
+[2026-10-18 19:30:13.138+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:13.138+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:13.138+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:13.138+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:267:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:13.138+08:00]   267 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:13.138+08:00]       |                                                                       ^
+[2026-10-18 19:30:13.138+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:17:
+[2026-10-18 19:30:13.138+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:13.138+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:13.138+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:13.138+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:279:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:13.138+08:00]   279 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:13.138+08:00]       |                                                                            ^
+[2026-10-18 19:30:13.138+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:17:
+[2026-10-18 19:30:13.138+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:13.138+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:13.138+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:13.138+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:279:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:13.138+08:00]   279 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:13.138+08:00]       |                                                                            ^
+[2026-10-18 19:30:13.138+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at.cpp:17:
+[2026-10-18 19:30:13.138+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:13.138+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:13.138+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:19.630+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:19.771+08:00] build.sh: line 1514:  3162 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:19.771+08:00]       3163 Done                    | tail -n 10
+[2026-10-18 19:30:19.773+08:00] [2026-10-18 19:30:19] 
+[2026-10-18 19:30:19.775+08:00] [2026-10-18 19:30:19] ----------------------------------------------------------------
+[2026-10-18 19:30:19.776+08:00] [2026-10-18 19:30:19] Run test_aclnn_quant_matmul_v3_at failed. 
+[2026-10-18 19:30:19.778+08:00] [2026-10-18 19:30:19] ----------------------------------------------------------------
+[2026-10-18 19:30:19.779+08:00] [2026-10-18 19:30:19] 
+[2026-10-18 19:30:19.782+08:00] [2026-10-18 19:30:19] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3_950 mode:eager.
+[2026-10-18 19:30:20.120+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp: In function ‘int aclnnQuantMatmulV3Test(int32_t, void*&)’:
+[2026-10-18 19:30:20.120+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:184:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:20.120+08:00]   184 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:20.120+08:00]       |                                                                       ^
+[2026-10-18 19:30:20.120+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:16:
+[2026-10-18 19:30:20.120+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:20.120+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:20.120+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:20.120+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:184:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:20.120+08:00]   184 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:20.120+08:00]       |                                                                       ^
+[2026-10-18 19:30:20.120+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:16:
+[2026-10-18 19:30:20.120+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:20.120+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:20.120+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:20.120+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:196:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:20.120+08:00]   196 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:20.120+08:00]       |                                                                            ^
+[2026-10-18 19:30:20.120+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:16:
+[2026-10-18 19:30:20.120+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:20.120+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:20.120+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:20.120+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:196:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:20.120+08:00]   196 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:20.120+08:00]       |                                                                            ^
+[2026-10-18 19:30:20.120+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_950.cpp:16:
+[2026-10-18 19:30:20.120+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:20.120+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:20.120+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:26.495+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:26.662+08:00] build.sh: line 1514:  3196 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:26.662+08:00]       3197 Done                    | tail -n 10
+[2026-10-18 19:30:26.665+08:00] [2026-10-18 19:30:26] 
+[2026-10-18 19:30:26.666+08:00] [2026-10-18 19:30:26] ----------------------------------------------------------------
+[2026-10-18 19:30:26.669+08:00] [2026-10-18 19:30:26] Run test_aclnn_quant_matmul_v3_950 failed. 
+[2026-10-18 19:30:26.670+08:00] [2026-10-18 19:30:26] ----------------------------------------------------------------
+[2026-10-18 19:30:26.673+08:00] [2026-10-18 19:30:26] 
+[2026-10-18 19:30:26.677+08:00] [2026-10-18 19:30:26] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_weight_nz_at mode:eager.
+[2026-10-18 19:30:33.535+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:33.706+08:00] build.sh: line 1514:  3227 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:33.706+08:00]       3228 Done                    | tail -n 10
+[2026-10-18 19:30:33.709+08:00] [2026-10-18 19:30:33] 
+[2026-10-18 19:30:33.711+08:00] [2026-10-18 19:30:33] ----------------------------------------------------------------
+[2026-10-18 19:30:33.712+08:00] [2026-10-18 19:30:33] Run test_aclnn_quant_matmul_weight_nz_at failed. 
+[2026-10-18 19:30:33.714+08:00] [2026-10-18 19:30:33] ----------------------------------------------------------------
+[2026-10-18 19:30:33.715+08:00] [2026-10-18 19:30:33] 
+[2026-10-18 19:30:33.717+08:00] [2026-10-18 19:30:33] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3_small_case mode:eager.
+[2026-10-18 19:30:34.053+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp: In function ‘int TestSmallCase(int32_t, void*&, int64_t, int64_t, int64_t, const char*, int64_t)’:
+[2026-10-18 19:30:34.053+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:194:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:34.053+08:00]   194 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:34.053+08:00]       |                                                                       ^
+[2026-10-18 19:30:34.053+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:25:
+[2026-10-18 19:30:34.053+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:34.053+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:34.053+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:34.053+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:194:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:34.053+08:00]   194 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:34.053+08:00]       |                                                                       ^
+[2026-10-18 19:30:34.053+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:25:
+[2026-10-18 19:30:34.053+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:34.053+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:34.053+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:34.053+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:205:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:34.054+08:00]   205 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:34.054+08:00]       |                                                                            ^
+[2026-10-18 19:30:34.054+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:25:
+[2026-10-18 19:30:34.054+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:34.054+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:34.054+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:34.054+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:205:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:34.054+08:00]   205 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:34.054+08:00]       |                                                                            ^
+[2026-10-18 19:30:34.054+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_small_case.cpp:25:
+[2026-10-18 19:30:34.054+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:34.054+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:34.054+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:40.507+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:40.687+08:00] build.sh: line 1514:  3258 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:40.687+08:00]       3259 Done                    | tail -n 10
+[2026-10-18 19:30:40.690+08:00] [2026-10-18 19:30:40] 
+[2026-10-18 19:30:40.692+08:00] [2026-10-18 19:30:40] ----------------------------------------------------------------
+[2026-10-18 19:30:40.694+08:00] [2026-10-18 19:30:40] Run test_aclnn_quant_matmul_v3_small_case failed. 
+[2026-10-18 19:30:40.695+08:00] [2026-10-18 19:30:40] ----------------------------------------------------------------
+[2026-10-18 19:30:40.697+08:00] [2026-10-18 19:30:40] 
+[2026-10-18 19:30:40.698+08:00] [2026-10-18 19:30:40] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v4 mode:eager.
+[2026-10-18 19:30:41.050+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp: In function ‘int aclnnQuantMatmulV4Test(int32_t, void*&)’:
+[2026-10-18 19:30:41.050+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:169:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:41.050+08:00]   169 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:41.050+08:00]       |                                                                       ^
+[2026-10-18 19:30:41.050+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:16:
+[2026-10-18 19:30:41.050+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:30:41.050+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:41.050+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:41.050+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:169:71: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:41.050+08:00]   169 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:41.050+08:00]       |                                                                       ^
+[2026-10-18 19:30:41.050+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:16:
+[2026-10-18 19:30:41.050+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:30:41.050+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:41.050+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:41.050+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:180:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:41.050+08:00]   180 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:41.050+08:00]       |                                                                            ^
+[2026-10-18 19:30:41.050+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:16:
+[2026-10-18 19:30:41.050+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:30:41.050+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:41.050+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:41.050+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:180:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:41.050+08:00]   180 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:41.050+08:00]       |                                                                            ^
+[2026-10-18 19:30:41.050+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4.cpp:16:
+[2026-10-18 19:30:41.050+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:30:41.050+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:41.050+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:46.498+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:46.670+08:00] build.sh: line 1514:  3289 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:46.670+08:00]       3290 Done                    | tail -n 10
+[2026-10-18 19:30:46.673+08:00] [2026-10-18 19:30:46] 
+[2026-10-18 19:30:46.675+08:00] [2026-10-18 19:30:46] ----------------------------------------------------------------
+[2026-10-18 19:30:46.678+08:00] [2026-10-18 19:30:46] Run test_aclnn_quant_matmul_v4 failed. 
+[2026-10-18 19:30:46.679+08:00] [2026-10-18 19:30:46] ----------------------------------------------------------------
+[2026-10-18 19:30:46.681+08:00] [2026-10-18 19:30:46] 
+[2026-10-18 19:30:46.685+08:00] [2026-10-18 19:30:46] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v3_at2_at3_int4 mode:eager.
+[2026-10-18 19:30:47.035+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp: In function ‘int aclnnQuantMatmulV3Test(int32_t, void*&)’:
+[2026-10-18 19:30:47.035+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:211:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:47.035+08:00]   211 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:47.035+08:00]       |                                                                       ^
+[2026-10-18 19:30:47.035+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:17:
+[2026-10-18 19:30:47.035+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:47.035+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:47.035+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:47.035+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:211:71: warning: ‘aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV3GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:47.035+08:00]   211 |                                              &workspaceSize, &executor);
+[2026-10-18 19:30:47.035+08:00]       |                                                                       ^
+[2026-10-18 19:30:47.035+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:17:
+[2026-10-18 19:30:47.035+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:41:5: note: declared here
+[2026-10-18 19:30:47.035+08:00]    41 |     aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:47.035+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:47.035+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:223:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:47.035+08:00]   223 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:47.035+08:00]       |                                                                            ^
+[2026-10-18 19:30:47.035+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:17:
+[2026-10-18 19:30:47.035+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:47.035+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:47.035+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:47.035+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:223:76: warning: ‘aclnnStatus aclnnQuantMatmulV3(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV3 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:47.035+08:00]   223 |     ret = aclnnQuantMatmulV3(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:47.035+08:00]       |                                                                            ^
+[2026-10-18 19:30:47.035+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v3_at2_at3_int4.cpp:17:
+[2026-10-18 19:30:47.035+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v3.h:59:5: note: declared here
+[2026-10-18 19:30:47.035+08:00]    59 |     aclnnQuantMatmulV3(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:47.035+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:53.506+08:00] double free or corruption (!prev)
+[2026-10-18 19:30:53.672+08:00] build.sh: line 1514:  3321 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:30:53.672+08:00]       3322 Done                    | tail -n 10
+[2026-10-18 19:30:53.675+08:00] [2026-10-18 19:30:53] result[368] is: 16896
+[2026-10-18 19:30:53.679+08:00] [2026-10-18 19:30:53] result[369] is: 16896
+[2026-10-18 19:30:53.680+08:00] [2026-10-18 19:30:53] result[370] is: 16896
+[2026-10-18 19:30:53.682+08:00] [2026-10-18 19:30:53] result[371] is: 16896
+[2026-10-18 19:30:53.684+08:00] [2026-10-18 19:30:53] result[372] is: 16896
+[2026-10-18 19:30:53.685+08:00] [2026-10-18 19:30:53] result[373] is: 16896
+[2026-10-18 19:30:53.688+08:00] [2026-10-18 19:30:53] result[374] is: 16896
+[2026-10-18 19:30:53.689+08:00] [2026-10-18 19:30:53] result[375] is: 16896
+[2026-10-18 19:30:53.691+08:00] [2026-10-18 19:30:53] result[376] is: 16896
+[2026-10-18 19:30:53.692+08:00] [2026-10-18 19:30:53] result[3
+[2026-10-18 19:30:53.694+08:00] [2026-10-18 19:30:53] ----------------------------------------------------------------
+[2026-10-18 19:30:53.697+08:00] [2026-10-18 19:30:53] Run test_aclnn_quant_matmul_v3_at2_at3_int4 failed. 
+[2026-10-18 19:30:53.698+08:00] [2026-10-18 19:30:53] ----------------------------------------------------------------
+[2026-10-18 19:30:53.701+08:00] [2026-10-18 19:30:53] 
+[2026-10-18 19:30:53.701+08:00] [2026-10-18 19:30:53] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v4_at mode:eager.
+[2026-10-18 19:30:54.026+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp: In function ‘int aclnnQuantMatmulV4Test(int32_t, void*&)’:
+[2026-10-18 19:30:54.026+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:277:89: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:54.026+08:00]   277 |                                              transposeX2, out, &workspaceSize, &executor);
+[2026-10-18 19:30:54.026+08:00]       |                                                                                         ^
+[2026-10-18 19:30:54.026+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:17:
+[2026-10-18 19:30:54.026+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:30:54.026+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:54.026+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:54.026+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:277:89: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:54.026+08:00]   277 |                                              transposeX2, out, &workspaceSize, &executor);
+[2026-10-18 19:30:54.026+08:00]       |                                                                                         ^
+[2026-10-18 19:30:54.026+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:17:
+[2026-10-18 19:30:54.026+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:30:54.026+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:30:54.026+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:54.026+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:289:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:54.026+08:00]   289 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:54.026+08:00]       |                                                                            ^
+[2026-10-18 19:30:54.026+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:17:
+[2026-10-18 19:30:54.026+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:30:54.026+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:54.026+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:30:54.026+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:289:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:30:54.026+08:00]   289 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:30:54.026+08:00]       |                                                                            ^
+[2026-10-18 19:30:54.026+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at.cpp:17:
+[2026-10-18 19:30:54.026+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:30:54.026+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:30:54.026+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:31:00.539+08:00] double free or corruption (!prev)
+[2026-10-18 19:31:00.717+08:00] build.sh: line 1514:  3355 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:31:00.717+08:00]       3356 Done                    | tail -n 10
+[2026-10-18 19:31:00.719+08:00] [2026-10-18 19:31:00] 
+[2026-10-18 19:31:00.720+08:00] [2026-10-18 19:31:00] ----------------------------------------------------------------
+[2026-10-18 19:31:00.723+08:00] [2026-10-18 19:31:00] Run test_aclnn_quant_matmul_v4_at failed. 
+[2026-10-18 19:31:00.758+08:00] [2026-10-18 19:31:00] ----------------------------------------------------------------
+[2026-10-18 19:31:00.759+08:00] [2026-10-18 19:31:00] 
+[2026-10-18 19:31:00.762+08:00] [2026-10-18 19:31:00] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_v4_at2_at3_int4 mode:eager.
+[2026-10-18 19:31:01.065+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp: In function ‘int aclnnQuantMatmulV4Test(int32_t, void*&)’:
+[2026-10-18 19:31:01.065+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:212:89: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:31:01.065+08:00]   212 |                                              transposeX2, out, &workspaceSize, &executor);
+[2026-10-18 19:31:01.065+08:00]       |                                                                                         ^
+[2026-10-18 19:31:01.065+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:17:
+[2026-10-18 19:31:01.065+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:31:01.065+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:31:01.065+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:31:01.065+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:212:89: warning: ‘aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, bool, bool, const aclTensor*, uint64_t*, aclOpExecutor**)’ is deprecated: aclnnQuantMatmulV4GetWorkspaceSize is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5GetWorkspaceSize. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:31:01.065+08:00]   212 |                                              transposeX2, out, &workspaceSize, &executor);
+[2026-10-18 19:31:01.065+08:00]       |                                                                                         ^
+[2026-10-18 19:31:01.066+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:17:
+[2026-10-18 19:31:01.066+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:42:5: note: declared here
+[2026-10-18 19:31:01.066+08:00]    42 |     aclnnQuantMatmulV4GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+[2026-10-18 19:31:01.066+08:00]       |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[2026-10-18 19:31:01.066+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:224:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:31:01.066+08:00]   224 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:31:01.066+08:00]       |                                                                            ^
+[2026-10-18 19:31:01.066+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:17:
+[2026-10-18 19:31:01.066+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:31:01.066+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:31:01.066+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:31:01.066+08:00] ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:224:76: warning: ‘aclnnStatus aclnnQuantMatmulV4(void*, uint64_t, aclOpExecutor*, aclrtStream)’ is deprecated: aclnnQuantMatmulV4 is scheduled to be deprecated in a post-December 2026 version update, and will be replaced by the aclnnQuantMatmulV5. We apologize for any inconvenience caused and appreciate your timely migration to the new interface. [-Wdeprecated-declarations]
+[2026-10-18 19:31:01.066+08:00]   224 |     ret = aclnnQuantMatmulV4(workspaceAddr, workspaceSize, executor, stream);
+[2026-10-18 19:31:01.066+08:00]       |                                                                            ^
+[2026-10-18 19:31:01.066+08:00] In file included from ../matmul/quant_batch_matmul_v3/examples/test_aclnn_quant_matmul_v4_at2_at3_int4.cpp:17:
+[2026-10-18 19:31:01.066+08:00] /usr/local/Ascend/cann-9.3.0/opp/vendors/quant_batch_matmul_v3_nn/op_api/include/aclnnop/aclnn_quant_matmul_v4.h:60:5: note: declared here
+[2026-10-18 19:31:01.066+08:00]    60 |     aclnnQuantMatmulV4(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+[2026-10-18 19:31:01.066+08:00]       |     ^~~~~~~~~~~~~~~~~~
+[2026-10-18 19:31:07.502+08:00] double free or corruption (!prev)
+[2026-10-18 19:31:07.665+08:00] build.sh: line 1514:  3386 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:31:07.665+08:00]       3387 Done                    | tail -n 10
+[2026-10-18 19:31:07.667+08:00] [2026-10-18 19:31:07] result[368] is: 16896
+[2026-10-18 19:31:07.668+08:00] [2026-10-18 19:31:07] result[369] is: 16896
+[2026-10-18 19:31:07.670+08:00] [2026-10-18 19:31:07] result[370] is: 16896
+[2026-10-18 19:31:07.672+08:00] [2026-10-18 19:31:07] result[371] is: 16896
+[2026-10-18 19:31:07.675+08:00] [2026-10-18 19:31:07] result[372] is: 16896
+[2026-10-18 19:31:07.675+08:00] [2026-10-18 19:31:07] result[373] is: 16896
+[2026-10-18 19:31:07.677+08:00] [2026-10-18 19:31:07] result[374] is: 16896
+[2026-10-18 19:31:07.678+08:00] [2026-10-18 19:31:07] result[375] is: 16896
+[2026-10-18 19:31:07.680+08:00] [2026-10-18 19:31:07] result[376] is: 16896
+[2026-10-18 19:31:07.682+08:00] [2026-10-18 19:31:07] result[3
+[2026-10-18 19:31:07.684+08:00] [2026-10-18 19:31:07] ----------------------------------------------------------------
+[2026-10-18 19:31:07.686+08:00] [2026-10-18 19:31:07] Run test_aclnn_quant_matmul_v4_at2_at3_int4 failed. 
+[2026-10-18 19:31:07.687+08:00] [2026-10-18 19:31:07] ----------------------------------------------------------------
+[2026-10-18 19:31:07.688+08:00] [2026-10-18 19:31:07] 
+[2026-10-18 19:31:07.690+08:00] [2026-10-18 19:31:07] Start to run example,op_name:quant_batch_matmul_v3 example_name:quant_matmul_weight_nz_at2_at3 mode:eager.
+[2026-10-18 19:31:14.551+08:00] double free or corruption (!prev)
+[2026-10-18 19:31:14.716+08:00] build.sh: line 1514:  3418 Aborted                 ${BUILD_PATH}/"${pattern}${example}"
+[2026-10-18 19:31:14.716+08:00]       3419 Done                    | tail -n 10
+[2026-10-18 19:31:14.720+08:00] [2026-10-18 19:31:14] 
+[2026-10-18 19:31:14.722+08:00] [2026-10-18 19:31:14] ----------------------------------------------------------------
+[2026-10-18 19:31:14.723+08:00] [2026-10-18 19:31:14] Run test_aclnn_quant_matmul_weight_nz_at2_at3 failed. 
+[2026-10-18 19:31:14.724+08:00] [2026-10-18 19:31:14] ----------------------------------------------------------------
+[2026-10-18 19:31:14.726+08:00] [2026-10-18 19:31:14] 
+[2026-10-18 19:31:14.728+08:00] [2026-10-18 19:31:14] Run eager example failed, op_name: quant_batch_matmul_v3, success examples: , failed_example: quant_matmul_v3_at2_at3,quant_matmul_v4_at2_at3,quant_matmul_weight_nz,quant_matmul_v3,quant_matmul_v4_950,quant_matmul_weight_nz_at2_at3_int4,quant_matmul_v3_at,quant_matmul_v3_950,quant_matmul_weight_nz_at,quant_matmul_v3_small_case,quant_matmul_v4,quant_matmul_v3_at2_at3_int4,quant_matmul_v4_at,quant_matmul_v4_at2_at3_int4,quant_matmul_weight_nz_at2_at3 quant_matmul_v4_at2_at3 quant_matmul_weight_nz quant_matmul_v3 quant_matmul_v4_950 quant_matmul_weight_nz_at2_at3_int4 quant_matmul_v3_at quant_matmul_v3_950 quant_matmul_weight_nz_at quant_matmul_v3_small_case quant_matmul_v4 quant_matmul_v3_at2_at3_int4 quant_matmul_v4_at quant_matmul_v4_at2_at3_int4 quant_matmul_weight_nz_at2_at3.
+[2026-10-18 19:31:14.730+08:00] quant_batch_matmul_v3 example fail
+[2026-10-18 19:31:15.340+08:00] 2026-10-18 19:31:15 URL:https://ascend-ci.obs.cn-north-4.myhuaweicloud.com/CANN/ops-nn/ci/package/11691/cann-ops-nn-fatrelu_mul_linux-aarch64.run [2167463/2167463] -> "cann-ops-nn-fatrelu_mul_linux-aarch64.run" [1]
+[2026-10-18 19:31:15.362+08:00] Verifying archive integrity...
+[2026-10-18 19:31:15.410+08:00]      0% 
+[2026-10-18 19:31:15.415+08:00]    48% 
+[2026-10-18 19:31:15.420+08:00]    97% 
+[2026-10-18 19:31:15.424+08:00]  100%  
+[2026-10-18 19:31:15.426+08:00]  SHA256 checksums are OK.
+[2026-10-18 19:31:15.436+08:00]  All good.
+[2026-10-18 19:31:15.438+08:00] Uncompressing version:1.0
+[2026-10-18 19:31:15.583+08:00]      0% 
+[2026-10-18 19:31:15.588+08:00]    48% 
+[2026-10-18 19:31:15.594+08:00]    97% 
+[2026-10-18 19:31:15.597+08:00]  100%  
+[2026-10-18 19:31:15.602+08:00] 
+[2026-10-18 19:31:15.668+08:00] [ops_custom] [2026-10-18 19:31:15] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/custom_nn.
+[2026-10-18 19:31:15.673+08:00] [ops_custom] [2026-10-18 19:31:15] [INFO] validate shared libraries before installation
+[2026-10-18 19:31:16.701+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade framework
+[2026-10-18 19:31:16.702+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] no need to upgrade ops framework files
+[2026-10-18 19:31:16.703+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade op proto
+[2026-10-18 19:31:16.705+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/custom_nn/op_proto.
+[2026-10-18 19:31:16.712+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] copy new ops op_proto files ......
+[2026-10-18 19:31:16.728+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade op impl
+[2026-10-18 19:31:16.732+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/custom_nn/op_impl.
+[2026-10-18 19:31:16.737+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] copy new ops op_impl files ......
+[2026-10-18 19:31:16.845+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade op api
+[2026-10-18 19:31:16.847+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] create /usr/local/Ascend/cann-9.3.0/opp/vendors/custom_nn/op_api.
+[2026-10-18 19:31:16.853+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] copy new ops op_api files ......
+[2026-10-18 19:31:16.860+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade uninstall
+[2026-10-18 19:31:16.865+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] copy new uninstall.sh files ......
+[2026-10-18 19:31:16.873+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] upgrade version.info
+[2026-10-18 19:31:16.874+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] copy new version.info files ......
+[2026-10-18 19:31:16.879+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] no need to upgrade custom.proto files
+[2026-10-18 19:31:16.894+08:00] [ops_custom] [2026-10-18 19:31:16] [INFO] using requirements: when custom module install finished or before you run the custom module, execute the command [ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.3.0/opp/vendors/custom_nn/op_api/lib/:${LD_LIBRARY_PATH} ] to set the environment path
+[2026-10-18 19:31:16.894+08:00] SUCCESS
+[2026-10-18 19:31:17.004+08:00] [2026-10-18 19:31:17] CMAKE_ARGS: -DBUILD_PATH=/workspace/runner/workers/***.version/worker_dir/cann/ops-nn/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=FALSE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=FALSE -DENABLE_STATIC=FALSE -DMODULE_EXT= -UASCEND_OP_NAME -UVENDOR_NAME -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=FALSE -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DENABLE_CCACHE=TRUE -DOP_HOST_UT=FALSE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DENABLE_UT_SYMBOLIZE=TRUE -DUT_CASE_TIMEOUT=120 -DUT_DEBUG_FLAG=-g -UASCEND_COMPUTE_UNIT -DCANN_3RD_LIB_PATH=/workspace/runner/workers/0.0.4.9.version/worker_dir/cann/ops-nn/third_party
+[2026-10-18 19:31:17.007+08:00] [2026-10-18 19:31:17] ----------------------------------------------------------------
+[2026-10-18 19:31:17.380+08:00] [2026-10-18 19:31:17] ERROR: fatrelu_mul doesn't have eager examples.
+[2026-10-18 19:31:17.592+08:00] 2026-10-18 19:31:17 URL:https://ascend-ci.obs.cn-north-4.myhuaweicloud.com/CANN/ops-nn/ci/package/11691/cann-ops-nn-experimental_linux-aarch64_ubuntu24.run [0/0] -> "cann-ops-nn-experimental_linux-aarch64_ubuntu24.run" [1]
+[2026-10-18 19:31:17.597+08:00] File cann-ops-nn-experimental_linux-aarch64_ubuntu24.run size 0 is less than 15360, skip running it
+[2026-10-18 19:31:18.381+08:00] 2026-10-18 19:31:18 - INFO - obs_endpoint: None
+[2026-10-18 19:31:18.385+08:00] 2026-10-18 19:31:18 - INFO - OBS client initialized successfully.
+[2026-10-18 19:31:18.972+08:00] 2026-10-18 19:31:18 - INFO - File uploaded successfully! OBS storage path: obs://ascend-ci/ops-nn/package/11691/slog.tar.gz
+[2026-10-18 19:31:18.972+08:00] 2026-10-18 19:31:18 - INFO - OBS client connection closed.
+[2026-10-18 19:31:19.006+08:00] 2026-10-18 19:31:19 - INFO - OBS client connection closed.
+[2026-10-18 19:31:19.047+08:00] ::set-output var=plog_url:https://ascend-ci.obs.cn-north-4.myhuaweicloud.com/ops-nn/package/11691/slog.tar.gz
+[2026-10-18 19:31:19.174+08:00] ====================================================================
+[2026-10-18 19:31:19.174+08:00] 20261018.193119 : checking NPU status ...
+[2026-10-18 19:31:19.174+08:00] ====================================================================
+[2026-10-18 19:31:19.621+08:00] +------------------------------------------------------------------------------------------------+
+[2026-10-18 19:31:19.723+08:00] | npu-smi 25.5.1                   Version: 25.5.1                                               |
+[2026-10-18 19:31:19.724+08:00] +---------------------------+---------------+----------------------------------------------------+
+[2026-10-18 19:31:19.725+08:00] | NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
+[2026-10-18 19:31:19.727+08:00] | Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
+[2026-10-18 19:31:19.729+08:00] +===========================+===============+====================================================+
+[2026-10-18 19:31:19.730+08:00] | 0     910B4               | OK            | 95.6        43                0    / 0             |
+[2026-10-18 19:31:19.731+08:00] | 0                         | 0000:C1:00.0  | 0           0    / 0          2937 / 32768         |
+[2026-10-18 19:31:19.732+08:00] +===========================+===============+====================================================+
+[2026-10-18 19:31:19.733+08:00] +---------------------------+---------------+----------------------------------------------------+
+[2026-10-18 19:31:19.734+08:00] | NPU     Chip              | Process id    | Process name             | Process memory(MB)      |
+[2026-10-18 19:31:19.735+08:00] +===========================+===============+====================================================+
+[2026-10-18 19:31:19.736+08:00] | No running processes found in NPU 0                                                            |
+[2026-10-18 19:31:19.737+08:00] +===========================+===============+====================================================+
+[2026-10-18 19:31:19.738+08:00] ====================================================================
+[2026-10-18 19:31:19.740+08:00] 20261018.193119 : checking test results ...
+[2026-10-18 19:31:19.741+08:00] ====================================================================
+[2026-10-18 19:31:19.742+08:00] [2026-10-18 19:29:38] Run test_aclnn_quant_matmul_v3_at2_at3 failed. 
+[2026-10-18 19:31:19.743+08:00] [2026-10-18 19:29:45] Run test_aclnn_quant_matmul_v4_at2_at3 failed. 
+[2026-10-18 19:31:19.745+08:00] [2026-10-18 19:29:52] Run test_aclnn_quant_matmul_weight_nz failed. 
+[2026-10-18 19:31:19.746+08:00] [2026-10-18 19:29:59] Run test_aclnn_quant_matmul_v3 failed. 
+[2026-10-18 19:31:19.747+08:00] [2026-10-18 19:30:05] Run test_aclnn_quant_matmul_v4_950 failed. 
+[2026-10-18 19:31:19.748+08:00] [2026-10-18 19:30:12] Run test_aclnn_quant_matmul_weight_nz_at2_at3_int4 failed. 
+[2026-10-18 19:31:19.749+08:00] [2026-10-18 19:30:19] Run test_aclnn_quant_matmul_v3_at failed. 
+[2026-10-18 19:31:19.750+08:00] [2026-10-18 19:30:26] Run test_aclnn_quant_matmul_v3_950 failed. 
+[2026-10-18 19:31:19.751+08:00] [2026-10-18 19:30:33] Run test_aclnn_quant_matmul_weight_nz_at failed. 
+[2026-10-18 19:31:19.752+08:00] [2026-10-18 19:30:40] Run test_aclnn_quant_matmul_v3_small_case failed. 
+[2026-10-18 19:31:19.753+08:00] [2026-10-18 19:30:46] Run test_aclnn_quant_matmul_v4 failed. 
+[2026-10-18 19:31:19.754+08:00] [2026-10-18 19:30:53] Run test_aclnn_quant_matmul_v3_at2_at3_int4 failed. 
+[2026-10-18 19:31:19.755+08:00] [2026-10-18 19:31:00] Run test_aclnn_quant_matmul_v4_at failed. 
+[2026-10-18 19:31:19.757+08:00] [2026-10-18 19:31:07] Run test_aclnn_quant_matmul_v4_at2_at3_int4 failed. 
+[2026-10-18 19:31:19.758+08:00] [2026-10-18 19:31:14] Run test_aclnn_quant_matmul_weight_nz_at2_at3 failed. 
+[2026-10-18 19:31:19.759+08:00] [2026-10-18 19:31:14] Run eager example failed, op_name: quant_batch_matmul_v3, success examples: , failed_example: quant_matmul_v3_at2_at3,quant_matmul_v4_at2_at3,quant_matmul_weight_nz,quant_matmul_v3,quant_matmul_v4_950,quant_matmul_weight_nz_at2_at3_int4,quant_matmul_v3_at,quant_matmul_v3_950,quant_matmul_weight_nz_at,quant_matmul_v3_small_case,quant_matmul_v4,quant_matmul_v3_at2_at3_int4,quant_matmul_v4_at,quant_matmul_v4_at2_at3_int4,quant_matmul_weight_nz_at2_at3 quant_matmul_v4_at2_at3 quant_matmul_weight_nz quant_matmul_v3 quant_matmul_v4_950 quant_matmul_weight_nz_at2_at3_int4 quant_matmul_v3_at quant_matmul_v3_950 quant_matmul_weight_nz_at quant_matmul_v3_small_case quant_matmul_v4 quant_matmul_v3_at2_at3_int4 quant_matmul_v4_at quant_matmul_v4_at2_at3_int4 quant_matmul_weight_nz_at2_at3.
+[2026-10-18 19:31:19.761+08:00] quant_batch_matmul_v3 example fail
+[2026-10-18 19:31:19.762+08:00] 20261018.193119 : run test case failed
+[2026-10-18 19:31:19.763+08:00] ::error::Process exited with code 1
