@@ -111,10 +111,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     dim1_ = tilingData_->dim1;
     totalCoreNum_ = tilingData_->totalCoreNum;
     ubFactor_ = tilingData_->ubFactor;
-    const int64_t inputAlign = ALIGN_BYTES / sizeof(T);
-    maxPassUbFactor_ = ubFactor_ + (ubFactor_ * sizeof(U)) / (2 * sizeof(T));
-    maxPassUbFactor_ = (maxPassUbFactor_ / inputAlign) * inputAlign;
-    if (maxPassUbFactor_ < ubFactor_) { maxPassUbFactor_ = ubFactor_; }
+    maxPassUbFactor_ = tilingData_->maxPassUbFactor;
     actualCoreNum_ = tilingData_->actualCoreNum;
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
