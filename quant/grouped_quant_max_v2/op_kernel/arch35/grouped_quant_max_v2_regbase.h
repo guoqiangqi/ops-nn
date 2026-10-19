@@ -334,6 +334,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T> vregX;
+        AscendC::Reg::RegTensor<T> vregX1;
+        AscendC::Reg::RegTensor<T> vregX2;
+        AscendC::Reg::RegTensor<T> vregX3;
         AscendC::Reg::RegTensor<float> vregFloatAbsT;
         AscendC::Reg::RegTensor<float> vregTileMaxFp32;
         AscendC::Reg::RegTensor<float> vregFloatX;
@@ -343,6 +346,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::CreateMask<float>();
         uint32_t countOne = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
 
@@ -353,6 +357,74 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         if constexpr (WriteY) { AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask); }
 
         uint32_t count = dataCount;
+        if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && WriteY && !ComputeMax) {
+            uint32_t fullCount = VL_;
+            maskFull = AscendC::Reg::UpdateMask<float>(fullCount);
+            uint16_t fullLoopNum = (vfLoopNum / 4) * 4;
+            for (uint16_t i = 0; i < fullLoopNum; i += 4) {
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX, xLocalAddr + i * VL_);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX1, xLocalAddr + (i + 1) * VL_);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX2, xLocalAddr + (i + 2) * VL_);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX3, xLocalAddr + (i + 3) * VL_);
+
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
+                                                                                                    maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, maskFull);
+
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX1,
+                                                                                                    maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + (i + 1) * VL_, vregY,
+                                                                            maskFull);
+
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX2,
+                                                                                                    maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + (i + 2) * VL_, vregY,
+                                                                            maskFull);
+
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX3,
+                                                                                                    maskFull);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, maskFull);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     maskFull);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + (i + 3) * VL_, vregY,
+                                                                            maskFull);
+            }
+            for (uint16_t i = fullLoopNum; i < vfLoopNum; ++i) {
+                uint32_t remaining = static_cast<uint32_t>(dataCount - i * VL_);
+                mask = AscendC::Reg::UpdateMask<float>(remaining);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    vregX, xLocalAddr + i * VL_);
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
+                                                                                                    mask);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
+            }
+        } else {
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
 
@@ -391,6 +463,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                     AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
                 }
             }
+        }
         }
 
         if constexpr (ComputeMax) {
