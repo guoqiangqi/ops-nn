@@ -1,7 +1,5 @@
 # aclnnSelu&aclnnInplaceSelu
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/selu)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -178,7 +176,7 @@ aclnnStatus aclnnInplaceSelu(
       <td>self和out的shape不匹配。</td>
     </tr>
     <tr>
-      <td>self和out的type不匹配。</td>
+      <td>参数out的数据类型不是self可转换的。</td>
     </tr>
    </tbody></table>
 
