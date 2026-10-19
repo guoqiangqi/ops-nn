@@ -337,6 +337,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         AscendC::Reg::RegTensor<float> vregFloatAbsT;
         AscendC::Reg::RegTensor<float> vregTileMaxFp32;
         AscendC::Reg::RegTensor<float> vregFloatX;
+        AscendC::Reg::RegTensor<float> vregS;
         AscendC::Reg::RegTensor<float> vregFloatY;
         AscendC::Reg::RegTensor<U> vregY;
 
@@ -349,6 +350,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
             float currentGroupMax = maxLocal.GetValue(groupIndex);
             AscendC::Reg::Duplicate<float>(vregTileMaxFp32, currentGroupMax, mask);
         }
+        if constexpr (WriteY) { AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask); }
+
         uint32_t count = dataCount;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
@@ -372,7 +375,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                                                                                vregFloatAbsT, mask);
             }
             if constexpr (WriteY) {
-                AscendC::Reg::Muls(vregFloatY, vregFloatX, scaleValue_, mask);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
 
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
