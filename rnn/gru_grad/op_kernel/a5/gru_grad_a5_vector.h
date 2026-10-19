@@ -670,11 +670,26 @@ __aicore__ inline void VecProcessBand()
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t hAb = this->H / 2;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
+    // A5: bias 累加器清零 + 安全校验（H≤512 时 2048+6hA≤5120<allocLength=4096 不成立,
+    // 需 hA≤448; 对 H>448 弃用本路径, ProcessBiasReduce 兜底）
+    const bool biasInline = this->tiling->isBias == 1 && (2048 + 6 * hA) <= this->allocLength;
+    if (biasInline) {
+        Duplicate(this->ubBiasIh, 0.0f, 3 * hA);
+        Duplicate(this->ubBiasHh, 0.0f, 3 * hA);
+    }
     // A1-P3a: 全宽 M3 的 cp 跨迭代恒定——外提（逐步免 ~10 条标量装配）
     DataCopyExtParams cpBand(static_cast<uint16_t>(mCnt), static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0,
                              0);
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
+    // A5: 首步 bias 累积（在 Tail 覆写 ubTmp2 前执行, staging 仍有效）
+    if (biasInline && mCnt > 0) {
+        const int64_t biasCnt0 = 3 * hA;
+        for (int64_t r = 0; r < mCnt; ++r) {
+            Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt0], biasCnt0);
+            Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt0], biasCnt0);
+        }
+    }
     this->DcciStepSlices(this->T - 1);
     ggsync::VecSignalCube();
     this->ProcessVectorTail(this->T - 1);
@@ -730,6 +745,16 @@ __aicore__ inline void VecProcessBand()
                 DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
             }
             SyncM3toV();
+        }
+        // A5: bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
+        // 位于 SyncM3toV(MTE3 已读完 staging)与 V2C(S 管不等 V 管)之间,
+        // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
+        if (biasInline && mCnt > 0) {
+            const int64_t biasCnt = 3 * hA;
+            for (int64_t r = 0; r < mCnt; ++r) {
+                Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt], biasCnt);
+                Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt], biasCnt);
+            }
         }
         this->DcciStepSlices(tIdx);
         ggsync::VecSignalCube();
