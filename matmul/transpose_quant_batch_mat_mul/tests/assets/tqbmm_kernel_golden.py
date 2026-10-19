@@ -59,14 +59,15 @@ _MX_GROUP_SIZE = 32
 def _is_mxfp8_mode(x1_scale, x2_scale):
     """tiling IsMicroScaling: both scales must exist and be float8_e8m0.
 
-    dtype matching is name-based because test frameworks may supply their own
-    float8_e8m0 dtype class (the old golden also matched via "e8m0" substring).
+    dtype 口径经 matmul_dtype_util.dtype_to_str 统一（e8m0fnu / en float8_e8m0
+    均归一为 "float8_e8m0"），此处按规范名精确比较。
     """
     if x1_scale is None or x2_scale is None:
         return False
-    return "e8m0" in _util.dtype_to_str(
-        x1_scale.dtype
-    ) and "e8m0" in _util.dtype_to_str(x2_scale.dtype)
+    return (
+        _util.dtype_to_str(x1_scale.dtype) == "float8_e8m0"
+        and _util.dtype_to_str(x2_scale.dtype) == "float8_e8m0"
+    )
 
 
 def _kc_matmul(x1, x2, x1_scale, x2_scale, is_hifp8_mode):
@@ -141,9 +142,10 @@ def _kernel_compute(
     the kernel: bias is never read, group_size only matters for the MXFP8
     tiling check, and batch_split_factor must be 1.
     """
-    is_hifp8_mode = "hifloat8" in _util.dtype_to_str(
-        x1.dtype
-    ) and "hifloat8" in _util.dtype_to_str(x2.dtype)
+    is_hifp8_mode = (
+        _util.dtype_to_str(x1.dtype) == "hifloat8"
+        and _util.dtype_to_str(x2.dtype) == "hifloat8"
+    )
 
     x1_f32 = x1.astype(np.float32)
     x2_f32 = x2.astype(np.float32)

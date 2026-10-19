@@ -47,11 +47,11 @@ def validate_wqbmmv2_constraints(
     Supports both kernel (input_formats) and aclnn (tensor_formats) kwargs.
     """
     testcase_name = kwargs.get("testcase_name", "unknown")
-    x_dtype = _util.get_dtype_name(x)
-    weight_dtype = _util.get_dtype_name(weight)
-    scale_dtype = _util.get_dtype_name(antiquant_scale)
-    offset_dtype = _util.get_dtype_name(antiquant_offset)
-    bias_dtype = _util.get_dtype_name(bias)
+    x_dtype = _util.dtype_to_str(x)
+    weight_dtype = _util.dtype_to_str(weight)
+    scale_dtype = _util.dtype_to_str(antiquant_scale)
+    offset_dtype = _util.dtype_to_str(antiquant_offset)
+    bias_dtype = _util.dtype_to_str(bias)
 
     formats = kwargs.get("input_formats") or kwargs.get("tensor_formats")
     weight_format = formats[1] if formats and len(formats) > 1 else "ND"
@@ -63,12 +63,12 @@ def validate_wqbmmv2_constraints(
     if quant_scale is not None:
         warnings.warn(
             f"[{testcase_name}] 950 does not support quantScale, must be null. "
-            f"Got dtype={_util.get_dtype_name(quant_scale)}"
+            f"Got dtype={_util.dtype_to_str(quant_scale)}"
         )
     if quant_offset is not None:
         warnings.warn(
             f"[{testcase_name}] 950 does not support quantOffset, must be null. "
-            f"Got dtype={_util.get_dtype_name(quant_offset)}"
+            f"Got dtype={_util.dtype_to_str(quant_offset)}"
         )
 
     if (is_fp4_weight or is_fp8_weight) and antiquant_offset is not None:
