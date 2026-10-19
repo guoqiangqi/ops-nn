@@ -225,7 +225,7 @@ constexpr PpMatMulNS::DataFormat formatB = PpMatMulNS::DataFormat::ND;
         AscendC::SetAtomicNone();                                                                         \
         if ASCEND_IS_AIV {                                                                                \
             AscendC::SetMaskNorm();                                                                       \
-            AscendC::SetVectorMask<uint8_t>((uint64_t)-1, (uint64_t)-1);                                  \
+            AscendC::SetVectorMask<uint8_t>((uint64_t) - 1, (uint64_t) - 1);                              \
             AscendC::CrossCoreSetFlag<0x2, PIPE_MTE2>(2);                                                 \
             AscendC::CrossCoreSetFlag<0x2, PIPE_MTE2>(3);                                                 \
         }                                                                                                 \
