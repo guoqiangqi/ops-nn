@@ -22,7 +22,7 @@ uint64_t TBMMTilingKey::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
                               static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(apiLevel_),
-                              static_cast<uint64_t>(permY_));
+                              static_cast<uint64_t>(permY_), static_cast<uint64_t>(iterModel_));
 }
 
 TBMMTilingKey& TBMMTilingKey::SetApiLevel(TBMMApiLevel apiLevel)
@@ -52,5 +52,11 @@ TBMMTilingKey& TBMMTilingKey::SetBatchSplitMode(TBMMBatchSplit batchSplitMode)
 TBMMTilingKey& TBMMTilingKey::SetPermY(TBMMPermY permY)
 {
     permY_ = permY;
+    return *this;
+}
+
+TBMMTilingKey& TBMMTilingKey::SetIterModel(TBMMIterModel iterModel)
+{
+    iterModel_ = iterModel;
     return *this;
 }
