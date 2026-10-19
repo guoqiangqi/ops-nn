@@ -21,6 +21,7 @@
 #include "opdev/platform.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -56,7 +57,7 @@ static const std::vector<std::vector<op::DataType>> X_SCALE_DTYPE_SUPPORT_LIST =
     {DataType::DT_HIFLOAT8, DataType::DT_HIFLOAT8, DataType::DT_UINT64, DataType::DT_UINT64},
     {DataType::DT_HIFLOAT8, DataType::DT_HIFLOAT8, DataType::DT_UNDEFINED, DataType::DT_UINT64},
     // HIFP4
-    {DataType::DT_HIFLOAT4, DataType::DT_HIFLOAT4, DataType::DT_HIFLOAT4_SCALE, DataType::DT_HIFLOAT4_SCALE},
+    {DataType::DT_HIFLOAT4, DataType::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4_SCALE, Ops::NN::DT_HIFLOAT4_SCALE},
 };
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFP8 = {
@@ -96,8 +97,7 @@ static inline bool IsHIFP4(const aclTensor* x1, const aclTensor* x2, const aclTe
         return false;
     }
     return x1->GetDataType() == op::DataType::DT_HIFLOAT4 && x2->GetDataType() == op::DataType::DT_HIFLOAT4 &&
-           x1Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE &&
-           x2Scale->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE;
+           x1Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE && x2Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE;
 }
 
 inline static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* out,
@@ -313,10 +313,10 @@ inline static bool CheckScalex2Valid(const aclTensor* x2Scale, int64_t batch, in
             x2Scale->GetViewShape().GetDim(NUM_THREE) != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 OP_NAME, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
-                Ops::NN::FormatString("In %s scene, the shape of %s must be %s", "HIFP4", "x2Scale",
-                                      Ops::NN::FormatString("[%ld, %ld, %ld, 1]", batch, dims[(*permX2)[1]],
-                                                            dims[(*permX2)[NUM_TWO]])
-                                          .c_str())
+                Ops::NN::FormatString(
+                    "In %s scene, the shape of %s must be %s", "HIFP4", "x2Scale",
+                    Ops::NN::FormatString("[%ld, %ld, %ld, 1]", batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]])
+                        .c_str())
                     .c_str());
             return false;
         }

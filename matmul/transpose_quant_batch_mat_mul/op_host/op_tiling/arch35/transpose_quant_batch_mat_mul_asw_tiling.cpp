@@ -14,6 +14,7 @@
  */
 #include "transpose_quant_batch_mat_mul_asw_tiling.h"
 #include "transpose_quant_batch_mat_mul_common.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "transpose_quant_batch_mat_mul_tiling_strategy.h"
 #include "op_host/tiling_key.h"
@@ -309,8 +310,8 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
 {
     ge::graphStatus ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
     auto x1Scale = context_->GetOptionalInputDesc(SCALE_X1_IDX);
-    bool isMxScale = x1Scale != nullptr &&
-                     (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 || x1Scale->GetDataType() == ge::DT_HIFLOAT4_SCALE);
+    bool isMxScale = x1Scale != nullptr && (x1Scale->GetDataType() == ge::DT_FLOAT8_E8M0 ||
+                                            x1Scale->GetDataType() == Ops::NN::DT_HIFLOAT4_SCALE);
     if (isMxScale) {
         tilingData.matMulTilingData.tCubeTiling.mxTypePara = (SCALER_FACTOR_MIN << SCALER_FACTOR_N_BIT) +
                                                              (SCALER_FACTOR_MIN << SCALER_FACTOR_M_BIT);
