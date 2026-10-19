@@ -19,7 +19,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "batch_norm_grad_v3_common.h"
-#include "batch_norm_grad_v3_rc_packed_common.h"
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
