@@ -26,7 +26,7 @@
 #include "../../../common/arch35/weight_quant_batch_matmul_cube_compute_tools.h"
 #include "../tool_arch35.h"
 #include "../../weight_quant_batch_matmul_v2_constant.h"
-#include "weight_quant_batch_matmul_v2_asw_block.h"
+#include "weight_quant_batch_matmul_v2_9201_asw_block.h"
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_common.h"
 
 using AscendC::BLOCK_CUBE;

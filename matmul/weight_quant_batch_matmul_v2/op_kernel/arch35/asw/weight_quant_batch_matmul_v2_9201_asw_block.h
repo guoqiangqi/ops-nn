@@ -15,7 +15,7 @@
  */
 
 /* !
- * \file weight_quant_batch_matmul_v2_asw_block.h
+ * \file weight_quant_batch_matmul_v2_9201_asw_block.h
  * \brief
  */
 #pragma once
