@@ -81,12 +81,14 @@ constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr char kOpTypeRelu[] = "Relu";
 constexpr char kOpTypeAscendQuant[] = "AscendQuant";
 constexpr char kOpTypeFixPipe[] = "FixPipe"; // the PostCube node keeps the original FixPipe type
+constexpr char kOpTypeFusedMatMul[] = "FusedMatMul";
 constexpr char kFusedOpTypeRelu[] = "relu";
 constexpr char kFusedOpTypeQuant[] = "quant";
 constexpr char kFusedOpTypeReluQuant[] = "relu_quant";
 constexpr char kAttrEnableHf32[] = "enable_hf32";
 constexpr char kAttrOpImplMode[] = "opImplMode";
 constexpr char kAttrFusionOpList[] = "fusion_op_list";
+constexpr char kFp16FusionPrecisionMode[] = "force_fp16";
 
 constexpr uint64_t kHf32Flag = 0x40UL;
 constexpr uint32_t kMatmulCheckNumNoBias = 3;
@@ -597,6 +599,182 @@ bool CheckAbilityAccess(const GNode& matmulNode)
     return true;
 }
 
+// Prepare the matched chain's target dtype before the FE precision selection: under the
+// force_fp16 precision mode on the DAV_5102 platform, the whole-FP32 chain is temporarily
+// reduced to FP16 so the pass dtype check can pass (the FE inserts the conversion nodes
+// later). The descriptors are restored on destruction when the fusion is rejected (RAII),
+// aligned with the canndev Fp16FusionPreparation.
+class Fp16FusionPreparation {
+public:
+    Fp16FusionPreparation(const GNodePtr& matmulNode, const GNodePtr& reluNode, const GNodePtr& quantNode,
+                          const CustomPassContext& passContext)
+        : matmulNode_(matmulNode), reluNode_(reluNode), quantNode_(quantNode), passContext_(passContext)
+    {}
+
+    ~Fp16FusionPreparation()
+    {
+        if (committed_ || descBackups_.empty()) {
+            return;
+        }
+        for (const auto& backup : descBackups_) {
+            if (backup.isInput) {
+                backup.node->UpdateInputDesc(backup.index, backup.desc);
+            } else {
+                backup.node->UpdateOutputDesc(backup.index, backup.desc);
+            }
+        }
+    }
+
+    void Prepare()
+    {
+        // Only the DAV_5102 (s8s4 postcube) path under force_fp16 with a consistently FP32 chain
+        // needs the preparation; the customize dtype overrides and the _keep_dtype attr forbid it.
+        if (GetPrecisionModeStr(passContext_) != kFp16FusionPrecisionMode || !CanReducePrecision(matmulNode_) ||
+            !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
+            return;
+        }
+        if (GetCustomizeDtypeByOpType(passContext_, kOpTypeFusedMatMul, customDtype_)) {
+            return;
+        }
+        const size_t inputNum = matmulNode_->GetInputsSize();
+        const GNodePtr nextNode = (reluNode_ != nullptr) ? reluNode_ : quantNode_;
+        auto consumers = matmulNode_->GetOutDataNodesAndPortIndexs(0);
+        if (inputNum < kBaseNodeNum + 1 || inputNum > kBaseNodeNum + 1 || consumers.size() != 1 ||
+            consumers[0].first != nextNode) {
+            return;
+        }
+        if (reluNode_ != nullptr && quantNode_ != nullptr) {
+            auto reluConsumers = reluNode_->GetOutDataNodesAndPortIndexs(0);
+            if (reluConsumers.size() != 1 || reluConsumers[0].first != quantNode_) {
+                return;
+            }
+        }
+        // The new path is only for a consistently FP32 chain under force_fp16.
+        for (size_t i = 0; i < inputNum; i++) {
+            const auto anchor = matmulNode_->GetInDataNodesAndPortIndexs(static_cast<int64_t>(i)).first;
+            if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
+                continue;
+            }
+            if (anchor == nullptr || !SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
+                descBackups_.clear();
+                return;
+            }
+        }
+        if (!SaveFloatDesc(matmulNode_, 0, false) ||
+            (reluNode_ != nullptr && (!SaveFloatDesc(reluNode_, 0, true) || !SaveFloatDesc(reluNode_, 0, false))) ||
+            (quantNode_ != nullptr && !SaveFloatDesc(quantNode_, 0, true))) {
+            descBackups_.clear();
+            return;
+        }
+        for (const auto& backup : descBackups_) {
+            TensorDesc desc = backup.desc;
+            desc.SetDataType(DT_FLOAT16);
+            if (backup.isInput) {
+                backup.node->UpdateInputDesc(backup.index, desc);
+            } else {
+                backup.node->UpdateOutputDesc(backup.index, desc);
+            }
+        }
+        OPS_LOG_I(kPassName, "Prepare FP16 fusion for the node under force_fp16.");
+    }
+
+    // After the fusion succeeds, keep the FP16 dtype on the FusedMatMul inputs (the boundary
+    // replacement may inherit the original FP32 peer descs) and on the output when there is no
+    // quant node in the chain.
+    Status UpdateFusedNodeDtype(GNode& fusedNode) const
+    {
+        if (!IsPrepared()) {
+            return SUCCESS;
+        }
+        for (const auto& backup : descBackups_) {
+            if (backup.nodeName != GetNodeName(*matmulNode_) || !backup.isInput) {
+                continue;
+            }
+            TensorDesc inputDesc;
+            if (fusedNode.GetInputDesc(backup.index, inputDesc) != SUCCESS) {
+                return FAILED;
+            }
+            inputDesc.SetDataType(DT_FLOAT16);
+            fusedNode.UpdateInputDesc(backup.index, inputDesc);
+        }
+        if (quantNode_ == nullptr) {
+            TensorDesc outputDesc;
+            if (fusedNode.GetOutputDesc(0, outputDesc) != SUCCESS) {
+                return FAILED;
+            }
+            outputDesc.SetDataType(DT_FLOAT16);
+            fusedNode.UpdateOutputDesc(0, outputDesc);
+        }
+        return SUCCESS;
+    }
+
+    bool IsPrepared() const { return !descBackups_.empty(); }
+    void Commit() { committed_ = true; }
+
+private:
+    struct DescBackup {
+        GNodePtr node;
+        std::string nodeName;
+        int64_t index;
+        bool isInput;
+        TensorDesc desc;
+    };
+
+    // The customize dtype overrides and the _keep_dtype attr forbid the precision reduction.
+    bool CanReducePrecision(const GNodePtr& node) const
+    {
+        if (node == nullptr) {
+            return true;
+        }
+        int64_t keepDtype = 0;
+        (void)node->GetAttr("_keep_dtype", keepDtype);
+        CustomizeDtype customDtype;
+        CustomizeDtype nameDtype;
+        return keepDtype == 0 && !GetCustomizeDtypeByOpName(passContext_, GetNodeName(*node), nameDtype) &&
+               !GetCustomizeDtypeByOpType(passContext_, GetNodeType(*node), customDtype);
+    }
+
+    bool SaveFloatDesc(const GNodePtr& node, int64_t index, bool isInput)
+    {
+        if (node == nullptr) {
+            return false;
+        }
+        TensorDesc desc;
+        const Status ret = isInput ? node->GetInputDesc(index, desc) : node->GetOutputDesc(index, desc);
+        if (ret != SUCCESS || desc.GetDataType() != DT_FLOAT) {
+            return false;
+        }
+        descBackups_.push_back({node, GetNodeName(*node), index, isInput, desc});
+        return true;
+    }
+
+    static std::string GetNodeName(const GNode& node)
+    {
+        AscendString name;
+        if (node.GetName(name) != SUCCESS) {
+            return "";
+        }
+        return std::string(name.GetString());
+    }
+
+    static std::string GetNodeType(const GNode& node)
+    {
+        AscendString type;
+        if (node.GetType(type) != SUCCESS) {
+            return "";
+        }
+        return std::string(type.GetString());
+    }
+
+    GNodePtr matmulNode_;
+    GNodePtr reluNode_;
+    GNodePtr quantNode_;
+    const CustomPassContext& passContext_;
+    CustomizeDtype customDtype_;
+    std::vector<DescBackup> descBackups_;
+    bool committed_ = false;
+};
+
 // Swap the Relu->AscendQuant chain into AscendQuant->Relu before the postcube chain matching:
 // the postcube units require the quant (pre_conv) before the activation (pre_act). The swap is
 // mathematically equal when the quant scale is not negative. Aligned with the canndev
@@ -918,7 +1096,7 @@ Status PostCubeFusionImpl(GraphPtr& graph, const GNode& matmulNode, CustomPassCo
 }
 
 // [s8s4 PostCube path] Replace {matmul + FixPipe} with a single FusedMatMul node.
-Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode)
+Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const Fp16FusionPreparation& fp16Preparation)
 {
     // NOTE: the PostCube node has already been created in the graph at this point, any failure
     // below must abort the pass with FAILED (a half-done FixPipe node must not be left behind
@@ -1061,6 +1239,11 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode)
     FUSION_PASS_CHECK(!CopyOtherAttrs(matmulNode, fusedMatMulNode, kPassName),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return FAILED);
 
+    // Under force_fp16 keep the FP16 dtype on the FusedMatMul inputs/output (the boundary
+    // replacement may inherit the original FP32 peer descs), aligned with canndev.
+    FUSION_PASS_CHECK(fp16Preparation.UpdateFusedNodeDtype(fusedMatMulNode) != SUCCESS,
+                      OPS_LOG_E(kPassName, "Failed to set FP16 fusion target dtype."), return FAILED);
+
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
     FUSION_PASS_CHECK(SubgraphRewriter::Replace(boundary, *replaceGraph) != SUCCESS,
                       OPS_LOG_E(kPassName, "SubgraphRewriter replace failed."), return FAILED);
@@ -1105,6 +1288,36 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
+        // Resolve the post-op nodes of the current matmul node for the FP16 preparation.
+        GNodePtr prepareReluNode = nullptr;
+        GNodePtr prepareQuantNode = nullptr;
+        {
+            auto outs = matmulNode.GetOutDataNodesAndPortIndexs(0);
+            if (outs.size() == 1 && outs[0].first != nullptr) {
+                AscendString firstType;
+                if (outs[0].first->GetType(firstType) == SUCCESS && firstType == kOpTypeRelu) {
+                    prepareReluNode = outs[0].first;
+                    auto reluOuts = prepareReluNode->GetOutDataNodesAndPortIndexs(0);
+                    if (reluOuts.size() == 1 && reluOuts[0].first != nullptr) {
+                        AscendString secondType;
+                        if (reluOuts[0].first->GetType(secondType) == SUCCESS && secondType == kOpTypeAscendQuant) {
+                            prepareQuantNode = reluOuts[0].first;
+                        }
+                    }
+                } else if (firstType == kOpTypeAscendQuant) {
+                    prepareQuantNode = outs[0].first;
+                }
+            }
+        }
+
+        // Prepare the FP32 chain for the force_fp16 fusion before the dtype check (aligned with
+        // canndev: the descriptors are restored automatically when the fusion is rejected).
+        const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
+        Fp16FusionPreparation fp16Preparation(
+            (matmulNodePtr != nullptr) ? matmulNodePtr : std::make_shared<GNode>(matmulNode), prepareReluNode,
+            prepareQuantNode, passContext);
+        fp16Preparation.Prepare();
+
         // Swap the Relu->AscendQuant chain into quant-first so the postcube chain matching can
         // fold the full chain (the units require quant before activation).
         SwapReluQuantChain(graph, matmulNode);
@@ -1112,15 +1325,20 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
         // Fold the post-cube chain into a FixPipe node.
         Status preRes = PostCubeFusionImpl(graph, matmulNode, passContext);
         if (preRes == FAILED) {
+            // The PostCube node creation may have changed the graph, abort without restoring
+            // the stale descriptors (aligned with canndev).
+            fp16Preparation.Commit();
             OPS_LOG_E(kPassName, "PostCubeFusionImpl failed.");
             return FAILED;
         }
         if (preRes == GRAPH_NOT_CHANGED) {
             continue;
         }
+        // The FixPipe node has consumed the original post-op nodes: further errors must abort.
+        fp16Preparation.Commit();
 
         // Replace {matmul + FixPipe} with FusedMatMul.
-        Status replaceRes = ReplacePostCubeWithFusedMatMul(graph, matmulNode);
+        Status replaceRes = ReplacePostCubeWithFusedMatMul(graph, matmulNode, fp16Preparation);
         if (replaceRes == FAILED) {
             OPS_LOG_E(kPassName, "ReplacePostCubeWithFusedMatMul failed.");
             return FAILED;
