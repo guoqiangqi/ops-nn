@@ -463,9 +463,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<uint16_t> vregInput;
-        AscendC::Reg::RegTensor<uint16_t> vregInput1;
-        AscendC::Reg::RegTensor<uint16_t> vregInput2;
-        AscendC::Reg::RegTensor<uint16_t> vregInput3;
         AscendC::Reg::RegTensor<uint16_t> vregAbs;
         AscendC::Reg::RegTensor<uint16_t> vregAbsMask;
         AscendC::Reg::RegTensor<uint16_t> vregTileMax0;
@@ -488,22 +485,22 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         for (uint16_t block = 0; block < fullLoopNum; block += 4) {
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + block * vlB16);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput1,
-                                                                                 xLocalAddr + (block + 1) * vlB16);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput2,
-                                                                                 xLocalAddr + (block + 2) * vlB16);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput3,
-                                                                                 xLocalAddr + (block + 3) * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::And(vregAbs, vregInput1, vregAbsMask, maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (block + 1) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::And(vregAbs, vregInput2, vregAbsMask, maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (block + 2) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::And(vregAbs, vregInput3, vregAbsMask, maskFull);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
+                                                                                 xLocalAddr + (block + 3) * vlB16);
+            AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                                maskFull);
         }
