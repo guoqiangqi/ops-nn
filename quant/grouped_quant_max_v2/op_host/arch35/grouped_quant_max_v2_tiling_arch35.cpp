@@ -350,8 +350,8 @@ void GroupedQuantMaxV2Regbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
     uint32_t kernelPathKey = GROUPED_QUANT_MAX_V2_PATH_GENERIC;
-    if (xDtype_ == ge::DT_BF16 && !hasScale_ && hasGroupList_ && numGroups_ >= actualCoreNum_ &&
-        actualCoreNum_ > 0) {
+    if (xDtype_ == ge::DT_BF16 && !hasScale_ && hasGroupList_ && actualCoreNum_ > 0 &&
+        numGroups_ >= actualCoreNum_ && numGroups_ <= actualCoreNum_ * 2) {
         kernelPathKey = GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER;
     }
     tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, kernelPathKey);
