@@ -225,6 +225,12 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
     CheckOptionalInputs();
 
     for (uint64_t i = 0; i < tensorNum_; i++) {
+        auto stateStepsShapePtr = context_->GetDynamicInputShape(INPUT_STATE_STEPS_IDX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, stateStepsShapePtr);
+        OP_CHECK_IF(stateStepsShapePtr->GetStorageShape().GetShapeSize() != 1,
+                    OP_LOGE(context_, "each state_steps tensor must contain exactly one element."),
+                    return ge::GRAPH_FAILED);
+
         auto paramsShapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, paramsShapePtr);
         gert::Shape paramsShape = paramsShapePtr->GetStorageShape();

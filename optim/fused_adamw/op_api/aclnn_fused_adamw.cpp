@@ -187,8 +187,15 @@ static bool CheckAttr(double lr, double beta1, double beta2, double weightDecay,
 }
 
 static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                       const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef)
+                       const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef,
+                       const aclTensorList* stateSteps)
 {
+    for (uint64_t i = 0; i < stateSteps->Size(); i++) {
+        if ((*stateSteps)[i]->GetViewShape().GetShapeSize() != 1) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "each stateSteps tensor must contain exactly one element.");
+            return false;
+        }
+    }
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
         op::Shape expectShape = (*paramsRef)[i]->GetViewShape();
         if ((*grads)[i]->GetViewShape() != expectShape || (*expAvgsRef)[i]->GetViewShape() != expectShape ||
@@ -215,7 +222,8 @@ static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorLi
               ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
               ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps),
+              ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 

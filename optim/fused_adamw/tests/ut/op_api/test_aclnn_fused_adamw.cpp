@@ -316,6 +316,30 @@ TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_diff_params_grad_shape)
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_empty_state_step)
+{
+    vector<int64_t> paramDims = {2, 2};
+    auto params = TensorDesc(paramDims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto grads = TensorDesc(paramDims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgs = TensorDesc(paramDims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto expAvgSqs = TensorDesc(paramDims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto maxExpAvgSqs = TensorDesc(paramDims, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto emptyStep = TensorDesc(vector<int64_t>{0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto paramsList = TensorListDesc({params});
+    auto gradsList = TensorListDesc({grads});
+    auto expAvgsList = TensorListDesc({expAvgs});
+    auto expAvgSqsList = TensorListDesc({expAvgSqs});
+    auto maxExpAvgSqsList = TensorListDesc({maxExpAvgSqs});
+    auto stateStepsList = TensorListDesc({emptyStep});
+    auto ut = OP_API_UT(aclnnFusedAdamw,
+                        INPUT(paramsList, gradsList, expAvgsList, expAvgSqsList, maxExpAvgSqsList, stateStepsList,
+                              nullptr, nullptr, 0.01f, 0.9f, 0.999f, 0.01f, 1e-8f, false, false),
+                        OUTPUT());
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_fused_adamw_test, ascend910B2_fused_adamw_test_success)
 {
     vector<vector<int64_t>> selfDims = {{2, 2}, {1}, {8, 8}};
