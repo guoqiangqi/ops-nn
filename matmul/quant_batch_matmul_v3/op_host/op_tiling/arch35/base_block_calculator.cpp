@@ -15,6 +15,7 @@
 #include "base_block_calculator.h"
 
 #include <algorithm>
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "error_util.h"
 #include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
@@ -65,7 +66,8 @@ double GetMemoryComputeScore(uint64_t baseM, uint64_t baseN)
 
 double GetDtypeBytes(ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2 ||
+        dtype == Ops::NN::DT_HIFLOAT4) {
         return FOUR_BIT_DTYPE_BYTES;
     }
     return static_cast<double>(ge::GetSizeByDataType(dtype));
@@ -338,8 +340,9 @@ uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
 {
-    return inputParams_.isMxPerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
-                                       GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK, inputParams_.aDtype);
+    return HasPerGroupScale(inputParams_) ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+                                            GetShapeWithDataType(qmmv3_tiling_const::CUBE_REDUCE_BLOCK,
+                                                                 inputParams_.aDtype);
 }
 
 bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
@@ -365,8 +368,12 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
 
 void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
 {
-    const bool enableLoadBalance = inputParams_.isMxPerGroup || mode == BaseBlockMode::CUBE_BASIC;
-    if (!enableLoadBalance || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (compileInfo_.npuArch != NpuArch::DAV_3510 && compileInfo_.npuArch != NpuArch::DAV_9201 &&
+        compileInfo_.npuArch != NpuArch::DAV_9202) {
+        return;
+    }
+    const bool enableLoadBalance = HasPerGroupScale(inputParams_) || mode == BaseBlockMode::CUBE_BASIC;
+    if (!enableLoadBalance) {
         return;
     }
     // For pure Cube K-inner operands, conservatively keep the original base below the unscaled K threshold.
@@ -569,7 +576,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
-    if (IsMxBackwardTrans()) {
+    if (IsMxBackwardTrans() || IsHif4BackwardTrans()) {
         baseKAlignNum = GetShapeWithDataType(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, inputParams_.aDtype);
     }
     OP_TILING_CHECK(
@@ -845,6 +852,11 @@ bool BaseBlockCalculator::CalculateOptimalSplit(uint64_t& baseM, uint64_t& baseN
 bool BaseBlockCalculator::IsMxBackwardTrans() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
+}
+
+bool BaseBlockCalculator::IsHif4BackwardTrans() const
+{
+    return inputParams_.isHif4PerGroup && inputParams_.transA && !inputParams_.transB;
 }
 
 } // namespace optiling
