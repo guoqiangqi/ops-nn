@@ -45,6 +45,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     gert::StorageShape input7_shape = {{1}, {1}};
     gert::StorageShape input8_shape = {{1}, {1}};
     gert::StorageShape input9_shape = {{1}, {1}};
+    gert::StorageShape input10_shape = {{1}, {1}};
     gert::StorageShape output0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape output1_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape output2_shape = {{16, 8, 375}, {16, 8, 375}};
@@ -94,10 +95,11 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(10, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape,
-                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape})
+                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape,
+                                    &input10_shape})
                       .OutputShapes({&output0_shape, &output1_shape, &output2_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -111,6 +113,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
                       .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -139,6 +142,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     gert::StorageShape input7_shape = {{1}, {1}};
     gert::StorageShape input8_shape = {{1}, {1}};
     gert::StorageShape input9_shape = {{1}, {1}};
+    gert::StorageShape input10_shape = {{1}, {1}};
     gert::StorageShape output0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape output1_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape output2_shape = {{16, 8, 375}, {16, 8, 375}};
@@ -186,10 +190,11 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(10, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape,
-                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape})
+                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape,
+                                    &input10_shape})
                       .OutputShapes({&output0_shape, &output1_shape, &output2_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -203,6 +208,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
                       .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -231,6 +237,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     gert::StorageShape input7_shape = {{1}, {1}};
     gert::StorageShape input8_shape = {{1}, {1}};
     gert::StorageShape input9_shape = {{1}, {1}};
+    gert::StorageShape input10_shape = {{1}, {1}};
     gert::StorageShape output0_shape = {{16, 8, 32, 16}, {16, 8, 32, 16}};
     gert::StorageShape output1_shape = {{16, 8, 32, 16}, {16, 8, 32, 16}};
     gert::StorageShape output2_shape = {{16, 8, 32, 16}, {16, 8, 32, 16}};
@@ -278,10 +285,11 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(10, 3)
-                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes({&input0_shape, &input1_shape, &input2_shape, &input3_shape, &input4_shape,
-                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape})
+                                    &input5_shape, &input6_shape, &input7_shape, &input8_shape, &input9_shape,
+                                    &input10_shape})
                       .OutputShapes({&output0_shape, &output1_shape, &output2_shape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -295,6 +303,7 @@ TEST_F(AdamApplyOneWithDecayAssignTilingTest, AdamApplyOneWithDecayAssign_tiling
                       .NodeInputTd(7, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(8, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(9, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
