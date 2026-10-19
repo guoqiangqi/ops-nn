@@ -388,16 +388,6 @@ static bool CheckMicroScalingCondition(const aclTensor* weight, const aclTensor*
                      kOpName, "antiquantOffsetOptional", "not null",
                      "When the quant mode is fp4 micro-scaling, the value of antiquantOffsetOptional must be null"),
                  return false);
-        int64_t kWeight = GetWeightK(weight);
-        int64_t nWeight = GetWeightN(weight);
-        if (!IsSupportV9201()) {
-            OP_CHECK(kWeight % N_ALIGN_VALUE == 0 && nWeight % N_ALIGN_VALUE == 0,
-                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                         kOpName, "weight N, weight K",
-                         (std::to_string(nWeight) + ", " + std::to_string(kWeight)).c_str(),
-                         "When FP4 micro-scaling is used, N and K must each be divisible by 64"),
-                     return false);
-        }
     }
 
     return true;
