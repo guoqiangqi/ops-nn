@@ -14,7 +14,7 @@
  */
 #include "log/log.h"
 #include "infershape_broadcast_util.h"
-#include "platform/platform_info.h"
+#include "common/inc/op_graph/arch_utils.h"
 #include "register/op_impl_registry.h"
 #include <string>
 #include <vector>
@@ -23,6 +23,9 @@
 using namespace ge;
 using namespace Ops::Base;
 namespace ops {
+// NpuArch 3510 覆盖对应平台(AI Core infershape 分支判断)
+const std::set<std::string> kSupportedNpuArchs = {"3510"};
+
 static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* context, int64_t input_idx,
                                                     int64_t output_idx)
 {
@@ -54,20 +57,7 @@ static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* con
 static ge::graphStatus InferShapeForGeluGradV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do GeluGradV2InferShape");
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo optional_info;
-    if ((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
-         ge::GRAPH_SUCCESS)) {
-        const std::string msgOpName = std::string(
-            (context->GetNodeName() == nullptr ? "gelu_grad_v2" : context->GetNodeName()));
-        const std::string msgReason = (std::string(__func__) + ": " + "Cannot get platform info!");
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
-        return ge::GRAPH_FAILED;
-    };
-    OP_LOGD(context->GetNodeName(), "soc version is %s", platform_info.str_info.short_soc_version.c_str());
-    if (platform_info.str_info.short_soc_version == "Ascend950") {
+    if (CheckNpuArch("GeluGradV2", kSupportedNpuArchs)) {
         const size_t inputCount = 2;
         std::vector<const gert::Shape*> to_broadcast_shapes(inputCount);
         for (size_t i = 0; i < inputCount; i++) {
