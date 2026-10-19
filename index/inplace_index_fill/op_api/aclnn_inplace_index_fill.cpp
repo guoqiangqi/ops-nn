@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file aclnn_index_fill.cpp
+ * \file aclnn_inplace_index_fill.cpp
  * \brief
  */
 
-#include "aclnn_index_fill.h"
+#include "aclnn_inplace_index_fill.h"
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"

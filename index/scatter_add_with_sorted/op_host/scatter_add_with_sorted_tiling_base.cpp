@@ -15,6 +15,7 @@
 
 #include "scatter_add_with_sorted_tiling_base.h"
 #include "log/log.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include <string>
 
 using namespace AscendC;
@@ -64,7 +65,7 @@ ge::graphStatus ScatterAddWithSortedBaseTiling::GetPlatformInfo()
         OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(opName, "tiling", "platform_info", "null", "fail to get platform info"),
         return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend96_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isAscend96_ = ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201;
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((aivNum <= 0), OP_LOGE_FOR_INVALID_VALUE(opName, "aivNum", std::to_string(aivNum).c_str(), "> 0"),
                 return ge::GRAPH_FAILED);
