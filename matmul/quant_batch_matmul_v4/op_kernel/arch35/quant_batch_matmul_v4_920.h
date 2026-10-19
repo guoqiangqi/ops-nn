@@ -62,6 +62,7 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, 
     REGISTER_TILING_DEFAULT(qbmmv4_tiling::QuantBatchMatmulV4TilingDataParams);
 
 #if (defined(IS_MX_TYPE) || defined(IS_FP8FP4_TYPE))
+#if (defined(IS_MX_TYPE))
     if constexpr (QUANT_TYPE == QBMMV4_MX) {
         AscendC::TPipe tPipe;
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
@@ -70,7 +71,9 @@ __aicore__ inline void InvokeWeightQuantMatmulOpImpl920(GM_ADDR x1, GM_ADDR x2, 
             op;
         op.Init(x1, x2, bias, x1_scale, x2_scale, y, userWS, &tilingDataIn, &tPipe);
         op.Process();
-    } else if constexpr (QUANT_TYPE == QBMMV4_TCG) {
+    }
+#endif
+    if constexpr (QUANT_TYPE == QBMMV4_TCG) {
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
         GET_TILING_DATA_WITH_STRUCT(qbmmv4_tiling::QuantBatchMatmulV4PerGroupTilingDataParams, tilingDataIn, tiling);
         QuantBatchMatmulV4GeneralKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, TRANS_B, DTYPE_Y> op;
