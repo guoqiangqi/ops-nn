@@ -100,3 +100,15 @@ repos:
         additional_dependencies: [pytest==8.3.5]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
+
+  - repo: local
+    hooks:
+      - id: graph-proto-cmake-tests
+        name: Graph proto CMake integration tests
+        entry: python -m unittest discover -s tests/ut/cmake -p test_merge_graph_headers.py -v
+        language: python
+        additional_dependencies: [cmake==3.27.9]
+        files: ^(cmake/gen_ops_info\.cmake|scripts/util/merge_proto\.py|common/inc/op_graph/op_nn_proto_extend\.h|activation/relu_grad/op_graph/relu_grad_proto\.h|tests/ut/cmake/test_merge_graph_headers\.py|\.pre-commit-config\.yaml)$
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
