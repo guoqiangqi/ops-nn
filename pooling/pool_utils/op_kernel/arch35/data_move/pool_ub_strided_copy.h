@@ -30,10 +30,10 @@ constexpr int32_t POOL_COPY_B64 = 8;
  * 功能：UB 内按 batch/row 跨步拷贝，主循环按 repeatElm 对齐搬入，尾段按 tailCols 搬入。
  */
 template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, uint32_t srcBatchStride,
-                                  uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
-                                  uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch, uint16_t rows,
-                                  uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
+__simd_callee__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, uint32_t srcBatchStride,
+                                       uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstRowStride,
+                                       uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch, uint16_t rows,
+                                       uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == POOL_COPY_B64,
                                               AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumTwo>,

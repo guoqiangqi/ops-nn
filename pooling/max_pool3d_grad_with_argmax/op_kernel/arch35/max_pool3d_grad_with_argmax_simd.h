@@ -62,7 +62,7 @@ constexpr AscendC::Reg::CastTrait castTraitU32U16 = {
 };
 
 template <typename T2>
-__aicore__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
+__simd_callee__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 {
     Reg::MaskReg reg;
     if constexpr (std::is_same<T2, int64_t>::value) {
@@ -74,8 +74,8 @@ __aicore__ inline Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
-                                   Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
+__simd_callee__ inline void GradientAcc(__ubuf__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
+                                        Reg::RegTensor<T>& argmaxReg, Reg::MaskReg& pregArgmax)
 {
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
@@ -85,10 +85,10 @@ __aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, Reg::RegTensor<c
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
-                                          __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
-                                          Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::MaskReg& pregT1,
-                                          Reg::MaskReg& pregT2)
+__simd_callee__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<computeType>& gradReg,
+                                               __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                               Reg::RegTensor<uint32_t>& parallelRegIndex, Reg::MaskReg& pregT1,
+                                               Reg::MaskReg& pregT2)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
@@ -116,14 +116,14 @@ __aicore__ inline void GetConCurrentInput(Reg::RegTensor<int32_t>& argmaxReg, Re
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace {
 
 template <const uint32_t IS_MUL_NC = 0>
-__aicore__ inline void IndexConvNcdhwFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& dTmpReg,
-                                             Reg::RegTensor<uint32_t>& hTmpReg, Reg::RegTensor<uint32_t>& wTmpReg,
-                                             Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW,
-                                             Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
-                                             int32_t hwOutputAligned, int32_t wOutputAligned, int32_t wOutput,
-                                             int32_t hwOutput, int32_t baseOffset, int32_t highOutputPlaneActual,
-                                             int32_t highArgmaxPlaneActual, Reg::RegTensor<uint32_t>& magicHighReg,
-                                             int16_t shiftHigh)
+__simd_callee__ inline void IndexConvNcdhwFastDiv(Reg::RegTensor<int32_t>& argmaxReg, Reg::RegTensor<uint32_t>& dTmpReg,
+                                                  Reg::RegTensor<uint32_t>& hTmpReg, Reg::RegTensor<uint32_t>& wTmpReg,
+                                                  Reg::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW,
+                                                  Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
+                                                  int32_t hwOutputAligned, int32_t wOutputAligned, int32_t wOutput,
+                                                  int32_t hwOutput, int32_t baseOffset, int32_t highOutputPlaneActual,
+                                                  int32_t highArgmaxPlaneActual, Reg::RegTensor<uint32_t>& magicHighReg,
+                                                  int16_t shiftHigh)
 {
     Reg::MaskReg allMask = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
     Reg::RegTensor<uint32_t> remU32;
@@ -169,11 +169,11 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
     return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
 };
 
-__aicore__ inline void FilterMask3D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>& dTmpReg,
-                                    Reg::RegTensor<uint32_t>& hTmpReg, Reg::RegTensor<uint32_t>& wTmpReg,
-                                    Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg,
-                                    Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& dUpperReg,
-                                    Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
+__simd_callee__ inline void FilterMask3D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>& dTmpReg,
+                                         Reg::RegTensor<uint32_t>& hTmpReg, Reg::RegTensor<uint32_t>& wTmpReg,
+                                         Reg::RegTensor<int32_t>& dLowerReg, Reg::RegTensor<int32_t>& hLowerReg,
+                                         Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& dUpperReg,
+                                         Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg hMask;
@@ -191,15 +191,13 @@ __aicore__ inline void FilterMask3D(Reg::MaskReg& preg, Reg::RegTensor<uint32_t>
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoSingleNCNchwFastDiv(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                             __ubuf__ T2* argmaxAddr, Reg::RegTensor<uint32_t>& parallelRegIndex,
-                                             uint32_t argmaxMaskCount, Reg::RegTensor<uint32_t>& magicHWReg,
-                                             int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW,
-                                             int32_t hwOutputAligned, int32_t wOutputAligned, int32_t wOutput,
-                                             int32_t hwOutput, int32_t baseOffset, Reg::RegTensor<int32_t>& dLowerReg,
-                                             Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg,
-                                             Reg::RegTensor<int32_t>& dUpperReg, Reg::RegTensor<int32_t>& hUpperReg,
-                                             Reg::RegTensor<int32_t>& wUpperReg)
+__simd_callee__ inline void DoSingleNCNchwFastDiv(
+    __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+    Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount, Reg::RegTensor<uint32_t>& magicHWReg,
+    int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t hwOutputAligned,
+    int32_t wOutputAligned, int32_t wOutput, int32_t hwOutput, int32_t baseOffset, Reg::RegTensor<int32_t>& dLowerReg,
+    Reg::RegTensor<int32_t>& hLowerReg, Reg::RegTensor<int32_t>& wLowerReg, Reg::RegTensor<int32_t>& dUpperReg,
+    Reg::RegTensor<int32_t>& hUpperReg, Reg::RegTensor<int32_t>& wUpperReg)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
@@ -237,7 +235,7 @@ __aicore__ inline void DoSingleNCNchwFastDiv(__ubuf__ computeType* yAddr, __ubuf
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulNCNcdhwFastDiv(
+__simd_callee__ inline void DoMulNCNcdhwFastDiv(
     __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
     Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount, Reg::RegTensor<uint32_t>& magicHWReg,
     int16_t shiftHW, Reg::RegTensor<uint32_t>& magicWReg, int16_t shiftW, int32_t hwOutputAligned,
@@ -297,7 +295,7 @@ __aicore__ inline void GenInitial2DHighIndices(Reg::RegTensor<T>& indexReg, int6
 }
 
 template <typename T>
-__aicore__ inline void Gen2DHighIndexOne(Reg::RegTensor<T>& indexReg, int64_t highStride)
+__simd_callee__ inline void Gen2DHighIndexOne(Reg::RegTensor<T>& indexReg, int64_t highStride)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
@@ -319,7 +317,7 @@ __aicore__ inline DivMagic PrecomputeDiv(uint32_t divisor)
     return dm;
 }
 
-__aicore__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor<int32_t>& src, const DivMagic& dm)
+__simd_callee__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor<int32_t>& src, const DivMagic& dm)
 {
     Reg::RegTensor<uint32_t> tmp;
     Reg::RegTensor<uint32_t> magicReg;
@@ -330,8 +328,9 @@ __aicore__ inline void FastDivInt32(Reg::RegTensor<int32_t>& res, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void GenInitial2DHighIndicesFast(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate,
-                                                   int64_t fullBatchColNum, const DivMagic& divW)
+__simd_callee__ inline void GenInitial2DHighIndicesFast(Reg::RegTensor<T>& indexReg, int64_t highStride,
+                                                        int64_t colGenRate, int64_t fullBatchColNum,
+                                                        const DivMagic& divW)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -346,8 +345,9 @@ __aicore__ inline void GenInitial2DHighIndicesFast(Reg::RegTensor<T>& indexReg, 
 }
 
 template <typename T>
-__aicore__ inline void GenInitial2DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
-                                               int64_t colNumAligned, int64_t fullBatchColNum, const DivMagic& divW)
+__simd_callee__ inline void GenInitial2DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
+                                                    int64_t colNumAligned, int64_t fullBatchColNum,
+                                                    const DivMagic& divW)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -362,10 +362,10 @@ __aicore__ inline void GenInitial2DIndicesFast(Reg::RegTensor<T>& indexReg, int6
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
-                                               int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
-                                               int64_t fullBatchColNum, int64_t colNumAligned, const DivMagic& divWH,
-                                               const DivMagic& divW)
+__simd_callee__ inline void GenInitial3DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+                                                    int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
+                                                    int64_t fullBatchColNum, int64_t colNumAligned,
+                                                    const DivMagic& divWH, const DivMagic& divW)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -392,9 +392,9 @@ __aicore__ inline void GenInitial3DIndicesFast(Reg::RegTensor<T>& indexReg, int6
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
-                                         int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount,
-                                         const DivMagic& divH)
+__simd_callee__ inline void Gen3DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+                                              int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount,
+                                              const DivMagic& divH)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -412,9 +412,10 @@ __aicore__ inline void Gen3DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t dG
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DHighIndicesFast(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate,
-                                                   int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
-                                                   int64_t fullBatchRowNum, const DivMagic& divWH, const DivMagic& divW)
+__simd_callee__ inline void GenInitial3DHighIndicesFast(Reg::RegTensor<T>& indexReg, int64_t highStride,
+                                                        int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
+                                                        int64_t fullBatchColNum, int64_t fullBatchRowNum,
+                                                        const DivMagic& divWH, const DivMagic& divW)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> highReg;
@@ -446,8 +447,8 @@ __aicore__ inline void GenInitial3DHighIndicesFast(Reg::RegTensor<T>& indexReg, 
 }
 
 template <typename T>
-__aicore__ inline void Gen3DHighIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate,
-                                             int64_t colNumAligned, int64_t fullBatchRowNum, const DivMagic& divH)
+__simd_callee__ inline void Gen3DHighIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate,
+                                                  int64_t colNumAligned, int64_t fullBatchRowNum, const DivMagic& divH)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> highReg;
@@ -468,10 +469,11 @@ __aicore__ inline void Gen3DHighIndexOneFast(Reg::RegTensor<T>& indexReg, int64_
 }
 
 template <typename T>
-__aicore__ inline void GenInitial4DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
-                                               int64_t colNumAligned, int64_t fullBatchColNum, int64_t fullBatchRowNum,
-                                               int64_t fullBatchDepthNum, int64_t depthStride, int64_t highStride,
-                                               const DivMagic& divDHW, const DivMagic& divHW, const DivMagic& divW)
+__simd_callee__ inline void GenInitial4DIndicesFast(Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
+                                                    int64_t colNumAligned, int64_t fullBatchColNum,
+                                                    int64_t fullBatchRowNum, int64_t fullBatchDepthNum,
+                                                    int64_t depthStride, int64_t highStride, const DivMagic& divDHW,
+                                                    const DivMagic& divHW, const DivMagic& divW)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
@@ -511,9 +513,9 @@ __aicore__ inline void GenInitial4DIndicesFast(Reg::RegTensor<T>& indexReg, int6
 }
 
 template <typename T>
-__aicore__ inline void Gen4DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
-                                         int64_t fullBatchRowNum, int64_t fullBatchDepthNum, int64_t depthStride,
-                                         int64_t highStride, const DivMagic& divHD, const DivMagic& divH)
+__simd_callee__ inline void Gen4DIndexOneFast(Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
+                                              int64_t fullBatchRowNum, int64_t fullBatchDepthNum, int64_t depthStride,
+                                              int64_t highStride, const DivMagic& divHD, const DivMagic& divH)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();

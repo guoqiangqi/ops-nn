@@ -47,10 +47,10 @@ public:
     __aicore__ inline void Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y);
     __aicore__ inline void Process();
     __aicore__ inline void ForwardScalarCompute();
-    __aicore__ inline void ConvertIndexWithoutPadAlignInt32(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                            int32_t left, int32_t wInput, int32_t hIndexBase,
-                                                            Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset,
-                                                            uint32_t magic, uint32_t shift);
+    __simd_callee__ inline void ConvertIndexWithoutPadAlignInt32(Reg::RegTensor<int32_t>& srcReg,
+                                                                 uint32_t wStrideOffset, int32_t left, int32_t wInput,
+                                                                 int32_t hIndexBase, Reg::RegTensor<int32_t>& dstReg,
+                                                                 int32_t ncInputOffset, uint32_t magic, uint32_t shift);
     __simd_callee__ inline void ConvertIndexWithoutPadAlignInt32VF(Reg::RegTensor<int32_t>& srcReg,
                                                                    uint32_t wStrideOffset, int32_t left, int32_t wInput,
                                                                    int32_t hIndexBase, Reg::RegTensor<int32_t>& dstReg,
@@ -379,7 +379,7 @@ __simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32(
+__simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32(
     Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
     Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
 {
