@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file weight_quant_batch_matmul_v2_tiling_tool.h
+ * \file weight_quant_batch_matmul_tiling_tool.h
  * \brief
  */
 #pragma once

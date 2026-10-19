@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file weight_quant_batch_matmul_v2_tiling_tool.cpp
+ * \file weight_quant_batch_matmul_tiling_tool.cpp
  * \brief
  */
-#include "weight_quant_batch_matmul_v2_tiling_tool.h"
+#include "weight_quant_batch_matmul_tiling_tool.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
