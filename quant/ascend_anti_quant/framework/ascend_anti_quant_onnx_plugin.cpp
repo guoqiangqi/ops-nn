@@ -8,56 +8,75 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 
-static Status ParseParamsAscendAntiQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendAntiQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float scale = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-            break;
-        }
-    }
-
+    bool scale_found = false;
     float offset = 0.0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f() * (-1);
-            break;
+    bool offset_found = false;
+    int dtype = 0; // DT_FLOAT
+    bool dtype_found = false;
+    bool sqrt_mode = false;
+    bool sqrt_found = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (!scale_found && attr_name == "scale" && attr.value("type", 0) == 1) {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], scale)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid scale value");
+                                return FAILED;
+                            }
+                        } else {
+                            scale = 0.0f;
+                        }
+                        scale_found = true;
+                    } else if (!offset_found && attr_name == "offset" && attr.value("type", 0) == 1) {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], offset)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid offset value");
+                                return FAILED;
+                            }
+                        } else {
+                            offset = 0.0f;
+                        }
+                        offset = offset * (-1);
+                        offset_found = true;
+                    } else if (!dtype_found && attr_name == "dtype" && attr.value("type", 0) == 2) {
+                        dtype = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                        dtype_found = true;
+                    } else if (!sqrt_found && attr_name == "sqrt_mode" &&
+                               attr.value("i", static_cast<int64_t>(0)) != 0) {
+                        sqrt_mode = true;
+                        sqrt_found = true;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     op_dest.SetAttr("scale", scale);
     op_dest.SetAttr("offset", offset);
-
-    int dtype = 0; // DT_FLOAT
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dtype = attr.i();
-            break;
-        }
-    }
-
-    bool sqrt_mode = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "sqrt_mode" && attr.i() != 0) {
-            sqrt_mode = true;
-            break;
-        }
-    }
-
     op_dest.SetAttr("dtype", dtype);
     op_dest.SetAttr("sqrt_mode", sqrt_mode);
-
     return SUCCESS;
 }
 
@@ -72,6 +91,6 @@ REGISTER_CUSTOM_OP("AscendAntiQuant")
                    ge::AscendString("ai.onnx::18::AscendAntiQuant"), ge::AscendString("ai.onnx::19::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::20::AscendAntiQuant"), ge::AscendString("ai.onnx::21::AscendAntiQuant"),
                    ge::AscendString("ai.onnx::22::AscendAntiQuant")})
-    .ParseParamsFn(ParseParamsAscendAntiQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendAntiQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

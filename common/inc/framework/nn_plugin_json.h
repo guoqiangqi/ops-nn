@@ -17,7 +17,9 @@
 #define FRAMEWORK_NN_PLUGIN_JSON_H
 
 #include <string>
+#include <vector>
 
+#include "graph/tensor.h"
 #include "nlohmann/json.hpp"
 #include "plugin_util.h"
 
@@ -33,6 +35,17 @@ inline bool JsonValToFloat(const json& value, float& out)
         return StrToFloat(value.get<std::string>(), out);
     }
     return false;
+}
+
+// 构造标量常量张量（自 onnx_common.h 原样迁移，protobuf 无关）
+template <typename T>
+inline ge::Tensor CreateScalar(T val, ge::DataType dtype, ge::Format format = ge::FORMAT_ND)
+{
+    std::vector<int64_t> dims_scalar = {};
+    ge::Shape shape(dims_scalar);
+    ge::TensorDesc desc(shape, format, dtype);
+    ge::Tensor tensor(desc, reinterpret_cast<uint8_t*>(&val), sizeof(T));
+    return tensor;
 }
 } // namespace domi
 
