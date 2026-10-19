@@ -41,9 +41,9 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    template <bool WriteY, bool ComputeMax>
+    template <bool WriteY, bool ComputeMax, bool UseRetained = false>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
-    __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
+    __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount, bool keepInput);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
@@ -75,6 +75,7 @@ private:
     LocalTensor<float> scaleLocal;
     LocalTensor<int64_t> groupListLocal;
     LocalTensor<float> maxLocal;
+    LocalTensor<T> retainedInput_;
 
     const GroupedQuantMaxV2TilingData* tilingData_;
     int32_t coreIdx_ = 0;
@@ -93,6 +94,11 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
+    int64_t retainedInputOffset_ = 0;
+    int64_t retainedInputLength_ = 0;
+    int64_t retainedInputGroup_ = 0;
+    bool keepInputForNextPhase_ = false;
+    bool retainedInputValid_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -177,6 +183,16 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         return;
     }
 
+    bool reusedRetainedInput = false;
+    if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
+        if (retainedInputValid_) {
+            scaleValue_ = scaleLocal.GetValue(retainedInputGroup_);
+            Compute<true, false, true>(retainedInputLength_, retainedInputGroup_);
+            CopyOutY(retainedInputLength_, retainedInputOffset_);
+            reusedRetainedInput = true;
+        }
+    }
+
     groupListLocal = groupListBuf_.Get<int64_t>();
     scaleLocal = scaleBuf_.Get<float>();
 
@@ -239,6 +255,18 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
+        if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
+            if (reusedRetainedInput && g == retainedInputGroup_) {
+                int64_t retainedLocalOffset = retainedInputOffset_ - segStart;
+                if (loopTail != 0 && retainedLocalOffset == loopNum * ubFactor) {
+                    loopTail = 0;
+                } else if (loopTail == 0 && loopNum > 0 &&
+                           retainedLocalOffset == (loopNum - 1) * ubFactor) {
+                    --loopNum;
+                }
+            }
+        }
+
         // Seed one tile ahead to overlap MTE2 copies with vector work.
         if (loopNum != 0) { CopyInX(ubFactor, segStart); }
         for (int64_t i = 0; i < loopNum; ++i) {
@@ -250,6 +278,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             } else if (i + 1 == loopNum && loopTail != 0) {
                 CopyInX(loopTail, segStart + loopNum * ubFactor);
             }
+            if constexpr (!WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value) {
+                if (tilingData_->isDynamic && segEnd == coreEnd && loopTail == 0 && i + 1 == loopNum) {
+                    keepInputForNextPhase_ = true;
+                    retainedInputGroup_ = g;
+                    retainedInputOffset_ = segStart + i * ubFactor;
+                    retainedInputLength_ = ubFactor;
+                }
+            }
             Compute<WriteY, ComputeMax>(ubFactor, g);
             if constexpr (WriteY) {
                 if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
@@ -258,8 +294,24 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         if (loopTail != 0) {
             if (loopNum == 0) {
                 CopyInX(loopTail, segStart);
+                if constexpr (!WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value) {
+                    if (tilingData_->isDynamic && segEnd == coreEnd) {
+                        keepInputForNextPhase_ = true;
+                        retainedInputGroup_ = g;
+                        retainedInputOffset_ = segStart;
+                        retainedInputLength_ = loopTail;
+                    }
+                }
                 Compute<WriteY, ComputeMax>(loopTail, g);
             } else {
+                if constexpr (!WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value) {
+                    if (tilingData_->isDynamic && segEnd == coreEnd) {
+                        keepInputForNextPhase_ = true;
+                        retainedInputGroup_ = g;
+                        retainedInputOffset_ = segStart + loopNum * ubFactor;
+                        retainedInputLength_ = loopTail;
+                    }
+                }
                 Compute<WriteY, ComputeMax>(loopTail, g);
             }
             if constexpr (WriteY) {
@@ -312,15 +364,21 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax>
+template <bool WriteY, bool ComputeMax, bool UseRetained>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-        ComputeDynamicBf16Max(dataCount);
+        ComputeDynamicBf16Max(dataCount, keepInputForNextPhase_);
+        keepInputForNextPhase_ = false;
         return;
     }
 
-    LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
+    LocalTensor<T> xLocal;
+    if constexpr (UseRetained) {
+        xLocal = retainedInput_;
+    } else {
+        xLocal = inQueueX_.DeQue<T>();
+    }
     LocalTensor<U> outLocal;
     if constexpr (WriteY) { outLocal = outQueueY_.AllocTensor<U>(); }
 
@@ -401,6 +459,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
     }
 
     inQueueX_.FreeTensor(xLocal);
+    if constexpr (UseRetained) { retainedInputValid_ = false; }
     if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
 }
 
@@ -451,7 +510,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount,
+                                                                                         bool keepInput)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
@@ -537,7 +597,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     }
 
     ++tileMaxCount_;
-    inQueueX_.FreeTensor(xLocal);
+    if (keepInput) {
+        retainedInput_ = xLocal;
+        retainedInputValid_ = true;
+    } else {
+        inQueueX_.FreeTensor(xLocal);
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
