@@ -22,11 +22,25 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
+// 契约：softmax/grad_softmax 同 dtype，grad_x 与输入同 dtype；异类型输入组合无对应实现，
+// 构图期显式拒绝（对齐仓内 AddV2 的 InferDataType 内嵌校验风格）。
 static ge::graphStatus InferDataType4SoftmaxGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SoftmaxGrad");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+
+    const ge::DataType softmaxDtype = context->GetInputDataType(IDX_0);
+    const ge::DataType gradSoftmaxDtype = context->GetInputDataType(IDX_1);
+    OP_CHECK_IF(
+        softmaxDtype != gradSoftmaxDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "SoftmaxGrad", "softmax and grad_softmax",
+            Ops::Base::ToString(softmaxDtype) + " and " + Ops::Base::ToString(gradSoftmaxDtype),
+            "softmax and grad_softmax must have the same dtype"),
+        return ge::GRAPH_FAILED);
+
+    context->SetOutputDataType(IDX_0, softmaxDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4SoftmaxGrad");
     return ge::GRAPH_SUCCESS;
 }
