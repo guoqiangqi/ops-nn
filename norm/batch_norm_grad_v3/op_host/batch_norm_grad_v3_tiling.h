@@ -152,7 +152,6 @@ TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000000, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_41000000, BatchNormGradV3RARecomputeTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RASplitRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rDim);
