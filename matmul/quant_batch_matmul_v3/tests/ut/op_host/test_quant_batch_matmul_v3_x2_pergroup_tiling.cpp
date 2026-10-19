@@ -308,7 +308,9 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         const uint64_t baseK = tilingData->matmulTiling.baseK;
         const bool fullM = c.x2Dtype == ge::DT_INT4;
         const uint64_t computeM = fullM ? baseM : baseM / 2UL;
-        const uint64_t ubFactor = fullM ? 12UL : 14UL;
+        const uint64_t asyncOutputFactor =
+            fullM && QBMM_X2_PERGROUP_ASYNC_STORE ? 2UL : 0UL;
+        const uint64_t ubFactor = fullM ? 12UL + asyncOutputFactor : 14UL;
         const uint64_t biasBytes = c.hasBias ? baseN * sizeof(float) : 0UL;
         EXPECT_LE(ubFactor * computeM * baseN + biasBytes, UB_SIZE)
             << "case: " << c.name << " overflows UB";

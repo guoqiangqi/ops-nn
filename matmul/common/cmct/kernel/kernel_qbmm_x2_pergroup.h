@@ -65,8 +65,9 @@ private:
             groupMmad_.ComputeGroup(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
             aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
 
-            // Cube/FixPipe of group g overlaps Vector of group g-1.
-            // Complete the previous Vector task before reusing its event.
+            // Cube/FixPipe of group g overlaps Vector of group g-1. With
+            // EARLY_RING_RELEASE the previous slot was already returned after
+            // Cast; EndConsumeGroup intentionally becomes a compatibility no-op.
             for (uint64_t group = 1UL; group < groupCount_; ++group) {
                 const uint8_t slot = static_cast<uint8_t>(group & 1UL);
                 const uint64_t kOffset = group * groupSizeK;
@@ -80,6 +81,9 @@ private:
             aiv.StoreTile(tile);
         }
         DrainRingCredits();
+        // Drain the final asynchronous MTE3 store and release dynamically
+        // allocated per-slot events only after all ring credits have returned.
+        aiv.EndProcess();
         groupMmad_.End();
     }
 

@@ -57,6 +57,7 @@ constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
 // SRS 4.1.3.1: the AIV accumulates in FP32, so every element of an accumulator (and of the bias
 // row) takes 4 bytes.
 constexpr uint64_t X2_PERGROUP_ACC_DTYPE_SIZE = 4UL;
+constexpr uint64_t X2_PERGROUP_OUTPUT_DTYPE_SIZE = 2UL;
 // A8W4 uses two producer/consumer ring slots. Four scale rows are reserved by the shared A8W8
 // per-group L1 floor plan.
 constexpr uint64_t X2_PERGROUP_RING_DEPTH = 2UL;

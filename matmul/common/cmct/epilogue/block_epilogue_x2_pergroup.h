@@ -29,11 +29,23 @@ public:
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
-        inputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            // The ready/read-done phases may overlap between the two ring
+            // slots, so each slot must own its binary hard-event IDs.
+            inputReadyEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::MTE2_V>();
+            slotReadDoneEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::V_MTE2>();
+        }
+#else
+        inputReadyEvent_[0] = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
+        inputReadyEvent_[1] = inputReadyEvent_[0];
         inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
+#endif
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
+#if !QBMM_X2_PERGROUP_ASYNC_STORE
         outputToInputEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
+#endif
 
         const auto& mm = tilingData_->matmulTiling;
         ringSlotElements_ = static_cast<uint64_t>(mm.baseM) * mm.baseN;
@@ -52,15 +64,23 @@ public:
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
         // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
-        // accumulator (4*T), one FP32 cast temporary (4*T), optional bias (4*N).
+        // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
+        // independent FP16 async-output tile (2*T), and optional bias (4*N).
         accumulation_ =
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
         castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
                                                groupBytes + floatBytes, ringSlotElements_);
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                             groupBytes + floatBytes * 2UL, ringSlotElements_);
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
+#else
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL;
+#endif
         if (hasBias_) {
-            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
-                                                 groupBytes + floatBytes * 2UL, mm.baseN);
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
         }
+        outputInFlight_ = false;
     }
 
     __aicore__ inline void BeginProcess()
@@ -83,34 +103,53 @@ public:
         WaitRingReady(slot);
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
 #if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
-        // Keep the original FIX -> MTE2 -> V and V -> MTE2 event chain, but
-        // Deliberately omit Cast/Add while retaining the mandatory
-        // consumer-side synchronization for the selected profiling mode.
+        // Deliberately omit Cast/Add while retaining the mandatory event
+        // chain for the selected profiling mode.
         (void)group;
         (void)actualM;
         (void)actualN;
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        ReleaseRingAfterRead(slot);
+#else
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+#endif
+#else
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
 #else
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
-#endif
-        // Only publish Vector completion here. The kernel delays the matching
-        // wait/credit relay until after the next group has been produced, so
-        // that group's Cube/FixPipe can overlap this Vector accumulation.
+        // Publish Vector completion here. EndConsumeGroup delays the matching
+        // wait/credit relay until after the next group has been produced.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+#endif
+#endif
     }
 
     __aicore__ inline void EndConsumeGroup(uint8_t slot)
     {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        // Cast has already returned the slot credit. Add only touches the
+        // FP32 accumulation/castTmp buffers, so no ring ownership remains.
+        (void)slot;
+#else
         // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
         // Return the UB credit only after Vector has finished reading the slot.
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         NotifyRingCredit(slot);
+#endif
     }
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        // Delay the previous tile's MTE3 wait until the current tile has
+        // completed Cube/Fix/Vector accumulation. Its independent FP16
+        // output buffer makes that overlap safe.
+        WaitPreviousStore();
+#endif
 #if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
         (void)tile;
         SignalOnlyStoreTile();
@@ -122,22 +161,39 @@ public:
 #endif
     }
 
+    __aicore__ inline void EndProcess()
+    {
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        WaitPreviousStore();
+#endif
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+            pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        }
+#endif
+    }
+
 private:
     __aicore__ inline void SignalOnlyStoreTile()
     {
         if (hasBias_) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         }
 
         // One output event sequence for the complete M tile.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        outputInFlight_ = true;
+#else
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
 
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+#endif
     }
 
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)
@@ -155,8 +211,8 @@ private:
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
         AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
@@ -176,6 +232,36 @@ private:
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
+
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+    __aicore__ inline void AccumulateGroupAndRelease(const AscendC::LocalTensor<half>& groupResult,
+                                                      uint8_t slot, uint32_t actualM,
+                                                      uint32_t actualN, bool firstGroup)
+    {
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        if (firstGroup) {
+            AscendC::Cast(accumulation_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+            // The FP16 slot is dead immediately after Cast. Returning it here
+            // lets the next FIX write overlap the remainder of Vector work.
+            ReleaseRingAfterRead(slot);
+        } else {
+            AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+            ReleaseRingAfterRead(slot);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
+    {
+        // V_MTE2 orders the credit after Cast has read this slot. The MTE2
+        // side then forwards the credit to FIX; subsequent Add is independent.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        NotifyRingCredit(slot);
+    }
+#endif
 
     __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<float>& accumulation,
                                         uint32_t actualM, uint32_t actualN)
@@ -208,9 +294,15 @@ private:
         if (hasBias_) {
             AddBiasBlock(accumulation_, tile.actualM, tile.actualN);
         }
-        // All groups have been consumed. Reuse FP16 input slot 0 for the
-        // complete output tile; slot 1 is no longer needed.
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        // Keep MTE3 on an independent FP16 tile so the next tile may reuse
+        // both group slots and run AIC/AIV while this store is in flight.
+        AscendC::LocalTensor<half> output = output_;
+#else
+        // Legacy path reuses FP16 input slot 0 and must synchronously wait
+        // before the following tile can overwrite it.
         AscendC::LocalTensor<half> output = groupResult_[0];
+#endif
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
         AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
@@ -220,13 +312,27 @@ private:
             static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
         AscendC::DataCopyPad(yGlobal_[yBase], output, params);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        outputInFlight_ = true;
+#else
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
 
         // CopyScale relays this store-completion fence through MTE2_FIX
         // before the next tile's FIX can overwrite the reused UB slots.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+#endif
     }
+
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+    __aicore__ inline void WaitPreviousStore()
+    {
+        if (outputInFlight_) {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+            outputInFlight_ = false;
+        }
+    }
+#endif
 
     __aicore__ inline void WaitRingReady(uint8_t slot)
     {
@@ -246,16 +352,26 @@ private:
     AscendC::GlobalTensor<half> yGlobal_;
     AscendC::GlobalTensor<half> biasGlobal_;
     AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+    AscendC::LocalTensor<half> output_;
+#endif
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
+    bool outputInFlight_{false};
     uint64_t ringSlotElements_{0};
-    AscendC::TEventID inputReadyEvent_{};
+    AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+    AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+#else
     AscendC::TEventID inputReleasedEvent_{};
+#endif
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
+#if !QBMM_X2_PERGROUP_ASYNC_STORE
     AscendC::TEventID outputToInputEvent_{};
+#endif
 };
 
 } // namespace Block

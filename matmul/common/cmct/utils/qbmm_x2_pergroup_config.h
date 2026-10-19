@@ -27,3 +27,26 @@
 #if (QBMM_X2_PERGROUP_A_FULL_LOAD != 0) && (QBMM_X2_PERGROUP_A_FULL_LOAD != 1)
 #error "QBMM_X2_PERGROUP_A_FULL_LOAD must be 0 or 1"
 #endif
+
+// 0: return a direct-UB ring slot only after the complete Vector Cast/Add.
+// 1: return it as soon as Cast has finished reading the FP16 group result;
+//    the following FP32 Add can then overlap Cube/FixPipe work for later groups.
+#ifndef QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+#define QBMM_X2_PERGROUP_EARLY_RING_RELEASE 1
+#endif
+
+// 0: reuse ring slot 0 for output and wait for every MTE3 store in StoreTile.
+// 1: reserve one independent FP16 output tile and defer the MTE3 completion
+//    wait until that output tile is reused, overlapping store(i) with tile(i+1).
+// Host tiling includes the additional two UB bytes per A8W4 output element.
+#ifndef QBMM_X2_PERGROUP_ASYNC_STORE
+#define QBMM_X2_PERGROUP_ASYNC_STORE 1
+#endif
+
+#if (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 0) && (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 1)
+#error "QBMM_X2_PERGROUP_EARLY_RING_RELEASE must be 0 or 1"
+#endif
+
+#if (QBMM_X2_PERGROUP_ASYNC_STORE != 0) && (QBMM_X2_PERGROUP_ASYNC_STORE != 1)
+#error "QBMM_X2_PERGROUP_ASYNC_STORE must be 0 or 1"
+#endif

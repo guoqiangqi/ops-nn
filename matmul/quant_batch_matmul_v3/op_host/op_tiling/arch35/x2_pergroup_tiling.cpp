@@ -189,12 +189,19 @@ bool X2PerGroupTiling::CalcBaseBlock()
         std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M), mAlign);
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
     const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
-    const uint64_t ubFactor = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_A8W4_UB_FACTOR :
-                                     qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
+    const uint64_t asyncOutputFactor =
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_OUTPUT_DTYPE_SIZE : 0UL;
+#else
+        0UL;
+#endif
+    const uint64_t ubFactor = isA8W4 ?
+                                  qmmv3_tiling_const::X2_PERGROUP_A8W4_UB_FACTOR + asyncOutputFactor :
+                                  qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // A8W4: 12 * baseM * baseN + optional 4 * baseN.
+    // A8W4: (12 + optional async-output 2) * baseM * baseN + optional 4 * baseN.
     // A8W8: 14 * (baseM / 2) * baseN + optional 4 * baseN.
     // L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign &&
