@@ -113,6 +113,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
+    // Dynamic quantization streams x twice; test the sibling quant op's no-L2 hint for this path.
+    if (tilingData_->isDynamic) { xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE); }
     if (!tilingData_->isDynamic) { scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale)); }
     if (tilingData_->hasGroupList) { groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList)); }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
