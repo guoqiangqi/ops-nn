@@ -44,6 +44,13 @@ constexpr int64_t TREE_LANE_ALIGN = 8;         // fp32 lane 8 对齐（元素）
 constexpr int64_t P_POST_EMPTY = 1;            // EMPTY_R P_POST_EMPTY（份数）
 constexpr int64_t EMPTY_BUF_CAP = 64 * 1024;   // 单 buf 64KB 上限（字节）
 constexpr int64_t EMPTY_MIN_BUF_BYTES = 4096;  // (a) 4KB buffer 下界（字节）
+constexpr int64_t FP16_BYTES = 2;              // fp16 / bf16 元素字节数（字节）
+constexpr int64_t GATE_CNT_PER_HIDDEN = 3;     // 门控沿 H 维三等分，门梯度列宽恒为 3H
+constexpr int64_t STORAGE_CNT_PER_HIDDEN = 5;  // storage 每隐藏单元 5 份中间值，列宽恒为 5H
+constexpr int64_t POW2_DOUBLE_FACTOR = 2;      // 2 幂倍增因子（FindNearestPower2）
+constexpr int64_t UB_FACTOR_HALF_DIVISOR = 2;  // cacheBuf 容量违例时 aUbFactor 折半收缩
+constexpr int64_t GROUP_CORE_HALF_DIVISOR = 2; // group 判定：aLoopCntTotal ≤ coreNum/2
+constexpr int64_t GROUP_MIN_R_LOOP_CNT = 2;    // group 判定：rLoopCntTotal 下限
 
 // ─── 输出校验常量（ValidateOutputs）───
 constexpr size_t OUTPUT_NUM = 5;                              // 输出总数：门梯度×2 + grad_hx + bias×2
@@ -58,18 +65,18 @@ inline int64_t LargestPow2StrictlyBelow(int64_t n)
         return 0;
     }
     int64_t p = 1;
-    while (p * 2 < n) {
-        p *= 2;
+    while (p * POW2_DOUBLE_FACTOR < n) {
+        p *= POW2_DOUBLE_FACTOR;
     }
     return p;
 }
 
-// CalLog2 = floor(log2(x))（x ≥ 1）
+// CalLog2 = floor(log2(x))（x ≥ 1；循环条件 x > 1 保证入参恒正，按无符号移位规避有符号右移）
 inline int64_t FloorLog2(int64_t x)
 {
     int64_t r = 0;
     while (x > 1) {
-        x >>= 1;
+        x = static_cast<int64_t>(static_cast<uint64_t>(x) >> 1);
         ++r;
     }
     return r;
@@ -174,7 +181,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
                         static_cast<int>(gradHyDtype), static_cast<int>(storageDtype)),
                 return ge::GRAPH_FAILED);
     tiling.dtype = gradHyDtype;
-    tiling.dtypeSize = (gradHyDtype == ge::DT_FLOAT) ? static_cast<int64_t>(FP32_BYTES) : 2;
+    tiling.dtypeSize = (gradHyDtype == ge::DT_FLOAT) ? static_cast<int64_t>(FP32_BYTES) : FP16_BYTES;
 
     // 校验 3：rank==2 强约束（rank=0 / rank=3 一律拒绝，shape_mismatch）
     const gert::Shape& gradHyDims = gradHyShape->GetStorageShape();
@@ -187,9 +194,9 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
     // 校验 5：CheckShapeConsistency 型（非 broadcast）——storage.shape == (B, 5H)
     tiling.B = gradHyDims.GetDim(0);
     tiling.H = gradHyDims.GetDim(1);
-    OP_CHECK_IF((storageDims.GetDim(0) != tiling.B) || (storageDims.GetDim(1) != 5 * tiling.H),
+    OP_CHECK_IF((storageDims.GetDim(0) != tiling.B) || (storageDims.GetDim(1) != STORAGE_CNT_PER_HIDDEN * tiling.H),
                 OP_LOGE(context, "shape mismatch: storage (%ld, %ld) != (B, 5H) = (%ld, %ld)", storageDims.GetDim(0),
-                        storageDims.GetDim(1), tiling.B, 5 * tiling.H),
+                        storageDims.GetDim(1), tiling.B, STORAGE_CNT_PER_HIDDEN * tiling.H),
                 return ge::GRAPH_FAILED);
 
     // 校验 6：动态 shape 未解析拒绝（tiling 阶段要求全维具体；-1 一律拒绝，
@@ -199,7 +206,7 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, ThnnFusedGruCell
                 return ge::GRAPH_FAILED);
 
     OP_LOGI(context, "ThnnFusedGruCellGrad shapes: grad_hy (%ld, %ld), storage (%ld, %ld)", tiling.B, tiling.H,
-            tiling.B, 5 * tiling.H);
+            tiling.B, STORAGE_CNT_PER_HIDDEN * tiling.H);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -227,11 +234,11 @@ ge::graphStatus ValidateOutputs(gert::TilingContext* context, const ThnnFusedGru
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
         const gert::Shape& outDims = outShape->GetStorageShape();
         // 期望维值（含运行时派生量 B/H，无法 constexpr；rank 查 OUTPUT_RANKS）
-        const int64_t expDims[OUTPUT_NUM][2] = {{tiling.B, 3 * tiling.H},
-                                                {tiling.B, 3 * tiling.H},
+        const int64_t expDims[OUTPUT_NUM][2] = {{tiling.B, GATE_CNT_PER_HIDDEN * tiling.H},
+                                                {tiling.B, GATE_CNT_PER_HIDDEN * tiling.H},
                                                 {tiling.B, tiling.H},
-                                                {3 * tiling.H, 0},
-                                                {3 * tiling.H, 0}};
+                                                {GATE_CNT_PER_HIDDEN * tiling.H, 0},
+                                                {GATE_CNT_PER_HIDDEN * tiling.H, 0}};
         bool dimsOk = (static_cast<int64_t>(outDims.GetDimNum()) == OUTPUT_RANKS[i]);
         for (size_t j = 0; dimsOk && (j < outDims.GetDimNum()); ++j) {
             dimsOk = (outDims.GetDim(j) == expDims[i][j]);
@@ -355,6 +362,11 @@ ge::graphStatus ComputeUbSplit(gert::TilingContext* context, ThnnFusedGruCellGra
         // Step 2：UB 预算反解 rUbFactor；rIMax<1 → OP_LOGE + TILING_FAIL
         const int64_t postBufSize = CeilAlign(BIAS_SEG_CNT * aUnit * tiling.maxDtypeSize, tiling.blockSize);
         const int64_t bytesPerRElem = (P_PRE + P_PRE_EXT) * aUnit * tiling.maxDtypeSize; // 19 份额
+        // 除零保护（G.EXP.22）：aUnit / maxDtypeSize 异常为 0 时直接判 tiling 失败，避免无定义行为
+        OP_CHECK_IF(bytesPerRElem == 0,
+                    OP_LOGE(context, "UbSize is too small: bytesPerRElem=0 (aUnit=%ld, maxDtypeSize=%ld)", aUnit,
+                            tiling.maxDtypeSize),
+                    return ge::GRAPH_FAILED);
         const int64_t rIMax = (tiling.ubAvailable - postBufSize) / bytesPerRElem;
         OP_CHECK_IF(rIMax < 1,
                     OP_LOGE(context,
@@ -380,7 +392,8 @@ ge::graphStatus ComputeUbSplit(gert::TilingContext* context, ThnnFusedGruCellGra
         if (CacheCount(tiling.rLoopCntTotal) * levelStride * FP32_BYTES <= CACHE_BUF_BYTES) {
             break;
         }
-        tiling.aUbFactor = std::max(tiling.bsElem, FloorAlign(tiling.aUbFactor / 2, tiling.bsElem));
+        tiling.aUbFactor = std::max(tiling.bsElem,
+                                    FloorAlign(tiling.aUbFactor / UB_FACTOR_HALF_DIVISOR, tiling.bsElem));
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -400,7 +413,8 @@ void ComputeFusedALoopSplit(ThnnFusedGruCellGradTiling& tiling)
 // ─── Group 触发判定（与分支路由触发条件逐字一致）───
 bool ShouldUseGroup(const ThnnFusedGruCellGradTiling& tiling)
 {
-    return (tiling.aLoopCntTotal <= tiling.coreNum / 2) && (tiling.rLoopCntTotal >= 2);
+    return (tiling.aLoopCntTotal <= tiling.coreNum / GROUP_CORE_HALF_DIVISOR) &&
+           (tiling.rLoopCntTotal >= GROUP_MIN_R_LOOP_CNT);
 }
 
 // ─── group 2D 分核：对齐 aLoopCntTotal 保 2D 网格整齐，aPerCore=1 恒成立 ───
@@ -422,6 +436,36 @@ ge::graphStatus ComputeGroupSplit(gert::TilingContext* context, ThnnFusedGruCell
     return ge::GRAPH_SUCCESS;
 }
 
+// group 路由 rUbFactor 关键路径择优：不固定取 rIMax，改在 [minRPerCore, rIMax]
+// 候选域按 cost = CeilDiv(aLp × rLp, coreNum) × rUb 择优，使 aLp × rLp → coreNum
+void SelectGroupRUbFactor(gert::TilingContext* context, ThnnFusedGruCellGradTiling& tiling)
+{
+    const int64_t rUbBase = std::min(tiling.rUbFactor, tiling.B);
+    const int64_t rLpBase = tiling.rLoopCntTotal;
+    int64_t minRPerCore = std::max(std::max(int64_t(1), CeilDiv(tiling.B, tiling.coreNum)),
+                                   CeilDiv(7 * tiling.coreNum, 5 * tiling.aUbFactor));
+    minRPerCore = std::min(minRPerCore, rUbBase);
+    const int64_t levelStride = CeilAlign(BIAS_SEG_CNT * tiling.aUbFactor, TREE_LANE_ALIGN);
+    int64_t bestRub = rUbBase;
+    int64_t bestCost = INT64_MAX;
+    for (int64_t cand = rUbBase; cand >= minRPerCore; --cand) {
+        const int64_t rLpCand = CeilDiv(tiling.B, cand);
+        if (CacheCount(rLpCand) * levelStride * FP32_BYTES > CACHE_BUF_BYTES) {
+            continue;
+        }
+        const int64_t cost = CeilDiv(tiling.aLoopCntTotal * rLpCand, tiling.coreNum) * cand;
+        if (cost < bestCost) {
+            bestCost = cost;
+            bestRub = cand;
+        }
+    }
+    tiling.rUbFactor = bestRub;
+    tiling.rLoopCntTotal = CeilDiv(tiling.B, bestRub);
+    OP_LOGI(context,
+            "group-rub-critical-path: rUbFactor %ld -> %ld, rLoopCntTotal %ld -> %ld, cost=%ld (aLp=%ld coreNum=%ld)",
+            rUbBase, tiling.rUbFactor, rLpBase, tiling.rLoopCntTotal, bestCost, tiling.aLoopCntTotal, tiling.coreNum);
+}
+
 // ─── 填 TilingData（base tilingKey=0 / group tilingKey=1 共用 struct）+
 //     全字段 OP_LOGI ───
 ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const ThnnFusedGruCellGradTiling& tiling)
@@ -436,8 +480,8 @@ ge::graphStatus FillAndLogTilingData(gert::TilingContext* context, const ThnnFus
     td->axisShape[0] = 1;
     td->axisShape[1] = tiling.B;
     td->axisShape[2] = tiling.H;
-    td->axisStride[0] = 5 * tiling.B * tiling.H; // 主输入 storage 的元素 GM stride
-    td->axisStride[1] = 5 * tiling.H;
+    td->axisStride[0] = STORAGE_CNT_PER_HIDDEN * tiling.B * tiling.H; // 主输入 storage 的元素 GM stride
+    td->axisStride[1] = STORAGE_CNT_PER_HIDDEN * tiling.H;
     td->axisStride[2] = 1;
     // ─── 多核切分 ───
     td->aLoopCntTotal = tiling.aLoopCntTotal;
@@ -528,6 +572,7 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
     // ===== Group 判定（先空后组默认基）→ tilingKey=1 / tilingKey=0 =====
     tiling.isGroup = ShouldUseGroup(tiling);
     if (tiling.isGroup) {
+        SelectGroupRUbFactor(context, tiling);    // rUb 择优
         ret = ComputeGroupSplit(context, tiling); // 含 SetScheduleMode(1)
         if (ret != ge::GRAPH_SUCCESS) {
             return ret;
@@ -553,8 +598,27 @@ static ge::graphStatus ThnnFusedGruCellGradTilingFunc(gert::TilingContext* conte
     return SetWorkspaceSize(context, usrWorkspaceBytes);
 }
 
-// 官方仓规范注册：tiling 文件内 IMPL_OP_OPTILING（对齐 static {OP_TYPE}TilingFunc
-// 唯一命名 + 零符号导出；def.cpp 不再经 AICore().SetTiling 跨文件绑定）
-IMPL_OP_OPTILING(ThnnFusedGruCellGrad).Tiling(ThnnFusedGruCellGradTilingFunc);
+// TilingParse 编译期填充平台参数（coreNum/ubSize）到 CompileInfo
+struct ThnnFusedGruCellGradCompileInfo {
+    uint64_t coreNum{0};
+    uint64_t ubSize{0};
+};
+
+ge::graphStatus TilingPrepareForThnnFusedGruCellGrad(gert::TilingParseContext* context)
+{
+    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
+    auto compileInfo = context->GetCompiledInfo<ThnnFusedGruCellGradCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    auto ap = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->coreNum = ap.GetCoreNumAiv();
+    ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+// IMPL_OP_OPTILING 注册：static TilingFunc 唯一命名 + 零符号导出；def.cpp 不经 SetTiling 绑定
+IMPL_OP_OPTILING(ThnnFusedGruCellGrad)
+    .Tiling(ThnnFusedGruCellGradTilingFunc)
+    .TilingParse<ThnnFusedGruCellGradCompileInfo>(TilingPrepareForThnnFusedGruCellGrad);
 
 } // namespace optiling

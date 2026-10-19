@@ -18,7 +18,6 @@
 #include "platform/platform_info.h"
 #include "index_check_tiling.h"
 #include <algorithm>
-#include <limits>
 
 constexpr int64_t SCALE_SPACE = 20480;
 constexpr int64_t MIN_UB_SIZE = 1024;
@@ -26,8 +25,6 @@ constexpr uint64_t BLOCK_BYTES = 32;
 constexpr size_t MAX_DIM_NUM = 8;
 
 namespace optiling {
-static bool CheckFormat(ge::Format format) { return format == ge::FORMAT_ND; }
-
 class IndexCheckTiling {
 public:
     explicit IndexCheckTiling(gert::TilingContext* context) : tilingContext_(context) {}
@@ -75,7 +72,7 @@ ge::graphStatus IndexCheckTiling::Init()
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxInstanceInfoPtr);
     tensorId_ = idxInstanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(tensorId_ == 0, OP_LOGE(tilingContext_, "indices cannot be an empty tensor list"),
+    OP_CHECK_IF(tensorId_ == 0, OP_LOGE(tilingContext_, "indices can not be a empty tensor list"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(tensorId_ > MAX_TENSOR_NUM,
                 OP_LOGE(tilingContext_, "indices tensor num %lu exceeds max %lu", tensorId_, MAX_TENSOR_NUM),
@@ -83,8 +80,6 @@ ge::graphStatus IndexCheckTiling::Init()
 
     auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, 0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
-    OP_CHECK_IF(!CheckFormat(idxTensorDtypePtr->GetStorageFormat()),
-                OP_LOGE(tilingContext_, "indices only support ND format"), return ge::GRAPH_FAILED);
     indicesDtype_ = idxTensorDtypePtr->GetDataType();
     if (indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64) {
         OP_LOGE(tilingContext_, "indices only support int32 or int64");
@@ -93,10 +88,6 @@ ge::graphStatus IndexCheckTiling::Init()
 
     auto boundsShapePtr = tilingContext_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, boundsShapePtr);
-    auto boundsDescPtr = tilingContext_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, boundsDescPtr);
-    OP_CHECK_IF(!CheckFormat(boundsDescPtr->GetStorageFormat()),
-                OP_LOGE(tilingContext_, "bounds only supports ND format"), return ge::GRAPH_FAILED);
     auto boundsShape = boundsShapePtr->GetStorageShape();
     OP_CHECK_IF(boundsShape.GetDimNum() != 1 || boundsShape.GetDim(0) != static_cast<int64_t>(tensorId_),
                 OP_LOGE(tilingContext_, "bounds must be a 1-D tensor with %lu elements", tensorId_),
@@ -104,12 +95,6 @@ ge::graphStatus IndexCheckTiling::Init()
 
     tensorLens_.resize(MAX_TENSOR_NUM, 0);
     for (uint64_t i = 0; i < tensorId_; i++) {
-        auto idxDescPtr = tilingContext_->GetDynamicInputDesc(1, i);
-        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxDescPtr);
-        OP_CHECK_IF(!CheckFormat(idxDescPtr->GetStorageFormat()),
-                    OP_LOGE(tilingContext_, "indices tensor[%lu] only supports ND format", i), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(idxDescPtr->GetDataType() != indicesDtype_,
-                    OP_LOGE(tilingContext_, "all indices tensors must have the same dtype"), return ge::GRAPH_FAILED);
         auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(1, i);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
@@ -119,13 +104,7 @@ ge::graphStatus IndexCheckTiling::Init()
                     return ge::GRAPH_FAILED);
         uint64_t tensorLen = 1;
         for (uint32_t d = 0; d < idxTensorShape.GetDimNum(); d++) {
-            int64_t dim = idxTensorShape.GetDim(d);
-            OP_CHECK_IF(dim < 0, OP_LOGE(tilingContext_, "indices tensor[%lu] has unresolved dim %ld", i, dim),
-                        return ge::GRAPH_FAILED);
-            OP_CHECK_IF(dim != 0 && tensorLen > std::numeric_limits<uint64_t>::max() / static_cast<uint64_t>(dim),
-                        OP_LOGE(tilingContext_, "indices tensor[%lu] element count overflows", i),
-                        return ge::GRAPH_FAILED);
-            tensorLen *= static_cast<uint64_t>(dim);
+            tensorLen *= idxTensorShape.GetDim(d);
         }
         tensorLens_[i] = tensorLen;
         OP_LOGD(tilingContext_, "tensor[%lu] len: %lu", i, tensorLen);

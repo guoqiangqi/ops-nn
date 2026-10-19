@@ -1,7 +1,5 @@
 # aclnnSeluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/activation/selu_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -242,7 +240,7 @@ aclnnStatus aclnnSeluBackward(
 #include <vector>
 #include <cmath>
 #include "acl/acl.h"
-#include "aclnn_selu_backward.h"
+#include "aclnnop/aclnn_selu_backward.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \

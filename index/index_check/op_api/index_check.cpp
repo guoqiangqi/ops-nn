@@ -66,7 +66,7 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93 &&
         !Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGD("IndexCheck only supports ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
+        OP_LOGD("IndexCheck only support ASCEND910B, ASCEND910_93 and ASCEND950, skip.");
         return;
     }
 
@@ -82,7 +82,7 @@ void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExec
     }
 
     if (indices->Size() == 0) {
-        OP_LOGD("available indices are empty, skip IndexCheck.");
+        OP_LOGD("available indices is empty, skip IndexCheck.");
         return;
     }
 

@@ -318,11 +318,11 @@ private:
 private:
     // 管道对象，用于管理数据流（拷贝和计算的流水线）
     TPipe pipe_;
-    // 输入队列X，从GM拷贝到LM，BUFFER_NUM表示buffer数量，开启double buff达到流水并行，为2
+    // 输入队列X，从GM拷贝到LM，BUFFER_NUM表示buffer数量，开启double buffer达到流水并行，为2
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueX_;
-    // 输入队列Y，从GM拷贝到LM，BUFFER_NUM表示buffer数量，开启double buff达到流水并行，为2
+    // 输入队列Y，从GM拷贝到LM，BUFFER_NUM表示buffer数量，开启double buffer达到流水并行，为2
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueY_;
-    // 输出队列Z，从LM拷贝到GM，BUFFER_NUM表示buffer数量，这里开启double buff达到流水并行，为2
+    // 输出队列Z，从LM拷贝到GM，BUFFER_NUM表示buffer数量，这里开启double buffer达到流水并行，为2
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueZ_;
 
     // 输入X的GM地址
@@ -418,7 +418,7 @@ __aicore__ inline void AddExample<T>::Process()
    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
    ```
 
-   - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR/Ascend 950DT产品使用"ascend950"。
+   - --soc：\$\{soc\_version\}表示NPU型号。Atlas A2系列产品使用"ascend910b"（默认），Atlas A3系列产品使用"ascend910_93"，Ascend 950PR&950DT系列产品产品使用"ascend950"。
    - --vendor_name（可选）：\$\{vendor\_name\}表示构建的自定义算子包名，默认名为custom。
    - --ops（可选）：\$\{op\_list\}表示待编译算子，不指定时默认编译所有算子。格式形如"--ops=add_example"。
    - --experimental（可选）：若编译的算子为贡献算子，需配置--experimental。

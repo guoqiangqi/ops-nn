@@ -138,9 +138,6 @@ private:
     __aicore__ inline void ProcessScalar(uint64_t tensorIdx, uint32_t count, uint64_t offset)
     {
         int64_t bound = bounds_[tensorIdx];
-        if (bound <= 0) {
-            Trap();
-        }
         LocalTensor<T> indexLocal = indicesQue_.AllocTensor<T>();
         uint32_t copyAlignUnit = BLOCK_BYTES / sizeof(T);
         uint32_t countCopyAligned = ((count + copyAlignUnit - 1) / copyAlignUnit) * copyAlignUnit;

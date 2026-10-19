@@ -156,13 +156,13 @@ const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
 MatMulV3L0C2Out GetL0C2OutDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
-                                  const MatMulV3RunInfo& /* runInfo */)
+                                  const MatMulV3RunInfo& /* runInfo */, bool /* isSplitK */)
 {
     return MatMulV3L0C2Out::ON_THE_FLY;
 }
 
 MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                  const MatMulV3RunInfo& runInfo)
+                                  const MatMulV3RunInfo& runInfo, bool isSplitK)
 {
     bool isValidMKN = args.kValue <= BASIC_BLOCK_SIZE_256 && args.mValue >= BASIC_BLOCK_SIZE_256;
     uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.singleCoreM);
@@ -173,7 +173,7 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     // 128: SMALL_SHAPE_LOWER_THRES
     bool isUnalignedN = args.nValue * cDtypeSize % 128UL != 0 && args.nValue * cDtypeSize > BASIC_BLOCK_SIZE_256;
     bool fixpipeBound = isValidMKN && isMultiRound && isUnalignedN;
-    if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO))) {
+    if (!fixpipeBound || (compileInfo.aivNum != (compileInfo.aicNum * NUM_TWO)) || isSplitK) {
         return MatMulV3L0C2Out::ON_THE_FLY;
     }
     if (args.aType == ge::DT_FLOAT16 || args.aType == ge::DT_BF16) {
@@ -182,7 +182,8 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
     return MatMulV3L0C2Out::ND_FIXPIPE_1_2;
 }
 
-using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&);
+using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&,
+                                           bool);
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
     {NpuArch::DAV_3510, GetL0C2OutDav3510},
@@ -205,8 +206,8 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMu
     }
     // K内轴时，要求kL1至少256B对齐；有效batch为1时按照MatMul处理
     uint64_t kAlignUnit = !args.isATrans || args.isBTrans ?
-                              (isMemoryBound && IsMatMulTiling(args) ? BASIC_BLOCK_K_256_BYTE :
-                                                                       BASIC_BLOCK_K_512_BYTE) /
+                              (isMemoryBound && IsMatMulTiling(args, compileInfo.npuArch) ? BASIC_BLOCK_K_256_BYTE :
+                                                                                            BASIC_BLOCK_K_512_BYTE) /
                                   args.aDtypeSize :
                               BASIC_BLOCK_SIZE_16;
     uint64_t maxBaseMNWithKInner = compileInfo.l1Size /
@@ -220,10 +221,11 @@ uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMu
     return maxBaseBlock;
 }
 
-static double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCoreNum, uint64_t baseM, uint64_t baseN)
+static double GetBalanceRateWithTail(const MatMulV3Args& args, NpuArch npuArch, uint64_t usedCoreNum, uint64_t baseM,
+                                     uint64_t baseN)
 {
     // 考虑尾轮优化负载均衡率，仅针对cubebound场景生效
-    uint64_t batch = IsMatMulTiling(args) ? 1UL : args.batchInfo->batchA;
+    uint64_t batch = IsMatMulTiling(args, npuArch) ? 1UL : args.batchInfo->batchA;
     uint64_t totalRound = batch * MathUtil::CeilDivision(args.mValue, baseM) *
                           MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
@@ -234,7 +236,8 @@ static double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCore
     if (args.nValue <= BASIC_BLOCK_SIZE_16) {
         baseN = args.nValue;
     }
-    if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE || !IsMatMulTiling(args)) {
+    if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE ||
+        !IsMatMulTiling(args, npuArch)) {
         return (static_cast<double>(batch) * args.mValue * args.nValue / usedCoreNum) /
                ((mainRound + 1) * baseM * baseN);
     }
@@ -272,10 +275,10 @@ static void GetBaseK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
 
 namespace optiling {
 namespace matmul_v3_advanced {
-bool IsMatMulTiling(const MatMulV3Args& args)
+bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    return args.batchInfo == nullptr ||
-           (args.batchInfo->batchA == 1UL && args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
+    return args.batchInfo == nullptr || (npuArch == NpuArch::DAV_3510 && args.batchInfo->batchA == 1UL &&
+                                         args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
 }
 
 void MatMulV3TilingHelper::ResetBase(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -296,13 +299,51 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
     iter(compileInfo, args, runInfo);
 }
 
+uint64_t MatMulV3TilingHelper::SelectSplitKBase(const gert::TilingContext* context, uint64_t mValue, uint64_t nValue,
+                                                uint64_t kValue, uint64_t baseK)
+{
+    static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    // 一致性场景，M、N不能影响splitKBaseList选择，小MNK提升base仅在非强一致性场景生效
+    bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
+                          BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
+                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0] &&
+                      context->GetDeterministicLevel() <= 1;
+    if (isSmallMNK) {
+        return std::max(splitKBaseList[1], baseK);
+    }
+    // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
+    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    for (int i = 0; i < splitKBaseCount - 1; ++i) {
+        uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
+        if (kValue < threshold) {
+            return std::max(splitKBaseList[i], baseK);
+        }
+    }
+    // K >= 3*4096^2
+    return std::max(splitKBaseList[splitKBaseCount - 1], baseK);
+}
+
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
-                                                 const MatMulV3RunInfo& runInfo)
+                                                 const MatMulV3RunInfo& runInfo, bool isSplitK)
 {
     auto iter = (GetL0C2OutFuncMap.find(compileInfo.npuArch) == GetL0C2OutFuncMap.end()) ?
                     GetL0C2OutDefault :
                     GetL0C2OutFuncMap.at(compileInfo.npuArch);
-    return iter(compileInfo, args, runInfo);
+    return iter(compileInfo, args, runInfo, isSplitK);
+}
+
+// SK场景需要传入singleCoreK
+bool MatMulV3TilingHelper::IsSplitSingleCoreK(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                              bool isTensorApi, uint64_t singleCoreK)
+{
+    bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
+    uint64_t realSingleCoreK = singleCoreK != 0 ? singleCoreK : args.kValue;
+    if (isFp32 && isNdFormat && isTensorApi && (realSingleCoreK >= compileInfo.aicNum * BASIC_BLOCK_SIZE_16)) {
+        return true;
+    } else {
+        return false;
+    }
 }
 
 bool MatMulV3TilingHelper::IsSelfNonContiguous(const gert::TilingContext* context)
@@ -415,7 +456,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
                                      compileInfo.l0CSize :
                                      std::min(compileInfo.l0CSize, compileInfo.ubSize);
 
-    uint64_t batchNum = IsMatMulTiling(args) ? 1UL : args.batchInfo->batchA;
+    uint64_t batchNum = IsMatMulTiling(args, compileInfo.npuArch) ? 1UL : args.batchInfo->batchA;
     double l2CacheUsage = std::max(
         static_cast<double>(batchNum * (args.mValue + args.nValue) * args.kValue * args.aDtypeSize) /
             compileInfo.l2Size,
@@ -448,14 +489,16 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
         std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / runInfo.baseM, baseNAlignUnit)));
     runInfo.cubeBoundParam = (1.0 / runInfo.baseM) + (1.0 / runInfo.baseN);
     runInfo.cubeBoundEdge = runInfo.cubeBoundEdge * CUBE_BOUND_RATIO;
-    double balanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, runInfo.baseM, runInfo.baseN);
+    double balanceRate = GetBalanceRateWithTail(args, compileInfo.npuArch, runInfo.usedCoreNum, runInfo.baseM,
+                                                runInfo.baseN);
 
     for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
         uint64_t curMaxBaseN = std::min(maxBaseN,
                                         ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_FP32 / curBaseM, baseNAlignUnit));
         for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
             double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
-            double curBalanceRate = GetBalanceRateWithTail(args, runInfo.usedCoreNum, curBaseM, curBaseN);
+            double curBalanceRate = GetBalanceRateWithTail(args, compileInfo.npuArch, runInfo.usedCoreNum, curBaseM,
+                                                           curBaseN);
             // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
             bool skipCond = balanceRate >= balanceRateEdge && curCubeBoundParam > runInfo.cubeBoundParam &&
                             curCubeBoundParam > runInfo.cubeBoundEdge && runInfo.cubeBoundEdge > 0;

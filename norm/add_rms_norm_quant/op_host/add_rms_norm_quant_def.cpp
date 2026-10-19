@@ -256,6 +256,8 @@ public:
             .ExtendCfgInfo("opFile.value", "add_rms_norm_quant_apt");
 
         this->AICore().AddConfig("ascend950", configRegbase);
+        this->AICore().AddConfig("ascend350", configRegbase);
+        this->AICore().AddConfig("ascend960dt", configRegbase);
     }
 };
 OP_ADD(AddRmsNormQuant);
