@@ -68,6 +68,13 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_PERBLOCK false
 #endif
 
+#if defined(DT_HIFLOAT4) && defined(DT_HIFLOAT4_SCALE)
+#define QBMMV3_IS_HIF4_DTYPE_TPL \
+    (ORIG_DTYPE_X1 == DT_HIFLOAT4 && ORIG_DTYPE_X2 == DT_HIFLOAT4 && ORIG_DTYPE_SCALE == DT_HIFLOAT4_SCALE)
+#else
+#define QBMMV3_IS_HIF4_DTYPE_TPL false
+#endif
+
 #if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && defined(DT_FLOAT8_E4M3FN) && \
     defined(DT_FLOAT8_E5M2) && defined(DT_FLOAT4_E2M1) && defined(DT_FLOAT8_E8M0)
 #define QBMMV3_IS_MX_DTYPE_TPL                                                                                    \
@@ -353,6 +360,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH)),
 #endif
 );
+#undef QBMMV3_IS_HIF4_DTYPE_TPL
 #undef QBMMV3_IS_NON_MX_WEIGHT_NZ_TPL
 #undef QBMMV3_IS_FIXED_POINT_CUBE_ND_INT8_TPL
 #undef QBMMV3_IS_NON_MX_CUBE_ND_TPL
