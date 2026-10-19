@@ -121,8 +121,7 @@ TEST_F(l2_unsorted_segment_sum_test, case_007_nullptr_input)
 {
     int64_t numSegments = 4;
 
-    auto ut = OP_API_UT(aclnnUnsortedSegmentSum,
-                        INPUT((aclTensor*)nullptr, (aclTensor*)nullptr, numSegments),
+    auto ut = OP_API_UT(aclnnUnsortedSegmentSum, INPUT((aclTensor*)nullptr, (aclTensor*)nullptr, numSegments),
                         OUTPUT((aclTensor*)nullptr));
 
     uint64_t workspaceSize = 0;
