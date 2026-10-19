@@ -178,7 +178,9 @@ public:
         // scaleKL1 describes how many groups the host's K span covers; it is not a per-slot buffer depth.
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
         groupCount_ = CeilDiv(mm.k, tilingData_->params.groupSizeK);
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         fullKSegmentK_ = static_cast<uint64_t>(mm.baseK) * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
+#endif
         if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
             // Full-K slots alternate between output tiles, not between groups.
             // Budget the physical NZ padding and ALL scale rows in both slots.
@@ -199,6 +201,7 @@ public:
                 l1BufferBytes_ = fullSlotBytes;
             }
         }
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (fullKLoad_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 // Two additional phases protect readiness-bit reuse, not L1
@@ -208,12 +211,18 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
             }
         }
+#endif
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
                                         const QbmmX2PerGroupOutputTensor& groupOutput)
     {
+#if !QBMM_X2_PERGROUP_L0_CROSS_GROUP
+        // Legacy phase: restart once per group, not once per L1 span.
+        // LoadL0AndMmad still protects both slots with their original events.
+        l0PingPong_ = 0U;
+#endif
         if (fullKLoad_) {
             ComputeGroupFullK(tile, groupIndex, groupK, groupOutput);
             return;
@@ -297,12 +306,14 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (fullKLoad_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
             }
         }
+#endif
         AscendC::SetMMLayoutTransform(false);
     }
 
@@ -314,6 +325,7 @@ private:
         if (groupIndex == 0UL) {
             fullKBufferId_ ^= 1U;
             CopyAllScales(tile, fullKBufferId_);
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             // The release credit protects the WHOLE resident window. Segment
             // readiness below is independent and alternates event phases 0/1.
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[fullKBufferId_]);
@@ -322,17 +334,29 @@ private:
             const uint32_t firstK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 fullKSegmentK_, static_cast<uint64_t>(mm.k)));
             BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
+#else
+            // Bulk baseline: one complete-K copy per operand, using only the
+            // resident-window event. No segment events/control are issued.
+            BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
+#endif
         }
 
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
+#if !QBMM_X2_PERGROUP_MTE2_SEGMENTED
+        if (groupIndex == 0UL) {
+            WaitInputsReady(fullKBufferId_);
+        }
+#endif
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         uint64_t processedK = 0;
         while (processedK < groupK) {
             const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
             const bool lastK = processedK + currentK == groupK;
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             WaitFullKInputsReady(tile, groupKOffset + processedK + currentK);
+#endif
             // Both the K offset and the non-transposed B source stride refer
             // to the complete resident window, not the current quant group.
             LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, fullKBufferId_,
@@ -346,6 +370,7 @@ private:
         CopyGroupResult(tile, groupIndex, fullKBufferId_, cBufferId, groupOutput, groupIndex, lastGroup);
     }
 
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
     __aicore__ inline void BeginCopyFullKSegment(const QbmmX2PerGroupTile& tile, uint64_t kOffset,
                                                 uint32_t currentK, uint8_t readyPhase)
     {
@@ -391,6 +416,7 @@ private:
         // G is a multiple of baseK; therefore one MMAD cannot straddle two
         // segments. A segment may span groups, and remains ready across them.
     }
+#endif
 
     __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     {
@@ -540,9 +566,8 @@ private:
                                          uint8_t l1BufferId, uint64_t l1KOffset,
                                          uint32_t currentL1K, uint8_t cBufferId)
     {
-        // L0A/L0B ownership follows every issued MMAD block, independently of
-        // group, L1 segment and output-tile boundaries. In particular, groups
-        // with an odd number of blocks must not restart at L0 slot zero.
+        // Every issued MMAD alternates L0 slots. ComputeGroup optionally
+        // resets the phase at group entry for the legacy-phase experiment.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
 #if PROFILE_AIC_MTE1
@@ -717,7 +742,9 @@ private:
     AscendC::LocalTensor<int32_t> cL0_{AscendC::TPosition::CO1, 0,
                                       AscendC::TOTAL_L0C_SIZE / sizeof(int32_t)};
     AscendC::TEventID inputEvent_[DOUBLE_BUFFER]{};
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
     AscendC::TEventID segmentEvent_[DOUBLE_BUFFER]{};
+#endif
     AscendC::TEventID l0Event_[DOUBLE_BUFFER]{};
     AscendC::TEventID l0cEvent_[DOUBLE_BUFFER]{};
     AscendC::TEventID scaleEvent_[DOUBLE_BUFFER]{};
@@ -730,9 +757,11 @@ private:
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
     uint64_t groupCount_{0};
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
     uint64_t fullKSegmentK_{0};
     uint64_t fullKReadyK_{0};
     uint64_t fullKSegmentIndex_{0};
+#endif
     bool fullKLoad_{false};
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
