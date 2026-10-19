@@ -10,7 +10,7 @@
 
 /* !
  * \file apply_adam_d.cpp
- * \brief y =|x|
+ * \brief ApplyAdamD kernel entry: Adam optimizer update with m/v outputs
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"

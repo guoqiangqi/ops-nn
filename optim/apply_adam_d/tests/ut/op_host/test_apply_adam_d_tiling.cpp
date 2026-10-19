@@ -141,6 +141,7 @@ static void DoTest(gert::StorageShape& var, gert::StorageShape& m, gert::Storage
     auto tilingKey = tilingContext->GetTilingKey();
     EXPECT_EQ(tilingKey, expectKey);
     auto tilingDataResult = TilingData2Str(tilingContext->GetRawTilingData());
+    EXPECT_EQ(tilingDataResult, expectData);
 }
 
 #define RUN_TEST_WITH_SHAPE(...)                                                                                    \

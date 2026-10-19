@@ -11,7 +11,7 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "op_proto_test_util.h"
-#include "nn_training_ops.h"
+#include "../../op_graph/apply_adam_d_proto.h"
 #include "common/utils/ut_op_common.h"
 #include "array_ops.h"
 #include "util/util.h"

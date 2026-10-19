@@ -40,14 +40,14 @@ using std::string;
 using std::vector;
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape)                                                 \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
-    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                        \
+    auto placeholder##intputIndex = op::Data("placeholder" #intputIndex).set_attr_index(intputIndex - 1);           \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
                                                             intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
     placeholder##intputIndex##_desc.SetFormat(FORMAT_ND);                                                           \
     Tensor tensor_placeholder##intputIndex;                                                                         \
     ret = GenOnesDataFloat32(placeholder##intputIndex##_shape, tensor_placeholder##intputIndex,                     \
-                             placeholder##intputIndex##_desc, 2);                                                   \
+                             placeholder##intputIndex##_desc, intputDtype, 2);                                      \
     if (ret != SUCCESS) {                                                                                           \
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());                              \
         return FAILED;                                                                                              \
@@ -132,21 +132,48 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
-int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
+int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
+                           DataType inDtype, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
     for (uint32_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t byteSizeFloat32 = 4;
-    uint32_t data_len = size * byteSizeFloat32;
-    float* pData = new (std::nothrow) float[size];
+    uint32_t dtype_size = GetDataTypeSize(inDtype);
+    uint32_t data_len = size * dtype_size;
 
-    for (size_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
+    if (inDtype == ge::DT_FLOAT) {
+        float* pData = new (std::nothrow) float[size];
+        if (pData == nullptr)
+            return FAILED;
+        for (size_t i = 0; i < size; ++i)
+            *(pData + i) = value;
+        input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+        delete[] pData;
+    } else if (inDtype == ge::DT_FLOAT16) {
+        uint16_t* pData = new (std::nothrow) uint16_t[size];
+        if (pData == nullptr)
+            return FAILED;
+        // 简化：FP16 的 2.0 约为 0x4000
+        uint16_t fp16_val = (value == 2.0f) ? 0x4000 : 0x3C00; // 2.0 or 1.0
+        for (size_t i = 0; i < size; ++i)
+            *(pData + i) = fp16_val;
+        input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+        delete[] pData;
+    } else if (inDtype == ge::DT_BF16) {
+        uint16_t* pData = new (std::nothrow) uint16_t[size];
+        if (pData == nullptr)
+            return FAILED;
+        // 简化：BF16 的 2.0 为 0x4000
+        uint16_t bf16_val = (value == 2.0f) ? 0x4000 : 0x3F80; // 2.0 or 1.0
+        for (size_t i = 0; i < size; ++i)
+            *(pData + i) = bf16_val;
+        input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
+        delete[] pData;
+    } else {
+        return FAILED;
     }
-    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
     return SUCCESS;
 }
 
@@ -169,8 +196,17 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE* fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    FILE* fp = fopen(bin_file.c_str(), "wb");
+    if (fp == nullptr) {
+        printf("ERROR: fopen %s failed\n", bin_file.c_str());
+        return FAILED;
+    }
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    if (written != data_size) {
+        printf("ERROR: fwrite %s incomplete (%zu/%lu bytes)\n", bin_file.c_str(), written, data_size);
+        fclose(fp);
+        return FAILED;
+    }
     fclose(fp);
     return SUCCESS;
 }
@@ -216,11 +252,15 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    std::cout << argv[1] << std::endl;
+    if (argc < 2) {
+        LOG_PRINT("%s - WARNING - [XIR]: No input argument provided, using default dtype\n", GetTime().c_str());
+    } else {
+        LOG_PRINT("%s - INFO - [XIR]: Input argument: %s\n", GetTime().c_str(), argv[1]);
+    }
 
     DataType inDtype = DT_FLOAT16;
 
-    std::cout << inDtype << std::endl;
+    LOG_PRINT("%s - INFO - [XIR]: Using dtype: %d\n", GetTime().c_str(), inDtype);
 
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
@@ -250,6 +290,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: AddGraph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
@@ -268,37 +314,56 @@ int main(int argc, char* argv[])
 
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
-        std::cout << "input " << i << " dtype :  " << input[i].GetTensorDesc().GetDataType() << std::endl;
+        LOG_PRINT("input %d dtype: %d\n", i, input[i].GetTensorDesc().GetDataType());
         string input_file = "./tc_ge_irrun_test_0008_npu_input_" + std::to_string(i) + ".bin";
         uint8_t* input_data_i = input[i].GetData();
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
-        std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
+        LOG_PRINT("this is %dth input, input shape size = %ld\n", i, input_shape);
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
         WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
     }
 
     int output_num = output.size();
     for (int i = 0; i < output_num; i++) {
-        std::cout << "output " << i << " dtype :  " << output[i].GetTensorDesc().GetDataType() << std::endl;
+        LOG_PRINT("output %d dtype: %d\n", i, output[i].GetTensorDesc().GetDataType());
         string output_file = "./tc_ge_irrun_test_0008_npu_output_" + std::to_string(i) + ".bin";
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
-        uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
+        LOG_PRINT("this is %dth output, output shape size = %ld\n", i, output_shape);
+
+        ge::DataType out_dtype = output[i].GetTensorDesc().GetDataType();
+        uint32_t dtype_size = GetDataTypeSize(out_dtype);
+        uint32_t data_size = output_shape * dtype_size;
         WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
-        float* resultData = (float*)output_data_i;
-        for (int64_t j = 0; j < output_shape; j++) {
-            LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+
+        // 按实际 dtype 打印前 10 个元素
+        int64_t print_count = std::min(output_shape, (int64_t)10);
+        if (out_dtype == ge::DT_FLOAT) {
+            float* resultData = (float*)output_data_i;
+            for (int64_t j = 0; j < print_count; j++) {
+                LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
+            }
+        } else if (out_dtype == ge::DT_FLOAT16) {
+            uint16_t* resultData = (uint16_t*)output_data_i;
+            for (int64_t j = 0; j < print_count; j++) {
+                LOG_PRINT("result[%ld] is: 0x%04x (fp16)\n", j, resultData[j]);
+            }
+        } else if (out_dtype == ge::DT_BF16) {
+            uint16_t* resultData = (uint16_t*)output_data_i;
+            for (int64_t j = 0; j < print_count; j++) {
+                LOG_PRINT("result[%ld] is: 0x%04x (bf16)\n", j, resultData[j]);
+            }
         }
     }
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
     std::string error_str(error_msg.GetString());
-    std::cout << "Error message: " << error_str << std::endl;
+    LOG_PRINT("Error message: %s\n", error_str.c_str());
     ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
     std::string warning_str(warning_msg.GetString());
-    std::cout << "Warning message: " << warning_str << std::endl;
+    LOG_PRINT("Warning message: %s\n", warning_str.c_str());
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    delete session;
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
