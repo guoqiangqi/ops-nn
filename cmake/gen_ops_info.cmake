@@ -589,7 +589,7 @@ function(gen_ops_info_and_python)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/pooling/pool_utils/op_kernel ${CMAKE_BINARY_DIR}/tbe/ascendc/common/pool_utils
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CATLASS}/include ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass/include
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CATLASS} ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass/include
   )
 
   if(ENABLE_PACKAGE)
