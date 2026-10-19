@@ -27,6 +27,56 @@ using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 
+/**
+ * @brief VF body of BatchNormV3InferSmallAB1::VFNormalize.
+ *        elemLen / paramCacheElemLen are the member values (tiling reads + GetSmallAB1ParamCacheElemLen)
+ *        passed in by the entry wrapper; the CeilDiv call is expanded to plain arithmetic.
+ */
+template <typename T>
+__simd_vf__ inline void InferSmallAB1VFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
+                                                     __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
+                                                     __ubuf__ float* rstdFp32Local, __ubuf__ T* yLocal,
+                                                     uint32_t elemLen, uint32_t paramCacheElemLen)
+{
+    RegTensor<float> x;
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> rstd;
+    RegTensor<float> y;
+
+    uint16_t loopNum = (elemLen + paramCacheElemLen - 1) / paramCacheElemLen; // CeilDiv 展开
+    __ubuf__ T* xLocalTmp = xLocal;
+    __ubuf__ T* yLocalTmp = yLocal;
+    AscendC::Reg::UnalignRegForLoad uX;
+    AscendC::Reg::UnalignRegForStore uY;
+    AscendC::Reg::LoadUnAlignPre(uX, xLocalTmp);
+    LoadAlign<float, LoadDist::DIST_NORM>(gamma, gammaFp32Local);
+    LoadAlign<float, LoadDist::DIST_NORM>(beta, betaFp32Local);
+    LoadAlign<float, LoadDist::DIST_NORM>(mean, meanFp32Local);
+    LoadAlign<float, LoadDist::DIST_NORM>(rstd, rstdFp32Local);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        uint32_t elemOffset = i * paramCacheElemLen;
+        uint32_t activeLen = elemLen - elemOffset > paramCacheElemLen ? paramCacheElemLen : elemLen - elemOffset;
+        uint32_t maskLen = activeLen;
+        MaskReg pregMask = AscendC::Reg::UpdateMask<float>(maskLen);
+
+        LoadTensorUnAlignForDtypeTCallee(xLocalTmp, x, uX, pregMask, activeLen);
+        NormalizeWithScaleBiasRegCallee(x, gamma, beta, mean, rstd, y, pregMask);
+        StoreTensorUnAlignForDtypeTCallee(yLocalTmp, y, uY, pregMask, activeLen);
+    }
+    AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
+}
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferSmallAB1 {
     static constexpr int32_t BUFFER_NUM = 2;
@@ -148,51 +198,15 @@ private:
         __ubuf__ float* meanFp32Local = (__ubuf__ float*)meanFp32.GetPhyAddr();
         __ubuf__ float* rstdFp32Local = (__ubuf__ float*)rstdFp32.GetPhyAddr();
 
-        VFNormalize(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local, rstdFp32Local, yLocal, curTileB0Len);
+        uint16_t curTileB0LenU16 = static_cast<uint16_t>(curTileB0Len);
+        uint32_t elemLen = static_cast<uint32_t>(curTileB0LenU16 * tilingData_->totalALen * tilingData_->totalB1Len);
+        uint32_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
+        asc_vf_call<InferSmallAB1VFNormalizeBody<T>>(xLocal, gammaFp32Local, betaFp32Local, meanFp32Local,
+                                                     rstdFp32Local, yLocal, elemLen, paramCacheElemLen);
 
         yQueue_.EnQue(y);
 
         xQueue_.FreeTensor<T>(x);
-    }
-
-    __aicore__ inline void VFNormalize(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
-                                       __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
-                                       __ubuf__ float* rstdFp32Local, __ubuf__ T* yLocal, uint16_t curTileB0Len)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> gamma;
-            RegTensor<float> beta;
-            RegTensor<float> mean;
-            RegTensor<float> rstd;
-            RegTensor<float> y;
-
-            uint32_t elemLen = static_cast<uint32_t>(curTileB0Len * tilingData_->totalALen * tilingData_->totalB1Len);
-            uint32_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
-            uint16_t loopNum = CeilDiv(elemLen, paramCacheElemLen);
-            __ubuf__ T* xLocalTmp = xLocal;
-            __ubuf__ T* yLocalTmp = yLocal;
-            AscendC::Reg::UnalignRegForLoad uX;
-            AscendC::Reg::UnalignRegForStore uY;
-            AscendC::Reg::LoadUnAlignPre(uX, xLocalTmp);
-            LoadAlign<float, LoadDist::DIST_NORM>(gamma, gammaFp32Local);
-            LoadAlign<float, LoadDist::DIST_NORM>(beta, betaFp32Local);
-            LoadAlign<float, LoadDist::DIST_NORM>(mean, meanFp32Local);
-            LoadAlign<float, LoadDist::DIST_NORM>(rstd, rstdFp32Local);
-            for (uint16_t i = 0; i < loopNum; i++) {
-                uint32_t elemOffset = i * paramCacheElemLen;
-                uint32_t activeLen = elemLen - elemOffset > paramCacheElemLen ? paramCacheElemLen :
-                                                                                elemLen - elemOffset;
-                uint32_t maskLen = activeLen;
-                MaskReg pregMask = AscendC::Reg::UpdateMask<float>(maskLen);
-
-                NormCommon::LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMask, activeLen);
-                NormCommon::NormalizeWithScaleBiasReg(x, gamma, beta, mean, rstd, y, pregMask);
-                NormCommon::StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMask, activeLen);
-            }
-            AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
-        }
     }
 
     __aicore__ inline uint32_t GetSmallAB1ParamCacheElemLen() const
