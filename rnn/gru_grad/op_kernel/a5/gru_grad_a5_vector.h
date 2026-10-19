@@ -1341,12 +1341,23 @@ __aicore__ inline void ConvertOutputs()
     const int64_t cluster = static_cast<int64_t>(GetBlockIdx()) / AIV_PER_AIC;
     const int64_t localIdx = static_cast<int64_t>(GetBlockIdx()) % AIV_PER_AIC;
     const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
-    // dW 两路为 dW^T 排布([I,3H]/[H,3H]), 转置回投到输出 [3H,I]/[3H,H]
-    const int64_t band3H = (cols3H + numClusters - 1) / numClusters;
-    const int64_t r0 = cluster * band3H;
-    if (r0 < cols3H) {
-        const int64_t r1 = (cols3H - r0 < band3H) ? cols3H : (r0 + band3H);
-        if constexpr (sizeof(DTYPE) == 4) {
+    // A6: 8 列子带对齐分配——消 dW 转置回投的尾列 4B 微事务中继
+    // (原 band3H=ceil(768/28)=28 非 8 倍数 → 4 尾列/簇 × 28 簇 × 2 面 ≈ 682 微 MTE3, ESL 实证)
+    const int64_t subBands3H = cols3H / 8;
+    int64_t activeClusters = (numClusters < subBands3H) ? numClusters : subBands3H;
+    activeClusters = (activeClusters < 1) ? 1 : activeClusters;
+    const int64_t per = subBands3H / activeClusters;
+    const int64_t rem = subBands3H % activeClusters;
+    if (cluster < activeClusters) {
+        const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
+        const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
+        const int64_t r0 = sb0 * 8;
+        int64_t r1 = r0 + sbCnt * 8;
+        if (cluster == activeClusters - 1) {
+            r1 = cols3H;   // 真尾列(cols3H%8) 归最后活跃簇
+        }
+        if (r0 < r1) {
+            if constexpr (sizeof(DTYPE) == 4) {
             this->InitTransGatherOffsets();   // ubTmp2 偏移表可能被 BiasReduce 覆盖, 重初始化
             this->TransposeOnePlane(this->dwIF32Gm, this->outputGm.dwInputGm, this->I, cols3H, r0, r1, localIdx,
                                     AIV_PER_AIC);
@@ -1357,6 +1368,7 @@ __aicore__ inline void ConvertOutputs()
                                          AIV_PER_AIC);
             this->ConvertTransposedPlane(this->dwHF32Gm, this->outputGm.dwHiddenGm, this->H, cols3H, r0, r1, localIdx,
                                          AIV_PER_AIC);
+        }
         }
     }
     // D7: fp32 时 dx 由 GEMM 直写输出(RunDxGemm), 跳过回投
