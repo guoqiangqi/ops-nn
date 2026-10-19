@@ -179,7 +179,7 @@ public:
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
         // A complete group that fits in one L1 span can use the same ping/pong
         // phase as its scale slot. Its first input span is prefetched by the
-        // previous group, except for group zero of each half-tile.
+        // previous group, except for group zero of each full M tile.
         const bool enableCrossGroupPrefetch =
             static_cast<uint64_t>(tilingData_->params.groupSizeK) <= kL1_;
         CopyScale(tile, groupIndex, groupBufferId);
@@ -242,74 +242,6 @@ public:
         CopyGroupResult(tile, groupIndex, groupBufferId, cBufferId, groupOutput);
     }
 
-    __aicore__ inline bool CanReuseWeightAcrossMHalves() const
-    {
-        // B must remain resident while A switches from the first half to the
-        // second. This is possible without a second pass over B when one
-        // complete group fits in a single L1 K span.
-        return static_cast<uint64_t>(tilingData_->params.groupSizeK) <= kL1_;
-    }
-
-    __aicore__ inline void ComputeMHalfWithSharedWeight(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
-                                                        uint32_t groupK, uint8_t mHalfIndex)
-    {
-        const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
-        const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
-        const uint8_t l1BufferId = groupBufferId;
-        const uint8_t cBufferId = static_cast<uint8_t>(mHalfIndex % l0cBufferCount_);
-
-        if (mHalfIndex == 0U) {
-            // B and scale are independent of M. The previous group has
-            // prefetched this A/B pair, except for group zero of each tile.
-            CopyScale(tile, groupIndex, groupBufferId);
-            if (groupIndex == 0UL) {
-                BeginCopyInputs(tile, groupKOffset, groupK, l1BufferId);
-            }
-
-            // Prefetch the next group's first-half A and B into the opposite
-            // L1 slot. The current slot remains intact for the second half.
-            const uint64_t nextGroupKOffset = groupKOffset + tilingData_->params.groupSizeK;
-            if (nextGroupKOffset < tilingData_->matmulTiling.k) {
-                const uint32_t nextGroupK = static_cast<uint32_t>(
-                    QbmmX2PerGroupMin(static_cast<uint64_t>(tilingData_->params.groupSizeK),
-                                      static_cast<uint64_t>(tilingData_->matmulTiling.k) - nextGroupKOffset));
-                BeginCopyInputs(tile, nextGroupKOffset, nextGroupK, static_cast<uint8_t>(l1BufferId ^ 1U));
-            }
-        } else {
-            // Preserve the current group's B and replace only A in this slot.
-            BeginCopyA(tile, groupKOffset, groupK, l1BufferId);
-        }
-
-        // Issue GM->L1 before waiting for the C1 credit. With dbL0C=2,
-        // half1 Cube overlaps half0 FixPipe and the next group's half0 Cube
-        // overlaps half1 FixPipe. dbL0C=1 remains correct with a local wait.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        WaitInputsReady(l1BufferId);
-        bool firstK = true;
-        uint64_t chunkIndex = 0;
-        uint64_t processedK = 0;
-        while (processedK < groupK) {
-            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                static_cast<uint64_t>(tilingData_->matmulTiling.baseK), static_cast<uint64_t>(groupK) - processedK));
-            const uint8_t l0BufferId = static_cast<uint8_t>(chunkIndex & 1UL);
-            const bool lastK = processedK + currentK == groupK;
-            LoadL0AndMmad(tile, currentK, firstK, lastK, l1BufferId, l0BufferId, processedK, groupK, cBufferId);
-            firstK = false;
-            processedK += currentK;
-            ++chunkIndex;
-        }
-        ReleaseInputs(l1BufferId);
-    }
-
-    __aicore__ inline void CopyMHalfResult(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint8_t mHalfIndex,
-                                           uint8_t outputSlot, bool releaseScale,
-                                           const QbmmX2PerGroupOutputTensor& groupOutput)
-    {
-        const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
-        const uint8_t cBufferId = static_cast<uint8_t>(mHalfIndex % l0cBufferCount_);
-        CopyGroupResult(tile, groupBufferId, cBufferId, outputSlot, releaseScale, groupOutput);
-    }
-
     __aicore__ inline void End()
     {
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
@@ -366,20 +298,6 @@ private:
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
 #endif
 #if !PROFILE_AIC_MTE2_A && !PROFILE_AIC_MTE2_B
-        (void)tile;
-        (void)kOffset;
-        (void)currentK;
-#endif
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
-    }
-
-    __aicore__ inline void BeginCopyA(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
-                                      uint8_t bufferId)
-    {
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-#if PROFILE_AIC_MTE2_A
-        CopyX1NdToNz(tile, kOffset, currentK, bufferId);
-#else
         (void)tile;
         (void)kOffset;
         (void)currentK;
@@ -572,13 +490,6 @@ private:
                                            const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
-        CopyGroupResult(tile, groupBufferId, cBufferId, slot, true, groupOutput);
-    }
-
-    __aicore__ inline void CopyGroupResult(const QbmmX2PerGroupTile& tile, uint8_t groupBufferId, uint8_t cBufferId,
-                                           uint8_t slot, bool releaseScale,
-                                           const QbmmX2PerGroupOutputTensor& groupOutput)
-    {
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         // The credit protects the destination UB slot until its last user
@@ -589,7 +500,7 @@ private:
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
         params.dstStride = params.nSize;
-        // MC62 is 1:1 coupled: one current half-tile, one UB, no dual split-M.
+        // MC62 is 1:1 coupled: the full M tile is written to one UB slot.
         params.dualDstCtl = 0;
         params.subBlockId = false;
         params.mSize = tile.actualM;
@@ -607,9 +518,7 @@ private:
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        if (releaseScale) {
-            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
-        }
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
     }
 
 private:

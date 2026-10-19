@@ -252,7 +252,8 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
                       .NodeInputTd(1, c.x2Dtype, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
                       .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, c.x2Dtype == ge::DT_INT4 ? ge::DT_FLOAT16 : ge::DT_FLOAT,
+                                   ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
@@ -284,12 +285,33 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
-        // UB must hold both live blocks at once (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9):
-        // the CV-shared block, half as tall, plus the AIV accumulator kept across all groups.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
-        EXPECT_LE(baseM / 2UL * baseN * 4UL + baseM * baseN * 4UL, UB_SIZE)
-            << "case: " << c.name << " baseM " << baseM << " baseN " << baseN << " overflows UB";
+        const uint64_t baseK = tilingData->matmulTiling.baseK;
+        const bool fullM = c.x2Dtype == ge::DT_INT4;
+        const uint64_t computeM = fullM ? baseM : baseM / 2UL;
+        const uint64_t ubFactor = fullM ? 12UL : 14UL;
+        const uint64_t biasBytes = c.hasBias ? baseN * sizeof(float) : 0UL;
+        EXPECT_LE(ubFactor * computeM * baseN + biasBytes, UB_SIZE)
+            << "case: " << c.name << " overflows UB";
+        EXPECT_EQ(baseM % (fullM ? 16UL : 32UL), 0UL);
+        EXPECT_LE(baseM, 256UL);
+        ASSERT_GT(baseK, 0UL);
+        EXPECT_EQ(baseK % 64UL, 0UL);
+        EXPECT_EQ(static_cast<uint64_t>(c.g) % baseK, 0UL);
+        // Each L0A/L0B input occupies one half of its 64 KiB allocation.
+        EXPECT_LE(computeM * baseK, 65536UL / 2UL)
+            << "case: " << c.name << " overflows L0A ping/pong";
+        const uint64_t weightElementsPerByte = fullM ? 2UL : 1UL;
+        EXPECT_LE(baseN * baseK / weightElementsPerByte, 65536UL / 2UL)
+            << "case: " << c.name << " overflows L0B ping/pong";
+        const uint64_t cBytes = computeM * baseN * sizeof(int32_t);
+        const uint64_t cBuffers = tilingData->matmulTiling.dbL0C == 2U ? 2UL : 1UL;
+        EXPECT_LE(cBytes * cBuffers, 262144UL)
+            << "case: " << c.name << " overflows L0C";
+        if (cBuffers == 2UL) {
+            EXPECT_LT(cBytes * cBuffers, 262144UL);
+        }
     } else {
         ASSERT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "case: " << c.name;
     }

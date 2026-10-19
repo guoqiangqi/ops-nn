@@ -35,11 +35,7 @@ public:
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
     {
         tilingData_ = &params.tilingData;
-        pipe_ = pipe;
-        blockIdx_ = AscendC::GetBlockIdx();
-        blockNum_ = AscendC::GetBlockNum();
         const auto& mm = tilingData_->matmulTiling;
-        m0_ = mm.baseM / QBMM_X2_PERGROUP_M_SPLIT;
         groupCount_ = (mm.k + tilingData_->params.groupSizeK - 1) / tilingData_->params.groupSizeK;
         ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
@@ -58,94 +54,32 @@ private:
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
         QbmmX2PerGroupTile tile{};
         while (scheduler.GetTile(tile)) {
-            const uint64_t secondHalfOffset = m0_;
-            const bool hasTwoMHalves = secondHalfOffset < tile.actualM;
-            if (hasTwoMHalves && groupMmad_.CanReuseWeightAcrossMHalves()) {
-                ProcessTileWithWeightReuse(aiv, tile, groupSizeK);
-                aiv.StoreTile(tile);
+            if (groupCount_ == 0UL) {
                 continue;
             }
-            for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
-                const uint64_t m0Offset = m0Index * m0_;
-                if (m0Offset >= tile.actualM) {
-                    continue;
-                }
-                QbmmX2PerGroupTile halfTile = tile;
-                halfTile.mOffset += m0Offset;
-                halfTile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                    m0_, static_cast<uint64_t>(tile.actualM) - m0Offset));
-                if (groupCount_ == 0UL) {
-                    continue;
-                }
 
-                // Prologue: produce group 0 and launch its Vector reduction.
-                // BeginConsumeGroup only publishes V completion; it does not
-                // wait for the Vector pipe or return the UB slot credit.
-                uint64_t group = 0UL;
-                uint64_t kOffset = 0UL;
-                uint32_t groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                    groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k)));
-                groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(0U));
-                aiv.BeginConsumeGroup(m0Index, group, 0U, halfTile.actualM, halfTile.actualN);
+            // One full M tile per group. UB and L0C ping/pong by group.
+            uint32_t groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k)));
+            groupMmad_.ComputeGroup(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
+            aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
 
-                // Steady state: Cube/FixPipe of group g overlaps Vector of
-                // group g-1. Finish the previous Vector task before launching
-                // the next one because the epilogue intentionally owns one
-                // V_MTE2 completion event id.
-                for (group = 1UL; group < groupCount_; ++group) {
-                    const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-                    kOffset = group * groupSizeK;
-                    groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                        groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-                    groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
-                    aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) & 1UL));
-                    aiv.BeginConsumeGroup(m0Index, group, slot, halfTile.actualM, halfTile.actualN);
-                }
-
-                // Epilogue: the final group has no following Cube work to hide
-                // its Vector tail, but its slot must be returned before reuse.
-                aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) & 1UL));
+            // Cube/FixPipe of group g overlaps Vector of group g-1.
+            // Complete the previous Vector task before reusing its event.
+            for (uint64_t group = 1UL; group < groupCount_; ++group) {
+                const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+                const uint64_t kOffset = group * groupSizeK;
+                groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                    groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
+                groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
+                aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) & 1UL));
+                aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
             }
+            aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) & 1UL));
             aiv.StoreTile(tile);
         }
-        // Confirm final GM output writes and Vector completion before draining.
         DrainRingCredits();
         groupMmad_.End();
-    }
-
-    __aicore__ inline void ProcessTileWithWeightReuse(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
-                                                      uint64_t groupSizeK)
-    {
-        QbmmX2PerGroupTile halfTiles[QBMM_X2_PERGROUP_M_SPLIT] = {tile, tile};
-        halfTiles[0].actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(m0_, static_cast<uint64_t>(tile.actualM)));
-        halfTiles[1].mOffset += m0_;
-        halfTiles[1].actualM = static_cast<uint32_t>(static_cast<uint64_t>(tile.actualM) - m0_);
-
-        bool hasPendingVector = false;
-        uint8_t pendingSlot = 0U;
-        uint64_t messageIndex = 0UL;
-        for (uint64_t group = 0UL; group < groupCount_; ++group) {
-            const uint64_t kOffset = group * groupSizeK;
-            const uint32_t groupK = static_cast<uint32_t>(
-                QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-            for (uint8_t m0Index = 0U; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
-                const uint8_t slot = static_cast<uint8_t>(messageIndex & 1UL);
-                const bool lastHalf = m0Index + 1U == QBMM_X2_PERGROUP_M_SPLIT;
-                groupMmad_.ComputeMHalfWithSharedWeight(halfTiles[m0Index], group, groupK, m0Index);
-                groupMmad_.CopyMHalfResult(halfTiles[m0Index], group, m0Index, slot, lastHalf,
-                                           aiv.GetGroupOutput(slot));
-                if (hasPendingVector) {
-                    aiv.EndConsumeGroup(pendingSlot);
-                }
-                aiv.BeginConsumeGroup(m0Index, group, slot, halfTiles[m0Index].actualM, halfTiles[m0Index].actualN);
-                hasPendingVector = true;
-                pendingSlot = slot;
-                ++messageIndex;
-            }
-        }
-        if (hasPendingVector) {
-            aiv.EndConsumeGroup(pendingSlot);
-        }
     }
 
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
@@ -164,8 +98,7 @@ private:
     const QbmmX2PerGroupTiling* tilingData_{nullptr};
     BlockMmad groupMmad_;
     BlockEpilogue epilogue_;
-    AscendC::TPipe* pipe_{nullptr};
-    uint64_t blockIdx_{0}, blockNum_{0}, groupCount_{0}, m0_{0};
+    uint64_t groupCount_{0};
 };
 
 } // namespace Kernel

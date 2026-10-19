@@ -52,8 +52,7 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
-// X2 Per-Group only: L0A / L0C / the UB accumulation block hold half of baseM along M, so that the
-// FP32 accumulation still fits in UB (SRS 4.1.2.3 / 4.1.3.1).
+// Legacy A8W8 per-group keeps two M halves. A8W4 CMCT processes full M tiles.
 constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
 // SRS 4.1.3.1: the AIV accumulates in FP32, so every element of an accumulator (and of the bias
 // row) takes 4 bytes.
@@ -71,14 +70,14 @@ constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
 // floor plan): one FP16 ring block (2 B/elem) + one FP32 cast temp (4 B/elem) + two FP32
 // accumulators (2 x 4 B/elem, one per m0 half) = 14 x M0 x N0, plus one FP32 bias row.
 constexpr uint64_t X2_PERGROUP_UB_FACTOR = 14UL;
-// A8W4 additionally keeps a second FP16 UB input slot: 4 + 4 + 8 = 16 B/elem.
-// Its GM-ring backend is unchanged; this is not an L0C-to-UB direct-write switch.
-constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 16UL;
+// A8W4 full-M direct-UB layout: two FP16 slots (4), one FP32 accumulator (4),
+// and one FP32 cast temporary (4) = 12 bytes per baseM * baseN element.
+constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 12UL;
 // FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
 // 256 entries: baseN is capped at 256 (T3 / SRS 4.1.3.1; the shared calculator has no such rule).
 constexpr uint64_t X2_PERGROUP_MAX_N0 = 256UL;
-// baseM is capped at 256 so every m0 half stays <= 128 rows: the kernel's flat-Add repeat masks are
-// uint8 and mActual can reach M0, so a larger baseM would overflow the mask.
+// Cap baseM at 256. A8W4 chunks bias Vector repeats to fit the uint8 repeat field;
+// the legacy A8W8 kernel continues to operate on M halves of at most 128 rows.
 constexpr uint64_t X2_PERGROUP_MAX_BASE_M = 256UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;

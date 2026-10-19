@@ -17,3 +17,9 @@ a8w8_ub_shrink_basem,4096,512,2048,256,INT8,2,0,0,0,0,TRUE,M and N both large: c
 err_g96_not_c0_multiple,128,512,256,96,INT8,2,0,0,0,0,FALSE,G must be a multiple of 64
 err_m0,0,512,256,256,INT8,2,0,0,0,0,FALSE,M=0 rejected by the shared dimension boundary check
 err_batch0,128,512,256,256,INT8,3,0,0,0,0,FALSE,batch=0 rejected by the shared dimension boundary check
+a8w4_fullm35_g128,35,2048,6528,128,INT4,2,0,0,0,0,TRUE,Full M decode tile with many groups and N tiles
+a8w4_fullm48_bias,48,768,130,192,INT4,2,0,0,1,1,TRUE,Full M multiple of 16 with N tail and bias
+a8w4_fullm256_bias,256,1024,64,256,INT4,2,0,0,0,1,TRUE,Large full M tile and bias Vector repeat boundary
+a8w4_fullm_large_mn,4096,2048,2048,512,INT4,2,0,0,1,0,TRUE,Full M UB budget fallback with many output tiles
+a8w4_fullm_l1_fraction,256,32768,256,16384,INT4,2,0,0,0,0,TRUE,Group larger than L1 uses within-group ping/pong
+a8w4_fullm_large_g_tail,35,2050,130,1024,INT4,3,2,0,1,1,TRUE,Full M batched K and N tails with bias

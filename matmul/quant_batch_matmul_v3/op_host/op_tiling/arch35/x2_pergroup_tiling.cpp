@@ -173,9 +173,7 @@ bool X2PerGroupTiling::CheckCoreNum() const
     return true;
 }
 
-// SRS 4.1.2.3: start from the shared MMAD_S8S4 block, which already covers both INT8 and INT4
-// weights, then apply the per-group constraints it knows nothing about (baseM a multiple of 32 and
-// capped at 256, baseN capped at 256, and the AIV UB floor plan of SRS 4.1.3.1).
+// A8W4 uses the full M tile in Cube and AIV. A8W8 retains its legacy M halves.
 bool X2PerGroupTiling::CalcBaseBlock()
 {
     optiling::BaseBlockCalculator calculator(inputParams_, compileInfo_, inputParams_.batchC);
@@ -183,80 +181,47 @@ bool X2PerGroupTiling::CalcBaseBlock()
         return false;
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
-    // Kernel repeat masks are uint8 and mActual can reach baseM/2, so cap baseM at 256 (M0 <= 128).
-    // The shared calculator's INT8 tiles are smaller in practice; this is the hard cap. 256 is a
-    // multiple of the m0 alignment below, so the following ceil can never push past it.
-    uint64_t baseM = std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M);
-    // T3 / SRS 4.1.3.1: FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it,
-    // so one scale row must fit 256 entries. The shared MMAD_S8S4 calculator has no such rule, so
-    // cap baseN here; shrinking is always safe because baseN only feeds budgets, and every budget
-    // grows with it.
-    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
-
-    // Same value BaseBlockCalculator::GetBaseMAlignSize() returns for a non-transposed A: 16 is the
-    // TCubeTiling rule for baseM. The transposed branch is gone because the checker rejects trans_a.
-    const uint64_t baseMAlign = qmmv3_tiling_const::CUBE_BLOCK;
-    // The kernel indexes its m0 halves in whole 16-row fractals (l1M0BlockOff = m0 * (m0Size / 16))
-    // and L0A keeps the same row-block boundaries, so baseM must be a multiple of 2 x baseMAlign =
-    // 32, with each half holding at least 16 rows. The shared calculator only aligns baseM to
-    // baseMAlign (m = 48 yields 48), so ceil here; a ceiled baseM may exceed m, which is safe
-    // because every kernel-side tile and half tops its m-actual at the remaining rows (CopyA1Tile
-    // copies mTileActual rows only), so the padded area is never read.
-    const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
-    baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // A8W4: two FP16 UB input/output slots (4 B/elem), two FP32 accumulators
-    // (8 B/elem), one FP32 cast temp (4 B/elem): 16 bytes per M0*N0.
-    // FP16 bias DMA reuses input slot 0; its FP32 row is retained for both halves.
-    // A8W8 keeps its existing 14-byte reduction layout and bias budget.
     const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t mSplit = isA8W4 ? 1UL : qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
+    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK * mSplit;
+    uint64_t baseM = ops::CeilAlign(
+        std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M), mAlign);
+    // A scale row must fit FixPipeParameter even when L0C is double buffered.
+    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
     const uint64_t ubFactor = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_A8W4_UB_FACTOR :
                                      qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
-    const uint64_t biasElementBytes = qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE;
     const uint64_t biasUbSize = inputParams_.hasBias ?
-                                    baseN * biasElementBytes :
+                                    baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // A8W4 uses 16*M0N0 + optional 4*N0 bytes; A8W8 remains 14*M0N0 + 4*N0.
-    // Shrink baseM until this dtype-specific layout fits the actual platform UB.
-    // The floor is 2 x baseMAlign = 32, not baseMAlign: baseM = 16 would leave the halves with zero
-    // valid whole-fractal row blocks. Halving must preserve the multiple of 32, so the result is
-    // re-aligned; FloorAlign(baseM >> 1, ...) alone would turn 96 into the invalid 48.
-    while (baseM > m0SizeAlign &&
-           ubFactor *
-                       (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
-                   biasUbSize >
-               aicoreParams_.ubSize) {
-        baseM = std::max(ops::FloorAlign(baseM >> 1UL, m0SizeAlign), m0SizeAlign);
+    // A8W4: 12 * baseM * baseN + optional 4 * baseN.
+    // A8W8: 14 * (baseM / 2) * baseN + optional 4 * baseN.
+    // L0C must hold at least one complete compute tile before considering DB.
+    while (baseM > mAlign &&
+           (ubFactor * (baseM / mSplit) * baseN + biasUbSize > aicoreParams_.ubSize ||
+            (baseM / mSplit) * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+        baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
     }
-    const uint64_t usedUbSize = ubFactor *
-                                    (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
-                                biasUbSize;
-    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize,
+    const uint64_t computeM = baseM / mSplit;
+    const uint64_t usedUbSize = ubFactor * computeM * baseN + biasUbSize;
+    const uint64_t l0cBlockSize = computeM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "X2PerGroup UB budget overflow after baseM fallback: used(%lu) > "
-                                          "ubSize(%lu), baseM=%lu baseN=%lu.",
-                                          usedUbSize, aicoreParams_.ubSize, baseM, baseN),
+                                          "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
+                                          usedUbSize, aicoreParams_.ubSize, l0cBlockSize, aicoreParams_.l0cSize,
+                                          baseM, baseN),
                     return false);
-    // baseN is not shrunk further: SRS 4.1.2.3 requires it to stay aligned to C0 (32 for INT8, 64
-    // for INT4), and halving 192 would give 96, which is no longer a multiple of 64.
-    // This UB cap also binds L1: with baseN x baseM capped by the UB budget, one baseK step of A+B
-    // stays far inside the 1 MB L1, so CalcL1StepK() never has to give up.
-
 
     basicTiling_.baseM = static_cast<uint32_t>(baseM);
     basicTiling_.baseN = static_cast<uint32_t>(baseN);
     basicTiling_.baseK = static_cast<uint32_t>(CalcBaseK(res.baseK));
-    // INT4 needs an even baseN (SRS 4.1.2.3); the calculator aligns it to 16 or 64, so it always is.
+    OP_TILING_CHECK(basicTiling_.baseK == 0U,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
+                    return false);
     mCnt_ = ops::CeilDiv(inputParams_.mSize, baseM);
     nCnt_ = ops::CeilDiv(inputParams_.nSize, baseN);
 
-    // L0C only depends on the base block, so settle it here. It holds M0 * baseN * 4 int32
-    // (SRS 4.1.3.4) and is overwritten per group, so its two halves are that table's "dbL0C = 2".
-    // Strictly less than, not <=: SRS 4.1.3.4 states an exactly-full L0C is illegal because the
-    // pingpong switch needs headroom, so it must fall back to one buffer. The underlying device
-    // contract (F26) has still not been produced; if it turns out to allow <=, revisit this.
-    const uint64_t l0cBlockSize = static_cast<uint64_t>(basicTiling_.baseM) /
-                                  qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * basicTiling_.baseN *
-                                  qmmv3_tiling_const::DATA_SIZE_L0C;
+    // Keep the existing conservative strict inequality for L0C ping/pong.
     basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                              1U;
@@ -265,9 +230,10 @@ bool X2PerGroupTiling::CalcBaseBlock()
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
-    // Plan D8 (C3) / SRS 4.1.2.3: K0 aligns to 64 for both A8W8 and A8W4, not GetBaseKAlignSize()
-    // (32, keyed off the dtype). The checker enforces G % 64 == 0, so the search always finds at
-    // least the 64-wide fallback.
+    // Both weight types require 64-aligned baseK dividing groupSizeK.
+    // A8W4 loads the full baseM into each L0A ping/pong slot.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t mSplit = isA8W4 ? 1UL : qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
     // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
     // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
@@ -275,8 +241,7 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
         ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
     for (; baseK >= baseKAlign; baseK -= baseKAlign) {
         const uint64_t l0aBytes = optiling::GetSizeWithDataType(
-            static_cast<uint64_t>(basicTiling_.baseM) /
-                qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK,
+            static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
             inputParams_.aDtype);
         const uint64_t l0bBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
@@ -286,7 +251,7 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
             return baseK;
         }
     }
-    return baseKAlign;
+    return 0UL;
 }
 
 // 2D tiling over M/N times batch; the kernel maps blockIdx back to (batchIdx, mIdx, nIdx) itself.
@@ -326,8 +291,7 @@ bool X2PerGroupTiling::CalcL1Tiling()
 }
 
 // SRS 4.1.2.1 guarantees every L1 half carries a whole number of group boundaries, so one kL1 tile
-// wraps whole groups. A and B grow with the group count, while scale stays at a fixed four rows per
-// tile (SRS 4.1.3.4), which keeps the budget linear and solvable in one go.
+// wraps whole groups. A/B use full baseM/baseN in L1; scale rows are fixed by the backend.
 uint64_t X2PerGroupTiling::CalcL1StepK() const
 {
     const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
@@ -339,12 +303,13 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
              optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * baseK, inputParams_.aDtype) +
          basicTiling_.stepN *
              optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype));
-    // Scale L1: the kernel pins two baseN-wide rows per L1 half (one per ring slot, reloaded per
-    // group under the FIX_MTE2 pingpong, D6 / SRS 4.1.3.4), so both halves carry four rows and scale
-    // does not grow with the group count.
+    // A8W4 keeps one scale row per L1 ping/pong slot. Legacy A8W8
+    // reserves four rows. Neither layout grows scale storage with stepK.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t scaleRows = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH :
+                                       qmmv3_tiling_const::X2_PERGROUP_SCALE_ROWS;
     const uint64_t scalePerTile = static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.stepN *
-                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) *
-                                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) * scaleRows;
     if (stepKPerGroup == 0UL || stepABSize == 0UL) {
         return 0UL;
     }

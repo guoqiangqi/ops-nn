@@ -142,7 +142,6 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
                   QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-constexpr uint64_t QBMM_X2_PERGROUP_M_SPLIT = 2UL;
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)
