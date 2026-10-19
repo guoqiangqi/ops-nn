@@ -290,11 +290,17 @@ function(merge_graph_headers)
   set(oneValueArgs TARGET OUT_DIR)
   cmake_parse_arguments(MGPROTO "" "${oneValueArgs}" "" ${ARGN})
   get_target_property(proto_headers ${GRAPH_PLUGIN_NAME}_proto_headers INTERFACE_SOURCES)
+  if(NOT proto_headers)
+      # the filtered ci build may compile no op that owns a per-op proto header, the
+      # get_target_property result is <var>-NOTFOUND then and would break the DEPENDS below
+      set(proto_headers "")
+  endif()
   set(proto_headers ${proto_headers} ${CMAKE_SOURCE_DIR}/common/inc/op_graph/op_nn_proto_extend.h)
   add_custom_command(OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.h
     COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
     ${proto_headers}
     --output-file ${MGPROTO_OUT_DIR}/ops_proto_nn.h
+    DEPENDS ${proto_headers} ${CMAKE_SOURCE_DIR}/scripts/util/merge_proto.py
   )
   add_custom_command(
     OUTPUT ${MGPROTO_OUT_DIR}/ops_proto_nn.cpp
@@ -629,7 +635,7 @@ function(gen_ops_info_and_python)
   )
 
   set(ascendc_impl_gen_depends ascendc_kernel_src_copy common_copy gen_kernel_options)
-  foreach(compute_unit ${ASCEND_ALL_COMPUTE_UNIT})
+  foreach(compute_unit ${ASCEND_COMPUTE_UNIT})
     # generate aic-${compute_unit}-ops-info.json, operator infos
     if(ENABLE_CUSTOM)
       set(ops_info_suffix "ops-info.json")
