@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
@@ -17,30 +20,50 @@ using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
 
-static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
-{
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8Fc", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+static constexpr int ONNX_ATTR_FLOAT = 1;
+static constexpr int ONNX_ATTR_INT = 2;
 
+static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     std::map<string, float> scale_map;
     std::map<string, int> offset_map;
-    for (auto& attr : node->attribute()) {
-        if (attr.name().find("scale") != std::string::npos && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale_map[attr.name()] = attr.f();
-        } else if (attr.name().find("zero_point") != std::string::npos &&
-                   attr.type() == ge::onnx::AttributeProto::INT) {
-            offset_map[attr.name()] = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    int64_t attr_type = attr.value("type", 0);
+                    if (attr_name.find("scale") != std::string::npos && attr_type == ONNX_ATTR_FLOAT) {
+                        float val = 0.0f;
+                        if (attr.contains("f")) {
+                            std::string f_str = attr["f"];
+                            if (!StrToFloat(f_str, val)) {
+                                OP_LOGE("Int8Fc", "invalid scale value: %s", f_str.c_str());
+                                return FAILED;
+                            }
+                        }
+                        scale_map[attr_name] = val;
+                    } else if (attr_name.find("zero_point") != std::string::npos && attr_type == ONNX_ATTR_INT) {
+                        offset_map[attr_name] = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("Int8Fc", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("Int8Fc", "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    int op_input_size = static_cast<int>(op_src.GetInputsSize());
+    int op_output_size = static_cast<int>(op_src.GetOutputsSize());
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
@@ -49,7 +72,7 @@ static Status ParseParamsInt8Fc(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("num_input", op_input_size);
     op_dest.SetAttr("num_output", op_output_size);
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
 
     unsigned int s_conter = 0;
     for (auto iter = scale_map.begin(); iter != scale_map.end(); ++iter) {
@@ -160,7 +183,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8FC", "ai.onnx::9::Int8FC", "ai.onnx::10::Int8FC", "ai.onnx::11::Int8FC",
                    "ai.onnx::12::Int8FC", "ai.onnx::13::Int8FC", "ai.onnx::14::Int8FC", "ai.onnx::15::Int8FC",
                    "ai.onnx::16::Int8FC"})
-    .ParseParamsFn(ParseParamsInt8Fc)
+    .ParseParamsByOperatorFn(ParseParamsInt8Fc)
     .ParseOpToGraphFn(ParseOpToGraphInt8Fc)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -8,27 +8,51 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsInt8Quantize(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_FLOAT = 1;
+static constexpr int ONNX_ATTR_INT = 2;
+
+static Status ParseParamsInt8Quantize(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Quantize", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float scale = 0.0;
     float offset = 0.0;
     bool sqrt_mode = false;
     std::string round_mode = "Round";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "Y_scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-        } else if (attr.name() == "Y_zero_point" && attr.type() == ge::onnx::AttributeProto::INT) {
-            offset = static_cast<float>(attr.i());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "Y_scale" && attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string scale_str = attr["f"];
+                            if (!StrToFloat(scale_str, scale)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid Y_scale value: %s", scale_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            scale = 0.0f; // GE 序列化省略 0 值 f 键，实际值为 0.0，不回退默认
+                        }
+                    } else if (attr_name == "Y_zero_point" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        offset = static_cast<float>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -61,7 +85,7 @@ static Status ParseParamsInt8Quantize(const Message* op_src, ge::Operator& op_de
     return SUCCESS;
 }
 
-// register AscendQuant op info to GE
+// register Int8Quantize op info to GE
 REGISTER_CUSTOM_OP("AscendQuant")
     .FrameworkType(ONNX)
     .OriginOpType({ge::AscendString("ai.onnx::8::Int8Quantize"), ge::AscendString("ai.onnx::9::Int8Quantize"),
@@ -69,6 +93,6 @@ REGISTER_CUSTOM_OP("AscendQuant")
                    ge::AscendString("ai.onnx::12::Int8Quantize"), ge::AscendString("ai.onnx::13::Int8Quantize"),
                    ge::AscendString("ai.onnx::14::Int8Quantize"), ge::AscendString("ai.onnx::15::Int8Quantize"),
                    ge::AscendString("ai.onnx::16::Int8Quantize")})
-    .ParseParamsFn(ParseParamsInt8Quantize)
+    .ParseParamsByOperatorFn(ParseParamsInt8Quantize)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

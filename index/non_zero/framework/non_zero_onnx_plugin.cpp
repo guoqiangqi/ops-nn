@@ -12,23 +12,21 @@
  * \file nonzero_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "index/non_zero/op_graph/non_zero_proto.h"
 
 using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsNonZero(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsNonZero(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    op_dest.SetAttr("name", node->name());
+    // 迁移前本插件不遍历任何 onnx 属性，解耦后同样不解析 attribute JSON
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::NonZero");
@@ -67,7 +65,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::15::NonZero"), ge::AscendString("ai.onnx::16::NonZero"),
 
                    ge::AscendString("ai.onnx::17::NonZero"), ge::AscendString("ai.onnx::18::NonZero")})
-    .ParseParamsFn(ParseParamsNonZero)
+    .ParseParamsByOperatorFn(ParseParamsNonZero)
     .ParseOpToGraphFn(ParseOpToGraphNonZero)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

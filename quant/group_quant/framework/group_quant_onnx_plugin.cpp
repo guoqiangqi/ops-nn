@@ -8,29 +8,42 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 static const int32_t DTYPE_INT8 = 2;
 
-static Status ParseParamsNpuGroupQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGroupQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     ge::DataType attrDstType = ge::DT_INT8;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dst_type") {
-            int32_t iDstType = attr.i();
-            if (iDstType != DTYPE_INT8) {
-                OP_LOGE(GetOpName(op_dest).c_str(), "attr dst_type only support 2(int8)");
-                return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前 dst_type 仅按 name 命中，无 type 校验
+                    if (attr.value("name", "") == "dst_type") {
+                        int32_t iDstType =
+                            static_cast<int32_t>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        if (iDstType != DTYPE_INT8) {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "attr dst_type only support 2(int8)");
+                            return FAILED;
+                        }
+                        attrDstType = static_cast<ge::DataType>(iDstType);
+                    }
+                }
             }
-            attrDstType = static_cast<ge::DataType>(iDstType);
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("dst_type", attrDstType);
@@ -47,6 +60,6 @@ REGISTER_CUSTOM_OP("GroupQuant")
                    ge::AscendString("ai.onnx::13::NPUGroupQuant"), ge::AscendString("ai.onnx::14::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::15::NPUGroupQuant"), ge::AscendString("ai.onnx::16::NPUGroupQuant"),
                    ge::AscendString("ai.onnx::17::NPUGroupQuant"), ge::AscendString("ai.onnx::18::NPUGroupQuant")})
-    .ParseParamsFn(ParseParamsNpuGroupQuant)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

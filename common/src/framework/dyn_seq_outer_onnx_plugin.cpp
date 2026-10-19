@@ -12,12 +12,14 @@
  * \file dyn_seq_outer.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsDynSeqOuter(const Message* op_src, ge::Operator& op_dest) { return SUCCESS; }
+static Status ParseParamsDynSeqOuter(const ge::Operator& op_src, ge::Operator& op_dest) { return SUCCESS; }
 
 REGISTER_CUSTOM_OP("DynSeqOuter")
     .FrameworkType(ONNX)
@@ -26,6 +28,6 @@ REGISTER_CUSTOM_OP("DynSeqOuter")
                    ge::AscendString("ai.onnx::12::DynSeqOuter"), ge::AscendString("ai.onnx::13::DynSeqOuter"),
                    ge::AscendString("ai.onnx::14::DynSeqOuter"), ge::AscendString("ai.onnx::15::DynSeqOuter"),
                    ge::AscendString("ai.onnx::16::DynSeqOuter")})
-    .ParseParamsFn(ParseParamsDynSeqOuter)
+    .ParseParamsByOperatorFn(ParseParamsDynSeqOuter)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

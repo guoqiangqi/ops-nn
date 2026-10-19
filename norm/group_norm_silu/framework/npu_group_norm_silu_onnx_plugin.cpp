@@ -13,27 +13,54 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuGroupNormSilu(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_FLOAT = 1;
+static constexpr int ONNX_ATTR_INT = 2;
+
+static Status ParseParamsNpuGroupNormSilu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int group = 0;
-    float eps = 0.00001;
+    float eps = 0.00001f;
 
-    for (auto attr : node->attribute()) {
-        if ((attr.name() == "group" || attr.name() == "num_groups") && attr.type() == ge::onnx::AttributeProto::INT) {
-            group = attr.i();
-        } else if (attr.name() == "eps" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            eps = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    // 迁移前单趟遍历无 break、同名后者覆盖；两支为 else-if：
+                    // 名字命中 group/num_groups 但 type 不符时不会落到 eps 分支。
+                    if ((attr_name == "group" || attr_name == "num_groups") &&
+                        attr.value("type", 0) == ONNX_ATTR_INT) {
+                        group = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    } else if (attr_name == "eps" && attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string eps_str = attr["f"];
+                            if (!StrToFloat(eps_str, eps)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid eps value: %s", eps_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // f 键缺省按 0.0，不落回默认 0.00001
+                            eps = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("num_groups", group);
@@ -48,6 +75,6 @@ REGISTER_CUSTOM_OP("GroupNormSilu")
                    ge::AscendString("ai.onnx::14::NPUGroupNormSilu"), ge::AscendString("ai.onnx::15::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::16::NPUGroupNormSilu"), ge::AscendString("ai.onnx::17::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::18::NPUGroupNormSilu")})
-    .ParseParamsFn(ParseParamsNpuGroupNormSilu)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupNormSilu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

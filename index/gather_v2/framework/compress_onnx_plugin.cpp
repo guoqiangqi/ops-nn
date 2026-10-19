@@ -12,19 +12,20 @@
  * \file compress_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
 
-static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_INT = 2;
+
+static Status parseParamsCompress(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     int input = 3;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Compress");
@@ -33,10 +34,25 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
     int32_t axis_val = 0;
     int32_t need_flatten = 1;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
-            need_flatten = 0;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前 for 循环无 break：同名 axis 后者覆盖；命中即 need_flatten=0（与取值无关）
+                    if (attr.value("name", "") == "axis" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        axis_val = static_cast<int32_t>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        need_flatten = 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -44,7 +60,7 @@ static Status parseParamsCompress(const Message* op_src, ge::Operator& op_dest)
 
     op_dest.SetAttr("need_flatten", need_flatten);
     op_dest.SetAttr("axis_value", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -107,7 +123,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::Compress"), ge::AscendString("ai.onnx::14::Compress"),
                    ge::AscendString("ai.onnx::15::Compress"), ge::AscendString("ai.onnx::16::Compress"),
                    ge::AscendString("ai.onnx::17::Compress"), ge::AscendString("ai.onnx::18::Compress")})
-    .ParseParamsFn(parseParamsCompress)
+    .ParseParamsByOperatorFn(parseParamsCompress)
     .ParseOpToGraphFn(ParseOpToGraphCompress)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

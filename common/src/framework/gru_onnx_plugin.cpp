@@ -12,30 +12,46 @@
  * \file gru_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 
-static Status ParseParamsCommonGRU(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_INT = 2;     // ge::onnx::AttributeProto::INT
+static constexpr int ONNX_ATTR_STRING = 3;  // ge::onnx::AttributeProto::STRING
+
+static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int hidden_size = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            hidden_size = attr.i();
-        }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op_dest.SetAttr("direction", attr.s());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "hidden_size" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        // i 键缺省（proto3 省略 0 值标量）按 0，不落回默认值；同名重复后者覆盖
+                        hidden_size = attr.contains("i") ? static_cast<int>(attr["i"].get<int64_t>()) : 0;
+                    }
+                    if (attr_name == "direction" && attr.value("type", 0) == ONNX_ATTR_STRING) {
+                        // s 键缺省（proto3 省略空串）时仍写出空串，不跳过该键
+                        op_dest.SetAttr("direction", attr.contains("s") ? attr["s"].get<std::string>() : "");
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("hidden_size", hidden_size);
-
     return SUCCESS;
 }
 
@@ -47,7 +63,7 @@ REGISTER_CUSTOM_OP("CommonGRU")
                    ge::AscendString("ai.onnx::14::GRU"), ge::AscendString("ai.onnx::15::GRU"),
                    ge::AscendString("ai.onnx::16::GRU"), ge::AscendString("ai.onnx::17::GRU"),
                    ge::AscendString("ai.onnx::18::GRU")})
-    .ParseParamsFn(ParseParamsCommonGRU)
+    .ParseParamsByOperatorFn(ParseParamsCommonGRU)
     .ImplyType(ImplyType::TVM);
 
 } // namespace domi

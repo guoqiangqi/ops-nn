@@ -8,7 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
 #include "index/scatter_elements/op_graph/scatter_elements_proto.h"
 
@@ -21,40 +24,59 @@ constexpr int I_INDEX = 1;
 constexpr int OUTPUT_SHAPE_INDEX = 2;
 } // namespace
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
 
-static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_INTS = 7;
+
+static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxUnpool");
-    int n = node->input_size();
+    int n = static_cast<int>(op_src.GetInputsSize());
     std::vector<int> kernel_shape = {};
     std::vector<int> pads = {};
     std::vector<int> strides = {};
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                kernel_shape.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    int64_t attr_type = attr.value("type", 0);
+                    if (attr_name == "kernel_shape" && attr_type == ONNX_ATTR_INTS) {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const auto& v : attr["ints"]) {
+                                kernel_shape.push_back(static_cast<int>(v.get<int64_t>()));
+                            }
+                        }
+                    } else if (attr_name == "pads" && attr_type == ONNX_ATTR_INTS) {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const auto& v : attr["ints"]) {
+                                pads.push_back(static_cast<int>(v.get<int64_t>()));
+                            }
+                        }
+                    } else if (attr_name == "strides" && attr_type == ONNX_ATTR_INTS) {
+                        if (attr.contains("ints") && attr["ints"].is_array()) {
+                            for (const auto& v : attr["ints"]) {
+                                strides.push_back(static_cast<int>(v.get<int64_t>()));
+                            }
+                        }
+                    }
+                }
             }
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                pads.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                strides.push_back(attr.ints(i));
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     if (kernel_shape.empty()) {
-        OP_LOGE(op_dest.GetName().c_str(), "node must have attr kernel_shape");
+        OP_LOGE(GetOpName(op_dest).c_str(), "node must have attr kernel_shape");
         return FAILED;
     }
 
@@ -68,7 +90,7 @@ static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("kernel_shape", kernel_shape);
     op_dest.SetAttr("pads", pads);
     op_dest.SetAttr("strides", strides);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.DynamicInputRegister("x", n);
     op_dest.DynamicOutputRegister("y", 1);
     return SUCCESS;
@@ -123,8 +145,7 @@ static Status ParseOpToGraphMaxUnpool(const ge::Operator& op, Graph& graph)
         }
 
         std::vector<int32_t> vector1(2, 0);
-        std::vector<int32_t> vector2(d_num, 1);
-        vector1.insert(vector1.end(), vector2.begin(), vector2.end());
+        vector1.insert(vector1.end(), dim_other.begin(), dim_other.end());
         int64_t len1 = vector1.size();
         std::vector<int64_t> dims1 = {len1};
         ge::Tensor tensor1 = Vec2Tensor(vector1, dims1, ge::DT_INT32, ge::FORMAT_ND);
@@ -220,7 +241,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::9::MaxUnpool", "ai.onnx::11::MaxUnpool", "ai.onnx::12::MaxUnpool",
                    "ai.onnx::13::MaxUnpool", "ai.onnx::14::MaxUnpool", "ai.onnx::15::MaxUnpool",
                    "ai.onnx::16::MaxUnpool", "ai.onnx::17::MaxUnpool", "ai.onnx::18::MaxUnpool"})
-    .ParseParamsFn(ParseParamsMaxUnpool)
+    .ParseParamsByOperatorFn(ParseParamsMaxUnpool)
     .ParseOpToGraphFn(ParseOpToGraphMaxUnpool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

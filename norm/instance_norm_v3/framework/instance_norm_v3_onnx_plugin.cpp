@@ -8,24 +8,49 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-static const float EPSILON_DEFAULT = 1e-05;
+using json = nlohmann::json;
 
-static Status ParseParamsInstanceNormalization(const Message* op_src, ge::Operator& op_dest)
+static constexpr int ONNX_ATTR_FLOAT = 1;
+
+static const float EPSILON_DEFAULT = 1e-05f;
+
+static Status ParseParamsInstanceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float epsilon = EPSILON_DEFAULT;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "epsilon" &&
+                        attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string epsilon_str = attr["f"];
+                            if (!StrToFloat(epsilon_str, epsilon)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", epsilon_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            // f 键缺省按 0.0，不落回默认 1e-05
+                            epsilon = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("epsilon", epsilon);
@@ -43,6 +68,6 @@ REGISTER_CUSTOM_OP("InstanceNorm")
          ge::AscendString("ai.onnx::14::InstanceNormalization"), ge::AscendString("ai.onnx::15::InstanceNormalization"),
          ge::AscendString("ai.onnx::16::InstanceNormalization"), ge::AscendString("ai.onnx::17::InstanceNormalization"),
          ge::AscendString("ai.onnx::18::InstanceNormalization")})
-    .ParseParamsFn(ParseParamsInstanceNormalization)
+    .ParseParamsByOperatorFn(ParseParamsInstanceNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

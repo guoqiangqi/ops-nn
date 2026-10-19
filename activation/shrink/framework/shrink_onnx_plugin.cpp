@@ -8,29 +8,59 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
+static constexpr int ONNX_ATTR_FLOAT = 1;
 static const float BIAS_DEFAULT = 0.0;
 static const float LAMBD_DEFAULT = 0.5;
 
-static Status ParseParamsShrink(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsShrink(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float bias = BIAS_DEFAULT;
     float lambd = LAMBD_DEFAULT;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "bias" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            bias = attr.f();
-        }
-        if (attr.name() == "lambd" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            lambd = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "bias" && attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string bias_str = attr["f"];
+                            if (!StrToFloat(bias_str, bias)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid bias value: %s", bias_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            bias = 0.0f;
+                        }
+                    }
+                    if (attr_name == "lambd" && attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        if (attr.contains("f")) {
+                            std::string lambd_str = attr["f"];
+                            if (!StrToFloat(lambd_str, lambd)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid lambd value: %s", lambd_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            lambd = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("bias", bias);
@@ -47,6 +77,6 @@ REGISTER_CUSTOM_OP("Shrink")
                    ge::AscendString("ai.onnx::13::Shrink"), ge::AscendString("ai.onnx::14::Shrink"),
                    ge::AscendString("ai.onnx::15::Shrink"), ge::AscendString("ai.onnx::16::Shrink"),
                    ge::AscendString("ai.onnx::17::Shrink"), ge::AscendString("ai.onnx::18::Shrink")})
-    .ParseParamsFn(ParseParamsShrink)
+    .ParseParamsByOperatorFn(ParseParamsShrink)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

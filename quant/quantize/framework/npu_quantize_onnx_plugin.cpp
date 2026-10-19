@@ -8,35 +8,50 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
+static constexpr int ONNX_ATTR_INT = 2;
 
 static const int dtype_int8 = 2;
 static const int dtype_int32 = 3;
 
-static Status ParseParamsNpuQuantize(const Message* opSrc, ge::Operator& opDest)
+static Status ParseParamsNpuQuantize(const ge::Operator& opSrc, ge::Operator& opDest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int axis = attr.i();
-            opDest.SetAttr("axis", axis);
-        } else if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dtype = attr.i();
-            if (dtype == dtype_int8) {
-                opDest.SetAttr("dtype", "torch.qint8");
-            } else if (dtype == dtype_int32) {
-                opDest.SetAttr("dtype", "torch.qint32");
-            } else {
-                opDest.SetAttr("dtype", "torch.quint8");
+    ge::AscendString attrs_string;
+    if (opSrc.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    std::string attr_name = attr.value("name", "");
+                    // 迁移前无默认值：属性命中即写，同名重复后写覆盖
+                    if (attr_name == "axis" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        int axis = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        opDest.SetAttr("axis", axis);
+                    } else if (attr_name == "dtype" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        int dtype = static_cast<int>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                        if (dtype == dtype_int8) {
+                            opDest.SetAttr("dtype", "torch.qint8");
+                        } else if (dtype == dtype_int32) {
+                            opDest.SetAttr("dtype", "torch.qint32");
+                        } else {
+                            opDest.SetAttr("dtype", "torch.quint8");
+                        }
+                    }
+                }
             }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(opDest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(opDest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -50,6 +65,6 @@ REGISTER_CUSTOM_OP("Quantize")
                    ge::AscendString("ai.onnx::14::NPUQuantize"), ge::AscendString("ai.onnx::15::NPUQuantize"),
                    ge::AscendString("ai.onnx::16::NPUQuantize"), ge::AscendString("ai.onnx::17::NPUQuantize"),
                    ge::AscendString("ai.onnx::18::NPUQuantize")})
-    .ParseParamsFn(ParseParamsNpuQuantize)
+    .ParseParamsByOperatorFn(ParseParamsNpuQuantize)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

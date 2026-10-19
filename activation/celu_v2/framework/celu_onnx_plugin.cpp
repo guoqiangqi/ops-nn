@@ -8,25 +8,50 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsCelu(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static constexpr int ONNX_ATTR_FLOAT = 1;
+static Status ParseParamsCelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     float alpha_value = 1.0;
-    op_dest.SetAttr("alpha", alpha_value);
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha_value = attr.f();
-            op_dest.SetAttr("alpha1", alpha_value);
-            op_dest.SetAttr("alpha2", alpha_value);
+    bool alpha_hit = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "alpha" && attr.value("type", 0) == ONNX_ATTR_FLOAT) {
+                        alpha_hit = true;
+                        if (attr.contains("f")) {
+                            std::string alpha_str = attr["f"];
+                            if (!StrToFloat(alpha_str, alpha_value)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", alpha_str.c_str());
+                                return FAILED;
+                            }
+                        } else {
+                            alpha_value = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
+    }
+    op_dest.SetAttr("alpha", 1.0f);
+    if (alpha_hit) {
+        op_dest.SetAttr("alpha1", alpha_value);
+        op_dest.SetAttr("alpha2", alpha_value);
     }
     return SUCCESS;
 }
@@ -39,6 +64,6 @@ REGISTER_CUSTOM_OP("Celu")
                    ge::AscendString("ai.onnx::14::Celu"), ge::AscendString("ai.onnx::15::Celu"),
                    ge::AscendString("ai.onnx::16::Celu"), ge::AscendString("ai.onnx::17::Celu"),
                    ge::AscendString("ai.onnx::18::Celu")})
-    .ParseParamsFn(ParseParamsCelu)
+    .ParseParamsByOperatorFn(ParseParamsCelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

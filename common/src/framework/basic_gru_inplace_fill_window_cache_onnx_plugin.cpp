@@ -13,13 +13,21 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
-using namespace std;
-using namespace ge;
-using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
+
+static constexpr int ONNX_ATTR_FLOAT = 1;
+static constexpr int ONNX_ATTR_INT = 2;
+static constexpr int ONNX_ATTR_STRING = 3;
+static constexpr int ONNX_ATTR_FLOATS = 6;
+static constexpr int ONNX_ATTR_INTS = 7;
+static constexpr int ONNX_ATTR_STRINGS = 8;
+
 struct BasicGRUInplaceFillWindowCacheAttr {
     bool quant_sqrt_mode_x = false;
     bool quant_sqrt_mode_h = false;
@@ -30,78 +38,119 @@ struct BasicGRUInplaceFillWindowCacheAttr {
     std::string direction = "forward";
 };
 
-static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const NodeProto* node,
-                                                         BasicGRUInplaceFillWindowCacheAttr& nodeAttr,
-                                                         ge::Operator& op_dest)
+static Status ParseParamBasicGRUInplaceFillWindowCache(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("hidden_size", attr.i());
-        } else if (attr.name() == "activation_alpha" && attr.type() == ge::onnx::AttributeProto::FLOATS) {
-            for (auto s : attr.floats()) {
-                nodeAttr.activation_alpha.push_back(s);
-            }
-            op_dest.SetAttr("activation_alpha", nodeAttr.activation_alpha);
-        } else if (attr.name() == "activation_beta" && attr.type() == ge::onnx::AttributeProto::FLOATS) {
-            for (auto s : attr.floats()) {
-                nodeAttr.activation_beta.push_back(s);
-            }
-            op_dest.SetAttr("activation_beta", nodeAttr.activation_beta);
-        } else if (attr.name() == "activations" && attr.type() == ge::onnx::AttributeProto::STRINGS) {
-            for (auto s : attr.strings()) {
-                nodeAttr.activations.push_back(s);
-            }
-            op_dest.SetAttr("activations", nodeAttr.activations);
-        } else if (attr.name() == "clip" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("clip", attr.f());
-        } else if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            nodeAttr.direction = attr.s();
-            op_dest.SetAttr("direction", nodeAttr.direction);
-        } else if (attr.name() == "linear_before_reset" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("linear_before_reset", attr.i());
-        }
+    BasicGRUInplaceFillWindowCacheAttr nodeAttr;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) != ge::GRAPH_SUCCESS) {
+        return SUCCESS;
     }
-    return SUCCESS;
-}
-
-static Status QuantUpdateAttrFromOnnx(const NodeProto* node, BasicGRUInplaceFillWindowCacheAttr& nodeAttr,
-                                      ge::Operator& op_dest)
-{
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "quant_scale_x" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_scale_x", attr.f());
-        } else if (attr.name() == "quant_offset_x" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_offset_x", attr.f());
-        } else if (attr.name() == "quant_sqrt_mode_x" && attr.i() != 0) {
-            nodeAttr.quant_sqrt_mode_x = true;
-        } else if (attr.name() == "quant_scale_h" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_scale_h", attr.f());
-        } else if (attr.name() == "quant_offset_h" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            op_dest.SetAttr("quant_offset_h", attr.f());
-        } else if (attr.name() == "quant_sqrt_mode_h" && attr.i() != 0) {
-            nodeAttr.quant_sqrt_mode_h = true;
-        } else if (attr.name() == "quant_dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op_dest.SetAttr("quant_dtype", attr.i());
+    try {
+        json attrs = json::parse(attrs_string.GetString());
+        if (!attrs.contains("attribute") || !attrs["attribute"].is_array()) {
+            return SUCCESS;
         }
+        if (attrs["attribute"].empty()) {
+            return SUCCESS;
+        }
+        // 迁移前为两轮独立遍历；属性名两轮互不相交，合并单循环等价
+        for (json& attr : attrs["attribute"]) {
+            std::string attr_name = attr.value("name", "");
+            int64_t attr_type = attr.value("type", 0);
+            if (attr_name == "hidden_size" && attr_type == ONNX_ATTR_INT) {
+                op_dest.SetAttr("hidden_size", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+            } else if (attr_name == "activation_alpha" && attr_type == ONNX_ATTR_FLOATS) {
+                if (attr.contains("floats") && attr["floats"].is_array()) {
+                    for (auto& v : attr["floats"]) {
+                        nodeAttr.activation_alpha.push_back(v.get<float>());
+                    }
+                }
+                op_dest.SetAttr("activation_alpha", nodeAttr.activation_alpha);
+            } else if (attr_name == "activation_beta" && attr_type == ONNX_ATTR_FLOATS) {
+                if (attr.contains("floats") && attr["floats"].is_array()) {
+                    for (auto& v : attr["floats"]) {
+                        nodeAttr.activation_beta.push_back(v.get<float>());
+                    }
+                }
+                op_dest.SetAttr("activation_beta", nodeAttr.activation_beta);
+            } else if (attr_name == "activations" && attr_type == ONNX_ATTR_STRINGS) {
+                if (attr.contains("strings") && attr["strings"].is_array()) {
+                    for (auto& v : attr["strings"]) {
+                        nodeAttr.activations.push_back(v.get<std::string>());
+                    }
+                }
+                op_dest.SetAttr("activations", nodeAttr.activations);
+            } else if (attr_name == "clip" && attr_type == ONNX_ATTR_FLOAT) {
+                float clip_value = 0.0f;
+                if (attr.contains("f")) {
+                    std::string clip_str = attr["f"];
+                    if (!StrToFloat(clip_str, clip_value)) {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "invalid clip value: %s", clip_str.c_str());
+                        return FAILED;
+                    }
+                }
+                op_dest.SetAttr("clip", clip_value);
+            } else if (attr_name == "direction" && attr_type == ONNX_ATTR_STRING) {
+                nodeAttr.direction = attr.contains("s") ? attr["s"].get<std::string>() : "";
+                op_dest.SetAttr("direction", nodeAttr.direction);
+            } else if (attr_name == "linear_before_reset" && attr_type == ONNX_ATTR_INT) {
+                op_dest.SetAttr("linear_before_reset", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+            } else if (attr_name == "quant_scale_x" && attr_type == ONNX_ATTR_FLOAT) {
+                float val = 0.0f;
+                if (attr.contains("f")) {
+                    std::string s = attr["f"];
+                    if (!StrToFloat(s, val)) {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_scale_x value: %s", s.c_str());
+                        return FAILED;
+                    }
+                }
+                op_dest.SetAttr("quant_scale_x", val);
+            } else if (attr_name == "quant_offset_x" && attr_type == ONNX_ATTR_FLOAT) {
+                float val = 0.0f;
+                if (attr.contains("f")) {
+                    std::string s = attr["f"];
+                    if (!StrToFloat(s, val)) {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_x value: %s", s.c_str());
+                        return FAILED;
+                    }
+                }
+                op_dest.SetAttr("quant_offset_x", val);
+            } else if (attr_name == "quant_sqrt_mode_x" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
+                nodeAttr.quant_sqrt_mode_x = true;
+            } else if (attr_name == "quant_scale_h" && attr_type == ONNX_ATTR_FLOAT) {
+                float val = 0.0f;
+                if (attr.contains("f")) {
+                    std::string s = attr["f"];
+                    if (!StrToFloat(s, val)) {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_scale_h value: %s", s.c_str());
+                        return FAILED;
+                    }
+                }
+                op_dest.SetAttr("quant_scale_h", val);
+            } else if (attr_name == "quant_offset_h" && attr_type == ONNX_ATTR_FLOAT) {
+                float val = 0.0f;
+                if (attr.contains("f")) {
+                    std::string s = attr["f"];
+                    if (!StrToFloat(s, val)) {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "invalid quant_offset_h value: %s", s.c_str());
+                        return FAILED;
+                    }
+                }
+                op_dest.SetAttr("quant_offset_h", val);
+            } else if (attr_name == "quant_sqrt_mode_h" && attr.contains("i") && attr["i"].get<int64_t>() != 0) {
+                nodeAttr.quant_sqrt_mode_h = true;
+            } else if (attr_name == "quant_dtype" && attr_type == ONNX_ATTR_INT) {
+                op_dest.SetAttr("quant_dtype", attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+            }
+        }
+        // 迁移前在第二轮循环体内每条属性后无条件 SetAttr；数组非空即写出
         op_dest.SetAttr("quant_sqrt_mode_x", nodeAttr.quant_sqrt_mode_x);
         op_dest.SetAttr("quant_sqrt_mode_h", nodeAttr.quant_sqrt_mode_h);
-    }
-    return SUCCESS;
-}
-
-static Status ParseParamBasicGRUInplaceFillWindowCache(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    } catch (const nlohmann::json::exception& e) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
         return FAILED;
-    }
-
-    BasicGRUInplaceFillWindowCacheAttr nodeAttr;
-    if (BasicGRUInplaceFillWindowCacheAttrFromOnnx(node, nodeAttr, op_dest) != SUCCESS) {
-        return FAILED;
-    }
-    if (QuantUpdateAttrFromOnnx(node, nodeAttr, op_dest) != SUCCESS) {
+    } catch (...) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
         return FAILED;
     }
     return SUCCESS;
@@ -120,6 +169,6 @@ REGISTER_CUSTOM_OP("BasicGRUInplaceFillWindowCache")
                    ge::AscendString("ai.onnx::16::BasicGRUInplaceFillWindowCache"),
                    ge::AscendString("ai.onnx::17::BasicGRUInplaceFillWindowCache"),
                    ge::AscendString("ai.onnx::18::BasicGRUInplaceFillWindowCache")})
-    .ParseParamsFn(ParseParamBasicGRUInplaceFillWindowCache)
+    .ParseParamsByOperatorFn(ParseParamBasicGRUInplaceFillWindowCache)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -13,21 +13,21 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "index/gather_v2/op_graph/gather_v2_proto.h"
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
 
+static constexpr int ONNX_ATTR_INT = 2;
 static const int DEFAULT_AXIS = 0;
 
-static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGather(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     int input = 2;
     int output = 1;
     op_dest.SetAttr("original_type", "ai.onnx::11::Gather");
@@ -35,16 +35,30 @@ static Status ParseParamsGather(const Message* op_src, ge::Operator& op_dest)
     op_dest.DynamicOutputRegister("y", output);
 
     int32_t axis_val = DEFAULT_AXIS;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis_val = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    // 迁移前 for 循环无 break：同名 axis 后者覆盖前者；负值透传不归一化
+                    if (attr.value("name", "") == "axis" && attr.value("type", 0) == ONNX_ATTR_INT) {
+                        axis_val = static_cast<int32_t>(attr.contains("i") ? attr["i"].get<int64_t>() : 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     ge::Tensor scalar_axis = CreateScalar(axis_val, ge::DT_INT32);
     op_dest.SetAttr("constant_values", scalar_axis);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -90,7 +104,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
 
                    ge::AscendString("ai.onnx::16::Gather"), ge::AscendString("ai.onnx::17::Gather"),
                    ge::AscendString("ai.onnx::18::Gather")})
-    .ParseParamsFn(ParseParamsGather)
+    .ParseParamsByOperatorFn(ParseParamsGather)
     .ParseOpToGraphFn(ParseOpToGraphGather)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
