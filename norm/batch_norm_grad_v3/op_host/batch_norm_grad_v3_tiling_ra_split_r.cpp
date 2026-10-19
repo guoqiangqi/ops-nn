@@ -20,7 +20,6 @@ using namespace AscendC;
 
 namespace optiling {
 
-constexpr uint64_t STAGE0_R_ELEM_NUM = 4; // mainX, foldX, mainDy, foldDy
 constexpr uint64_t STAGE0_A_ELEM_NUM = 4; // mean, rstd, dbeta, dgamma
 constexpr uint64_t STAGE2_A_ELEM_NUM = 5; // mean, rstd, dbeta, dgamma, gamma
 constexpr uint64_t STAGE2_R_ELEM_NUM = 3; // dy, x, dx
@@ -91,7 +90,13 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     blockFactor_ = CalcBlockFactor();
     usedCoreNum_ = CalcUsedCoreNum();
     tailBlockFactor_ = (r1Dim % blockFactor_ == 0) ? blockFactor_ : r1Dim % blockFactor_;
-    aFactor_ = std::min(Ops::Base::GetVRegSize(context_) / dyTypeSize_, aDim);
+    int64_t vectorChannels = Ops::Base::GetVRegSize(context_) / dyTypeSize_;
+    aFactor_ = std::min(vectorChannels, aDim);
+    // Wider copies amortize unaligned channel strides; retain aligned-stride tiles.
+    if (dyTypeSize_ == FLOAT_BYTE_SIZE && aDim % static_cast<int64_t>(blockSize / dyTypeSize_) != 0 &&
+        aDim > 4 * vectorChannels && blockFactor_ >= 2 * R_LOOP_FACTOR) {
+        aFactor_ = std::min(2 * vectorChannels, aDim);
+    }
     aFactorAlign_ = Ops::Base::CeilAlign(aFactor_, static_cast<int64_t>(blockSize / dyTypeSize_));
     aLoopTimes_ = Ops::Base::CeilDiv(aDim, aFactorAlign_);
     aFactorTail_ = (aDim % aFactorAlign_ == 0) ? aFactorAlign_ : aDim % aFactorAlign_;
@@ -119,8 +124,8 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
     lastCoreLoopTail_ = (tailBlockFactor_ % rLoopFactor_) == 0 ? rLoopFactor_ : tailBlockFactor_ % rLoopFactor_;
 
     // 校验UB是否越界
-    uint64_t rElemUbSize = Ops::Base::CeilAlign(
-        aFactorAlign_ * rLoopFactor_ * STAGE0_R_ELEM_NUM * dyTypeSize_ * DOUBLE_BUFF, blockSize / dyTypeSize_);
+    // Two double-buffered input queues plus two single-buffered fp32 temporaries.
+    uint64_t rElemUbSize = rLoopFactor_ * aFactorAlign_ * (4 * dyTypeSize_ + 2 * FLOAT_BYTE_SIZE);
     // kernel Stage0InitBuffer 开了 dbetaCacheBuffer_ + dgammaCacheBuffer_ 两份,此处按 2 份计
     uint64_t cacheBuffSize = PAIRED_BUFFER_NUM * Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
                                                                       blockSize / FLOAT_BYTE_SIZE);
