@@ -65,7 +65,7 @@ static Status ParseParamsNpuLSTM(const ge::Operator& op_src, ge::Operator& op_de
     op_dest.SetAttr("flag_seq", flag_seq);
     op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPULstm");
-    auto input_size = static_cast<int>(op_src.GetInputsSize());
+    auto input_size = GetOnnxNodeInputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
     return SUCCESS;

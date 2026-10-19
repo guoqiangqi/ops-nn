@@ -58,7 +58,7 @@ static Status ParseParamsNpuLSTMCell(const ge::Operator& op_src, ge::Operator& o
     op_dest.SetAttr("flag_bias", flag_bias);
     op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPULstmCell");
-    auto input_size = static_cast<int>(op_src.GetInputsSize());
+    auto input_size = GetOnnxNodeInputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
     return SUCCESS;

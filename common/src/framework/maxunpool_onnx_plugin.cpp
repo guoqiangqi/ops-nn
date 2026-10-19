@@ -27,7 +27,7 @@ namespace domi {
 static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxUnpool");
-    int n = static_cast<int>(op_src.GetInputsSize());
+    int n = GetOnnxNodeInputSize(op_src);
     std::vector<int> kernel_shape = {};
     std::vector<int> pads = {};
     std::vector<int> strides = {};

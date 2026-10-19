@@ -15,12 +15,12 @@
 namespace domi {
 static Status ParseParamsIf(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    int in_size = static_cast<int>(op_src.GetInputsSize()) - 1;
+    int in_size = GetOnnxNodeInputSize(op_src) - 1;
     if (in_size < 0) {
         OP_LOGE(GetOpName(op_dest).c_str(), "If input num is less than 0.");
         return FAILED;
     }
-    int out_size = static_cast<int>(op_src.GetOutputsSize());
+    int out_size = GetOnnxNodeOutputSize(op_src);
     (void)op_dest.DynamicInputRegister("input", in_size);
     (void)op_dest.DynamicOutputRegister("output", out_size);
     return SUCCESS;

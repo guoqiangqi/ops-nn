@@ -31,7 +31,7 @@ static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Oper
     op_dest.DynamicOutputRegister("output", OUTPUT_NUM);
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
     bool no_beta = false;
-    int input_num = static_cast<int>(op_src.GetInputsSize());
+    int input_num = GetOnnxNodeInputSize(op_src);
     if (input_num == REQUIRED_INPUT_NUM) {
         no_beta = true;
     }

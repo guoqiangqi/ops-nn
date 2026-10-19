@@ -45,7 +45,7 @@ static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_des
     op_dest.SetAttr("gate_order", "rzh");
     op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = static_cast<int>(op_src.GetInputsSize());
+    int input_size = GetOnnxNodeInputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
     return SUCCESS;

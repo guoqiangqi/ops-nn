@@ -176,7 +176,7 @@ static Status ParseParamsInt8ConvRelu(const ge::Operator& op_src, ge::Operator& 
 {
 
     op.SetAttr("name", GetOpName(op_src));
-    int n = static_cast<int>(op_src.GetInputsSize());
+    int n = GetOnnxNodeInputSize(op_src);
     op.SetAttr("input_num", n);
     op.DynamicInputRegister("args", n);
     op.DynamicOutputRegister("output", 1);

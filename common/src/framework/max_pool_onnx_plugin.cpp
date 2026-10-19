@@ -137,7 +137,7 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
 
 static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    int op_output_size = static_cast<int>(op_src.GetOutputsSize());
+    int op_output_size = GetOnnxNodeOutputSize(op_src);
     if (op_output_size != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
         return FAILED;

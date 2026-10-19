@@ -20,8 +20,8 @@ static const int OFFSET_INPUT_INDEX = 2;
 
 static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    int op_input_size = static_cast<int>(op_src.GetInputsSize());
-    int op_output_size = static_cast<int>(op_src.GetOutputsSize());
+    int op_input_size = GetOnnxNodeInputSize(op_src);
+    int op_output_size = GetOnnxNodeOutputSize(op_src);
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 

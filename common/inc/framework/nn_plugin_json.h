@@ -40,6 +40,29 @@ inline bool JsonValToFloat(const json& value, float& out)
     return false;
 }
 
+// 新回调下节点输入/输出数优先从 op_src 的 "input"/"output" 列表属性获取
+// （真实 ATC 链路实测：GetInputsSize/GetOutputsSize 在回调中恒为 0，而框架把节点输入/输出
+// 名单放入同名列表属性）；UT 脚手架无该属性时回落 GetInputsSize（未挂输入则为 0，
+// 与迁移前空 NodeProto 的 input_size()=0 语义一致）
+inline int GetOnnxNodeInputSize(const ge::Operator& op_src)
+{
+    std::vector<std::string> names;
+    if (op_src.GetAttr("input", names) == ge::GRAPH_SUCCESS) {
+        return static_cast<int>(names.size());
+    }
+    // UT 脚手架未设 "input" 属性但可能挂接了输入，回落 GetInputsSize（其值语义同上）
+    return static_cast<int>(op_src.GetInputsSize());
+}
+
+inline int GetOnnxNodeOutputSize(const ge::Operator& op_src)
+{
+    std::vector<std::string> names;
+    if (op_src.GetAttr("output", names) == ge::GRAPH_SUCCESS) {
+        return static_cast<int>(names.size());
+    }
+    return static_cast<int>(op_src.GetOutputsSize());
+}
+
 // 构造标量常量张量（自 onnx_common.h 原样迁移，protobuf 无关）
 template <typename T>
 inline ge::Tensor CreateScalar(T val, ge::DataType dtype, ge::Format format = ge::FORMAT_ND)

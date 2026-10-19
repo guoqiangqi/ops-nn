@@ -56,8 +56,8 @@ static Status ParseParamsInt8Fc(const ge::Operator& op_src, ge::Operator& op_des
             return FAILED;
         }
     }
-    int op_input_size = static_cast<int>(op_src.GetInputsSize());
-    int op_output_size = static_cast<int>(op_src.GetOutputsSize());
+    int op_input_size = GetOnnxNodeInputSize(op_src);
+    int op_output_size = GetOnnxNodeOutputSize(op_src);
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8FC");

@@ -70,7 +70,7 @@ static Status SetAttrToDesc(ge::Operator& op_dest, MeanVarianceNormalizationAttr
 
 static Status ParseParamsMeanVarianceNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    int op_output_size = static_cast<int>(op_src.GetOutputsSize());
+    int op_output_size = GetOnnxNodeOutputSize(op_src);
     if (op_output_size != OUTPUT_SIZE) {
         OP_LOGE(GetOpName(op_dest).c_str(), "The output of Indices is not support, transforming failed.");
         return FAILED;

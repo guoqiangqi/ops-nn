@@ -127,7 +127,7 @@ static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
 
 static Status ParseParamsConv(const ge::Operator& op_src, ge::Operator& op)
 {
-    int n = static_cast<int>(op_src.GetInputsSize());
+    int n = GetOnnxNodeInputSize(op_src);
     op.SetAttr("input_num", n);
     op.SetAttr("name", GetOpName(op_src));
     op.DynamicInputRegister("args", n);

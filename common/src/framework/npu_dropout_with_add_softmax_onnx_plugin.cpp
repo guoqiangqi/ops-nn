@@ -17,8 +17,8 @@ namespace domi {
 
 static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    int input_size = static_cast<int>(op_src.GetInputsSize());
-    int output_size = static_cast<int>(op_src.GetOutputsSize());
+    int input_size = GetOnnxNodeInputSize(op_src);
+    int output_size = GetOnnxNodeOutputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
     int required_attr_num = 0;

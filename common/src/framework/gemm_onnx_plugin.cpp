@@ -121,7 +121,7 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
     op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("transpose_x1", trans_a);
     op_dest.SetAttr("transpose_x2", trans_b);
-    int input_size = static_cast<int>(op_src.GetInputsSize());
+    int input_size = GetOnnxNodeInputSize(op_src);
     op_dest.SetAttr("input_size", input_size);
     int64_t enable_uncache = GetEnableUncacheFromNode(op_src);
     op_dest.SetAttr("enable_uncache", enable_uncache);
