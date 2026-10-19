@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -46,6 +47,32 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
+void Finalize(int32_t deviceId, aclrtStream stream)
+{
+    (void)aclrtDestroyStream(stream);
+    (void)aclrtResetDevice(deviceId);
+    (void)aclFinalize();
+}
+
+bool CheckHardwareSupport()
+{
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
+        return true;
+    }
+
+    LOG_PRINT("Current SOC: %s\n", socName);
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "Ascend960") != nullptr) {
+        return true;
+    }
+
+    LOG_PRINT("Warning: ScatterAddWithSorted kernel only supports Ascend950/960, current SOC '%s' is not supported. "
+              "Skip test.\n",
+              socName);
+    return false;
+}
+
 template <typename T>
 int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
                     aclDataType dataType, aclTensor** tensor)
@@ -78,6 +105,11 @@ int main()
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    // ScatterAddWithSorted kernel当前仅随Ascend950/960发布，其余SOC跳过本示例
+    if (!CheckHardwareSupport()) {
+        Finalize(deviceId, stream);
+        return 0;
+    }
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     // var为被更新的张量，sorted_index为有序索引，value为待写入的数据
     // sorted_index需要有序，out[sortedIndex[i]] += value[i]（reduction为add时逐行累加）
