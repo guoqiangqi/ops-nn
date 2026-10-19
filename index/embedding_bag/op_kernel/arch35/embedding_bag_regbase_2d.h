@@ -37,6 +37,11 @@ public:
                                               int64_t weightDimLen);
     __aicore__ inline void CopyInWeightAndMean(int64_t indiceLpIdx, int64_t weightLpIdx, int64_t indicesLen,
                                                int64_t weightDimLen);
+    // GatherDMA 搬运（GatherParams/GatherDataCopy 为 arch92 专属 API），
+    // 定义位于 op_kernel/arch92/embedding_bag_gather_dma.h，仅 GATTER_DMA == 1（arch92 入口）时实例化
+    __aicore__ inline void CopyInWeightByGatherDma(LocalTensor<I>& inidcesLocal, LocalTensor<W>& weightLocal,
+                                                   int64_t indiceOfset, int64_t loopIdx, int64_t weightRowNum,
+                                                   int64_t weightDimLen, int64_t weightDimOfset);
     __aicore__ inline void TensorAlloc();
     __aicore__ inline void TensorFree();
     __aicore__ inline void Process();
@@ -251,29 +256,9 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P, GATTER_DMA>::CopyInWei
             for (auto loopIdx = 0; loopIdx < weightRowLoop_; loopIdx++) {
                 int64_t weightRowNum = (loopIdx == weightRowLoop_ - 1) ? weightRowTailLen_ : weightRowMainLen_;
                 int64_t padNumInLoop = 0;
-                LocalTensor<int64_t> gatherIndexLocal_;
                 if constexpr (GATTER_DMA == 1) {
-                    gatherIndexLocal_ = gatherIndexBuf_.template Get<int64_t>();
-                    int64_t indiceLocalIdx = indiceOfset + loopIdx * weightRowMainLen_;
-                    CopyUnAlignWithCast<I, int64_t>(gatherIndexLocal_, inidcesLocal, indiceLocalIdx, weightRowNum);
-                    Muls(gatherIndexLocal_, gatherIndexLocal_, tilingData_.embeddingDim, weightRowNum);
-                    Adds(gatherIndexLocal_, gatherIndexLocal_, weightDimOfset, weightRowNum);
-                    Muls(gatherIndexLocal_, gatherIndexLocal_, sizeof(W), weightRowNum);
-
-                    // gatherIndexLocal_ 为buffer需要手动加同步
-                    event_t eventIdVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-                    SetFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                    WaitFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                    GatherParams gatherParams{
-                        static_cast<uint16_t>(weightRowNum),
-                        static_cast<uint32_t>(weightDimLen * sizeof(W)),
-                        static_cast<uint32_t>(tilingData_.weightDimFactor * sizeof(W)),
-                    };
-                    GatherPadParams<W> gatherPadParams{
-                        GatherPaddingMode::CONSTANT_PADDING_MODE,
-                        static_cast<W>(0),
-                    };
-                    GatherDataCopy(weightLocal, weightGm_, gatherIndexLocal_, gatherParams, gatherPadParams);
+                    CopyInWeightByGatherDma(inidcesLocal, weightLocal, indiceOfset, loopIdx, weightRowNum, weightDimLen,
+                                            weightDimOfset);
                 } else {
                     event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
                     SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
@@ -445,29 +430,9 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P, GATTER_DMA>::CopyInWei
         for (auto loopIdx = 0; loopIdx < weightRowLoop_; loopIdx++) {
             int64_t weightRowNum = (loopIdx == weightRowLoop_ - 1) ? weightRowTailLen_ : weightRowMainLen_;
             int64_t padNumInLoop = 0;
-            LocalTensor<int64_t> gatherIndexLocal_;
             if constexpr (GATTER_DMA == 1) {
-                gatherIndexLocal_ = gatherIndexBuf_.template Get<int64_t>();
-                int64_t indiceLocalIdx = indiceOfset + loopIdx * weightRowMainLen_;
-                CopyUnAlignWithCast<I, int64_t>(gatherIndexLocal_, inidcesLocal, indiceLocalIdx, weightRowNum);
-                Muls(gatherIndexLocal_, gatherIndexLocal_, tilingData_.embeddingDim, weightRowNum);
-                Adds(gatherIndexLocal_, gatherIndexLocal_, weightDimOfset, weightRowNum);
-                Muls(gatherIndexLocal_, gatherIndexLocal_, sizeof(W), weightRowNum);
-
-                // gatherIndexLocal_ 为buffer需要手动加同步
-                event_t eventIdVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-                SetFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                WaitFlag<HardEvent::V_MTE2>(eventIdVToMTE2);
-                GatherParams gatherParams{
-                    static_cast<uint16_t>(weightRowNum),
-                    static_cast<uint32_t>(weightDimLen * sizeof(W)),
-                    static_cast<uint32_t>(tilingData_.weightDimFactor * sizeof(W)),
-                };
-                GatherPadParams<W> gatherPadParams{
-                    GatherPaddingMode::CONSTANT_PADDING_MODE,
-                    static_cast<W>(0),
-                };
-                GatherDataCopy(weightLocal, weightGm_, gatherIndexLocal_, gatherParams, gatherPadParams);
+                CopyInWeightByGatherDma(inidcesLocal, weightLocal, indiceOfset, loopIdx, weightRowNum, weightDimLen,
+                                        weightDimOfset);
             } else {
                 event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
                 SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);

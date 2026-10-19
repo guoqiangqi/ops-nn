@@ -15,20 +15,18 @@
 #if defined(__DAV_VEC__)
 #if (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH == 9202) && \
     !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-#include "./arch35/embedding_bag_regbase_1d_sum.h"
-#include "./arch35/embedding_bag_regbase_1d_mean.h"
-#include "./arch35/embedding_bag_regbase_1d_max.h"
-#include "./arch35/embedding_bag_regbase_2d.h"
-#include "./arch35/embedding_bag_regbase_1d_simt.h"
-#include "./arch35/embedding_bag_regbase_2d_simt.h"
-#include "./arch35/embedding_bag_regbase_empty_simt.h"
+#include "embedding_bag_regbase_1d_sum.h"
+#include "embedding_bag_regbase_1d_mean.h"
+#include "embedding_bag_regbase_1d_max.h"
+#include "embedding_bag_regbase_2d.h"
+#include "embedding_bag_regbase_1d_simt.h"
+#include "embedding_bag_regbase_2d_simt.h"
+#include "embedding_bag_regbase_empty_simt.h"
 
 #define TILING_KEY_INDICES_1D_SAME 100
 #define TILING_KEY_INDICES_1D_PROMOTE 101
 #define TILING_KEY_INDICES_2D_SAME 200
 #define TILING_KEY_INDICES_2D_PROMOTE 201
-#define TILING_KEY_INDICES_2D_SAME_GATTER_DMA 210
-#define TILING_KEY_INDICES_2D_PROMOTE_GATTER_DMA 211
 #define TILING_KEY_SIMT_1D_SAME_INT32 300
 #define TILING_KEY_SIMT_1D_SAME_INT64 301
 #define TILING_KEY_SIMT_1D_PROMOTE_INT32 302
@@ -46,8 +44,8 @@
 #define MODE_MEAN 1
 #define MODE_MAX 2
 #else
-#include "embedding_bag.h"
-#include "embedding_bag_fp16.h"
+#include "../embedding_bag.h"
+#include "../embedding_bag_fp16.h"
 #endif
 
 using namespace AscendC;
@@ -132,14 +130,6 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_PROMOTE)) {
         EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, int64_t> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_SAME_GATTER_DMA)) {
-        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, DTYPE_INDICES, 1> op(tilingData, pipe);
-        op.Init(gmParam);
-        op.Process();
-    } else if (TILING_KEY_IS(TILING_KEY_INDICES_2D_PROMOTE_GATTER_DMA)) {
-        EmbeddingBag::EmbeddingBagRegBaseIndx2d<DTYPE_WEIGHT, DTYPE_INDICES, int64_t, 1> op(tilingData, pipe);
         op.Init(gmParam);
         op.Process();
     } else if (TILING_KEY_IS(TILING_KEY_SIMT_1D_SAME_INT32)) {
