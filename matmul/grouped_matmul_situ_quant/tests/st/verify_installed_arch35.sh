@@ -41,7 +41,7 @@ PY
 
 cd "${repo_root}"
 # A successful example launch alone does not verify numerical correctness.
-bash build.sh -u --ophost --ops=grouped_matmul_situ_quant \
+GMSQ_TILE_POLICY=aligned bash build.sh -u --ophost --ops=grouped_matmul_situ_quant \
     --vendor_name="${install_root}" --soc=ascend950 2>&1 | tee "${log_dir}/ophost.log"
 # Reproduce the first kernel fault from 2026-10-16 before larger workloads.
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
@@ -60,6 +60,10 @@ python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --check-guard 2>&1 | tee "${log_dir}/precision_guard.log"
 python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
     --suite all --case-logs "${log_dir}/cases" 2>&1 | tee "${log_dir}/precision_all.log"
+GMSQ_TILE_POLICY=legacy python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
+    --only mx_n96_scale_overlap 2>&1 | tee "${log_dir}/precision_legacy_n96.log"
+GMSQ_TILE_POLICY=wide python3 "${test_dir}/test_grouped_matmul_situ_quant_precision.py" \
+    --only mx_compact_k_tail4160 2>&1 | tee "${log_dir}/precision_wide_k_tail.log"
 python3 "${test_dir}/../perf/benchmark_cann92_single_vs_fused.py" \
     2>&1 | tee "${log_dir}/perf_a5_m1539.log"
 python3 "${test_dir}/../perf/benchmark_cann92_single_vs_fused.py" \

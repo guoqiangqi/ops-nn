@@ -42,7 +42,8 @@ int main()
         return 1;
     }
     size_t layouts = 0;
-    const std::vector<std::vector<uint32_t>> patterns = {{32}, {64}, {96}, {128}, {96, 32, 128, 64}};
+    const std::vector<std::vector<uint32_t>> patterns = {
+        {32}, {64}, {96}, {128}, {192}, {256}, {96, 32, 128, 64}, {256, 224, 192, 160, 32}};
     for (uint32_t fullWidth = 32; fullWidth <= 6144; fullWidth += 32) {
         for (const auto& pattern : patterns) {
             if (!CheckCoverage(fullWidth, pattern)) {

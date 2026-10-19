@@ -229,11 +229,38 @@ def _benchmark(fn: Callable, warmup: int, repeats: int, rounds: int) -> List[flo
 
 def _summary(samples: Sequence[float]) -> Dict[str, object]:
     return {
+        "mean_us": statistics.mean(samples),
         "median_us": statistics.median(samples),
         "min_us": min(samples),
         "max_us": max(samples),
         "rounds_us": list(samples),
     }
+
+
+def _profile_launches(fn: Callable, warmup: int, launches: int) -> None:
+    """Mark exactly N calls; preflight/warmup are OUTSIDE gmsq_measure.
+
+    These are application calls, not profiler replay counts. The sequential
+    target contains two operators per call. No event benchmark runs here.
+    """
+    for _ in range(warmup):
+        fn()
+    torch_npu.npu.synchronize()
+    mstx = getattr(torch_npu.npu, "mstx", None)
+    if mstx is None:
+        raise RuntimeError("--profile-target requires torch_npu.npu.mstx range_start/range_end")
+    range_id = mstx.range_start("gmsq_measure")
+    if not isinstance(range_id, int) or range_id <= 0:
+        raise RuntimeError("MSTX range_start failed; enable MSTX in the profiler before collecting")
+    try:
+        output = None
+        for _ in range(launches):
+            output = fn()
+        torch_npu.npu.synchronize()
+        if output is None:
+            raise RuntimeError("profile target produced no output")
+    finally:
+        mstx.range_end(range_id)
 
 
 def _print_tensor(name: str, tensor: torch.Tensor) -> None:
@@ -258,6 +285,10 @@ def main() -> None:
     parser.add_argument("--warmup", type=int, default=20)
     parser.add_argument("--repeats", type=int, default=50)
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--profile-target", choices=("gmm", "situ", "sequential", "fused"),
+                        help="profile only this target after correctness preflight; no event benchmark")
+    parser.add_argument("--profile-launches", type=int, default=30,
+                        help="calls inside MSTX gmsq_measure (default 30; sequential has 2 ops/call)")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument(
         "--fused-label",
@@ -272,6 +303,10 @@ def main() -> None:
         raise ValueError("MXFP8 x MXFP4 business path requires K and N to be multiples of 64")
     if min(args.warmup, args.repeats, args.rounds) <= 0:
         raise ValueError("warmup, repeats and rounds must all be positive")
+    if args.profile_launches <= 0:
+        raise ValueError("profile-launches must be positive")
+    if args.profile_target and args.json_out:
+        parser.error("--json-out describes event timings; omit it in --profile-target mode")
     groups = _parse_groups(args.group_list, args.m, args.experts)
 
     preflight_device(torch, args.device)
@@ -297,6 +332,7 @@ def main() -> None:
     print(f"  ops-nn aclnnSituMxQuant provider={situ_provider}")
     print(f"  ops-nn aclnnGroupedMatmulSituQuant provider={fused_provider}")
     print(f"  fused implementation label={args.fused_label}")
+    print(f"  fused tile policy={os.environ.get('GMSQ_TILE_POLICY', 'aligned')} (fresh process required for A/B)")
     print("  NOTE: install/source the latest .run; Python does not rebuild the device kernel.")
 
     case = ("perf_preflight", args.experts, args.m, args.k, args.n, groups,
@@ -370,6 +406,16 @@ def main() -> None:
             )
     precision.compare_quantized_outputs("perf_preflight", *fused_output, *situ_output)
 
+    if args.profile_target:
+        targets = {"gmm": run_gmm, "situ": run_situ_only,
+                   "sequential": run_sequential, "fused": run_fused}
+        print(f"[PROFILE] {args.profile_target}: {args.profile_launches} calls inside MSTX gmsq_measure; "
+              "preflight and warmup excluded from this range", flush=True)
+        _profile_launches(targets[args.profile_target], args.warmup, args.profile_launches)
+        print("[PROFILE-PASS] application calls completed; compute kernel-duration mean from profiler data. "
+              "No event timing result is reported.", flush=True)
+        return
+
     benches = [
         ("cann_gmm_weight_nz", run_gmm),
         ("ops_nn_situ_mx_quant", run_situ_only),
@@ -383,7 +429,7 @@ def main() -> None:
         results[name] = _summary(samples)
         stats = results[name]
         print(
-            f"  {name:<38} median={stats['median_us']:.3f} us  "
+            f"  {name:<38} mean={stats['mean_us']:.3f} us  median={stats['median_us']:.3f} us  "
             f"min={stats['min_us']:.3f} us  max={stats['max_us']:.3f} us  "
             f"rounds={[round(value, 3) for value in samples]}"
         )
@@ -420,6 +466,7 @@ def main() -> None:
             "situ_provider": situ_provider,
             "fused_provider": fused_provider,
             "fused_label": args.fused_label,
+            "tile_policy": os.environ.get("GMSQ_TILE_POLICY", "aligned"),
         },
         "timing": results,
         "comparison": {

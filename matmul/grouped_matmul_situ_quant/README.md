@@ -1,4 +1,6 @@
-# GroupedMatmulSituQuant
+# GroupedMatmulSituQuant（更新：2026-10-19 10:36:36 CST）
+
+更新时间：2026-10-19 10:36:36 CST（Asia/Shanghai）。本轮性能优化尚待 Ascend950 上板复测。
 
 Ascend 950/arch35 融合算子：`MXFP8(E4M3) × MXFP4(E2M1) Grouped Matmul + SituMxQuant`。当前只保留 A5 MX 路线，不再支持历史 `x=INT8` 或将 FP4 预展开为 INT8 的路线。
 
@@ -30,39 +32,37 @@ y_scale        [1539, 48, 2]           # 48=3072/64
 
 ## 执行流与 tiling
 
-单次 mixed AIC/AIV launch 分两段：
+单次 mixed AIC/AIV launch，逐个 gate/up 配对块执行（当前 v5）：
 
 ```text
-Stage 1（ops-tensor MX GMM 组件）
-  AIV: FP4 weight + E8M0 scaleB -> tile-local prologue -> L1
-  AIC: FP8 x + E8M0 scaleA -> MX MMAD -> BF16 workspace
-  组件内部用 ready/free flag、4 个 UB slot 和 L1 ping-pong 做 AIV/AIC 流水
-
-AscendC::SyncAll()
-
-Stage 2（融合目录内的 A5 SituMxQuant 等价实现）
-  BF16 -> Situ -> 每 32 值共享指数 -> E4M3 y + E8M0 y_scale
+  AIV: FP4 weight / scaleB -> ops-tensor prologue -> L1
+  AIC: FP8 x / scaleA + L1权重 -> gate/up 两个 L0C 累加区
+  交接: prologue drain / UB release -> 单目标 Fixpipe ×64 -> BF16 UB
+  AIV: ops-tensor SiTU -> MX quant -> E4M3 y / E8M0 y_scale
+  DONE: 本块输出完成后，再开始下一个配对块
 ```
 
-Stage 2 的 RegBase 计算代码与 `quant/situ_mx_quant` A5 基线逐行对齐，但源码保存在本算子的
-`op_kernel/arch35/gmsq_situ_mx_quant_*.h`。这是构建边界要求：每个算子只打包自己的
-`op_kernel`，不能 include 另一个算子的私有 `op_kernel` 路径。该本地化不增加额外 launch，
-也不改变设备端指令序列。
+生产路径使用 ops-tensor 的 epilogue，不 include standalone 算子的私有 kernel。
+fusion-local standalone 文件保留但不是本路径入口；未改动其他算子。GMM 搬出先恢复 FP4 展开的
+×64 再取 BF16，SiTU/MX 保持已通过版本的逐元素运算顺序、分组和舍入。
 
-ops-tensor 组件负责设备端 scheduler、weight prologue、MMAD 和同步，但不生成算子的 host tiling DTO。因此本算子的 host tiling 必须显式对齐 A5 单算子：
+ops-tensor 提供设备组件，不自动生成算子的 host tiling。32 AIC、N6144 时：
 
-- GMM 固定 `baseM=256`；
-- N 主块为 256，尾块在可能时保持 128–256，并结合 AIC 数和 expert 数重切分；
-- `N=6144` 且有 32 个 AIC 时，分成 32 个 `N=192` 任务；
-- SituMxQuant 按单算子的 `M×N` AIV 网格和 `1×256` UB 基本块分工。
+- 基线源码：baseM256、完整 N6144 重切分得到实际 N192（不等于已读取安装包 tiling）。
+- 默认 `GMSQ_TILE_POLICY=aligned`：小 M、全局任务充足且基线宽度可均匀配对时，baseM128 / N192，半宽 H3072 共16个 gate/up 配对块。1539/E28 的实际 M55/54 与基线一致。
+- 大 M、极小任务数、不规则基线分块：保留 baseM256 / 半宽重切分；H3072 为32个 N96 配对块。
+- `legacy`：强制旧切块，供同包 A/B；`wide`：符合小 M 和任务数条件时试 N256。切换须新进程，三者均为内部调试选项。
+- prologue 输入4槽保留，只有此融合实例的展开输出改为2槽，完整 UB 预留181KiB；其他实例默认4槽不变。
 
-Stage 1 内部实现了 Cube/Vector 流水掩盖；Stage 1 和 Stage 2 之间仍有全核屏障，因而还不是 GMM 与 SituMxQuant 的 tile 级跨阶段流水。融合版仍需要 `M*N*sizeof(BF16)` 作为两阶段之间的 workspace。
+权重预处理与 Cube 的 K 片流水存在；SiTU/MX 与下一配对块 Cube 的完整掩盖仍未实现。
+当前不落 BF16 GM workspace，也没有阶段间 SyncAll；保留共享 UB 的安全交接。
+workspace 为运行时预留16MiB。不能仅凭“融合”保证总时间等于 Cube time。
 
 ## 构建和验证
 
 ```bash
 # 独立自定义算子包：编译、安装并加载环境
-bash build.sh --pkg --ops=grouped_matmul_situ_quant --soc=ascend950
+bash build.sh --pkg --ops=grouped_matmul_situ_quant,situ_mx_quant --soc=ascend950
 ./build_out/*.run --install-path=/home/custom
 source /home/custom/vendors/custom_nn/bin/set_env.bash
 
@@ -70,13 +70,13 @@ source /home/custom/vendors/custom_nn/bin/set_env.bash
 pip install /home/ops-nn/torch_extension --no-deps --force-reinstall
 
 # 编译并运行仓内 ACLNN example。run_example 的 mode/pkg_mode 不能省略；
-# --vendor_name 接受 vendor 名，不是安装目录。
+# 使用安装根目录，包含 eager/cust 两个位置参数。
 bash build.sh --run_example grouped_matmul_situ_quant eager cust \
-  --vendor_name=custom --soc=ascend950
+  --vendor_name=/home/custom --soc=ascend950
 
 # host tiling UT
 bash build.sh -u --ophost --ops=grouped_matmul_situ_quant \
-  --vendor_name=custom --soc=ascend950
+  --vendor_name=/home/custom --soc=ascend950
 
 # empty expert、M tail、linear_beta=0 等边界精度
 python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_precision.py \
@@ -104,3 +104,20 @@ python matmul/grouped_matmul_situ_quant/tests/st/test_grouped_matmul_situ_quant_
 ```
 
 Pytest 可设置 `GMSQ_MX_SUITE=regression|business|all-business|all`。精度判定对齐仓内 SituMxQuant 基线：E4M3 输出不超过 1 ULP（相对误差 0.112），E8M0 scale code 差不超过 1。
+
+## 30次性能采样（2026-10-19 10:36:36 CST）
+
+性能脚本默认先对照 CANN GMM + 仓内 SituMxQuant 校验，再做 NPU event 测量；输出新增 mean，
+event 时间不等于 msprof kernel Task Duration。指定 `--profile-target gmm|situ|fused|sequential`
+时，正确性预检、warmup 后，仅在 MSTX `gmsq_measure` 范围调用目标30次，然后退出，不再运行 event benchmark。
+`sequential` 每次包含两个算子。msprof op 支持 MSTX 区间筛选，例如：
+
+```bash
+GMSQ_TILE_POLICY=aligned msprof op --mstx=on --mstx-include=gmsq_measure --launch-count=30 \
+  python3 matmul/grouped_matmul_situ_quant/tests/perf/benchmark_cann92_single_vs_fused.py \
+  --profile-target fused --profile-launches 30
+```
+
+具体 CANN9.2 工具参数以服务器 `msprof op --help` 为准；普通 `msprof` 不可直接照搬 `msprof op` 参数。
+完整原因、限制、对照和复测步骤见
+[2026-10-19性能审计](../../Anotes/sg/1014/2026-10-19_10-35-00_performance_baseline_alignment_v5.md)。

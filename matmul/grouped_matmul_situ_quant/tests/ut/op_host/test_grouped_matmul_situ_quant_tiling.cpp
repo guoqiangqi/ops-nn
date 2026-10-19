@@ -129,8 +129,15 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
     EXPECT_EQ(data->mxGmm.groupNum, static_cast<uint32_t>(experts));
     EXPECT_EQ(data->mxGmm.kSize, static_cast<uint64_t>(kDim));
     EXPECT_EQ(data->mxGmm.nSize, static_cast<uint64_t>(nDim));
-    EXPECT_EQ(data->mxGmm.baseM, 256U);
-    if (nDim == 6144) {
+    const bool compactSmallM = nDim == 6144 && totalM >= experts && totalM <= experts * 128;
+    EXPECT_EQ(data->mxGmm.baseM, compactSmallM ? 128U : 256U);
+    if (compactSmallM) {
+        // Same actual N192 MMAD width as FULL-N A5 GMM; 16 gate/up pairs.
+        EXPECT_EQ(data->mxGmm.mainBlockSize, 192U);
+        EXPECT_EQ(data->mxGmm.mainBlockCount, 16U);
+        EXPECT_EQ(data->mxGmm.firstTailBlockCount, 0U);
+        EXPECT_EQ(data->mxGmm.secondTailBlockCount, 0U);
+    } else if (nDim == 6144) {
         // The scheduler works on H=N/2: 3072 / 32 = 96 columns per cube core.
         EXPECT_EQ(data->mxGmm.mainBlockCount, 0U);
         EXPECT_EQ(data->mxGmm.firstTailBlockSize, 96U);
@@ -165,9 +172,19 @@ static void CheckMxTiling(int64_t totalM, int64_t experts, int64_t kDim, int64_t
     EXPECT_EQ(workspaceSizes[0], 16U * 1024U * 1024U);
 }
 
-TEST(GroupedMatmulSituQuantTiling, HistoricalBusinessUsesA5BaseMAndNResplit)
+TEST(GroupedMatmulSituQuantTiling, HistoricalSmallBusinessAlignsActualA5N)
 {
     CheckMxTiling(1024, 14, 3584, 6144);
+}
+
+TEST(GroupedMatmulSituQuantTiling, LargeBusinessRetainsEstablishedM256N96)
+{
+    CheckMxTiling(21504, 14, 3584, 6144);
+}
+
+TEST(GroupedMatmulSituQuantTiling, SingleRowRetainsEstablishedOccupancyPolicy)
+{
+    CheckMxTiling(1, 14, 3584, 6144);
 }
 
 TEST(GroupedMatmulSituQuantTiling, MTailUsesA5BaseM)

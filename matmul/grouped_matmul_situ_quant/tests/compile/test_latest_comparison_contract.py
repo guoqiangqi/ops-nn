@@ -6,6 +6,7 @@ import argparse
 from contextlib import redirect_stdout
 import io
 import os
+import statistics
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -59,7 +60,7 @@ class LatestComparisonContract(unittest.TestCase):
 
     def test_diagnostics_attest_device_branch_and_are_not_timed(self):
         source = PRECISION.read_text(encoding="utf-8")
-        self.assertIn("expected = [0x47, 0x4d, 0x53, 0x51, 4, diagnostic_stage]", source)
+        self.assertIn("expected = [0x47, 0x4d, 0x53, 0x51, 5, diagnostic_stage]", source)
         self.assertIn("NO accuracy/performance conclusion", source)
         self.assertIn("diagnostic outputs cannot be benchmarked", PERF.read_text(encoding="utf-8"))
         root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
@@ -71,7 +72,7 @@ class LatestComparisonContract(unittest.TestCase):
                  "_balanced_groups", "_case", "REGRESSION_CASES", "BUSINESS_CASES", "select_cases"}
         ns = load_subset(PRECISION, names, {})
         cases = ns["select_cases"]("all")
-        self.assertEqual(len(cases), 19)
+        self.assertEqual(len(cases), 21)
         self.assertEqual(len({case[0] for case in cases}), len(cases))
         business = ns["select_cases"]("all-business")
         self.assertEqual([c[2] for c in business], [1539, 1, 128, 512, 1024, 21504, 25600, 516096, 512000])
@@ -189,7 +190,9 @@ class LatestComparisonContract(unittest.TestCase):
         # Scalar protocol accounting, not device scheduling emulation. AIC
         # returns one token per KB tile; AIV leaves at most two outstanding.
         for m in (1, 16, 55, 128, 160, 161, 255, 256):
-            for n in (32, 64, 96, 128):
+            for n in (32, 64, 96, 128, 160, 192, 224, 256):
+                if n > 128 and m > 128:
+                    continue
                 kb = 512 if m <= 160 and n <= 128 else 256
                 for k in (64, 256, 512, 3584, 4096, 4160, 8192):
                     produced = consumed = 0
@@ -209,6 +212,50 @@ class LatestComparisonContract(unittest.TestCase):
                         self.assertEqual(produced, consumed, (m, n, k))
                         self.assertEqual(b_slot, 0)
                         self.assertEqual(scale_slot, 0)
+
+    def test_fusion_only_compact_ub_keeps_standalone_default(self):
+        root = Path(os.environ.get("OPS_TENSOR_ROOT", TEST_DIR.parents[2].parent / "ops-tensor"))
+        source = (root / "include/blaze/gemm/kernel/kernel_wqgmm_mix_weight_prologue.h").read_text(encoding="utf-8")
+        self.assertIn("bool CompactWeightUb_ = false>", source)
+        self.assertIn("WEIGHT_8BIT_BUFFER_NUM = UbPolicy::WEIGHT_BUFFERS", source)
+        self.assertIn("WEIGHT_8BIT_LAYOUT_INNER_SIZE = VEC_REG_ELEM * WEIGHT_8BIT_BUFFER_NUM", source)
+        self.assertIn("VEC_EVENT_ID_MTE3_TO_V + (ubComputeLoopIdx_ & (WEIGHT_8BIT_BUFFER_NUM - 1))", source)
+        adapter = (TEST_DIR.parent / "op_kernel/arch35/gmsq_gmm_mx.h").read_text(encoding="utf-8")
+        self.assertIn("GroupedWeightPrologueMx<AType, BType, BiasType, true>", adapter)
+
+    def test_aligned_policy_uses_full_n_baseline_and_preserves_legacy_fallback(self):
+        source = (TEST_DIR.parent / "op_host/op_tiling/grouped_matmul_situ_quant_tiling.cpp").read_text(encoding="utf-8")
+        self.assertIn("BuildA5MxNResplit(fullN, experts, cores, baseline, 256, 128)", source)
+        self.assertIn('tilePolicy == nullptr ? "aligned"', source)
+        self.assertIn("GetAlignedBaselineN(uN, expertCount, aicNum)", source)
+        self.assertIn("BuildA5MxNResplit(outputN, expertCount, aicNum, nResplit)", source)
+
+    def test_profile_range_contains_exactly_thirty_calls_not_warmup_or_events(self):
+        trace = []
+        npu = SimpleNamespace(
+            synchronize=lambda: trace.append("sync"),
+            mstx=SimpleNamespace(range_start=lambda name: trace.append(name) or 7,
+                                 range_end=lambda identifier: trace.append(("end", identifier))))
+        ns = load_subset(PERF, {"_profile_launches"}, {"Callable": object,
+                          "torch_npu": SimpleNamespace(npu=npu)})
+        ns["_profile_launches"](lambda: trace.append("call") or (1, 2), 20, 30)
+        start = trace.index("gmsq_measure")
+        self.assertEqual(trace[:start].count("call"), 20)
+        self.assertEqual(trace[start:].count("call"), 30)
+        self.assertEqual(trace[start - 1], "sync")
+        self.assertEqual(trace[-2:], ["sync", ("end", 7)])
+
+    def test_profile_branch_still_requires_accuracy_before_measurement(self):
+        source = PERF.read_text(encoding="utf-8")
+        self.assertLess(source.index('precision.compare_quantized_outputs("perf_preflight"'),
+                        source.index("_profile_launches(targets[args.profile_target]"))
+        self.assertLess(source.index("_profile_launches(targets[args.profile_target]"),
+                        source.index('print("=== Timing'))
+        self.assertIn('"--profile-launches", type=int, default=30', source)
+
+    def test_event_summary_mean_is_not_relabelled_as_kernel_time(self):
+        ns = load_subset(PERF, {"_summary"}, {"Sequence": list, "Dict": dict, "statistics": statistics})
+        self.assertEqual(ns["_summary"]([1., 2., 6.])["mean_us"], 3.)
 
     def test_manual_soc_entry_has_final_pipeline_drain(self):
         path = TEST_DIR.parents[0] / "op_kernel/arch35/grouped_matmul_situ_quant.cpp"

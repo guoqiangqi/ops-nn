@@ -31,7 +31,10 @@ int main()
     }
     uint64_t configurations = 0;
     for (uint64_t m = 1; m <= 256; ++m) {
-        for (uint64_t n : {32UL, 64UL, 96UL, 128UL}) {
+        for (uint64_t n : {32UL, 64UL, 96UL, 128UL, 160UL, 192UL, 224UL, 256UL}) {
+            if (n > 128 && m > 128) {
+                continue; // Wide tiles are selected only with baseM=128.
+            }
             std::vector<float> l0c(2 * HALF_FLOATS, -999.0f);
             std::array<std::vector<uint16_t>, 2> ub = {
                 std::vector<uint16_t>(2 * HALF_BF16, POISON),
@@ -85,7 +88,7 @@ int main()
     catch (const std::invalid_argument&) { rejected = true; }
     assert(rejected);
     std::cout << "PASS: " << configurations << " production single-target store configurations; "
-                 "both L0C halves, odd-M/empty AIV, N96, parent stride and x64-before-BF16 mapping; "
+                 "both L0C halves, odd-M/empty AIV, N96/N192/N256, parent stride and x64-before-BF16 mapping; "
                  "512 FP4 nibble mappings; old dual-target conversion rejected "
                  "(host contract, NOT NPU execution)\n";
 }

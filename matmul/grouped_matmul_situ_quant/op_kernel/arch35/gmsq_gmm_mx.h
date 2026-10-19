@@ -28,8 +28,8 @@
 #include "blaze/gemm/kernel/kernel_wqgmm_situ_mx.h"
 #include "grouped_matmul_situ_quant_tiling_data.h"
 
-#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 4
-#error "GroupedMatmulSituQuant requires ops-tensor v4 single-target BF16 stores. Update the sibling ops-tensor source before building."
+#if !defined(BLAZE_GMSQ_UB_HANDOFF_VERSION) || BLAZE_GMSQ_UB_HANDOFF_VERSION < 5
+#error "GroupedMatmulSituQuant requires ops-tensor v5 compact-tile support. Update the sibling ops-tensor source before building."
 #endif
 
 namespace GMSQ {
@@ -58,7 +58,9 @@ __aicore__ inline void InvokeGmmSituQuantMx(GM_ADDR x, GM_ADDR weight, GM_ADDR s
         DispatchPolicy, AscendC::Std::tuple<AType, ScaleType>, AscendC::Std::tuple<LayoutA, LayoutScaleA>,
         AscendC::Std::tuple<BType, ScaleType>, AscendC::Std::tuple<LayoutB, LayoutScaleB>, CType, LayoutC,
         BiasType, LayoutBias>;
-    using BlockPrologue = Blaze::Gemm::Kernel::GroupedWeightPrologueMx<AType, BType, BiasType>;
+    // Fusion-only two-slot output UB policy. Standalone users keep the
+    // component's default four-slot allocation and scheduling unchanged.
+    using BlockPrologue = Blaze::Gemm::Kernel::GroupedWeightPrologueMx<AType, BType, BiasType, true>;
     using BlockEpilogue =
         Blaze::Epilogue::Block::BlockEpilogueSituMxQuant<fp8_e4m3fn_t, HasLinearBeta>;
     // false means all expert weights are stored in one continuous tensor.

@@ -203,8 +203,8 @@ REGRESSION_CASES = [
     _case("empty_experts", 4, 16, 256, 64, [0, 8, 0, 8]),
     _case("uneven_groups", 3, 37, 512, 128, [3, 30, 4]),
     _case("mx_m_tail_baseM", 2, 300, 512, 256, [256, 44]),
-    # On 32 Cube cores H=3072 is split into N96 tiles. The three valid
-    # scales per tile must not be overwritten by the preceding tile's pad.
+    # With GMSQ_TILE_POLICY=legacy, H=3072 uses N96. Keep this reproducer
+    # for that A/B branch; aligned mode intentionally uses N192 instead.
     _case("mx_n96_scale_overlap", 2, 55, 256, 6144, [27, 28]),
     _case("linear_beta_off", 2, 32, 256, 64, [16, 16], linear_beta=0.0),
     _case("activate_right", 2, 32, 256, 64, [16, 16], activate_left=False),
@@ -215,6 +215,10 @@ REGRESSION_CASES = [
     # The last expert has one real row. Loading its even Fixpipe padding
     # from GM used to cross the end of X/scaleA.
     _case("mx_odd_final_expert", 2, 3, 3584, 64, [2, 1]),
+    # Wide ScaleB windows and the first KB after a 4096-K scale boundary.
+    # E4 supplies enough global paired tiles for BOTH N192 and N256 policies.
+    _case("mx_compact_k4096", 4, 256, 4096, 6144, [64, 64, 64, 64]),
+    _case("mx_compact_k_tail4160", 4, 257, 4160, 6144, [65, 64, 64, 64]),
 ]
 
 BUSINESS_CASES = [
@@ -300,11 +304,11 @@ def run_mx_case(case, row_chunk=1024):
         y_probe, _ = load_op()(*inputs, beta, linear_beta, activate_left, 1, (e, k, n))
         torch.npu.synchronize()
         marker = y_probe.reshape(-1)[:6].cpu().view(torch.uint8).tolist()
-        expected = [0x47, 0x4d, 0x53, 0x51, 4, diagnostic_stage]
+        expected = [0x47, 0x4d, 0x53, 0x51, 5, diagnostic_stage]
         if marker != expected:
             raise RuntimeError(f"Installed kernel diagnostic marker mismatch: {marker}, expected {expected}. "
-                               "Rebuild/install/source the matching ops-nn AND ops-tensor v4 sources.")
-        print(f"[DIAGNOSTIC-SYNC-PASS] {name}: device v4 stage={diagnostic_stage}; "
+                               "Rebuild/install/source the matching ops-nn AND ops-tensor v5 sources.")
+        print(f"[DIAGNOSTIC-SYNC-PASS] {name}: device v5 stage={diagnostic_stage}; "
               "NO accuracy/performance conclusion", flush=True)
         return
     gmm_call, situ_call = load_single_ops()
@@ -540,7 +544,7 @@ def main():
             status = subprocess.run(command, check=False).returncode
             if status != 0:
                 print(f"[PIPELINE-DIAG-STOP] stage={stage}: exit={status}; later stages NOT RUN. "
-                      "A failing launch without a v4 marker does not attest the installed binary version.", flush=True)
+                      "A failing launch without a v5 marker does not attest the installed binary version.", flush=True)
                 return DEVICE_FAILURE_EXIT if status < 0 or status >= 128 else status
         print("[PIPELINE-DIAG-PASS] stages completed AND full precision passed for this case only.")
         return 0

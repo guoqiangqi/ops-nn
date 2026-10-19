@@ -22,6 +22,7 @@
  * reported workspace contains only the runtime-reserved 16MB system area.
  */
 #include "grouped_matmul_situ_quant_tiling.h"
+#include "grouped_matmul_situ_quant_perf_policy.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -100,25 +101,27 @@ struct MxNResplit {
 // Port of A5 GroupedWeightQuantBatchMatmulTiling::CalcResplitTiling.  The
 // ops-tensor component owns the device scheduler, but deliberately does not
 // own operator/platform tiling, so the operator must provide these fields.
-bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNResplit& out)
+bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNResplit& out,
+                       uint32_t mainN = GMSQ_MX_MAIN_N, uint32_t minN = GMSQ_MX_MIN_N)
 {
     if (coreNum == 0U) {
         return false;
     }
     out.cubeNumBlocksN = static_cast<uint8_t>(coreNum);
-    const uint64_t coreMainSpan = static_cast<uint64_t>(coreNum) * GMSQ_MX_MAIN_N;
+    out.mainBlockSize = mainN;
+    const uint64_t coreMainSpan = static_cast<uint64_t>(coreNum) * mainN;
     if (n % coreMainSpan == 0UL) {
-        out.mainBlockCount = n / GMSQ_MX_MAIN_N;
+        out.mainBlockCount = n / mainN;
         return true;
     }
 
-    if (n > static_cast<uint64_t>(coreNum) * GMSQ_MX_MIN_N) {
+    if (n > static_cast<uint64_t>(coreNum) * minN) {
         uint64_t mainPerCore = 0UL;
         if (n / coreMainSpan > 1UL) {
             mainPerCore = n / coreMainSpan - 1UL;
         }
         out.mainBlockCount = mainPerCore * coreNum;
-        const uint64_t tail = n - out.mainBlockCount * GMSQ_MX_MAIN_N;
+        const uint64_t tail = n - out.mainBlockCount * mainN;
         const uint64_t tailBlockNum = tail > coreMainSpan ? static_cast<uint64_t>(coreNum) * 2UL : coreNum;
         const uint64_t tailInC0 = tail / GMSQ_MX_C0;
         out.firstTailBlockSize = static_cast<uint16_t>((tailInC0 / tailBlockNum) * GMSQ_MX_C0);
@@ -128,7 +131,7 @@ bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNRespl
         return true;
     }
 
-    const uint64_t mainBlockCount = CeilDiv(n, GMSQ_MX_MAIN_N);
+    const uint64_t mainBlockCount = CeilDiv(n, mainN);
     if (groupNum * mainBlockCount >= coreNum) {
         out.firstTailBlockSize = static_cast<uint16_t>(AlignUp(CeilDiv(n, mainBlockCount), GMSQ_MX_C0));
         out.firstTailBlockCount = static_cast<uint16_t>(mainBlockCount);
@@ -136,7 +139,7 @@ bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNRespl
         return true;
     }
 
-    const uint64_t taskNum = n / GMSQ_MX_MIN_N > 0UL ? n / GMSQ_MX_MIN_N : 1UL;
+    const uint64_t taskNum = n / minN > 0UL ? n / minN : 1UL;
     const uint64_t nInC0 = n / GMSQ_MX_C0;
     out.firstTailBlockSize = static_cast<uint16_t>((nInC0 / taskNum) * GMSQ_MX_C0);
     out.secondTailBlockSize = static_cast<uint16_t>(out.firstTailBlockSize + GMSQ_MX_C0);
@@ -144,6 +147,31 @@ bool BuildA5MxNResplit(uint64_t n, uint64_t groupNum, uint32_t coreNum, MxNRespl
     out.firstTailBlockCount = static_cast<uint16_t>(taskNum - out.secondTailBlockCount);
     out.cubeNumBlocksN = static_cast<uint8_t>(taskNum);
     return true;
+}
+
+// Reuse A5's FULL-N resplit, not the half-width result. Only adopt a uniform,
+// 64-aligned size which tiles both halves exactly. Mixed/odd-tail cases keep
+// the established half-width scheduler rather than inventing new boundaries.
+uint16_t GetAlignedBaselineN(uint64_t fullN, uint64_t experts, uint32_t cores)
+{
+    MxNResplit baseline{};
+    if (!BuildA5MxNResplit(fullN, experts, cores, baseline, 256, 128)) {
+        return 0;
+    }
+    uint64_t uniform = 0;
+    const uint64_t sizes[] = {baseline.mainBlockSize, baseline.firstTailBlockSize, baseline.secondTailBlockSize};
+    const uint64_t counts[] = {baseline.mainBlockCount, baseline.firstTailBlockCount, baseline.secondTailBlockCount};
+    for (uint32_t i = 0; i < 3; ++i) {
+        if (counts[i] == 0) {
+            continue;
+        }
+        if (uniform != 0 && uniform != sizes[i]) {
+            return 0;
+        }
+        uniform = sizes[i];
+    }
+    return uniform >= 64 && uniform <= 256 && uniform % 64 == 0 && (fullN / 2) % uniform == 0 ?
+        static_cast<uint16_t>(uniform) : 0;
 }
 
 ge::graphStatus ParseInputShapes(gert::TilingContext* context, const char* opName, int64_t& totalM, int64_t& k,
@@ -315,8 +343,29 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     const uint64_t uK = static_cast<uint64_t>(k);
     const uint64_t expertCount = static_cast<uint64_t>(expertNum);
     MxNResplit nResplit{};
-    OP_CHECK_IF(!BuildA5MxNResplit(outputN, expertCount, aicNum, nResplit),
-                OP_LOGE(opName, "failed to build paired-half MX N-resplit tiling."), return ge::GRAPH_FAILED);
+    uint16_t baseM = GMSQ_MX_BASE_M;
+    GMSQ::CompactMxPlan compact{};
+    // Private fresh-process A/B control; no public schema or tensor changes.
+    const char* tilePolicy = std::getenv("GMSQ_TILE_POLICY");
+    tilePolicy = tilePolicy == nullptr ? "aligned" : tilePolicy;
+    OP_CHECK_IF(std::strcmp(tilePolicy, "aligned") != 0 && std::strcmp(tilePolicy, "legacy") != 0 &&
+                    std::strcmp(tilePolicy, "wide") != 0,
+                OP_LOGE(opName, "GMSQ_TILE_POLICY must be aligned, legacy or wide."), return ge::GRAPH_FAILED);
+    const uint16_t preferredN = std::strcmp(tilePolicy, "wide") == 0 ? 256 :
+        GetAlignedBaselineN(uN, expertCount, aicNum);
+    const bool compactSmallM = std::strcmp(tilePolicy, "legacy") != 0 &&
+        GMSQ::TryCompactMxPlan(static_cast<uint64_t>(totalM), expertCount, outputN, aicNum, compact, preferredN);
+    if (compactSmallM) {
+        baseM = compact.baseM;
+        nResplit.mainBlockSize = compact.mainN;
+        nResplit.mainBlockCount = compact.mainCount;
+        nResplit.firstTailBlockSize = compact.tailN;
+        nResplit.firstTailBlockCount = compact.tailCount;
+        nResplit.cubeNumBlocksN = static_cast<uint8_t>(compact.mainCount + compact.tailCount);
+    } else {
+        OP_CHECK_IF(!BuildA5MxNResplit(outputN, expertCount, aicNum, nResplit),
+                    OP_LOGE(opName, "failed to build paired-half MX N-resplit tiling."), return ge::GRAPH_FAILED);
+    }
     const uint64_t nBlockCount = nResplit.mainBlockCount + nResplit.firstTailBlockCount +
                                  nResplit.secondTailBlockCount;
     OP_CHECK_IF(nBlockCount == 0UL || nBlockCount > 255UL,
@@ -325,9 +374,9 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     const uint64_t maxPairedTileN = nResplit.mainBlockCount > 0UL ? nResplit.mainBlockSize :
         (nResplit.secondTailBlockCount > 0U ? nResplit.secondTailBlockSize : nResplit.firstTailBlockSize);
-    OP_CHECK_IF(static_cast<uint64_t>(GMSQ_MX_BASE_M) * maxPairedTileN > GMSQ_PAIRED_L0C_MAX_MN,
+    OP_CHECK_IF(static_cast<uint64_t>(baseM) * maxPairedTileN > GMSQ_PAIRED_L0C_MAX_MN,
                 OP_LOGE(opName, "paired tile M*N (%llu) exceeds one 128KB L0C half.",
-                        static_cast<unsigned long long>(static_cast<uint64_t>(GMSQ_MX_BASE_M) * maxPairedTileN)),
+                        static_cast<unsigned long long>(static_cast<uint64_t>(baseM) * maxPairedTileN)),
                 return ge::GRAPH_FAILED);
 
     GroupedMatmulSituQuantTilingData tilingData{};
@@ -342,7 +391,7 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
     tilingData.mxGmm.firstTailBlockCount = nResplit.firstTailBlockCount;
     tilingData.mxGmm.secondTailBlockSize = nResplit.secondTailBlockSize;
     tilingData.mxGmm.secondTailBlockCount = nResplit.secondTailBlockCount;
-    tilingData.mxGmm.baseM = GMSQ_MX_BASE_M;
+    tilingData.mxGmm.baseM = baseM;
     tilingData.mxGmm.groupListType = static_cast<uint32_t>(*groupListType);
     tilingData.mxGmm.hasBias = 0U;
 
@@ -381,12 +430,12 @@ ge::graphStatus GroupedMatmulSituQuantTilingFunc(gert::TilingContext* context)
 
     OP_LOGD(opName,
             "GMSQ paired MX tiling: m=%lld fullN=%lld outputN=%llu k=%lld e=%lld baseM=%u nBlocks=%llu "
-            "maxTileN=%llu ws=%llu B (system only; BF16 handoff=0)",
+            "maxTileN=%llu ws=%llu B compactSmallM=%u policy=%s (system only; BF16 handoff=0)",
             static_cast<long long>(totalM), static_cast<long long>(n),
             static_cast<unsigned long long>(outputN), static_cast<long long>(k),
-            static_cast<long long>(expertNum), GMSQ_MX_BASE_M,
+            static_cast<long long>(expertNum), static_cast<unsigned>(baseM),
             static_cast<unsigned long long>(nBlockCount), static_cast<unsigned long long>(maxPairedTileN),
-            static_cast<unsigned long long>(workspaces[0]));
+            static_cast<unsigned long long>(workspaces[0]), static_cast<unsigned>(compactSmallM), tilePolicy);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -30,6 +30,7 @@ enum class MaskMergeMode : uint8_t { ZEROING };
 enum class StoreDist : uint8_t { DIST_NORM_B16, DIST_PACK_B32 };
 enum class LoadDist : uint8_t { DIST_UNPACK_B16 };
 enum class PostLiteral : uint8_t { POST_MODE_UPDATE };
+enum class MaskPattern { ALL };
 struct CastTrait {
     RegLayout layout;
     SatMode saturation;
@@ -42,6 +43,7 @@ template <typename T> struct RegTensor {};
 
 template <typename T> void Duplicate(RegTensor<T>&, T);
 template <typename T> MaskReg UpdateMask(uint32_t&);
+template <typename T, MaskPattern Pattern> MaskReg CreateMask();
 template <typename T, StoreDist Dist> void DataCopy(T*, RegTensor<T>&, MaskReg&);
 template <typename T, LoadDist Dist> void LoadAlign(RegTensor<T>&, T*);
 template <typename T, PostLiteral Mode>
