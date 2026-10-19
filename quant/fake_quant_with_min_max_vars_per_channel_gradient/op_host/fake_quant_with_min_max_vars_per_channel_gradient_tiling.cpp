@@ -140,9 +140,12 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     // Attrs
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_IF((attrs == nullptr), OP_LOGE(tilingContext, "attrs is nullptr"), return ge::GRAPH_FAILED);
-    int32_t numBits = 8;
+    int64_t numBits = 8;
     bool narrowRange = false;
-    const int32_t* numBitsPtr = attrs->GetAttrPointer<int32_t>(ATTR_IDX_NUM_BITS);
+    // num_bits is registered as Int (int64). Read it as int64 and range-check before narrowing:
+    // reading it as int32 would only look at the low 32 bits and let out-of-range values whose
+    // low word lands in [2, 16] bypass the check.
+    const int64_t* numBitsPtr = attrs->GetAttrPointer<int64_t>(ATTR_IDX_NUM_BITS);
     if (numBitsPtr != nullptr) {
         numBits = *numBitsPtr;
     }
@@ -151,11 +154,11 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         narrowRange = *narrowPtr;
     }
     if (numBits < 2 || numBits > 16) {
-        OP_LOGE(tilingContext, "num_bits %d out of range [2,16]", numBits);
+        OP_LOGE(tilingContext, "num_bits %ld out of range [2,16]", numBits);
         return ge::GRAPH_FAILED;
     }
     quantMin_ = narrowRange ? 1 : 0;
-    quantMax_ = (1 << numBits) - 1;
+    quantMax_ = static_cast<int32_t>((static_cast<int64_t>(1) << numBits) - 1);
 
     // D-chunk size: every UB-resident buffer is sized by dTileLen, no longer by D.
     // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / 28), align down to VL=64.
