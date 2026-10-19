@@ -26,7 +26,7 @@
 using namespace ge;
 
 namespace optiling {
-const uint64_t SYS_WORKSPACE = 32; // 16M
+const uint64_t SYS_WORKSPACE = 32; // 32 bytes (placeholder)
 
 constexpr int32_t VAR_INDEX = 0;
 constexpr int32_t M_INDEX = 1;
