@@ -11,7 +11,7 @@
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
-#include "aclnnop/aclnn_index_fill.h"
+#include "aclnnop/aclnn_inplace_index_fill.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
