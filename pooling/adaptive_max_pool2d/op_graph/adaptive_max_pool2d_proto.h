@@ -34,8 +34,8 @@ namespace ge {
  * Compatible with the Pytorch operator AdaptiveMaxPool2d.
  */
 REG_OP(AdaptiveMaxPool2d)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_DOUBLE}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_DOUBLE}))
     .OUTPUT(argmax, TensorType::IndexNumberType())
     .REQUIRED_ATTR(output_size, ListInt)
     .ATTR(argmax_dtype, Int, 3)
