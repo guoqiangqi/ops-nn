@@ -13,7 +13,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #define ASCENDC_CUBE_ONLY
 #include "lib/matmul_intf.h"
-#include "mlp_chunk_output_layer_utils.h"
+#include "../inc/mlp_chunk_output_layer_utils.h"
 
 using namespace mlp_utils;
 

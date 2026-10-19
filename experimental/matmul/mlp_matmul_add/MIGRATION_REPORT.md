@@ -39,8 +39,7 @@ experimental/matmul/mlp_matmul_add/
 ├── op_kernel/
 │   ├── CMakeLists.txt                   # add_kernel_sources(COMPUTE_UNITS ascend910b ascend910_93)
 │   ├── mlp_matmul_add.cpp
-│   ├── mlp_matmul_add.h
-│   └── mlp_matmul_add_utils.h
+│   └── mlp_matmul_add.h
 └── tests/
     ├── CMakeLists.txt
     └── ut/
@@ -57,7 +56,7 @@ experimental/matmul/mlp_matmul_add/
 | :-- | :-- |
 | `op_kernel/mlp_matmul_add.cpp` | 逻辑、宏、tilingKey 分支与源仓完全一致；仅保留 LICENSE 头 |
 | `op_kernel/mlp_matmul_add.h` | 逻辑一致；LICENSE 头 + include guard |
-| `op_kernel/mlp_matmul_add_utils.h` | 逻辑一致；含 `kernel_tiling/kernel_tiling.h` 引入 |
+| `common/inc/op_kernel/mlp_matmul_add_utils.h` | 逻辑一致；含 `kernel_tiling/kernel_tiling.h` 引入；已收敛至公共 inc，由 `../inc/` 引用 |
 | `op_host/arch22/mlp_matmul_add_tiling.cpp` | 由源 Tiling 段迁移，逻辑不变 |
 | `op_host/arch22/mlp_matmul_add_tiling.h` | 字段与源一致，仅新增 LICENSE/guard |
 | `op_host/mlp_matmul_add_def.cpp` | 由源 OpDef 段拆分 |

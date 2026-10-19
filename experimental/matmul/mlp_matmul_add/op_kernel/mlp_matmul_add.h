@@ -11,7 +11,7 @@
 #ifndef _MLP_MATMUL_ADD_H_
 #define _MLP_MATMUL_ADD_H_
 
-#include "mlp_matmul_add_utils.h"
+#include "../inc/mlp_matmul_add_utils.h"
 
 using namespace AscendC;
 

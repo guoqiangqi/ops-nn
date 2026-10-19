@@ -48,8 +48,9 @@ experimental/loss/mlp_chunk_output_layer_matmul_fwd/
 
 ## 4. 源码保持情况
 
-- `op_kernel/*.cpp`、`op_kernel/*.h`（含算子专属头与共享 `mlp_chunk_output_layer_utils.h`）：**计算逻辑零改动**，仅新增
-  LICENSE 头、保留/补齐 include guard、`kernel_tiling/kernel_tiling.h` 引入，并随目录扁平化调整共享头相对包含路径。
+- `op_kernel/*.cpp`、`op_kernel/*.h`（含算子专属头）：**计算逻辑零改动**，仅新增
+  LICENSE 头、保留/补齐 include guard、`kernel_tiling/kernel_tiling.h` 引入；共享 `mlp_chunk_output_layer_utils.h`
+  已收敛至 `common/inc/op_kernel/`，由公共 inc 路径 `../inc/` 引用。
 - `op_host/arch22/mlp_chunk_output_layer_matmul_fwd_tiling.h`（源 `*_tiling.h` + `*_tiling_st.h`/`*_tiling_strategy.h`）：tiling 计算逻辑保持不变，
   仅将 mt 内部依赖替换为 ops-nn 等价物（见第 5 节）。
 - 源 OpDef 与 InferShape 拆分为 `mlp_chunk_output_layer_matmul_fwd_def.cpp` 与 `mlp_chunk_output_layer_matmul_fwd_infershape.cpp`。
