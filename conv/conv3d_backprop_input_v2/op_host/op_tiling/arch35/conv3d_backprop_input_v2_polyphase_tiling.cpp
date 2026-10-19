@@ -385,10 +385,10 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     if (!Serialize(runInfo_, hasBiasFlag_, plan, tilingData_)) {
         return false;
     }
-    loadB2Condition_ = TPL_POLYPHASE;
+    loadB2Condition_ = TPL_TRANSPOSE_AND_REVERSE;
     kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
     groupConvMode_ = TPL_GROUP_MODE_ORIGIN;
-    loadB1Condition_ = TPL_GM_TO_L1;
+    loadB1Condition_ = TPL_POLYPHASE;
     return true;
 }
 
@@ -397,6 +397,11 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable() { return BuildPlan(); }
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+
+uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
+{
+    return GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, groupConvMode_, true, loadB1Condition_);
+}
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2PolyphaseTiling, TILING_PRIORITY);
 

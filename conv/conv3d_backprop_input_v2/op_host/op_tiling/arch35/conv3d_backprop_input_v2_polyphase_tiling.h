@@ -27,6 +27,7 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
 
 private:
     bool BuildPlan();
