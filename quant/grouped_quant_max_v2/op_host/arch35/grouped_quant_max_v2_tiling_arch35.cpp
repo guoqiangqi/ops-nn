@@ -286,51 +286,37 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize;
 
+    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
-    int64_t queuePoolSize = availableUb - tmpBuffer;
+    ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;
     int64_t alignElemX = ALIGN_BYTES / dtypeSizeX_;
     int64_t alignElemY = ALIGN_BYTES / dtypeSizeY_;
     int64_t alignElem = std::lcm(alignElemX, alignElemY);
+    ubFactor_ = (ubFactor_ / alignElem) * alignElem;
 
     bf16TileMaxBufferSize_ = 0;
-    maxPassUbFactor_ = 0;
-    if (!hasScale_) {
+    if (!hasScale_ && xDtype_ == ge::DT_BF16) {
+        const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
-            ubFactor_ = ((queuePoolSize / (BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_))) / alignElem) * alignElem;
-            maxPassUbFactor_ = ((queuePoolSize / (BUFF_NUM * dtypeSizeX_)) / alignElemX) * alignElemX;
-            OP_CHECK_IF((ubFactor_ <= 0 || maxPassUbFactor_ <= 0),
-                        OP_LOGE(context_->GetNodeName(), "UB allocation overflow for dynamic queues."),
+            const int64_t maxCoreElements = blockFactor_ * dim1_;
+            const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
+            const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
+            int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
+            if (tileCapacity == 0) { tileCapacity = b16VectorElements; }
+            const int64_t tileBufferSize = tileCapacity * sizeof(uint16_t);
+            const int64_t nextUbFactor =
+                ((availableUb - tmpBuffer - tileBufferSize) / ubPerElement / alignElem) * alignElem;
+            OP_CHECK_IF((nextUbFactor <= 0), OP_LOGE(context_->GetNodeName(), "UB allocation overflow for BF16 scratch."),
                         return ge::GRAPH_FAILED);
-
-            int64_t tileBufferSize = 0;
-            if (xDtype_ == ge::DT_BF16) {
-                const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
-                const int64_t maxCoreElements = std::max<int64_t>(0, blockFactor_) * dim1_;
-                const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
-                const int64_t maxTileCount = (maxCoreElements + maxPassUbFactor_ - 1) / maxPassUbFactor_ +
-                                             maxGroupSegments;
-                int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) *
-                                       b16VectorElements;
-                if (tileCapacity == 0) { tileCapacity = b16VectorElements; }
-                tileBufferSize = tileCapacity * sizeof(uint16_t);
-            }
-
-            const int64_t nextQueuePoolSize = availableUb - tmpBuffer - tileBufferSize;
-            if (nextQueuePoolSize == queuePoolSize) {
+            if (nextUbFactor == ubFactor_) {
                 bf16TileMaxBufferSize_ = tileBufferSize;
                 break;
             }
-            queuePoolSize = nextQueuePoolSize;
+            ubFactor_ = nextUbFactor;
         }
-        OP_CHECK_IF((xDtype_ == ge::DT_BF16 && bf16TileMaxBufferSize_ == 0),
+        OP_CHECK_IF((bf16TileMaxBufferSize_ == 0),
                     OP_LOGE(context_->GetNodeName(), "Failed to size BF16 tile max scratch."),
-                    return ge::GRAPH_FAILED);
-    } else {
-        const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
-        ubFactor_ = ((queuePoolSize / ubPerElement) / alignElem) * alignElem;
-        maxPassUbFactor_ = ubFactor_;
-        OP_CHECK_IF((ubFactor_ <= 0), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                     return ge::GRAPH_FAILED);
     }
 
@@ -389,7 +375,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTailFactor = blockTailFactor_;
     tilingData_->ubFactor = ubFactor_;
-    tilingData_->maxPassUbFactor = maxPassUbFactor_;
     tilingData_->dim1 = dim1_;
     tilingData_->numGroups = numGroups_;
     tilingData_->isDynamic = !hasScale_;
