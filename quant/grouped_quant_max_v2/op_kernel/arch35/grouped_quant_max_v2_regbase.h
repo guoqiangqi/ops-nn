@@ -482,24 +482,26 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax3, 0, maskAll);
         uint16_t fullLoopNum = (loopNum / 4) * 4;
+        // Walk the contiguous UB tile with a post-incrementing address. This
+        // avoids rebuilding four vector addresses on every unrolled iteration.
         for (uint16_t block = 0; block < fullLoopNum; block += 4) {
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 xLocalAddr + block * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                vregInput, xLocalAddr, vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 xLocalAddr + (block + 1) * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                vregInput, xLocalAddr, vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 xLocalAddr + (block + 2) * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                vregInput, xLocalAddr, vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
                                                                                maskFull);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 xLocalAddr + (block + 3) * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                vregInput, xLocalAddr, vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                                maskFull);
@@ -508,7 +510,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         for (uint16_t i = tailStart; i < loopNum; ++i) {
             uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
             mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xLocalAddr + i * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(vregInput, xLocalAddr,
+                                                                                           vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
             if ((i & 3) == 0) {
                 AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0,
