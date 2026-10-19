@@ -126,6 +126,39 @@ bool IsStrictOneDimShape(const Conv3dBpInputV2RunInfo& runInfo)
            runInfo.dilation_h == 1 && runInfo.backprop_pad_u == 0 && runInfo.backprop_pad_d == 0;
 }
 
+bool IsOutputPaddingAllZero(gert::TilingContext* context, optiling::OpTypeV2 opType)
+{
+    const bool hasOutputPadding = opType == optiling::OpTypeV2::kConv3DTransposeV2 ||
+                                  opType == optiling::OpTypeV2::kExtendConvTranspose ||
+                                  opType == optiling::OpTypeV2::kExtendConvTransposeV2;
+    // Conv3DBackpropInputV2 has no output_padding attribute; transpose variants do.
+    if (!hasOutputPadding) {
+        return true;
+    }
+
+    const auto outputPadding = GetAttrVector(context, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
+    if (outputPadding.size() != static_cast<size_t>(kConv3DbpDim)) {
+        return false;
+    }
+    for (const auto& value : outputPadding) {
+        if (value != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::TilingContext* context,
+                                optiling::OpTypeV2 opType)
+{
+    const bool isUnitDilation = runInfo.dilation_d == 1 && runInfo.dilation_h == 1 && runInfo.dilation_w == 1;
+    const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 &&
+                               runInfo.pad_d == 0 && runInfo.pad_l == 0 && runInfo.pad_r == 0;
+    const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
+    return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) &&
+           runInfo.stride_w < maxStrideW;
+}
+
 bool IsNcdhwOnly(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.outBackpropFormat == ge::FORMAT_NCDHW && runInfo.filterFormat == ge::FORMAT_NCDHW &&
@@ -948,7 +981,7 @@ uint64_t Conv3DDXV2InnerProductTiling::GetStrategyCriticalWork(uint64_t baseM, u
 
 bool Conv3DDXV2InnerProductTiling::TryJointLocalWSplit(uint64_t baselineCriticalWork)
 {
-    if (!IsJointLocalWSplitCapable()) {
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsJointLocalWSplitCapable()) {
         return false;
     }
 
@@ -1028,8 +1061,8 @@ bool Conv3DDXV2InnerProductTiling::IsBalancedMSplitCapable()
 
 bool Conv3DDXV2InnerProductTiling::ApplyBalancedMSplit(CoreTilingParams& coreParams, const L0TilingParams& l0Params)
 {
-    if (!IsBalancedMSplitCapable() || coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 ||
-        l0Params.baseM == 0) {
+    if (!IsSplitAdmissionAttrsValid(runInfo_, context_, opType_) || !IsBalancedMSplitCapable() ||
+        coreParams.singleCoreM == 0 || coreParams.singleCoreCin == 0 || l0Params.baseM == 0) {
         return false;
     }
 
