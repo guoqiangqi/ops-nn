@@ -7,6 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
@@ -24,12 +28,35 @@ using namespace ge;
 using namespace fe;
 using namespace fusion;
 using namespace es;
+
+// UT stub for rtGetSocSpec: the pass gates on NpuArch via this API and the UT must control the
+// arch per test case. The weak definition in the executable takes precedence over the runtime
+// lib one, feeding the arch from the ASCEND_NPU_ARCH env variable (same convention as the
+// opbase runtime_stub.cpp).
+extern "C" {
+typedef int32_t rtError_t;
+static const int32_t RT_ERROR_NONE = 0;
+rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen);
+}
+
+__attribute__((weak)) rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
+{
+    const char* arch = std::getenv("ASCEND_NPU_ARCH");
+    if (arch == nullptr || std::strcmp(label, "version") != 0 || std::strcmp(key, "NpuArch") != 0) {
+        return static_cast<rtError_t>(1);
+    }
+    (void)std::snprintf(val, maxLen, "%s", arch);
+    return RT_ERROR_NONE;
+}
+
+static void SetNpuArch(const char* arch) { (void)setenv("ASCEND_NPU_ARCH", arch, 1); }
 using namespace ops;
 
 class AscendQuantV2ScatterFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
+        SetNpuArch("3510"); // Ascend950/Ascend350 对应 dav_3510
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -41,6 +68,7 @@ protected:
 
     void SetUp() override
     {
+        SetNpuArch("3510"); // Ascend950/Ascend350 对应 dav_3510
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
