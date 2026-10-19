@@ -183,9 +183,9 @@ struct Layout {
     // k-block kb+1 can be in flight while kb's Mmad chain still runs. a1/b1
     // each have TWO slots; `slots` here is the L0C accumulator count (unrelated).
     uint32_t aElems, bElems; // ONE A slot [mBlk, kChunk], ONE B slot [kChunk, nBlk]
-    uint32_t aOff1;           // BYTE offset of A slot 1 (slot 0 is at 0)
-    uint32_t bOff, bOff1;     // BYTE offsets of B slots 0 / 1
-    uint32_t biasOff;         // BYTE offset of the (single) bias staging row
+    uint32_t aOff1;          // BYTE offset of A slot 1 (slot 0 is at 0)
+    uint32_t bOff, bOff1;    // BYTE offsets of B slots 0 / 1
+    uint32_t biasOff;        // BYTE offset of the (single) bias staging row
     uint32_t l1Bytes;
     // L0
     uint32_t cSlotElems;  // one L0C accumulator slot [CeilAlign(mBlk,16), CeilAlign(nBlk,16)]
@@ -201,14 +201,14 @@ struct Layout {
     // splitGemm=1 的 L1/L0A 布局（fp16 hi/lo staging；与原生布局共用同一
     // Layout，只是另一组槽位。字段见 Split16Layout）。
     struct Split16Layout {
-        uint32_t aElems, bElems;  // 单个 half 槽的元素数（A16Elems/B16Elems）
-        uint32_t aHiOff[2];       // L1 BYTE 偏移：a1hi 槽 0/1（ping-pong）
-        uint32_t aLoOff[2];       // L1 BYTE 偏移：a1lo 槽 0/1
-        uint32_t bHiOff[2];       // L1 BYTE 偏移：b1hi 槽 0/1
-        uint32_t bLoOff[2];       // L1 BYTE 偏移：b1lo 槽 0/1
-        uint32_t biasOff;         // L1 BYTE 偏移：fp32 bias staging 行
-        uint32_t a2LoOff;         // L0A BYTE 偏移：a2lo（a2hi 在 0）
-        uint32_t l1Bytes;         // split L1 高水位（4A + 4B + bias）
+        uint32_t aElems, bElems; // 单个 half 槽的元素数（A16Elems/B16Elems）
+        uint32_t aHiOff[2];      // L1 BYTE 偏移：a1hi 槽 0/1（ping-pong）
+        uint32_t aLoOff[2];      // L1 BYTE 偏移：a1lo 槽 0/1
+        uint32_t bHiOff[2];      // L1 BYTE 偏移：b1hi 槽 0/1
+        uint32_t bLoOff[2];      // L1 BYTE 偏移：b1lo 槽 0/1
+        uint32_t biasOff;        // L1 BYTE 偏移：fp32 bias staging 行
+        uint32_t a2LoOff;        // L0A BYTE 偏移：a2lo（a2hi 在 0）
+        uint32_t l1Bytes;        // split L1 高水位（4A + 4B + bias）
     } sp;
 
     HOST_DEVICE Layout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t mBlkIn, uint32_t nBlkIn, uint32_t kChunkIn,

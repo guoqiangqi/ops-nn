@@ -175,7 +175,8 @@ inline bool FitTile(uint32_t B, uint32_t I, uint32_t H, uint32_t mBlk, uint32_t 
         why = "L1: double-staged A+B tiles do not fit";
         return false;
     }
-    while (kChunk + c0T <= ch::CeilAlign(I + H, c0T) && kChunk + c0T <= kA && kChunk + c0T <= kB && l1Fits(kChunk + c0T)) {
+    while (kChunk + c0T <= ch::CeilAlign(I + H, c0T) && kChunk + c0T <= kA && kChunk + c0T <= kB &&
+           l1Fits(kChunk + c0T)) {
         kChunk += c0T;
     }
     kChunkOut = kChunk;
@@ -235,8 +236,8 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
 
     const uint32_t c0T = ch::C0_BYTES / sizeof(TOp);
     const uint32_t K = I + H;
-    const uint32_t nStart =
-        (fwd::NBLK_MAX < ch::CeilAlign(H, fwd::NGRAN)) ? fwd::NBLK_MAX : ch::CeilAlign(H, fwd::NGRAN);
+    const uint32_t nStart = (fwd::NBLK_MAX < ch::CeilAlign(H, fwd::NGRAN)) ? fwd::NBLK_MAX :
+                                                                             ch::CeilAlign(H, fwd::NGRAN);
 
     uint64_t bestScore = ~0ull;
     uint32_t bestM = 0, bestN = 0, bestK = 0, bestSlots = 0;
@@ -330,8 +331,7 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
             }
             const uint32_t spanEst = ch::CeilDiv(B, stripsEst);
             const uint32_t roundsEst = ch::CeilDiv(spanEst, mBlk);
-            const uint64_t wTraffic =
-                static_cast<uint64_t>(stripsEst) * roundsEst * K * GATES * H * sizeof(TOp);
+            const uint64_t wTraffic = static_cast<uint64_t>(stripsEst) * roundsEst * K * GATES * H * sizeof(TOp);
             uint64_t score = aTraffic + wTraffic;
             if constexpr (sizeof(TOp) == 2) {
                 uint32_t s16 = fwd::S16_TARGET / (stripsShape > 0 ? stripsShape : 1);
@@ -354,14 +354,12 @@ inline TileChoice PickTile(uint32_t B, uint32_t I, uint32_t H, uint32_t maxBlock
             {
                 const uint32_t ownedKEst = ch::CeilDiv(K, skEst);
                 const uint32_t kbPerSeg = ch::CeilDiv(ownedKEst > 0 ? ownedKEst : 1, kChunk);
-                const uint64_t kbPerAic =
-                    static_cast<uint64_t>(roundsEst) * groups * kbPerSeg;
+                const uint64_t kbPerAic = static_cast<uint64_t>(roundsEst) * groups * kbPerSeg;
                 score += kbPerAic * 107ull * 1024ull * (stripsEst * skEst);
             }
             /* Strictly-better keeps the larger nBlk (fewer groups) on ties;
              * equal-score prefers fewer MTE2 ops, then the taller burst. */
-            const bool better = (score < bestScore) ||
-                                (score == bestScore && kChunk > bestK) ||
+            const bool better = (score < bestScore) || (score == bestScore && kChunk > bestK) ||
                                 (score == bestScore && kChunk == bestK && mBlk > bestM);
             if (better) {
                 bestScore = score;

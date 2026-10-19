@@ -130,7 +130,7 @@ struct LstmBlockCellTilingData {
     //    写同值，无竞态）+ kIdx 拥有的 w 段行；AIC 只读本 block AIV 写的
     //    数据，复用 V2C_PREPASS 每-block 旗标，无需网格级同步。
     uint32_t splitGemm; // 1 = fp32 大 GEMM 走 hi/lo 拆分（host 门控：2*B*H >= 64*(3*B+8*H) 且 workspace 放得下）
-    uint64_t offA16;    // A16 拆分区起点（相对 workspace 起点的 half 元素偏移；partials 之后）
+    uint64_t offA16; // A16 拆分区起点（相对 workspace 起点的 half 元素偏移；partials 之后）
 };
 
 #endif // LSTM_BLOCK_CELL_TILING_H

@@ -77,13 +77,13 @@ constexpr uint32_t KS_SK_MIN = 2;
 // 短串行链 + 补偿归并在极值场景下比长链更稳（FILL/ORT 极值用例实测）。
 constexpr uint32_t KS_SMALL_K_SEGMENTS = 12;
 constexpr uint32_t KS_W_DEFAULT = 160;
-constexpr uint32_t KS_W_MID = 64;  /* native 路径的 mid-K 定型值（W=128 对 native 有实测精度灾难，仅 split 绑定升档）*/
+constexpr uint32_t KS_W_MID = 64; /* native 路径的 mid-K 定型值（W=128 对 native 有实测精度灾难，仅 split 绑定升档）*/
 constexpr uint32_t KS_W_THRESHOLD_MID = 4096;
 constexpr uint32_t KS_W_THRESHOLD_LARGE = 32768;
 
 // AIV partial 归并模式：0 = 二分树批量归并（性能路径，精度经困难用例集
 // 对照验证），1 = Kahan 逐段补偿（精度对照/回退路径）。默认按 S 自适应
-//（见 TilingFunc 内 mergeMode 赋值处）。
+// （见 TilingFunc 内 mergeMode 赋值处）。
 constexpr uint32_t KS_MERGE_TREE = 0;
 constexpr uint32_t KS_MERGE_KAHAN = 1;
 // 树归并的最小段数门槛：S 低于此值走 Kahan（小 S 时 Kahan 开销可忽略而
@@ -342,10 +342,11 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     // A16 拆分区 half 元素数（split 决策前先算好：只依赖 B/I/H）。布局
     // [x16hi | x16lo | h16hi | h16lo | w16hi | w16lo]，各子区大小向上对齐到
     // 16 half 元素（32B）——cast 尾块的 store 按 16 对齐圆整，不会越写下一区
-    //（pad 字节 AIC 永不读取）。A 冗余 ×2 已含在布局外（写同地址）。
+    // （pad 字节 AIC 永不读取）。A 冗余 ×2 已含在布局外（写同地址）。
     const auto a16Region = [](uint64_t elems) { return (elems + 15ull) / 16ull * 16ull; };
-    const uint64_t a16HalfElems =
-        wantSplit ? 2ull * (a16Region(B * I) + a16Region(B * H) + a16Region((I + H) * GATES * H)) : 0ull;
+    const uint64_t a16HalfElems = wantSplit ?
+                                      2ull * (a16Region(B * I) + a16Region(B * H) + a16Region((I + H) * GATES * H)) :
+                                      0ull;
     uint64_t ksPartElems = 0;
     {
         const uint32_t K = I + H;
@@ -391,7 +392,8 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         // 逐档放大 W（S 下降、workspace ∝ S）直到 <= KS_PARTIAL_WS_CAP：
         // 只作用于默认档必然 E19999 的 shape，升档后的段宽仍 <= 下一档
         // 定型值（更细分段、数值更保守），常规 shape 不受影响。
-        while ((uint64_t)strips * rounds * S * fwd::KsPartialElems(1, 1, 1, pairs, H, tc.nBlk, tc.mBlk) * sizeof(float) >
+        while ((uint64_t)strips * rounds * S * fwd::KsPartialElems(1, 1, 1, pairs, H, tc.nBlk, tc.mBlk) *
+                       sizeof(float) >
                    KS_PARTIAL_WS_CAP &&
                W < K) {
             const uint32_t W2 = (W * 2 < K) ? W * 2 : K;
@@ -426,7 +428,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
             const double cubeMs = 2.0 * B * GATES * H * K64 / (SPLIT_CUBE_TFLOPS * 1e12) * 1e3;
             const double partMs = static_cast<double>(ksPartElems) * 8.0 / 1.1e12 * 1e3;
             const double castMs = SPLIT_CAST_FIXED_MS +
-                (2.0 * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
+                                  (2.0 * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
             const uint64_t partialBytes = ksPartElems * sizeof(float);
             const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float);
             const bool gateCube = midKForceSplit || (cubeMs >= 2.0 * partMs);
@@ -459,7 +461,7 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
         // 归并模式按最终段数自适应：大 S 用二分树批量归并（性能路径，每
         // partial ~1 条 Add + 每 batch 2 个事件对），小 S（<=KS_MERGE_TREE_MIN_S）
         // 用 Kahan 逐段补偿 —— 小 S 时 Kahan 开销可忽略而精度是严格上界
-        //（EDGE_469 实测：S=15 的小值比率树归并 3.0>2.0 越限、Kahan 2.0 通过）。
+        // （EDGE_469 实测：S=15 的小值比率树归并 3.0>2.0 越限、Kahan 2.0 通过）。
         td->mergeMode = (S > KS_MERGE_TREE_MIN_S) ? KS_MERGE_TREE : KS_MERGE_KAHAN;
         td->offPartials = static_cast<uint32_t>(static_cast<uint64_t>(td->offBiasF32) +
                                                 static_cast<uint64_t>(GATES) * Hpad);
@@ -470,7 +472,8 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
     // ===== 调度模式（batch scheduling：AIC + 2 AIV 协同）=====
     (void)context->SetScheduleMode(1U);
     OP_LOGI(context->GetNodeName(),
-            "PERF24 new tiling: B=%u I=%u H=%u mBlk=%u nBlk=%u kChunk=%u slots=%u strips=%u SK=%u W=%u S=%u bd=%u merge=%u split=%u",
+            "PERF24 new tiling: B=%u I=%u H=%u mBlk=%u nBlk=%u kChunk=%u slots=%u strips=%u SK=%u W=%u S=%u bd=%u "
+            "merge=%u split=%u",
             B, I, H, td->rowsPerBlock, td->nBlk, td->kChunk, td->slots, td->ksStrips, td->ksCores, td->ksSegWidth,
             ch::CeilDiv(I + H, td->ksSegWidth), td->blockDim, td->mergeMode, td->splitGemm);
 

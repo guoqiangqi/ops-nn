@@ -440,8 +440,8 @@ TEST_F(LstmBlockCellTiling, fp32_split_gemm_on)
     const uint32_t s = CeilDivU(k, td.ksSegWidth);
     const uint32_t pairs = CeilDivU(td.hiddenSize, td.nBlk) * 4;
     const uint32_t roundsMax = CeilDivU(td.rowsPerClusterTotal, td.rowsPerBlock);
-    const uint64_t partElems =
-        fwd::KsPartialElems(td.ksStrips, roundsMax, s, pairs, td.hiddenSize, td.nBlk, td.rowsPerBlock);
+    const uint64_t partElems = fwd::KsPartialElems(td.ksStrips, roundsMax, s, pairs, td.hiddenSize, td.nBlk,
+                                                   td.rowsPerBlock);
     const uint32_t hpad = ((td.hiddenSize + 15u) / 16u) * 16u;
     EXPECT_EQ(td.offA16, (td.offBiasF32 + 4ull * hpad + partElems) * 2ull);
     // offPartials 语义不变（小偏移，仅 bias 之后）
