@@ -24,6 +24,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -165,6 +166,39 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::PostTiling()
     // 每个 block 含 1 AIC + 2 AIV（MIX_AIC_1_2），blockDim 与 ASW 一致为 usedCoreNum 个 block
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(vcTilingDataSize_);
+    std::cout << "{\n";
+    std::cout << "  \"usedCoreNum\": " << vcTilingData_->usedCoreNum << ",\n";
+    std::cout << "  \"m\": " << vcTilingData_->m << ",\n";
+    std::cout << "  \"n\": " << vcTilingData_->n << ",\n";
+    std::cout << "  \"k\": " << vcTilingData_->k << ",\n";
+    std::cout << "  \"baseM\": " << vcTilingData_->baseM << ",\n";
+    std::cout << "  \"baseN\": " << vcTilingData_->baseN << ",\n";
+    std::cout << "  \"baseK\": " << vcTilingData_->baseK << ",\n";
+    std::cout << "  \"mTailCnt\": " << vcTilingData_->mTailCnt << ",\n";
+    std::cout << "  \"nTailCnt\": " << vcTilingData_->nTailCnt << ",\n";
+    std::cout << "  \"mmadParam\": " << static_cast<uint32_t>(vcTilingData_->mmadParam) << ",\n";
+    std::cout << "  \"l1BufferNum\": " << static_cast<uint32_t>(vcTilingData_->l1BufferNum) << ",\n";
+    std::cout << "  \"l0cDB\": " << static_cast<uint32_t>(vcTilingData_->l0cDB) << ",\n";
+    std::cout << "  \"l2CacheDisable\": " << static_cast<uint32_t>(vcTilingData_->l2CacheDisable) << ",\n";
+    std::cout << "  \"batchDimAll\": " << vcTilingData_->batchDimAll << ",\n";
+    std::cout << "  \"stepKa\": " << vcTilingData_->stepKa << ",\n";
+    std::cout << "  \"stepKb\": " << vcTilingData_->stepKb << ",\n";
+    std::cout << "  \"isBias\": " << vcTilingData_->isBias << ",\n";
+    std::cout << "  \"groupSize\": " << vcTilingData_->groupSize << ",\n";
+    std::cout << "  \"batchA1\": " << vcTilingData_->batchA1 << ",\n";
+    std::cout << "  \"batchA2\": " << vcTilingData_->batchA2 << ",\n";
+    std::cout << "  \"batchA3\": " << vcTilingData_->batchA3 << ",\n";
+    std::cout << "  \"batchA4\": " << vcTilingData_->batchA4 << ",\n";
+    std::cout << "  \"batchB1\": " << vcTilingData_->batchB1 << ",\n";
+    std::cout << "  \"batchB2\": " << vcTilingData_->batchB2 << ",\n";
+    std::cout << "  \"batchB3\": " << vcTilingData_->batchB3 << ",\n";
+    std::cout << "  \"batchB4\": " << vcTilingData_->batchB4 << ",\n";
+    std::cout << "  \"batchC1\": " << vcTilingData_->batchC1 << ",\n";
+    std::cout << "  \"batchC2\": " << vcTilingData_->batchC2 << ",\n";
+    std::cout << "  \"batchC3\": " << vcTilingData_->batchC3 << ",\n";
+    std::cout << "  \"batchC4\": " << vcTilingData_->batchC4 << ",\n";
+    std::cout << "  \"biasWithBatch\": " << vcTilingData_->biasWithBatch << '\n';
+    std::cout << "}\n";
     return ge::GRAPH_SUCCESS;
 }
 
