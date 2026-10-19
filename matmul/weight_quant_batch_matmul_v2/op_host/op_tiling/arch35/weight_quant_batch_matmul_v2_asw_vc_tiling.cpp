@@ -125,6 +125,28 @@ void WeightQuantBatchMatmulV2TilingASWVC::MapToVcTilingData()
     vcTilingData_->batchC3 = base->batchC3;
     vcTilingData_->batchC4 = base->batchC4;
     vcTilingData_->biasWithBatch = base->biasWithBatch;
+
+    std::cout << "==== WeightQuantBatchMatmulV2ASWVC TilingData ====" << std::endl;
+    std::cout << "usedCoreNum: " << vcTilingData_->usedCoreNum << std::endl;
+    std::cout << "m: " << vcTilingData_->m << ", n: " << vcTilingData_->n << ", k: " << vcTilingData_->k << std::endl;
+    std::cout << "baseM: " << vcTilingData_->baseM << ", baseN: " << vcTilingData_->baseN
+              << ", baseK: " << vcTilingData_->baseK << std::endl;
+    std::cout << "mTailCnt: " << vcTilingData_->mTailCnt << ", nTailCnt: " << vcTilingData_->nTailCnt << std::endl;
+    std::cout << "mmadParam: " << vcTilingData_->mmadParam << std::endl;
+    std::cout << "l1BufferNum: " << vcTilingData_->l1BufferNum << ", l0cDB: " << vcTilingData_->l0cDB
+              << ", l2CacheDisable: " << vcTilingData_->l2CacheDisable << std::endl;
+    std::cout << "batchDimAll: " << vcTilingData_->batchDimAll << std::endl;
+    std::cout << "stepKa: " << vcTilingData_->stepKa << ", stepKb: " << vcTilingData_->stepKb << std::endl;
+    std::cout << "isBias: " << vcTilingData_->isBias << ", groupSize: " << vcTilingData_->groupSize << std::endl;
+    std::cout << "batchA1: " << vcTilingData_->batchA1 << ", batchA2: " << vcTilingData_->batchA2
+              << ", batchA3: " << vcTilingData_->batchA3 << ", batchA4: " << vcTilingData_->batchA4 << std::endl;
+    std::cout << "batchB1: " << vcTilingData_->batchB1 << ", batchB2: " << vcTilingData_->batchB2
+              << ", batchB3: " << vcTilingData_->batchB3 << ", batchB4: " << vcTilingData_->batchB4 << std::endl;
+    std::cout << "batchC1: " << vcTilingData_->batchC1 << ", batchC2: " << vcTilingData_->batchC2
+              << ", batchC3: " << vcTilingData_->batchC3 << ", batchC4: " << vcTilingData_->batchC4 << std::endl;
+    std::cout << "biasWithBatch: " << vcTilingData_->biasWithBatch << std::endl;
+    std::cout << "tilingKey: " << GetTilingKey() << ", tilingDataSize: " << vcTilingDataSize_ << std::endl;
+    std::cout << "=================================================" << std::endl;
 }
 
 uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetTilingKey() const
