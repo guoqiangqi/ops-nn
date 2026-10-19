@@ -239,6 +239,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
+        // Seed the pipeline with the first tile; the loop prefetches only subsequent tiles.
+        if (loopNum != 0) { CopyInX(ubFactor, segStart); }
         for (int64_t i = 0; i < loopNum; ++i) {
             if (i == 0 && (loopNum > 1 || loopTail != 0)) {
                 int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
