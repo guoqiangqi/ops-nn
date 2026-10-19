@@ -11,7 +11,6 @@
 #define BATCH_NORM_GRAD_V3_RC_PACKED_REGBASE_H
 
 #include "batch_norm_grad_v3_ra_split_r_regbase.h"
-#include "batch_norm_grad_v3_rc_packed_common.h"
 
 namespace BatchNormGradV3 {
 // Only the channel parameters are broadcast. Input and output retain dense RC order.
