@@ -147,7 +147,7 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
     return true;
 }
 
-static bool CheckOtherShape(int dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* mean,
+static bool CheckOtherShape(int64_t dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* mean,
                             const aclTensor* var)
 {
     if (weight != nullptr && (weight->GetViewShape().GetDimNum() != 1 || weight->GetViewShape()[0] != dimC)) {
@@ -188,7 +188,7 @@ static aclnnStatus CheckOthersParams(const aclTensor* input, const aclTensor* we
                                      const aclTensor* mean, const aclTensor* var)
 {
     CHECK_RET(CheckOtherDtypeValid(weight, bias, mean, var), ACLNN_ERR_PARAM_INVALID);
-    int dimC = input->GetViewShape()[1];
+    int64_t dimC = input->GetViewShape()[1];
     CHECK_RET(CheckOtherShape(dimC, weight, bias, mean, var), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
