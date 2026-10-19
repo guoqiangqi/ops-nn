@@ -48,7 +48,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = 3;
+    constexpr static int32_t bufferNum_ = 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -239,19 +239,16 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
-        // Keep up to three input tiles in flight so MTE2 can stay ahead of vector work.
-        const int64_t tileCount = loopNum + (loopTail != 0 ? 1 : 0);
-        int64_t nextTileToCopy = 0;
-        while (nextTileToCopy < tileCount && nextTileToCopy < 3) {
-            const int64_t tileLen = (nextTileToCopy < loopNum) ? ubFactor : loopTail;
-            CopyInX(tileLen, segStart + nextTileToCopy * ubFactor);
-            ++nextTileToCopy;
-        }
+        // Seed one tile ahead to overlap MTE2 copies with vector work.
+        if (loopNum != 0) { CopyInX(ubFactor, segStart); }
         for (int64_t i = 0; i < loopNum; ++i) {
-            while (nextTileToCopy < tileCount && nextTileToCopy <= i + 2) {
-                const int64_t tileLen = (nextTileToCopy < loopNum) ? ubFactor : loopTail;
-                CopyInX(tileLen, segStart + nextTileToCopy * ubFactor);
-                ++nextTileToCopy;
+            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
+                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
+                CopyInX(nextLen, segStart + ubFactor);
+            } else if (i > 0 && i + 1 < loopNum) {
+                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
+            } else if (i + 1 == loopNum && loopTail != 0) {
+                CopyInX(loopTail, segStart + loopNum * ubFactor);
             }
             Compute<WriteY, ComputeMax>(ubFactor, g);
             if constexpr (WriteY) {
@@ -259,7 +256,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             }
         }
         if (loopTail != 0) {
-            Compute<WriteY, ComputeMax>(loopTail, g);
+            if (loopNum == 0) {
+                CopyInX(loopTail, segStart);
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            } else {
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            }
             if constexpr (WriteY) {
                 if (loopNum == 0) {
                     CopyOutY(loopTail, segStart);
