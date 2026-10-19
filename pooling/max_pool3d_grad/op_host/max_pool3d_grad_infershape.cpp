@@ -209,9 +209,9 @@ ge::graphStatus CalculatePadsForMaxPool3DGrad(const gert::InferShapeContext* con
         const int64_t tailsD = inputD % strideD;
         const int64_t tailsH = inputH % strideH;
         const int64_t tailsW = inputW % strideW;
-        const int64_t padD = std::max((tailsD > 0 ? kernelD - tailsD : kernelD - strideD), 0LL);
-        const int64_t padH = std::max((tailsH > 0 ? kernelH - tailsH : kernelH - strideH), 0LL);
-        const int64_t padW = std::max((tailsW > 0 ? kernelW - tailsW : kernelW - strideW), 0LL);
+        const int64_t padD = std::max(int64_t{0}, (tailsD > 0 ? kernelD - tailsD : kernelD - strideD));
+        const int64_t padH = std::max(int64_t{0}, (tailsH > 0 ? kernelH - tailsH : kernelH - strideH));
+        const int64_t padW = std::max(int64_t{0}, (tailsW > 0 ? kernelW - tailsW : kernelW - strideW));
         pads[0] = padD / 2;
         pads[1] = padD / 2 + padD % 2;
         pads[2] = padH / 2;
