@@ -88,9 +88,8 @@ __aicore__ inline T Min(T a, T b)
 }
 
 template <typename T>
-__aicore__ inline void DataCopyPad2D(
-    const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t blockCount, uint32_t blockLen,
-    uint32_t dstInnerLength, uint32_t srcInnerLength)
+__aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t blockCount,
+                                     uint32_t blockLen, uint32_t dstInnerLength, uint32_t srcInnerLength)
 {
     DataCopyExtParams params;
     params.blockCount = blockCount;
@@ -115,8 +114,8 @@ __aicore__ inline void DataCopyPad2D(
 }
 
 template <typename T>
-__aicore__ inline void DataCopyPad2D(
-    const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t dim1, uint32_t dim0, uint32_t fullDim0)
+__aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t dim1,
+                                     uint32_t dim0, uint32_t fullDim0)
 {
     DataCopyExtParams params;
     params.blockCount = dim1;
@@ -129,12 +128,12 @@ __aicore__ inline void DataCopyPad2D(
         padParams.rightPadding = CeilAlign(dim0, static_cast<uint32_t>(32 / sizeof(T))) - dim0;
         padParams.paddingValue = 0;
     }
-    #if defined(__DAV_920R1__)
-        // 最后一个参数enablePreReadIgnoreSync = true表示开启PreAllocation
-        DataCopyPad(dst, src, params, padParams, true);
-    #else
-        DataCopyPad(dst, src, params, padParams);
-    #endif
+#if defined(__DAV_920R1__)
+    // 最后一个参数enablePreReadIgnoreSync = true表示开启PreAllocation
+    DataCopyPad(dst, src, params, padParams, true);
+#else
+    DataCopyPad(dst, src, params, padParams);
+#endif
 }
 
 template <typename T>

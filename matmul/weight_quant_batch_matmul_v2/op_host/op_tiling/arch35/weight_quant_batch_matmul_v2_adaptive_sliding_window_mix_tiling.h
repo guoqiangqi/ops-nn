@@ -22,27 +22,27 @@ namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
 
 struct AdaptiveSlidingWindow {
-    uint64_t baseM = 0;            // 主窗口基本块大小
-    uint64_t baseN = 0;            // 主窗口基本块大小
+    uint64_t baseM = 0; // 主窗口基本块大小
+    uint64_t baseN = 0; // 主窗口基本块大小
     uint64_t baseK = 0;
-    uint64_t mBlockCnt = 0;        // m方向基本块数量
-    uint64_t nBlockCnt = 0;        // n方向基本块数量
-    uint64_t totalBlockCnt = 0;    // 基本块总数
-    uint64_t mTail = 0;            // m方向尾块的有效行数
-    uint64_t nTail = 0;            // n方向尾块的有效列数
-    uint64_t singleWinM = 0;       // 主窗口的m边长
-    uint64_t singleWinN = 0;       // 主窗口的n边长
-    uint64_t totalWinCnt = 0;      // 窗口总数，及核执行最大轮数
-    uint64_t mainRow = 0;          // 主窗口行数（以窗口为单位，一个窗口为一行）
-    uint64_t tailWinBlockCnt = 0;  // 尾窗口包含的基本快数量
-    uint64_t mTailTile = 1;        // 尾部窗口基本块m方向重切粒度
-    uint64_t nTailTile = 1;        // 尾部窗口基本块n方向重切粒度
+    uint64_t mBlockCnt = 0;       // m方向基本块数量
+    uint64_t nBlockCnt = 0;       // n方向基本块数量
+    uint64_t totalBlockCnt = 0;   // 基本块总数
+    uint64_t mTail = 0;           // m方向尾块的有效行数
+    uint64_t nTail = 0;           // n方向尾块的有效列数
+    uint64_t singleWinM = 0;      // 主窗口的m边长
+    uint64_t singleWinN = 0;      // 主窗口的n边长
+    uint64_t totalWinCnt = 0;     // 窗口总数，及核执行最大轮数
+    uint64_t mainRow = 0;         // 主窗口行数（以窗口为单位，一个窗口为一行）
+    uint64_t tailWinBlockCnt = 0; // 尾窗口包含的基本快数量
+    uint64_t mTailTile = 1;       // 尾部窗口基本块m方向重切粒度
+    uint64_t nTailTile = 1;       // 尾部窗口基本块n方向重切粒度
     uint64_t mainTileNum = 1;
     uint64_t lastRoundBaseN = 16;
     uint64_t lastRoundBaseNTail = 0;
     bool evadeDuplicateBlock = false; // 是否跳过尾核的重复计算
-    bool useTailWinLogic = true;  // 是否使用尾窗口处理逻辑
-    bool enablePreAlloc = true;  // MTE2是否开启PreAllocation
+    bool useTailWinLogic = true;      // 是否使用尾窗口处理逻辑
+    bool enablePreAlloc = true;       // MTE2是否开启PreAllocation
 };
 
 struct BasicTiling {
@@ -91,7 +91,8 @@ struct BasicBlockParam {
     uint64_t biasDtypeBits = 0;
     double mte2Cost = 0;
 
-    bool operator<(const BasicBlockParam& other) const {
+    bool operator<(const BasicBlockParam& other) const
+    {
         if (mte2Cost != other.mte2Cost) {
             return mte2Cost < other.mte2Cost;
         }
@@ -119,7 +120,9 @@ struct BasicBlockParam {
 
 class WeightQuantBatchMatmulV2TilingASWMix : public WeightQuantBatchMatmulV2Tiling {
 public:
-    explicit WeightQuantBatchMatmulV2TilingASWMix(gert::TilingContext* context) : WeightQuantBatchMatmulV2Tiling(context) {
+    explicit WeightQuantBatchMatmulV2TilingASWMix(gert::TilingContext* context)
+        : WeightQuantBatchMatmulV2Tiling(context)
+    {
         if (context->GetCompileInfo() == nullptr) {
             InitCompileInfo();
         }
@@ -183,5 +186,5 @@ private:
     uint8_t GetPerGroupCustomConfig() const;
 };
 
-}  // namespace weight_quant_batch_matmul_v2
-}  // namespace optiling
+} // namespace weight_quant_batch_matmul_v2
+} // namespace optiling

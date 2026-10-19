@@ -30,33 +30,32 @@
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_common.h"
 
 #ifndef LOCAL_TEMPLATE_CLASS_PARAMS_ASW
-#define LOCAL_TEMPLATE_CLASS_PARAMS_ASW                                                                              \
-    template <typename xType, typename wType, typename biasType, typename yType, bool bTrans,       \
-            QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType, CubeFormat weightFormat,          \
-            bool hasBias>
+#define LOCAL_TEMPLATE_CLASS_PARAMS_ASW                                                                                \
+    template <typename xType, typename wType, typename biasType, typename yType, bool bTrans, QuantType antiQuantType, \
+              bool hasAntiQuantOffset, QuantType quantType, CubeFormat weightFormat, bool hasBias>
 #endif
 #ifndef LOCAL_TEMPLATE_FUNC_PARAMS_ASW
-#define LOCAL_TEMPLATE_FUNC_PARAMS_ASW xType, wType, biasType, yType, bTrans, antiQuantType, hasAntiQuantOffset, \
-    quantType, weightFormat, hasBias
+#define LOCAL_TEMPLATE_FUNC_PARAMS_ASW \
+    xType, wType, biasType, yType, bTrans, antiQuantType, hasAntiQuantOffset, quantType, weightFormat, hasBias
 #endif
 
 using AscendC::AIC;
 using AscendC::AIV;
+using AscendC::BLOCK_CUBE;
+using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPadParams;
 using AscendC::DataCopyParams;
-using AscendC::DataCopyExtParams;
+using AscendC::fp8_e8m0_t;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
+using AscendC::HardEvent;
+using AscendC::IsSameType;
 using AscendC::LocalTensor;
 using AscendC::QuePosition;
 using AscendC::RoundMode;
+using AscendC::SetFlag;
 using AscendC::TPosition;
 using AscendC::WaitFlag;
-using AscendC::SetFlag;
-using AscendC::HardEvent;
-using AscendC::BLOCK_CUBE;
-using AscendC::IsSameType;
-using AscendC::fp8_e8m0_t;
 
 namespace MicroAPI = AscendC::MicroAPI;
 
@@ -79,9 +78,10 @@ public:
     __aicore__ inline WeightQuantBatchMatmulV2ASWKernel() {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
                                 GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                const void *tilingData);
+                                const void* tilingData);
     __aicore__ inline void UpdateGlobalAddr(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset,
-                                            GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace);
+                                            GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y,
+                                            GM_ADDR workspace);
     __aicore__ inline void Process();
 
 protected:
@@ -91,7 +91,7 @@ protected:
     __aicore__ inline void InitCubeBuffs();
 
     uint32_t blockIdx_;
-    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData *tiling_;
+    const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingData* tiling_;
 
     GlobalTensor<xType> aGlobal_;
     GlobalTensor<wType> bGlobal_;
@@ -135,8 +135,8 @@ private:
     __aicore__ inline void CopyXNd2Nz(uint64_t kOutIdx);
     __aicore__ inline void CopyWeightGm2L1(uint64_t kOutIdx);
     __aicore__ inline void IterateMatmul(uint64_t kOutIdx, uint64_t kInnerIdx, uint64_t kOffset);
-    __aicore__ inline void GetTensorC(const GlobalTensor<yType> &outTensor);
-    __aicore__ inline void GetTensorC(const LocalTensor<float> &outTensor);
+    __aicore__ inline void GetTensorC(const GlobalTensor<yType>& outTensor);
+    __aicore__ inline void GetTensorC(const LocalTensor<float>& outTensor);
     __aicore__ inline void CopyScaleToL1();
     __aicore__ inline void MatmulCompute(uint64_t roundIndex);
     __aicore__ inline void InitEventIds();
@@ -175,11 +175,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     uint64_t l1BufOffsetPart1 = 0;
     uint64_t l1BufOffsetPart2 = L1_BUFFER_HALF_SIZE;
     // 内轴 C0 对齐，外轴 16 对齐，baseN 在 tiling 时已保证 16 对齐
-    uint64_t bL1DataSizes =
-        (bTrans ? tiling_->matmulTiling.baseN : CeilAlign<uint64_t>(tiling_->matmulTiling.baseN, C0<wType>::value)) *
-        tiling_->matmulTiling.stepN *
-        CeilAlign<uint64_t>(tiling_->matmulTiling.baseK, bTrans ? C0<wType>::value : BLOCK_CUBE) *
-        tiling_->matmulTiling.stepKb;
+    uint64_t bL1DataSizes = (bTrans ? tiling_->matmulTiling.baseN :
+                                      CeilAlign<uint64_t>(tiling_->matmulTiling.baseN, C0<wType>::value)) *
+                            tiling_->matmulTiling.stepN *
+                            CeilAlign<uint64_t>(tiling_->matmulTiling.baseK, bTrans ? C0<wType>::value : BLOCK_CUBE) *
+                            tiling_->matmulTiling.stepKb;
     uint64_t bL1DataBytes = bL1DataSizes;
     if constexpr (AscendC::IsSupportB4<wType>()) {
         bL1DataBytes = bL1DataSizes >> 1;
@@ -201,23 +201,22 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     l1BufOffsetPart2 += aL1DataSize * sizeof(xType);
 
     if constexpr (antiQuantType == QuantType::PER_CHANNEL) {
-        scalePingLocalTensor_ =
-            AscendC::LocalTensor<uint64_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart1, tiling_->matmulTiling.baseN);
+        scalePingLocalTensor_ = AscendC::LocalTensor<uint64_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart1,
+                                                               tiling_->matmulTiling.baseN);
         l1BufOffsetPart1 += scaleBytes;
-        scalePongLocalTensor_ =
-            AscendC::LocalTensor<uint64_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart2, tiling_->matmulTiling.baseN);
+        scalePongLocalTensor_ = AscendC::LocalTensor<uint64_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart2,
+                                                               tiling_->matmulTiling.baseN);
         l1BufOffsetPart2 += scaleBytes;
     }
 
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint64_t sacleWL1DataSize = tiling_->matmulTiling.stepKa * tiling_->matmulTiling.baseN *
-                                     tiling_->matmulTiling.baseK / static_cast<uint64_t>(32); // 32: Mx 固定的groupSize
-        scaleWL1LocalBuf_ =
-            AscendC::LocalTensor<fp8_e8m0_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart1, sacleWL1DataSize);
+                                    tiling_->matmulTiling.baseK / static_cast<uint64_t>(32); // 32: Mx 固定的groupSize
+        scaleWL1LocalBuf_ = AscendC::LocalTensor<fp8_e8m0_t>(AscendC::QuePosition::TSCM, l1BufOffsetPart1,
+                                                             sacleWL1DataSize);
         // 32：每次迭代处理blockNum * 32B，blockNum = sacleWL1DataBytes / 32，32639 => 0111111101111111
-        AscendC::InitConstValue(
-            scaleWL1LocalBuf_.template ReinterpretCast<uint16_t>(),
-            {1, static_cast<uint16_t>(sacleWL1DataSize * sizeof(fp8_e8m0_t) / 32), 0, 32639U});
+        AscendC::InitConstValue(scaleWL1LocalBuf_.template ReinterpretCast<uint16_t>(),
+                                {1, static_cast<uint16_t>(sacleWL1DataSize * sizeof(fp8_e8m0_t) / 32), 0, 32639U});
         l1BufOffsetPart1 += sacleWL1DataSize * sizeof(fp8_e8m0_t);
     }
 
@@ -254,8 +253,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     yLocalTensor_ = AscendC::LocalTensor<yType>(AscendC::TPosition::VECOUT, ubBufOffset, ubElements_ * DOUBLE_BUFFER);
     ubBufOffset += ubElements_ * DOUBLE_BUFFER * sizeof(yType);
     // 64 多分配256B空间，避免非对齐时最后一轮VF载入时越界
-    biasLocalTensor_ = AscendC::LocalTensor<biasType>(
-        AscendC::TPosition::VECIN, ubBufOffset, tiling_->matmulTiling.baseN * DOUBLE_BUFFER + 64);
+    biasLocalTensor_ = AscendC::LocalTensor<biasType>(AscendC::TPosition::VECIN, ubBufOffset,
+                                                      tiling_->matmulTiling.baseN * DOUBLE_BUFFER + 64);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW
@@ -419,9 +418,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     nd2nzParams.dstNzMatrixStride = 0;
 
     // 最后一个参数enablePreReadIgnoreSync = true表示开启PreAllocation
-    DataCopy(
-        (l1DbFlag_ == IDX_0) ? aL1PingLocalTensor_ : aL1PongLocalTensor_, aGlobal_[aGmOffset], nd2nzParams,
-        tiling_->enablePreAlloc);
+    DataCopy((l1DbFlag_ == IDX_0) ? aL1PingLocalTensor_ : aL1PongLocalTensor_, aGlobal_[aGmOffset], nd2nzParams,
+             tiling_->enablePreAlloc);
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS_ASW
@@ -451,10 +449,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         dataCopyParams.blockLen = nL1Size;
         dataCopyParams.srcStride = tiling_->matmulTiling.N - nL1Size;
         dataCopyParams.dstStride = CeilAlign<uint64_t>(nL1Size, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) - nL1Size;
-        AscendC::DataCopy(
-            (l1DbFlag_ == IDX_0) ? bL1PingLocalTensor_.template ReinterpretCast<uint8_t>() :
-                                bL1PongLocalTensor_.template ReinterpretCast<uint8_t>(),
-            wGlobalU8_[weightGmOffset], dataCopyParams, tiling_->enablePreAlloc);
+        AscendC::DataCopy((l1DbFlag_ == IDX_0) ? bL1PingLocalTensor_.template ReinterpretCast<uint8_t>() :
+                                                 bL1PongLocalTensor_.template ReinterpretCast<uint8_t>(),
+                          wGlobalU8_[weightGmOffset], dataCopyParams, tiling_->enablePreAlloc);
     } else {
         AscendC::Nd2NzParams nd2nzParams;
         nd2nzParams.ndNum = 1;
@@ -469,10 +466,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         nd2nzParams.dstNzC0Stride = CeilAlign<uint64_t>(nd2nzParams.nValue, BLOCK_CUBE);
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 0;
-        DataCopy(
-            (l1DbFlag_ == IDX_0) ? bL1PingLocalTensor_.template ReinterpretCast<uint8_t>() :
-                                   bL1PongLocalTensor_.template ReinterpretCast<uint8_t>(),
-            wGlobalU8_[weightGmOffset], nd2nzParams, tiling_->enablePreAlloc);
+        DataCopy((l1DbFlag_ == IDX_0) ? bL1PingLocalTensor_.template ReinterpretCast<uint8_t>() :
+                                        bL1PongLocalTensor_.template ReinterpretCast<uint8_t>(),
+                 wGlobalU8_[weightGmOffset], nd2nzParams, tiling_->enablePreAlloc);
     }
 }
 
@@ -483,16 +479,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     if ASCEND_IS_AIC {
         WeightQuantBatchMatmul::Arch35::L0CopyAndCalcParams l0CopyAndCalcParams;
         l0CopyAndCalcParams.mL0Size = block_.params_.singleCoreM;
-        l0CopyAndCalcParams.nL0Size =
-            CeilAlign<uint64_t>(block_.params_.singleCoreN, bTrans ? BLOCK_CUBE : C0<wType>::value);
+        l0CopyAndCalcParams.nL0Size = CeilAlign<uint64_t>(block_.params_.singleCoreN,
+                                                          bTrans ? BLOCK_CUBE : C0<wType>::value);
         l0CopyAndCalcParams.nL1Size = l0CopyAndCalcParams.nL0Size;
         l0CopyAndCalcParams.mL1Size = l0CopyAndCalcParams.mL0Size;
         l0CopyAndCalcParams.kL1Size = Min<uint64_t>(tiling_->matmulTiling.Ka - kOutIdx * kBlockSize_, kBlockSize_);
         l0CopyAndCalcParams.kL0Size = Min<uint64_t>(tiling_->matmulTiling.Ka - kOffset, tiling_->matmulTiling.baseK);
         l0CopyAndCalcParams.isFirstKLoop = kOutIdx == 0 && kInnerIdx == 0;
         l0CopyAndCalcParams.isLastKLoop = tiling_->matmulTiling.Ka - kOffset <= tiling_->matmulTiling.baseK;
-        uint64_t aL1Offset =
-            kInnerIdx * tiling_->matmulTiling.baseK * CeilAlign<uint64_t>(l0CopyAndCalcParams.mL0Size, BLOCK_CUBE);
+        uint64_t aL1Offset = kInnerIdx * tiling_->matmulTiling.baseK *
+                             CeilAlign<uint64_t>(l0CopyAndCalcParams.mL0Size, BLOCK_CUBE);
         uint64_t bL1Offset = bTrans ? kInnerIdx * tiling_->matmulTiling.baseK *
                                           CeilAlign<uint64_t>(l0CopyAndCalcParams.nL0Size, BLOCK_CUBE) :
                                       kInnerIdx * tiling_->matmulTiling.baseK * C0<wType>::value;
@@ -522,11 +518,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
         SetFlag<HardEvent::MTE1_M>(MTE_SYNC_FLAG_ID_6);
         WaitFlag<HardEvent::MTE1_M>(MTE_SYNC_FLAG_ID_6);
         if constexpr (bTrans) {
-            WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType>(
-                cL0Tensor, aL0Tensor, bL0Tensor, l0CopyAndCalcParams);
+            WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType>(cL0Tensor, aL0Tensor, bL0Tensor,
+                                                                             l0CopyAndCalcParams);
         } else {
-            WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType, false>(
-                cL0Tensor, aL0Tensor, bL0Tensor, l0CopyAndCalcParams);
+            WeightQuantBatchMatmul::Arch35::MmadCompute<float, xType, wType, false>(cL0Tensor, aL0Tensor, bL0Tensor,
+                                                                                    l0CopyAndCalcParams);
         }
         SetFlag<HardEvent::M_MTE1>(MTE_SYNC_DB_FLAG_IDS_1[l0DbFlag_]);
 
@@ -561,7 +557,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     LocalTensor<float> cL0Tensor = cL0Tensor_[roundDbFlag_ << 15];
     WeightQuantBatchMatmul::Arch35::FixL0CToDstParams fixL0CToDstParams;
     fixL0CToDstParams.mL0Size = block_.params_.singleCoreM;
-    fixL0CToDstParams.nL0Size = CeilAlign<uint64_t>(block_.params_.singleCoreN,  BLOCK_CUBE);
+    fixL0CToDstParams.nL0Size = CeilAlign<uint64_t>(block_.params_.singleCoreN, BLOCK_CUBE);
     fixL0CToDstParams.outNSize = CeilAlign<uint64_t>(block_.params_.singleCoreN, BLOCK_CUBE);
     if constexpr (antiQuantType == QuantType::PER_CHANNEL) {
         SetFlag<HardEvent::MTE2_FIX>(MTE_SYNC_DB_FLAG_IDS_2[roundDbFlag_]);
@@ -613,9 +609,8 @@ __aicore__ inline void AddBiasVf(const BiasAddParam<yType, biasType>& param)
     __local_mem__ yType* yAddr = param.yAddr;
     __local_mem__ biasType* biasAddr = param.biasAddr;
 
-    static constexpr MicroAPI::CastTrait castTrait = {
-        MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT, MicroAPI::MaskMergeMode::ZEROING,
-        AscendC::RoundMode::CAST_RINT};
+    static constexpr MicroAPI::CastTrait castTrait = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
+                                                      MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
     uint16_t vLF32Elements = 64;
     for (uint16_t nIdx = 0; nIdx < param.nCount; nIdx++) {
@@ -635,8 +630,8 @@ __aicore__ inline void AddBiasVf(const BiasAddParam<yType, biasType>& param)
             MicroAPI::Add(addResFloatRegTensor, cFloatRegTensor, biasFloatRegTensor, yTypeCalcMask);
             MicroAPI::Cast<yType, float, castTrait>(addResRegTensor, addResFloatRegTensor, floatCastMask);
             MicroAPI::AddrReg yAddrReg = MicroAPI::CreateAddrReg<yType>(nIdx, vLF32Elements, mIdx, param.ubAlignN);
-            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
-                yAddr, addResRegTensor, yAddrReg, yTypeCopyMask);
+            MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(yAddr, addResRegTensor, yAddrReg,
+                                                                          yTypeCopyMask);
         }
     }
 }
@@ -664,7 +659,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     param.yAddr = (__local_mem__ yType*)yLocalTensor.GetPhyAddr();
     param.biasAddr = (__local_mem__ biasType*)biasLocalTensor.GetPhyAddr();
 
-
     SetFlag<HardEvent::MTE2_V>(MTE_SYNC_FLAG_ID_6);
     WaitFlag<HardEvent::MTE2_V>(MTE_SYNC_FLAG_ID_6);
 
@@ -685,4 +679,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     DataCopyPad(cGlobal_[block_.offset_.offsetC], yLocalTensor, dataCopyParams);
     SetFlag<HardEvent::MTE3_V>(MTE_SYNC_DB_FLAG_IDS_1[roundIndex & 1]);
 }
-}
+} // namespace WeightQuantBatchMatmulV2::Arch35

@@ -25,11 +25,9 @@ namespace optiling {
 
 class WeightQuantBatchMatmulV2CheckerFor920R1 {
 public:
-    WeightQuantBatchMatmulV2CheckerFor920R1(gert::TilingContext *context) : context_(context)
-    {
-    }
+    WeightQuantBatchMatmulV2CheckerFor920R1(gert::TilingContext* context) : context_(context) {}
 
-    ~WeightQuantBatchMatmulV2CheckerFor920R1(){};
+    ~WeightQuantBatchMatmulV2CheckerFor920R1() {};
 
     ge::graphStatus Check();
 
@@ -42,13 +40,13 @@ private:
     bool CheckDtype();
     bool CheckAttr();
     bool CheckShape();
-    bool CheckInputShape(const gert::StorageShape *xShape, const gert::StorageShape *weightShape);
+    bool CheckInputShape(const gert::StorageShape* xShape, const gert::StorageShape* weightShape);
     bool CheckInputDimNum(const gert::StorageShape* xShape, const gert::StorageShape* weightShape);
     bool CheckInputSize(const gert::StorageShape* xShape, const gert::StorageShape* weightShape);
-    bool CheckAntiQuantShape(const gert::StorageShape *antiQuantScaleShape,
-                             const gert::StorageShape *antiQuantOffsetShape);
+    bool CheckAntiQuantShape(const gert::StorageShape* antiQuantScaleShape,
+                             const gert::StorageShape* antiQuantOffsetShape);
     bool CheckShapeAdvanced();
-    gert::TilingContext *context_ = nullptr;
+    gert::TilingContext* context_ = nullptr;
     WeightQuantBatchMatmulInfo inputParams_;
 };
-}  // namespace optiling
+} // namespace optiling

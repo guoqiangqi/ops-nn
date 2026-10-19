@@ -216,7 +216,7 @@ struct alignas(8) WeightQuantBatchMatmulV2ASWTilingData {
     uint16_t evadeDuplicateBlock = 0;
     uint16_t enablePreAlloc = 0;
     uint64_t groupSize = 0;
- 
+
     AscendC::tiling::TCubeTiling matmulTiling;
 };
 #pragma pack(pop)
