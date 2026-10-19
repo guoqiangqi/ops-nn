@@ -79,9 +79,9 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出：input [4, 6] -> out [8, 3]
-    std::vector<int64_t> inputShape = {4, 6};
-    std::vector<int64_t> outShape = {8, 3};
+    // 2. 构造输入与输出：input [4, 64] -> out [8, 32]（outCols 需满足 32B 对齐）
+    std::vector<int64_t> inputShape = {4, 64};
+    std::vector<int64_t> outShape = {8, 32};
     int64_t splitNum = 2;
     int64_t splitDim = 1;
 
@@ -106,7 +106,7 @@ int main()
     // 3. 调用 aclnnMlpSplitDim1Concat 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpSplitDim1ConcatGetWorkspaceSize(input, out, splitNum, splitDim, &workspaceSize, &executor);
+    ret = aclnnMlpSplitDim1ConcatGetWorkspaceSize(input, splitNum, splitDim, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

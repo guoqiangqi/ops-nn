@@ -77,8 +77,8 @@ experimental/index/mlp_index_put/
    结尾改为 `IMPL_OP_OPTILING(MlpIndexPut).Tiling(Tiling4MlpIndexPut);`，并置于 `namespace optiling`。
 2. **芯片配置**：源 `#ifdef A2/A3/A5_COMPATIBLE` 守卫在 ops-nn 未定义，改为显式
    `this->AICore().AddConfig("ascend910b"/"ascend910_93", aicoreConfig);`，并删除 ascend950/a5 分支。
-3. **aclnn 支持**：源 `ExtendCfgInfo("aclnnSupport.value","support_aclnn")` 在本次不提供 op_api，
-   删除该行，根 `CMakeLists.txt` 使用 `ACLNNTYPE aclnn_exclude`。其余 `ExtendCfgInfo`
+3. **aclnn 支持**：源 `ExtendCfgInfo("aclnnSupport.value","support_aclnn")` 删除该行，
+   根 `CMakeLists.txt` 使用 `ACLNNTYPE aclnn`，aclnn 两段式接口由 opbuild 根据 OpDef 自动生成。其余 `ExtendCfgInfo`
    （`prebuildPattern`/`coreType`/`jitCompile`）保留。
 4. **内部头替换**：源未包含 mt 内部头，而是就地定义了基于 `printf` 的 `OP_LOGE/OP_LOGW/OP_LOGI` 宏与
    隐式的 `GetSizeByDataType`/`utils.h`。迁移后改为包含 `log/log.h` 并使用标准 `OP_LOGE`；

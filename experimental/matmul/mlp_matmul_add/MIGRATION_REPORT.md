@@ -27,7 +27,7 @@
 
 ```
 experimental/matmul/mlp_matmul_add/
-├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_add ACLNNTYPE aclnn_exclude)
+├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_add ACLNNTYPE aclnn)
 ├── README.md
 ├── MIGRATION_REPORT.md
 ├── op_host/
@@ -67,7 +67,7 @@ experimental/matmul/mlp_matmul_add/
 1. **目录拆分**：集合目录拆为每 OpType 一目录，使 kernel 二进制按目录名登记。
 2. **拆 def / tiling**：`_def.cpp` 仅保留 `OpDef` + `OP_ADD`；`TilingFunc` 移入 `op_host/arch22/`，结尾 `IMPL_OP_OPTILING(MlpMatmulAdd).Tiling(TilingFunc);`。
 3. **多芯片宏**：显式 `AddConfig("ascend910b"/"ascend910_93", ...)`。
-4. **aclnn 配置**：`ACLNNTYPE aclnn_exclude`，不写 `aclnn_only`。
+4. **aclnn 配置**：`ACLNNTYPE aclnn`，由 opbuild 根据 OpDef 自动生成 aclnn 两段式接口，不写 `aclnn_only`。
 5. **内部头替换**：`ops_log.h`→`log/log.h`，`OPS_LOGE`→`OP_LOGE`。
 6. **新增 infershape**：`y=[M,N]`，dtype 同 `c`。
 7. **kernel 源码**：仅补 LICENSE/guard/`kernel_tiling` 引入，逻辑零改动。

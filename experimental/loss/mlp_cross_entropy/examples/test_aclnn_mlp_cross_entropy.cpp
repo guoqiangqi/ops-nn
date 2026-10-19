@@ -115,8 +115,8 @@ int main()
     // 3. 调用 aclnnMlpCrossEntropy 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpCrossEntropyGetWorkspaceSize(logits, target, loss, grad, splitNum, bs, vocabSplitSize,
-                                               useOnlineSoftmax, &workspaceSize, &executor);
+    ret = aclnnMlpCrossEntropyGetWorkspaceSize(logits, target, splitNum, bs, vocabSplitSize, useOnlineSoftmax,
+                                               loss, grad, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

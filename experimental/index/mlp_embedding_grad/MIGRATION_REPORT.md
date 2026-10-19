@@ -72,7 +72,7 @@ experimental/index/mlp_embedding_grad/
    `IMPL_OP_OPTILING(MlpEmbeddingGrad).Tiling(TilingFunc);`，并置于 `namespace optiling`。
 2. 芯片配置：源 `#ifdef A2/A3/A5_COMPATIBLE` 守卫在 ops-nn 未定义，改为显式
    `this->AICore().AddConfig("ascend910b"/"ascend910_93", aicoreConfig);`。
-3. 删除 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")`（本次不提供 op_api，改用 `ACLNNTYPE aclnn_exclude`）。
+3. 删除 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")`，改用 `ACLNNTYPE aclnn`，aclnn 两段式接口由 opbuild 根据 OpDef 自动生成（无需手写 op_api）。
 4. 内部头替换：`OPS_LOGE`→`OP_LOGE`（`log/log.h`）；`utils.h` 的 `CeilDiv`→本地模板函数；
    `GetSizeByDataType`→`(DT_BF16||DT_FLOAT16)?2:4`。
 5. 属性读取：`GetAttrPointer<int>`→`GetAttrPointer<int64_t>`（GE Int 属性底层为 int64）。

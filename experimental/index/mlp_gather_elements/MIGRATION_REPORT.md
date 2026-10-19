@@ -93,8 +93,8 @@ experimental/index/mlp_gather_elements/
    置于 `namespace optiling`。
 2. **芯片配置**：源 `#ifdef A2/A3/A5_COMPATIBLE` 守卫在 ops-nn 未定义，改为显式
    `this->AICore().AddConfig("ascend910b"/"ascend910_93", aicoreConfig);`（丢弃 ascend950/a5）。
-3. **删除 aclnn_only**：源 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")` 因本次不提供 op_api
-   而删除，CMake 使用 `ACLNNTYPE aclnn_exclude`；其余 `ExtendCfgInfo` 保留。
+3. **aclnn 配置**：源 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")` 删除，CMake 使用 `ACLNNTYPE aclnn`，
+   aclnn 两段式接口由 opbuild 根据 OpDef 自动生成；其余 `ExtendCfgInfo` 保留。
 4. **内部头替换**：删除 `../utils/inc/{error/ops_error.h,log/ops_log.h}` 及本地 `OP_LOGE/OP_LOGD/...`
    宏与 `OP_CHECK_IF/OP_CHECK_NULL_WITH_CONTEXT` 重定义，改为引入 `log/log.h`（社区等价宏）。
    `utils/` 目录不随迁；不存在未解析 include。

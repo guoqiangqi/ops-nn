@@ -78,9 +78,9 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出：input [4, 8] @ weight [8, 4] -> output [4, 4]
-    std::vector<int64_t> inputShape = {4, 8};
-    std::vector<int64_t> weightShape = {8, 4};
+    // 2. 构造输入与输出：input [4, 1024] @ weight [1024, 4] -> output [4, 4]（K 需为 1024 的倍数）
+    std::vector<int64_t> inputShape = {4, 1024};
+    std::vector<int64_t> weightShape = {1024, 4};
     std::vector<int64_t> outputShape = {4, 4};
     bool isTransA = false;
     bool isTransB = false;
@@ -107,7 +107,7 @@ int main()
     // 3. 调用 aclnnMlpMatmulSplitk 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpMatmulSplitkGetWorkspaceSize(input, weight, output, isTransA, isTransB, aicoreNum, &workspaceSize,
+    ret = aclnnMlpMatmulSplitkGetWorkspaceSize(input, weight, isTransA, isTransB, aicoreNum, output, &workspaceSize,
                                                &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

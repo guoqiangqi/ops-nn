@@ -106,7 +106,7 @@ int main()
     // 3. 调用 aclnnMlpSplitDim0Concat 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpSplitDim0ConcatGetWorkspaceSize(input, out, splitNum, splitDim, &workspaceSize, &executor);
+    ret = aclnnMlpSplitDim0ConcatGetWorkspaceSize(input, splitNum, splitDim, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

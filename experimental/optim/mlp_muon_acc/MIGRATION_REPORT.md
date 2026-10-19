@@ -78,7 +78,7 @@ experimental/optim/mlp_muon_acc/
    结尾改为 `IMPL_OP_OPTILING(MlpMuonAcc).Tiling(MlpMuonAccTilingFunc);`，并置于 `namespace optiling`。
 2. **芯片配置**：源 `#ifdef A3_COMPATIBLE`/`A5_COMPATIBLE` 守卫在 ops-nn 未定义，改为显式
    `this->AICore().AddConfig("ascend910b"/"ascend910_93", aicoreConfig);`；按要求删除 `ascend950`/A5 分支。
-3. 删除 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")`（本次不提供 op_api，改用 `ACLNNTYPE aclnn_exclude`）。
+3. 删除 `ExtendCfgInfo("aclnnSupport.value","aclnn_only")`，改用 `ACLNNTYPE aclnn`，aclnn 两段式接口由 opbuild 根据 OpDef 自动生成。
 4. **内部头替换**：删除 mt 内部头 `ops_log.h`；引入 ops-nn 的 `log/log.h`、`register/op_impl_registry.h`、
    `tiling/platform/platform_ascendc.h`。源 TilingFunc 未实际调用日志宏，故无 `OPS_LOGE`→`OP_LOGE` 替换点；
    源未使用 `utils.h`/`CeilDiv`/`GetSizeByDataType`，无需等价替换。

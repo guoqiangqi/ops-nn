@@ -107,7 +107,7 @@ int main()
     // 3. 调用 aclnnMlpChunkOutputLayerMatmulBwdDX 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpChunkOutputLayerMatmulBwdDXGetWorkspaceSize(a, b, c, transA, transB, bf16Acc, &workspaceSize,
+    ret = aclnnMlpChunkOutputLayerMatmulBwdDXGetWorkspaceSize(a, b, transA, transB, bf16Acc, c, &workspaceSize,
                                                               &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

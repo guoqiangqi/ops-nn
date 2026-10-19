@@ -87,8 +87,8 @@ experimental/matmul/mlp_symmetric_matmul/
    `arch22/*_tiling.cpp` 保留 `TilingFunc`，结尾改为 `IMPL_OP_OPTILING(MlpSymmetricMatmul).Tiling(TilingFunc);`。
 2. **多芯片宏改显式 AddConfig**：源用 `#ifdef A2_COMPATIBLE/A3_COMPATIBLE/A5_COMPATIBLE` 守卫，ops-nn 未定义这些宏。
    改为显式 `AddConfig("ascend910b", ...)` 与 `AddConfig("ascend910_93", ...)`，并删除 ascend950 分支。
-3. **删除 aclnn_only**：源在 `ExtendCfgInfo` 中设置 `aclnnSupport.value = aclnn_only`，本次不提供 op_api，
-   故删除该行，并在 `CMakeLists.txt` 中使用 `ACLNNTYPE aclnn_exclude`；其余 `ExtendCfgInfo` 保留。
+3. **aclnn 配置**：源在 `ExtendCfgInfo` 中设置 `aclnnSupport.value = aclnn_only`，删除该行，
+   并在 `CMakeLists.txt` 中使用 `ACLNNTYPE aclnn`，由 opbuild 根据 OpDef 自动生成 aclnn 两段式接口；其余 `ExtendCfgInfo` 保留。
 4. **内部头替换**：
    - `ops_log.h` 的 `OPS_LOGE` → `log/log.h` 的 `OP_LOGE`。
    - `utils.h` 的 `GetSizeByDataType` → 本地 `GetDataTypeSize`（`fp16/bf16` 返回 2，其余返回 4）。

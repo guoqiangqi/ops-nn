@@ -27,7 +27,7 @@
 
 ```
 experimental/matmul/mlp_matmul_splitk/
-├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_splitk ACLNNTYPE aclnn_exclude)
+├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_splitk ACLNNTYPE aclnn)
 ├── README.md
 ├── MIGRATION_REPORT.md
 ├── op_host/
@@ -65,7 +65,7 @@ experimental/matmul/mlp_matmul_splitk/
 2. **拆 def / tiling**：`_def.cpp` 仅保留 `OpDef` + `OP_ADD`；`TilingFunc`（`MatmulSplitkTilingFunc`）移入 `op_host/arch22/`，结尾 `IMPL_OP_OPTILING(MlpMatmulSplitk).Tiling(MatmulSplitkTilingFunc);`。
 3. **tiling 目录归位**：源 `op_host/op_tiling/mlp_matmul_splitk_tiling/` 迁至 `op_host/arch22/`，与其余算子一致。
 4. **多芯片宏**：显式 `AddConfig("ascend910b"/"ascend910_93", ...)`。
-5. **aclnn 配置**：`ACLNNTYPE aclnn_exclude`。
+5. **aclnn 配置**：`ACLNNTYPE aclnn`，由 opbuild 根据 OpDef 自动生成 aclnn 两段式接口。
 6. **内部头替换**：`ops_log.h`→`log/log.h`，`OPS_LOGD/OPS_LOGE`→`OP_LOGD/OP_LOGE`。
 7. **新增 infershape**：`output=[M,N]`，dtype 同 `input`。
 8. **kernel 源码**：仅补 LICENSE 与 `kernel_tiling` 引入，逻辑零改动。

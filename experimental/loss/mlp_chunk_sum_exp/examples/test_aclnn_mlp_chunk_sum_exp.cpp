@@ -79,9 +79,9 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出：logits [2, 4], logits_max [2]
+    // 2. 构造输入与输出：logits [2, 128], logits_max [2]
     int64_t bs = 2;
-    int64_t vocabSize = 4;
+    int64_t vocabSize = 128;
     int64_t splitNum = 2;
     std::vector<int64_t> logitsShape = {bs, vocabSize};
     std::vector<int64_t> logitsMaxShape = {bs};
@@ -100,8 +100,8 @@ int main()
     aclTensor* logitsSubmax = nullptr;
     aclTensor* expLogits = nullptr;
 
-    std::vector<float> logitsHostData = {0.0f, 1.0f, 2.0f, 3.0f, 1.0f, 1.0f, 1.0f, 1.0f};
-    std::vector<float> logitsMaxHostData = {3.0f, 1.0f};
+    std::vector<float> logitsHostData(GetShapeSize(logitsShape), 0.5f);
+    std::vector<float> logitsMaxHostData(GetShapeSize(logitsMaxShape), 1.0f);
     std::vector<float> localSumExpHostData(GetShapeSize(localSumExpShape), 0.0f);
     std::vector<float> logitsSubmaxHostData(GetShapeSize(logitsSubmaxShape), 0.0f);
     std::vector<float> expLogitsHostData(GetShapeSize(expLogitsShape), 0.0f);
@@ -122,8 +122,8 @@ int main()
     // 3. 调用 aclnnMlpChunkSumExp 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpChunkSumExpGetWorkspaceSize(logits, logitsMax, localSumExp, logitsSubmax, expLogits, bs, vocabSize,
-                                              splitNum, &workspaceSize, &executor);
+    ret = aclnnMlpChunkSumExpGetWorkspaceSize(logits, logitsMax, bs, vocabSize, splitNum, localSumExp, logitsSubmax,
+                                              expLogits, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

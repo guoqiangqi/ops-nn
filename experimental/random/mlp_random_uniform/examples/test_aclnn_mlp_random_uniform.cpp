@@ -104,7 +104,7 @@ int main()
     // 3. 调用 aclnnMlpRandomUniform 两段式接口（原地输入/输出同为 self）
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpRandomUniformGetWorkspaceSize(self, self, count, dims, seed, offset, fromVal, toVal, globalStride,
+    ret = aclnnMlpRandomUniformGetWorkspaceSize(self, count, dims, seed, offset, fromVal, toVal, globalStride,
                                                 localShape, globalStartOffset, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

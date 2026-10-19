@@ -27,7 +27,7 @@
 
 ```
 experimental/matmul/mlp_matmul_base/
-├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_base ACLNNTYPE aclnn_exclude)
+├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_matmul_base ACLNNTYPE aclnn)
 ├── README.md
 ├── MIGRATION_REPORT.md
 ├── op_host/
@@ -68,7 +68,7 @@ experimental/matmul/mlp_matmul_base/
 1. **目录拆分**：集合目录拆为每 OpType 一目录，使 `get_op_type_from_op_name` 能按目录名命中 `_def.cpp` 并登记 kernel 二进制。
 2. **拆 def / tiling**：`_def.cpp` 仅保留 `OpDef` + `OP_ADD`；`TilingFunc` 移入 `op_host/arch22/`，结尾 `IMPL_OP_OPTILING(MlpMatmulBase).Tiling(TilingFunc);`，置于 `namespace optiling`。
 3. **多芯片宏**：改为显式 `AddConfig("ascend910b", ...)` 与 `AddConfig("ascend910_93", ...)`，无 ascend950 分支。
-4. **aclnn 配置**：不提供 op_api，`ACLNNTYPE aclnn_exclude`，不写 `aclnn_only`；保留 `prebuildPattern/coreType/jitCompile`。
+4. **aclnn 配置**：`ACLNNTYPE aclnn`，由 opbuild 根据 OpDef 自动生成 aclnn 两段式接口，不写 `aclnn_only`；保留 `prebuildPattern/coreType/jitCompile`。
 5. **内部头替换**：`ops_log.h`→`log/log.h`，`OPS_LOGE`→`OP_LOGE`；本地定义 `CeilDiv`。
 6. **新增 infershape**：`y=[M,N]`，dtype 同 `a`；用 `IMPL_OP_INFERSHAPE(MlpMatmulBase)`。
 7. **kernel 源码**：仅补 LICENSE/guard/`kernel_tiling` 引入，逻辑零改动。

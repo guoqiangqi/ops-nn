@@ -66,7 +66,7 @@ experimental/loss/mlp_chunk_output_layer_matmul_bwd_dx_cast/
    改为 `#include "log/log.h"` 使用 ops-nn `OP_LOGE`，并在 `namespace optiling` 内定义本地 `ceil_div`/`round_up` 模板。
 4. **dtype 字节数**：`ge::GetSizeByDataType(X)` → `((X)==DT_BF16||(X)==DT_FLOAT16 ? 2 : 4)`。
 5. **新增 infershape**：源 infershape 缺省或与实际契约不符，按各算子输入/输出契约重新实现（见第 6 节）。
-6. **CMake**：算子根 `add_modules_sources(... OPTYPE mlp_chunk_output_layer_matmul_bwd_dx_cast ACLNNTYPE aclnn_exclude COMPUTE_UNIT ascend910b ascend910_93 TILING_DIR arch22 arch22 DISABLE_IN_OPP TRUE)`；
+6. **CMake**：算子根 `add_modules_sources(... OPTYPE mlp_chunk_output_layer_matmul_bwd_dx_cast ACLNNTYPE aclnn COMPUTE_UNIT ascend910b ascend910_93 TILING_DIR arch22 arch22 DISABLE_IN_OPP TRUE)`；
    `op_kernel/CMakeLists.txt` 使用 `add_kernel_sources(COMPUTE_UNITS ascend910b ascend910_93 AUTO_SYNC false)`。
 
 ## 6. 测试设计

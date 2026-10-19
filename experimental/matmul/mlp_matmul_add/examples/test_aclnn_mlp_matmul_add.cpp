@@ -78,7 +78,7 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出（全 fp16 组合）：a [4, 8] @ b [8, 4] + c [4, 4] -> y [4, 4]
+    // 2. 构造输入与输出：a/b fp16，c/y fp32：a [4, 8] @ b [8, 4] + c [4, 4] -> y [4, 4]
     std::vector<int64_t> aShape = {4, 8};
     std::vector<int64_t> bShape = {8, 4};
     std::vector<int64_t> cShape = {4, 4};
@@ -98,22 +98,22 @@ int main()
 
     std::vector<aclFloat16> aHostData(GetShapeSize(aShape), aclFloatToFloat16(0.5f));
     std::vector<aclFloat16> bHostData(GetShapeSize(bShape), aclFloatToFloat16(0.25f));
-    std::vector<aclFloat16> cHostData(GetShapeSize(cShape), aclFloatToFloat16(1.0f));
-    std::vector<aclFloat16> yHostData(GetShapeSize(yShape), aclFloatToFloat16(0.0f));
+    std::vector<float> cHostData(GetShapeSize(cShape), 1.0f);
+    std::vector<float> yHostData(GetShapeSize(yShape), 0.0f);
 
     ret = CreateAclTensor(aHostData, aShape, &aDeviceAddr, aclDataType::ACL_FLOAT16, &a);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(bHostData, bShape, &bDeviceAddr, aclDataType::ACL_FLOAT16, &b);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(cHostData, cShape, &cDeviceAddr, aclDataType::ACL_FLOAT16, &c);
+    ret = CreateAclTensor(cHostData, cShape, &cDeviceAddr, aclDataType::ACL_FLOAT, &c);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
+    ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 3. 调用 aclnnMlpMatmulAdd 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpMatmulAddGetWorkspaceSize(a, b, c, y, transA, transB, aicoreNum, &workspaceSize, &executor);
+    ret = aclnnMlpMatmulAddGetWorkspaceSize(a, b, c, transA, transB, aicoreNum, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -130,12 +130,12 @@ int main()
 
     // 5. 获取输出结果
     auto ySize = GetShapeSize(yShape);
-    std::vector<aclFloat16> resultData(ySize);
+    std::vector<float> resultData(ySize);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), yDeviceAddr,
                       ySize * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < ySize; i++) {
-        LOG_PRINT("y[%ld] is: %f\n", i, aclFloat16ToFloat(resultData[i]));
+        LOG_PRINT("y[%ld] is: %f\n", i, resultData[i]);
     }
 
     // 6. 释放资源

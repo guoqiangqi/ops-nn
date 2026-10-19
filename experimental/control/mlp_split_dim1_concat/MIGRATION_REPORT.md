@@ -29,7 +29,7 @@
 
 ```
 experimental/control/mlp_split_dim1_concat/
-├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_split_dim1_concat ACLNNTYPE aclnn_exclude)
+├── CMakeLists.txt                       # add_modules_sources(OPTYPE mlp_split_dim1_concat ACLNNTYPE aclnn)
 ├── README.md
 ├── MIGRATION_REPORT.md
 ├── op_host/
@@ -71,8 +71,8 @@ kernel 二进制按目录名解析 OpType 并登记，`build/binary/ascend910b/b
    def 中不再调用 `SetTiling`，改为在 tiling 文件结尾使用 `IMPL_OP_OPTILING(MlpSplitDim1Concat).Tiling(TilingFunc);`。
 3. **多芯片宏**：源用 `A2_COMPATIBLE/A3_COMPATIBLE/A5_COMPATIBLE` 守卫，这些宏在 ops-nn 未定义。
    改为显式 `this->AICore().AddConfig("ascend910b"/"ascend910_93", aicoreConfig);`，去除 ascend950。
-4. **aclnn 配置**：源 `ExtendCfgInfo("aclnnSupport.value", "aclnn_only")` 因本次不提供 op_api 而删除，
-   CMake 采用 `ACLNNTYPE aclnn_exclude`；其余 `ExtendCfgInfo` 保留。
+4. **aclnn 配置**：源 `ExtendCfgInfo("aclnnSupport.value", "aclnn_only")` 删除，
+   CMake 采用 `ACLNNTYPE aclnn`，aclnn 两段式接口由 opbuild 根据 OpDef 自动生成；其余 `ExtendCfgInfo` 保留。
 5. **内部头替换**：`ops_log.h`/`utils.h` → `log/log.h`；`OPS_LOGE(node, ...)` → `OP_LOGE(context, ...)`；
    因源未实际调用 `CeilDiv`/`GetSizeByDataType`，以本地 `CeilDiv` 模板替换原地 `(x+y-1)/y`，
    `GetSizeByDataType` 以常量 `sizeof(uint16_t)`（bf16/fp16 均 2 字节）等价值替代。

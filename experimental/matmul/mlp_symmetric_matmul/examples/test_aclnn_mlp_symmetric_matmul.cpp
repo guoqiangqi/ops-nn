@@ -103,7 +103,7 @@ int main()
     // 3. 调用 aclnnMlpSymmetricMatmul 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpSymmetricMatmulGetWorkspaceSize(a, y, transB, aicoreNum, &workspaceSize, &executor);
+    ret = aclnnMlpSymmetricMatmulGetWorkspaceSize(a, transB, aicoreNum, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

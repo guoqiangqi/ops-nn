@@ -115,8 +115,8 @@ int main()
     // 3. 调用 aclnnMlpMuonAcc 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpMuonAccGetWorkspaceSize(param, update, expUpdateDiff, paramOut, betaAccel, alphaAccel, adjustedLr,
-                                          wdFactor, adaptiveScale, useLiteOptimizer, &workspaceSize, &executor);
+    ret = aclnnMlpMuonAccGetWorkspaceSize(param, update, expUpdateDiff, betaAccel, alphaAccel, adjustedLr, wdFactor,
+                                          adaptiveScale, useLiteOptimizer, paramOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;

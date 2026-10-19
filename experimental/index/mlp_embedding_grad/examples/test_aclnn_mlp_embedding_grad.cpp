@@ -117,7 +117,7 @@ int main()
     // 3. 调用 aclnnMlpEmbeddingGrad 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpEmbeddingGradGetWorkspaceSize(sortedIndex, indice, gradIn, gradOut, numWeights, optZero,
+    ret = aclnnMlpEmbeddingGradGetWorkspaceSize(sortedIndex, indice, gradIn, numWeights, optZero, gradOut,
                                                 &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 

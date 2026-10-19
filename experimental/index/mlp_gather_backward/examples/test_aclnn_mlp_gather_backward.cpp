@@ -78,11 +78,11 @@ int main()
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-    // 2. 构造输入与输出：grady [4, 2], idx [4] -> gradx [2, 2]
-    int64_t topk = 2;
+    // 2. 构造输入与输出：grady [4, 2], idx [4] -> gradx [4, 2]（fp32 仅支持 topk==1）
+    int64_t topk = 1;
     std::vector<int64_t> gradyShape = {4, 2};
     std::vector<int64_t> idxShape = {4};
-    std::vector<int64_t> gradxShape = {2, 2};
+    std::vector<int64_t> gradxShape = {4, 2};
 
     void* gradyDeviceAddr = nullptr;
     void* idxDeviceAddr = nullptr;
@@ -105,7 +105,7 @@ int main()
     // 3. 调用 aclnnMlpGatherBackward 两段式接口
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-    ret = aclnnMlpGatherBackwardGetWorkspaceSize(grady, idx, gradx, topk, &workspaceSize, &executor);
+    ret = aclnnMlpGatherBackwardGetWorkspaceSize(grady, idx, topk, gradx, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
