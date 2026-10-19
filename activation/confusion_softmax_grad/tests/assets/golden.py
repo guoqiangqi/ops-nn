@@ -1,21 +1,118 @@
-testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,input_data_ranges,precision_tolerances,absolute_precision,remark
-csg_fl001_r2_a1024_fp16,confusion_softmax_grad,"((1024, 2), (1024, 2))","('float16', 'float16')","('ND', 'ND')","((1024, 2),)","('float16',)","('ND',)","((-4, 4), (-4, 4))",,1e-08,"AR full_load: NormComputePostWithMul 单寄存器路径 r=2 极小非对齐"
-csg_fl002_r16_a1_fp16,confusion_softmax_grad,"((1, 16), (1, 16))","('float16', 'float16')","('ND', 'ND')","((1, 16),)","('float16',)","('ND',)","((-4, 4), (-4, 4))",,1e-08,"AR full_load: a1=1 单行单核边界（末核尾块 blockA）"
-csg_fl003_r64_a512_fp32,confusion_softmax_grad,"((512, 64), (512, 64))","('float32', 'float32')","('ND', 'ND')","((512, 64),)","('float32',)","('ND',)","((-2, 2), (-2, 2))",,1e-08,"AR full_load: WithMul 路径 r=VL_FP32=64 单寄存器满载边界"
-csg_fl004_r65_a320_bf16,confusion_softmax_grad,"((320, 65), (320, 65))","('bfloat16', 'bfloat16')","('ND', 'ND')","((320, 65),)","('bfloat16',)","('ND',)","((-2, 2), (-1, 1))",,1e-08,"AR full_load: 双寄存器路径 r=VL+1=65 边界且非对齐"
-csg_fl005_r128_a256_fp16,confusion_softmax_grad,"((256, 128), (256, 128))","('float16', 'float16')","('ND', 'ND')","((256, 128),)","('float16',)","('ND',)","((-1, 1), (-1, 1))",,1e-08,"AR full_load: 双寄存器路径上边界 r=2*VL_FP32=128"
-csg_fl006_r129_a192_fp32,confusion_softmax_grad,"((192, 129), (192, 129))","('float32', 'float32')","('ND', 'ND')","((192, 129),)","('float32',)","('ND',)","((-1, 1), (0, 1))",,1e-08,"AR full_load: NormCompute 折叠归约路径入口 r=2*VL+1=129"
-csg_fl007_r1000_a160_bf16,confusion_softmax_grad,"((160, 1000), (160, 1000))","('bfloat16', 'bfloat16')","('ND', 'ND')","((160, 1000),)","('bfloat16',)","('ND',)","((-1, 1), (0, 1))",,1e-08,"AR full_load: 折叠归约路径非对齐 r=1000（含 tailFold 分支）"
-csg_fl008_r4096_a96_fp16,confusion_softmax_grad,"((96, 4096), (96, 4096))","('float16', 'float16')","('ND', 'ND')","((96, 4096),)","('float16',)","('ND',)","((-1, 1), (0, 1))",,1e-08,"AR full_load: 折叠归约路径典型 head_dim=4096"
-csg_fl009_r11113_a77_fp16,confusion_softmax_grad,"((77, 11113), (77, 11113))","('float16', 'float16')","('ND', 'ND')","((77, 11113),)","('float16',)","('ND',)","((-0.5, 0.5), (0, 1))",,1e-08,"AR full_load: a1=77 非整除 64 核产生尾核分块 且 ubFactor=1 多轮 ubLoop（对齐 UT full_load 用例）"
-csg_fl010_r16384_a48_bf16,confusion_softmax_grad,"((48, 16384), (48, 16384))","('bfloat16', 'bfloat16')","('ND', 'ND')","((48, 16384),)","('bfloat16',)","('ND',)","((-0.25, 0.25), (0, 1))",,1e-08,"AR full_load: r 上边界 rMax=4*VL_FP32^2=16384（IsCapable 临界）"
-csg_fl011_5d_r512_fp32,confusion_softmax_grad,"((2, 3, 4, 5, 512), (2, 3, 4, 5, 512))","('float32', 'float32')","('ND', 'ND')","((2, 3, 4, 5, 512),)","('float32',)","('ND',)","((-1, 1), (0, 1))",,1e-08,"AR full_load: 5 维 shape 合轴（a1,r）折叠归约路径"
-csg_fl012_3d_r77_a91_fp16,confusion_softmax_grad,"((7, 13, 77), (7, 13, 77))","('float16', 'float16')","('ND', 'ND')","((7, 13, 77),)","('float16',)","('ND',)","((-4, 4), (-4, 4))",,1e-08,"AR full_load: 3 维素数 r=77 双寄存器路径 a1=91 跨核"
-csg_sr013_r1_a4096_fp16,confusion_softmax_grad,"((4096, 1), (4096, 1))","('float16', 'float16')","('ND', 'ND')","((4096, 1),)","('float16',)","('ND',)","((-4, 4), (-4, 4))",,1e-08,"AR small_r: r=1 走 ProcessNormalMode（totalRLen==1）"
-csg_sr014_4d_r1_a2048_bf16,confusion_softmax_grad,"((2, 8, 128, 1), (2, 8, 128, 1))","('bfloat16', 'bfloat16')","('ND', 'ND')","((2, 8, 128, 1),)","('bfloat16',)","('ND',)","((-4, 4), (-4, 4))",,1e-08,"AR small_r: r=1 normal 模式 4 维 shape"
-csg_sr015_r8_a250000_fp16,confusion_softmax_grad,"((250000, 8), (250000, 8))","('float16', 'float16')","('ND', 'ND')","((250000, 8),)","('float16',)","('ND',)","((-2, 2), (0, 1))",,1e-08,"AR small_r: 非 fp32 转置模式 r=8 上边界 且 a1>200000 门限"
-csg_sr016_3d_r3_a220000_bf16,confusion_softmax_grad,"((1, 220000, 3), (1, 220000, 3))","('bfloat16', 'bfloat16')","('ND', 'ND')","((1, 220000, 3),)","('bfloat16',)","('ND',)","((-2, 2), (0, 1))",,1e-08,"AR small_r: 转置模式非对齐 r=3 且 3 维 shape"
-csg_sr017_r4_a300000_fp32,confusion_softmax_grad,"((300000, 4), (300000, 4))","('float32', 'float32')","('ND', 'ND')","((300000, 4),)","('float32',)","('ND',)","((-1, 1), (0, 1))",,1e-08,"AR small_r: fp32 档 r=4 且 200000<a1<6000000 门限"
-csg_rc018_r20000_a1396_bf16,confusion_softmax_grad,"((1396, 20000), (1396, 20000))","('bfloat16', 'bfloat16')","('ND', 'ND')","((1396, 20000),)","('bfloat16',)","('ND',)","((-0.2, 0.2), (0, 1))",,1e-08,"AR recompute: r>rMax 走重算模板（对齐 UT recompute 用例）"
-csg_rc019_r16385_a128_fp16,confusion_softmax_grad,"((128, 16385), (128, 16385))","('float16', 'float16')","('ND', 'ND')","((128, 16385),)","('float16',)","('ND',)","((-0.2, 0.2), (0, 1))",,1e-08,"AR recompute: r=rMax+1=16385 下边界（full_load IsCapable 首次失效）"
-csg_rc020_r65537_a32_fp32,confusion_softmax_grad,"((32, 65537), (32, 65537))","('float32', 'float32')","('ND', 'ND')","((32, 65537),)","('float32',)","('ND',)","((0.1, 1), (0.1, 1))",,1e-08,"AR recompute: 大 r=65537 二分累加 a1=32 少于核数 正值域避免大 r 抵消"
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import numpy as np
+
+try:
+    import torch
+except Exception:
+    torch = None
+
+
+__golden__ = {
+    "kernel": {
+        "ConfusionSoftmaxGrad": "confusion_softmax_grad_golden",
+        "confusion_softmax_grad": "confusion_softmax_grad_golden",
+    },
+}
+
+
+def _to_numpy(value):
+    if torch is not None and isinstance(value, torch.Tensor):
+        if value.dtype is torch.bfloat16:
+            return value.to(torch.float32).cpu().numpy(), "bfloat16"
+        return value.detach().cpu().numpy(), str(value.dtype).replace("torch.", "")
+    array = np.asarray(value)
+    return array, getattr(array.dtype, "name", str(array.dtype))
+
+
+def _round_like(value, dtype_name):
+    if dtype_name == "float16":
+        return np.asarray(value, dtype=np.float16)
+    if dtype_name == "bfloat16" and torch is not None:
+        return torch.from_numpy(np.asarray(value, dtype=np.float32)).to(torch.bfloat16).to(torch.float32).cpu().numpy()
+    return np.asarray(value, dtype=np.float32)
+
+
+def confusion_softmax_grad_golden(grad, x, **attrs):
+    del attrs
+    grad_np, dtype_name = _to_numpy(grad)
+    x_np, _ = _to_numpy(x)
+    gf = np.asarray(grad_np, dtype=np.float32)
+    xf = np.asarray(x_np, dtype=np.float32)
+    summed = np.sum(gf * xf, axis=-1, keepdims=True)
+    return _round_like(gf - summed, dtype_name)
+
+
+def compute(*inputs, **attrs):
+    op_name = str(attrs.get("op_name") or attrs.get("op_quality_review_name") or "").lower()
+    if "confusion" in op_name:
+        return confusion_softmax_grad_golden(*inputs, **attrs)
+    raise NotImplementedError(f"No golden found for op_name={op_name}")
+
+
+def reference(inputs: dict, attrs: dict) -> dict:
+    ordered = [inputs[key] for key in sorted(inputs) if key.startswith("input_")]
+    result = compute(*ordered, **dict(attrs or {}))
+    return {"output_0": result}
+
+
+# ---------------------------------------------------------------------------
+# GEIR/TTK golden 接口（自包含单文件约定，供 run_*_geir.py --golden-adapter 与
+# TTK golden plugin 调用）。共用逻辑集中在 op_ref/_golden_utils.py（单一共享文件，
+# 避免散弹修改）；本段仅为薄委托。
+# ---------------------------------------------------------------------------
+import importlib.util as _ilu
+import pathlib as _pathlib
+
+
+def _load_golden_utils():
+    """动态加载 op_ref/_golden_utils.py（golden 常被 spec_from_file_location 无包上下文加载）。"""
+    _here = _pathlib.Path(__file__).resolve()
+    for _parent in _here.parents:
+        for _cand in (_parent / "_golden_utils.py", _parent / "op_ref" / "_golden_utils.py"):
+            if _cand.is_file():
+                _spec = _ilu.spec_from_file_location("_golden_utils", _cand)
+                if _spec and _spec.loader:
+                    _mod = _ilu.module_from_spec(_spec)
+                    _spec.loader.exec_module(_mod)
+                    return _mod
+    return None
+
+
+_utils = _load_golden_utils()
+_OP_NORM = "confusionsoftmaxgrad"
+
+
+def call_registered(level, api_name, *inputs, **attrs):
+    if _utils is not None:
+        return _utils.call_registered_with_globals(
+            __golden__, globals(), level, api_name, _OP_NORM, *inputs, **attrs
+        )
+    funcs = __golden__.get(str(level), {})
+    func_name = funcs.get(api_name) if isinstance(funcs, dict) else None
+    func = globals().get(str(func_name)) if func_name else None
+    if callable(func):
+        return func(*inputs, **attrs)
+    raise NotImplementedError(f"No golden for level={level} api={api_name}")
+
+
+def call_input(api_name, *inputs, **attrs):
+    if _utils is not None:
+        return _utils.call_input_with_globals(
+            globals().get("__input__", {}), globals(), api_name, _OP_NORM, *inputs, **attrs
+        )
+    return None
+
+
+def compute(*inputs, **attrs):
+    if _utils is not None:
+        return _utils.compute_from_registry(__golden__, globals(), _OP_NORM, *inputs, **attrs)
+    for _level in ("kernel", "aclnn", "e2e"):
+        _funcs = __golden__.get(_level, {})
+        if isinstance(_funcs, dict):
+            for _fn in _funcs.values():
+                _f = globals().get(str(_fn))
+                if callable(_f):
+                    return _f(*inputs, **attrs)
+    raise NotImplementedError("No compute function found")
