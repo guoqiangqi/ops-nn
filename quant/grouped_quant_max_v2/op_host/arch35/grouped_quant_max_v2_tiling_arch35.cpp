@@ -293,10 +293,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t alignElemX = ALIGN_BYTES / dtypeSizeX_;
     int64_t alignElemY = ALIGN_BYTES / dtypeSizeY_;
     int64_t alignElem = std::lcm(alignElemX, alignElemY);
-    if (!hasScale_ && xDtype_ == ge::DT_BF16 && dim1_ > 0 && dim1_ <= ubFactor_) {
-        const int64_t rowAlignElem = std::lcm(alignElem, dim1_);
-        if (rowAlignElem <= ubFactor_) { alignElem = rowAlignElem; }
-    }
     ubFactor_ = (ubFactor_ / alignElem) * alignElem;
 
     bf16TileMaxBufferSize_ = 0;

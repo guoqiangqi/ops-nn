@@ -545,13 +545,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
 {
     LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        if (tilingData_->isDynamic && dim1_ > 0 && yLen % dim1_ == 0 && yOutOffset % dim1_ == 0 &&
-            yLen / dim1_ <= UINT16_MAX) {
-            copyParams.blockCount = static_cast<uint16_t>(yLen / dim1_);
-            copyParams.blockLen = static_cast<uint32_t>(dim1_ * sizeof(U));
-        }
-    }
     DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
     outQueueY_.FreeTensor(outLocal);
 }
