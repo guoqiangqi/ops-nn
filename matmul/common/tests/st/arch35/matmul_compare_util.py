@@ -27,20 +27,20 @@ import numpy as np
 
 from matmul_torch_util import torch_to_numpy
 
-# 窄浮点（ml_dtypes/en_dtypes 扩展类型 dtype.kind == 'V'，issubdtype 判据
-# 不可用）在比较前无损抬升 float32：既规避 numpy>=2 跨 dtype 提升差异，
-# 也避免窄浮点 isclose 逐元素转换带来的性能损失。
-_NARROW_FLOAT32_NAMES = ("bfloat16", "float16", "hifloat8")
-
 # 失败上报的 diff_indices 条数上限（与 ttk 侧 _CUSTOM_LIST_CAP 对齐）
 _DIFF_INDEX_LIMIT = 20
 
 
-def _widen_float32(arr):
-    """窄浮点无损抬升 float32；float32/float64/整型原样返回（不降精度）。"""
-    if str(arr.dtype).split(".")[-1] in _NARROW_FLOAT32_NAMES:
-        return arr.astype(np.float32)
-    return arr
+def _aligned_operands(npu_flat, golden_flat):
+    """按 dtype 对齐比较操作数：同 dtype 原样返回，跨 dtype 统一抬升 float32。
+
+    跨 dtype 时 ml_dtypes/en_dtypes 的窄类型（bf16/fp16/fp8/fp4/hifloat8）
+    之间直接 promote 会抛 DTypePromotionError（如 bf16 vs fp16），统一
+    float32 可稳定且无损地比较（窄浮点均可精确表示为 float32）。
+    """
+    if npu_flat.dtype == golden_flat.dtype:
+        return npu_flat, golden_flat
+    return npu_flat.astype(np.float32), golden_flat.astype(np.float32)
 
 
 def _fail(error_info, precision=0.0, diff_indices=None, metrics=None):
@@ -64,6 +64,8 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
     从 CSV 的 precision_tolerances 和 absolute_precision 字段读取精度配置，
     使用 np.isclose(rtol, atol) 逐元素比较，按 ptol 判定通过比例。
 
+    浮点比较的 dtype 对齐：两侧 dtype 相同则原样比较；不同则统一抬升 float32
+    （窄类型间 promote 会报错，float32 可无损容纳）。
     整数输出采用严格判定：所有数据点绝对误差 <= 1 才算 PASS。
     失败时返回 error_info / diff_indices / metrics 供 ttk 记录与落盘。
 
@@ -85,9 +87,6 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
         return _fail(
             f"tensor is None: npu={npu_out is None}, golden={golden_out is None}"
         )
-
-    npu_out = _widen_float32(npu_out)
-    golden_out = _widen_float32(golden_out)
 
     # 空张量短路（对齐 ttk 内置比对语义）：都空→PASS；仅一方空→FAIL
     if npu_out.size == 0 and golden_out.size == 0:
@@ -133,13 +132,21 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
 
     atol = ast.literal_eval(atol_raw) if atol_raw else 1e-8
 
-    match = np.isclose(npu_flat, golden_flat, rtol=rtol, atol=atol, equal_nan=True)
+    npu_cmp, golden_cmp = _aligned_operands(npu_flat, golden_flat)
+    try:
+        match = np.isclose(npu_cmp, golden_cmp, rtol=rtol, atol=atol, equal_nan=True)
+    except (TypeError, ValueError):
+        # 同 dtype 的窄类型在部分 numpy/ml_dtypes 组合下 promote 仍可能失败
+        # （DTypePromotionError 属 TypeError）：退化为 float32 再比一次。
+        npu_cmp = npu_cmp.astype(np.float32)
+        golden_cmp = golden_cmp.astype(np.float32)
+        match = np.isclose(npu_cmp, golden_cmp, rtol=rtol, atol=atol, equal_nan=True)
     precision = match.sum() / match.size
     if (1 - precision) <= ptol:
         return {"pass": True, "precision": round(precision * 100, 4)}
 
     bad = np.flatnonzero(~match)
-    abs_diff = np.abs(npu_flat.astype(np.float32) - golden_flat.astype(np.float32))
+    abs_diff = np.abs(npu_cmp.astype(np.float32) - golden_cmp.astype(np.float32))
     finite = abs_diff[np.isfinite(abs_diff)]
     max_diff = float(finite.max()) if finite.size else float("inf")
     return _fail(
