@@ -285,13 +285,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
 
-    if (tilingData_->isDynamic && numGroups_ == 1) {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad<float>(coreGroupMaxGm_[coreIdx_], tileMaxLocal, copyParams);
-    } else {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-        DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
-    }
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -558,55 +553,6 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
-
-    // Per-Tensor dynamic quantization has one partial maximum per core. Keep those
-    // values contiguous and reduce them in vector registers instead of scalar GetValue.
-    if (numGroups_ == 1) {
-        LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(actualCoreNum_ * sizeof(float)), 0, 0, 0};
-        DataCopyPad(groupMax, coreGroupMaxGm_, copyParams, {false, 0, 0, 0});
-        inQueueGroupMax_.EnQue(groupMax);
-        groupMax = inQueueGroupMax_.DeQue<float>();
-
-        const int32_t copyToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
-        SetFlag<AscendC::HardEvent::MTE2_V>(copyToVector);
-        WaitFlag<AscendC::HardEvent::MTE2_V>(copyToVector);
-
-        LocalTensor<float> merged = maxBuf_.Get<float>();
-        __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
-        __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<float> vregPart;
-            AscendC::Reg::RegTensor<float> vregMax;
-            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
-            uint32_t one = 1;
-            AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
-            uint16_t loops = static_cast<uint16_t>((actualCoreNum_ + VL_ - 1) / VL_);
-            AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
-            for (uint16_t i = 0; i < loops; ++i) {
-                uint32_t count = actualCoreNum_ - i * VL_;
-                if (count > VL_) { count = VL_; }
-                mask = AscendC::Reg::UpdateMask<float>(count);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
-                    vregPart, groupMaxAddr + i * VL_);
-                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(vregMax, vregMax, vregPart, mask);
-            }
-            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
-            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                mergedAddr, vregMax, maskOne);
-        }
-
-        const int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-        const float amax = merged.GetValue(0);
-        scaleBuf_.Get<float>().SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
-        inQueueGroupMax_.FreeTensor(groupMax);
-        return;
-    }
-
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                  static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
