@@ -287,10 +287,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize;
 
-    // The dynamic kernel reuses each input tile as the compact output tile.
-    // Static quantization still needs distinct input and output queues.
-    const bool reuseDynamicOutputUb = !hasScale_ && dtypeSizeY_ <= dtypeSizeX_;
-    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + (reuseDynamicOutputUb ? 0 : dtypeSizeY_));
+    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
     ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;
