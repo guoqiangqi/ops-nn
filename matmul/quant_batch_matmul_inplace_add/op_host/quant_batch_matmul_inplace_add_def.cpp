@@ -15,7 +15,6 @@
 
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "register/op_def_registry.h"
-#include "version/metadef_version.h"
 namespace ops {
 class QuantBatchMatmulInplaceAdd : public OpDef {
 public:

@@ -27,7 +27,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
-#include "version/metadef_version.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 using namespace op;
 
@@ -72,23 +72,15 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_REGBASE 
     op::DataType::DT_INT32, op::DataType::DT_INT4, op::DataType::DT_FLOAT4_E2M1};
 
 // DAV_9201/DAV_9202 (v121) only: hif4 quantization (checked separately, not in REGBASE to keep DAV_3510 clean)
-// DT_HIFLOAT4/DT_HIFLOAT4_SCALE is only supported in CANN 9.3.0 and later; fall back to empty list on lower versions
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4};
-#else
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {};
-#endif
+// hif4 dtype 用 Ops::NN 常量, 兼容旧工具链; 旧版本运行时无 hif4 dtype 张量, 匹配自然不命中
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {Ops::NN::DT_HIFLOAT4};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_REGBASE = {op::DataType::DT_FLOAT,
                                                                                      op::DataType::DT_FLOAT8_E8M0};
 
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4_SCALE};
-#else
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {};
-#endif
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {Ops::NN::DT_HIFLOAT4_SCALE};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
@@ -204,7 +196,7 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     OP_CHECK(p1Shape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 tensor should be 2D."),
              return false);
     OP_CHECK(xShape.GetDimNum() == DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x tensor should be 3D."), return false);
-    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == DataType::DT_HIFLOAT4) {
+    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
         // mxfp4/hif4: out is 2D, scale is 3D
         OP_CHECK(outShape.GetDimNum() == P_DIM_NUM, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out tensor should be 2D."),
                  return false);
@@ -237,7 +229,7 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
     }
     OP_CHECK(p1Shape.GetDim(INDEX_0) == M && p1Shape.GetDim(INDEX_1) == M,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP1 dim0 and dim1 should be same with x dim1."), return false);
-    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != DataType::DT_HIFLOAT4) {
+    if (out->GetDataType() != DataType::DT_FLOAT4_E2M1 && out->GetDataType() != Ops::NN::DT_HIFLOAT4) {
         OP_CHECK(p2Shape.GetDim(INDEX_0) == N && p2Shape.GetDim(INDEX_1) == N,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "kroneckerP2 dim0 and dim1 should be same with x dim2."),
                  return false);
@@ -246,7 +238,7 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim0 should be same with x dim0."), return false);
 
     // hif4/mxfp4: 校验 out 与 quantScale 的 dim 值, 以及 p2 的 shape
-    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == DataType::DT_HIFLOAT4) {
+    if (out->GetDataType() == DataType::DT_FLOAT4_E2M1 || out->GetDataType() == Ops::NN::DT_HIFLOAT4) {
         // p2: 与 tiling CheckShapes 一致, 允许 [0,0] (hasP2=false) 或 2D [N,N]
         bool isP2ZeroShape = (p2Shape.GetDimNum() >= P_DIM_NUM && p2Shape.GetDim(INDEX_0) == 0 &&
                               p2Shape.GetDim(INDEX_1) == 0);
@@ -268,8 +260,8 @@ static bool CheckDim(const aclTensor* x, const aclTensor* kroneckerP1, const acl
         OP_CHECK(quantScaleShape.GetDim(INDEX_1) == expectedScaleDim1,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim1 should be ceil(x dim1 * x dim2 / 64)."),
                  return false);
-        int64_t expectedScaleLastDim = (out->GetDataType() == DataType::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM :
-                                                                                       MXFP4_SCALE_LAST_DIM;
+        int64_t expectedScaleLastDim = (out->GetDataType() == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM :
+                                                                                      MXFP4_SCALE_LAST_DIM;
         OP_CHECK(quantScaleShape.GetDim(INDEX_2) == expectedScaleLastDim,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantScale dim2 should be %ld.", expectedScaleLastDim),
                  return false);
@@ -286,7 +278,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* kroneckerP1, const a
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check input / output shape failed."), return false);
 
     auto outputDtype = out->GetDataType();
-    if (outputDtype != DataType::DT_FLOAT4_E2M1 && outputDtype != DataType::DT_HIFLOAT4) {
+    if (outputDtype != DataType::DT_FLOAT4_E2M1 && outputDtype != Ops::NN::DT_HIFLOAT4) {
         OP_CHECK(CheckSpecialIOShape(x, out, outputDtype),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "check output shape failed."), return false);
     }
@@ -358,7 +350,7 @@ static bool CheckScaleDtypeValid(const aclTensor* quantScale, const aclTensor* o
     auto outDtype = out->GetDataType();
     auto scaleDtype = quantScale->GetDataType();
     const std::initializer_list<op::DataType>* scaleList = &GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
-    if (outDtype == op::DataType::DT_HIFLOAT4) {
+    if (outDtype == Ops::NN::DT_HIFLOAT4) {
         scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
     }
     OP_CHECK(std::find(scaleList->begin(), scaleList->end(), scaleDtype) != scaleList->end(),
