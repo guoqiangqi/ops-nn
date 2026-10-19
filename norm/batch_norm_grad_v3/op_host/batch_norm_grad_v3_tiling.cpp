@@ -889,6 +889,37 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+// Match RARecompute::InitBuffer: three double-buffered float feature queues,
+// three double-buffered float parameter queues, and two double-buffered caches.
+static int64_t RARecomputeBytesPerChannel(int64_t rDim, int64_t rFactor)
+{
+    int64_t blockCount = Ops::Base::CeilDiv(rDim, rFactor);
+    int64_t cacheCount = blockCount <= 1 ? 1 : ULONG_BIT_LEN - __builtin_clzl(blockCount - 1);
+    return FLOAT_BYTE_NUMBER * DOUBLE_BUFFER * (THREE * rFactor + THREE + TWO * cacheCount);
+}
+
+static void CalcRARecomputeLoopFactors(int64_t blockFactor, int64_t rDim, uint64_t ubSize,
+                                      int64_t& aFactor, int64_t& aFactorAligned, int64_t& rFactor)
+{
+    if (blockFactor <= BASIC_FACTOR || rDim < BASIC_FACTOR) {
+        return;
+    }
+    constexpr int64_t MIN_R_FACTOR = 16;
+    int64_t maxChannels = static_cast<int64_t>(ubSize) / RARecomputeBytesPerChannel(rDim, MIN_R_FACTOR);
+    maxChannels = maxChannels / BASIC_FACTOR * BASIC_FACTOR;
+    if (maxChannels < BASIC_FACTOR) {
+        return;
+    }
+    // Keep a whole core's channels together when possible; otherwise split only
+    // after filling the UB budget at the minimum binary-reduction row count.
+    aFactor = std::min(blockFactor, maxChannels);
+    aFactorAligned = Ops::Base::CeilAlign(aFactor, BASIC_FACTOR);
+    while (rFactor > MIN_R_FACTOR &&
+           aFactorAligned * RARecomputeBytesPerChannel(rDim, rFactor) > static_cast<int64_t>(ubSize)) {
+        rFactor /= TWO;
+    }
+}
+
 bool BatchNormGradV3RARecomputeTilingBase::IsCapable()
 {
     if (r0Dim == 1) {
@@ -914,6 +945,13 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::DoOpTiling()
     int64_t aDim_ = tilingData.baseTilingData.get_aDim();
     OP_TILING_CHECK(!SetRABlockFactorsCommon(tilingData, aDim_, dtypeSize, coreNum, blockSize),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to set RA block factors."),
+                    return ge::GRAPH_FAILED);
+
+    CalcRARecomputeLoopFactors(tilingData.get_mainBlockFactor(), rDim_, ubSize,
+                               aLoopFactor, aLoopFactorAligned, rLoopFactor);
+    OP_TILING_CHECK(aLoopFactorAligned * RARecomputeBytesPerChannel(rDim_, rLoopFactor) >
+                        static_cast<int64_t>(ubSize),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "RA recompute UB budget exceeded."),
                     return ge::GRAPH_FAILED);
 
     // ub tiling
