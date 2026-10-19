@@ -722,15 +722,6 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
                                           ", " + std::to_string(scaleLastDimSize) + "]");
             return false;
         }
-    } else if (x1Scale == nullptr) {
-        // A8W4 TCG mode
-        int64_t actualKDim = x2Scale->GetViewShape().GetDim(0);
-        int64_t actualNDim = x2Scale->GetViewShape().GetDim(1);
-        if (actualKDim != groupDim || actualNDim != x2NDim) {
-            OP_LOGE_FOR_INVALID_SHAPE(kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
-                                      "[" + std::to_string(groupDim) + ", " + std::to_string(x2NDim) + "]");
-            return false;
-        }
     } else {
         if (x2ScaleNDim != x2NDim || x2ScaleGroupDim != groupDim) {
             OP_LOGE_FOR_INVALID_SHAPE(kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
