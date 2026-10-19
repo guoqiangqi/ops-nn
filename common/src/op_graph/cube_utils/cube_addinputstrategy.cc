@@ -278,6 +278,8 @@ ge::graphStatus PostCubeAddInputBase::CreateAndUpdateVectorMulScalarInput(ge::Gr
                               .Build();
     bool tmp_bool = true;
     newopnode.SetAttr(kAscendSingleOpAsc, tmp_bool);
+    float tmp_float = static_cast<float>(value);
+    newopnode.SetAttr(kAscendScaleAsc, tmp_float);
     ge::TensorDesc prenode_inputdesc;
     if (pre_fuzed_node->GetInputDesc(1, prenode_inputdesc) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -288,6 +290,7 @@ ge::graphStatus PostCubeAddInputBase::CreateAndUpdateVectorMulScalarInput(ge::Gr
     }
     newopnode.UpdateOutputDesc(0, out_tensor_desc);
     newopnode.UpdateInputDesc(0, prenode_inputdesc);
+    post_cubenode->UpdateInputDesc(input_index, out_tensor_desc);
 
     auto inputnode = pre_fuzed_node->GetInDataNodesAndPortIndexs(1);
     if (graph.AddDataEdge(*inputnode.first, inputnode.second, newopnode, 0) != ge::GRAPH_SUCCESS ||
@@ -756,7 +759,7 @@ bool PostCubeAddInputBase::GetShapeByFormat(const ge::Format old_format, const g
 
     if (static_cast<ge::Format>(GetPrimaryFormat(static_cast<int32_t>(old_format))) ==
         static_cast<ge::Format>(GetPrimaryFormat(static_cast<int32_t>(new_format)))) {
-        OPS_LOG_D("PostCube", "Origin formt and formt is same, no need to transfer shape.");
+        OPS_LOG_D("PostCube", "Origin format and form is same, no need to transfer shape.");
         return true;
     }
     if (old_shape.GetDimNum() == 0U) {
@@ -792,7 +795,7 @@ ge::Shape PostCubeAddInputBase::GetBroadcastShape(const ge::Shape& shape1, const
         } else if (dim2 == 1) {
             broadcastShape[rank - 1 - i] = dim1;
         } else {
-            return ge::Shape(); // return empty means cant broadcast
+            return ge::Shape(); // return empty means cannot broadcast
         }
     }
     OPS_LOG_D("PostCube", "Get broadcastShape successfully.");
@@ -810,7 +813,7 @@ uint32_t PostCubeAddInputBase::IsSameShape(const ge::TensorDesc& tensor_desc1, c
             OPS_LOG_D("PostCube", "canbrocastshape with originshape size is same");
             return kCanUseBrocastMuls;
         }
-        OPS_LOG_W("PostCube", "cant continue vectormuls with originshape is same");
+        OPS_LOG_W("PostCube", "cannot continue vectormuls with originshape is same");
         return kCantMuls;
     } else if (IsScalar(tensor_desc1.GetOriginShape()) || IsScalar(tensor_desc2.GetOriginShape())) {
         if (IsScalar(tensor_desc1.GetShape()) || IsScalar(tensor_desc2.GetShape())) {
@@ -820,13 +823,13 @@ uint32_t PostCubeAddInputBase::IsSameShape(const ge::TensorDesc& tensor_desc1, c
             OPS_LOG_D("PostCube", "canbrocastshape with one shape is scalar");
             return kCanUseBrocastMuls;
         }
-        OPS_LOG_W("PostCube", "cant continue vectormuls with one shape is scalar");
+        OPS_LOG_W("PostCube", "cannot continue vectormuls with one shape is scalar");
         return kCantMuls;
     } else if (CanBroadcast(tensor_desc1, tensor_desc2)) {
         OPS_LOG_D("PostCube", "just canbrocastshape");
         return kCanUseBrocastMuls;
     }
-    OPS_LOG_W("PostCube", "cant continue vectormuls");
+    OPS_LOG_W("PostCube", "cannot continue vectormuls");
     return kCantMuls;
 }
 

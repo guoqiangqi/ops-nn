@@ -10,7 +10,6 @@
 
 #include "conv_fusion_base_pass.h"
 
-#include "es_nn_ops.h"
 #include "version/ge-compiler_version.h"
 
 namespace ge {
@@ -63,19 +62,9 @@ bool ConvFusionBasePass::ReportFuseNodes(const std::vector<GNode>& nodesBeforeFu
     return true;
 }
 
-bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, CustomPassContext& passContext)
+bool ConvFusionBasePass::ReplaceSubgraphWithFallback(const std::unique_ptr<SubgraphBoundary>& boundary,
+                                                     const GraphUniqPtr& replacement, CustomPassContext& passContext)
 {
-    auto boundary = ConstructBoundary(convNode);
-    FUSION_PASS_CHECK(
-        boundary == nullptr,
-        OP_LOGE("ConvFusionBasePass", "Construct boundary for %s failed.", convDescInfo.nodeNameStr.c_str()),
-        return false);
-
-    auto replacement = Replacement(convNode);
-    FUSION_PASS_CHECK(
-        replacement == nullptr,
-        OP_LOGE("ConvFusionBasePass", "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
-        return false);
 #if GE_COMPILER_VERSION_NUM >= 90100000U
     using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
     auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&ge::fusion::SubgraphRewriter::Replace);
@@ -92,6 +81,23 @@ bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, Cus
                       return false);
 
     return true;
+}
+
+bool ConvFusionBasePass::DefaultConvFusionReplaceImpl(const GNode& convNode, CustomPassContext& passContext)
+{
+    auto boundary = ConstructBoundary(convNode);
+    FUSION_PASS_CHECK(
+        boundary == nullptr,
+        OP_LOGE("ConvFusionBasePass", "Construct boundary for %s failed.", convDescInfo.nodeNameStr.c_str()),
+        return false);
+
+    auto replacement = Replacement(convNode);
+    FUSION_PASS_CHECK(
+        replacement == nullptr,
+        OP_LOGE("ConvFusionBasePass", "Construct replacement for %s failed.", convDescInfo.nodeNameStr.c_str()),
+        return false);
+
+    return ReplaceSubgraphWithFallback(boundary, replacement, passContext);
 }
 
 Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
