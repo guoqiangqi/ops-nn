@@ -331,5 +331,6 @@ TEST_F(SoftplusGradInfershapeTest, infershape_unknown_rank_broadcast_test)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output0 = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_TRUE(Ops::Base::IsUnknownRank(*output0));
+    ASSERT_EQ(output0->GetDimNum(), 1U);
+    ASSERT_EQ(output0->GetDim(0), -2);
 }
