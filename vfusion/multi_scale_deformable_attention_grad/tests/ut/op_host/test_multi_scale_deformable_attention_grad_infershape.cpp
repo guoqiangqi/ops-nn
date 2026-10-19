@@ -62,7 +62,8 @@ TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_
 
 TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_grad_unknown_rank)
 {
-    // unknown rank (-2) in value -> all grad outputs are unknown rank
+    // unknown rank (-2) in value -> grad_value is unknown rank, but grad_sampling_locations /
+    // grad_attention_weights are still derivable from the known sampling_locations
     ge::op::MultiScaleDeformableAttentionGrad op;
     op.UpdateInputDesc("value", create_desc({-2}, ge::DT_FLOAT));
     op.UpdateInputDesc("sampling_locations", create_desc({1, 2, 5, 6, 7, 70}, ge::DT_FLOAT));
@@ -71,6 +72,23 @@ TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_
     Runtime2TestParam param{};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc("grad_value").GetShape().GetDims(), std::vector<int64_t>({-2}));
+    EXPECT_EQ(op.GetOutputDesc("grad_sampling_locations").GetShape().GetDims(),
+              std::vector<int64_t>({1, 2, 5, 6, 7, 70}));
+    EXPECT_EQ(op.GetOutputDesc("grad_attention_weights").GetShape().GetDims(), std::vector<int64_t>({1, 2, 5, 6, 70}));
+}
+
+TEST_F(MultiScaleDeformableAttentionGradProto, multi_scale_deformable_attention_grad_unknown_rank_sampling)
+{
+    // unknown rank (-2) in sampling_locations -> grad_sampling_locations / grad_attention_weights
+    // are unknown rank, but grad_value is still derivable from the known value
+    ge::op::MultiScaleDeformableAttentionGrad op;
+    op.UpdateInputDesc("value", create_desc({8, 2, 3, 4}, ge::DT_FLOAT));
+    op.UpdateInputDesc("sampling_locations", create_desc({-2}, ge::DT_FLOAT));
+    op.UpdateInputDesc("attention_weights", create_desc({1, 2, 3, 4, 5, 6}, ge::DT_FLOAT));
+
+    Runtime2TestParam param{};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc("grad_value").GetShape().GetDims(), std::vector<int64_t>({8, 2, 3, 4}));
     EXPECT_EQ(op.GetOutputDesc("grad_sampling_locations").GetShape().GetDims(), std::vector<int64_t>({-2}));
     EXPECT_EQ(op.GetOutputDesc("grad_attention_weights").GetShape().GetDims(), std::vector<int64_t>({-2}));
 }
