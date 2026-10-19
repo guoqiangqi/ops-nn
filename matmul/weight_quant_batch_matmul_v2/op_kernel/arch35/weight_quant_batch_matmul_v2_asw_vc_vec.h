@@ -87,7 +87,7 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
         Reg::RegTensor<xType> wF16Vreg;
         Reg::MaskReg maskAll = Reg::CreateMask<xType, Reg::MaskPattern::ALL>();
         uint64_t gLo = kGmOffset / groupSize; // 本 chunk 覆盖的首个 group 行号
-        for (uint64_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
+        for (uint16_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
             uint64_t kPos = 0;
             while (kPos < kAlignCur) {
                 // group 边界为 groupSize 的整数倍（绝对 K），向量内 8 个 k 行不会跨 group
@@ -130,7 +130,7 @@ public:
 
 private:
     __aicore__ inline void CopyWeightNzGmToUb(uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nHalfLo,
-                                              uint64_t nHalfLen);
+                                              uint64_t nHalfLen, uint64_t batchBOffset);
     __aicore__ inline void CopyScaleGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nHalfLo, uint64_t nHalfLen);
     __aicore__ inline void SetAivToAic()
     {
@@ -225,7 +225,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
 {
     // GM NZ (n1, k1, k0, n0)：固定 n1 后 K 条带连续，每 n1 搬 kAlignCur*8 字节
     DataCopyExtParams intriParams;
-    intriParams.blockCount = static_cast<uint16_t>(CeilDiv(nHalfLen, BLOCK_CUBE));
+    intriParams.blockCount = static_cast<uint16_t>(CeilDiv(nHalfLen, static_cast<uint64_t>(BLOCK_CUBE)));
     intriParams.blockLen = kAlignCur * ASWVC_BYTES_PER_KROW_INT4;
     intriParams.srcStride = (kAlignTotal_ - kAlignCur) * ASWVC_BYTES_PER_KROW_INT4;
     intriParams.dstStride = 0;
@@ -306,7 +306,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
         (__local_mem__ xType*)ubWeightF16_.GetPhyAddr());
     // 6. K 尾块置零：pad 行（curK..kAlignCur）写 0，保证 mmad 全 16 行块累加不受 GM pad 垃圾污染
     if (kAlignCur > curK) {
-        for (uint64_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
+        for (uint16_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
             AscendC::Duplicate(ubWeightF16_[n1Idx * kAlignCur * BLOCK_CUBE + curK * BLOCK_CUBE], (xType)0,
                                static_cast<int32_t>((kAlignCur - curK) * BLOCK_CUBE));
         }
