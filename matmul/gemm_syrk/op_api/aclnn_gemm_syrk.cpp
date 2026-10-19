@@ -24,6 +24,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "opdev/shape_utils.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -83,14 +84,47 @@ static aclnnStatus CheckDtype(const GemmSyrkParams& params)
     return ACLNN_SUCCESS;
 }
 
+static bool IsNdLayout(const aclTensor* tensor)
+{
+    if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        return false;
+    }
+    const auto& viewShape = tensor->GetViewShape();
+    const auto& viewStrides = tensor->GetViewStrides();
+    const int64_t dimNum = viewShape.GetDimNum();
+    if (dimNum <= 0 || static_cast<int64_t>(viewStrides.size()) != dimNum) {
+        return false;
+    }
+    int64_t maxOffset = tensor->GetViewOffset();
+    for (int64_t i = 0; i < dimNum; ++i) {
+        const int64_t dim = viewShape.GetDim(i);
+        if (dim <= 0) {
+            return true; // 空张量不访问数据, 调用侧已按 no-op 处理
+        }
+        if (viewStrides[i] < 0) {
+            return false; // 负 stride 不是 ND 线性视图
+        }
+        maxOffset += (dim - 1) * viewStrides[i];
+    }
+    return tensor->GetStorageShape().GetShapeSize() > maxOffset;
+}
+
 static aclnnStatus CheckFormat(const GemmSyrkParams& params)
 {
-    if (params.a->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "a only supports ND format.");
+    if (!IsNdLayout(params.a)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "a must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
+                op::ToString(params.a->GetViewShape()).GetString(),
+                op::ToString(params.a->GetViewStrides()).GetString(),
+                op::ToString(params.a->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (params.cRef->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c only supports ND format.");
+    if (!IsNdLayout(params.cRef)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "c must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
+                op::ToString(params.cRef->GetViewShape()).GetString(),
+                op::ToString(params.cRef->GetViewStrides()).GetString(),
+                op::ToString(params.cRef->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
