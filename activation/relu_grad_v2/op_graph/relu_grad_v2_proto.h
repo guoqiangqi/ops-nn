@@ -39,9 +39,9 @@ namespace ge {
  * The corresponding Relu operator needs to be called before using this operator on the network. \n
  */
 REG_OP(ReluGradV2)
-    .INPUT(gradients, TensorType::RealNumberType())
+    .INPUT(gradients, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8}))
     .INPUT(mask, TensorType({DT_UINT8, DT_UINT1}))
-    .OUTPUT(backprops, TensorType::RealNumberType())
+    .OUTPUT(backprops, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT, DT_INT8, DT_INT32, DT_UINT8}))
     .OP_END_FACTORY_REG(ReluGradV2)
 
 } // namespace ge
