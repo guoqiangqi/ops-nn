@@ -115,10 +115,17 @@ void CalL1Tiling310P(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args&
     return;
 }
 
+// 960dt(DAV_9201) 专属L1切分入口，64核形态暂与3510系列默认策略一致，后续按需在此细分
+void CalL1TilingDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, MatMulV3RunInfo& runInfo)
+{
+    CalL1TilingDefault(compileInfo, args, runInfo);
+}
+
 using CalL1TilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, CalL1TilingFunc> CalL1TilingFuncMap = {
     {NpuArch::DAV_2002, CalL1Tiling310P},
+    {NpuArch::DAV_9201, CalL1TilingDav9201},
 };
 
 // ------------------------------ ResetBase -------------------------------------------//
@@ -152,6 +159,7 @@ using ResetBaseFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, 
 
 const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
     {NpuArch::DAV_3510, ResetBaseDav3510},
+    {NpuArch::DAV_9201, ResetBaseDav3510},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
