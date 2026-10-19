@@ -26,18 +26,18 @@ y = a @ b + c
   <tbody>
     <tr><td>a</td><td>输入</td><td>左矩阵，2D</td><td>FLOAT16 / BF16</td><td>ND</td></tr>
     <tr><td>b</td><td>输入</td><td>右矩阵，2D，dtype 与 a 一致</td><td>FLOAT16 / BF16</td><td>ND</td></tr>
-    <tr><td>c</td><td>输入</td><td>加数，2D，与 y 同 dtype</td><td>FLOAT / FLOAT16 / BF16</td><td>ND</td></tr>
+    <tr><td>c</td><td>输入</td><td>加数，2D，与 y 同 dtype</td><td>FLOAT</td><td>ND</td></tr>
     <tr><td>trans_a</td><td>属性</td><td>是否转置 a</td><td>BOOL</td><td>-</td></tr>
     <tr><td>trans_b</td><td>属性</td><td>是否转置 b</td><td>BOOL</td><td>-</td></tr>
     <tr><td>aicore_num</td><td>属性</td><td>可用 cube 核数上限，≤0 表示使用全部</td><td>INT</td><td>-</td></tr>
-    <tr><td>y</td><td>输出</td><td><code>[M, N]</code></td><td>FLOAT / FLOAT16 / BF16</td><td>ND</td></tr>
+    <tr><td>y</td><td>输出</td><td><code>[M, N]</code></td><td>FLOAT</td><td>ND</td></tr>
   </tbody>
 </table>
 
 ## 约束说明
 
 - `a`、`b`、`c` 均须为 2D；`c` 形状须与 `[M, N]` 一致。
-- `a`、`b` 为 fp16 或 bf16 且 dtype 一致；`c` 的 dtype 为 fp32/fp16/bf16，`y` 与 `c` 同 dtype。
+- `a`、`b` 为 fp16 或 bf16 且 dtype 一致；`c` 的 dtype 仅支持 fp32（FLOAT），`y` 与 `c` 同 dtype。
 - stride ≤ 65535。
 
 ## 调用说明

@@ -17,7 +17,7 @@
 
 | 项 | 内容 |
 | :-- | :-- |
-| 输入 | `a`、`b`(fp16/bf16，dtype 一致)、`c`(fp32/fp16/bf16) |
+| 输入 | `a`、`b`(fp16/bf16，dtype 一致)、`c`(仅 fp32) |
 | 输出 | `y`(同 `c`) |
 | 属性 | `trans_a`、`trans_b`、`aicore_num` |
 | tilingKey | 0–7（dtype × transA × transB）|

@@ -99,7 +99,8 @@ int main()
     std::vector<aclFloat16> aHostData(GetShapeSize(aShape), aclFloatToFloat16(0.5f));
     std::vector<aclFloat16> bHostData(GetShapeSize(bShape), aclFloatToFloat16(0.25f));
     std::vector<float> cHostData(GetShapeSize(cShape), 1.0f);
-    std::vector<float> yHostData(GetShapeSize(yShape), 0.0f);
+    // fixpipe 通过原子累加把 MM 结果加到 y 上，调用前 y 需预置为 c
+    std::vector<float> yHostData(GetShapeSize(yShape), 1.0f);
 
     ret = CreateAclTensor(aHostData, aShape, &aDeviceAddr, aclDataType::ACL_FLOAT16, &a);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
