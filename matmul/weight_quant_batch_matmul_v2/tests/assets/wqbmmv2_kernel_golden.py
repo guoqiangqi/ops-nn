@@ -56,9 +56,9 @@ def prepare_weight(weight, inter_dtype, is_f8_weight, transpose_weight):
     """准备 weight：转换为 fp32，按需截断到中间精度，可选转置。"""
     weight_f = weight.astype(np.float32)
     if inter_dtype == np.float16:
-        weight_f = weight_f.astype(np.float16).astype(np.float32)
+        weight_f = _util.truncate(weight_f, np.float16)
     elif inter_dtype == _util.np_bfloat16 and is_f8_weight:
-        weight_f = weight_f.astype(_util.np_bfloat16).astype(np.float32)
+        weight_f = _util.truncate(weight_f, _util.np_bfloat16)
     if transpose_weight:
         weight_f = _util.transpose_last_two_dims(weight_f)
     return weight_f
@@ -68,7 +68,7 @@ def prepare_scale(antiquant_scale, inter_dtype, is_f8_weight, transpose_weight):
     """准备 antiquant scale：转为 fp32，f8+bf16 时额外截断，可选转置。"""
     scale_f = antiquant_scale.astype(np.float32)
     if is_f8_weight and inter_dtype == _util.np_bfloat16:
-        scale_f = scale_f.astype(_util.np_bfloat16).astype(np.float32)
+        scale_f = _util.truncate(scale_f, _util.np_bfloat16)
     if transpose_weight and scale_f.ndim >= 2:
         scale_f = _util.transpose_last_two_dims(scale_f)
     return scale_f
@@ -101,7 +101,7 @@ def finalize(out, bias, x_dtype_str, out_dtype_str):
     if bias is not None:
         out = out + bias.astype(np.float32)
     if x_dtype_str == "bfloat16" and out_dtype_str != "int8":
-        out = out.astype(_util.np_bfloat16).astype(np.float32)
+        out = _util.truncate(out, _util.np_bfloat16)
     return _util.cast_output_dtype(out, out_dtype_str)
 
 
@@ -327,7 +327,7 @@ def _compute_mx(
 
     scale_f = antiquant_scale.astype(np.float32)
     if inter_dtype == np.float16:
-        scale_f = scale_f.astype(np.float16).astype(np.float32)
+        scale_f = _util.truncate(scale_f, np.float16)
     if transpose_weight and scale_f.ndim >= 2:
         scale_f = _util.transpose_last_two_dims(scale_f)
 
@@ -396,7 +396,7 @@ def _compute_packed_scale(
     out = np.matmul(x_f, weight_f)
 
     deq_scale_f = _util.u64_to_deq_scale(antiquant_scale)
-    deq_scale_f = deq_scale_f.astype(np.float16).astype(np.float32)
+    deq_scale_f = _util.truncate(deq_scale_f, np.float16)
     deq_scale_br = deq_scale_f.reshape(1, -1)[:, : out.shape[-1]]
     out = out * deq_scale_br
 

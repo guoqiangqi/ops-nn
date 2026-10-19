@@ -87,53 +87,14 @@ _qbmmv3_kernel_compute = v3_kernel_golden.qbmmv3_kernel_compute
 # ============================================================================
 
 
-def _to_np(*tensors):
-    """torch tensor -> numpy。None 保持 None，已是 numpy 则跳过。"""
-    result = []
-    for t in tensors:
-        if t is None:
-            result.append(None)
-        elif isinstance(t, np.ndarray):
-            result.append(t)
-        else:
-            result.append(_util.torch_to_numpy(t))
-    return tuple(result)
-
-
-def _out_dtype(out, fallback):
-    """返回 out tensor 的 dtype 名，若 out 为 None 则用 fallback。
-
-    对应 C++ GetDtypeAndTranspose: dtype = out->GetDataType()
-    """
-    if out is not None:
-        (out_np,) = _to_np(out)
-        if out_np is not None:
-            return _util.dtype_to_str(out_np.dtype)
-    if isinstance(fallback, np.ndarray):
-        return _util.dtype_to_str(fallback.dtype)
-    return _util.torch_dtype_to_str(fallback.dtype)
-
-
 def _out_shape(out):
     """从 out tensor 获取 output shape。"""
     if out is None:
         return ()
-    (out_np,) = _to_np(out)
+    (out_np,) = _util.to_numpy(out)
     if out_np is not None:
         return (out_np.shape,)
     return ()
-
-
-def _nz_to_nd_if_needed(tensor_np, tensor_idx, kwargs):
-    """若 tensor 为 FRACTAL_NZ 格式，转换为 ND。"""
-    tensor_formats = kwargs.get("tensor_formats", ())
-    if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
-        return tensor_np
-    storage_shapes = kwargs.get("tensor_storage_shapes", ())
-    ori_shape = storage_shapes[tensor_idx] if len(storage_shapes) > tensor_idx else None
-    if ori_shape is not None and tuple(tensor_np.shape) != tuple(ori_shape):
-        tensor_np = _util.nz_to_nd(tensor_np, ori_shape)
-    return tensor_np
 
 
 # ============================================================================
@@ -243,18 +204,6 @@ def _v4_compute(
 # ============================================================================
 
 
-def _decode_u64_scale(scale_np):
-    """UINT64/int64 scale 解码为 float32 deq_scale + offset。"""
-    if scale_np is None:
-        return scale_np, None
-    scale_dt = _util.dtype_to_str(scale_np.dtype)
-    if scale_dt not in ("uint64", "int64"):
-        return scale_np, None
-    deq_scale = _util.u64_to_deq_scale(scale_np)
-    offset = _util.u64_to_offset(scale_np)
-    return deq_scale, offset
-
-
 def _v3_compute(
     x1_np,
     x2_np,
@@ -281,7 +230,7 @@ def _v3_compute(
     if scale is not None:
         scale_dt = _util.dtype_to_str(scale.dtype)
         if scale_dt in ("uint64", "int64"):
-            deq_scale, u64_offset = _decode_u64_scale(scale)
+            deq_scale, u64_offset = _util.decode_u64_scale(scale)
             scale = deq_scale
             if offset is None:
                 offset = u64_offset
@@ -392,11 +341,11 @@ class AclnnQuantMatmulV5TestSpec:
             y_scale_np,
             x2_offset_np,
             bias_np,
-        ) = _to_np(x1, x2, x1Scale, x2Scale, yScale, x2Offset, bias)
+        ) = _util.to_numpy(x1, x2, x1Scale, x2Scale, yScale, x2Offset, bias)
 
-        x2_np = _nz_to_nd_if_needed(x2_np, 1, kwargs)
+        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
 
-        out_dtype = _out_dtype(out, x1)
+        out_dtype = _util.out_dtype_name(out, x1)
         out_shapes = _out_shape(out)
 
         is_v4 = _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np)

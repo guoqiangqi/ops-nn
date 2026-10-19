@@ -785,10 +785,7 @@ class QuantBatchMatmulV3TestSpec:
             fp32_deq_scale = np.random.uniform(
                 low=-5, high=5, size=deq_scale_shape
             ).astype(np.float32)
-            uint32_deq_scale = np.frombuffer(fp32_deq_scale, np.uint32).reshape(
-                deq_scale_shape
-            )
-            uint32_deq_scale &= 0xFFFFE000
+            uint32_deq_scale = _util.scale_generate(fp32_deq_scale).view(np.uint32)
 
             if out_dtype != "int8":
                 scale = np.zeros(deq_scale_shape, np.uint64)
@@ -801,9 +798,7 @@ class QuantBatchMatmulV3TestSpec:
                         low=-5, high=5, size=offset.shape
                     ).astype(np.float32)
                     s9_offset = (
-                        np.clip(np.round(fp32_offset), -256, 255)
-                        .astype(int)
-                        .reshape(offset.shape)
+                        _util.f32_2_s9(fp32_offset).astype(int).reshape(offset.shape)
                     )
                     s9_offset &= 0x1FF
                     s9_offset = (

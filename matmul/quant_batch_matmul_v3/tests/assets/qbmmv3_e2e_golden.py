@@ -64,22 +64,6 @@ def _output_dtype_to_str(output_dtype):
     return _util.torch_dtype_to_str(output_dtype)
 
 
-def _group_sizes_to_int(group_sizes):
-    """将 group_sizes [gsM, gsN, gsK] 编码为 int64。
-
-    编码格式: (gsM << 32) | (gsN << 16) | gsK
-    对齐 tiling 代码的 group_size 属性编码。
-    """
-    if group_sizes is None:
-        return 0
-    if isinstance(group_sizes, (list, tuple)):
-        gs_m = int(group_sizes[0]) if len(group_sizes) > 0 else 0
-        gs_n = int(group_sizes[1]) if len(group_sizes) > 1 else 0
-        gs_k = int(group_sizes[2]) if len(group_sizes) > 2 else 0
-        return (gs_m << 32) | (gs_n << 16) | gs_k
-    return int(group_sizes)
-
-
 # ============================================================================
 # TestSpec class
 # ============================================================================
@@ -124,18 +108,18 @@ class TorchNpuQuantMatmulTestSpec:
         out_dtype = _output_dtype_to_str(output_dtype)
 
         # 3. group_sizes → group_size int
-        group_size = _group_sizes_to_int(group_sizes)
+        group_size = _util.pack_group_sizes(group_sizes)
 
         # 4. 委托 ACLNN _kernel_qbmm（绕过 golden() 的 _out_dtype fallback）
         # E2E 模式无 out tensor，output dtype 从 output_dtype 参数获取
-        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _aclnn._to_np(
+        x1_np, x2_np, scale_np, offset_np, pertoken_np, bias_np = _util.to_numpy(
             x1, x2, scale, offset, pertoken_scale, bias
         )
 
-        x2_np = _aclnn._nz_to_nd_if_needed(x2_np, 1, kwargs)
-        scale_np = _aclnn._nz_to_nd_if_needed(scale_np, 2, kwargs)
+        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
+        scale_np = _util.nz_to_nd_if_needed(scale_np, kwargs, 2)
 
-        deq_scale, u64_offset = _aclnn._decode_u64_scale(scale_np)
+        deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
         if u64_offset is not None and offset_np is None:
             offset_np = u64_offset
 

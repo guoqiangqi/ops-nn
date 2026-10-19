@@ -31,17 +31,13 @@ sys.path.insert(
 import matmul_golden_util as _util
 
 
-def _scale_e8m0_to_f32(scale):
-    return scale.astype(np.float32)
-
-
 def _compute_mx(x1, x2, x1_scale, x2_scale, transpose_x1, transpose_x2, group_size):
     gs_m, gs_n, gs_k = _util.unpack_groupsize(group_size)
 
     x1 = x1.astype(np.float32)
     x2 = x2.astype(np.float32)
-    x1s = _scale_e8m0_to_f32(x1_scale)
-    x2s = _scale_e8m0_to_f32(x2_scale)
+    x1s = _util.e8m0_to_float(x1_scale)
+    x2s = _util.e8m0_to_float(x2_scale)
 
     if transpose_x1:
         x1 = np.swapaxes(x1, -2, -1)

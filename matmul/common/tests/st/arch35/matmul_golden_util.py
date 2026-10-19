@@ -20,9 +20,10 @@ matmul 类算子的 golden 资产只需引用本模块，即可调用全部公�
   matmul_quant_util      量化参数编解码、scale 生成/规整、weight pack/unpack
   matmul_compare_util    isclose / numeric ULP 数据对比
 
-本模块自身保留 torch<->numpy 桥接（torch_to_numpy / write_back）并统一
-re-export 上述模块的公共符号。依赖方向为单向（总入口 -> 功能模块）；功能
-模块如需调用 torch_to_numpy，采用函数级延迟导入，避免循环依赖。
+本模块自身保留 torch<->numpy 桥接（torch_to_numpy / to_numpy / write_back /
+out_dtype_name）并统一 re-export 上述模块的公共符号。依赖方向为单向
+（总入口 -> 功能模块）；功能模块如需调用 torch_to_numpy，采用函数级延迟
+导入，避免循环依赖。
 """
 
 import numpy as np
@@ -44,12 +45,14 @@ from matmul_dtype_util import (
     get_intermediate_dtype,
     truncate,
     hf32_truncate_np,
+    e8m0_to_float,
 )
 from matmul_rearrange_util import (
     transpose_last_two_dims,
     gen_axes_for_transpose,
     detect_transpose_from_strides,
     nz_to_nd,
+    nz_to_nd_if_needed,
     get_nz_n0,
     nz_2d_to_nd,
     nd_to_nz,
@@ -64,8 +67,10 @@ from matmul_quant_util import (
     u64_to_offset,
     pack_u64_scale,
     generate_u64_scale,
+    decode_u64_scale,
     unpack_groupsize,
     get_effective_group_size,
+    pack_group_sizes,
     pack_int32_from_int4,
     pack_int32_from_fp4,
     unpack_int32_to_int4,
@@ -139,6 +144,29 @@ def write_back(dst, src):
         np.copyto(dst, src.astype(dst.dtype))
 
 
+def to_numpy(*tensors):
+    """将多个输入统一转为 numpy（None 与 ndarray 原样返回）。
+
+    等价于对每个元素调用 torch_to_numpy，便于一次转换多输入。
+    """
+    return tuple(torch_to_numpy(t) for t in tensors)
+
+
+def out_dtype_name(out, fallback):
+    """返回输出 dtype 名：优先取 out，其次按 fallback 类型解析。
+
+    out 可为 torch.Tensor / numpy.ndarray / None；fallback 为
+    numpy.ndarray 或 torch.Tensor。
+    """
+    if out is not None:
+        out_np = torch_to_numpy(out)
+        if out_np is not None:
+            return dtype_to_str(out_np.dtype)
+    if isinstance(fallback, np.ndarray):
+        return dtype_to_str(fallback.dtype)
+    return torch_dtype_to_str(fallback.dtype)
+
+
 __all__ = [
     # dtype
     "np_fp4_e2m1",
@@ -156,11 +184,13 @@ __all__ = [
     "get_intermediate_dtype",
     "truncate",
     "hf32_truncate_np",
+    "e8m0_to_float",
     # rearrange
     "transpose_last_two_dims",
     "gen_axes_for_transpose",
     "detect_transpose_from_strides",
     "nz_to_nd",
+    "nz_to_nd_if_needed",
     "get_nz_n0",
     "nz_2d_to_nd",
     "nd_to_nz",
@@ -174,8 +204,10 @@ __all__ = [
     "u64_to_offset",
     "pack_u64_scale",
     "generate_u64_scale",
+    "decode_u64_scale",
     "unpack_groupsize",
     "get_effective_group_size",
+    "pack_group_sizes",
     "pack_int32_from_int4",
     "pack_int32_from_fp4",
     "unpack_int32_to_int4",
@@ -187,4 +219,6 @@ __all__ = [
     # torch bridge
     "torch_to_numpy",
     "write_back",
+    "to_numpy",
+    "out_dtype_name",
 ]

@@ -60,14 +60,24 @@ def detect_transpose_from_strides(tensor):
 # ============================================================================
 
 
-def nz_to_nd(data, target_shape):
+def nz_to_nd(data, target_shape=None):
     """Convert FRACTAL_NZ format to ND format.
 
     NZ layout: (A0, A1, ..., An, N1, M1, M0, N0)
     ND layout: (A0, A1, ..., An, M, N)
 
     where M = (M1-1)*M0 + pad_m, N = (N1-1)*N0 + pad_n
+
+    target_shape 为 None 时返回未裁剪的 padded 形状（A... + (M1*M0, N1*N0)）。
     """
+    if target_shape is None:
+        shape = data.shape
+        target_shape = shape[:-4] + (
+            shape[-3] * shape[-2],
+            shape[-4] * shape[-1],
+        )
+    else:
+        target_shape = tuple(target_shape)
     if len(data.shape) == 4:
         data = np.reshape(data, (1,) + data.shape)
     nd_shape = (1,) + tuple(target_shape)
@@ -99,6 +109,23 @@ def nz_to_nd(data, target_shape):
     nd = np.reshape(nd, data_shape[:-4] + (m, n))
     nd = np.reshape(nd, target_shape)
     return nd
+
+
+def nz_to_nd_if_needed(tensor, kwargs, tensor_idx=1):
+    """按 ttk kwargs 在必要时做 NZ→ND：仅当 FRACTAL_NZ 且输入 shape 与原始 ND
+    shape 不一致时转换。
+
+    tensor_formats / tensor_storage_shapes 取自 aclnn/e2e 的 kwargs。
+    """
+    tensor_formats = kwargs.get("tensor_formats", ())
+    if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
+        return tensor
+
+    storage_shapes = kwargs.get("tensor_storage_shapes", ())
+    ori_shape = storage_shapes[tensor_idx] if len(storage_shapes) > tensor_idx else None
+    if ori_shape is not None and tuple(tensor.shape) != tuple(ori_shape):
+        tensor = nz_to_nd(tensor, ori_shape)
+    return tensor
 
 
 def get_nz_n0(dtype_str):

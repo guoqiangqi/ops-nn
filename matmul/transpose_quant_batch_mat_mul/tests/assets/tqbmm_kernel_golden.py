@@ -69,14 +69,6 @@ def _is_mxfp8_mode(x1_scale, x2_scale):
     ) and "e8m0" in _util.dtype_to_str(x2_scale.dtype)
 
 
-def _e8m0_to_float(arr):
-    """Decode float8_e8m0 to float32: 2^(raw - 127), raw == 255 stays NaN."""
-    raw = np.ascontiguousarray(arr).view(np.uint8).astype(np.float32)
-    result = np.power(2.0, raw - 127.0)
-    result[raw == 255.0] = np.nan
-    return result
-
-
 def _kc_matmul(x1, x2, x1_scale, x2_scale, is_hifp8_mode):
     """matmul + post-scale, matching the AIV VFDoDequant order (acc * s2 * s1)."""
     mm_out = np.matmul(x1, x2)
@@ -113,7 +105,7 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale, perm_x2):
         x2_scale = np.transpose(x2_scale, (0, 2, 1, 3))  # [b, n, G, 2] -> [b, G, n, 2]
 
     # [m, b, G, 2] -> [b, m, K]: one scale per 32 K elements, broadcast to K.
-    x1_scale_f = _e8m0_to_float(x1_scale).reshape(M, B, num_group * 2)
+    x1_scale_f = _util.e8m0_to_float(x1_scale).reshape(M, B, num_group * 2)
     s1 = np.transpose(x1_scale_f, (1, 0, 2))
     s1 = np.repeat(s1, _MX_GROUP_SIZE, axis=-1)[..., :K]
 
@@ -121,7 +113,7 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale, perm_x2):
     # so the pair dim must sit next to G before flattening into sequential
     # 32-element groups (verified against the device on multiple N values).
     x2_scale_f = (
-        _e8m0_to_float(x2_scale).transpose(0, 1, 3, 2).reshape(B, num_group * 2, N)
+        _util.e8m0_to_float(x2_scale).transpose(0, 1, 3, 2).reshape(B, num_group * 2, N)
     )
     s2 = np.repeat(x2_scale_f, _MX_GROUP_SIZE, axis=-2)[..., :K, :]
 
