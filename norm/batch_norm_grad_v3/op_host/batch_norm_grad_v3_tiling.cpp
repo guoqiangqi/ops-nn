@@ -612,6 +612,8 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
     // NCHW(512,1024,7,7) fp32 实测 4*61568+8000 = 254272 > 248KB, 越界写 320B。
     constexpr uint64_t extraUbSize = 8000;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
+    // SplitR1 的 dy/x 按两个 block 向上对齐，单块预算需向下对齐以覆盖实际分配。
+    binaryAddBufSize = binaryAddBufSize / (TWO * blockSize) * (TWO * blockSize);
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
