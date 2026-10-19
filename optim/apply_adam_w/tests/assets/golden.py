@@ -13,18 +13,27 @@
 import numpy as np
 
 
-__golden__ = {
-    "kernel": {
-        "apply_adam_w": "apply_adam_w_golden"
-    }
-}
+__golden__ = {"kernel": {"apply_adam_w": "apply_adam_w_golden"}}
 
 
-def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay, 
-                        beta1, beta2, epsilon, grad, max_grad_norm = None, # inputs
-                        amsgrad: bool=False, maximize: bool=False, # attributes
-                        **kwargs):
-    '''
+def apply_adam_w_golden(
+    var,
+    m,
+    v,
+    beta1_power,
+    beta2_power,
+    lr,
+    weight_decay,
+    beta1,
+    beta2,
+    epsilon,
+    grad,
+    max_grad_norm=None,  # inputs
+    amsgrad: bool = False,
+    maximize: bool = False,  # attributes
+    **kwargs,
+):
+    """
     Golden function for apply_adam_w.
     All the parameters (names and order) follow @apply_adam_w_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -35,7 +44,7 @@ def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay,
 
     Returns:
         Output tensor
-    '''
+    """
 
     input_dtype = var.dtype
     if input_dtype.name in ("bfloat16", "float16"):
@@ -70,13 +79,15 @@ def apply_adam_w_golden(var, m, v, beta1_power, beta2_power, lr, weight_decay,
         v_t = v_out / (1 - beta2_power_out)
         sqrt_v_t = np.sqrt(v_t)
         denom = sqrt_v_t + epsilon
-    m_t = m_out / (beta1_power_out - 1)
+    # Use float64 intermediate to avoid spurious overflow when |m|≈FLT_MAX and beta1_power≈1.0
+    m_t = np.float64(m_out) / np.float64(beta1_power_out - 1)
+    m_t = m_t.astype(np.float32)
     m_t_mul_lr = lr * m_t
 
     m_t_mul_lr_div_denom = m_t_mul_lr / denom
     var_out = var_t + m_t_mul_lr_div_denom
 
     var_out = var_out.astype(input_dtype, copy=False)
-    m_out = m_out.astype(input_dtype, copy=False) 
+    m_out = m_out.astype(input_dtype, copy=False)
     v_out = v_out.astype(input_dtype, copy=False)
     return var_out, m_out, v_out
