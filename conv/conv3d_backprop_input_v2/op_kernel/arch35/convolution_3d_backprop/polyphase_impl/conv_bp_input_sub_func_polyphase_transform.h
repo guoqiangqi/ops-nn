@@ -129,19 +129,6 @@ __aicore__ inline void LoadBiasToBank(const PolyphaseWorkGeometry& geometry, uin
     SetFlag<HardEvent::MTE2_V>(event);
     WaitFlag<HardEvent::MTE2_V>(event);
 }
-// Coarse channel-chunk loads.
-__aicore__ inline void LoadCoarseFilterChunk(const PolyphaseWorkGeometry& geometry, uint32_t channelStart,
-                                             uint32_t curChannel, LocalTensor<T>& b1) const
-{
-    const uint32_t channelBlocks = curChannel / POLYPHASE_C0;
-    const uint32_t nPitch = tiling_->baseN / POLYPHASE_C0;
-    const uint64_t offset = (static_cast<uint64_t>(channelStart) * tiling_->cin + geometry.nStart) * tiling_->wk;
-    // Tap-major B1 keeps all channel fractals of one tap adjacent for a single L0B load.
-    DataMove::GmToL1(b1, filterGm_[offset],
-                     {geometry.curN, tiling_->wk, curChannel, tiling_->wk, tiling_->cin * tiling_->wk, POLYPHASE_C0,
-                      nPitch * POLYPHASE_C0, channelBlocks * nPitch * POLYPHASE_C0});
-}
-
 // L1 to L0
 template <bool tapwise>
 __aicore__ inline void LoadA1ToA2(const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t mAlign,
@@ -168,16 +155,6 @@ __aicore__ inline void LoadB1ToB2(uint32_t channelOffset, uint32_t curK, uint32_
         DataMove::L1ToL0B(b2[block * step * nBlocks * POLYPHASE_FRACTAL_ELEMENTS], b1[tapOffset], nPitch, nBlocks,
                           (firstBlock + block) * step, step);
     }
-}
-
-__aicore__ inline void LoadCoarseB1ToB2Tap(uint32_t curChannel, uint32_t curN, uint32_t originalTap,
-                                           const LocalTensor<T>& b1, LocalTensor<T>& b2) const
-{
-    const uint32_t channelBlocks = curChannel / POLYPHASE_C0;
-    const uint32_t nPitch = tiling_->baseN / POLYPHASE_C0;
-    const uint32_t nBlocks = (curN + POLYPHASE_C0 - 1U) / POLYPHASE_C0;
-    const uint32_t offset = originalTap * channelBlocks * nPitch * POLYPHASE_FRACTAL_ELEMENTS;
-    DataMove::L1ToL0B(b2, b1[offset], nPitch, nBlocks, 0U, channelBlocks);
 }
 
 __aicore__ inline void PackDepthwiseFilter(const PolyphaseWorkGeometry& geometry, uint64_t firstTap, uint32_t taps,

@@ -33,7 +33,7 @@ constexpr uint8_t POLYPHASE_ALL_PHASE_B1 = 1U;
 constexpr uint8_t POLYPHASE_ONE_PHASE_B1 = 2U;
 constexpr uint8_t POLYPHASE_BIAS_FLAG = 1U;
 constexpr uint8_t POLYPHASE_DENSE_FLAG = 2U;
-constexpr uint8_t POLYPHASE_COARSE_FLAG = 4U;
+constexpr uint8_t POLYPHASE_RETIRED_COARSE_FLAG = 4U; // Reserved; rejected by the plan contract.
 constexpr uint8_t POLYPHASE_PERSIST_L0_FLAG = 8U;
 constexpr uint8_t POLYPHASE_DUAL_AIV_FLAG = 16U;
 constexpr uint8_t POLYPHASE_SEGMENTED_DEPTHWISE_FLAG = 32U;
@@ -68,7 +68,6 @@ constexpr uint32_t POLYPHASE_VECTOR_BYTES = Ops::Base::GetVRegSize();
 constexpr uint32_t POLYPHASE_VECTOR_FP32 = POLYPHASE_VECTOR_BYTES / POLYPHASE_FP32_BYTES;
 constexpr uint32_t POLYPHASE_FP32_BLOCK = POLYPHASE_DATA_BLOCK_BYTES / POLYPHASE_FP32_BYTES;
 constexpr uint32_t POLYPHASE_GATHER_COLUMNS = POLYPHASE_VECTOR_BF16 / POLYPHASE_C0;
-constexpr uint32_t POLYPHASE_COARSE_CHANNELS = 32U;
 constexpr uint32_t POLYPHASE_L0_AB_ALIGN = 512U;
 constexpr uint32_t POLYPHASE_L0_C_ALIGN = 1024U;
 constexpr uint32_t POLYPHASE_WORD_BITS = 32U;
@@ -163,9 +162,7 @@ protected:
     enum class PolyphaseRole { CUBE, OUTPUT, FILTER };
 
     enum class PhasedStrategy {
-        ALL_PHASE,          // All filter phases reside in B1.
         ONE_PHASE,          // One filter phase resides in B1.
-        COARSE,             // Load the filter by channel chunks and reuse it across phases.
         SERIAL_DEPTHWISE,   // Split taps into segments; process all phases within one task.
         PARALLEL_DEPTHWISE, // Split taps into segments and distribute phase groups across cores.
         DENSE_SEGMENTED     // Dense computation with tap segments and phase groups.
@@ -175,9 +172,7 @@ protected:
         uint64_t filterSegmentOrdinal = 0U;
         uint64_t denseKTileOrdinal = 0U;
         uint32_t fullTapKTileOrdinal = 0U;
-        uint32_t outputTileOrdinal = 0U;
         uint32_t filterPhaseOrdinal = 0U;
-        uint32_t cachedBatch;
         bool filterInitialized = false;
         bool outputInitialized = false;
     };
@@ -186,7 +181,6 @@ protected:
         PolyphaseWorkGeometry geometry;
         uint32_t phaseGroup;
         uint64_t round;
-        uint64_t rounds;
     };
 
     struct PhaseSegment {
@@ -235,7 +229,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (!initValid_) {
+        if (!initValid_ || (tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_PERSIST_L0_FLAG) != 0U ||
+            (tiling_->reserved[POLYPHASE_MODE_INDEX] == POLYPHASE_MODE_PHASED &&
+             tiling_->enableFullLoad != POLYPHASE_ONE_PHASE_B1)) {
             return;
         }
         if ASCEND_IS_AIC_SCALAR {

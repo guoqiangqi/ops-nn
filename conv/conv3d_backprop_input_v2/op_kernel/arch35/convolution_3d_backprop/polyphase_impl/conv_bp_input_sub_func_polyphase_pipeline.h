@@ -148,7 +148,7 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
 // DX full-tap PHASED scheduling
 __aicore__ inline void ProcessDxPhased()
 {
-    PrepareMemoryLayout(IsDenseNzIngress(), false);
+    PrepareMemoryLayout(IsDenseNzIngress());
     const uint64_t blockIdx = GetAicBlockIdx();
     if (blockIdx >= tiling_->coreNum) {
         return;
@@ -344,100 +344,6 @@ __aicore__ inline void ProcessDxAiv0(uint64_t blockIdx) const
         }
     }
     // The AIC drain consumes the final two release signals; no additional barrier is needed.
-}
-
-__aicore__ inline void ComputeCoarseChannel(const PolyphaseWorkGeometry& geometry, uint32_t channelStart,
-                                            uint32_t curChannel, const LocalTensor<T>& a1,
-                                            const LocalTensor<T>& b1) const
-{
-    const uint32_t channelTile = tiling_->baseK / tiling_->stepKa;
-    const uint32_t a2BankElements = static_cast<uint32_t>(
-        PolyphaseAlignUp(tiling_->baseM * channelTile * sizeof(T), POLYPHASE_L0_AB_ALIGN) / sizeof(T));
-    const uint32_t b2BankElements = static_cast<uint32_t>(
-        PolyphaseAlignUp(POLYPHASE_COARSE_CHANNELS * channelTile * sizeof(T), POLYPHASE_L0_AB_ALIGN) / sizeof(T));
-    const uint32_t phaseCBytes = static_cast<uint32_t>(
-        PolyphaseAlignUp(tiling_->baseM * POLYPHASE_COARSE_CHANNELS * sizeof(float), POLYPHASE_L0_C_ALIGN));
-    const uint32_t phaseCElements = phaseCBytes / sizeof(L0cT);
-    for (uint32_t phase = 0U; phase < tiling_->stepKb; ++phase) {
-        LocalTensor<L0cT> c0(TPosition::CO1, phase * phaseCBytes, phaseCElements);
-        for (uint32_t logicalTap = 0U; logicalTap < tiling_->stepKa; ++logicalTap) {
-            const uint32_t originalTap = phase + tiling_->stepKb * (tiling_->stepKa - 1U - logicalTap);
-            const event_t l0Event = static_cast<event_t>(0);
-            LocalTensor<T> a2(TPosition::A2, 0U, a2BankElements);
-            LocalTensor<T> b2(TPosition::B2, 0U, b2BankElements);
-            WaitFlag<HardEvent::M_MTE1>(l0Event);
-            LoadA1ToA2<true>(geometry, 0U, tiling_->baseM, channelStart, curChannel, logicalTap, a1, a2);
-            LoadCoarseB1ToB2Tap(curChannel, geometry.curN, originalTap, b1, b2);
-            SetFlag<HardEvent::MTE1_M>(l0Event);
-            WaitFlag<HardEvent::MTE1_M>(l0Event);
-            ComputeMatmul(c0, a2, b2, static_cast<uint16_t>(tiling_->baseM), static_cast<uint16_t>(geometry.curN),
-                          static_cast<uint16_t>(curChannel), channelStart == 0U && logicalTap == 0U);
-            PipeBarrier<PIPE_M>();
-            SetFlag<HardEvent::M_MTE1>(l0Event);
-        }
-    }
-}
-
-__aicore__ inline void StoreCoarseOutput(const PolyphaseWorkGeometry& geometry, uint64_t round, uint64_t rounds) const
-{
-    const uint32_t phaseCBytes = static_cast<uint32_t>(
-        PolyphaseAlignUp(tiling_->baseM * POLYPHASE_COARSE_CHANNELS * sizeof(float), POLYPHASE_L0_C_ALIGN));
-    const uint32_t phaseCElements = phaseCBytes / sizeof(L0cT);
-    const uint32_t slotElements = tiling_->baseN * tiling_->baseM;
-    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-    SetFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
-    for (uint32_t phase = 0U; phase < tiling_->stepKb; ++phase) {
-        const uint32_t outputOffset = phase * slotElements * sizeof(float);
-        LocalTensor<float> phaseOut(TPosition::VECIN, outputOffset, slotElements);
-        LocalTensor<L0cT> c0(TPosition::CO1, phase * phaseCBytes, phaseCElements);
-        DataMove::L0cToUb(phaseOut, c0, tiling_->baseM, geometry.curN, tiling_->baseM, tiling_->baseM,
-                          QuantMode_t::NoQuant);
-    }
-    SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-    if (tiling_->singleCoreM != tiling_->baseM || round + 1U < rounds) {
-        PipeBarrier<PIPE_ALL>();
-    }
-}
-
-__aicore__ inline void ComputeCoarseOutput(const PolyphaseWorkGeometry& geometry, uint64_t round, uint64_t rounds) const
-{
-    const uint32_t channelTile = tiling_->baseK / tiling_->stepKa;
-
-    LocalTensor<T> a1(TPosition::A1, 0U, GetA1Elements());
-    uint32_t chunkOrdinal = 0U;
-    // Prime bank 0. After each bank becomes readable by MTE1,
-    // issue the next GM->B1 transfer into the other bank before
-    // consuming this bank in the tap loop.
-    WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-    LocalTensor<T> firstB1(TPosition::B1, GetB1OffsetBytes(), GetB1BankElements());
-    LoadCoarseFilterChunk(geometry, 0U, MinU32(channelTile, tiling_->cout), firstB1);
-    SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-    for (uint32_t channelStart = 0U; channelStart < tiling_->cout; channelStart += channelTile, ++chunkOrdinal) {
-        const uint32_t curChannel = MinU32(channelTile, tiling_->cout - channelStart);
-        const uint32_t b1Bank = chunkOrdinal & 1U;
-        const event_t b1Event = static_cast<event_t>(b1Bank);
-        LocalTensor<T> b1(TPosition::B1, GetB1OffsetBytes() + b1Bank * GetB1BankElements() * sizeof(T),
-                          GetB1BankElements());
-        WaitFlag<HardEvent::MTE2_MTE1>(b1Event);
-        const uint32_t nextStart = channelStart + curChannel;
-        if (nextStart < tiling_->cout) {
-            const uint32_t nextBank = b1Bank ^ 1U;
-            const event_t nextEvent = static_cast<event_t>(nextBank);
-            WaitFlag<HardEvent::MTE1_MTE2>(nextEvent);
-            LocalTensor<T> nextB1(TPosition::B1, GetB1OffsetBytes() + nextBank * GetB1BankElements() * sizeof(T),
-                                  GetB1BankElements());
-            LoadCoarseFilterChunk(geometry, nextStart, MinU32(channelTile, tiling_->cout - nextStart), nextB1);
-            SetFlag<HardEvent::MTE2_MTE1>(nextEvent);
-        }
-
-        ComputeCoarseChannel(geometry, channelStart, curChannel, a1, b1);
-        SetFlag<HardEvent::MTE1_MTE2>(b1Event);
-    }
-
-    StoreCoarseOutput(geometry, round, rounds);
 }
 
 #endif // CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H

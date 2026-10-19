@@ -35,18 +35,9 @@ __aicore__ inline bool IsDenseNzIngress() const
     return (tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_DENSE_FLAG) != 0U;
 }
 
-__aicore__ inline bool IsCoarseFilterMode() const
-{
-    return (tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_COARSE_FLAG) != 0U;
-}
-
 __aicore__ inline uint32_t GetKCompact() const { return static_cast<uint32_t>(tiling_->kValueSegment); }
 
-__aicore__ inline uint32_t GetPhaseB1Elements() const
-{
-    return IsCoarseFilterMode() ? static_cast<uint32_t>(memoryLayout_.phaseB1Bytes / sizeof(T)) :
-                                  tiling_->baseN * GetKCompact();
-}
+__aicore__ inline uint32_t GetPhaseB1Elements() const { return tiling_->baseN * GetKCompact(); }
 
 __aicore__ inline uint32_t GetA1Elements() const { return static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T)); }
 
@@ -82,27 +73,12 @@ __aicore__ inline void DecodeGeometry(uint64_t basic, PolyphaseWorkGeometry& geo
                                                 -static_cast<int64_t>(halo - geometry.uStart);
 }
 
-__aicore__ inline void DeriveInnerGeometry(const PolyphaseWorkGeometry& bundle, uint32_t inner,
-                                           PolyphaseWorkGeometry& tile) const
-{
-    tile.batchIdx = bundle.batchIdx;
-    tile.nStart = bundle.nStart;
-    tile.curN = bundle.curN;
-    tile.uStart = bundle.uStart + inner;
-    tile.curJ = MinU32(tiling_->baseM, bundle.curJ - inner);
-    // Tail tiles retain the fixed baseM pitch.
-    tile.localA1W = tiling_->baseM + tiling_->stepKa - 1U;
-    const uint64_t halo = tiling_->stepKa - 1U;
-    tile.xStart = tile.uStart >= halo ? static_cast<int64_t>(tile.uStart - halo) :
-                                        -static_cast<int64_t>(halo - tile.uStart);
-}
-
 __aicore__ inline bool HasBias() const
 {
     return (tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_BIAS_FLAG) != 0U;
 }
 
-__aicore__ inline void PrepareMemoryLayout(bool dense, bool coarse)
+__aicore__ inline void PrepareMemoryLayout(bool dense)
 {
     memoryLayout_ = {};
     const uint64_t stride = tiling_->stepKb;
@@ -111,10 +87,6 @@ __aicore__ inline void PrepareMemoryLayout(bool dense, bool coarse)
     const uint64_t stripe = PolyphaseAlignUp(tiling_->singleCoreM, POLYPHASE_C0);
     const uint64_t channels = PolyphaseAlignUp(dense ? tiling_->cout : POLYPHASE_C0, POLYPHASE_C0);
     memoryLayout_.a1Bytes = PolyphaseAlignUp(channels * (stripe + q - 1U) * sizeof(T), POLYPHASE_DATA_BLOCK_BYTES);
-    if (coarse) {
-        PrepareCoarseLayout();
-        return;
-    }
     const uint64_t compact = channels * q;
     const uint64_t resident = tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1 ? stride : 1U;
     memoryLayout_.phaseB1Bytes = PolyphaseAlignUp(POLYPHASE_C0 * compact * sizeof(T), POLYPHASE_DATA_BLOCK_BYTES);
@@ -137,27 +109,6 @@ __aicore__ inline void PrepareMemoryLayout(bool dense, bool coarse)
     if (stride != POLYPHASE_INTERLEAVE_STRIDE) {
         cursor += PolyphaseAlignUp(outputElements * sizeof(uint16_t), POLYPHASE_DATA_BLOCK_BYTES);
     }
-    memoryLayout_.outputBankPitchBytes = PolyphaseAlignUp(cursor, POLYPHASE_DATA_BLOCK_BYTES);
-}
-
-__aicore__ inline void PrepareCoarseLayout()
-{
-    const uint64_t stride = tiling_->stepKb;
-    const uint64_t channelTile = tiling_->baseK / tiling_->stepKa;
-    memoryLayout_.phaseB1Bytes = PolyphaseAlignUp(channelTile * tiling_->wk * POLYPHASE_COARSE_CHANNELS * sizeof(T),
-                                                  POLYPHASE_DATA_BLOCK_BYTES);
-    memoryLayout_.b1BankBytes = memoryLayout_.phaseB1Bytes;
-    const uint64_t phaseElements = stride * POLYPHASE_COARSE_CHANNELS * tiling_->baseM;
-    const uint64_t outputElements = PolyphaseAlignUp(stride * tiling_->baseM, POLYPHASE_VECTOR_BF16);
-    uint64_t cursor = PolyphaseAlignUp(phaseElements * sizeof(float), POLYPHASE_DATA_BLOCK_BYTES);
-    memoryLayout_.phaseBf16OffsetBytes = cursor;
-    cursor += PolyphaseAlignUp(phaseElements * sizeof(T), POLYPHASE_DATA_BLOCK_BYTES);
-    memoryLayout_.outputOffsetBytes = cursor;
-    cursor += PolyphaseAlignUp(POLYPHASE_COARSE_CHANNELS * outputElements * sizeof(T), POLYPHASE_DATA_BLOCK_BYTES);
-    memoryLayout_.biasOffsetBytes = cursor;
-    cursor += POLYPHASE_COARSE_CHANNELS * sizeof(float);
-    memoryLayout_.indexOffsetBytes = cursor;
-    cursor += PolyphaseAlignUp(outputElements * sizeof(uint16_t), POLYPHASE_DATA_BLOCK_BYTES);
     memoryLayout_.outputBankPitchBytes = PolyphaseAlignUp(cursor, POLYPHASE_DATA_BLOCK_BYTES);
 }
 
@@ -415,23 +366,21 @@ __aicore__ inline bool IsTilingProtocolValid(bool hasBiasInput) const
     const uint8_t flags = tilingData.reserved[POLYPHASE_FLAGS_INDEX];
     const bool hasBias = (flags & POLYPHASE_BIAS_FLAG) != 0U;
     const bool dense = (flags & POLYPHASE_DENSE_FLAG) != 0U;
-    const bool coarse = (flags & POLYPHASE_COARSE_FLAG) != 0U;
     const bool persistL0 = (flags & POLYPHASE_PERSIST_L0_FLAG) != 0U;
     const bool dualAiv = (flags & POLYPHASE_DUAL_AIV_FLAG) != 0U;
     const bool segmentedDepthwise = (flags & POLYPHASE_SEGMENTED_DEPTHWISE_FLAG) != 0U;
     const bool parallelDepthwise = (flags & POLYPHASE_SEGMENTED_PARALLEL_FLAG) != 0U;
     const bool segmentedDense = (flags & POLYPHASE_SEGMENTED_DENSE_FLAG) != 0U;
     const bool commonValid = version == POLYPHASE_VERSION && hasBias == hasBiasInput &&
+                             (flags & POLYPHASE_RETIRED_COARSE_FLAG) == 0U &&
                              tilingData.isBiasFullLoad == static_cast<uint32_t>(hasBias) &&
                              tilingData.enableFullLoad == residency;
     const bool fullTapValid = mode == POLYPHASE_MODE_PHASED && !dualAiv && !segmentedDepthwise && !parallelDepthwise &&
                               !segmentedDense &&
                               (residency == POLYPHASE_ALL_PHASE_B1 || residency == POLYPHASE_ONE_PHASE_B1) &&
-                              (!coarse || dense) &&
-                              (!persistL0 || (!dense && !coarse && !hasBias && residency == POLYPHASE_ALL_PHASE_B1));
-    const bool directDenseValid = mode == POLYPHASE_MODE_DIRECT_DENSE && dense && !coarse && !persistL0 &&
-                                  !segmentedDepthwise && !parallelDepthwise && !segmentedDense &&
-                                  residency <= POLYPHASE_AB_FULL;
+                              (!persistL0 || (!dense && !hasBias && residency == POLYPHASE_ALL_PHASE_B1));
+    const bool directDenseValid = mode == POLYPHASE_MODE_DIRECT_DENSE && dense && !persistL0 && !segmentedDepthwise &&
+                                  !parallelDepthwise && !segmentedDense && residency <= POLYPHASE_AB_FULL;
     const bool depthwiseSegmentedValid = segmentedDepthwise && mode == POLYPHASE_MODE_PHASED &&
                                          flags == POLYPHASE_SEGMENTED_DEPTHWISE_FLAG &&
                                          residency == POLYPHASE_ONE_PHASE_B1 &&

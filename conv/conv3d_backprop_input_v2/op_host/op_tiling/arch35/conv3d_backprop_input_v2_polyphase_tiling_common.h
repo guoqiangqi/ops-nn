@@ -43,7 +43,6 @@ constexpr uint8_t ONE_PHASE = 2U;
 constexpr uint8_t VERSION = 2U;
 constexpr uint8_t BIAS_FLAG = 1U;
 constexpr uint8_t DENSE_FLAG = 2U;
-constexpr uint8_t COARSE_FLAG = 4U;
 constexpr uint8_t PERSIST_L0_FLAG = 8U;
 constexpr uint8_t DUAL_AIV_FLAG = 16U;
 constexpr uint8_t SEGMENTED_DEPTHWISE_FLAG = 32U;
@@ -76,9 +75,6 @@ constexpr uint32_t L0_C_ALIGN = 1024U;
 constexpr uint32_t C0_BITS = 4U;
 constexpr uint32_t MAX_CHANNELS = 768U;
 constexpr uint32_t MAX_BASE_M = 256U;
-constexpr uint32_t MAX_COARSE_BASE_K = 256U;
-constexpr uint32_t COARSE_CHANNELS = 32U;
-constexpr uint32_t COARSE_INPUT_WIDTH_LIMIT = 1520U;
 constexpr uint32_t DIRECT_UB_BYTES = 253952U;
 constexpr uint32_t DIRECT_MAX_M = 16384U;
 constexpr uint32_t DIRECT_MAX_N = 1024U;
@@ -100,22 +96,9 @@ constexpr uint32_t FULL_TAP_MIN_STRIDE = 2U;
 constexpr uint32_t FULL_TAP_MAX_STRIDE = 5U;
 constexpr uint32_t INTERLEAVE_STRIDE = 2U;
 constexpr uint32_t ORIGINAL_RANK_SIZE = 12U;
-constexpr uint32_t PERSISTENT_RANK_SIZE = 9U;
 constexpr uint32_t DEPTHWISE_RANK_SIZE = 6U;
 constexpr uint32_t PHASE_GROUP_RANK_SIZE = 3U;
-enum PersistentMetric : uint32_t {
-    MMAD_STEPS,
-    CUBE_WORK,
-    INPUT_BYTES,
-    VALID_INPUT_BYTES,
-    OVERLAP_BYTES,
-    FILTER_BYTES,
-    TASKS,
-    METRIC_COUNT
-};
-constexpr uint32_t PERSISTENT_N_DIM = 2U;
 constexpr uint32_t REFINE_RATIO_DENOMINATOR = 4U;
-constexpr uint32_t PERSISTENT_MAX_STEPS_NUMERATOR = 3U;
 constexpr uint32_t REFINE_MAX_OVERHEAD_NUMERATOR = 5U;
 constexpr uint32_t COMPUTE_RESIDENT_CHANNEL_BLOCKS = 48U;
 constexpr uint32_t BOUNDED_DIRECT_CHANNEL_BLOCKS = 6U;
@@ -181,7 +164,6 @@ struct Plan {
     uint32_t kb = 0U;
     uint32_t enlarge = 1U;
     uint8_t residency = 0U;
-    bool coarse = false;
     bool persistL0 = false;
     bool segmentedDepthwise = false;
     uint32_t phaseGroups = 1U;
@@ -225,9 +207,7 @@ inline bool IsStrictDense(const Conv3dBpInputV2RunInfo& run)
 }
 
 bool BuildOriginal(const Conv3dBpInputV2RunInfo& run, const Resources& resources, bool dense, Plan& plan);
-bool BuildCoarse(const Conv3dBpInputV2RunInfo& run, const Resources& resources, Plan& plan);
-bool RefinePersistentL0(const Conv3dBpInputV2RunInfo& run, const Resources& resources, const Plan& reference,
-                        Plan& plan);
+bool BuildTransposeOnePhase(const Conv3dBpInputV2RunInfo& run, const Resources& resources, bool dense, Plan& plan);
 uint64_t DirectDenseTasks(const Conv3dBpInputV2RunInfo& run, uint64_t mDim, uint64_t nDim, uint64_t enlarge = 1U);
 bool BuildDirectDense(const Conv3dBpInputV2RunInfo& run, const Resources& resources, Plan& plan);
 void RefineDirectDenseGroups(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, Plan& plan);

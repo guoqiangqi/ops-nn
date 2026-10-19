@@ -45,7 +45,7 @@
 | [data_move.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_data_move.h) | 公共 GM/L1/L0/UB 搬运模板、phase 重排及 cast 等向量原语 |
 | [utils.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_utils.h) | 协议与布局检查、几何计算、内存布局和 MMAD 包装 |
 | [transform.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_transform.h) | full-tap filter 打包、输入窗口、bias 与输出重排；分段输出的共同存储函数 |
-| [pipeline.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_pipeline.h) | full-tap、coarse 的 Cube 计算；DX 的 full-tap 调度 |
+| [pipeline.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_pipeline.h) | full-tap 的 Cube 计算；DX 的 full-tap 调度 |
 | [direct_dense.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_direct_dense.h) | DIRECT_DENSE 任务解码、group 扩维、矩阵计算、fold 和任务循环 |
 | [depthwise_segmented.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_depthwise_segmented.h) | depthwise phase/tap 边界、单段计算、串行和并行 phase 输出 |
 | [dense_segmented.h](../op_kernel/arch35/convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_dense_segmented.h) | dense 单段 filter 打包、通道分块计算、带 bias 输出 |
@@ -55,14 +55,14 @@
 
 Host 保留在 [op_host/op_tiling/arch35](../op_host/op_tiling/arch35)：`conv3d_backprop_input_v2_polyphase_tiling.cpp/.h` 负责选择、序列化及对外类；`_common.h` 定义 Plan、资源和具名常量；`_direct.cpp`、`_full_tap.cpp`、`_segmented.cpp` 分别构建三类 tiling 候选。Host 文件的拆分不等于 kernel 主模式数量。
 
-主模式只有 **DIRECT_DENSE（协议值 2）** 和 **PHASED（协议值 0）**。PHASED 内部通过编译期 `PhasedStrategy` 选择 ALL_PHASE、ONE_PHASE、COARSE、SERIAL_DEPTHWISE、PARALLEL_DEPTHWISE、DENSE_SEGMENTED；`persistL0` 是 full-tap depthwise 的附加策略。报表为分析性能保留更细的名称，不代表新增了八套任务框架。
+Transpose 主模式只有 **DIRECT_DENSE（协议值 2）** 和 **PHASED（协议值 0）**。PHASED 内部通过编译期 `PhasedStrategy` 选择 ONE_PHASE、SERIAL_DEPTHWISE、PARALLEL_DEPTHWISE、DENSE_SEGMENTED。Transpose 的 ALL_PHASE、COARSE 和 full-tap depthwise persistent L0 分支已移除；DX 保留原 full-tap 选择与协议。报表为分析性能保留更细的名称。
 
 ```mermaid
 flowchart TD
     H[Host 选择 Plan 并校验资源] --> E[conv3d_polyphase.h]
     E --> D[DIRECT_DENSE: ProcessDirectDense]
     E --> P[PHASED: ProcessPhased]
-    P --> F[Full tap: ALL_PHASE / ONE_PHASE / COARSE]
+    P --> F[Full tap: ONE_PHASE]
     P --> S[Segmented: depthwise / dense]
     D --> M[公共 PolyphaseDataMove 与向量原语]
     F --> M
@@ -134,7 +134,7 @@ Load3D 顺序读取递增输入窗口，而上述公式的输入索引随 tap �
 | DIRECT_DENSE 存量 | `N=G=1`，非 strict depthwise，正维度、通道整除 | 存量实现没有统一追加上述 768/64/dilation/output_padding 限制；仍需满足下面的调度准入 |
 | PHASED full-tap depthwise | `G=Cin=Cout, S=2, K=12, dilationW=1, L=R=0` | 无 bias；Transpose 要求 output_padding 全 0；DX 也可使用 |
 | PHASED segmented depthwise | `G=Cin=Cout, N>=1, 1<=S<=63, K>=1, dilationW=1, L/R>=0`，正确的正输出宽度 | 无 bias，output_padding 全 0；未显式设置通道 768 上限；只用于 Transpose |
-| PHASED full-tap dense / coarse | `G=1, Cin%16=0, Cin=2*Cout, 2<=S<=5, K=2*S, dilationW=1, L=R=0` | Transpose 要求有 bias、零 output_padding，且 Direct 未接走；DX 可使用不带 bias 的 full-tap，不用 coarse |
+| PHASED full-tap dense | `G=1, Cin%16=0, Cin=2*Cout, 2<=S<=5, K=2*S, dilationW=1, L=R=0` | Transpose 要求有 bias、零 output_padding，且 Direct 未接走；DX 可使用不带 bias 的 full-tap |
 | PHASED segmented dense | `G=1, N>=1, Cin/Cout∈[1,768], 1<=S<=63, K>=1, K%S=0, dilationW=1, L/R>=0` | 有 bias、零 output_padding、非 strict depthwise；Direct 和 strict full-tap 候选未接走时尝试 |
 
 strict depthwise 的定义只包括 multiplier=1。`G=Cin` 而 `Cout!=Cin` 的 multiplier 场景在该路由中属于非 strict depthwise，可以尝试 DIRECT_DENSE。
@@ -147,10 +147,10 @@ Transpose 非 depthwise 的顺序如下：
 
 1. `BuildDirectDense` 构建候选，再由 `RefineDirectDenseGroups` 尝试 group 扩维。
 2. Direct 候选存在时，以下任一条件允许选择：`N>1 || G>1`；`Cin>=768`；`K==1 && Cout==1`；无 bias 的 strict dense 且 `Cin>=96, Wo<=16384`；或任务只有一波且不属于“有 bias 的 strict dense”。
-3. Direct 未接走时，有 bias 的 strict dense 先尝试 coarse，再尝试 full-tap。
+3. Direct 未接走时，有 bias 的 strict dense 尝试 full-tap。
 4. 再尝试 expanded dense 的 segmented；仍失败则返回不适用，由其他库上模板继续选择。
 
-这是候选可构建条件、调度选择条件和资源条件的交集，不能仅看一条通道或 stride 判断宣称全部规格准入。DX 不执行 Direct、coarse 和扩展 segmented 的选择。
+这是候选可构建条件、调度选择条件和资源条件的交集，不能仅看一条通道或 stride 判断宣称全部规格准入。DX 不执行 Direct 和扩展 segmented 的选择。
 
 外部 tiling 注册优先级为 Polyphase 95、SmallKernel 96、KernelSplitFullLoad 97、KernelSplit 98、SmallShape 99、FullLoad 100、InnerProduct 101、通用 Transpose 102。当前 Polyphase 优先于 SmallShape。内部 `ALL_PHASE`/`A_FULL`/`B_FULL` 表示本实现的驻留选择，与外部 SmallShape、SmallKernel、FullLoad 模板不同。
 
@@ -191,32 +191,33 @@ Host 仅在原 group 任务超过可用核数时尝试扩维，`E<=min(16,G)`，
 
 ### 6.1 统一任务框架
 
-Transpose 由 `ProcessPhased<role, strategy, persistL0>` 处理任务；角色分为 AIC/CUBE、AIV0/OUTPUT、AIV1/FILTER。任务按 batch、输出通道块、phase 内空间块、phase group 排序。`ForEachActivePhase` 统一迭代 phase，`ForEachTapSegment` 统一迭代 capped tap 段，各角色按相同几何与有效范围生产、消费数据。
+Transpose 由 `ProcessPhased<role, strategy>` 处理任务；角色分为 AIC/CUBE、AIV0/OUTPUT、AIV1/FILTER。任务按 batch、输出通道块、phase 内空间块、phase group 排序。`ForEachActivePhase` 统一迭代 phase，`ForEachTapSegment` 统一迭代 capped tap 段，各角色按相同几何与有效范围生产、消费数据。
 
 full-tap 的 `tasks=N*nDim*mDim`。segmented 并行策略再乘 `dDim`；`coreNum` 不超过任务数和实际 AIC 数。这里的并行增加来自不相交输出 phase，`kDim` 始终为 1，不通过核间 Split-K、atomic 或 GM workspace 归约。
 
-### 6.2 full-tap：ALL_PHASE 与 ONE_PHASE
+### 6.2 Transpose full-tap：ONE_PHASE
 
-`BuildOriginal` 搜索 `baseM`（16～256，16 对齐）、`baseK`、空间 stripe 及两种 B1 驻留方式。逻辑 phase 宽度为 `Wi+q-1`，其中 `q=Kw/S`；输出通道块通常为 16。优先比较任务波数、空闲核槽、MMAD 次数，再比较搬运和对齐浪费。
+`BuildTransposeOnePhase` 搜索 `baseM`（16～256，16 对齐）、`baseK` 和空间 stripe，仅生成 ONE_PHASE。逻辑 phase 宽度为 `Wi+q-1`，其中 `q=Kw/S`；输出通道块为 16。dense 按实际轮转任务分配计算每个核的完整块和尾块工作量，依次比较任务波数、最忙核的 MMAD 次数、L0B 搬运调用数、Fixpipe 次数、矩阵计算量、搬运字节数，再比较总任务开销及空闲核槽。空闲核槽不再优先于块内循环开销，避免为了填满核而选取过小的 `baseM`。
 
 | 策略 | filter B1 | 执行顺序与输出 | 主要权衡 |
 | --- | --- | --- | --- |
-| ALL_PHASE | 一个 bank 包含全部 S 个 phase，两个 bank 轮换 | 一次准备整个任务的 filter；每个 `baseM` 子块计算所有 phase，随后输出 | 降低跨角色 phase 握手频次，B1 占用乘 S |
 | ONE_PHASE | 一个 bank 只含一个 phase，两个 bank 轮换 | 一个 phase 扫完 stripe 中的空间子块，再进入下个 phase；全部 phase 完成后输出 stripe | 节省 B1，但增加 phase 握手，输出 UB 与 stripe 长度相关 |
+
+新的评分只用于 Transpose strict dense full-tap。depthwise ONE_PHASE 沿用原评分；DX 仍由 `BuildOriginal` 搜索 ALL_PHASE/ONE_PHASE，保持既有行为。
 
 dense 用 NDDMA 直接组织 NZ filter，Cube 按 tap 和输入通道块累加，保留 FP32 到 AIV 后加 bias/cast。depthwise 将 16 个独立通道嵌入对角矩阵，Load3D 展开连续输入窗口，MMAD 后可在 Fixpipe 中转 BF16。输出 `S=2` 使用 Interleave，存量 `S=3/4/5` 使用 Gather 恢复连续 W。
 
-### 6.3 full-tap depthwise 的 persistent L0 协议
+### 6.3 ALL_PHASE 与 L0 复用的删除边界
 
-该标志只用于 Transpose 的无 bias full-tap depthwise、ALL_PHASE，要求 `nDim=ceil(Cout/16)=2`、任务落在一波且满足候选评估。Host 尝试把 `baseK` 扩至 fullK，并调整空间 stripe：MMAD 步数至少减少到参考方案的 3/4，关键运算与输入搬运指标不能超过参考的 5/4。
+Transpose 不再生成 ALL_PHASE 或 persistent L0 tiling，入口拒绝这两种旧协议组合；专用调度、事件生命周期及 Host 候选搜索已经删除。保留的 ALL_PHASE 协议常量和资源计算服务于 DX，不表示 Transpose 仍有此分支。
 
-kernel 在核生命周期开始时初始化两组 L0A/B bank 事件，跨 phase/任务保持 K tile ordinal，结束时统一收尾，减少每个 phase 的重复初始化。这里“persistent”主要指 L0 bank 的同步状态和调度持续使用，**不表示不同 phase 的 filter 永久驻留 L0、不再搬运**。
+此前独立实验中的 dense L1→L0B 批量搬运及 L0B 驻留复用未合入。当前 ONE_PHASE 仍使用公共搬运函数和原有双缓冲同步。
 
-### 6.4 dense COARSE
+### 6.4 COARSE 删除状态
 
-仅在 strict dense 且 `Wi<=1520`、资源允许时尝试。输出通道块由 16 增至 32，`baseK<=256`；按输入通道 chunk 将该 chunk 的全部 kernel tap 直接 GM→B1，AIC 跨 phase 复用该 chunk，L0C 为不同 phase 保留各自累加区域。
+2026-10-19 按用户选择物理删除 COARSE 的 Host 选择、kernel 策略和专用计算/搬运/同步 helper。DIRECT group-enlarge 保留；strict dense 接续既有 full-tap，资源不满足时沿既有 segmented 或外部模板回退。
 
-该路径不用 AIV1 打包 filter；AIC 交替预取两个 B1 bank。AIV0 对完成的所有 phase 加 bias、cast、重排并写回。较少的 filter 打包和通道任务可降低开销，但 L0C 需求随 S 增长，UB 也需要 32 通道输出；代码保留的两处条件 `PIPE_ALL` 仍是潜在开销点。
+验证范围仅为原 COARSE 的 row-95/103/106/144/146，同次性能调用检查最终 repeat 精度与越界，并映射每例全部十次目标调用；不代表全参数域重新验收。结果、真实路由及抖动限制见[本轮性能比较](/home/l00878086/dev/ops-test-kit/record/conv1d_admission_20261010/coarse-removal-20261019/implementation/final-performance-comparison.md)和[功能验收](/home/l00878086/dev/ops-test-kit/record/conv1d_admission_20261010/coarse-removal-20261019/implementation/final-functional-regression.md)。
 
 ### 6.5 depthwise SERIAL_DEPTHWISE
 
@@ -291,10 +292,10 @@ Host 从平台读取真实 AIC/AIV 数和 L1、L0A/B/C、UB 容量。通道对�
 | --- | --- |
 | `reserved[0]` | 协议版本 2 |
 | `reserved[1]` | PHASED=0，DIRECT_DENSE=2；旧的独立 general depthwise 模式已移除 |
-| `reserved[2]` / `enableFullLoad` | PHASED：ALL_PHASE=1、ONE_PHASE=2；Direct：A_FULL=1、B_FULL=2、AB_FULL=3，0 表示均不全驻留 |
-| `reserved[3]` | bias=0x01，dense=0x02，coarse=0x04，persistL0=0x08，dualAiv=0x10，segmentedDW=0x20，parallelDW=0x40，segmentedDense=0x80 |
+| `reserved[2]` / `enableFullLoad` | Transpose PHASED：仅 ONE_PHASE=2；DX 还支持 ALL_PHASE=1；Direct：A_FULL=1、B_FULL=2、AB_FULL=3，0 表示均不全驻留 |
+| `reserved[3]` | bias=0x01，dense=0x02，0x04 已退休保留并拒绝，0x08 为旧 persistL0 位（Transpose 拒绝），dualAiv=0x10，segmentedDW=0x20，parallelDW=0x40，segmentedDense=0x80 |
 
-常用组合：Direct 无 bias SINGLE/DUAL 为 0x02/0x12，有 bias 再加 0x01；DW segmented 为 0x20，并行版本为 0x60；dense segmented 为 0x83；带 bias full-tap dense 为 0x03，coarse 为 0x07。flag 必须结合 mode 与 residency 解码。
+常用组合：Direct 无 bias SINGLE/DUAL 为 0x02/0x12，有 bias 再加 0x01；DW segmented 为 0x20，并行版本为 0x60；dense segmented 为 0x83；带 bias full-tap dense 为 0x03；含退休 0x04 位的旧组合一律拒绝。flag 必须结合 mode 与 residency 解码。
 
 | 字段 | PHASED | DIRECT_DENSE |
 | --- | --- | --- |
@@ -312,9 +313,9 @@ Host 从平台读取真实 AIC/AIV 数和 L1、L0A/B/C、UB 容量。通道对�
 
 ## 9. 测试结果、交付状态与后续维护
 
-### 9.1 本次目录移动之前的完整测试
+### 9.1 COARSE 删除及目录移动之前的完整测试
 
-2026-10-18 的完整集合为 312 例，包含原 CSV 的全部 124 例。独立精度/越界测试 312/312 通过；性能采集的精度/越界也为 312/312，通过 3432 次 warmup 和 3120 次计时目标调用。原 CANN 有效 baseline 为 311 例，`PDENSE-043` 原包失败，候选耗时 24.001 μs，ratio 留空。
+以下为删除前历史结果，不能替代当前代码验收。2026-10-18 的完整集合为 312 例，包含原 CSV 的全部 124 例。独立精度/越界测试 312/312 通过；性能采集的精度/越界也为 312/312，通过 3432 次 warmup 和 3120 次计时目标调用。原 CANN 有效 baseline 为 311 例，`PDENSE-043` 原包失败，候选耗时 24.001 μs，ratio 留空。
 
 | 实际路由 | 用例数 | 对原 CANN 的有效退化数 |
 | --- | ---: | ---: |
@@ -350,4 +351,6 @@ Host 从平台读取真实 AIC/AIV 数和 L1、L0A/B/C、UB 容量。通道对�
 
 新增策略应优先扩展既有 Plan、统一 task/phase/segment 遍历和 `PolyphaseDataMove`，保持两种主模式。新增搬运接口必须注明 stride、offset、长度的单位，并由调用方维持相同的 buffer 生命周期和同步顺序。修改任一模式前，应同步审查 Host 资源公式、序列化字段、kernel 校验与真实加载产物。
 
-后续需继续解决 FP16、新模板覆盖缺口、未达到 1.1× 的规格以及原有有效退化。此前检视保留的容量常量整合、SetFlag/WaitFlag 向 Mutex 迁移建议、coarse 的条件 PIPE_ALL、Direct fold 内运行时 bias 分支也仍然有效；本次目录整理没有改变这些行为。
+2026-10-19 合入 Transpose ALL_PHASE 删除及新的 dense ONE_PHASE 评分。此前独立版本中，原 ALL_PHASE 的 92 例同次性能调用精度/越界通过，新评分的 7 例同次性能调用精度/越界通过；共享负载下的耗时不能据此宣称全量达到 1.1×。master rebase 后的编译和 Host 路由检查也不替代设备回归。
+
+后续需继续解决 FP16、新模板覆盖缺口、未达到 1.1× 的规格以及原有有效退化。此前检视保留的容量常量整合、SetFlag/WaitFlag 向 Mutex 迁移建议、Direct fold 内运行时 bias 分支也仍然有效。

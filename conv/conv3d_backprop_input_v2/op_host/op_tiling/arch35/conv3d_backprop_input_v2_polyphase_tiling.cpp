@@ -97,7 +97,7 @@ bool PlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources&
                work != 0U && plan.channels != 0U && plan.ka != 0U && plan.kb != 0U &&
                (plan.enlarge == 1U || DirectDenseGroupsFit(run, resources, plan));
     }
-    return (!plan.persistL0 || (!bias && !dense && !plan.coarse && plan.residency == ALL_PHASES)) &&
+    return (!plan.persistL0 || (!bias && !dense && plan.residency == ALL_PHASES)) &&
            (dense ? run.groups == 1 : IsDepthwise(run));
 }
 
@@ -175,8 +175,8 @@ void SetCoreTiling(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& pla
     data.set_nDim(plan.nDim);
     data.set_dDim(plan.phaseGroups);
     data.set_coreNum(plan.coreNum);
-    data.set_al0Pbuffer(plan.coarse ? 1U : DOUBLE_BUFFER);
-    data.set_bl0Pbuffer(plan.coarse ? 1U : DOUBLE_BUFFER);
+    data.set_al0Pbuffer(DOUBLE_BUFFER);
+    data.set_bl0Pbuffer(DOUBLE_BUFFER);
     data.set_cl0Pbuffer(1U);
     data.set_al1Pbuffer(dimensions.al1);
     data.set_bl1Pbuffer(dimensions.bl1);
@@ -249,9 +249,8 @@ void SetProtocolFlags(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& 
     reserved[MODE_INDEX] = static_cast<uint8_t>(plan.mode);
     reserved[RESIDENCY_INDEX] = plan.residency;
     reserved[FLAGS_INDEX] = static_cast<uint8_t>(
-        (bias ? BIAS_FLAG : 0U) | (dense ? DENSE_FLAG : 0U) | (plan.coarse ? COARSE_FLAG : 0U) |
-        (plan.persistL0 ? PERSIST_L0_FLAG : 0U) | (dualAiv ? DUAL_AIV_FLAG : 0U) |
-        (plan.segmentedDepthwise ? SEGMENTED_DEPTHWISE_FLAG : 0U) |
+        (bias ? BIAS_FLAG : 0U) | (dense ? DENSE_FLAG : 0U) | (plan.persistL0 ? PERSIST_L0_FLAG : 0U) |
+        (dualAiv ? DUAL_AIV_FLAG : 0U) | (plan.segmentedDepthwise ? SEGMENTED_DEPTHWISE_FLAG : 0U) |
         (plan.segmentedDepthwise && plan.phaseGroups > 1U ? SEGMENTED_PARALLEL_FLAG : 0U) |
         (plan.segmentedDense ? SEGMENTED_DENSE_FLAG : 0U));
     data.set_reserved(reserved);
@@ -271,21 +270,27 @@ bool Serialize(const Conv3dBpInputV2RunInfo& run, bool bias, const Plan& plan,
     return true;
 }
 
-bool BuildDepthwisePlan(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& run, bool bias,
-                        const Resources& resources, bool transpose, Plan& plan)
+bool BuildDepthwisePlan(const Conv3dBpInputV2RunInfo& run, bool bias, const Resources& resources, Plan& plan)
 {
     const bool strictDepthwise = IsStrictDepthwise(run, bias);
-    if (transpose && !HasZeroTransposeOutputPadding(context)) {
+    if (strictDepthwise && BuildOriginal(run, resources, false, plan)) {
+        plan.mode = Mode::PHASED;
+    } else {
         return false;
     }
-    if (strictDepthwise && BuildOriginal(run, resources, false, plan)) {
-        Plan persistent{};
-        if (transpose && RefinePersistentL0(run, resources, plan, persistent)) {
-            plan = persistent;
-            plan.persistL0 = true;
-        }
+    return true;
+}
+
+bool BuildTransposeDepthwisePlan(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& run, bool bias,
+                                 const Resources& resources, Plan& plan)
+{
+    const bool strictDepthwise = IsStrictDepthwise(run, bias);
+    if (!HasZeroTransposeOutputPadding(context)) {
+        return false;
+    }
+    if (strictDepthwise && BuildTransposeOnePhase(run, resources, false, plan)) {
         plan.mode = Mode::PHASED;
-    } else if (transpose && BuildSegmentedDepthwise(run, bias, resources, plan)) {
+    } else if (BuildSegmentedDepthwise(run, bias, resources, plan)) {
         plan.mode = Mode::PHASED;
     } else {
         return false;
@@ -313,7 +318,7 @@ bool BuildTransposeDensePlan(const gert::TilingContext* context, const Conv3dBpI
         plan = direct;
         plan.mode = Mode::DIRECT_DENSE;
     } else if (strictDense && bias && HasZeroTransposeOutputPadding(context) &&
-               (BuildCoarse(run, resources, plan) || BuildOriginal(run, resources, true, plan))) {
+               BuildTransposeOnePhase(run, resources, true, plan)) {
         plan.mode = Mode::PHASED;
     } else if (HasZeroTransposeOutputPadding(context) && BuildSegmentedDense(run, bias, resources, plan)) {
         plan.mode = Mode::PHASED;
@@ -328,7 +333,8 @@ bool SelectPlan(const gert::TilingContext* context, optiling::OpTypeV2 opType, c
 {
     const bool transpose = opType == optiling::OpTypeV2::kConv3DTransposeV2;
     if (IsDepthwise(run)) {
-        return BuildDepthwisePlan(context, run, bias, resources, transpose, plan);
+        return transpose ? BuildTransposeDepthwisePlan(context, run, bias, resources, plan) :
+                           BuildDepthwisePlan(run, bias, resources, plan);
     }
     if (transpose) {
         return BuildTransposeDensePlan(context, run, bias, resources, plan);

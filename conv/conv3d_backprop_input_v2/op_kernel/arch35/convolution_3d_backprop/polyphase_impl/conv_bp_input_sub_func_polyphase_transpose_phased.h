@@ -18,68 +18,40 @@
 
 // PHASED task, phase and tap-segment scheduling.
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0>
-__aicore__ inline void ProcessFullTapPhase(const PhasedTaskDescriptor& work, uint32_t phase, uint32_t inner,
-                                           uint32_t curM, uint32_t outputBank, PhasedCoreState& state) const
+template <PolyphaseRole role>
+__aicore__ inline void ProcessFullTapPhase(const PhasedTaskDescriptor& work, uint32_t phase, uint32_t outputBank,
+                                           PhasedCoreState& state) const
 {
     const auto& geometry = work.geometry;
-    const uint32_t bBank = strategy == PhasedStrategy::ALL_PHASE ? static_cast<uint32_t>(work.round & 1U) :
-                                                                   state.filterPhaseOrdinal++ & 1U;
-    const uint32_t bOffset = GetB1OffsetBytes() +
-                             (bBank * GetB1BankElements() +
-                              (strategy == PhasedStrategy::ALL_PHASE ? phase * GetPhaseB1Elements() : 0U)) *
-                                 sizeof(T);
+    const uint32_t bBank = state.filterPhaseOrdinal++ & 1U;
+    const uint32_t bOffset = GetB1OffsetBytes() + bBank * GetB1BankElements() * sizeof(T);
     if constexpr (role == PolyphaseRole::CUBE) {
-        if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
-        }
+        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
         LocalTensor<T> a1(TPosition::A1, 0, GetA1Elements());
         LocalTensor<T> b1(TPosition::B1, bOffset, GetPhaseB1Elements());
-        if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-            ComputePhaseTileToUb<persistL0>(geometry, inner, curM,
-                                            Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0), outputBank,
-                                            phase, 0U, a1, b1, state.fullTapKTileOrdinal);
-        } else {
-            const uint32_t stripeAlign = Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM),
-                                                                        POLYPHASE_C0);
-            for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
-                const uint32_t curM = MinU32(tiling_->baseM, geometry.curJ - inner);
-                ComputePhaseTileToUb<persistL0>(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1,
-                                                state.fullTapKTileOrdinal);
-            }
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
+        const uint32_t stripeAlign = Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM),
+                                                                    POLYPHASE_C0);
+        for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
+            const uint32_t curM = MinU32(tiling_->baseM, geometry.curJ - inner);
+            ComputePhaseTileToUb<false>(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1,
+                                        state.fullTapKTileOrdinal);
         }
+        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
     } else {
-        if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bBank);
-        }
+        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bBank);
         PackPhaseFilter(geometry, phase, bOffset);
-        if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bBank);
-        }
+        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bBank);
     }
 }
 
 template <PhasedStrategy strategy>
-__aicore__ inline void StorePhasedOutput(const PhasedTaskDescriptor& work, uint32_t inner, uint32_t curM, uint32_t bank,
-                                         bool* biasReady, PhasedCoreState& state) const
+__aicore__ inline void StorePhasedOutput(const PhasedTaskDescriptor& work, uint32_t bank, PhasedCoreState& state) const
 {
     const auto& geometry = work.geometry;
-    if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-        const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0);
-        TransformAndStore(geometry, inner, curM, mAlign, bank, !biasReady[bank]);
-        biasReady[bank] = true;
-    } else if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
+    if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
         const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM),
                                                                POLYPHASE_C0);
         TransformAndStore(geometry, 0, geometry.curJ, mAlign, bank, IsDenseNzIngress());
-    } else if constexpr (strategy == PhasedStrategy::COARSE) {
-        PolyphaseWorkGeometry tile;
-        DeriveInnerGeometry(geometry, inner, tile);
-        TransformAndStore(tile, 0, tile.curJ, tiling_->baseM, bank, true);
-        if (tiling_->singleCoreM != tiling_->baseM || work.round + 1U < work.rounds) {
-            PipeBarrier<PIPE_ALL>();
-        }
     } else if constexpr (strategy == PhasedStrategy::DENSE_SEGMENTED) {
         const auto output = DenseSegmentedOutput(geometry, work.phaseGroup);
         DenseSegmentedStore(geometry, output, bank);
@@ -94,29 +66,14 @@ __aicore__ inline void StorePhasedOutput(const PhasedTaskDescriptor& work, uint3
     }
 }
 
-template <PhasedStrategy strategy, bool persistL0>
-__aicore__ inline void RunPhasedCubeTile(const PhasedTaskDescriptor& work, PhasedCoreState& state, uint32_t inner,
-                                         uint32_t curM, uint32_t bank) const
+template <PhasedStrategy strategy>
+__aicore__ inline void RunPhasedCubeTile(const PhasedTaskDescriptor& work, PhasedCoreState& state, uint32_t bank) const
 {
-    const auto& geometry = work.geometry;
-    PolyphaseWorkGeometry tile;
-    if constexpr (strategy == PhasedStrategy::COARSE) {
-        DeriveInnerGeometry(geometry, inner, tile);
-        LocalTensor<T> a1(TPosition::A1, 0U, GetA1Elements());
-        if (tiling_->mDim != 1U || tiling_->singleCoreM != tiling_->baseM || tile.batchIdx != state.cachedBatch) {
-            LoadA1(tile, a1);
-            state.cachedBatch = tile.batchIdx;
-        }
-    }
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(bank);
-    if constexpr (strategy == PhasedStrategy::COARSE) {
-        ComputeCoarseOutput(tile, work.round, work.rounds);
-    } else {
-        if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
-            state.filterPhaseOrdinal = static_cast<uint32_t>(work.round * tiling_->stepKb);
-        }
-        ForEachActivePhase<PolyphaseRole::CUBE, strategy, persistL0>(work, inner, curM, bank, state);
+    if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
+        state.filterPhaseOrdinal = static_cast<uint32_t>(work.round * tiling_->stepKb);
     }
+    ForEachActivePhase<PolyphaseRole::CUBE, strategy>(work, bank, state);
     CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(bank);
 }
 
@@ -124,60 +81,30 @@ template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void PreparePhasedTaskInput(const PhasedTaskDescriptor& work) const
 {
     const auto& geometry = work.geometry;
-    const uint32_t workBank = static_cast<uint32_t>(work.round & 1U);
-    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>() && strategy != PhasedStrategy::COARSE) {
+    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>()) {
         WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
         LocalTensor<T> a1(TPosition::A1, 0, GetA1Elements());
         LoadA1(geometry, a1);
         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-        if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + workBank);
-        }
     }
 }
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0>
+template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void RunPhasedTask(const PhasedTaskDescriptor& work, PhasedCoreState& state) const
 {
-    const auto& geometry = work.geometry;
     const uint32_t workBank = static_cast<uint32_t>(work.round & 1U);
     PreparePhasedTaskInput<role, strategy>(work);
     if constexpr (role == PolyphaseRole::FILTER) {
-        if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(workBank);
-        }
-        ForEachActivePhase<role, strategy, persistL0>(work, 0U, geometry.curJ, 0U, state);
-        if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(workBank);
-        }
+        ForEachActivePhase<role, strategy>(work, 0U, state);
+    } else if constexpr (role == PolyphaseRole::CUBE) {
+        RunPhasedCubeTile<strategy>(work, state, workBank);
     } else {
-        bool biasReady[POLYPHASE_DOUBLE_BUFFER] = {false, false};
-        constexpr bool splitOutputTiles = strategy == PhasedStrategy::ALL_PHASE || strategy == PhasedStrategy::COARSE;
-        const uint32_t span = splitOutputTiles ? geometry.curJ : 1U;
-        const uint32_t step = splitOutputTiles ? tiling_->baseM : 1U;
-        // Cube produces each output tile; AIV0 stores it and releases the buffer.
-        for (uint32_t inner = 0U; inner < span; inner += step) {
-            const uint32_t curM = splitOutputTiles ? MinU32(tiling_->baseM, geometry.curJ - inner) : geometry.curJ;
-            const uint32_t bank = strategy == PhasedStrategy::ALL_PHASE ? state.outputTileOrdinal & 1U :
-                                  strategy == PhasedStrategy::COARSE    ? 0U :
-                                                                          workBank;
-            if constexpr (role == PolyphaseRole::CUBE) {
-                RunPhasedCubeTile<strategy, persistL0>(work, state, inner, curM, bank);
-            } else {
-                CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(bank);
-                StorePhasedOutput<strategy>(work, inner, curM, bank, biasReady, state);
-                CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-            }
-            if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-                ++state.outputTileOrdinal;
-            }
-        }
+        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(workBank);
+        StorePhasedOutput<strategy>(work, workBank, state);
+        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(workBank);
     }
-    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>() && strategy != PhasedStrategy::COARSE) {
-        if constexpr (strategy == PhasedStrategy::ALL_PHASE) {
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + workBank);
-        }
+    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>()) {
         SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
     }
 }
@@ -272,9 +199,9 @@ __aicore__ inline SegmentedPhaseIterator ActivePhases(const PhasedTaskDescriptor
     }
 }
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0>
-__aicore__ inline void ForEachActivePhase(const PhasedTaskDescriptor& work, uint32_t inner, uint32_t curM,
-                                          uint32_t outputBank, PhasedCoreState& state) const
+template <PolyphaseRole role, PhasedStrategy strategy>
+__aicore__ inline void ForEachActivePhase(const PhasedTaskDescriptor& work, uint32_t outputBank,
+                                          PhasedCoreState& state) const
 {
     uint32_t phaseBase;
     auto iterator = ActivePhases<strategy>(work, phaseBase);
@@ -295,7 +222,7 @@ __aicore__ inline void ForEachActivePhase(const PhasedTaskDescriptor& work, uint
             }
         } else {
             // Full-tap computes the whole phase in one call.
-            ProcessFullTapPhase<role, strategy, persistL0>(work, phase, inner, curM, outputBank, state);
+            ProcessFullTapPhase<role>(work, phase, outputBank, state);
         }
     }
 }
@@ -310,13 +237,12 @@ __aicore__ inline uint32_t GetPhaseGroupCount() const
 }
 
 template <PhasedStrategy strategy>
-__aicore__ inline PhasedTaskDescriptor DecodePhasedTask(uint64_t task, uint64_t round, uint64_t rounds) const
+__aicore__ inline PhasedTaskDescriptor DecodePhasedTask(uint64_t task, uint64_t round) const
 {
     PhasedTaskDescriptor work;
     const uint32_t phaseGroups = GetPhaseGroupCount<strategy>();
     work.phaseGroup = static_cast<uint32_t>(task % phaseGroups);
     work.round = round;
-    work.rounds = rounds;
     const uint64_t basic = task / phaseGroups;
     const uint64_t perBatch = static_cast<uint64_t>(tiling_->nDim) * tiling_->mDim;
     const uint64_t remainder = basic % perBatch;
@@ -342,25 +268,17 @@ __aicore__ inline PhasedTaskDescriptor DecodePhasedTask(uint64_t task, uint64_t 
     return work;
 }
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0>
+template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void InitPhasedSync() const
 {
     if constexpr (role == PolyphaseRole::CUBE) {
-        if constexpr (strategy == PhasedStrategy::COARSE) {
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
-            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        } else if constexpr (IsCappedStrategy<strategy>()) {
+        if constexpr (IsCappedStrategy<strategy>()) {
             SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             SeedAicProtocol();
         } else {
-            if constexpr (persistL0) {
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-            }
             SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             SeedAicProtocol();
@@ -381,21 +299,16 @@ __aicore__ inline void InitPhasedSync() const
     }
 }
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0>
+template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void DrainPhasedSync() const
 {
     if constexpr (role == PolyphaseRole::CUBE) {
         WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        if constexpr (strategy == PhasedStrategy::COARSE) {
-            WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
+        if constexpr (IsCappedStrategy<strategy>()) {
             WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        } else {
-            if constexpr (persistL0 || IsCappedStrategy<strategy>()) {
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-            }
-            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
         }
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         DrainAicProtocol();
     } else if constexpr (role == PolyphaseRole::FILTER) {
         CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(0);
@@ -403,7 +316,7 @@ __aicore__ inline void DrainPhasedSync() const
     }
 }
 
-template <PolyphaseRole role, PhasedStrategy strategy, bool persistL0 = false>
+template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void ProcessPhased()
 {
     if constexpr (strategy == PhasedStrategy::DENSE_SEGMENTED) {
@@ -412,10 +325,8 @@ __aicore__ inline void ProcessPhased()
         PrepareDepthwiseSegmentedMemory<true>();
     } else if constexpr (strategy == PhasedStrategy::SERIAL_DEPTHWISE) {
         PrepareDepthwiseSegmentedMemory<false>();
-    } else if constexpr (persistL0) {
-        PrepareMemoryLayout(false, false);
     } else {
-        PrepareMemoryLayout(IsDenseNzIngress(), IsCoarseFilterMode());
+        PrepareMemoryLayout(IsDenseNzIngress());
     }
     const uint64_t block = GetAicBlockIdx();
     const uint64_t tasks = static_cast<uint64_t>(tiling_->batch) * tiling_->nDim * tiling_->mDim *
@@ -423,20 +334,16 @@ __aicore__ inline void ProcessPhased()
     if (tasks == 0U || tiling_->coreNum == 0U || tiling_->coreNum > tasks || block >= tiling_->coreNum) {
         return;
     }
-    if constexpr (role == PolyphaseRole::FILTER && strategy == PhasedStrategy::COARSE) {
-        return;
-    }
     const uint64_t rounds = 1U + (tasks - 1U - block) / tiling_->coreNum;
     PhasedCoreState state;
-    state.cachedBatch = tiling_->batch;
-    InitPhasedSync<role, strategy, persistL0>();
+    InitPhasedSync<role, strategy>();
     // Tasks are ordered by batch, channel tile, spatial tile, then phase group.
     uint64_t task = block;
     for (uint64_t round = 0U; round < rounds; ++round, task += tiling_->coreNum) {
-        const auto work = DecodePhasedTask<strategy>(task, round, rounds);
-        RunPhasedTask<role, strategy, persistL0>(work, state);
+        const auto work = DecodePhasedTask<strategy>(task, round);
+        RunPhasedTask<role, strategy>(work, state);
     }
-    DrainPhasedSync<role, strategy, persistL0>();
+    DrainPhasedSync<role, strategy>();
 }
 
 template <PolyphaseRole role>
@@ -450,12 +357,6 @@ __aicore__ inline void DispatchPhased()
         } else {
             ProcessPhased<role, PhasedStrategy::SERIAL_DEPTHWISE>();
         }
-    } else if ((tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_PERSIST_L0_FLAG) != 0U) {
-        ProcessPhased<role, PhasedStrategy::ALL_PHASE, true>();
-    } else if (IsCoarseFilterMode()) {
-        ProcessPhased<role, PhasedStrategy::COARSE>();
-    } else if (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1) {
-        ProcessPhased<role, PhasedStrategy::ALL_PHASE>();
     } else {
         ProcessPhased<role, PhasedStrategy::ONE_PHASE>();
     }

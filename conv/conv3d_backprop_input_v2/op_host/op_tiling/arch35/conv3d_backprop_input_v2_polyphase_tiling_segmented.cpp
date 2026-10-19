@@ -247,7 +247,7 @@ bool SegmentedPlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, const R
                serial.coreNum == plan.coreNum;
     }
     uint64_t tasks = 0U;
-    return IsSegmentedDepthwise(run, bias) && plan.mode == Mode::PHASED && !plan.coarse && !plan.persistL0 &&
+    return IsSegmentedDepthwise(run, bias) && plan.mode == Mode::PHASED && !plan.persistL0 &&
            plan.residency == ONE_PHASE && plan.baseN == CUBE_BLOCK && plan.baseK == CUBE_BLOCK * plan.ka &&
            plan.fullK == plan.baseK && plan.kSegments == 1U && plan.kTail == plan.baseK &&
            plan.singleCoreM == plan.baseM && SegmentedFits(run, resources, plan.baseM, plan.ka) &&
@@ -370,13 +370,13 @@ bool DenseSegmentedPlanContract(const Conv3dBpInputV2RunInfo& run, bool bias, co
 {
     Plan expected{};
     return BuildSegmentedDense(run, bias, resources, expected) && plan.mode == Mode::PHASED &&
-           !plan.segmentedDepthwise && !plan.coarse && !plan.persistL0 && plan.enlarge == 1U &&
-           plan.residency == expected.residency && plan.baseM == expected.baseM && plan.baseN == expected.baseN &&
-           plan.baseK == expected.baseK && plan.singleCoreM == expected.singleCoreM &&
-           plan.channels == expected.channels && plan.ka == expected.ka && plan.kb == expected.kb &&
-           plan.mDim == expected.mDim && plan.nDim == expected.nDim && plan.phaseGroups == expected.phaseGroups &&
-           plan.phaseWidth == expected.phaseWidth && plan.coreNum == expected.coreNum && plan.fullK == expected.fullK &&
-           plan.kSegments == expected.kSegments && plan.kTail == expected.kTail;
+           !plan.segmentedDepthwise && !plan.persistL0 && plan.enlarge == 1U && plan.residency == expected.residency &&
+           plan.baseM == expected.baseM && plan.baseN == expected.baseN && plan.baseK == expected.baseK &&
+           plan.singleCoreM == expected.singleCoreM && plan.channels == expected.channels && plan.ka == expected.ka &&
+           plan.kb == expected.kb && plan.mDim == expected.mDim && plan.nDim == expected.nDim &&
+           plan.phaseGroups == expected.phaseGroups && plan.phaseWidth == expected.phaseWidth &&
+           plan.coreNum == expected.coreNum && plan.fullK == expected.fullK && plan.kSegments == expected.kSegments &&
+           plan.kTail == expected.kTail;
 }
 
 } // namespace Polyphase

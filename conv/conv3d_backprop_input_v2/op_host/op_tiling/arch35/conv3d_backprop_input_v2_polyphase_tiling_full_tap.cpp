@@ -178,168 +178,137 @@ bool BuildOriginal(const Conv3dBpInputV2RunInfo& run, const Resources& resources
     return search.found && SetSegments(fullK, plan.baseK, plan);
 }
 
-uint64_t CoarseUbBytes(uint64_t stride, uint64_t baseM)
+namespace {
+struct TransposeCoreCost {
+    uint64_t mmads = 0U;
+    uint64_t l0bCalls = 0U;
+    uint64_t fixpipes = 0U;
+    uint64_t macBlocks = 0U;
+    uint64_t transferBytes = 0U;
+};
+
+uint64_t CountTransposeSpatialTails(uint64_t repeats, uint64_t mDim, uint64_t cores, uint64_t core)
 {
-    // Match PrepareCoarseLayout: coarse uses one AIV0 bank with 32 output channels.
-    // FP32 phases, BF16 phases, output, bias and gather indices are simultaneously live.
-    constexpr uint64_t channels = COARSE_CHANNELS;
-    const uint64_t phaseElements = stride * channels * baseM;
-    const uint64_t outputElements = Ops::Base::CeilAlign<uint64_t>(stride * baseM, VECTOR_BYTES / BF16_BYTES);
-    uint64_t bytes = Ops::Base::CeilAlign<uint64_t>(phaseElements * sizeof(float), DATA_BLOCK_BYTES);
-    bytes += Ops::Base::CeilAlign<uint64_t>(phaseElements * sizeof(uint16_t), DATA_BLOCK_BYTES);
-    bytes += Ops::Base::CeilAlign<uint64_t>(channels * outputElements * sizeof(uint16_t), DATA_BLOCK_BYTES);
-    bytes += channels * sizeof(float);
-    bytes += Ops::Base::CeilAlign<uint64_t>(outputElements * sizeof(uint16_t), DATA_BLOCK_BYTES);
-    return Ops::Base::CeilAlign<uint64_t>(bytes, DATA_BLOCK_BYTES);
+    uint64_t tails = 0U;
+    for (uint64_t j = 0U; j < std::min(repeats, cores); ++j) {
+        if ((mDim - 1U + j * mDim) % cores == core) {
+            tails += 1U + (repeats - 1U - j) / cores;
+        }
+    }
+    return tails;
 }
 
-bool BuildCoarse(const Conv3dBpInputV2RunInfo& run, const Resources& resources, Plan& plan)
+TransposeCoreCost GetTransposeCoreCost(const Conv3dBpInputV2RunInfo& run, uint64_t baseM, uint64_t baseK,
+                                       uint64_t stripe, uint64_t tailWidth, uint64_t count, uint64_t tails)
 {
-    if (run.dedy_w > COARSE_INPUT_WIDTH_LIMIT || !IsStrictDense(run)) {
-        return false;
-    }
     const uint64_t q = run.kernel_w / run.stride_w;
-    uint64_t baseM = MAX_BASE_M;
-    while (baseM != 0U && CoarseUbBytes(run.stride_w, baseM) > resources.ub) {
-        baseM -= CUBE_BLOCK;
-    }
-    if (baseM == 0U) {
-        return false;
-    }
-    const uint64_t baseK = std::min<uint64_t>(MAX_COARSE_BASE_K, run.dedy_cout * q);
-    const uint64_t channelTile = baseK / q;
-    const uint64_t nDim = Ops::Base::CeilDiv<uint64_t>(run.dedx_cin, COARSE_CHANNELS);
-    const uint64_t mDim = Ops::Base::CeilDiv<uint64_t>(run.dedy_w + q - 1U, baseM);
+    const uint64_t channels = run.dedy_cout;
+    const uint64_t inner = (count - tails) * (stripe / baseM) + tails * Ops::Base::CeilDiv(tailWidth, baseM);
+    const uint64_t rows = (count - tails) * (stripe / CUBE_BLOCK) +
+                          tails * Ops::Base::CeilDiv(tailWidth, static_cast<uint64_t>(CUBE_BLOCK));
+    TransposeCoreCost cost;
+    cost.fixpipes = inner * run.stride_w;
+    cost.mmads = cost.fixpipes * q * Ops::Base::CeilDiv(channels, baseK / q);
+    cost.l0bCalls = cost.fixpipes * q * (channels / CUBE_BLOCK);
+    cost.macBlocks = rows * run.stride_w * q * (channels / CUBE_BLOCK);
+    cost.transferBytes = (rows * CUBE_BLOCK + count * (q - 1U)) * channels * BF16_BYTES +
+                         count * run.stride_w * CUBE_BLOCK * channels * q * BF16_BYTES;
+    return cost;
+}
+
+void RankTransposeDenseTile(OriginalSearch& search, uint64_t baseM, uint64_t baseK, uint64_t stripe)
+{
+    const auto& run = search.run;
+    const uint64_t q = run.kernel_w / run.stride_w;
+    const uint64_t width = run.dedy_w + q - 1U;
+    const uint64_t nDim = Ops::Base::CeilDiv<uint64_t>(run.dedx_cin, CUBE_BLOCK);
+    const uint64_t mDim = Ops::Base::CeilDiv(width, stripe);
     const uint64_t workPerBatch = nDim * mDim;
     if (workPerBatch == 0U || workPerBatch > UINT32_MAX ||
         static_cast<uint64_t>(run.batch_n) > UINT32_MAX / workPerBatch) {
-        return false;
+        return;
     }
     const uint64_t work = static_cast<uint64_t>(run.batch_n) * workPerBatch;
-    const uint64_t a1 = run.dedy_cout * (baseM + q - 1U) * sizeof(uint16_t);
-    const uint64_t b1 = channelTile * run.kernel_w * COARSE_CHANNELS * sizeof(uint16_t);
-    if (channelTile == 0U || channelTile % CUBE_BLOCK != 0U || a1 + DOUBLE_BUFFER * b1 > resources.l1 ||
-        baseM * channelTile * sizeof(uint16_t) > resources.l0a ||
-        COARSE_CHANNELS * channelTile * sizeof(uint16_t) > resources.l0b ||
-        baseM * COARSE_CHANNELS * sizeof(float) * run.stride_w > resources.l0c) {
-        return false;
+    const uint64_t cores = std::min(work, search.resources.cores);
+    const uint64_t waves = Ops::Base::CeilDiv(work, search.resources.cores);
+    const uint64_t repeats = static_cast<uint64_t>(run.batch_n) * nDim;
+    const uint64_t tailWidth = width - (mDim - 1U) * stripe;
+    TransposeCoreCost peak;
+    uint64_t totalMmads = 0U;
+    for (uint64_t core = 0U; core < cores; ++core) {
+        const uint64_t count = 1U + (work - 1U - core) / cores;
+        const uint64_t tails = CountTransposeSpatialTails(repeats, mDim, cores, core);
+        const auto cost = GetTransposeCoreCost(run, baseM, baseK, stripe, tailWidth, count, tails);
+        peak.mmads = std::max(peak.mmads, cost.mmads);
+        peak.l0bCalls = std::max(peak.l0bCalls, cost.l0bCalls);
+        peak.fixpipes = std::max(peak.fixpipes, cost.fixpipes);
+        peak.macBlocks = std::max(peak.macBlocks, cost.macBlocks);
+        peak.transferBytes = std::max(peak.transferBytes, cost.transferBytes);
+        totalMmads += cost.mmads;
     }
-    plan = {};
-    plan.baseM = baseM;
-    plan.baseN = COARSE_CHANNELS;
-    plan.baseK = baseK;
-    plan.singleCoreM = baseM;
-    plan.mDim = mDim;
-    plan.nDim = nDim;
-    plan.coreNum = std::min<uint64_t>(work, resources.cores);
-    plan.residency = ONE_PHASE;
-    plan.coarse = true;
-    return plan.coreNum != 0U && SetSegments(run.dedy_cout * q, baseK, plan);
+    const std::array<uint64_t, ORIGINAL_RANK_SIZE> score{waves,
+                                                         peak.mmads,
+                                                         peak.l0bCalls,
+                                                         peak.fixpipes,
+                                                         peak.macBlocks,
+                                                         peak.transferBytes,
+                                                         work * run.stride_w,
+                                                         totalMmads,
+                                                         waves * search.resources.cores - work,
+                                                         mDim * stripe - width,
+                                                         UINT64_MAX - baseK,
+                                                         UINT64_MAX - baseM};
+    if (!search.found || score < search.best) {
+        search.found = true;
+        search.best = score;
+        SetOriginalPlan(baseM, baseK, stripe, mDim, nDim, cores, ONE_PHASE, search.plan);
+    }
 }
 
-bool MeasurePersistentPlan(const Conv3dBpInputV2RunInfo& run, const Plan& candidate,
-                           std::array<uint64_t, METRIC_COUNT>& metrics)
+void SearchTransposeDenseStripes(OriginalSearch& search, uint64_t baseM, uint64_t baseK, uint64_t stripeEnd)
+{
+    for (uint64_t stripe = baseM; stripe <= stripeEnd; stripe += baseM) {
+        if (!OriginalFits(search.run, search.resources, search.dense, ONE_PHASE, baseM, baseK, stripe)) {
+            break;
+        }
+        RankTransposeDenseTile(search, baseM, baseK, stripe);
+    }
+}
+} // namespace
+
+bool BuildTransposeOnePhase(const Conv3dBpInputV2RunInfo& run, const Resources& resources, bool dense, Plan& plan)
 {
     const uint64_t q = run.kernel_w / run.stride_w;
+    const uint64_t alignedCout = dense ? run.dedy_cout : CUBE_BLOCK;
+    const uint64_t fullK = alignedCout * q;
+    const uint64_t kStep = q * CUBE_BLOCK;
+    const uint64_t outputTiles = dense ? run.dedx_cin : run.groups;
+    const uint64_t nDim = Ops::Base::CeilDiv(outputTiles, static_cast<uint64_t>(CUBE_BLOCK));
     const uint64_t width = run.dedy_w + q - 1U;
-    const uint64_t tasks = static_cast<uint64_t>(run.batch_n) * candidate.nDim * candidate.mDim;
-    if (tasks == 0U || tasks > candidate.coreNum || candidate.baseM == 0U || candidate.baseK == 0U ||
-        candidate.singleCoreM == 0U) {
+    const uint64_t available = resources.cores;
+    if (q == 0U || fullK > MAX_MMAD_K || fullK > UINT16_MAX || nDim == 0U || available == 0U) {
         return false;
     }
-    metrics = {};
-    for (uint64_t task = 0U; task < tasks; ++task) {
-        const uint64_t perBatch = candidate.nDim * candidate.mDim;
-        const uint64_t remainder = task % perBatch;
-        const uint64_t nIndex = remainder / candidate.mDim;
-        const uint64_t mIndex = remainder % candidate.mDim;
-        const uint64_t u = mIndex * candidate.singleCoreM;
-        const uint64_t n = nIndex * CUBE_BLOCK;
-        if (u >= width || n >= static_cast<uint64_t>(run.dedx_cin)) {
+    OriginalSearch search{run, resources, dense};
+    for (uint64_t baseM = MAX_BASE_M; baseM >= CUBE_BLOCK; baseM -= CUBE_BLOCK) {
+        const uint64_t shapeEnd = Ops::Base::CeilAlign<uint64_t>(width, baseM);
+        if (q - 1U > MAX_LOAD_WIDTH) {
+            continue;
+        }
+        const uint64_t fieldEnd = (MAX_LOAD_WIDTH - (q - 1U)) / baseM * baseM;
+        if (std::min(shapeEnd, fieldEnd) / baseM > MAX_LOAD_WIDTH / CUBE_BLOCK) {
             return false;
         }
-        const uint64_t currentWidth = std::min<uint64_t>(candidate.singleCoreM, width - u);
-        const uint64_t currentChannels = std::min<uint64_t>(CUBE_BLOCK, run.dedx_cin - n);
-        const uint64_t alignedWidth = Ops::Base::CeilAlign<uint64_t>(currentWidth, CUBE_BLOCK);
-        const uint64_t high = std::min<uint64_t>(run.dedy_w, u + alignedWidth);
-        const uint64_t low = u > q - 1U ? u - (q - 1U) : 0U;
-        const uint64_t validWidth = high > low ? high - low : 0U;
-        metrics[MMAD_STEPS] = std::max(
-            metrics[MMAD_STEPS],
-            Ops::Base::CeilDiv(currentWidth, static_cast<uint64_t>(candidate.baseM)) * run.stride_w *
-                Ops::Base::CeilDiv(static_cast<uint64_t>(candidate.fullK), static_cast<uint64_t>(candidate.baseK)));
-        metrics[CUBE_WORK] = std::max(metrics[CUBE_WORK],
-                                      BF16_BYTES * alignedWidth * CUBE_BLOCK * candidate.fullK * run.stride_w);
-        metrics[INPUT_BYTES] = std::max(metrics[INPUT_BYTES], BF16_ROW_BYTES * (candidate.singleCoreM + q - 1U));
-        metrics[VALID_INPUT_BYTES] = std::max(metrics[VALID_INPUT_BYTES], BF16_BYTES * currentChannels * validWidth);
-    }
-    metrics[OVERLAP_BYTES] = tasks * BF16_ROW_BYTES * (q - 1U);
-    metrics[FILTER_BYTES] = tasks * run.stride_w * CUBE_BLOCK * candidate.fullK * BF16_BYTES;
-    metrics[TASKS] = tasks;
-    return true;
-}
-
-Plan MakePersistentPlan(const Plan& reference, uint64_t baseM, uint64_t stripe, uint64_t mDim, uint64_t tasks)
-{
-    Plan candidate = reference;
-    candidate.baseM = baseM;
-    candidate.baseK = reference.fullK;
-    candidate.singleCoreM = stripe;
-    candidate.mDim = mDim;
-    candidate.coreNum = tasks;
-    candidate.residency = ALL_PHASES;
-    SetSegments(candidate.fullK, candidate.baseK, candidate);
-    return candidate;
-}
-
-bool RefinePersistentL0(const Conv3dBpInputV2RunInfo& run, const Resources& resources, const Plan& reference,
-                        Plan& plan)
-{
-    const uint64_t work = static_cast<uint64_t>(run.batch_n) * reference.nDim * reference.mDim;
-    const uint64_t available = resources.cores;
-    if (reference.nDim != PERSISTENT_N_DIM || work == 0U || work > available) {
-        return false;
-    }
-    const uint64_t q = run.kernel_w / run.stride_w;
-    const uint64_t width = run.dedy_w + q - 1U;
-    std::array<uint64_t, METRIC_COUNT> referenceMetrics{};
-    if (!MeasurePersistentPlan(run, reference, referenceMetrics)) {
-        return false;
-    }
-    bool found = false;
-    std::array<uint64_t, PERSISTENT_RANK_SIZE> best{};
-    for (uint64_t baseM = CUBE_BLOCK; baseM <= MAX_BASE_M; baseM += CUBE_BLOCK) {
-        for (uint64_t stripe = baseM; stripe <= MAX_LOAD_WIDTH - q + 1U; stripe += baseM) {
-            const uint64_t mDim = Ops::Base::CeilDiv(width, stripe);
-            const uint64_t tasks = static_cast<uint64_t>(run.batch_n) * reference.nDim * mDim;
-            if (tasks > available || !OriginalFits(run, resources, false, ALL_PHASES, baseM, reference.fullK, stripe)) {
-                continue;
-            }
-            const Plan candidate = MakePersistentPlan(reference, baseM, stripe, mDim, tasks);
-            std::array<uint64_t, METRIC_COUNT> metrics{};
-            if (!MeasurePersistentPlan(run, candidate, metrics) ||
-                REFINE_RATIO_DENOMINATOR * metrics[MMAD_STEPS] >
-                    PERSISTENT_MAX_STEPS_NUMERATOR * referenceMetrics[MMAD_STEPS] ||
-                REFINE_RATIO_DENOMINATOR * metrics[CUBE_WORK] >
-                    REFINE_MAX_OVERHEAD_NUMERATOR * referenceMetrics[CUBE_WORK] ||
-                REFINE_RATIO_DENOMINATOR * metrics[INPUT_BYTES] >
-                    REFINE_MAX_OVERHEAD_NUMERATOR * referenceMetrics[INPUT_BYTES] ||
-                REFINE_RATIO_DENOMINATOR * metrics[VALID_INPUT_BYTES] >
-                    REFINE_MAX_OVERHEAD_NUMERATOR * referenceMetrics[VALID_INPUT_BYTES]) {
-                continue;
-            }
-            const std::array<uint64_t, PERSISTENT_RANK_SIZE> rank{
-                metrics[MMAD_STEPS],          metrics[CUBE_WORK],    metrics[INPUT_BYTES],
-                metrics[OVERLAP_BYTES],       metrics[FILTER_BYTES], metrics[TASKS],
-                UINT64_MAX - candidate.baseK, UINT64_MAX - baseM,    stripe};
-            if (!found || rank < best) {
-                found = true;
-                best = rank;
-                plan = candidate;
+        for (uint64_t baseK = kStep; baseK <= fullK; baseK += kStep) {
+            if (dense) {
+                SearchTransposeDenseStripes(search, baseM, baseK, std::min(shapeEnd, fieldEnd));
+            } else {
+                SearchOriginalStripes(search, ONE_PHASE, baseM, baseK, std::min(shapeEnd, fieldEnd));
             }
         }
     }
-    return found;
+    plan = search.plan;
+    return search.found && SetSegments(fullK, plan.baseK, plan);
 }
 
 } // namespace Polyphase
