@@ -74,6 +74,24 @@ std::vector<ge::fusion::PatternUniqPtr> BuildBatchMatMulV2Patterns(const std::st
 
 bool GetTransposePermFromConst(const ge::GNode& transposeNode, std::vector<int64_t>& permValue);
 
+// The dtype override described by the compile option (aligned with the canndev OpCustomizeDtype).
+struct CustomizeDtype {
+    std::vector<ge::DataType> inputDtypes;
+    std::vector<ge::DataType> outputDtypes;
+};
+
+// Read the compile-time precision mode (atc --precision_mode, e.g. "force_fp16") from the pass
+// context. Returns an empty string when the option is absent (e.g. in the UT environment), the
+// caller skips the precision-reduction logic accordingly.
+std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext);
+
+// Parse the compile option customize_dtypes and query the dtype override by the operator type
+// or by the operator instance name. Returns false when no override is specified.
+bool GetCustomizeDtypeByOpType(const ge::CustomPassContext& passContext, const std::string& opType,
+                               CustomizeDtype& customDtype);
+bool GetCustomizeDtypeByOpName(const ge::CustomPassContext& passContext, const std::string& opName,
+                               CustomizeDtype& customDtype);
+
 } // namespace ops
 
 #endif // NN_MATMUL_FUSION_UTILS_PASS_H
