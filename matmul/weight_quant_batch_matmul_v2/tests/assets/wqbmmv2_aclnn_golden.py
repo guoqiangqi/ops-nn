@@ -116,7 +116,7 @@ def _preprocess_scale_dtype(np_args, tensor_dtypes, kwargs):
         tensor_dtypes[2] if tensor_dtypes and len(tensor_dtypes) > 2 else None
     )
     if scale_dtype_str == "float8_e8m0" and np_args[2] is not None:
-        np_args[2] = np_args[2].astype(_util.np_mx_scale)
+        np_args[2] = np_args[2].astype(_util.np_fp8_e8m0)
         np_args[2] = _util.sanitize_e8m0_scale(
             np_args[2],
             kwargs.get("testcase_name", "unknown"),

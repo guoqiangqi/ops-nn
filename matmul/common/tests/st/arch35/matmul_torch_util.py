@@ -13,7 +13,8 @@
 torch <-> numpy 桥接。
 
 matmul golden 公共 util 的 torch 桥接叶子模块，包含：
-  - torch_to_numpy：torch.Tensor → numpy（bf16 / fp8 / e8m0 等特殊 dtype 处理）
+  - torch_to_numpy：torch.Tensor → numpy（bf16 / fp8 / e8m0 等无原生 numpy()
+    通道的 dtype 经身份表映射后按字节视图降级）
   - to_numpy：多个输入批量转换（None 与 ndarray 原样返回）
   - write_back：customize_inputs 场景的 in-place 回写
   - out_dtype_name：输出 dtype 名称解析（out 优先，fallback 兜底）
@@ -25,11 +26,9 @@ golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 """
 
 import numpy as np
-import ml_dtypes
 
 from matmul_dtype_util import (
-    np_hif8,
-    np_mx_scale,
+    dtype_to_np,
     dtype_to_str,
 )
 
@@ -40,7 +39,12 @@ from matmul_dtype_util import (
 
 
 def torch_to_numpy(tensor):
-    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 和 float8 等特殊类型。"""
+    """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 和 float8 等特殊类型。
+
+    优先走 torch 原生 numpy() 通道；无原生通道的 dtype（bf16 / fp8 / e8m0）
+    由身份表提供 numpy 实体后按 uint8 字节视图 reinterpret；表外 dtype 保留
+    torch 原始报错。
+    """
     import torch
 
     if tensor is None:
@@ -51,24 +55,13 @@ def torch_to_numpy(tensor):
         return tensor
 
     tensor = tensor.detach().cpu().contiguous()
-    if tensor.dtype == torch.bfloat16:
-        return tensor.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
-
-    _TORCH_FP8_TO_NP = {
-        torch.float8_e4m3fn: ml_dtypes.float8_e4m3fn,
-        torch.float8_e5m2: ml_dtypes.float8_e5m2,
-    }
-    if hasattr(torch, "hifloat8"):
-        _TORCH_FP8_TO_NP[torch.hifloat8] = np_hif8
-    if hasattr(torch, "float8_e8m0"):
-        _TORCH_FP8_TO_NP[torch.float8_e8m0] = np_mx_scale
-    if hasattr(torch, "float8_e8m0fnu"):
-        _TORCH_FP8_TO_NP[torch.float8_e8m0fnu] = np_mx_scale
-
-    np_dt = _TORCH_FP8_TO_NP.get(tensor.dtype)
-    if np_dt is not None:
-        return tensor.view(torch.uint8).numpy().view(np_dt)
-    return tensor.numpy()
+    try:
+        return tensor.numpy()
+    except TypeError:
+        np_dtype = dtype_to_np(tensor.dtype)
+        if np_dtype is None:
+            raise
+        return tensor.view(torch.uint8).numpy().view(np_dtype)
 
 
 # ============================================================================

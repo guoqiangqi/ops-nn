@@ -528,7 +528,7 @@ def qbmmv3_kernel_compute(
     bias_dtype = _util.dtype_to_str(bias.dtype) if bias is not None else None
 
     # 准备 scale（MX 模式不转 float32）
-    x2_scale = scale.astype(np.float32) if scale.dtype != _util.np_mx_scale else scale
+    x2_scale = scale.astype(np.float32) if scale.dtype != _util.np_fp8_e8m0 else scale
     x1_scale = pertoken_scale
 
     # 解包 group_size
