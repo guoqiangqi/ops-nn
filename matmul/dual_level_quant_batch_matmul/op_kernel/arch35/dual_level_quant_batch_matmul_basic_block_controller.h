@@ -42,9 +42,8 @@ public:
 
 private:
     DualLevelQuantBatchMatmulBaseBlock block_;
-    AscendC::Std::conditional_t<
-        hasTwoAiv, DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>,
-        DualLevelQuantMatmulBasicBlock920<LOCAL_TEMPLATE_FUNC_PARAMS>>
+    AscendC::Std::conditional_t<hasTwoAiv, DualLevelQuantMatmulBasicBlock<LOCAL_TEMPLATE_FUNC_PARAMS>,
+                                DualLevelQuantMatmulBasicBlock920<LOCAL_TEMPLATE_FUNC_PARAMS>>
         basicBlock_;
 };
 

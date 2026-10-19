@@ -31,12 +31,11 @@ using AscendC::Reg::RegTensor;
 namespace DualLevelQuantBatchMatmul::Arch35 {
 static constexpr uint64_t L0C_BASE_N = 128;
 static constexpr Reg::CastTrait B32_TO_B16_TRAIT_PART_ONE = {
-    Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
+    Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 static constexpr uint64_t VEC_MAX_ELEM_B32 = VECTOR_REG_WIDTH >> 2;
 static constexpr uint64_t VEC_4BANK_ELEM_B32_920 = VEC_MAX_ELEM_B32 << 2;
 
-template<bool useFourBankStride = false>
+template <bool useFourBankStride = false>
 __simd_vf__ inline void InitUbToBias(uint16_t count, __ubuf__ float* srcAddr, __ubuf__ float* dstAddr)
 {
     // 一次初始化128个数据
@@ -47,10 +46,9 @@ __simd_vf__ inline void InitUbToBias(uint16_t count, __ubuf__ float* srcAddr, __
     Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(biasReg1, srcAddr);
     Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(biasReg2, srcAddr + VEC_MAX_ELEM_B32);
     for (uint16_t idx = 0; idx < count; idx++) {
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(
-            dstAddr + idx * biasStride, biasReg1, maskAll);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(
-            dstAddr + VEC_MAX_ELEM_B32 + idx * biasStride, biasReg2, maskAll);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(dstAddr + idx * biasStride, biasReg1, maskAll);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_NORM_B32>(dstAddr + VEC_MAX_ELEM_B32 + idx * biasStride, biasReg2,
+                                                              maskAll);
     }
 }
 
@@ -73,17 +71,17 @@ __simd_vf__ inline void InitUbToZero920(uint16_t count, __ubuf__ int32_t* ubAddr
     Reg::Duplicate(dupVreg1, 0, maskAll);
     Reg::Duplicate(dupVreg2, 0, maskAll);
     for (uint16_t idx = 0; idx < count; idx++) {
-        Reg::StoreAlign<int32_t, Reg::StoreDist::DIST_NORM_B32>(
-            ubAddr + idx * VEC_4BANK_ELEM_B32_920, dupVreg1, maskAll);
+        Reg::StoreAlign<int32_t, Reg::StoreDist::DIST_NORM_B32>(ubAddr + idx * VEC_4BANK_ELEM_B32_920, dupVreg1,
+                                                                maskAll);
         Reg::StoreAlign<int32_t, Reg::StoreDist::DIST_NORM_B32>(
             ubAddr + VEC_MAX_ELEM_B32 + idx * VEC_4BANK_ELEM_B32_920, dupVreg2, maskAll);
     }
 }
 
 template <typename yType, bool useFourBankStride = false>
-__simd_vf__ inline void MulDoubleAdd(
-    __ubuf__ float* cTmpFp32Addr, __ubuf__ float* cFp32Addr, __ubuf__ float* x1Level0SclaeFp32Addr,
-    __ubuf__ float* x2Level0SclaeFp32Addr, uint16_t mL0Size, uint16_t x1ScaleGroupSizeNum)
+__simd_vf__ inline void MulDoubleAdd(__ubuf__ float* cTmpFp32Addr, __ubuf__ float* cFp32Addr,
+                                     __ubuf__ float* x1Level0SclaeFp32Addr, __ubuf__ float* x2Level0SclaeFp32Addr,
+                                     uint16_t mL0Size, uint16_t x1ScaleGroupSizeNum)
 {
     // 一个循环计算两个寄存器的值，64*2
     RegTensor<float> cTmpFp32Reg1;
@@ -99,19 +97,17 @@ __simd_vf__ inline void MulDoubleAdd(
     constexpr uint64_t addrStride = useFourBankStride ? VEC_4BANK_ELEM_B32_920 : L0C_BASE_N;
     MaskReg maskAll = Reg::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
     Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(x2Level0Fp32Reg1, x2Level0SclaeFp32Addr);
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(
-        x2Level0Fp32Reg2, x2Level0SclaeFp32Addr + VEC_MAX_ELEM_B32);
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(x2Level0Fp32Reg2, x2Level0SclaeFp32Addr + VEC_MAX_ELEM_B32);
 
     for (uint16_t mIdx = 0; mIdx < mL0Size; mIdx++) {
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(
-            x1Level0Fp32Reg, x1Level0SclaeFp32Addr + mIdx * x1ScaleGroupSizeNum);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(x1Level0Fp32Reg,
+                                                           x1Level0SclaeFp32Addr + mIdx * x1ScaleGroupSizeNum);
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cTmpFp32Reg1, cTmpFp32Addr + mIdx * addrStride);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(
-            cTmpFp32Reg2, cTmpFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cTmpFp32Reg2,
+                                                        cTmpFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32);
 
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cFp32Reg1, cFp32Addr + mIdx * addrStride);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(
-            cFp32Reg2, cFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cFp32Reg2, cFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32);
 
         Reg::Mul(level0ScaleMulFp32Reg1, x1Level0Fp32Reg, x2Level0Fp32Reg1, maskAll);
         Reg::Mul(level0ScaleMulFp32Reg2, x1Level0Fp32Reg, x2Level0Fp32Reg2, maskAll);
@@ -124,23 +120,22 @@ __simd_vf__ inline void MulDoubleAdd(
             RegTensor<yType> cOutReg2;
             Reg::Cast<yType, float, B32_TO_B16_TRAIT_PART_ONE>(cOutReg1, cFp32Reg1, maskAll);
             Reg::Cast<yType, float, B32_TO_B16_TRAIT_PART_ONE>(cOutReg2, cFp32Reg2, maskAll);
-            Reg::StoreAlign<yType, Reg::StoreDist::DIST_PACK_B32>(
-                (__ubuf__ yType*)cFp32Addr + mIdx * (addrStride * 2), cOutReg1, maskAll);
+            Reg::StoreAlign<yType, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ yType*)cFp32Addr + mIdx * (addrStride * 2),
+                                                                  cOutReg1, maskAll);
             Reg::StoreAlign<yType, Reg::StoreDist::DIST_PACK_B32>(
                 (__ubuf__ yType*)cFp32Addr + mIdx * (addrStride * 2) + VEC_MAX_ELEM_B32, cOutReg2, maskAll);
         } else {
-            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(
-                cFp32Addr + mIdx * addrStride, cFp32Reg1, maskAll);
-            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(
-                cFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32, cFp32Reg2, maskAll);
+            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(cFp32Addr + mIdx * addrStride, cFp32Reg1, maskAll);
+            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(cFp32Addr + mIdx * addrStride + VEC_MAX_ELEM_B32,
+                                                              cFp32Reg2, maskAll);
         }
     }
 }
 
 template <typename yType, bool useFourBankStride = false>
-__simd_vf__ inline void MulAdd(
-    __ubuf__ float* cTmpFp32Addr, __ubuf__ float* cFp32Addr, __ubuf__ float* x1Level0SclaeFp32Addr,
-    __ubuf__ float* x2Level0SclaeFp32Addr, uint16_t mL0Size, uint16_t x1ScaleGroupSizeNum)
+__simd_vf__ inline void MulAdd(__ubuf__ float* cTmpFp32Addr, __ubuf__ float* cFp32Addr,
+                               __ubuf__ float* x1Level0SclaeFp32Addr, __ubuf__ float* x2Level0SclaeFp32Addr,
+                               uint16_t mL0Size, uint16_t x1ScaleGroupSizeNum)
 {
     // 一个循环计算一个寄存器的值64
     RegTensor<float> cTmpFp32Reg1;
@@ -155,8 +150,8 @@ __simd_vf__ inline void MulAdd(
     Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(x2Level0Fp32Reg1, x2Level0SclaeFp32Addr);
 
     for (uint16_t mIdx = 0; mIdx < mL0Size; mIdx++) {
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(
-            x1Level0Fp32Reg, x1Level0SclaeFp32Addr + mIdx * x1ScaleGroupSizeNum);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(x1Level0Fp32Reg,
+                                                           x1Level0SclaeFp32Addr + mIdx * x1ScaleGroupSizeNum);
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cTmpFp32Reg1, cTmpFp32Addr + mIdx * addrStride);
         Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(cFp32Reg1, cFp32Addr + mIdx * addrStride);
         Reg::Mul(level0ScaleMulFp32Reg1, x1Level0Fp32Reg, x2Level0Fp32Reg1, maskAll);
@@ -166,11 +161,10 @@ __simd_vf__ inline void MulAdd(
             RegTensor<yType> cOutReg1;
             Reg::Cast<yType, float, B32_TO_B16_TRAIT_PART_ONE>(cOutReg1, cFp32Reg1, maskAll);
             // 2:yType为bf16或fp16，在做地址偏移的时候需要乘2
-            Reg::StoreAlign<yType, Reg::StoreDist::DIST_PACK_B32>(
-                (__ubuf__ yType*)cFp32Addr + mIdx * (addrStride * 2), cOutReg1, maskAll);
+            Reg::StoreAlign<yType, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ yType*)cFp32Addr + mIdx * (addrStride * 2),
+                                                                  cOutReg1, maskAll);
         } else {
-            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(
-                cFp32Addr + mIdx * addrStride, cFp32Reg1, maskAll);
+            Reg::StoreAlign<yType, Reg::StoreDist::DIST_NORM>(cFp32Addr + mIdx * addrStride, cFp32Reg1, maskAll);
         }
     }
 }

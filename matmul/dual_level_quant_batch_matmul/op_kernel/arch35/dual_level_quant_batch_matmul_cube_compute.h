@@ -38,9 +38,9 @@ using AscendC::WaitFlag;
 
 namespace DualLevelQuantBatchMatmul::Arch35 {
 
-#define DLQBMM_CUBE_COMPUTE_TEMPLATE_PARAM \
-    template <                             \
-        typename xType, typename wType, typename xScaleType, typename wScaleType, typename cType, bool isAicAiv1_2>
+#define DLQBMM_CUBE_COMPUTE_TEMPLATE_PARAM                                                              \
+    template <typename xType, typename wType, typename xScaleType, typename wScaleType, typename cType, \
+              bool isAicAiv1_2>
 
 #define DLQBMM_CUBE_COMPUTE_CLASS \
     DualLevelQuantBatchMatmulCubeCompute<xType, wType, xScaleType, wScaleType, cType, isAicAiv1_2>

@@ -65,13 +65,14 @@ ge::graphStatus CheckContext(gert::TilingContext* context, uint64_t tilingDataSi
 bool CheckAttrs([[maybe_unused]] const gert::TilingContext* context, [[maybe_unused]] NpuArch npuArch,
                 const DualLevelQuantBatchMatmulInfo& inputParams)
 {
-    OP_TILING_CHECK(inputParams.transA != false || inputParams.transB != true,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        context->GetNodeName(), "transA, transB",
-                        Ops::NN::FormatString("%s, %s", inputParams.transA ? "true" : "false", inputParams.transB ?
-                            "true" : "false").c_str(),
-                        "transposeX1 must be false and transposeX2 must be true"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams.transA != false || inputParams.transB != true,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "transA, transB",
+                                               Ops::NN::FormatString("%s, %s", inputParams.transA ? "true" : "false",
+                                                                     inputParams.transB ? "true" : "false")
+                                                   .c_str(),
+                                               "transposeX1 must be false and transposeX2 must be true"),
+        return false);
     OP_TILING_CHECK(inputParams.level1GroupSize != MICROSCALING_GROUP_SIZE,
                     OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "level1GroupSize",
                                               std::to_string(inputParams.level1GroupSize).c_str(),
@@ -93,15 +94,17 @@ bool CheckDtypes([[maybe_unused]] const gert::TilingContext* context, [[maybe_un
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context->GetNodeName(), "x1, x2",
             Ops::NN::FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams.x1Dtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams.x2Dtype).c_str()).c_str(),
+                                  ge::TypeUtils::DataTypeToSerialString(inputParams.x2Dtype).c_str())
+                .c_str(),
             "the dtypes of x1 and x2 must be float4_e2m1"),
         return false);
     OP_TILING_CHECK(inputParams.x1Level0ScaleDtype != ge::DT_FLOAT || inputParams.x2Level0ScaleDtype != ge::DT_FLOAT,
                     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                         context->GetNodeName(), "x1Level0Scale, x2Level0Scale",
-                        Ops::NN::FormatString("%s, %s",
-                            ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level0ScaleDtype).c_str(),
-                            ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level0ScaleDtype).c_str()).c_str(),
+                        Ops::NN::FormatString(
+                            "%s, %s", ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level0ScaleDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level0ScaleDtype).c_str())
+                            .c_str(),
                         "the dtypes of x1Level0Scale and x2Level0Scale must be float"),
                     return false);
     OP_TILING_CHECK(
@@ -109,16 +112,17 @@ bool CheckDtypes([[maybe_unused]] const gert::TilingContext* context, [[maybe_un
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             context->GetNodeName(), "x1Level1Scale, x2Level1Scale",
             Ops::NN::FormatString("%s, %s",
-                ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level1ScaleDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level1ScaleDtype).c_str()).c_str(),
+                                  ge::TypeUtils::DataTypeToSerialString(inputParams.x1Level1ScaleDtype).c_str(),
+                                  ge::TypeUtils::DataTypeToSerialString(inputParams.x2Level1ScaleDtype).c_str())
+                .c_str(),
             "the dtypes of x1Level1Scale and x2Level1Scale must be float8_e8m0"),
         return false);
     if (inputParams.hasBias) {
         OP_TILING_CHECK(
             inputParams.biasDtype != ge::DT_FLOAT,
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context->GetNodeName(), "bias", ge::TypeUtils::DataTypeToSerialString(inputParams.biasDtype).c_str(),
-                "the dtype of bias must be float"),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "bias",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams.biasDtype).c_str(),
+                                                  "the dtype of bias must be float"),
             return false);
     }
     OP_TILING_CHECK(inputParams.yDtype != ge::DT_FLOAT16 && inputParams.yDtype != ge::DT_BF16,
@@ -165,14 +169,15 @@ bool CheckInputShape(const gert::TilingContext* context, const char* variableNam
 
 bool IsInputsValid(const gert::TilingContext* context, const DualLevelQuantBatchMatmulInfo& inputParams)
 {
-    OP_TILING_CHECK(inputParams.mSize == 0 || inputParams.nSize == 0 || inputParams.kSize == 0,
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        context->GetNodeName(), "mSize, nSize, kSize",
-                        Ops::NN::FormatString("%s, %s, %s", std::to_string(inputParams.mSize).c_str(),
-                            std::to_string(inputParams.nSize).c_str(),
-                            std::to_string(inputParams.kSize).c_str()).c_str(),
-                        "the sizes of M, N and K axes can not be 0"),
-                    return false);
+    OP_TILING_CHECK(
+        inputParams.mSize == 0 || inputParams.nSize == 0 || inputParams.kSize == 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            context->GetNodeName(), "mSize, nSize, kSize",
+            Ops::NN::FormatString("%s, %s, %s", std::to_string(inputParams.mSize).c_str(),
+                                  std::to_string(inputParams.nSize).c_str(), std::to_string(inputParams.kSize).c_str())
+                .c_str(),
+            "the sizes of M, N and K axes can not be 0"),
+        return false);
     OP_TILING_CHECK(
         inputParams.x1Format != ge::FORMAT_ND,
         OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x1",
@@ -197,17 +202,18 @@ bool CheckInputs([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]]
     auto& x1Level1ScaleShape = context->GetInputShape(X1_LEVEL1_SCALE_INDEX)->GetOriginShape();
     auto& x2Level0ScaleShape = context->GetInputShape(X2_LEVEL0_SCALE_INDEX)->GetOriginShape();
     auto& x2Level1ScaleShape = context->GetInputShape(X2_LEVEL1_SCALE_INDEX)->GetOriginShape();
-    OP_TILING_CHECK(x1Level0ScaleShape.GetShapeSize() == 0 || x1Level1ScaleShape.GetShapeSize() == 0 ||
-                        x2Level0ScaleShape.GetShapeSize() == 0 || x2Level1ScaleShape.GetShapeSize() == 0,
-                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
-                        context->GetNodeName(), "x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale",
-                        Ops::NN::FormatString("%s, %s, %s, %s",
-                            std::to_string(x1Level0ScaleShape.GetShapeSize()).c_str(),
-                            std::to_string(x1Level1ScaleShape.GetShapeSize()).c_str(),
-                            std::to_string(x2Level0ScaleShape.GetShapeSize()).c_str(),
-                            std::to_string(x2Level1ScaleShape.GetShapeSize()).c_str()).c_str(),
-                        "the shape sizes of x1Level0Scale, x1Level1Scale, x2Level0Scale and x2Level1Scale can not be 0"),
-                    return false);
+    OP_TILING_CHECK(
+        x1Level0ScaleShape.GetShapeSize() == 0 || x1Level1ScaleShape.GetShapeSize() == 0 ||
+            x2Level0ScaleShape.GetShapeSize() == 0 || x2Level1ScaleShape.GetShapeSize() == 0,
+        OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+            context->GetNodeName(), "x1Level0Scale, x1Level1Scale, x2Level0Scale, x2Level1Scale",
+            Ops::NN::FormatString("%s, %s, %s, %s", std::to_string(x1Level0ScaleShape.GetShapeSize()).c_str(),
+                                  std::to_string(x1Level1ScaleShape.GetShapeSize()).c_str(),
+                                  std::to_string(x2Level0ScaleShape.GetShapeSize()).c_str(),
+                                  std::to_string(x2Level1ScaleShape.GetShapeSize()).c_str())
+                .c_str(),
+            "the shape sizes of x1Level0Scale, x1Level1Scale, x2Level0Scale and x2Level1Scale can not be 0"),
+        return false);
 
     // check input shape
     uint64_t level1ScaleKSize = ops::CeilDiv<uint64_t>(inputParams.kSize, MICROSCALING_GROUP_SIZE * 2UL);
@@ -228,8 +234,7 @@ bool CheckInputs([[maybe_unused]] gert::TilingContext* context, [[maybe_unused]]
 
     if (inputParams.hasBias) {
         auto* biasShapePtr = context->GetOptionalInputShape(BIAS_INDEX);
-        OP_TILING_CHECK(biasShapePtr == nullptr,
-                        OP_LOGE(context, "Optional input bias shape is null"), return false);
+        OP_TILING_CHECK(biasShapePtr == nullptr, OP_LOGE(context, "Optional input bias shape is null"), return false);
         auto& biasShape = biasShapePtr->GetOriginShape();
         OP_TILING_CHECK(biasShape.GetShapeSize() == 0,
                         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(

@@ -38,25 +38,24 @@ class DualLevelQuantMatmulBasicBlock920 {
 public:
     __aicore__ inline DualLevelQuantMatmulBasicBlock920() = default;
 
-    __aicore__ inline void Init(
-        __gm__ x1Type* x1, __gm__ x2Type* x2, __gm__ x1Level0ScaleType* x1Level0Scale,
-        __gm__ x1Level1ScaleType* x1Level1Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
-        __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ biasType* bias, __gm__ yType* y,
-        const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
+    __aicore__ inline void Init(__gm__ x1Type* x1, __gm__ x2Type* x2, __gm__ x1Level0ScaleType* x1Level0Scale,
+                                __gm__ x1Level1ScaleType* x1Level1Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
+                                __gm__ x2Level1ScaleType* x2Level1Scale, __gm__ biasType* bias, __gm__ yType* y,
+                                const DualLevelQuantBatchMatmulBasicTilingData* tilingData);
 
     __aicore__ inline void SetAivToAic();
 
     __aicore__ inline void WaitAivToAic();
 
-    __aicore__ inline void ComputeBasicBlock(
-        DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void ComputeBasicBlock(DualLevelQbmmBasicBlockOffsetParams& offsetParams,
+                                             L0CopyAndCalcParams& l0Params);
 
-    __aicore__ inline void ComputeAicBasicBlock(
-        DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, FixL0CToDstParams& fixpParams,
-        uint64_t kGmOffset);
+    __aicore__ inline void ComputeAicBasicBlock(DualLevelQbmmBasicBlockOffsetParams& offsetParams,
+                                                L0CopyAndCalcParams& l0Params, FixL0CToDstParams& fixpParams,
+                                                uint64_t kGmOffset);
 
-    __aicore__ inline void ComputeAivBasicBlock(
-        DualLevelQbmmBasicBlockOffsetParams& offsetParams, L0CopyAndCalcParams& l0Params, uint64_t kGmOffset);
+    __aicore__ inline void ComputeAivBasicBlock(DualLevelQbmmBasicBlockOffsetParams& offsetParams,
+                                                L0CopyAndCalcParams& l0Params, uint64_t kGmOffset);
 
     __aicore__ inline void End();
 
@@ -135,10 +134,9 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock920<LOCAL_TEMPLATE_FUNC_PAR
 
             fixpParams.mL0Size = l0Params.mL0Size;
             fixpParams.nL0Size = l0Params.nL0Size;
-            cubeCompute_.LaunchMatmul(
-                mL1Offset, nL1Offset, 0, kGmOffset % offsetParams.level1ScaleKL1Size,
-                vecCompute_.GetCTmpFp32Ub()[cvLoopIdx_ % CV_LOOP_NUM * C_TMP_FP32_UB_OFFSET_920], l0Params,
-                fixpParams);
+            cubeCompute_.LaunchMatmul(mL1Offset, nL1Offset, 0, kGmOffset % offsetParams.level1ScaleKL1Size,
+                                      vecCompute_.GetCTmpFp32Ub()[cvLoopIdx_ % CV_LOOP_NUM * C_TMP_FP32_UB_OFFSET_920],
+                                      l0Params, fixpParams);
             CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_FIX>(AIC_TO_AIV_ID);
             cvLoopIdx_++;
         }
@@ -175,8 +173,7 @@ __aicore__ inline void DualLevelQuantMatmulBasicBlock920<LOCAL_TEMPLATE_FUNC_PAR
                 vecCompute_.InitUb(mIndex, nIndex, nL1Offset);
             }
             CrossCoreWaitFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIC_TO_AIV_ID);
-            vecCompute_.AntiQuantCompute(
-                nIndex, cvLoopIdx_, mL1Offset, nL1Offset, offsetParams, l0Params);
+            vecCompute_.AntiQuantCompute(nIndex, cvLoopIdx_, mL1Offset, nL1Offset, offsetParams, l0Params);
             CrossCoreSetFlag<SyncMode::SYNC_MODE4, PIPE_V>(AIV_TO_AIC_ID);
             cvLoopIdx_++;
             if (kGmOffset + offsetParams.l0BaseK >= offsetParams.kSize) {

@@ -28,11 +28,10 @@
 #ifdef LOCAL_TEMPLATE_CLASS_PARAMS
 #undef LOCAL_TEMPLATE_CLASS_PARAMS
 #endif
-#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                             \
-    template <                                                                                                  \
-        typename x1Type, typename x2Type, typename x1Level1ScaleType, typename x1Level0ScaleType,               \
-        typename x2Level1ScaleType, typename x2Level0ScaleType, typename biasType, typename yType, bool aTrans, \
-        bool bTrans, bool hasBias, bool hasTwoAiv>
+#define LOCAL_TEMPLATE_CLASS_PARAMS                                                                                   \
+    template <typename x1Type, typename x2Type, typename x1Level1ScaleType, typename x1Level0ScaleType,               \
+              typename x2Level1ScaleType, typename x2Level0ScaleType, typename biasType, typename yType, bool aTrans, \
+              bool bTrans, bool hasBias, bool hasTwoAiv>
 
 #ifdef LOCAL_TEMPLATE_FUNC_PARAMS
 #undef LOCAL_TEMPLATE_FUNC_PARAMS

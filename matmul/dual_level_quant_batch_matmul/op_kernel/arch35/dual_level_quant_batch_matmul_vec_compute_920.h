@@ -39,22 +39,21 @@ class DualLevelQuantBatchMatmulVectorCompute920 {
 public:
     __aicore__ inline DualLevelQuantBatchMatmulVectorCompute920(){};
 
-    __aicore__ inline void Init(
-        __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale, __gm__ biasType* bias,
-        __gm__ yType* y);
-    __aicore__ inline void CopyX1Level0ScaleToUb(
-        const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
-    __aicore__ inline void CopyX2Level0ScaleToUb(
-        const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
-    __aicore__ inline void CopyBiasToUb(
-        const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void Init(__gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale,
+                                __gm__ biasType* bias, __gm__ yType* y);
+    __aicore__ inline void CopyX1Level0ScaleToUb(const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+                                                 const L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void CopyX2Level0ScaleToUb(const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+                                                 const L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void CopyBiasToUb(const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+                                        const L0CopyAndCalcParams& l0Params);
     __aicore__ inline void InitUb(uint64_t mIndex, uint64_t nIndex, uint64_t nL1Offset);
-    __aicore__ inline void AntiQuantCompute(
-        uint64_t nIndex, uint64_t cvLoopIdx, uint64_t mL1Offset, uint64_t nL1Offset,
-        const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
-    __aicore__ inline void CopyUbToGm(
-        uint64_t nIndex, uint64_t mL1Offset, uint64_t nL1Offset,
-        const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void AntiQuantCompute(uint64_t nIndex, uint64_t cvLoopIdx, uint64_t mL1Offset, uint64_t nL1Offset,
+                                            const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+                                            const L0CopyAndCalcParams& l0Params);
+    __aicore__ inline void CopyUbToGm(uint64_t nIndex, uint64_t mL1Offset, uint64_t nL1Offset,
+                                      const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+                                      const L0CopyAndCalcParams& l0Params);
 
     __aicore__ inline LocalTensor<float>& GetCTmpFp32Ub();
 
@@ -100,7 +99,7 @@ private:
     GlobalTensor<float> biasB32Gm_;
     GlobalTensor<yType> yGm_;
 
-    LocalTensor<float> accUb_{TPosition::VECOUT, 0, 160 * 256};                  // shape(160, 256), 160KB
+    LocalTensor<float> accUb_{TPosition::VECOUT, 0, 160 * 256};                     // shape(160, 256), 160KB
     LocalTensor<float> addB32Ub_{TPosition::VECIN, 160 * 1024, 128 * 256};          // shape(128, 256), 128KB
     LocalTensor<float> biasB32Ub_{TPosition::VECIN, 288 * 1024, 2 * 256};           // shape(256,) * 2 , 2KB
     LocalTensor<float> x1Level0ScaleB32Ub_{TPosition::VECIN, 290 * 1024, 40 * 256}; // shape(160,32) * 2 , 40KB
@@ -108,9 +107,9 @@ private:
 };
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
-__aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::Init(
-    __gm__ x1Level0ScaleType* x1Level0Scale, __gm__ x2Level0ScaleType* x2Level0Scale, __gm__ biasType* bias,
-    __gm__ yType* y)
+__aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::Init(__gm__ x1Level0ScaleType* x1Level0Scale,
+                                                          __gm__ x2Level0ScaleType* x2Level0Scale,
+                                                          __gm__ biasType* bias, __gm__ yType* y)
 {
     x1Level0ScaleB32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x1Level0Scale));
     x2Level0ScaleB32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x2Level0Scale));
@@ -136,18 +135,18 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::CopyX1Level0ScaleToUb(
     const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params)
 {
     // 计算K方向需要搬运的group数量
-    uint64_t x1Level0ScaleGroupNum =
-        basicBlockParam.kGmOffset + basicBlockParam.x1Level0ScaleKUbSize > basicBlockParam.kSize ?
-            Ops::Base::CeilDiv(basicBlockParam.kSize - basicBlockParam.kGmOffset, basicBlockParam.level0GroupSize) :
-            Ops::Base::CeilDiv(basicBlockParam.x1Level0ScaleKUbSize, basicBlockParam.level0GroupSize);
+    uint64_t x1Level0ScaleGroupNum = basicBlockParam.kGmOffset + basicBlockParam.x1Level0ScaleKUbSize >
+                                             basicBlockParam.kSize ?
+                                         Ops::Base::CeilDiv(basicBlockParam.kSize - basicBlockParam.kGmOffset,
+                                                            basicBlockParam.level0GroupSize) :
+                                         Ops::Base::CeilDiv(basicBlockParam.x1Level0ScaleKUbSize,
+                                                            basicBlockParam.level0GroupSize);
 
-    DataCopyPad2D<float>(
-        x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET],
-        x1Level0ScaleB32Gm_
-            [basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum +
-             basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize],
-        l0Params.mL1Size, x1Level0ScaleGroupNum, X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE,
-        basicBlockParam.level0ScaleGmGroupNum);
+    DataCopyPad2D<float>(x1Level0ScaleB32Ub_[mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET],
+                         x1Level0ScaleB32Gm_[basicBlockParam.mGmOffset * basicBlockParam.level0ScaleGmGroupNum +
+                                             basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize],
+                         l0Params.mL1Size, x1Level0ScaleGroupNum, X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE,
+                         basicBlockParam.level0ScaleGmGroupNum);
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
@@ -159,9 +158,9 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::CopyX2Level0ScaleToUb(
     uint64_t ubX2ScaleKBlockLen = Ops::Base::CeilDiv(x2KUbReal, basicBlockParam.level0GroupSize);
     DataCopyPad2D<float>(
         x2Level0ScaleB32Ub_[mte2X2Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X2_SCALE_B32_OFFSET],
-        x2Level0ScaleB32Gm_
-            [Ops::Base::CeilDiv(basicBlockParam.kGmOffset, basicBlockParam.level0GroupSize) * basicBlockParam.nSize +
-             basicBlockParam.nGmOffset],
+        x2Level0ScaleB32Gm_[Ops::Base::CeilDiv(basicBlockParam.kGmOffset, basicBlockParam.level0GroupSize) *
+                                basicBlockParam.nSize +
+                            basicBlockParam.nGmOffset],
         ubX2ScaleKBlockLen, l0Params.nL1Size, B_SCALE_B32_OFFSET, basicBlockParam.nSize);
 }
 
@@ -173,9 +172,8 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::CopyBiasToUb(
         return;
     }
     // BIAS 的 N 轴的搬运量
-    DataCopyPad2D<float>(
-        biasB32Ub_[mte2BiasBufIdx_ % DOUBLE_BUFFER_NUM * BIAS_B32_OFFSET], biasB32Gm_[basicBlockParam.nGmOffset], 1,
-        l0Params.nL1Size, BIAS_B32_OFFSET, l0Params.nL1Size);
+    DataCopyPad2D<float>(biasB32Ub_[mte2BiasBufIdx_ % DOUBLE_BUFFER_NUM * BIAS_B32_OFFSET],
+                         biasB32Gm_[basicBlockParam.nGmOffset], 1, l0Params.nL1Size, BIAS_B32_OFFSET, l0Params.nL1Size);
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
@@ -193,9 +191,9 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::InitUb(uint64_t mIndex, uin
             (__ubuf__ float*)accUb_.GetPhyAddr(mIndex * C_B32_OFFSET + nIndex * B32_2BANK_OFFSET));
     } else {
         // 没有bias全填充成0
-        InitUbToZero920(
-            accUbSize / B32_2BANK_OFFSET, (__ubuf__ int32_t*)accUb_.template ReinterpretCast<int32_t>().GetPhyAddr(
-                                               mIndex * C_B32_OFFSET + nIndex * B32_2BANK_OFFSET));
+        InitUbToZero920(accUbSize / B32_2BANK_OFFSET,
+                        (__ubuf__ int32_t*)accUb_.template ReinterpretCast<int32_t>().GetPhyAddr(
+                            mIndex * C_B32_OFFSET + nIndex * B32_2BANK_OFFSET));
     }
 }
 
@@ -204,15 +202,14 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::AntiQuantCompute(
     uint64_t nIndex, uint64_t cvLoopIdx, uint64_t mL1Offset, uint64_t nL1Offset,
     const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params)
 {
-    uint64_t x1GroupNumIdx =
-        basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize % X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE;
-    uint64_t x2GroupNumIdx =
-        basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize % X2_LEVEL0_SCALE_B32_STORE_K_SIZE;
+    uint64_t x1GroupNumIdx = basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize %
+                             X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE;
+    uint64_t x2GroupNumIdx = basicBlockParam.kGmOffset / basicBlockParam.level0GroupSize %
+                             X2_LEVEL0_SCALE_B32_STORE_K_SIZE;
 
-    __ubuf__ float* addFp32Addr =
-        (__ubuf__ float*)addB32Ub_.GetPhyAddr(cvLoopIdx % CV_LOOP_NUM * B32_2BANK_OFFSET);
-    __ubuf__ float* accAddr =
-        (__ubuf__ float*)accUb_.GetPhyAddr(nIndex * B32_2BANK_OFFSET + mL1Offset * VEC_4BANK_ELEM_B32_920);
+    __ubuf__ float* addFp32Addr = (__ubuf__ float*)addB32Ub_.GetPhyAddr(cvLoopIdx % CV_LOOP_NUM * B32_2BANK_OFFSET);
+    __ubuf__ float* accAddr = (__ubuf__ float*)accUb_.GetPhyAddr(nIndex * B32_2BANK_OFFSET +
+                                                                 mL1Offset * VEC_4BANK_ELEM_B32_920);
     __ubuf__ float* x1Level0ScaleAddr = (__ubuf__ float*)x1Level0ScaleB32Ub_.GetPhyAddr(
         mte2X1Level0ScaleBufIdx_ % DOUBLE_BUFFER_NUM * X1_SCALE_B32_OFFSET +
         mL1Offset * X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE + x1GroupNumIdx);
@@ -221,39 +218,35 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::AntiQuantCompute(
         nL1Offset);
     if (basicBlockParam.kGmOffset + basicBlockParam.l0BaseK < basicBlockParam.kSize) {
         if (l0Params.nL0Size <= SINGLE_REG_PROCESS_SIZE) {
-            MulAdd<float, true>(
-                addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
-                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
+            MulAdd<float, true>(addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
+                                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
         } else {
-            MulDoubleAdd<float, true>(
-                addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
-                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
+            MulDoubleAdd<float, true>(addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
+                                      X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
         }
     } else {
         if (l0Params.nL0Size <= SINGLE_REG_PROCESS_SIZE) {
-            MulAdd<yType, true>(
-                addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
-                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
+            MulAdd<yType, true>(addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
+                                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
         } else {
-            MulDoubleAdd<yType, true>(
-                addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
-                X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
+            MulDoubleAdd<yType, true>(addFp32Addr, accAddr, x1Level0ScaleAddr, x2Level0ScaleAddr, l0Params.mL0Size,
+                                      X1_LEVEL0_SCALE_B32_STORE_INNER_SIZE);
         }
     }
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::CopyUbToGm(
-    uint64_t nIndex, uint64_t mL1Offset, uint64_t nL1Offset,
-    const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam, const L0CopyAndCalcParams& l0Params)
+    uint64_t nIndex, uint64_t mL1Offset, uint64_t nL1Offset, const DualLevelQbmmBasicBlockOffsetParams& basicBlockParam,
+    const L0CopyAndCalcParams& l0Params)
 {
     SetFlag<HardEvent::V_MTE3>(EVENT_V_MTE3_ID);
     WaitFlag<HardEvent::V_MTE3>(EVENT_V_MTE3_ID);
 
-    uint64_t realML0Size =
-        mL1Offset + l0Params.mL0Size > l0Params.mL1Size ? l0Params.mL1Size - mL1Offset : l0Params.mL0Size;
-    uint64_t realNL0Size =
-        nL1Offset + l0Params.nL0Size > l0Params.nL1Size ? l0Params.nL1Size - nL1Offset : l0Params.nL0Size;
+    uint64_t realML0Size = mL1Offset + l0Params.mL0Size > l0Params.mL1Size ? l0Params.mL1Size - mL1Offset :
+                                                                             l0Params.mL0Size;
+    uint64_t realNL0Size = nL1Offset + l0Params.nL0Size > l0Params.nL1Size ? l0Params.nL1Size - nL1Offset :
+                                                                             l0Params.nL0Size;
 
     if (realML0Size <= 0 || realNL0Size <= 0) {
         return;
@@ -272,10 +265,7 @@ __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::CopyUbToGm(
 }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
-__aicore__ inline LocalTensor<float>& DLQBMM_VEC_COMPUTE_920_CLASS::GetCTmpFp32Ub()
-{
-    return addB32Ub_;
-}
+__aicore__ inline LocalTensor<float>& DLQBMM_VEC_COMPUTE_920_CLASS::GetCTmpFp32Ub() { return addB32Ub_; }
 
 DLQBMM_VEC_COMPUTE_TEMPLATE_PARAM
 __aicore__ inline void DLQBMM_VEC_COMPUTE_920_CLASS::SetMte3ToV(uint64_t mIndex, uint64_t nIndex)

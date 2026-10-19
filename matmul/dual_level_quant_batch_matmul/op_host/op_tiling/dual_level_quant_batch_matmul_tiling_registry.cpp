@@ -66,15 +66,13 @@ static ge::graphStatus TilingParseForDualLevelQuantBatchMatmul(gert::TilingParse
     OP_LOGE_IF(compileInfoPtr->aicNum == 0, ge::GRAPH_FAILED, context->GetNodeName(), "aicNum is 0");
     OP_LOGE_IF(compileInfoPtr->aivNum == 0, ge::GRAPH_FAILED, context->GetNodeName(), "aivNum is 0");
     if (compileInfoPtr->npuArch == NpuArch::DAV_3510) {
-        OP_LOGE_IF(
-            compileInfoPtr->aivNum != CORE_RATIO * compileInfoPtr->aicNum, ge::GRAPH_FAILED, context->GetNodeName(),
-            "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", compileInfoPtr->aicNum,
-            compileInfoPtr->aivNum);
+        OP_LOGE_IF(compileInfoPtr->aivNum != CORE_RATIO * compileInfoPtr->aicNum, ge::GRAPH_FAILED,
+                   context->GetNodeName(), "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
+                   compileInfoPtr->aicNum, compileInfoPtr->aivNum);
     } else if (compileInfoPtr->npuArch == NpuArch::DAV_9201) {
-        OP_LOGE_IF(
-            compileInfoPtr->aivNum != compileInfoPtr->aicNum, ge::GRAPH_FAILED, context->GetNodeName(),
-            "aicNum:aivNum should be 1:1, actual aicNum: %u, aivNum: %u.", compileInfoPtr->aicNum,
-            compileInfoPtr->aivNum);
+        OP_LOGE_IF(compileInfoPtr->aivNum != compileInfoPtr->aicNum, ge::GRAPH_FAILED, context->GetNodeName(),
+                   "aicNum:aivNum should be 1:1, actual aicNum: %u, aivNum: %u.", compileInfoPtr->aicNum,
+                   compileInfoPtr->aivNum);
     }
 
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);

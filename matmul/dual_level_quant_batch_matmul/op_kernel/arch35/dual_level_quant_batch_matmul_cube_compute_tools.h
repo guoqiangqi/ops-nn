@@ -36,13 +36,13 @@ static constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_UB = {AscendC::CO2Layout::
 static constexpr uint64_t K_ALIGNMENT64 = 64UL; // 处理K轴非64对齐的场景
 
 struct L0CopyAndCalcParams {
-    uint64_t mL0Size; // M方向当前在L0上实际计算的大小
-    uint64_t mL1Size; // M方向当前在L1上实际载入的大小
+    uint64_t mL0Size;   // M方向当前在L0上实际计算的大小
+    uint64_t mL1Size;   // M方向当前在L1上实际载入的大小
     uint64_t mIterSize; // M方向循环迭代的大小
-    uint64_t kL0Size; // K方向当前在L0上实际计算的大小
-    uint64_t kL1Size; // K方向当前在L1上实际载入的大小
-    uint64_t nL0Size; // N方向当前在L0上实际计算的大小
-    uint64_t nL1Size; // N方向当前在L1上实际载入的大小
+    uint64_t kL0Size;   // K方向当前在L0上实际计算的大小
+    uint64_t kL1Size;   // K方向当前在L1上实际载入的大小
+    uint64_t nL0Size;   // N方向当前在L0上实际计算的大小
+    uint64_t nL1Size;   // N方向当前在L1上实际载入的大小
     uint64_t nIterSize; // N方向循环迭代的大小
     uint64_t
         scaleKL1Size; // scale的K方向在L1上实际载入的大小，mx group数为scaleKL1Size/32，认为A和B的scale在L1载入量一致

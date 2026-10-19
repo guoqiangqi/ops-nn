@@ -71,8 +71,8 @@ class DualLevelQuantBatchMatmulBaseBlock {
 public:
     __aicore__ inline DualLevelQuantBatchMatmulBaseBlock() = default;
 
-    __aicore__ inline void Init(
-        const DualLevelQuantBatchMatmulBasicTilingData* tilingData, uint64_t blockIdx, uint64_t windowLen);
+    __aicore__ inline void Init(const DualLevelQuantBatchMatmulBasicTilingData* tilingData, uint64_t blockIdx,
+                                uint64_t windowLen);
 
     __aicore__ inline void UpdateBasicIndex(uint64_t roundIdx);
 

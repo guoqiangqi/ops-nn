@@ -197,9 +197,10 @@ bool DualLevelQuantBatchMatmulTilingASW::CalcBasicBlock()
     }
     // baseM=256(3510) or 160(9201), baseN=256, baseK=512
     adaptiveWin_.baseM = std::min(matmulInfo_.mSize, baseMMax);
-    adaptiveWin_.baseM = ops::CeilAlign(
-        adaptiveWin_.baseM, compileInfo_.npuArch == NpuArch::DAV_9201 ?
-                                CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfo_.x1Dtype));
+    adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM,
+                                        compileInfo_.npuArch == NpuArch::DAV_9201 ?
+                                            CUBE_BLOCK :
+                                            GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfo_.x1Dtype));
     adaptiveWin_.baseN = std::min(matmulInfo_.nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
     adaptiveWin_.baseN = ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK);
     adaptiveWin_.baseK = ops::CeilAlign(std::min(matmulInfo_.kSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_512)),
@@ -215,9 +216,8 @@ bool DualLevelQuantBatchMatmulTilingASW::CalcBasicBlock()
 }
 
 template <typename F>
-void AdjustMNCoreRatio(
-    uint64_t& xCore, uint64_t& yCore, uint64_t& baseX, uint64_t& baseY, uint64_t baseAlignNum, uint64_t aicNum,
-    F&& updateFunc)
+void AdjustMNCoreRatio(uint64_t& xCore, uint64_t& yCore, uint64_t& baseX, uint64_t& baseY, uint64_t baseAlignNum,
+                       uint64_t aicNum, F&& updateFunc)
 {
     while (baseX >= baseY * BASEM_BASEN_RATIO && xCore < aicNum / CORE_NUM_HALF && baseX != baseAlignNum) {
         uint64_t oldXCore = xCore;
@@ -378,8 +378,7 @@ bool DualLevelQuantBatchMatmulTilingASW::GetOuterMAxisTailCnt(uint64_t& baseTail
 {
     OP_TILING_CHECK(
         matmulInfo_.mSize == 0UL,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            matmulInfo_.opName, "mSize", "0", "the M-axis size can not be 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(matmulInfo_.opName, "mSize", "0", "the M-axis size can not be 0"),
         return false);
     uint64_t mCnt = ops::CeilDiv(matmulInfo_.mSize, adaptiveWin_.baseM);
     uint64_t mTailSize = matmulInfo_.mSize % adaptiveWin_.baseM;
