@@ -570,6 +570,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         __VEC_SCOPE__
         {
             AscendC::Reg::RegTensor<float> vregMax;
+            AscendC::Reg::RegTensor<float> vregMax1;
+            AscendC::Reg::RegTensor<float> vregMax2;
+            AscendC::Reg::RegTensor<float> vregMax3;
             AscendC::Reg::RegTensor<float> vregPart;
             AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
             uint32_t count = numGroups_;
@@ -577,12 +580,51 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
             for (uint16_t i = 0; i < loops; ++i) {
                 mask = AscendC::Reg::UpdateMask<float>(count);
                 AscendC::Reg::Duplicate<float>(vregMax, 0.0f, mask);
-                for (uint16_t core = 0; core < actualCoreNum_; ++core) {
+                AscendC::Reg::Duplicate<float>(vregMax1, 0.0f, mask);
+                AscendC::Reg::Duplicate<float>(vregMax2, 0.0f, mask);
+                AscendC::Reg::Duplicate<float>(vregMax3, 0.0f, mask);
+                uint16_t fullCoreNum = (actualCoreNum_ / 4) * 4;
+                for (uint16_t core = 0; core < fullCoreNum; core += 4) {
                     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
                         vregPart, groupMaxAddr + core * groupStride_ + i * VL_);
                     AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
                         vregMax, vregMax, vregPart, mask);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        vregPart, groupMaxAddr + (core + 1) * groupStride_ + i * VL_);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                        vregMax1, vregMax1, vregPart, mask);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        vregPart, groupMaxAddr + (core + 2) * groupStride_ + i * VL_);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                        vregMax2, vregMax2, vregPart, mask);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        vregPart, groupMaxAddr + (core + 3) * groupStride_ + i * VL_);
+                    AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                        vregMax3, vregMax3, vregPart, mask);
                 }
+                for (uint16_t core = fullCoreNum; core < actualCoreNum_; ++core) {
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                        vregPart, groupMaxAddr + core * groupStride_ + i * VL_);
+                    if ((core & 3) == 0) {
+                        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                            vregMax, vregMax, vregPart, mask);
+                    } else if ((core & 3) == 1) {
+                        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                            vregMax1, vregMax1, vregPart, mask);
+                    } else if ((core & 3) == 2) {
+                        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                            vregMax2, vregMax2, vregPart, mask);
+                    } else {
+                        AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                            vregMax3, vregMax3, vregPart, mask);
+                    }
+                }
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                    vregMax, vregMax, vregMax1, mask);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                    vregMax2, vregMax2, vregMax3, mask);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::ZEROING>(
+                    vregMax, vregMax, vregMax2, mask);
                 AscendC::Reg::StoreAlign<float>(mergedAddr + i * VL_, vregMax, mask);
             }
         }
