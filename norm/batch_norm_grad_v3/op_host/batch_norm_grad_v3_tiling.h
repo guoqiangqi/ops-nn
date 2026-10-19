@@ -123,6 +123,7 @@ TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_20000000, BatchNormGradV3RAFullLoadTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_21000000, BatchNormGradV3RAFullLoadTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RARecomputeTilingData)
 TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
@@ -479,6 +480,9 @@ private:
     int64_t reservUbSizeForAlign{0};
     int64_t binaryAddUbNeed{0};
     int64_t binaryAddQuotient{0};
+    // Packed layout is enabled by the separate RA dispatch change.
+    bool packed_{false};
+    int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
 };
 
