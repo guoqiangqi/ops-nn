@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software: you can redistribute it and/or modify it under the terms of
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -98,8 +98,8 @@ struct Kb {
 
 /* Advance the flattened (segment, position) cursor to the next k-block.
  * Returns false when the group's owned segments are exhausted. */
-__aicore__ inline bool NextKb(uint32_t& seg, uint32_t& a, uint32_t S, uint32_t sk, uint32_t K, uint32_t I,
-                              uint32_t W, uint32_t kChunk, Kb& out)
+__aicore__ inline bool NextKb(uint32_t& seg, uint32_t& a, uint32_t S, uint32_t sk, uint32_t K, uint32_t I, uint32_t W,
+                              uint32_t kChunk, Kb& out)
 {
     if (seg >= S || a >= K) {
         return false;
@@ -144,8 +144,7 @@ __aicore__ inline void PreloadKb(AscendC::LocalTensor<T> (&a1)[2], AscendC::Loca
     if (kb.isX) {
         ch::CopyInNd2Nz<T>(a1[slot], xGM[blockBase * L.inSize + kb.ak], mThis, kb.actualK, rowStride, mThis);
     } else {
-        ch::CopyInNd2Nz<T>(a1[slot], h0GM[blockBase * L.hid + (kb.ak - L.inSize)], mThis, kb.actualK, rowStride,
-                           mThis);
+        ch::CopyInNd2Nz<T>(a1[slot], h0GM[blockBase * L.hid + (kb.ak - L.inSize)], mThis, kb.actualK, rowStride, mThis);
     }
     ch::CopyInNd2Nz<T>(b1[slot], wGM[wOff], kb.actualK, n, gw, L.kChunk);
     AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(static_cast<int32_t>(slot));
@@ -306,8 +305,8 @@ __aicore__ inline void CubeProjectKS(AscendC::GlobalTensor<T> xGM, AscendC::Glob
                     const uint32_t j = p / fwd::GATES;
                     const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
                     const uint32_t nPad = fwd::NPad(n);
-                    const uint64_t off =
-                        fwd::KsPartialOff(mIdx, round, p, kb.seg, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
+                    const uint64_t off = fwd::KsPartialOff(mIdx, round, p, kb.seg, roundsPerStrip, S, L.hid, L.nBlk,
+                                                           L.mBlk);
                     ch::DrainToGM(partGM[off], c[s], mThis, nPad);
                 }
                 /* FIX->M only, not PIPE_ALL: the next segment's first hazard is
@@ -461,8 +460,8 @@ __aicore__ inline void CubeProjectKSSplit(AscendC::GlobalTensor<half> xHiGM, Asc
             continue; // no owned segment (defensive; host keeps SK <= S)
         }
         uint32_t slot = 0;
-        PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, kb, slot, grp, blockBase, mThis,
-                          L);
+        PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, kb, slot, grp, blockBase,
+                          mThis, L);
 
         while (true) {
             /* --- stage waits: copies landed, splits done, drains done --- */
@@ -546,8 +545,8 @@ __aicore__ inline void CubeProjectKSSplit(AscendC::GlobalTensor<half> xHiGM, Asc
             Kb next = kb;
             const bool haveNext = NextKb(seg, a, S, sk, K, L.inSize, W, L.kChunk, next);
             if (haveNext) {
-                PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, next, slot ^ 1u, grp,
-                                  blockBase, mThis, L);
+                PreloadKbSplit<T>(a1hi, a1lo, b1hi, b1lo, xHiGM, xLoGM, hHiGM, hLoGM, wHiGM, wLoGM, next, slot ^ 1u,
+                                  grp, blockBase, mThis, L);
             }
 
             /* --- drain the group's segment-`seg` partials to GM（与原生逐字相同） --- */
@@ -558,8 +557,8 @@ __aicore__ inline void CubeProjectKSSplit(AscendC::GlobalTensor<half> xHiGM, Asc
                     const uint32_t j = p / fwd::GATES;
                     const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
                     const uint32_t nPad = fwd::NPad(n);
-                    const uint64_t off =
-                        fwd::KsPartialOff(mIdx, round, p, kb.seg, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
+                    const uint64_t off = fwd::KsPartialOff(mIdx, round, p, kb.seg, roundsPerStrip, S, L.hid, L.nBlk,
+                                                           L.mBlk);
                     ch::DrainToGM(partGM[off], c[s], mThis, nPad);
                 }
                 AscendC::SetFlag<AscendC::HardEvent::FIX_M>(EVENT_ID0);

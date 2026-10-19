@@ -305,11 +305,11 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
         AscendC::Compares(msk, dst, 65504.0f, AscendC::CMPMODE::GE, work);
         AscendC::Select(scratch, msk, clipBuf, dst, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE, work);
         AscendC::DataCopy(dst, scratch, work);
-        RoundHalfPlane(dst, halfBuf, work); /* e = RNE(exp) */
+        RoundHalfPlane(dst, halfBuf, work);      /* e = RNE(exp) */
         AscendC::Adds(scratch, dst, 1.0f, work); /* 1+e, exact fp32 */
-        RoundHalfPlane(scratch, halfBuf, work); /* d = RNE(1+e) */
-        AscendC::Div(dst, dst, scratch, work); /* fp32 e/d */
-        RoundHalfPlane(dst, halfBuf, work); /* s = RNE(e/d) */
+        RoundHalfPlane(scratch, halfBuf, work);  /* d = RNE(1+e) */
+        AscendC::Div(dst, dst, scratch, work);   /* fp32 e/d */
+        RoundHalfPlane(dst, halfBuf, work);      /* s = RNE(e/d) */
     }
 }
 
@@ -654,8 +654,8 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
         /* hi/lo 拆分寄存器链：单次调用完成全部 Cast/Sub，无 HL Cast 边界
          * （Reg 指令挂 V 队列，事件对有效）。 */
         asc_vf_call<SplitCastVfImpl>((__ubuf__ half*)hiH.GetPhyAddr(), (__ubuf__ half*)loH.GetPhyAddr(),
-                                        (__ubuf__ float*)fBuf.GetPhyAddr(), n, kOneRep,
-                                        AscendC::CeilDivision(static_cast<uint64_t>(n), kOneRep));
+                                     (__ubuf__ float*)fBuf.GetPhyAddr(), n, kOneRep,
+                                     AscendC::CeilDivision(static_cast<uint64_t>(n), kOneRep));
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(static_cast<event_t>(4));
         AscendC::DataCopyExtParams sp;
@@ -805,10 +805,10 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
             while (s < S) {
                 const uint32_t bn = (4 < S - s) ? 4 : (S - s);
                 for (uint32_t b = 0; b < bn; ++b) {
-                    AscendC::DataCopyPad<float>(
-                        *ld[b],
-                        partPairGM[static_cast<uint64_t>(s + b) * planePitch + static_cast<uint64_t>(stripeBase) * nPad],
-                        cp, pp);
+                    AscendC::DataCopyPad<float>(*ld[b],
+                                                partPairGM[static_cast<uint64_t>(s + b) * planePitch +
+                                                           static_cast<uint64_t>(stripeBase) * nPad],
+                                                cp, pp);
                 }
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
@@ -847,14 +847,14 @@ __aicore__ inline void MergePairKS(const AscendC::LocalTensor<float>& acc, const
             AscendC::Duplicate(cc, 0.0f, work); /* c = 0 */
             for (uint32_t s = 1; s < S; ++s) {
                 AscendC::DataCopyPad<float>(
-                    t1, partPairGM[static_cast<uint64_t>(s) * planePitch + static_cast<uint64_t>(stripeBase) * nPad], cp,
-                    pp);
+                    t1, partPairGM[static_cast<uint64_t>(s) * planePitch + static_cast<uint64_t>(stripeBase) * nPad],
+                    cp, pp);
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(static_cast<event_t>(5));
-                AscendC::Sub(t2, t1, cc, work); /* y = p_s - c */
-                AscendC::Add(t3, acc, t2, work); /* t = acc + y */
-                AscendC::Sub(cc, t3, acc, work); /* c' = t - acc */
-                AscendC::Sub(cc, cc, t2, work);  /* c = c' - y */
+                AscendC::Sub(t2, t1, cc, work);   /* y = p_s - c */
+                AscendC::Add(t3, acc, t2, work);  /* t = acc + y */
+                AscendC::Sub(cc, t3, acc, work);  /* c' = t - acc */
+                AscendC::Sub(cc, cc, t2, work);   /* c = c' - y */
                 AscendC::Add(acc, acc, t2, work); /* acc = t (bitwise) */
                 /* GuardFinite. Select does NOT tolerate dst==src0
                  * aliasing (measured: mare 1947 corruption); stage through
@@ -942,15 +942,15 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     const uint32_t n = (L.nBlk < L.hid - j * L.nBlk) ? L.nBlk : (L.hid - j * L.nBlk);
     const uint32_t nPad = fwd::NPad(n);
     const uint32_t work = count * nPad;
-    const uint32_t colOff = j * L.nBlk; // in H units
+    const uint32_t colOff = j * L.nBlk;                   // in H units
     const uint32_t rowOff = (base + stripe.base) * L.hid; // this unit's first GM row, in H units
 
     /* ---- merge the tile's four gate planes over this unit's rows ---- */
     for (uint32_t g = 0; g < fwd::GATES; ++g) {
         const uint32_t p = j * fwd::GATES + g;
         const uint64_t off = fwd::KsPartialOff(mIdx, round, p, 0, roundsPerStrip, S, L.hid, L.nBlk, L.mBlk);
-        MergePairKS<T>(*gateWork[g], t1, t2, t3, cc, msk, halfBuf, partGM[off], stripe.base, count, nPad,
-                       L.mBlk * nPad, S, mergeMode);
+        MergePairKS<T>(*gateWork[g], t1, t2, t3, cc, msk, halfBuf, partGM[off], stripe.base, count, nPad, L.mBlk * nPad,
+                       S, mergeMode);
     }
 
     /* ---- epilogue for nTile j: the production block, verbatim ---- */

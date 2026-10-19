@@ -241,8 +241,8 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
     }
     /* AIV side: round-batched phase-B. */
     {
-        const uint32_t totalAIVs = tdp->blockDim * 2;   // MIX_AIC_1_2: 2 AIVs per block
-        const uint32_t aivId = AscendC::GetBlockIdx();  // unique per AIV in [0, 2*blockDim)
+        const uint32_t totalAIVs = tdp->blockDim * 2;  // MIX_AIC_1_2: 2 AIVs per block
+        const uint32_t aivId = AscendC::GetBlockIdx(); // unique per AIV in [0, 2*blockDim)
         const uint32_t nTiles = L.nTiles;
         const uint32_t unitsPerRound = nTiles * 2; // (nTile, rowHalf) units per (strip, round)
         /* 批大小：每批 unit 总数 ~ totalAIVs*4（各 strip 本轮 unit 数之和
@@ -256,9 +256,7 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
             }
         }
         const uint32_t unitsPerBatchRound = unitsPerStripRound * unitsPerRound;
-        uint32_t batchR = (unitsPerBatchRound > 0)
-                              ? ch::CeilDiv(totalAIVs * 4u, unitsPerBatchRound)
-                              : 1u;
+        uint32_t batchR = (unitsPerBatchRound > 0) ? ch::CeilDiv(totalAIVs * 4u, unitsPerBatchRound) : 1u;
         /* 自适应流水判据（v3 实测锚点标定）：round 流水的收益上限 = AIV
          * epilogue 被 AIC drain 掩盖的时间；成本 = 批数 x 栅栏 + wait 对
          * AIV MTE3 store 队列的切段。AIC 主导的小 H 大 B case（ANC_100:
@@ -327,9 +325,9 @@ __global__ __aicore__ void lstm_block_cell(GM_ADDR x, GM_ADDR cs_prev, GM_ADDR h
                 }
                 const uint32_t j = rem / 2;
                 const uint32_t sub2 = rem % 2;
-                lstm_vf::VectorCellUnit<T>(um, rr, j, sub2, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO,
-                                           oCi, oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip,
-                                           usePeephole, tdp->mergeMode);
+                lstm_vf::VectorCellUnit<T>(um, rr, j, sub2, partGM, csPrevGM, wciGM, wcfGM, wcoGM, oI, oCs, oF, oO, oCi,
+                                           oCo, oH, L, S, roundsMax, clusterSpan, forgetBias, cellClip, usePeephole,
+                                           tdp->mergeMode);
             }
         }
     }
