@@ -13,7 +13,6 @@
  * \brief
  */
 
-#include "batch_norm_grad_v3_ra_tiling_common.h"
 #include "op_host/tiling_templates_registry.h"
 #include "batch_norm_grad_v3_tiling_ra_split_r.h"
 
