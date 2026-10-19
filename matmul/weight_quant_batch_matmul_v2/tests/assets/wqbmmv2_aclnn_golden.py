@@ -86,7 +86,7 @@ def _common_golden(
     _unpack_packed_weight(np_args, weight_dtype_str, transpose_weight)
 
     input_ori_shapes_out = tuple(a.shape if a is not None else None for a in np_args)
-    out_dtype_str = _util.torch_dtype_to_str(y.dtype)
+    out_dtype_str = _util.dtype_to_str(y.dtype)
 
     result = _kernel.wqbmm_kernel_compute(
         *np_args,

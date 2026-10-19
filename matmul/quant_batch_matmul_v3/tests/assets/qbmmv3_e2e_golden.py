@@ -61,7 +61,7 @@ def _output_dtype_to_str(output_dtype):
     if isinstance(output_dtype, int):
         return _SCALAR_TYPE_TO_STR.get(output_dtype, str(output_dtype))
     # torch.dtype
-    return _util.torch_dtype_to_str(output_dtype)
+    return _util.dtype_to_str(output_dtype)
 
 
 # ============================================================================
