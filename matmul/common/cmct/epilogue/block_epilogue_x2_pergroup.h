@@ -16,6 +16,13 @@
 
 #include "../utils/qbmm_x2_pergroup_utils.h"
 
+// Profiling-only switch. When enabled, AIV arithmetic and data movement are
+// bypassed while all AIC/AIV and local pipeline handshakes are preserved.
+// The output tensor is intentionally not written in this mode.
+#ifndef QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
+#define QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE 1
+#endif
+
 namespace Cmct {
 namespace Gemm {
 namespace Block {
@@ -83,13 +90,23 @@ public:
     __aicore__ inline void BeginConsumeGroup(uint64_t m0Index, uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
-        AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
         WaitRingReady(slot);
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+#if QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
+        // Keep the original FIX -> MTE2 -> V and V -> MTE2 event chain, but
+        // deliberately omit Cast/Add so profiling measures the AIC/FixPipe
+        // producer with only the mandatory consumer-side synchronization.
+        (void)m0Index;
+        (void)group;
+        (void)actualM;
+        (void)actualN;
+#else
+        AscendC::LocalTensor<float> accumulation = m0Index == 0UL ? accumulation0_ : accumulation1_;
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
+#endif
         // Only publish Vector completion here. The kernel delays the matching
         // wait/credit relay until after the next group has been produced, so
         // that group's Cube/FixPipe can overlap this Vector accumulation.
@@ -106,13 +123,45 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+#if QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
+        SignalOnlyStoreTile(tile);
+#else
         if (hasBias_) {
             CopyBiasToUb(tile);
         }
         CopyOut(tile);
+#endif
     }
 
 private:
+    __aicore__ inline void SignalOnlyStoreTile(const QbmmX2PerGroupTile& tile)
+    {
+        // Preserve the bias-copy MTE2 -> V event pair even though neither the
+        // bias DMA nor its Cast is issued in cube-only profiling mode.
+        if (hasBias_) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
+        }
+
+        // Replay the output-side event sequence once for every valid M half.
+        // Vector Cast and MTE3 DataCopy are intentionally absent.
+        for (uint64_t m0Index = 0; m0Index < QBMM_X2_PERGROUP_M_SPLIT; ++m0Index) {
+            const uint64_t m0Offset = m0Index * m0_;
+            if (m0Offset >= tile.actualM) {
+                continue;
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+        }
+
+        // Keep the final slot-reuse fence so the next tile observes exactly
+        // the same synchronization boundary as the normal epilogue.
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+    }
+
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)
     {
         constexpr uint32_t halfPerBlock = 32U / sizeof(half);
