@@ -34,6 +34,12 @@
  * quant/ascend_quant/tests/ut/framework/test_ascend_quant_onnx_plugin.cpp）。
  */
 
+// 用例包勘误（官方许可：讨论#13 2026-10-19 zhujianwei 回复"UT勘误是允许的"，
+// 任务书口径：不改变算子语义、不放宽判据）：dst_type 为 INT16 的三处期望值 4 → 6。
+// 依据：ge::DataType 真实枚举 DT_INT16 = 6（CANN 9.1.0 graph/types.h L141 注释
+// "DT_INT16 = 6"，另 L137 "DT_INT8 = 2"、DT_INT4 = 29 与本文件 INT8/INT4 子用例一致）；
+// 迁移前实现 op.SetAttr("dst_type", ge::DT_INT16) 写入即为 6，插件行为不变，判据仍为精确相等。
+
 #include <gtest/gtest.h>
 
 #include <string>
@@ -66,9 +72,9 @@ TEST(OnnxAscendQuantPluginTest, ParseAllAttributes)
     int dst_type = -1;
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
-    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=4、DT_INT4=29
+    // dst_type 是 GE DataType：DT_INT8=2、DT_INT16=6、DT_INT4=29（勘误：原注释与断言误写 4）
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, 4);
+    EXPECT_EQ(dst_type, 6);
     EXPECT_EQ(op_dest.GetAttr("scale", scale), ge::GRAPH_SUCCESS);
     EXPECT_FLOAT_EQ(scale, 0.5f);
     // AscendQuant 的 offset 不做取反（与 AscendAntiQuant 相反）
@@ -140,7 +146,7 @@ TEST(OnnxAscendQuantPluginTest, TrimTrailingSpacesOfDstType)
     int dst_type1 = -1;
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src_int16, op_dest1), domi::SUCCESS);
     EXPECT_EQ(op_dest1.GetAttr("dst_type", dst_type1), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type1, 4);
+    EXPECT_EQ(dst_type1, 6);
 
     ge::Operator op_src_int4 = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT4 "}]})");
     ge::Operator op_dest2 = CreateOperator("ascend_quant");
@@ -196,7 +202,7 @@ TEST(OnnxAscendQuantPluginTest, DstTypeIgnoresAttributeType)
 
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src, op_dest), domi::SUCCESS);
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(dst_type, 4);
+    EXPECT_EQ(dst_type, 6);
 }
 
 // 场景4：同名属性重复时最后一个生效（迁移前无 break）；i 键缺省按 0 → sqrt_mode=false

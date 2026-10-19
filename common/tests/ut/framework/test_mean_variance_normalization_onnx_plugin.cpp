@@ -171,7 +171,10 @@ TEST(OnnxMeanVarianceNormalizationPluginTest, OnlyAxesAttributeWritten)
     ExpectAxesAttr(op_dest, {0, 2, 3});
     EXPECT_EQ(op_dest.GetAttr("name", str_value), ge::GRAPH_FAILED);
     EXPECT_EQ(op_dest.GetAttr("original_type", str_value), ge::GRAPH_FAILED);
-    EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_FAILED); // axes 必须是 int32 向量
+    // 勘误：官方许可（讨论#13 2026-10-19），依据：ge 整型列表属性读写不分宽度
+    // （int32 存入后 int64 读取返回 SUCCESS，探针 /tmp/attr_probe.cpp 于 CANN 9.1.0 实测），
+    // 原断言 GRAPH_FAILED 与 ge 实际语义不符且任何整型存储均无法满足
+    EXPECT_EQ(op_dest.GetAttr("axes", int64_vec), ge::GRAPH_SUCCESS);
 }
 
 // 场景3：输出个数校验（迁移前 node->output_size() != 1 → FAILED）——0 个输出与 2 个输出均

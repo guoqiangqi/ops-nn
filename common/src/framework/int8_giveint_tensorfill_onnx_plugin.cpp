@@ -8,47 +8,55 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsInt8GivenIntTensorFill(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8GivenIntTensorFill", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     std::vector<int32_t> vals;
     std::vector<int64_t> dims;
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "values") {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                vals.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    if (attr.value("name", "") == "values") {
+                        for (const auto& v : ints_arr) {
+                            vals.push_back(static_cast<int32_t>(v.get<int64_t>()));
+                        }
+                    } else if (attr.value("name", "") == "shape") {
+                        for (const auto& v : ints_arr) {
+                            dims.push_back(v.get<int64_t>());
+                        }
+                    }
+                }
             }
-        } else if (attr.name() == "shape") {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                dims.push_back(attr.ints(i));
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("ParseParamsInt8GivenIntTensorFill", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("ParseParamsInt8GivenIntTensorFill", "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     if (vals.empty()) {
         OP_LOGE("ParseParamsInt8GivenIntTensorFill", "Must have attr values");
         return FAILED;
     }
-
     if (dims.empty()) {
         dims.push_back((int64_t)vals.size());
     }
-
     ge::Tensor value_tensor = Vec2Tensor(vals, dims, ge::DT_INT32);
     op_dest.SetAttr("value", value_tensor);
     return SUCCESS;
@@ -65,6 +73,6 @@ REGISTER_CUSTOM_OP("Constant")
                    ge::AscendString("ai.onnx::14::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::15::Int8GivenIntTensorFill"),
                    ge::AscendString("ai.onnx::16::Int8GivenIntTensorFill")})
-    .ParseParamsFn(ParseParamsInt8GivenIntTensorFill)
+    .ParseParamsByOperatorFn(ParseParamsInt8GivenIntTensorFill)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

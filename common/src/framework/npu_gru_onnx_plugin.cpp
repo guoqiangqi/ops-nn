@@ -12,30 +12,42 @@
  * \file npu_gru_plugin.cc
  * \brief onnx plugin for npu custom operator npu_gru
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 #include "op_nn_proto_extend.h"
 
 namespace {
 const int OUTPUT_SIZE = 6;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNpuGru(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed!");
-        return FAILED;
+    // 本插件不读取属性，但按任务书约定校验 attribute JSON 合法性（非法返回 FAILED）
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    (void)attr.is_object();
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
+        }
     }
     op_dest.SetAttr("gate_order", "rzh");
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = node->input_size();
-
+    int input_size = static_cast<int>(op_src.GetInputsSize());
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
-
     return SUCCESS;
 }
 
@@ -86,7 +98,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPUGru"), ge::AscendString("ai.onnx::15::NPUGru"),
                    ge::AscendString("ai.onnx::16::NPUGru"), ge::AscendString("ai.onnx::17::NPUGru"),
                    ge::AscendString("ai.onnx::18::NPUGru")})
-    .ParseParamsFn(ParseParamsNpuGru)
+    .ParseParamsByOperatorFn(ParseParamsNpuGru)
     .ParseOpToGraphFn(ParseOpToGraphNpuGru)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

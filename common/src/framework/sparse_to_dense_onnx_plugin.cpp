@@ -8,27 +8,39 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-static Status ParseParamsSparseToDense(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsSparseToDense(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int validate_indices_int = 0;
     bool validate_indices = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "validate_indices") {
-            validate_indices_int = attr.i();
-            validate_indices = validate_indices_int != 0;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "validate_indices") {
+                        validate_indices_int = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                        validate_indices = validate_indices_int != 0;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     op_dest.SetAttr("validate_indices", validate_indices);
     return SUCCESS;
 }
@@ -39,6 +51,6 @@ REGISTER_CUSTOM_OP("SparseToDense")
                    "ai.onnx::11::SparseToDense", "ai.onnx::12::SparseToDense", "ai.onnx::13::SparseToDense",
                    "ai.onnx::14::SparseToDense", "ai.onnx::15::SparseToDense", "ai.onnx::16::SparseToDense",
                    "ai.onnx::17::SparseToDense", "ai.onnx::18::SparseToDense"})
-    .ParseParamsFn(ParseParamsSparseToDense)
+    .ParseParamsByOperatorFn(ParseParamsSparseToDense)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
