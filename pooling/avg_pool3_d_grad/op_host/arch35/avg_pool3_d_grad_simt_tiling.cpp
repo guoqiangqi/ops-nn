@@ -96,9 +96,12 @@ ge::graphStatus AvgPool3DGradSimtTiling::PostTiling()
     ubSize = ubSize - DCACHE_SIZE;
     context_->SetLocalMemorySize(ubSize);
 
+    // Ascend950 的 arch35 kernel 不消费系统 workspace（详见 pool_3d_tiling_common.h 中
+    // IsPool3dAscend950 的说明），故置 0；其余 SoC 一律保持本文件原有的固定 WORKSPACE_SIZE，
+    // 不改用平台接口返回值，平台信息缺失时同样沿用该常量。
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = WORKSPACE_SIZE;
+    workspaces[0] = IsPool3dAscend950(context_) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 

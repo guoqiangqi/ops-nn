@@ -58,12 +58,15 @@ ge::graphStatus Pool3DBigKernelNDHWCTiling::DoLibApiTiling() { return ge::GRAPH_
 
 ge::graphStatus Pool3DBigKernelNDHWCTiling::GetWorkspaceSize()
 {
+    // Ascend950 上不预留系统 workspace（详见 pool_3d_tiling_common.h 中
+    // IsPool3dAscend950 的说明）；其余 SoC 继续使用平台接口 GetLibApiWorkSpaceSize()
+    // 的真实返回值。沿用原有语义：取不到 PlatformInfo 则 tiling 失败。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = GetPool3dSysWorkspaceSize(ascendcPlatform);
 
     return ge::GRAPH_SUCCESS;
 }

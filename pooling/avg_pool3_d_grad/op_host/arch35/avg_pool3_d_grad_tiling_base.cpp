@@ -552,9 +552,12 @@ ge::graphStatus AvgPool3DGradTilingBase::GetShapeAttrsInfo()
 
 ge::graphStatus AvgPool3DGradTilingBase::GetWorkspaceSize()
 {
+    // Ascend950 的 arch35 kernel 不消费系统 workspace（详见 pool_3d_tiling_common.h 中
+    // IsPool3dAscend950 的说明），故置 0；其余 SoC 一律保持本文件原有的固定 kMinWorkspaceBytes，
+    // 不改用平台接口返回值，平台信息缺失时同样沿用该常量。
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = kMinWorkspaceBytes;
+    currentWorkspace[0] = IsPool3dAscend950(context_) ? 0U : static_cast<size_t>(kMinWorkspaceBytes);
     return ge::GRAPH_SUCCESS;
 }
 
