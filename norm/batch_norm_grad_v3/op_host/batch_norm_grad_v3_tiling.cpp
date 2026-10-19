@@ -907,7 +907,9 @@ void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize
 void BatchNormGradV3RAFullLoadTilingBase::SetReduceLoopTimes(int64_t power2k, int64_t rDim_)
 {
     int64_t reduceLoopTimes = power2k / TWO;
-    int64_t reduceRecursionLoop = std::max(static_cast<int64_t>(std::log2(reduceLoopTimes)) - 1, 0L);
+    int64_t reduceRecursionLoop = reduceLoopTimes > 1 ?
+                                      std::max(static_cast<int64_t>(std::log2(reduceLoopTimes)) - 1, 0L) :
+                                      0;
     tilingData.set_reduceLoopTimes(reduceLoopTimes);
     tilingData.set_reduceRecursionLoop(reduceRecursionLoop);
 
