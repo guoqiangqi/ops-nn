@@ -298,8 +298,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
+        const bool groupOwnerMode = hasGroupList_ && numGroups_ > 1 && numGroups_ == actualCoreNum_ &&
+                                    numGroups_ >= (coreNum_ * 3 + 3) / 4;
         for (int32_t iter = 0; iter < 32; ++iter) {
-            const int64_t maxCoreElements = blockFactor_ * dim1_;
+            const int64_t maxCoreElements =
+                (groupOwnerMode ? xInputShape_.GetDim(FIRST_DIM) : blockFactor_) * dim1_;
             const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
             const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
             int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
@@ -330,7 +333,10 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
     if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
-    actualCoreNum_ = std::min(shape, coreNum_);
+    const int64_t groupOwnerMinCount = (coreNum_ * 3 + 3) / 4;
+    const bool useGroupOwnerMode = !hasScale_ && hasGroupList_ && numGroups_ > 1 &&
+                                   numGroups_ >= groupOwnerMinCount;
+    actualCoreNum_ = useGroupOwnerMode ? std::min(shape, std::min(coreNum_, numGroups_)) : std::min(shape, coreNum_);
     blockFactor_ = CeilDiv(shape, actualCoreNum_);
     blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
     if (blockTailCoreNum_ == 0) {
@@ -358,7 +364,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
     context_->SetBlockDim(coreNum_);
     context_->SetScheduleMode(1);
-    const bool needsReduction = !hasScale_ || outputAmax_;
+    const bool groupOwnerMode = !hasScale_ && hasGroupList_ && numGroups_ > 1 &&
+                                numGroups_ == actualCoreNum_ && numGroups_ >= (coreNum_ * 3 + 3) / 4;
+    const bool needsReduction = (!hasScale_ || outputAmax_) && !groupOwnerMode;
     context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ +
         (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float) : 0);
 
