@@ -460,7 +460,7 @@ def mx_quantize(
         scale_array_pad = interleave(scale_array_pad, axis=axis)
     scale_array_pad = scale_array_pad.reshape(result_shape)
 
-    scale_array = scale_array_pad.astype(_util.np_mx_scale, copy=False)
+    scale_array = scale_array_pad.astype(_util.np_fp8_e8m0, copy=False)
 
     return ele_array, scale_array
 
