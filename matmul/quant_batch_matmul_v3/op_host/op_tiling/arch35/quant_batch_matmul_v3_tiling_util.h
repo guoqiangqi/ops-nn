@@ -67,12 +67,10 @@ constexpr uint64_t X2_PERGROUP_SCALE_ROWS = 4UL;
 constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
-// GM-ring backend UB floor plan (SRS 4.1.3.1, D6 / plan P26 #19, byte-exact with the kernel header's
-// floor plan): one FP16 ring block (2 B/elem) + one FP32 cast temp (4 B/elem) + two FP32
-// accumulators (2 x 4 B/elem, one per m0 half) = 14 x M0 x N0, plus one FP32 bias row.
-constexpr uint64_t X2_PERGROUP_UB_FACTOR = 14UL;
-// A8W4 additionally keeps a second FP16 UB input slot: 4 + 4 + 8 = 16 B/elem.
-// Its GM-ring backend is unchanged; this is not an L0C-to-UB direct-write switch.
+// A8W8 CMCT UB plan: two FP16 group slots (4 B/elem), one FP32 cast temp
+// (4 B/elem), and two FP32 accumulators (8 B/elem) = 16 x M0 x N0.
+constexpr uint64_t X2_PERGROUP_UB_FACTOR = 16UL;
+// A8W4 uses the same CMCT direct L0C-to-UB epilogue and 16 B/elem layout.
 constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 16UL;
 // FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
 // 256 entries: baseN is capped at 256 (T3 / SRS 4.1.3.1; the shared calculator has no such rule).

@@ -10,13 +10,19 @@
 
 /*!
  * \file qbmm_x2_pergroup_aic.h
- * \brief A8W4 compatibility aliases for the shared CMCT Cube block.
+ * \brief A8W8/A8W4 weight-policy aliases for the shared CMCT Cube block.
  */
 #pragma once
 #include "cmct/block/block_mmad_x2_pergroup.h"
 
 namespace QuantBatchMatmulV3 {
+template <class BType, bool TransB>
+using QbmmX2PerGroupMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
+    Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB>;
+
 template <bool TransB>
-using QbmmX2PerGroupA8W4Mmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
-    Cmct::Gemm::X2PerGroupWeightTraits<AscendC::int4b_t>, TransB>;
+using QbmmX2PerGroupA8W8Mmad = QbmmX2PerGroupMmad<int8_t, TransB>;
+
+template <bool TransB>
+using QbmmX2PerGroupA8W4Mmad = QbmmX2PerGroupMmad<AscendC::int4b_t, TransB>;
 } // namespace QuantBatchMatmulV3

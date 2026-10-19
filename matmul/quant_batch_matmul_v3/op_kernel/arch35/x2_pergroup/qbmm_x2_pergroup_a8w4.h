@@ -37,15 +37,13 @@ __aicore__ inline Cmct::Gemm::QbmmX2PerGroupTiling MakeX2PerGroupCmctTiling(
     return result;
 }
 
-// BType=int4b_t is enabled by the current dispatch. The same interface accepts
-// int8_t for the future A8W8 integration, without depending on its old GM kernel.
+// The dispatch selects INT8 or INT4 weights; both use this CMCT composition.
 template <class BType, bool TransB>
 __aicore__ inline void QbmmX2PerGroupCmctKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
 {
-    using WeightPolicy = Cmct::Gemm::X2PerGroupWeightTraits<BType>;
-    using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<WeightPolicy, TransB>;
+    using BlockMmad = QbmmX2PerGroupMmad<BType, TransB>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
     using BlockScheduler = Cmct::Gemm::X2PerGroupLinearScheduler;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<

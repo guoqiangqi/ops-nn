@@ -77,16 +77,16 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtypesInRange() const
                                               "the dtype of scale must be UINT64/INT64"),
         return false);
     // A8W4 X2 Per-Group converts FP16 bias to FP32 for AIV post-add. A8W8 X2
-    // Per-Group accepts FLOAT post-bias. Other S8S4 modes keep
+    // Per-Group also accepts FP16 post-bias. Other S8S4 modes keep
     // the original INT32 requirement. isX2PerGroup is set after this dtype check,
     // so use the non-zero group_size attribute as the early per-group discriminator.
     const bool isA8W8PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
                                 inputParams_.bDtype == ge::DT_INT8;
     const bool isA8W4PerGroup = inputParams_.groupSizeK != 0UL && inputParams_.aDtype == ge::DT_INT8 &&
                                 inputParams_.bDtype == ge::DT_INT4;
-    const ge::DataType expectedBiasDtype = isA8W8PerGroup ? ge::DT_FLOAT :
+    const ge::DataType expectedBiasDtype = isA8W8PerGroup ? ge::DT_FLOAT16 :
                                           (isA8W4PerGroup ? ge::DT_FLOAT16 : ge::DT_INT32);
-    const char* biasDtypeReason = isA8W8PerGroup ? "for A8W8 X2 Per-Group, bias must be FLOAT" :
+    const char* biasDtypeReason = isA8W8PerGroup ? "for A8W8 X2 Per-Group, bias must be FLOAT16" :
                                  (isA8W4PerGroup ? "for A8W4 X2 Per-Group, bias must be FLOAT16" :
                                                   "the dtype of bias must be INT32");
     OP_TILING_CHECK(
@@ -316,8 +316,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
-    // 4) offset and pertokenScale must be null. A8W4 bias is INT32 [N] or
-    // [batchC, 1, N] for 3D output; A8W8 bias is FLOAT [N].
+    // 4) offset and pertokenScale must be null. A8W4 accepts FP16 bias [N]
+    // or [batchC, 1, N] for 3D output; A8W8 accepts FP16 bias [N].
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",
@@ -352,6 +352,54 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "scale", FormatString("%zuD", scaleRank).c_str(),
                         FormatString("for X2 Per-Group, the shape dim of scale must be at least 2 and the same "
                                      "as that of x2 (%zuD)", x2Rank).c_str()),
+                    return false);
+    // Keep the original A8W8 positive scale batch check.
+    if (inputParams_.bDtype == ge::DT_INT8) {
+        for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < scaleRank; ++i) {
+            const int64_t scaleBatch = scaleShape.GetDim(i);
+            const int64_t x2Batch = x2Shape.GetDim(i);
+            OP_TILING_CHECK(scaleBatch <= 0L || x2Batch <= 0L,
+                            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                                inputParams_.opName, "scale batch, x2 batch",
+                                FormatString("%ld, %ld", scaleBatch, x2Batch).c_str(),
+                                "for A8W8 X2 Per-Group, scale and x2 batch dims must be positive"),
+                            return false);
+        }
+    }
+    // AnalyzeBatchInfo reads output C1..C4. Validate every broadcast coordinate before use.
+    const auto& x1Shape = context_->GetInputShape(GetX1Idx())->GetOriginShape();
+    const auto& yShape = context_->GetOutputShape(0)->GetStorageShape();
+    const size_t x1Rank = x1Shape.GetDimNum();
+    const size_t yRank = yShape.GetDimNum();
+    const size_t expectedRank = x1Rank > x2Rank ? x1Rank : x2Rank;
+    constexpr size_t maxRank = 6UL;
+    OP_TILING_CHECK(x1Rank < X2_PERGROUP_SCALE_MIN_RANK || expectedRank > maxRank ||
+                        yRank != expectedRank,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        inputParams_.opName, "output", FormatString("%zuD", yRank).c_str(),
+                        FormatString("for X2 Per-Group, x1/x2 ranks must be 2..6 and output rank "
+                                     "must be %zuD", expectedRank).c_str()),
+                    return false);
+    for (size_t i = 0UL; i + LAST_SECOND_DIM_INDEX < expectedRank; ++i) {
+        const int64_t aDim = i < expectedRank - x1Rank ? 1 : x1Shape.GetDim(i - (expectedRank - x1Rank));
+        const int64_t bDim = i < expectedRank - x2Rank ? 1 : x2Shape.GetDim(i - (expectedRank - x2Rank));
+        const int64_t yDim = yShape.GetDim(i);
+        const int64_t expectedDim = aDim > bDim ? aDim : bDim;
+        OP_TILING_CHECK(aDim <= 0 || bDim <= 0 || yDim != expectedDim,
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "output batch, expected broadcast batch",
+                            FormatString("%ld, %ld", yDim, expectedDim).c_str(),
+                            FormatString("for X2 Per-Group, output batch dim %zu must equal max(x1, x2)", i).c_str()),
+                        return false);
+    }
+    OP_TILING_CHECK(yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX) != static_cast<int64_t>(inputParams_.mSize) ||
+                        yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX) != static_cast<int64_t>(inputParams_.nSize),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "output M, N",
+                        FormatString("%ld, %ld", yShape.GetDim(yRank - LAST_SECOND_DIM_INDEX),
+                                     yShape.GetDim(yRank - LAST_FIRST_DIM_INDEX)).c_str(),
+                        FormatString("for X2 Per-Group, output last two dims must be [%lu, %lu]",
+                                     inputParams_.mSize, inputParams_.nSize).c_str()),
                     return false);
     const uint64_t groupCnt = (inputParams_.kSize + inputParams_.groupSizeK - 1UL) / inputParams_.groupSizeK;
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleRank - LAST_SECOND_DIM_INDEX));

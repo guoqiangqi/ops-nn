@@ -153,7 +153,9 @@ public:
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
         alignedL1M_ = Align(mm.baseM, BLOCK_CUBE);
-        alignedN_ = Align(mm.baseN, BLOCK_CUBE);
+        // Non-transposed NZ B1 uses C0-wide N strips (32 INT8 or 64 INT4).
+        // Transposed NZ keeps 16-wide N rows.
+        alignedN_ = Align(mm.baseN, transB ? BLOCK_CUBE : bC0);
         // A and B may receive different stepK values from Host. A synchronized
         // MMAD span is bounded by the smaller value; each operand still owns
         // the complete Host-sized ping/pong allocation.

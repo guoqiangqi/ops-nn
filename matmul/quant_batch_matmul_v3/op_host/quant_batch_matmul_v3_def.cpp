@@ -1104,8 +1104,8 @@ private:
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_INT32, ge::DT_INT8},
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_INT64, ge::DT_INT32, ge::DT_FLOAT16},
             {ge::DT_INT4, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_INT64, ge::DT_INT32, ge::DT_INT8},
-            // X2 per-group A8W8: the checker validates nonzero [1,1,G] and FP32 bias.
-            {ge::DT_INT8, ge::DT_INT8, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_FLOAT, ge::DT_FLOAT16},
+            // X2 per-group A8W8: the checker validates nonzero [1,1,G] and FP16 bias.
+            {ge::DT_INT8, ge::DT_INT8, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_FLOAT16, ge::DT_FLOAT16},
             // X2 per-group A8W4: FP16 bias input, FP32 AIV reduction and FP16 output.
             {ge::DT_INT8, ge::DT_INT4, ge::FORMAT_FRACTAL_NZ, ge::DT_UINT64, ge::DT_FLOAT16, ge::DT_FLOAT16},
         };
