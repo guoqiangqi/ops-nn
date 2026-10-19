@@ -19,9 +19,12 @@
 #include <string>
 #include <vector>
 
+#include "graph/operator_reg.h"
 #include "graph/tensor.h"
 #include "nlohmann/json.hpp"
 #include "plugin_util.h"
+#include "register/register.h"
+#include "stub_ops.h"
 
 namespace domi {
 using json = nlohmann::json;
@@ -46,6 +49,42 @@ inline ge::Tensor CreateScalar(T val, ge::DataType dtype, ge::Format format = ge
     ge::TensorDesc desc(shape, format, dtype);
     ge::Tensor tensor(desc, reinterpret_cast<uint8_t*>(&val), sizeof(T));
     return tensor;
+}
+
+// 构造一维以上常量张量（自 onnx_common.h 原样迁移，protobuf 无关）
+template <typename T>
+inline ge::Tensor Vec2Tensor(std::vector<T>& vals, const std::vector<int64_t>& dims, ge::DataType dtype,
+                             ge::Format format = ge::FORMAT_ND)
+{
+    ge::Shape shape(dims);
+    ge::TensorDesc desc(shape, format, dtype);
+    ge::Tensor tensor(desc, reinterpret_cast<uint8_t*>(vals.data()), vals.size() * sizeof(T));
+    return tensor;
+}
+
+// 回写输入/输出 format（自 onnx_common.h 原样迁移，protobuf 无关）
+inline Status ChangeFormatFromOnnx(ge::Operator& op, const int idx, ge::Format format, bool is_input)
+{
+    if (is_input) {
+        ge::TensorDesc org_tensor = op.GetInputDesc(idx);
+        org_tensor.SetOriginFormat(format);
+        org_tensor.SetFormat(format);
+        auto ret = op.UpdateInputDesc(idx, org_tensor);
+        if (ret != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(op).c_str(), "change input format failed.");
+            return FAILED;
+        }
+    } else {
+        ge::TensorDesc org_tensor_y = op.GetOutputDesc(idx);
+        org_tensor_y.SetOriginFormat(format);
+        org_tensor_y.SetFormat(format);
+        auto ret_y = op.UpdateOutputDesc(idx, org_tensor_y);
+        if (ret_y != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(op).c_str(), "change output format failed.");
+            return FAILED;
+        }
+    }
+    return SUCCESS;
 }
 } // namespace domi
 
