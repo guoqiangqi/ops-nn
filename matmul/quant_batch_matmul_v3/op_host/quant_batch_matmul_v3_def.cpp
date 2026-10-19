@@ -264,8 +264,11 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
 
-        this->AICore().AddConfig("ascend910b", aicore_config);
-        this->AICore().AddConfig("ascend910_93", aicore_config);
+        // [block-all] 临时注释，调测分支完整屏蔽
+
+        // this->AICore().AddConfig("ascend910b", aicore_config);
+        // [block-all] 临时注释，调测分支完整屏蔽
+        // this->AICore().AddConfig("ascend910_93", aicore_config);
 
         OpAICoreConfig config_310p;
         config_310p.Input("x1")
@@ -323,7 +326,9 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
 
-        this->AICore().AddConfig("ascend310p", config_310p);
+        // [block-all] 临时注释，调测分支完整屏蔽
+
+        // this->AICore().AddConfig("ascend310p", config_310p);
 
         OpAICoreConfig config950;
         config950.Input("x1")
@@ -1069,8 +1074,10 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
-        this->AICore().AddConfig("ascend950", config950);
-        this->AICore().AddConfig("ascend350", config950);
+        // [block-all] 临时注释，调测分支完整屏蔽
+        // this->AICore().AddConfig("ascend950", config950);
+        // [block-all] 临时注释，调测分支完整屏蔽
+        // this->AICore().AddConfig("ascend350", config950);
 
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
         OpAICoreConfig config960;
@@ -1803,8 +1810,10 @@ public:
 #endif
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
-        this->AICore().AddConfig("kirin9030", config_kirin);
+        // [block-all] 临时注释，调测分支完整屏蔽
+        // this->AICore().AddConfig("kirinx90", config_kirin);
+        // [block-all] 临时注释，调测分支完整屏蔽
+        // this->AICore().AddConfig("kirin9030", config_kirin);
     }
 
 private:
