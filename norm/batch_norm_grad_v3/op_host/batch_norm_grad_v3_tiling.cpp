@@ -604,12 +604,7 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
     if (r0Dim == 1) {
         return false;
     }
-    // 与 kernel 的 InitBuffer 清单逐项对账(见 split_r1/recompute_split_r0 的 Init):
-    //   cacheBuf_                    6 * 1024 + 2 * VL(256)      = 6656
-    //   mean/rstd/gamma/dbeta/dgamma 5 个队列 x BUFFER_NUM x 32B =  320
-    //   binaryAddBuf_                RoundUpOneBlock(...) x BUFFER_NUM <= 1024
-    // 合计 8000。原值 7680 少记 320B, 会让 dy/x 的预算多出一档:
-    // NCHW(512,1024,7,7) fp32 实测 4*61568+8000 = 254272 > 248KB, 越界写 320B。
+    // 与 Kernel InitBuffer 的分配保持一致，预留 dy/x 之外的 UB 开销。
     constexpr uint64_t extraUbSize = 8000;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
     // SplitR1 的 dy/x 按两个 block 向上对齐，单块预算需向下对齐以覆盖实际分配。

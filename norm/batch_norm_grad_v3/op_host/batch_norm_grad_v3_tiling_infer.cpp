@@ -77,11 +77,10 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     factorMax = factorMax / b0Inner;
     int64_t aFactorMax = fusedALen_;
     aInner = factorMax <= aFactorMax ? factorMax : aFactorMax;
-    // 上面 ubBufferSize 是按 aInner=1 估的, gamma/runningVar 两块却按最终 aInner 分配
-    // (kernel: InitBuffer(gammaQueue_, BUFFER_NUM, tileBlockALen * sizeof(T2)))。
-    // aInner 变大后差额直接越界(NCHW(1,256,8,8) fp32 实测超 2944B), 故按实配回退。
+    // 初始容量按 aInner=1 估算，gamma/runningVar 队列实际按最终 aInner 分配。
+    // 按四组双缓冲队列对齐后的总字节数复核容量，必要时减小 aInner。
     auto ubUsed = [&](int64_t a) {
-        auto alignUp = [this](int64_t b) { return Ops::Base::CeilAlign(b, blockSize_); };
+        auto alignUp = [this](int64_t byteCount) { return Ops::Base::CeilAlign(byteCount, blockSize_); };
         return DOUBLE_BUFFER * (alignUp(a * bytesPerWeight_) + alignUp(a * bytesPerRunningVar_)) +
                DOUBLE_BUFFER * INPUT_OUTPUT_NUM * alignUp(b1Inner * aTileBase_ * a * b0Inner * bytesPerDy_);
     };

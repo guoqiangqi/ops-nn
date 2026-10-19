@@ -31,7 +31,7 @@ class BatchNormGradV3RARRecomputeSplitR0 {
 public:
     int64_t outputMask_ = OUTPUT_MASK_ALL;
 
-    __aicore__ inline BatchNormGradV3RARRecomputeSplitR0(TPipe* pipe) : pipe_(pipe){};
+    __aicore__ inline explicit BatchNormGradV3RARRecomputeSplitR0(TPipe *pipe) : pipe_(pipe) {}
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR x, GM_ADDR mean, GM_ADDR rstd, GM_ADDR gamma, GM_ADDR dx,
                                 GM_ADDR dgamma, GM_ADDR dbeta, GM_ADDR workspace,
                                 const BatchNormGradV3RARRecomputeTilingData* tilingData)
@@ -929,7 +929,7 @@ public:
     }
 
 private:
-    TPipe* pipe_{nullptr};
+    TPipe *pipe_{nullptr};
     TQue<QuePosition::VECIN, BUFFER_NUM> dyInQue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> xInQue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> meanInQue_;
