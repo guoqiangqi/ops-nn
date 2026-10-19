@@ -69,7 +69,8 @@ static const char* kThresholdUbTooSmallCompileInfo = R"({
 
 static void ThresholdTilingTestCase(std::initializer_list<int64_t> inputShape, ge::DataType dtype, float thresholdAttr,
                                     ge::graphStatus expectedStatus, bool withAttrs = true,
-                                    const char* compileInfoString = kThresholdDefaultCompileInfo)
+                                    const char* compileInfoString = kThresholdDefaultCompileInfo,
+                                    bool withTilingData = true)
 {
     gert::StorageShape shape = {inputShape, inputShape};
     std::map<std::string, std::string> soc_infos;
@@ -119,7 +120,10 @@ static void ThresholdTilingTestCase(std::initializer_list<int64_t> inputShape, g
     } else {
         tiling_faker.NodeAttrs({});
     }
-    tiling_faker.TilingData(param.get()).Workspace(ws_size);
+    if (withTilingData) {
+        tiling_faker.TilingData(param.get());
+    }
+    tiling_faker.Workspace(ws_size);
     auto holder = tiling_faker.Build();
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
@@ -189,4 +193,17 @@ TEST_F(ThresholdTilingTest, test_threshold_tiling_ub_too_small_010)
 {
     // UB_SIZE(65536) <= DCACHE_SIZE(131072) -> SetUbAndTilingKey fails -> GRAPH_FAILED
     ThresholdTilingTestCase({256, 1024}, ge::DT_FLOAT, 0.5f, ge::GRAPH_FAILED, true, kThresholdUbTooSmallCompileInfo);
+}
+
+TEST_F(ThresholdTilingTest, test_threshold_tiling_empty_tensor_null_tiling_data_011)
+{
+    // totalElements==0且未挂TilingData缓冲: GetTilingData返回nullptr -> OP_CHECK_NULL_WITH_CONTEXT拦截(T17,零元素路径)
+    ThresholdTilingTestCase({0}, ge::DT_FLOAT, 0.5f, ge::GRAPH_FAILED, true, kThresholdDefaultCompileInfo, false);
+}
+
+TEST_F(ThresholdTilingTest, test_threshold_tiling_null_tiling_data_012)
+{
+    // 非空shape且未挂TilingData缓冲: GetTilingData返回nullptr -> OP_CHECK_NULL_WITH_CONTEXT拦截(T17,常规路径)
+    ThresholdTilingTestCase({256, 1024}, ge::DT_FLOAT, 0.5f, ge::GRAPH_FAILED, true, kThresholdDefaultCompileInfo,
+                            false);
 }
