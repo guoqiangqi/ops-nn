@@ -19,29 +19,29 @@
 
 - 计算公式：
 
-  $$
-  blockIdx是当前代码被执行的核的index。
-  $$
+  记 query 行序号 $i \in [0, numQueries)$，$pos_i$ 为更新前的 $seqLens[i]$，$blockTablesFlat$ 为 $blockTables$ 按行展开的一维视角：
 
   $$
   blockTablesStride = blockTables.stride(0)
   $$
 
   $$
-  inputTokens[blockIdx] = sampledTokenIds[blockIdx]
+  inputTokens[i] = sampledTokenIds[i, 0]
   $$
 
   $$
-  inputPositions[blockIdx] = seqLens[blockIdx]
+  inputPositions[i] = pos_i
   $$
 
   $$
-  seqLens[blockIdx] = seqLens[blockIdx] + 1
+  seqLens[i] = pos_i + 1
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  slotMapping[i] = (blockTablesFlat[\lfloor pos_i / blockSize \rfloor] + blockTablesStride * i) * blockSize + (pos_i \% blockSize)
   $$
+
+  V1 路径（可选输入未传入，numSeqs > numQueries）额外执行 padding 行稀疏标记：对 $j = numQueries + k \times aivNum < numSeqs$（$k=0,1,\dots$，$aivNum$ 为芯片 AIV 核数）写入 $inputTokens[j]=0$、$inputPositions[j]=0$、$slotMapping[j]=-1$，其余 padding 行保留输入原值。
 
 ## 参数说明
 
@@ -99,14 +99,28 @@
     <tr>
       <td>blockTables</td>
       <td>输入</td>
-      <td>公式中的输入blockTables。</td>
-      <td>INT</td>
+      <td>公式中的输入blockTables，2-D张量 [numSeqs, blockTablesStride]，第二维为每序列的block表容量。</td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>specToken</td>
+      <td>输入（可选）</td>
+      <td>投机采样路径（V2）的可选输入，shape为[numSeqs, specNum]；与acceptedNum须同时传入或同时不传入，传入空Tensor视为未传入（回落V1路径）。</td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>acceptedNum</td>
+      <td>输入（可选）</td>
+      <td>投机采样路径（V2）的可选输入，每序列接受的投机token数量，shape为[numSeqs]；与specToken须同时传入或同时不传入，传入空Tensor视为未传入（回落V1路径）。</td>
+      <td>INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>numSeqs</td>
       <td>属性</td>
-      <td><ul><li>记录输入的seq数量，大小与seqLens的长度一致。</li><li>取值范围是大于0的正整数。numSeqs的值大于输入numQueries的值。</li></ul></td>
+      <td><ul><li>记录输入的seq数量。</li><li>取值范围是大于0且小于200000000的整数。</li><li>V1路径（可选输入未传入）：大于numQueries，且等于inputTokens等1-D输入的长度。</li><li>V2路径（可选输入同时传入）：等于numQueries。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -147,8 +161,13 @@
 ### 用户保证约束（涉及数据内容或内存布局，host侧无法校验，由调用方保证，违反时可能导致计算错误或越界访问）
 
 - 所有输入Tensor必须连续，不支持非连续Tensor。
-- inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables的数据值须为符合业务语义的有效值（正整数，如token ID、序列长度、block编号、物理槽位等）。
+- inputTokens、inputPositions、seqLens、slotMapping、blockTables的数据值须为符合业务语义的非负整数（token ID、序列长度、block编号、物理槽位等，0为合法值）；V2路径sampledTokenIds还支持-1哨兵值（表示无接受token）。
 - blockTables的第二维长度必须大于seqLens中最大值除以blockSize，保证block表能覆盖所有序列的最大block索引。
+- V2路径中间计算以int32（位置/序列长度/槽位）与fp32（token ID哨兵检索）参与运算，相应数值须在int32表示范围与fp32精确整数范围内；blockSize与blockTablesStride小于2^31已由tiling校验。
+
+### 图模式（GEIR）能力说明
+
+GE图模式支持动态shape（-1）与动态rank（-2）编译执行，覆盖样例见 [test_geir_advance_step_dynamic.cpp](./examples/test_geir_advance_step_dynamic.cpp)（V1/V2 × 动态Shape(-1)/动态Rank(-2) 四场景）。
 
 ## 调用说明
 
@@ -156,4 +175,4 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_advance_step](./examples/test_aclnn_advance_step.cpp) | 通过[aclnnAdvanceStep](./docs/aclnnAdvanceStep.md)接口方式调用AdvanceStep算子。    |
 | aclnn调用 | [test_aclnn_advance_step_v2](./examples/test_aclnn_advance_step_v2.cpp) | 通过[aclnnAdvanceStepV2](./docs/aclnnAdvanceStepV2.md)接口方式调用AdvanceStep算子。    |
-| 图模式调用 | -   | 通过[算子IR](./op_graph/advance_step_proto.h)构图方式调用AdvanceStep算子。 |
+| 图模式调用 | [test_geir_advance_step_dynamic](./examples/test_geir_advance_step_dynamic.cpp) | 通过[算子IR](./op_graph/advance_step_proto.h)构图方式调用AdvanceStep算子（含动态shape/rank样例）。 |

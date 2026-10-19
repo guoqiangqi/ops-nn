@@ -32,7 +32,7 @@
 - 计算公式：
 
   $$
-  blockIdx是当前代码被执行的核的index。
+V2投机采样路径（specToken与acceptedNum同时传入，numSeqs == numQueries，specNum为specToken第二维长度，tokenEachReqs = specNum + 1）。
   $$
 
   $$
@@ -40,19 +40,19 @@
   $$
 
   $$
-  inputTokens[blockIdx] = sampledTokenIds[blockIdx]
+  inputTokens[i * tokenEachReqs] = lastToken_i（sampledTokenIds[i] 中最后一个非-1元素；行首为-1时 lastToken_i = -1）
   $$
 
   $$
-  inputPositions[blockIdx] = seqLens[blockIdx]
+  inputPositions[i * tokenEachReqs : (i+1) * tokenEachReqs] = 该序列各token更新后的位置（逐token递增）
   $$
 
   $$
-  seqLens[blockIdx] = seqLens[blockIdx] + 1
+  seqLens[i * tokenEachReqs : (i+1) * tokenEachReqs] = 更新后的对应序列长度
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+slotMapping[i * tokenEachReqs + j] = (blockTablesFlat[⌊nextPos_{i,j} / blockSize⌋] + blockTablesStride * i) * blockSize + nextPos_{i,j} \% blockSize
   $$
 
 ## 函数原型
@@ -61,14 +61,14 @@
 
 ```Cpp
 aclnnStatus aclnnAdvanceStepV2GetWorkspaceSize(
-  const aclTensor *inputTokens,
+  aclTensor *inputTokensRef,
   const aclTensor *sampledTokenIds,
-  const aclTensor *inputPositions,
-  const aclTensor *seqLens,
-  const aclTensor *slotMapping,
+  aclTensor *inputPositionsRef,
+  aclTensor *seqLensRef,
+  aclTensor *slotMappingRef,
   const aclTensor *blockTables,
-  const aclTensor *specToken,
-  const aclTensor *acceptedNum,
+  const aclTensor *specTokenOptional,
+  const aclTensor *acceptedNumOptional,
   int64_t          numSeqs,
   int64_t          numQueries,
   int64_t          blockSize,
@@ -114,7 +114,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>inputTokens（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStepV2计算的入参/出参，公式中的输出inputTokens，用于更新vLLM模型中的token值。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]，specNum为specToken第二维长度。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]，specNum为specToken第二维长度。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>sampledTokenIds（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于储存tokenID，公式中的输入sampledTokenIds。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为1+specNum。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为1+specNum。</li><li>取值范围为非负整数（0为合法值），-1为无接受token哨兵值。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>inputPositions（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStepV2计算的入参/出参，公式中的输出inputPositions，用于记录token的index。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -144,7 +144,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>seqLens（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStepV2计算的入参/出参，用于记录不同blockIdx下seq的长度，公式中的输入/输出seqLens。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -154,7 +154,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>slotMapping（aclTensor*）</td>
       <td>输入/输出</td>
       <td>待进行AdvanceStepV2计算的入参/出参，公式中的输出slotMapping，用于将token值在序列中的位置映射到物理位置。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape为[numSeqs * (1+specNum)]。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -164,27 +164,27 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize且不为0。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize且不为0。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
       <td>×</td>
     </tr>
       <tr>
-      <td>specToken（aclTensor*）</td>
+      <td>specTokenOptional（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录当前投机模型的token的index。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度为specNum。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>可选输入：传入空Tensor（numel==0）视为未传入，此时回落V1路径。</li><li>shape第一维长度与numSeqs一致，第二维长度为specNum。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
       <td>×</td>
     </tr>
       <tr>
-      <td>acceptedNum（aclTensor*）</td>
+      <td>acceptedNumOptional（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录每个request接受的投机的数量。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape长度与numSeqs一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
+      <td><ul><li>可选输入：传入空Tensor（numel==0）视为未传入，此时回落V1路径。</li><li>shape长度与numSeqs一致。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -264,7 +264,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   <tr>
     <td>ACLNN_ERR_PARAM_NULLPTR</td>
     <td>161001</td>
-    <td>传入的inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables、specToken、acceptedNum是空指针。</td>
+    <td>传入的inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables是空指针。可选输入specTokenOptional、acceptedNumOptional允许传空指针（等价于未传入，走V1路径）。</td>
   </tr>
   <tr>
     <td>ACLNN_ERR_PARAM_INVALID</td>

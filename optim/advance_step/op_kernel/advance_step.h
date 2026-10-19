@@ -83,10 +83,10 @@ __aicore__ inline void KernelAdvanceStep<T>::Process()
         }
     }
 
-    for (int index = 0; index < total_core_num; index++) {
-        if (index >= num_queries) {
-            return;
-        }
+    // 全量更新 [0, numQueries) 的 query 行（REQUIREMENTS §4.1 公式）。
+    // 此前循环上界为 total_core_num（V1 单核执行时被 tiling 覆写为 aivNum），
+    // numQueries > aivNum 时超出部分被静默跳过；上界与执行核数解耦后该场景不再发生。
+    for (int64_t index = 0; index < num_queries; index++) {
         // Update input_tokens
         input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
 

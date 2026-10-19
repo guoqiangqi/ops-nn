@@ -69,6 +69,7 @@ private:
     int64_t curCoreSeqs_ = 0;
     int64_t curCoreLoopNum_ = 0;
     int64_t perLoopSeqs_ = 0;
+    int64_t perCoreSeqs_ = 0;
     int64_t lastLoopSeqs_ = 0;
     int64_t tokenEachReqs_ = 0;
     bool align = false;
@@ -95,6 +96,7 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::Init(GM_ADDR input_tokens, GM_A
     blockTablesStride_ = tilingData->blockTablesStride;
 
     // 计算每个loop需要处理的seqs数量、需要多少个loop、以及最后一个loop处理的seqs数量
+    perCoreSeqs_ = tilingData->perCoreSeqs;
     perLoopSeqs_ = Min(tilingData->perLoopMaxSeqs, curCoreSeqs_);
     curCoreLoopNum_ = curCoreSeqs_ / perLoopSeqs_;
     lastLoopSeqs_ = curCoreSeqs_ - curCoreLoopNum_ * perLoopSeqs_;
@@ -259,11 +261,19 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     ;
     // gather获取偏移中的值
     int64_t blockTablesOffset = loop * perLoopSeqs_ * blockTablesStride_;
+    // 越界防护：blockTables gather 下标 = pos/blockSize + stride*seq 在用户保证约束
+    // （pos+acc+1 < stride*blockSize）之外可能越出张量边界，按核内视图长度做防御性检查，
+    // 越界时写 0（该域输入语义未定义，防护目标是不发生 GM 越界读）
+    int64_t seqOffset = blockIdx_ * perCoreSeqs_;
+    int64_t btViewLen = (numSeqs_ - seqOffset) * blockTablesStride_;
     for (int i = 0; i < seqsNum; ++i) {
         for (int j = 0; j < tokenEachReqs_; ++j) {
             int64_t index = i * elementNum / seqsNum + j;
-            int offset = bufferLocal.GetValue(index);
-            int v = blockTablesGm_[blockTablesOffset].GetValue(offset);
+            int64_t offset = bufferLocal.GetValue(index);
+            int v = 0;
+            if (offset >= 0 && blockTablesOffset + offset < btViewLen) {
+                v = blockTablesGm_[blockTablesOffset].GetValue(offset);
+            }
             slotMappingLocal.SetValue(index, v);
         }
     }
@@ -361,6 +371,9 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeInputTokens(int64_t loop
         PipeBarrier<PIPE_V>();
         ;
     }
+    // lastTokens 由标量（S 管线）写入，随后在 CopyOutInputTokens 中经 MTE3 拷出，
+    // 队列事件不覆盖 S→MTE3 依赖，需显式同步（参照 layer_norm_v4_single_read.h 同步范式）
+    SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
     buffer3.EnQue(lastTokensInt64);
     buffer1.FreeTensor(sampledTokenIdsLocalInt64);
 }
