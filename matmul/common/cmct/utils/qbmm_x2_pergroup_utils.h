@@ -20,16 +20,40 @@
 // instructions are removed at compile time while the original loop and event
 // choreography remains in place.
 //
-//   AIC  AIV  mode
-//    1    1   normal kernel
-//    1    0   AIC work only (current default)
-//    0    1   AIV work only; AIV consumes uninitialized profiling data
-//    0    0   synchronization/control overhead only
+// QBMM_X2_PERGROUP_PROFILE_AIC_WORK is retained as a compatibility/default
+// umbrella. Each AIC stage inherits its value unless explicitly overridden:
 //
-// Any mode other than 1/1 is for performance profiling only. Its output is
-// intentionally invalid.
+//   PROFILE_AIC_MTE2     GM -> L1 copies for A, B and scale
+//   PROFILE_AIC_MTE1     L1 -> L0A/L0B LoadData
+//   PROFILE_AIC_MMAD     Cube Mmad
+//   PROFILE_AIC_FIXPIPE  L0C -> UB Fixpipe
+//
+// To disable one stage, keep the umbrella at 1 and override that stage to 0.
+// To run one stage alone, set the umbrella to 0 and override that stage to 1.
+// Set the umbrella to 0 with no overrides for synchronization/control only.
+//
+// All Wait/Set events, CV handshakes and loop control remain enabled in every
+// combination. AIV work is controlled independently below. Any combination
+// other than all five stage switches being 1 is profiling-only and produces
+// intentionally invalid output.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
+#endif
+
+#ifndef PROFILE_AIC_MTE2
+#define PROFILE_AIC_MTE2 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
+
+#ifndef PROFILE_AIC_MTE1
+#define PROFILE_AIC_MTE1 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
+
+#ifndef PROFILE_AIC_MMAD
+#define PROFILE_AIC_MMAD QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
+
+#ifndef PROFILE_AIC_FIXPIPE
+#define PROFILE_AIC_FIXPIPE QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
@@ -38,6 +62,22 @@
 
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 0) && (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_AIC_WORK must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MTE2 != 0) && (PROFILE_AIC_MTE2 != 1)
+#error "PROFILE_AIC_MTE2 must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MTE1 != 0) && (PROFILE_AIC_MTE1 != 1)
+#error "PROFILE_AIC_MTE1 must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MMAD != 0) && (PROFILE_AIC_MMAD != 1)
+#error "PROFILE_AIC_MMAD must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_FIXPIPE != 0) && (PROFILE_AIC_FIXPIPE != 1)
+#error "PROFILE_AIC_FIXPIPE must be 0 or 1"
 #endif
 
 #if (QBMM_X2_PERGROUP_PROFILE_AIV_WORK != 0) && (QBMM_X2_PERGROUP_PROFILE_AIV_WORK != 1)

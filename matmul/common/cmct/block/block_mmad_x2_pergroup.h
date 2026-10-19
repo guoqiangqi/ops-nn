@@ -359,7 +359,7 @@ private:
                                            uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_MTE2
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
 #else
@@ -374,7 +374,7 @@ private:
                                       uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_MTE2
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
 #else
         (void)tile;
@@ -414,7 +414,7 @@ private:
     __aicore__ inline void CopyScale(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_MTE2
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t groupCount = CeilDiv(mm.k, tilingData_->params.groupSizeK);
         const uint64_t gmOffset = (tile.batchB * groupCount + groupIndex) * mm.n + tile.nOffset;
@@ -451,23 +451,20 @@ private:
                                          uint32_t currentL1K, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_MTE1
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
 #else
         (void)tile;
         (void)currentK;
-        (void)firstK;
-        (void)lastK;
         (void)l1BufferId;
         (void)l1KOffset;
         (void)currentL1K;
-        (void)cBufferId;
 #endif
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_MMAD
         AscendC::MmadParams params;
         params.m = tile.actualM;
         params.n = tile.actualN;
@@ -482,6 +479,12 @@ private:
         params.cmatrixInitVal = firstK;
         params.cmatrixSource = false;
         AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
+#else
+        (void)tile;
+        (void)currentK;
+        (void)firstK;
+        (void)lastK;
+        (void)cBufferId;
 #endif
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
     }
@@ -579,7 +582,7 @@ private:
         // has finished; the consumer returns it through the MTE2 control relay.
         QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#if PROFILE_AIC_FIXPIPE
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
         params.dstStride = params.nSize;
