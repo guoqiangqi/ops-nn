@@ -1,7 +1,5 @@
 # aclnnAddRmsNormDynamicQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_rms_norm_dynamic_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -241,7 +239,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>scale2Out（aclTensor*）</td>
@@ -251,7 +249,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuant(
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
