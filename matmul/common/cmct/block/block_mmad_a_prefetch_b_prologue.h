@@ -215,17 +215,26 @@ public:
         if (params.aPreloadSize == 0 || xOffset >= params.xSize) {
             return;
         }
+        uint64_t biasL1Space = params.isBias ? 4 * KB_ELEM<ElementA> : 0; // bias单块分配4K空间
+        uint64_t weightL1Space = Get<1>(params.tileShapeL1) * Get<3>(params.tileShapeL1);
+        uint64_t aF16L1Offset = weightL1Space + biasL1Space; // A要跳过WeightL1_P0 + Bias_P0
+        // L1上A可用空间为去除双缓冲Weight和Bias后的剩余空间，预取长度不能超过该空间，否则越界踩踏WeightL1_P1
+        uint64_t aL1Available = 0;
+        if (L1_SIZE * KB_ELEM<ElementA> > DOUBLE_BUFFER_NUM * aF16L1Offset) {
+            aL1Available = L1_SIZE * KB_ELEM<ElementA> - DOUBLE_BUFFER_NUM * aF16L1Offset;
+        }
+        uint64_t preloadSize = params.aPreloadSize > aL1Available ? aL1Available : params.aPreloadSize;
+        if (preloadSize == 0) {
+            return;
+        }
         AscendC::DataCopyPadExtParams<ElementA> extParams;
         AscendC::DataCopyExtParams param;
         param.blockCount = 1;
-        param.blockLen = (xOffset + params.aPreloadSize > params.xSize ? params.xSize - xOffset : params.aPreloadSize) *
+        param.blockLen = (xOffset + preloadSize > params.xSize ? params.xSize - xOffset : preloadSize) *
                          sizeof(ElementA);
         param.srcStride = 0;
         param.dstStride = 0;
 
-        uint64_t biasL1Space = params.isBias ? 4 * KB_ELEM<ElementA> : 0; // bias单块分配4K空间
-        uint64_t weightL1Space = Get<1>(params.tileShapeL1) * Get<3>(params.tileShapeL1);
-        uint64_t aF16L1Offset = weightL1Space + biasL1Space; // A要跳过WeightL1_P0 + Bias_P0
         auto aF16L1 = CreateTensor<AL1TensorTrait>(aF16L1Offset * sizeof(ElementA));
         // PS 需要api支持
         LocalTensor<ElementA> tmpAF16L1;

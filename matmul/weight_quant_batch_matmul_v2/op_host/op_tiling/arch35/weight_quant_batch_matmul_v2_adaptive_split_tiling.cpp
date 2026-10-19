@@ -792,6 +792,17 @@ void WeightQuantBatchMatmulV2TilingAS::SetPreLoad()
             ops::CeilDiv(static_cast<uint64_t>(matmulInfoPtr_->mSize * matmulInfoPtr_->kSize),
                          static_cast<uint64_t>(tilingData_->cubeNumBlocksN * tilingData_->cubeNumBlocksM)),
             static_cast<uint64_t>(64)); // 64 表示128B的cacheline对齐
+        // kernel侧L1上A可用空间为去除双缓冲Weight和Bias后的剩余空间，aPreloadSize不能超过该空间，
+        // 否则预取越界踩踏WeightL1_P1，与AIV反量化写Weight产生竞态
+        uint64_t elemSize = GetSizeByDataType(matmulInfoPtr_->aDtype);
+        uint64_t weightL1Bytes = static_cast<uint64_t>(tilingData_->matmulTiling.baseN) *
+                                 tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKb * elemSize;
+        uint64_t biasL1Bytes = matmulInfoPtr_->hasBias ? 4UL * KILOBYTE : 0UL;
+        uint64_t aL1Available = L1_MAX_SIZE > NUM_TWO * (weightL1Bytes + biasL1Bytes) ?
+                                    L1_MAX_SIZE - NUM_TWO * (weightL1Bytes + biasL1Bytes) :
+                                    0UL;
+        uint64_t maxPreloadSize = aL1Available / elemSize / 64UL * 64UL;
+        tilingData_->aPreloadSize = std::min(tilingData_->aPreloadSize, static_cast<uint32_t>(maxPreloadSize));
     }
 }
 
