@@ -12,8 +12,7 @@
  * \file weight_quant_batch_matmul_v2_tiling_tool.h
  * \brief
  */
-#ifndef WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
-#define WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
+#pragma once
 
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_templates_registry.h"
@@ -40,6 +39,8 @@ T2 CalcTailSize(T1 num1, T2 num2)
 
 int64_t GetDtypeBits(ge::DataType dtype);
 
+bool Is4BitDtype(ge::DataType dtype);
+
 uint64_t GetBlockAlignSizeByDataType(ge::DataType dtype);
 
 uint64_t GetShapeSizeWithDataType(uint64_t shapeSize, ge::DataType dtype);
@@ -50,4 +51,3 @@ matmul_tiling::DataType GetMatmulTilingDtype(ge::DataType dtype);
 
 ge::Format GetInputStorageFormat(const gert::TilingContext* context, size_t id);
 } // namespace optiling
-#endif // WEIGHT_QUANT_BATCH_MATMUL_V2_TOOL_H
