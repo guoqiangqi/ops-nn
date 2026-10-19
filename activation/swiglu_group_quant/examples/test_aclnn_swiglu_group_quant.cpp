@@ -14,7 +14,6 @@
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_swiglu_group_quant.h"
-#include "opdev/platform.h"
 
 constexpr size_t INPUT_DATA_MOD_BASE = 23;
 
@@ -52,11 +51,17 @@ int Init(int32_t deviceId, aclrtStream* stream)
 
 bool CheckHardwareSupport()
 {
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201) {
+    const char* socName = aclrtGetSocName();
+    if (socName == nullptr) {
+        LOG_PRINT("Warning: cannot get SOC name, skip hardware check.\n");
         return true;
     }
-    LOG_PRINT("Warning: current NpuArch is not supported. Skip test.\n");
+    LOG_PRINT("Current SOC: %s\n", socName);
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr ||
+        strstr(socName, "Ascend960") != nullptr || strstr(socName, "ascend960") != nullptr) {
+        return true;
+    }
+    LOG_PRINT("Warning: current SOC '%s' is not supported. Skip test.\n", socName);
     return false;
 }
 
@@ -273,8 +278,8 @@ int main()
         CHECK_RET(ret == ACL_SUCCESS, Finalize(deviceId, stream); return ret);
     }
 
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_9201) {
+    const char* socName = aclrtGetSocName();
+    if (socName != nullptr && (strstr(socName, "Ascend960") != nullptr || strstr(socName, "ascend960") != nullptr)) {
         SwigluGroupQuantCase hif4Case = {"hif4_quant", 4, 0,     false, {2, 2, 1}, ACL_HIFLOAT4_SCALE, false, 28, 448.0,
                                          ACL_HIFLOAT4, 1, false, false, {}};
         ret = RunSwigluGroupQuantCase(hif4Case, stream);
@@ -285,7 +290,7 @@ int main()
         ret = RunSwigluGroupQuantCase(hif4OriginCase, stream);
         CHECK_RET(ret == ACL_SUCCESS, Finalize(deviceId, stream); return ret);
     } else {
-        LOG_PRINT("Skip hif4_quant test: only supported on DAV_9201\n");
+        LOG_PRINT("Skip hif4_quant test: only supported on Ascend960\n");
     }
 
     Finalize(deviceId, stream);
