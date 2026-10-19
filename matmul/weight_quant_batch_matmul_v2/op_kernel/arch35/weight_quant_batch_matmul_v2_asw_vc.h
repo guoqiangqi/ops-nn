@@ -10,13 +10,15 @@
 
 /*!
  * \file weight_quant_batch_matmul_v2_asw_vc.h
- * \brief ASW-VC kernel（vector 反量化 + 内联手写指令版 mmad）。
+ * \brief ASW-VC kernel（vector 反量化 + 内联手写指令版 mmad），运行于 1952 CV 耦合架构
+ *        （MIXCORE，C:V=1:1，无 ASCEND_IS_AIV / ASCEND_IS_AIC 之分，V 与 C 流水同核并行）。
  *        场景：A16W4 pergroup（x fp16 ND，weight int4 FRACTAL_NZ，scale fp32 [ceil(k/gs), n]，
- *        无转置）。数据流：
- *        AIV: GM(int4 NZ + fp32 scale) -> UB -> 反量化(F16) -> L1(TSCM) B 区
- *        AIC: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe(NoQuant) -> GM。
+ *        无转置）。单核内数据流：
+ *        V 路径: GM(int4 NZ + fp32 scale) -> UB -> 反量化(F16) -> MTE3 -> L1(TSCM) B 区
+ *        C 路径: GM(x) -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad(F16xF16) -> L0C -> Fixpipe(NoQuant) -> GM。
  *        A 侧流水 / L0C 乒乓 / bias / 尾块 / 多 batch 逻辑与 ASW kernel 一致；
- *        B 侧 L1 buffer 由 AIV 产生，经跨核 flag 与 AIC 同步。
+ *        B 区"反量化写入(MTE3) <-> LoadData2D 读取(MTE1)"的就绪与复用由核内硬事件
+ *        （MTE3_MTE1 / MTE1_MTE3）同步，参考 weight_nz_performance 的 CV 耦合写法。
  */
 
 #pragma once
@@ -35,8 +37,6 @@
 #include "../tool.h"
 #include "tool_arch35.h"
 
-using AscendC::CrossCoreSetFlag;
-using AscendC::CrossCoreWaitFlag;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
 namespace WeightQuantBatchMatmulV2::Arch35 {
@@ -61,7 +61,7 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
     constexpr static uint64_t HALF_L0B_ELEMS = 64 * 1024 / 2 / sizeof(dequantType);
     // L0C乒乓时单个半区的元素数（int32累加）
     constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / 2 / sizeof(int32_t);
-    // 硬事件flag id（AIC 侧本地）
+    // 硬事件flag id（核内本地，不同事件类型的 id 空间相互独立）
     constexpr static uint16_t L1_MTE1_MTE2_FLAG = 0;   // 0~3: A的L1多buffer
     constexpr static uint16_t L1_MTE2_MTE1_FLAG = 0;   // 0~3: A的L1多buffer
     constexpr static uint16_t BIAS_MTE1_MTE2_FLAG = 4; // 避让L1 buffer的0~3
@@ -71,6 +71,9 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
     constexpr static uint16_t L0C_M_FIX_FLAG = 0;      // 0/1: L0C乒乓双缓冲
     // bias BT(C2)单缓冲复用，等上一tile读取bias的Mmad完成后再覆写，避让L0的3/4号flag
     constexpr static uint16_t BIAS_BT_M_MTE1_FLAG = 5;
+    // B 区（本核 V 流水反量化写入）核内同步 flag：MTE3 写完可读 / MTE1 读完可覆写
+    constexpr static uint16_t B_L1_MTE3_MTE1_FLAG = 0;  // 瞬态 set+wait
+    constexpr static uint16_t B_L1_MTE1_MTE3_FLAG = 0;  // 0~3: B的L1多buffer
     // 多buffer flag序号（0~3级buffer对应的偏移）
     constexpr static uint16_t FIRST_FLAG = 1;
     constexpr static uint16_t SECOND_FLAG = 2;
@@ -86,15 +89,17 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2ASWVCKernel()
     {
-        if ASCEND_IS_AIV {
-            return;
-        }
         // 预设"资源空闲"flag，使首个WaitFlag直接通过；L1最多4buffer，flag 0~3全部预设
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + FIRST_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + SECOND_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + THIRD_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        // B 区 L1 buffer（V 流水反量化写入）复用 flag 同样预设
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + FIRST_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + SECOND_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + THIRD_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(BIAS_BT_M_MTE1_FLAG);
@@ -104,14 +109,15 @@ public:
 
     __aicore__ inline ~WeightQuantBatchMatmulV2ASWVCKernel()
     {
-        if ASCEND_IS_AIV {
-            return;
-        }
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + FIRST_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + SECOND_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + THIRD_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + FIRST_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + SECOND_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + THIRD_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(BIAS_BT_M_MTE1_FLAG);
@@ -138,35 +144,9 @@ private:
     __aicore__ inline void Iterate();
     template <bool sync = true>
     __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm);
-    // AIC 侧跨核同步：等待/通知 AIV
-    // mode4 下 AIV 的 flag 按 subBlockIdx 错开 FLAG_ID_MAX：1:2 时每个 AIC 配对 2 个 AIV，
-    // 需等/通知两个 flag；1:1 时只有 1 个 AIV，操作第二个 flag 会永久阻塞/计数泄漏
-    __aicore__ inline void WaitAivToAic()
-    {
-#ifndef __CCE_KT_TEST__
-        if (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM) {
-            CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
-        }
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIV_AIC_FLAG);
-#endif
-    }
-    __aicore__ inline void SetAicToAiv()
-    {
-#ifndef __CCE_KT_TEST__
-        if (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM) {
-            CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
-        }
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIC_AIV_FLAG);
-#endif
-    }
-    // AIV 侧 tile 循环（与 AIC 的 ComputeBasicOptiLoop/ComputeBmmOptiLoop 对齐）
     __aicore__ inline void ComputeBasicOptiLoop();
     __aicore__ inline void ComputeBmmOptiLoop();
     __aicore__ inline void SetMMParaAndCompute();
-    __aicore__ inline void VecBasicOptiLoop();
-    __aicore__ inline void VecBmmOptiLoop();
-    __aicore__ inline void VecSetParaAndCompute();
-    __aicore__ inline void VecIterate();
 
     uint32_t blockIdx_;
     const VCTiling* tiling_ = nullptr;
@@ -195,7 +175,6 @@ private:
     uint64_t l1LoopCnt_ = 0;
     uint64_t l0LoopCnt_ = 0;
     uint64_t l0cPingPong_ = 0;  // L0C乒乓计数，每完成一个tile的搬出自增
-    uint64_t vecChunkCnt_ = 0;  // AIV侧chunk计数（与AIC l1LoopCnt_同序列）
     bool isFirstTile_ = true;   // 当前核首个tile标记，用于首轮K减半流水预热
     bool enableL0cDb_ = false;  // L0C双缓冲使能，来自tiling l0cDB
     bool hasBias_ = false;
@@ -203,7 +182,7 @@ private:
     uint8_t shiftValue_ = 42;
 #endif
 
-    // L1 布局统一使用 TSCM 寻址（AIV 的 MTE3 写与 AIC 的 Nd2Nz/LoadData2D 共享同一物理 L1，
+    // L1 布局统一使用 TSCM 寻址（V 流水反量化的 MTE3 写与 Nd2Nz/LoadData2D 共享同一物理 L1，
     // 与 reg_base 模板一致）
     AscendC::LocalTensor<xType> aL1_;
     AscendC::LocalTensor<dequantType> bL1_;
@@ -220,9 +199,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData)
 {
     tiling_ = static_cast<const VCTiling*>(tilingData);
-    // AIV 核号需除以 task ratio 折算成配对的 AIC 核号，否则分到的 tile 错位（reg_base 同款处理）
-    blockIdx_ = ASCEND_IS_AIV ? (GetBlockIdx() / AscendC::GetTaskRation()) : GetBlockIdx();
-    // AIV/AIC 共用的形状与 L1 布局参数（两侧必须完全一致）
+    // CV 耦合架构：cube/vector 同核，核号无需按 task ratio 折算
+    blockIdx_ = GetBlockIdx();
+    // V/C 路径共用的形状与 L1 布局参数（两侧必须完全一致）
     baseM_ = tiling_->baseM;
     baseN_ = tiling_->baseN;
     baseK_ = tiling_->baseK;
@@ -237,18 +216,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     uint64_t bL1Bytes = l1BufNum_ * bL1BufElems_ * sizeof(dequantType);
     bL1ByteOffset_ = aL1Bytes;
     biasL1ByteOffset_ = aL1Bytes + bL1Bytes;
-    // L1 布局统一使用 TSCM 寻址（AIV 的 MTE3 写与 AIC 的 Nd2Nz/LoadData2D 共享同一物理 L1，
+    // L1 布局统一使用 TSCM 寻址（V 流水反量化的 MTE3 写与 Nd2Nz/LoadData2D 共享同一物理 L1，
     // 与 reg_base 模板一致）
     aL1_ = AscendC::LocalTensor<xType>(AscendC::TPosition::TSCM, 0, aL1Bytes);
     bL1_ = AscendC::LocalTensor<dequantType>(AscendC::TPosition::TSCM, bL1ByteOffset_, bL1Bytes);
     isFirstTile_ = true;
-    vecChunkCnt_ = 0;
     block_.Init(tiling_, blockIdx_);
-    if ASCEND_IS_AIV {
-        vecCompute_.Init(tiling_);
-        vecCompute_.UpdateGlobalAddr(weight, antiquantScale, tiling_->l2CacheDisable);
-        return;
-    }
+    // V 路径：反量化模块（weight/scale GM 地址）
+    vecCompute_.Init(tiling_);
+    vecCompute_.UpdateGlobalAddr(weight, antiquantScale, tiling_->l2CacheDisable);
+    // C 路径：x/bias/y GM 地址与 mmad 资源
     aGlobal_.SetGlobalBuffer((__gm__ xType*)x);
     cGlobal_.SetGlobalBuffer((__gm__ yType*)y);
     if (static_cast<bool>(tiling_->isBias)) {
@@ -263,7 +240,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     InitMmad();
 }
 
-// mmad 的 L0/C2 buffer 布局与循环计数初始化（AIC 侧）
+// mmad 的 L0/C2 buffer 布局与循环计数初始化（cube 侧）
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::InitMmad()
 {
@@ -286,18 +263,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::Process()
 {
-    if ASCEND_IS_AIV {
-        if (tiling_->batchDimAll == 1UL) {
-            block_.offset_.batchCOffset = 0;
-            block_.offset_.batchAOffset = 0;
-            block_.offset_.batchBOffset = 0;
-            VecBasicOptiLoop();
-        } else {
-            VecBmmOptiLoop();
-        }
-        vecCompute_.End();
-        return;
-    }
     if (tiling_->batchDimAll == 1UL) {
         block_.offset_.batchCOffset = 0;
         block_.offset_.batchAOffset = 0;
@@ -383,96 +348,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::VecBasicOptiLoop()
-{
-    for (uint64_t roundIndex = 0; roundIndex < block_.params_.round; ++roundIndex) {
-        block_.UpdateBasicIndex(roundIndex);
-        block_.UpdateBlockParams(roundIndex);
-        if (block_.params_.singleCoreM == 0 || block_.params_.singleCoreN == 0) {
-            continue;
-        }
-        SetSingleShape(block_.params_.singleCoreM, block_.params_.singleCoreN, tiling_->k);
-        VecSetParaAndCompute();
-    }
-}
-
-LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::VecBmmOptiLoop()
-{
-    uint64_t batchC3C4 = static_cast<uint64_t>(tiling_->batchC3) * tiling_->batchC4;
-    uint64_t batchC2C3C4 = tiling_->batchC2 * batchC3C4;
-    uint64_t batchB3B4 = static_cast<uint64_t>(tiling_->batchB3) * tiling_->batchB4;
-    uint64_t batchB2B3B4 = tiling_->batchB2 * batchB3B4;
-    uint64_t batchA3A4 = static_cast<uint64_t>(tiling_->batchA3) * tiling_->batchA4;
-    uint64_t batchA2A3A4 = tiling_->batchA2 * batchA3A4;
-    uint32_t multiA1C1 = tiling_->batchA1 / tiling_->batchC1;
-    uint32_t multiA2C2 = tiling_->batchA2 / tiling_->batchC2;
-    uint32_t multiA3C3 = tiling_->batchA3 / tiling_->batchC3;
-    uint32_t multiA4C4 = tiling_->batchA4 / tiling_->batchC4;
-    uint32_t multiB1C1 = tiling_->batchB1 / tiling_->batchC1;
-    uint32_t multiB2C2 = tiling_->batchB2 / tiling_->batchC2;
-    uint32_t multiB3C3 = tiling_->batchB3 / tiling_->batchC3;
-    uint32_t multiB4C4 = tiling_->batchB4 / tiling_->batchC4;
-    for (uint64_t b1Index = 0; b1Index < tiling_->batchC1; ++b1Index) {
-        uint64_t batchC1Offset = b1Index * batchC2C3C4;
-        uint64_t batchA1Offset = b1Index * batchA2A3A4 * multiA1C1;
-        uint64_t batchB1Offset = b1Index * batchB2B3B4 * multiB1C1;
-        for (uint64_t b2Index = 0; b2Index < tiling_->batchC2; ++b2Index) {
-            uint64_t batchC2Offset = b2Index * batchC3C4 + batchC1Offset;
-            uint64_t batchA2Offset = b2Index * batchA3A4 * multiA2C2 + batchA1Offset;
-            uint64_t batchB2Offset = b2Index * batchB3B4 * multiB2C2 + batchB1Offset;
-            for (uint64_t b3Index = 0; b3Index < tiling_->batchC3; ++b3Index) {
-                uint64_t batchC3Offset = b3Index * tiling_->batchC4 + batchC2Offset;
-                uint64_t batchA3Offset = b3Index * batchA3A4 * multiA3C3 + batchA2Offset;
-                uint64_t batchB3Offset = b3Index * batchB3B4 * multiB3C3 + batchB2Offset;
-                for (uint64_t b4Index = 0; b4Index < tiling_->batchC4; ++b4Index) {
-                    block_.offset_.batchCOffset = batchC3Offset + b4Index;
-                    block_.offset_.batchAOffset = batchA3Offset + b4Index * multiA4C4;
-                    block_.offset_.batchBOffset = batchB3Offset + b4Index * multiB4C4;
-                    block_.ResetAddressOffsets();
-                    VecBasicOptiLoop();
-                }
-            }
-        }
-    }
-}
-
-LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::VecSetParaAndCompute()
-{
-    VecIterate();
-    isFirstTile_ = false;
-}
-
-LOCAL_TEMPLATE_CLASS_PARAMS
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::VecIterate()
-{
-    // 与 AIC Iterate 完全一致的 chunk 序列（含首 tile 半块预热），逐 chunk 委托反量化模块
-    uint64_t kL1Iter = CeilDiv(singleK_, kL1_);
-    uint64_t kGmOffset = 0;
-    bool firstKL1Half = isFirstTile_ && kL1Iter >= 2 && kL1_ / baseK_ >= 2;
-    if (firstKL1Half) {
-        kL1Iter++;
-    }
-    for (uint64_t kIter = 0; kIter < kL1Iter; ++kIter) {
-        uint64_t curK = (kIter + 1 == kL1Iter) ? (singleK_ - kGmOffset) : kL1_;
-        if (firstKL1Half) {
-            if (kIter == 0) {
-                curK = CeilAlign(kL1_ / 2, BLOCK_CUBE_SIZE);
-            } else if (kIter == 1) {
-                curK = kL1_ - kGmOffset;
-            }
-        }
-        uint64_t l1BufId = vecChunkCnt_ & (l1BufNum_ - 1);
-        uint64_t nOffset = block_.params_.nIndex * baseN_;
-        vecCompute_.DequantChunk(bL1_, bL1BufElems_, l1BufId, kGmOffset, curK, nOffset,
-                                  block_.params_.singleCoreN, block_.offset_.batchBOffset);
-        vecChunkCnt_++;
-        kGmOffset += curK;
-    }
-}
-
-LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetSingleShape(
     int32_t singleM, int32_t singleN, int32_t singleK)
 {
@@ -546,7 +421,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
                                                                                                   uint64_t curK0,
                                                                                                   uint64_t l0BufId)
 {
-    // B 为 AIV 反量化写入的 fp16 紧凑 NZ 布局 (n1, k, n0)，bTrans 恒 false，(K, N)
+    // B 为本核 V 流水反量化写入的 fp16 紧凑 NZ 布局 (n1, k, n0)，bTrans 恒 false，(K, N)
     uint64_t l1BufId = l1LoopCnt_ & (l1BufNum_ - 1);
     uint64_t bL1Offset = l1BufId * bL1BufElems_;
     AscendC::LoadData2DParamsV2 loadDataParams;
@@ -625,7 +500,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     fixpipeParams.mSize = singleM_;
     fixpipeParams.dstStride = tiling_->n;
     fixpipeParams.srcStride = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
-    // 反量化已在 AIV 完成，fixpipe 仅做 fp32 累加结果到 fp16 的转换
+    // 反量化已在 V 流水完成，fixpipe 仅做 fp32 累加结果到 fp16 的转换
     fixpipeParams.quantPre = QuantMode_t::NoQuant;
     // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag，硬件自动同步FIX->M
     fixpipeParams.unitFlag = enableL0cDb_ ? 0 : FINAL_ACCUMULATION;
@@ -666,7 +541,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
             }
         }
         uint64_t l1BufId = l1LoopCnt_ & (l1BufNum_ - 1);
-        // 1. GM -> L1 A区（多buffer轮转），B区由 AIV 产生
+        // 1. 等 l1BufNum_ 轮前占用该 B buffer 的 LoadData2D(MTE1) 读完（首轮经构造函数预设flag直接通过），
+        //    随后发射本 chunk 的 V 流水反量化（GM->UB->V->MTE3->L1 B 区），与 A 搬运流水并行
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + l1BufId);
+        uint64_t nOffset = block_.params_.nIndex * baseN_;
+        vecCompute_.DequantChunk(bL1_, bL1BufElems_, l1BufId, kGmOffset, curK, nOffset, singleN_,
+                                 block_.offset_.batchBOffset);
+        // 2. GM -> L1 A区（多buffer轮转）
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + l1BufId);
         CopyInA1(kGmOffset, curK, l1BufId);
         bool needBias = hasBias_ && !biasLoaded;
@@ -675,9 +556,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(L1_MTE2_MTE1_FLAG + l1BufId);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(L1_MTE2_MTE1_FLAG + l1BufId);
-        // 2. 等 AIV 写完 B 区该 buffer（替代原 CopyInB1 的 MTE2 Nd2Nz 搬运）
-        WaitAivToAic();
-        // 3. L1 -> L0 -> Mmad，L0双缓冲
+        // 3. 等本 chunk 反量化的 MTE3 写完 B 区（核内硬事件，替代原 AIV/AIC 跨核 flag）
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE1>(B_L1_MTE3_MTE1_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE1>(B_L1_MTE3_MTE1_FLAG);
+        // 4. L1 -> L0 -> Mmad，L0双缓冲
         uint64_t kL0Iter = CeilDiv(curK, baseK_);
         uint64_t kL1Offset = 0;
         for (uint64_t k0Iter = 0; k0Iter < kL0Iter; ++k0Iter) {
@@ -702,16 +584,16 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
             l0LoopCnt_++;
             kL1Offset += curK0;
         }
-        // L1 buffer：A区释放给下一轮MTE2（本地flag），B区释放给AIV（跨核flag）
+        // L1 buffer：A区释放给下一轮MTE2，B区释放给下一轮反量化的MTE3（均为核内硬事件）
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + l1BufId);
-        SetAicToAiv();
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE3>(B_L1_MTE1_MTE3_FLAG + l1BufId);
         l1LoopCnt_++;
         kGmOffset += curK;
         biasLoaded = biasLoaded || needBias;
     }
     isFirstTile_ = false;
     if (enableL0cDb_) {
-        // 4. 等待该半区全部Mmad完成
+        // 5. 等待该半区全部Mmad完成
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(L0C_M_FIX_FLAG + l0cBufId);
     }
