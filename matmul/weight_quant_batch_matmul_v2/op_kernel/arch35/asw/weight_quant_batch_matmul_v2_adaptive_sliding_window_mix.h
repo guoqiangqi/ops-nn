@@ -1213,6 +1213,8 @@ WeightQuantBatchMatmulV2ASWMixKernel<LOCAL_TEMPLATE_FUNC_PARAMS_ASW_MIX>::Iterat
 template <typename yType>
 __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
 {
+    const uint16_t mCount = static_cast<uint16_t>(param.mCount);
+    const uint16_t nCount = static_cast<uint16_t>(param.nCount);
     uint16_t mFloatStride = 256;
     uint16_t stride = 64;
 
@@ -1233,7 +1235,7 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
                                                       MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
     if (param.mCount == 1) {
-        for (uint64_t nIdx = 0; nIdx < param.nCount; nIdx++) {
+        for (uint16_t nIdx = 0; nIdx < nCount; nIdx++) {
             MicroAPI::AddrReg scaleReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride);
             MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
             MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
@@ -1249,7 +1251,7 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
     if (param.nCount == 1) {
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
-        for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
+        for (uint16_t mIdx = 0; mIdx < mCount; mIdx++) {
             MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(mIdx, mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::Mul(mulResFloatRegTensor, scaleFloatRegTensor, addRegTensor, scaleCastMask);
@@ -1260,11 +1262,11 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
         return;
     }
 
-    for (uint64_t nIdx = 0; nIdx < param.nCount; nIdx++) {
+    for (uint16_t nIdx = 0; nIdx < nCount; nIdx++) {
         MicroAPI::AddrReg scaleReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride);
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
-        for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
+        for (uint16_t mIdx = 0; mIdx < mCount; mIdx++) {
             MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx,
                                                                       mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
@@ -1280,6 +1282,8 @@ __aicore__ inline void ScaleSingleBlockVf(const ScaleAccParam<yType>& param)
 template <typename yType>
 __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
 {
+    const uint16_t mCount = static_cast<uint16_t>(param.mCount);
+    const uint16_t nCount = static_cast<uint16_t>(param.nCount);
     uint16_t mFloatStride = 256;
     uint16_t stride = 64;
 
@@ -1303,7 +1307,7 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
                                                       MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
     if (param.mCount == 1) {
-        for (uint64_t nIdx = 0; nIdx < param.nCount; nIdx++) {
+        for (uint16_t nIdx = 0; nIdx < nCount; nIdx++) {
             MicroAPI::AddrReg scaleReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride);
             MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
             MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
@@ -1322,7 +1326,7 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
     if (param.nCount == 1) {
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
-        for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
+        for (uint16_t mIdx = 0; mIdx < mCount; mIdx++) {
             MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(mIdx, mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(accRegTensor, accUbAddr, addReg);
@@ -1335,11 +1339,11 @@ __aicore__ inline void AccSingleBlockVf(const ScaleAccParam<yType>& param)
         return;
     }
 
-    for (uint64_t nIdx = 0; nIdx < param.nCount; nIdx++) {
+    for (uint16_t nIdx = 0; nIdx < nCount; nIdx++) {
         MicroAPI::AddrReg scaleReg = MicroAPI::CreateAddrReg<yType>(nIdx, stride);
         MicroAPI::DataCopy<yType, MicroAPI::LoadDist::DIST_US_B16>(scaleRegTensor, scaleAddr, scaleReg);
         MicroAPI::Cast<float, yType, castTrait>(scaleFloatRegTensor, scaleRegTensor, scaleCastMask);
-        for (uint64_t mIdx = 0; mIdx < param.mCount; mIdx++) {
+        for (uint16_t mIdx = 0; mIdx < mCount; mIdx++) {
             MicroAPI::AddrReg addReg = MicroAPI::CreateAddrReg<float>(nIdx, param.mCount * mFloatStride, mIdx,
                                                                       mFloatStride);
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(addRegTensor, addUbAddr, addReg);
