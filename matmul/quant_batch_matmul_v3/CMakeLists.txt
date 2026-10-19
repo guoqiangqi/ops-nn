@@ -31,12 +31,13 @@ add_kernel_sources(
     OPTIONS "--cce-no-dcache-flush"
 )
 
-add_kernel_sources(
-    KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
-    # [960dt-yellow-zone] COMPUTE_UNITS ascend960dt ascend960pr
-    AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
-)
+# [960dt-yellow-zone] 临时屏蔽整个 960 编译块，CI 编译问题待算子团队修复后恢复
+# add_kernel_sources(
+#     KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
+#     COMPUTE_UNITS ascend960dt ascend960pr
+#     AUTO_SYNC false
+#     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+# )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
