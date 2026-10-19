@@ -12,24 +12,10 @@
 """
 数据对比（ttk 自定义比较器）。
 
-matmul golden 公共 util 的 compare 分类模块，包含：
-  - isclose_compare：基于 np.isclose 的通用比较器（CSV rtol/atol/ptol 驱动）
+  - isclose_compare：基于 np.isclose 的通用比较器（复现 ttk --compare close，
+    容差取自 CSV，整型输出按严格判定）
   - numeric_ulp_compare：基于 ULP / 绝对误差（阈值 1.0）的比较器
     （原 numeric_ulp.py，供 flat_quant 使用）
-
-支持范围（依据消费算子的输出 dtype 声明，覆盖 13 个 TestSpec 消费方，含
-qbmmv3/qbmmv4）：
-  - 浮点：float16 / bfloat16 / float32 / hifloat8；前三种窄浮点在比较前
-    无损抬升到 float32（规避 numpy>=2 下 promote_types(fp16, bf16) 直接抛
-    DTypePromotionError 的跨 dtype 差异）；float32 原样、不降精度
-  - 整型：int8 / int32 等 native 整型走严格判定分支（全元素 |diff| <= 1）
-  - 不承诺：float8_e8m0 / float8_e4m3fn / float8_e5m2 / float4_* / float64 /
-    uint64 / 复数（不在 isclose 消费算子的输出声明内；其中 e8m0 由
-    numeric_ulp_compare 的 raw-exponent ULP 语义负责）
-
-失败时按 ttk custom compare 契约上报：error_info（失败原因，ERROR 日志）、
-diff_indices（前 20 个失配索引）、metrics（标量指标）；三者随失败明细进日志，
-更新版 ttk 另会落结果 CSV 的 precision_metrics 列。
 
 golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 """
