@@ -12,7 +12,5 @@ add_kernel_sources(
     KERNEL_SRC conv2d_demo.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
-    # tbe's ccec.py adds no aicore stack flags for ascend950 (910B gets 32768); keep the kernel
-    # stack explicit here. See README "已知问题" for the runtime stack-mapping caveat.
-    OPTIONS "-mllvm -cce-aicore-stack-size=32768" "-mllvm -cce-aicore-function-stack-size=32768" "-mllvm -cce-aicore-addr-transform" "--cce-no-dcache-flush"
+    OPTIONS "--cce-no-dcache-flush"
 )

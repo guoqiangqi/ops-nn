@@ -86,31 +86,40 @@ python3 -m ttk kernel \
   -b release --no-memory-check --run=1 --compare close
 ```
 
-## 已知问题：950DT 上新编 AIC kernel 的栈映射缺陷（环境级）
+## 已知问题：kernel 在 NPU 上 AIC error 263（定位中，环境已排除）
 
-在 CANN 9.2.0 weekly.20260819 + Ascend950DT_9582（以及 /usr/local 的 9.2.0-latest ≈0920）上，本算子包
-构建、安装、tiling、kernel 编译、binary 发现全部正常（ttk 日志 `source=vendor/custom`），但 kernel 在
-NPU 上启动即报 `AIC error 263 (scalar 地址越界)`。系统性二分定位结论：
+**当前状态**：本算子包构建、安装、tiling（184B 逐字段正确）、binary 发现全部正常（ttk 日志
+`source=vendor/custom/builtin` 三种加载通路均验证过），但 kernel 在 NPU 上报
+`AIC error 263`（scalar 地址越界，PC 随 kernel 代码变化，即故障在 kernel 体内）。
 
-- **代码无罪**：不含栈帧的最小 kernel（入口+tiling 读取+守卫）在同链路上 PASS（BIN 3.93us）；
-  任何带栈帧的 kernel（哪怕只有一行 `volatile int a[8]` 探针）第一条 SP 访存即崩；
-- **npusim 仿真同样复现**：仿真日志 `pem_lsu invalid ldst addr 65/89/105...`，即 AIC 函数栈
-  （SP 基址）在该 launch 通路下未映射；
-- **kernel 口味无关**：AIC_ONLY 与完整 MIX_AIC_1_2（json kernelList 带
-  `kernelType=MIX_AIC/taskRation=1:2/crossCoreSync=1`，与内置 conv2d_v2 同款）均 263；
-  在线动态编译与 `-b release` 预编二进制同样触发；算子侧补
-  `-cce-aicore-stack-size/function-stack-size=32768`、`addr-transform`、`record-stack-size`
-  （均已确认进入编译命令）均无效；
-- **加载通路无关**（终局实验）：把自编 kernel/tiling .so/config 手动注入 builtin 树
-  （`source=builtin` 加载，已完整还原并回归验证 conv2dv2 PASS）**仍 263**——
-  即同机同版工具链自产的带栈二进制，经任何通路都无法运行，而华为 CI 预编二进制正常；
-  缺陷锁定在编译工具链产物侧（本地 ccec/tbe 产物 vs CI 产物存在未知差异）；
-- **预编内置算子不受影响**（builtin conv2d_v2 同机正常）；
-- tbe 的 `ccec.py` 对 ascend950 不加任何 `-cce-aicore-stack-size`（910B 显式加 32768），
-  且补齐编译侧后 runtime 仍不映射——**编译器与 runtime 双侧缺失**，属 CANN 版本缺陷，
-  需内部提单（tbe ccec.py 950 分支 + runtime 自定义算子通路 AIC 栈映射）或升级修复版后复验。
+**环境已彻底排除**（决定性对照实验，2026-10-20）：
+- **自编 conv2d_v2（同机 8.19 工具链、限编 NCHW_FP16、换入 builtin 位加载）跑通
+  （9.99μs / 100% PASS）**——工具链、加载通路、runtime 全部无罪；
+- 三套 CANN（9.2.0~weekly.20260819 / 9.1.0-beta.1 / /usr/local 9.2.0-latest≈0920）、
+  AIC_ONLY 与完整 MIX_AIC_1_2 口味、conv2d_v2 同款编译选项、`-mllvm` 栈 flags、
+  事件号动态分配——对本案均无影响；
+- 无栈帧最小 kernel（入口+tiling 读取+守卫）同链路 PASS（BIN 3.93μs）⇒ 入口/tiling/守卫无罪。
 
-复验（拿到修复版 CANN 后一条命令链）：
+**kernel 内部二分表**（手写流水线版）：
+| kernel 内容 | 结果 |
+|---|---|
+| 入口+tiling+守卫+return | PASS (3.93μs) |
+| + GlobalTensor SetGlobalBuffer | PASS |
+| + TPipe/TQue<TPosition::A1/B1>/TBuf 声明与构造 | **AIC 263** |
+| 事件号改 pipe.AllocEventID 动态分配 | 仍 263 |
+| 换 tensor API（asc::te copy_gm_to_l1/img2col/mmad，HardEvent 同步，无 TPipe） | 仍 263（PC 变化）|
+
+两种实现的公共嫌疑（与 conv2d_v2 的差异）：demo 用**运行期可变**的 tensor 布局
+（m/k 来自 tiling 的 make_frame_layout / LoadData3D mExtension），而 conv2d_v2 按
+tiling key 模板特化为编译期常量布局；以及 TPipe/TQue 栈对象机制。npusim 仿真同报
+scalar 访存未对齐/未映射（`pem_lsu invalid ldst addr`）。
+
+**下一步**：需要 3510 上验证过的最小 Cube kernel 参考模式（TPipe+TQue<A1>+LoadData3D+
+Mmad+Fixpipe，或 tensor API 在 CANN 9.2.0 的正确 PIPE 枚举/asc_lock 用法）或 CANN
+内部支持。官方 conv2d_forward_tensor_api 样例属新一代 devkit（ASC 语言，`find_package(ASC)`），
+与 9.2.0 的 ccec/ttk 管线存在版本漂移（`asc_lock` 的 `PIPE_MTE1` 常量 9.2.0 头文件中无定义）。
+
+复验（问题解决后一条命令链）：
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=conv2d_demo --vendor_name=conv2ddemo
@@ -119,8 +128,7 @@ python3 -m ttk kernel -i conv/conv2d_demo/tests/st/arch35/ttk_kernel_conv2ddemo_
   --plugin conv/conv2d_demo/tests/assets/ -b release --no-memory-check --run=1 --compare close
 ```
 
-复验观察点：① ccec.py 的 ascend950 分支是否补上 `-cce-aicore-stack-size`；② vendor/custom 通路
-AIC 栈映射是否随之生效；③ 无栈最小 kernel 回归应继续 PASS。
+复验成功判据：三用例 `precision_status=PASS`（Comparison 100%）。
 
 ## 目录结构（补充）
 
