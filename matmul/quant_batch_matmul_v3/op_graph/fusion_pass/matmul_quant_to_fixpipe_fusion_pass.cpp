@@ -48,7 +48,8 @@ constexpr uint32_t OFFSET_SHIFT = 37;
 // All state belongs to one match. Failed matches and subsequent graphs cannot reuse it.
 struct Match {
     Match(const GNode& source, const GNode& quant, const GNode& last, bool three)
-        : matmul(source), quantize(quant), tail(last), threeNodes(three) {}
+        : matmul(source), quantize(quant), tail(last), threeNodes(three)
+    {}
     GNode matmul;
     GNode quantize;
     GNode tail;
@@ -111,8 +112,8 @@ bool PlatformSupport(bool extended)
 
 bool OrdinaryFormat(Format format)
 {
-    const std::set<Format> formats = {FORMAT_ND, FORMAT_NCHW, FORMAT_NHWC, FORMAT_HWCN, FORMAT_CHWN,
-                                    FORMAT_NDHWC, FORMAT_NCDHW, FORMAT_DHWCN, FORMAT_DHWNC};
+    const std::set<Format> formats = {FORMAT_ND,    FORMAT_NCHW,  FORMAT_NHWC,  FORMAT_HWCN, FORMAT_CHWN,
+                                      FORMAT_NDHWC, FORMAT_NCDHW, FORMAT_DHWCN, FORMAT_DHWNC};
     return formats.count(format) != 0;
 }
 
@@ -123,8 +124,7 @@ bool EncodeScale(Match& match)
     float factor = 0;
     float offset = 0;
     if (!source || source->GetAttr("value", weights) != GRAPH_SUCCESS || weights.GetData() == nullptr ||
-        match.tail.GetAttr("scale", factor) != GRAPH_SUCCESS ||
-        match.tail.GetAttr("offset", offset) != GRAPH_SUCCESS) {
+        match.tail.GetAttr("scale", factor) != GRAPH_SUCCESS || match.tail.GetAttr("offset", offset) != GRAPH_SUCCESS) {
         return false;
     }
     // Non-finite/out-of-range float-to-integer conversion has no portable legacy result.
@@ -145,8 +145,8 @@ bool EncodeScale(Match& match)
         std::memcpy(&decoded, &bits, sizeof(decoded));
         const float product = decoded * factor;
         std::memcpy(&bits, &product, sizeof(bits));
-        match.encodedScale[i] = static_cast<uint64_t>(bits & SCALE_MASK) | offsetBits |
-                               (offset < 0 ? OFFSET_SIGN : 0) | SIGN_FLAG;
+        match.encodedScale[i] = static_cast<uint64_t>(bits & SCALE_MASK) | offsetBits | (offset < 0 ? OFFSET_SIGN : 0) |
+                                SIGN_FLAG;
     }
     match.scale = TensorDesc(Shape({static_cast<int64_t>(count)}), FORMAT_ND, DT_UINT64);
     match.scale.SetOriginShape(match.scale.GetShape());
@@ -156,8 +156,7 @@ bool EncodeScale(Match& match)
 
 bool CheckMatch(Match& match)
 {
-    if (match.matmul.GetInputsSize() > 3 ||
-        match.matmul.GetInputDesc(0, match.a) != GRAPH_SUCCESS ||
+    if (match.matmul.GetInputsSize() > 3 || match.matmul.GetInputDesc(0, match.a) != GRAPH_SUCCESS ||
         match.matmul.GetInputDesc(1, match.b) != GRAPH_SUCCESS ||
         match.matmul.GetOutputDesc(0, match.output) != GRAPH_SUCCESS) {
         return false;
@@ -168,8 +167,8 @@ bool CheckMatch(Match& match)
     }
     match.weightOnly = dtype != DT_INT8;
     if (match.weightOnly ? (match.a.GetFormat() != FORMAT_ND || match.b.GetFormat() != FORMAT_ND) :
-        (!OrdinaryFormat(match.a.GetFormat()) ||
-         (!OrdinaryFormat(match.b.GetFormat()) && match.b.GetFormat() != FORMAT_FRACTAL_NZ))) {
+                           (!OrdinaryFormat(match.a.GetFormat()) ||
+                            (!OrdinaryFormat(match.b.GetFormat()) && match.b.GetFormat() != FORMAT_FRACTAL_NZ))) {
         return false;
     }
     TensorDesc tailDesc;
@@ -179,7 +178,7 @@ bool CheckMatch(Match& match)
     }
     auto outputType = tailDesc.GetDataType();
     if (match.threeNodes ? outputType != DT_INT8 :
-        (outputType != DT_INT8 && outputType != DT_FLOAT16 && outputType != DT_FLOAT)) {
+                           (outputType != DT_INT8 && outputType != DT_FLOAT16 && outputType != DT_FLOAT)) {
         return false;
     }
     const bool batch = IsType(match.matmul, "BatchMatMul") || IsType(match.matmul, "BatchMatMulV2");
@@ -207,8 +206,7 @@ bool CheckMatch(Match& match)
         match.b.SetFormat(FORMAT_ND);
         match.b.SetOriginFormat(FORMAT_ND);
     }
-    return !Input(match.matmul, BIAS_INPUT).first ||
-           match.matmul.GetInputDesc(BIAS_INPUT, match.bias) == GRAPH_SUCCESS;
+    return !Input(match.matmul, BIAS_INPUT).first || match.matmul.GetInputDesc(BIAS_INPUT, match.bias) == GRAPH_SUCCESS;
 }
 
 Status Link(const GraphPtr& graph, GNode& source, int64_t sourcePort, GNode& target, int64_t targetPort,
@@ -345,7 +343,8 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
     auto scale = Input(match.quantize, SCALE_INPUT);
     // A missing bias slot differs from a present but unconnected optional input in legacy.
     int32_t biasIndex = -1;
-    const bool hasBiasSlot = match.matmul.GetInputIndexByName("bias", biasIndex) == GRAPH_SUCCESS && biasIndex == BIAS_INPUT;
+    const bool hasBiasSlot = match.matmul.GetInputIndexByName("bias", biasIndex) == GRAPH_SUCCESS &&
+                             biasIndex == BIAS_INPUT;
     if (!a.first || !b.first || !scale.first || (!hasBiasSlot && !bias.first)) {
         return GRAPH_FAILED;
     }
@@ -369,8 +368,10 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
                              {"pertoken_scale", Builder::kEsIrInputOptional, ""}});
     }
     auto target = builder.IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-        .InstanceOutputDataType("y", match.output.GetDataType())
-        .InstanceOutputShape("y", match.output.GetShape().GetDims()).InstanceOutputFormat("y", FORMAT_ND).Build();
+                      .InstanceOutputDataType("y", match.output.GetDataType())
+                      .InstanceOutputShape("y", match.output.GetShape().GetDims())
+                      .InstanceOutputFormat("y", FORMAT_ND)
+                      .Build();
     std::vector<GNode> replacements = {target};
     int64_t outputType = static_cast<int64_t>(match.output.GetDataType());
     int64_t groupSize = 0;
@@ -387,10 +388,14 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
         return GRAPH_FAILED;
     }
     if (match.threeNodes) {
-        auto constant = Builder(graph.get()).OpType("Const").Name((Name(match.matmul) + "_qbmm_scale").c_str())
-            .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
-            .InstanceOutputDataType("y", DT_UINT64).InstanceOutputShape("y", match.scale.GetShape().GetDims())
-            .InstanceOutputFormat("y", FORMAT_ND).Build();
+        auto constant = Builder(graph.get())
+                            .OpType("Const")
+                            .Name((Name(match.matmul) + "_qbmm_scale").c_str())
+                            .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                            .InstanceOutputDataType("y", DT_UINT64)
+                            .InstanceOutputShape("y", match.scale.GetShape().GetDims())
+                            .InstanceOutputFormat("y", FORMAT_ND)
+                            .Build();
         Tensor value(match.scale, reinterpret_cast<const uint8_t*>(match.encodedScale.data()),
                      match.encodedScale.size() * sizeof(uint64_t));
         if (constant.SetAttr("value", value) != GRAPH_SUCCESS ||
@@ -470,16 +475,15 @@ bool SupportsFusionAttributes(const std::vector<GNode>& nodes)
             return false;
         }
     }
-    return CheckIntAttribute(nodes, "_deterministic", 1) &&
-           CheckIntAttribute(nodes, "_deterministic_level", 3);
+    return CheckIntAttribute(nodes, "_deterministic", 1) && CheckIntAttribute(nodes, "_deterministic_level", 3);
 }
 
 std::vector<Match> Matches(const GraphPtr& graph, bool threeNodes)
 {
     std::vector<Match> result;
     for (auto node : graph->GetDirectNode()) {
-        if (!IsType(node, "MatMul") && !IsType(node, "MatMulV2") &&
-            !IsType(node, "BatchMatMul") && !IsType(node, "BatchMatMulV2")) {
+        if (!IsType(node, "MatMul") && !IsType(node, "MatMulV2") && !IsType(node, "BatchMatMul") &&
+            !IsType(node, "BatchMatMulV2")) {
             continue;
         }
         const auto users = node.GetOutDataNodesAndPortIndexs(0);
