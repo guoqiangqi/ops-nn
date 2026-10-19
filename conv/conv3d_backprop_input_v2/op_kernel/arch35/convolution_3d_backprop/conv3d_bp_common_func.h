@@ -212,7 +212,10 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
 
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
-        if (likely(self->ctx.b1KeepActive_ == 0)) {
+        // free条件用b1KeepNext_而非b1KeepActive_: 记录块(b1KeepNext_!=0)窗口尾不free,
+        // 保活b1KeepHead_/b1KeepG2_供下一块复用(use-after-free); keep链终结块
+        // (b1KeepActive_!=0但b1KeepNext_==0)窗口尾free驻留tensor归还ping-pong槽, 槽计数平衡。
+        if (likely(self->ctx.b1KeepNext_ == 0)) {
             self->ctx.isLoadB1_ = true;
             self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
         }
