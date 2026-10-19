@@ -12,31 +12,42 @@
  * \file npu_gru_plugin.cc
  * \brief onnx plugin for npu custom operator npu_gru
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 #include "op_nn_proto_extend.h"
 
 namespace {
 const int OUTPUT_SIZE = 6;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuGru(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGru(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed!");
+    try {
+        const auto& node = op_src;
+        op_dest.SetAttr("gate_order", "rzh");
+        std::string node_name;
+        if (GetOpNameChecked(node, node_name) != SUCCESS) {
+            return FAILED;
+        }
+        op_dest.SetAttr("name", node_name);
+        op_dest.SetAttr("original_type", "npu::1::NPUGru");
+        int input_size = GetOnnxInputCount(node);
+
+        op_dest.DynamicInputRegister("x", input_size);
+        op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
+
+        static_cast<void>(GetOnnxAttributes(op_src));
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    op_dest.SetAttr("gate_order", "rzh");
-    op_dest.SetAttr("name", node->name());
-    op_dest.SetAttr("original_type", "npu::1::NPUGru");
-    int input_size = node->input_size();
-
-    op_dest.DynamicInputRegister("x", input_size);
-    op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
-
-    return SUCCESS;
 }
 
 static Status ParseOpToGraphNpuGru(const ge::Operator& op, ge::Graph& graph)
@@ -86,7 +97,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPUGru"), ge::AscendString("ai.onnx::15::NPUGru"),
                    ge::AscendString("ai.onnx::16::NPUGru"), ge::AscendString("ai.onnx::17::NPUGru"),
                    ge::AscendString("ai.onnx::18::NPUGru")})
-    .ParseParamsFn(ParseParamsNpuGru)
+    .ParseParamsByOperatorFn(ParseParamsNpuGru)
     .ParseOpToGraphFn(ParseOpToGraphNpuGru)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

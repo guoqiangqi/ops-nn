@@ -12,7 +12,7 @@
  * \file int8_dequantize_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 #include "op_nn_proto_extend.h"
 #include "quant/ascend_anti_quant/op_graph/ascend_anti_quant_proto.h"
 
@@ -20,35 +20,46 @@ using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
 
-static Status ParseParamsInt8Dequantize(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8Dequantize(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("ParseParamsInt8Dequantize", "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        float scale = 0.f;
+        float offset = 0.f;
+        for (auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}).find("scale") != std::string::npos) {
+                scale = GetOnnxFloat(attr);
+            }
+            if (attr.value("name", std::string{}).find("zero_point") != std::string::npos) {
+                offset = static_cast<float>(attr.value("i", int64_t{0}));
+            }
+        }
+
+        op_dest.DynamicInputRegister("x", 1);
+        op_dest.DynamicOutputRegister("y", 1);
+        op_dest.SetAttr("original_type", "ai.onnx::11::Int8Dequantize");
+        op_dest.SetAttr("scale", scale);
+        op_dest.SetAttr("offset", offset);
+        std::string node_name;
+        if (GetOpNameChecked(node, node_name) != SUCCESS) {
+            return FAILED;
+        }
+        op_dest.SetAttr("name", node_name);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    float scale = 0.f;
-    float offset = 0.f;
-    for (auto& attr : node->attribute()) {
-        if (attr.name().find("scale") != std::string::npos) {
-            scale = attr.f();
-        }
-        if (attr.name().find("zero_point") != std::string::npos) {
-            offset = static_cast<float>(attr.i());
-        }
-    }
-
-    op_dest.DynamicInputRegister("x", 1);
-    op_dest.DynamicOutputRegister("y", 1);
-    op_dest.SetAttr("original_type", "ai.onnx::11::Int8Dequantize");
-    op_dest.SetAttr("scale", scale);
-    op_dest.SetAttr("offset", offset);
-    op_dest.SetAttr("name", node->name());
-    return SUCCESS;
 }
 
 static Status ParseOpToGraphInt8Dequantize(const ge::Operator& op, Graph& graph)
@@ -92,7 +103,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::12::Int8Dequantize"), ge::AscendString("ai.onnx::13::Int8Dequantize"),
                    ge::AscendString("ai.onnx::14::Int8Dequantize"), ge::AscendString("ai.onnx::15::Int8Dequantize"),
                    ge::AscendString("ai.onnx::16::Int8Dequantize")})
-    .ParseParamsFn(ParseParamsInt8Dequantize)
+    .ParseParamsByOperatorFn(ParseParamsInt8Dequantize)
     .ParseOpToGraphFn(ParseOpToGraphInt8Dequantize)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

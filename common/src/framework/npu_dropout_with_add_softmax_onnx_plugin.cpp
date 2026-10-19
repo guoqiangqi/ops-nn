@@ -8,46 +8,56 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
+    try {
+        const auto& node = op_src;
 
-    int input_size = node->input_size();
-    int output_size = node->output_size();
-    op_dest.DynamicInputRegister("x", input_size);
-    op_dest.DynamicOutputRegister("y", output_size);
+        int input_size = GetOnnxInputCount(node);
+        int output_size = GetOnnxOutputCount(node);
+        op_dest.DynamicInputRegister("x", input_size);
+        op_dest.DynamicOutputRegister("y", output_size);
 
-    int required_attr_num = 0;
-    float alpha = 0;
-    int dim = -1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha = attr.f();
-            required_attr_num++;
-        } else if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim = attr.i();
+        int required_attr_num = 0;
+        float alpha = 0;
+        int dim = -1;
+        for (const auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "alpha" && attr.value("type", 0) == 1) {
+                alpha = GetOnnxFloat(attr);
+                required_attr_num++;
+            } else if (attr.value("name", std::string{}) == "dim" && attr.value("type", 0) == 2) {
+                dim = attr.value("i", int64_t{0});
+            }
         }
-    }
-    if (required_attr_num != 1) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "attr alpha is required.");
+        if (required_attr_num != 1) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "attr alpha is required.");
+            return FAILED;
+        }
+
+        std::string node_name;
+        if (GetOpNameChecked(node, node_name) != SUCCESS) {
+            return FAILED;
+        }
+        op_dest.SetAttr("name", node_name);
+        op_dest.SetAttr("alpha", alpha);
+        op_dest.SetAttr("dim", dim);
+        op_dest.SetAttr("original_type", "npu::1::NPUDropoutWithAddSoftmax");
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    op_dest.SetAttr("name", node->name());
-    op_dest.SetAttr("alpha", alpha);
-    op_dest.SetAttr("dim", dim);
-    op_dest.SetAttr("original_type", "npu::1::NPUDropoutWithAddSoftmax");
-    return SUCCESS;
 }
 
 static Status ParseOpToGraphNpuDropoutWithAddSoftmax(const ge::Operator& op, ge::Graph& graph)
@@ -121,7 +131,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::16::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::17::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::18::NPUDropoutWithAddSoftmax")})
-    .ParseParamsFn(ParseParamsNpuDropoutWithAddSoftmax)
+    .ParseParamsByOperatorFn(ParseParamsNpuDropoutWithAddSoftmax)
     .ParseOpToGraphFn(ParseOpToGraphNpuDropoutWithAddSoftmax)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

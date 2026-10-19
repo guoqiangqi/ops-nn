@@ -13,32 +13,39 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuGroupNormSilu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGroupNormSilu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        int group = 0;
+        float eps = 0.00001;
+
+        for (auto attr : GetOnnxAttributes(node)) {
+            if ((attr.value("name", std::string{}) == "group" || attr.value("name", std::string{}) == "num_groups") &&
+                attr.value("type", 0) == 2) {
+                group = attr.value("i", int64_t{0});
+            } else if (attr.value("name", std::string{}) == "eps" && attr.value("type", 0) == 1) {
+                eps = GetOnnxFloat(attr);
+            }
+        }
+        op_dest.SetAttr("num_groups", group);
+        op_dest.SetAttr("eps", eps);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    int group = 0;
-    float eps = 0.00001;
-
-    for (auto attr : node->attribute()) {
-        if ((attr.name() == "group" || attr.name() == "num_groups") && attr.type() == ge::onnx::AttributeProto::INT) {
-            group = attr.i();
-        } else if (attr.name() == "eps" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            eps = attr.f();
-        }
-    }
-    op_dest.SetAttr("num_groups", group);
-    op_dest.SetAttr("eps", eps);
-    return SUCCESS;
 }
 
 REGISTER_CUSTOM_OP("GroupNormSilu")
@@ -48,6 +55,6 @@ REGISTER_CUSTOM_OP("GroupNormSilu")
                    ge::AscendString("ai.onnx::14::NPUGroupNormSilu"), ge::AscendString("ai.onnx::15::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::16::NPUGroupNormSilu"), ge::AscendString("ai.onnx::17::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::18::NPUGroupNormSilu")})
-    .ParseParamsFn(ParseParamsNpuGroupNormSilu)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupNormSilu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

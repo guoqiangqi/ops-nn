@@ -8,35 +8,43 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
 static const float BIAS_DEFAULT = 0.0;
 static const float LAMBD_DEFAULT = 0.5;
 
-static Status ParseParamsShrink(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsShrink(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+
+        float bias = BIAS_DEFAULT;
+        float lambd = LAMBD_DEFAULT;
+
+        for (const auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "bias" && attr.value("type", 0) == 1) {
+                bias = GetOnnxFloat(attr);
+            }
+            if (attr.value("name", std::string{}) == "lambd" && attr.value("type", 0) == 1) {
+                lambd = GetOnnxFloat(attr);
+            }
+        }
+        op_dest.SetAttr("bias", bias);
+        op_dest.SetAttr("lambd", lambd);
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-
-    float bias = BIAS_DEFAULT;
-    float lambd = LAMBD_DEFAULT;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "bias" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            bias = attr.f();
-        }
-        if (attr.name() == "lambd" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            lambd = attr.f();
-        }
-    }
-    op_dest.SetAttr("bias", bias);
-    op_dest.SetAttr("lambd", lambd);
-
-    return SUCCESS;
 }
 
 // register Shrink op info to GE
@@ -47,6 +55,6 @@ REGISTER_CUSTOM_OP("Shrink")
                    ge::AscendString("ai.onnx::13::Shrink"), ge::AscendString("ai.onnx::14::Shrink"),
                    ge::AscendString("ai.onnx::15::Shrink"), ge::AscendString("ai.onnx::16::Shrink"),
                    ge::AscendString("ai.onnx::17::Shrink"), ge::AscendString("ai.onnx::18::Shrink")})
-    .ParseParamsFn(ParseParamsShrink)
+    .ParseParamsByOperatorFn(ParseParamsShrink)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
