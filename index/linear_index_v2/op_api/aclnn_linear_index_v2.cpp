@@ -16,6 +16,7 @@
 
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/contiguous.h"
 #include "linear_index_v2.h"
 #include "op_api/aclnn_util.h"
 #include "op_api/op_api_def_nn.h"
