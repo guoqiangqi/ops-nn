@@ -52,7 +52,7 @@ hidden 和 markov_emb 的三维输入支持 ND、NCL，两者可分别选择格�
 ## 调用方式
 
 - ACLNN：[aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md) 两段式接口。
-- Torch：`cann_ops_nn.confidence_head_fused`，也可调用 `torch.ops.cann_ops_nn.confidence_head_fused`。Meta 仅辅助推导输出元数据；本期提供 ACLNN 和 Torch 单算子两条执行通路。
+- Torch：[confidence_head_fused](docs/torchapi_confidence_head_fused.md)，也可调用 `torch.ops.cann_ops_nn.confidence_head_fused`。Meta 仅辅助推导输出元数据；本期提供 ACLNN 和 Torch 单算子两条执行通路。
 
 ```python
 import torch
