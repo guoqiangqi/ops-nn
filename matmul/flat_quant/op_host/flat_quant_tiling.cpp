@@ -274,6 +274,14 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     }
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
+        // A6(960dt/pr) CMCT 对齐路径要求 M/N 16 对齐, 非对齐回退 FlatQuantHighV2 (key4);
+        // A5(950/350) Blaze 路径可处理非对齐, 恒走 key6
+        auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
+        if (compileInfo != nullptr &&
+            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) &&
+            (m % CEIL_SIZE != 0 || n % CEIL_SIZE != 0)) {
+            return MM_HIGH_MODE;
+        }
         return MM_HIGH_MODE_ALIGN;
     }
 
@@ -528,6 +536,22 @@ bool FlatQuantTiling::ValidateAll()
                     OP_LOGE(tilingContext_->GetNodeName(),
                             "HIFLOAT4 output requires M[%ld] and N[%ld] to be aligned to %d.", mHif4, nHif4, CEIL_SIZE),
                     return false);
+    }
+    if (outDtype == ge::DT_FLOAT4_E2M1 && !hasP2_) {
+        // A6 非对齐 mxfp4 回退 FlatQuantHighV2 (key4), 该路径要求 p2 存在; 对齐场景由 CMCT (key6) 处理,
+        // A5 Blaze 路径两者均可处理, 不做限制
+        auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
+        if (compileInfo != nullptr &&
+            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202)) {
+            int64_t mMxfp4 = xShape_.GetDim(INDEX_ONE);
+            int64_t nMxfp4 = xShape_.GetDim(INDEX_TWO);
+            OP_CHECK_IF(mMxfp4 % CEIL_SIZE != 0 || nMxfp4 % CEIL_SIZE != 0,
+                        OP_LOGE(tilingContext_->GetNodeName(),
+                                "On ascend960, FLOAT4_E2M1 output with empty kronecker_p2 requires M[%ld] and "
+                                "N[%ld] to be aligned to %d, or provide kronecker_p2 of shape [N,N].",
+                                mMxfp4, nMxfp4, CEIL_SIZE),
+                        return false);
+        }
     }
     return true;
 }
