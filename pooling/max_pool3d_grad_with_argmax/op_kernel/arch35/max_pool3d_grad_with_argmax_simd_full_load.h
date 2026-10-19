@@ -263,10 +263,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 }
 
 template <typename T>
-__aicore__ inline void IndexConvNcNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, int64_t highOutputOffset,
-                                                int64_t highOutputSize, Reg::RegTensor<uint32_t>& magicHighReg,
-                                                int16_t shiftHigh, Reg::MaskReg& pregT3,
-                                                Reg::RegTensor<int32_t>& indexIncReg)
+__simd_callee__ inline void IndexConvNcNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, int64_t highOutputOffset,
+                                                     int64_t highOutputSize, Reg::RegTensor<uint32_t>& magicHighReg,
+                                                     int16_t shiftHigh, Reg::MaskReg& pregT3,
+                                                     Reg::RegTensor<int32_t>& indexIncReg)
 {
     AscendC::Reg::RegTensor<int32_t> localIndexIncReg;
     AscendC::Reg::Arange(localIndexIncReg, 0);
@@ -282,18 +282,19 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, in
 }
 
 template <typename T>
-__aicore__ inline void IndexConvNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, int64_t highOutputOffset,
-                                              Reg::MaskReg& pregT3)
+__simd_callee__ inline void IndexConvNcdhwFullLoad(Reg::RegTensor<T>& argmaxReg, int64_t highOutputOffset,
+                                                   Reg::MaskReg& pregT3)
 {
     AscendC::Reg::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
-                                            Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
-                                            int32_t highOutputOffset, int32_t highOutputPlaneActual,
-                                            int32_t highArgmaxPlaneActual, Reg::RegTensor<uint32_t>& magicHighReg,
-                                            int16_t shiftHigh, Reg::RegTensor<int32_t>& indexIncReg)
+__simd_callee__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                                 __ubuf__ T2* argmaxAddr, Reg::RegTensor<uint32_t>& parallelRegIndex,
+                                                 uint32_t argmaxMaskCount, int32_t highOutputOffset,
+                                                 int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual,
+                                                 Reg::RegTensor<uint32_t>& magicHighReg, int16_t shiftHigh,
+                                                 Reg::RegTensor<int32_t>& indexIncReg)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
@@ -314,9 +315,9 @@ __aicore__ inline void DoMulNCNcdhwFullLoad(__ubuf__ computeType* yAddr, __ubuf_
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void DoSingleNchwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
-                                            Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
-                                            int32_t highOutputOffset)
+__simd_callee__ inline void DoSingleNchwFullLoad(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                                 __ubuf__ T2* argmaxAddr, Reg::RegTensor<uint32_t>& parallelRegIndex,
+                                                 uint32_t argmaxMaskCount, int32_t highOutputOffset)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> argmaxReg;

@@ -196,7 +196,7 @@ __aicore__ inline void CalcKernelSizeCore(const ParamsForDim& paramsInfo, int64_
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
 {
     Reg::UnalignRegForLoad u0;
     auto srcAddr = (__ubuf__ T*)(input) + offset;
@@ -205,7 +205,7 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, 
 }
 
 template <typename T, int32_t OP_TYPE, typename RegDstT>
-__aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
+__simd_callee__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     Reg::MaskReg pregOne = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
@@ -221,7 +221,7 @@ __aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr,
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     Reg::MaskReg pregAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
@@ -270,7 +270,7 @@ constexpr Reg::CastTrait castTraitFp322T = {Reg::RegLayout::ZERO, Reg::SatMode::
                                             RoundMode::CAST_ROUND};
 
 template <typename T, int32_t OP_TYPE, typename RegDstT>
-__aicore__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
+__simd_callee__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
 {
     if constexpr (OP_TYPE == OP_TYPE_AVG_POOL_3D) {
         Reg::Reduce<Reg::ReduceType::SUM>(res, src, maskAll);
@@ -291,8 +291,8 @@ __aicore__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskA
 }
 
 template <bool MaskMergeMode, int32_t OP_TYPE, typename T, typename U>
-__aicore__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     Reg::MaskReg& mask)
+__simd_callee__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          Reg::MaskReg& mask)
 {
     Reg::RegTensor<T> vd1;
     Reg::Gather(vd1, srcAddr, index, mask);
@@ -314,7 +314,7 @@ __aicore__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
+__simd_callee__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
 {
     if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
         if constexpr (std::is_same<T, bfloat16_t>::value) {
@@ -329,7 +329,7 @@ __aicore__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     Reg::RegTensor<T> v0;
@@ -343,7 +343,7 @@ __aicore__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t cal
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     Reg::RegTensor<T> v0;
@@ -1391,9 +1391,9 @@ __aicore__ inline void AvgPoolDivMultiBatch(__ubuf__ T* dstAddr, __ubuf__ float3
 }
 
 template <typename M, typename U>
-__aicore__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                            uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                            uint16_t alignChannels, uint16_t repeatElms)
+__simd_callee__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                 uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                 uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms)
 {
     using RegDstT = typename std::conditional<sizeof(M) == B64, Reg::RegTensor<M, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<M>>::type;
@@ -1435,9 +1435,10 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                               uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                               uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                    uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                    uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
+                                                    float32_t divisor)
 {
     Reg::RegTensor<M> res;
     Reg::RegTensor<M> vd0;
@@ -1464,9 +1465,10 @@ __aicore__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf_
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                               uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                               uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                    uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                    uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
+                                                    float32_t divisor)
 {
     Reg::RegTensor<M> res;
     Reg::RegTensor<M> vd0;
@@ -1513,10 +1515,10 @@ __aicore__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf_
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelImpl(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                                uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
-                                                uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
-                                                float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelImpl(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                     uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                     uint32_t rowStrideInub, uint16_t alignChannels,
+                                                     uint16_t repeatElms, float32_t divisor)
 {
     if constexpr (sizeof(M) == TWO) {
         AvgPoolSingleChannelB16<M, U>(dstLocalAddr, srcLocalAddr, kD, kH, kW, depStrideInUb, rowStrideInub,

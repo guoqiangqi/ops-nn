@@ -351,6 +351,27 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::SplitKernelProcess(int3
     ComputeAvg();
 }
 
+template <bool CLEAR, typename T, int32_t OP_TYPE>
+__simd_vf__ void InitOutLocalVf(T padValue, uint16_t repeatTimes, uint32_t num, __ubuf__ T* addr, uint32_t repeatElm)
+{
+    Reg::RegTensor<T> v0;
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        uint16_t value = (OP_TYPE == OP_TYPE_MAX_POOL_3D) ? BFLOAT16_NEG_INF : 0;
+        Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, value);
+    } else {
+        Reg::Duplicate(v0, padValue);
+    }
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+        if constexpr (sizeof(T) == B64) {
+            Reg::StoreAlign(addr + i * repeatElm, v0, p0);
+        } else {
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
+            Reg::StoreAlign(addr, v0, offsetReg, p0);
+        }
+    }
+}
+
 template <typename T, int32_t OP_TYPE>
 template <bool CLEAR>
 __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t localCurIdx)
@@ -384,25 +405,7 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> v0;
-        if constexpr (std::is_same<T, bfloat16_t>::value) {
-            uint16_t value = (OP_TYPE == OP_TYPE_MAX_POOL_3D) ? BFLOAT16_NEG_INF : 0;
-            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, value);
-        } else {
-            Reg::Duplicate(v0, padValue);
-        }
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
-            if constexpr (sizeof(T) == B64) {
-                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
-            } else {
-                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
-                Reg::StoreAlign(addr, v0, offsetReg, p0);
-            }
-        }
-    }
+    InitOutLocalVf<CLEAR, T, OP_TYPE>(padValue, repeatTimes, num, addr, repeatElm);
 }
 
 } // namespace Pool3D

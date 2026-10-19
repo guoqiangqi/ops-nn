@@ -227,6 +227,26 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::SplitKernelProcess(int32_t localCu
     }
 }
 
+template <bool CLEAR, typename T>
+__simd_vf__ void InitOutLocalVf(T negInf, uint16_t repeatTimes, uint32_t num, __ubuf__ T* addr, uint32_t repeatElm)
+{
+    Reg::RegTensor<T> v0;
+    if constexpr (IsSame<T, bfloat16_t>::value) {
+        Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
+    } else {
+        Reg::Duplicate(v0, negInf);
+    }
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
+        if constexpr (sizeof(T) == B64) {
+            Reg::StoreAlign(addr + i * repeatElm, v0, p0);
+        } else {
+            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
+            Reg::StoreAlign(addr, v0, offsetReg, p0);
+        }
+    }
+}
+
 template <typename T>
 template <bool CLEAR>
 __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
@@ -251,24 +271,7 @@ __aicore__ inline void MaxPoolV3BigKernel<T>::InitOutLocal(int32_t localCurIdx)
 
     T negInf = GetNegInf<T>();
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> v0;
-        if constexpr (IsSame<T, bfloat16_t>::value) {
-            Reg::Duplicate((Reg::RegTensor<uint16_t>&)v0, BFLOAT16_NEG_INF);
-        } else {
-            Reg::Duplicate(v0, negInf);
-        }
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T>(num);
-            if constexpr (sizeof(T) == B64) {
-                Reg::StoreAlign(addr + i * repeatElm, v0, p0);
-            } else {
-                Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, repeatElm);
-                Reg::StoreAlign(addr, v0, offsetReg, p0);
-            }
-        }
-    }
+    InitOutLocalVf<CLEAR, T>(negInf, repeatTimes, num, addr, repeatElm);
 }
 
 template <typename T>

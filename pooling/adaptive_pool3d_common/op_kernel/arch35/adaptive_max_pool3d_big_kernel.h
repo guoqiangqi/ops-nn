@@ -21,8 +21,8 @@ namespace AdaptivePool3d {
 using namespace AscendC;
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::RegTensor<U>& srcReg,
-                                     Reg::MaskReg& maskReg, uint32_t offset)
+__simd_callee__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::RegTensor<U>& srcReg,
+                                          Reg::MaskReg& maskReg, uint32_t offset)
 {
     auto addr = (__local_mem__ T*)dstAddr + offset;
     if constexpr (IsSameType<T, half>::value) {
@@ -41,8 +41,8 @@ __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::Reg
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
-                                    uint32_t offset)
+__simd_callee__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg,
+                                         Reg::MaskReg& preg, uint32_t offset)
 {
     auto addr = (__local_mem__ T*)srcAddr + offset;
     if constexpr (IsSameType<T, bfloat16_t>::value) {
@@ -61,8 +61,8 @@ __aicore__ inline void LoadOneValue(const __local_mem__ void* srcAddr, Reg::RegT
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
-                                       Reg::AddrReg& offset)
+__simd_callee__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, Reg::RegTensor<U>& dstReg,
+                                            Reg::MaskReg& preg, Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::DataCopy(dstReg, (__local_mem__ half*)srcAddr, offset);
@@ -76,7 +76,8 @@ __aicore__ inline void LoadXLocalToReg(const __local_mem__ void* srcAddr, Reg::R
 }
 
 template <typename T>
-__aicore__ inline void PadInfToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset, T padValue)
+__simd_callee__ inline void PadInfToLocalMem(const __local_mem__ void* dstAddr, uint32_t padNum, uint32_t offset,
+                                             T padValue)
 {
     Reg::RegTensor<T> vReg;
     Reg::UnalignRegForStore uReg;
@@ -88,9 +89,9 @@ __aicore__ inline void PadInfToLocalMem(const __local_mem__ void* dstAddr, uint3
 }
 
 template <typename U, typename UINDEX>
-__aicore__ inline void CalcMaxAndIndex(Reg::RegTensor<U>& dstMax, Reg::RegTensor<UINDEX>& dstIndex,
-                                       Reg::RegTensor<U>& srcMax, Reg::RegTensor<UINDEX>& srcIndex,
-                                       UINDEX idxDefaultValue)
+__simd_callee__ inline void CalcMaxAndIndex(Reg::RegTensor<U>& dstMax, Reg::RegTensor<UINDEX>& dstIndex,
+                                            Reg::RegTensor<U>& srcMax, Reg::RegTensor<UINDEX>& srcIndex,
+                                            UINDEX idxDefaultValue)
 {
     // select first max value or last nan from one reg
     Reg::MaskReg maskAll = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
@@ -124,8 +125,8 @@ __aicore__ inline void CalcMaxAndIndex(Reg::RegTensor<U>& dstMax, Reg::RegTensor
 }
 
 template <typename TINDEX>
-__aicore__ inline void CalcDivAndMod(Reg::RegTensor<TINDEX>& totalReg, Reg::RegTensor<TINDEX>& divisorReg,
-                                     Reg::RegTensor<TINDEX>& divReg, Reg::RegTensor<TINDEX>& modReg)
+__simd_callee__ inline void CalcDivAndMod(Reg::RegTensor<TINDEX>& totalReg, Reg::RegTensor<TINDEX>& divisorReg,
+                                          Reg::RegTensor<TINDEX>& divReg, Reg::RegTensor<TINDEX>& modReg)
 {
     Reg::MaskReg maskOne = Reg::CreateMask<TINDEX, Reg::MaskPattern::VL1>();
     Reg::RegTensor<TINDEX> tmpReg;
@@ -136,8 +137,8 @@ __aicore__ inline void CalcDivAndMod(Reg::RegTensor<TINDEX>& totalReg, Reg::RegT
 }
 
 template <typename TINDEX, typename UINDEX, int32_t SPLIT_MODE>
-__aicore__ inline void CalcRealIndex(Reg::RegTensor<TINDEX>& resIndex, Reg::RegTensor<UINDEX>& index, TINDEX wInDim,
-                                     TINDEX inHW, TINDEX curkW, TINDEX curkHW, TINDEX curOffset)
+__simd_callee__ inline void CalcRealIndex(Reg::RegTensor<TINDEX>& resIndex, Reg::RegTensor<UINDEX>& index,
+                                          TINDEX wInDim, TINDEX inHW, TINDEX curkW, TINDEX curkHW, TINDEX curOffset)
 {
     Reg::MaskReg maskOne = Reg::CreateMask<UINDEX, Reg::MaskPattern::VL1>();
     Reg::RegTensor<int32_t> regTmp;
@@ -188,9 +189,10 @@ __aicore__ inline void CalcRealIndex(Reg::RegTensor<TINDEX>& resIndex, Reg::RegT
 }
 
 template <typename T1, typename T2, typename TINDEX>
-__aicore__ inline void UpdateMaxAndIndex(Reg::RegTensor<T2>& res, Reg::RegTensor<TINDEX>& realResIndex,
-                                         const __local_mem__ T1* dstLocalAddr,
-                                         const __local_mem__ TINDEX* indexLocalAddr, int32_t offset, int32_t isPadValue)
+__simd_callee__ inline void UpdateMaxAndIndex(Reg::RegTensor<T2>& res, Reg::RegTensor<TINDEX>& realResIndex,
+                                              const __local_mem__ T1* dstLocalAddr,
+                                              const __local_mem__ TINDEX* indexLocalAddr, int32_t offset,
+                                              int32_t isPadValue)
 {
     // get data from local mem
     Reg::MaskReg maskAll = Reg::CreateMask<T2, Reg::MaskPattern::ALL>();
@@ -247,6 +249,28 @@ private:
 };
 
 template <typename T, typename TINDEX>
+__simd_vf__ void InitOutputBufferVf(T maxDefaultValue, uint16_t repeatMaxTimes, uint32_t maxOutCount,
+                                    uint32_t maxVfCount, __ubuf__ T* maxOutAddr, TINDEX idxDefaultValue,
+                                    uint16_t repeatIdxTimes, uint32_t idxOutCount, uint32_t idxVfCount,
+                                    __ubuf__ TINDEX* idxOutAddr)
+{
+    Reg::RegTensor<T> maxReg;
+    Reg::Duplicate(maxReg, maxDefaultValue);
+    for (uint16_t i = 0; i < repeatMaxTimes; i++) {
+        Reg::MaskReg maxMask = Reg::UpdateMask<T>(maxOutCount);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, maxVfCount);
+        Reg::DataCopy(maxOutAddr, maxReg, offsetReg, maxMask);
+    }
+    Reg::RegTensor<TINDEX> idxReg;
+    Reg::Duplicate(idxReg, idxDefaultValue);
+    for (uint16_t i = 0; i < repeatIdxTimes; i++) {
+        Reg::MaskReg idxMask = Reg::UpdateMask<TINDEX>(idxOutCount);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, idxVfCount);
+        Reg::DataCopy(idxOutAddr, idxReg, offsetReg, idxMask);
+    }
+}
+
+template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
 {
     event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -266,23 +290,8 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
 
     T maxDefaultValue = this->minValue_;
     TINDEX idxDefaultValue = -1;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> maxReg;
-        Reg::Duplicate(maxReg, maxDefaultValue);
-        for (uint16_t i = 0; i < repeatMaxTimes; i++) {
-            Reg::MaskReg maxMask = Reg::UpdateMask<T>(maxOutCount);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, maxVfCount);
-            Reg::DataCopy(maxOutAddr, maxReg, offsetReg, maxMask);
-        }
-        Reg::RegTensor<TINDEX> idxReg;
-        Reg::Duplicate(idxReg, idxDefaultValue);
-        for (uint16_t i = 0; i < repeatIdxTimes; i++) {
-            Reg::MaskReg idxMask = Reg::UpdateMask<TINDEX>(idxOutCount);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, idxVfCount);
-            Reg::DataCopy(idxOutAddr, idxReg, offsetReg, idxMask);
-        }
-    }
+    InitOutputBufferVf<T, TINDEX>(maxDefaultValue, repeatMaxTimes, maxOutCount, maxVfCount, maxOutAddr, idxDefaultValue,
+                                  repeatIdxTimes, idxOutCount, idxVfCount, idxOutAddr);
 }
 
 template <typename T, typename TINDEX>

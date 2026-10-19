@@ -29,8 +29,8 @@ constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode:
                                              RoundMode::UNKNOWN};
 
 template <typename T, typename U>
-__aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<U>& src, Reg::MaskReg& preg,
-                                       uint32_t offset)
+__simd_callee__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<U>& src, Reg::MaskReg& preg,
+                                            uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -53,8 +53,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTens
 }
 
 template <typename T, typename U>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<U>& dst, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -75,8 +75,8 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                     Reg::AddrReg& offset)
+__simd_callee__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                          Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -92,8 +92,8 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
 }
 
 template <typename T, bool SPLITKW>
-__aicore__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index, int64_t curKw,
-                                     int64_t inputW, int64_t offset)
+__simd_callee__ inline void CalcRealIndex(Reg::RegTensor<T>& resIndex, Reg::RegTensor<int32_t>& index, int64_t curKw,
+                                          int64_t inputW, int64_t offset)
 {
     Reg::MaskReg pregOneIndex = Reg::CreateMask<int32_t, Reg::MaskPattern::VL1>();
 
@@ -163,7 +163,7 @@ __aicore__ inline void CalcRealIndex3D(Reg::RegTensor<T>& resIndex, Reg::RegTens
 }
 
 template <typename T>
-__aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     Reg::RegTensor<T> v0;
     Reg::UnalignRegForStore u0;
@@ -175,9 +175,9 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
 }
 
 template <typename T>
-__aicore__ inline void ReduceMaxWithIndex(Reg::RegTensor<T>& dst, Reg::RegTensor<int32_t>& dstIndex,
-                                          Reg::RegTensor<T>& src, Reg::RegTensor<int32_t>& srcIndex,
-                                          int32_t indexPadValue)
+__simd_callee__ inline void ReduceMaxWithIndex(Reg::RegTensor<T>& dst, Reg::RegTensor<int32_t>& dstIndex,
+                                               Reg::RegTensor<T>& src, Reg::RegTensor<int32_t>& srcIndex,
+                                               int32_t indexPadValue)
 {
     Reg::MaskReg maskAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
     Reg::MaskReg notNanMaskReg;

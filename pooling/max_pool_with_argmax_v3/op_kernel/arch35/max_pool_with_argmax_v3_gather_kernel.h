@@ -44,10 +44,10 @@ private:
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut();
     __aicore__ inline void DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr);
-    __aicore__ inline void ProcessW(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, int32_t hOffset,
-                                    uint16_t wStrideOffset, Reg::RegTensor<int32_t>& indexReg, uint16_t hKernel,
-                                    uint16_t wKernel, uint16_t repeatElem, int32_t outputOffset,
-                                    Reg::RegTensor<int32_t>& maxIndexReg, uint32_t hDilation, uint32_t wDilation);
+    __simd_callee__ inline void ProcessW(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, int32_t hOffset,
+                                         uint16_t wStrideOffset, Reg::RegTensor<int32_t>& indexReg, uint16_t hKernel,
+                                         uint16_t wKernel, uint16_t repeatElem, int32_t outputOffset,
+                                         Reg::RegTensor<int32_t>& maxIndexReg, uint32_t hDilation, uint32_t wDilation);
     __aicore__ inline void SingleRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr,
                                            __ubuf__ T2* argmaxAddr);
     __aicore__ inline void MultiRowGather(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr);
@@ -280,7 +280,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::Compute(
     return;
 }
 template <typename T1, typename T2, const uint32_t IS_PAD>
-__aicore__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW(
+__simd_callee__ inline void MaxPoolWithArgmaxV3GatherKernel<T1, T2, IS_PAD>::ProcessW(
     __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, int32_t hOffset, uint16_t wStrideOffset,
     Reg::RegTensor<int32_t>& indexReg, uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem, int32_t outputOffset,
     Reg::RegTensor<int32_t>& maxIndexReg, uint32_t hDilation, uint32_t wDilation)

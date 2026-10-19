@@ -23,7 +23,7 @@
 namespace PoolGradCommon {
 
 template <typename T>
-__aicore__ inline void GenInitial1DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate)
+__simd_callee__ inline void GenInitial1DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
@@ -31,8 +31,8 @@ __aicore__ inline void GenInitial1DIndices(AscendC::Reg::RegTensor<T>& indexReg,
 }
 
 template <typename T>
-__aicore__ inline void GenInitial2DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
-                                           int64_t colNumAligned, int64_t fullBatchColNum)
+__simd_callee__ inline void GenInitial2DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
+                                                int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -52,7 +52,8 @@ __aicore__ inline void GenInitial2DIndices(AscendC::Reg::RegTensor<T>& indexReg,
 }
 
 template <typename T>
-__aicore__ inline void Gen2DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned)
+__simd_callee__ inline void Gen2DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate,
+                                          int64_t colNumAligned)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();

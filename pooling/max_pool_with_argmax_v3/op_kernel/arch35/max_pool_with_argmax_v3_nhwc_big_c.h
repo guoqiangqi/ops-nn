@@ -305,22 +305,25 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::ScalarComp
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
+__simd_vf__ void InitHelpBufVf(__ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp)
+{
+    AscendC::Reg::RegTensor<T1> negInfReg;
+    AscendC::Reg::RegTensor<T2> negOne;
+    PoolUtils::Compute::DuplicateNegInfReg<T1>(negInfReg);
+    AscendC::Reg::Duplicate(negOne, 0);
+    AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::StoreAlign(maxValueHelp, negInfReg, pregAll);
+    AscendC::Reg::StoreAlign(argmaxHelp, negOne, pregAllT2);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::InitHelpBuf()
 {
     __ubuf__ T1* maxValueHelp = (__ubuf__ T1*)helperTBuf_.Get<T1>().GetPhyAddr();
     __ubuf__ T2* argmaxHelp = (__ubuf__ T2*)helperTBuf_.Get<T2>().GetPhyAddr() + HELPER_BUFFER_SIZE_512 / sizeof(T1);
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T1> negInfReg;
-        AscendC::Reg::RegTensor<T2> negOne;
-        PoolUtils::Compute::DuplicateNegInfReg<T1>(negInfReg);
-        AscendC::Reg::Duplicate(negOne, 0);
-        AscendC::Reg::MaskReg pregAll = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::StoreAlign(maxValueHelp, negInfReg, pregAll);
-        AscendC::Reg::StoreAlign(argmaxHelp, negOne, pregAllT2);
-    }
+    InitHelpBufVf<T1, T2, IS_PAD>(maxValueHelp, argmaxHelp);
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD>
@@ -388,6 +391,84 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::Compute(__
     inputQue_.FreeTensor(xLocal);
 }
 
+template <const bool IS_SPLIT_KERNEL, typename T1, typename T2, const uint32_t IS_PAD>
+__simd_vf__ void ComputeMaxAndArgmaxVf(uint32_t computeLoopVL, uint32_t computeLoopVLT2, int64_t hOutputActual,
+                                       int64_t wOutputActual, uint16_t nIndex, int64_t cOutputActualAlign,
+                                       uint16_t cIndex, int64_t VREG_LENGTH_DATA_NUM_T2_vf2, int64_t wStride,
+                                       int64_t hStride, int64_t wInputActual, int64_t hInputActual,
+                                       int64_t indexWHplanOffset, int64_t wInput, __ubuf__ T1* maxValueHelp,
+                                       __ubuf__ T2* argmaxHelp, __ubuf__ T1* xLocal, int64_t hKernel, int64_t wKernel,
+                                       __ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal)
+{
+    AscendC::Reg::RegTensor<T1> vreg0;
+    AscendC::Reg::RegTensor<T1> vreg1;
+    AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
+    AscendC::Reg::RegTensor<T2> argmaxResVreg;
+    AscendC::Reg::MaskReg neMask;
+    AscendC::Reg::MaskReg gtMask;
+    AscendC::Reg::MaskReg gtMaskT2;
+    AscendC::Reg::MaskReg gtMaskT4;
+
+    AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
+    AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
+    for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hOutputActual); ++hIndex) {
+        for (uint16_t wIndex = 0; wIndex < static_cast<uint16_t>(wOutputActual); ++wIndex) {
+            int64_t outputOffset = nIndex * hOutputActual * wOutputActual * cOutputActualAlign +
+                                   hIndex * wOutputActual * cOutputActualAlign + wIndex * cOutputActualAlign +
+                                   cIndex * VREG_LENGTH_DATA_NUM_T2_vf2;
+            // UB内偏移
+            int64_t offsetC = cIndex * VREG_LENGTH_DATA_NUM_T2_vf2;
+            int64_t offsetW = wIndex * wStride * cOutputActualAlign;
+            int64_t offsetH = hIndex * hStride * wInputActual * cOutputActualAlign;
+            int64_t offsetN = nIndex * hInputActual * wInputActual * cOutputActualAlign;
+            int64_t startInUb = offsetC + offsetW + offsetH + offsetN;
+
+            // 起始点hw面偏移
+            int64_t scopeHWOffset = indexWHplanOffset + hIndex * hStride * wInput + wIndex * wStride;
+
+            if constexpr (IS_SPLIT_KERNEL == 1) {
+                AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
+                AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
+            } else {
+                AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
+                AscendC::Reg::Duplicate(argmaxResVreg, scopeHWOffset);
+            }
+
+            for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(hKernel); ++hKernelIdx) {
+                for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(wKernel); wKernelIdx++) {
+                    AscendC::Reg::LoadAlign(
+                        vreg1, xLocal + startInUb + (hKernelIdx * wInputActual + wKernelIdx) * cOutputActualAlign);
+                    AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+                    AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+                    AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
+
+                    Duplicate(argmaxUpdateVreg, scopeHWOffset + hKernelIdx * wInput + wKernelIdx);
+                    if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
+                        AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
+                    } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
+                        AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                        AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
+                    } else {
+                        AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                        AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
+                        AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
+                    }
+
+                    AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
+                }
+            }
+
+            if constexpr (IS_SPLIT_KERNEL == 1) {
+                AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+                AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
+            } else {
+                AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+                AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
+            }
+        }
+    }
+}
+
 template <typename T1, typename T2, const uint32_t IS_PAD>
 template <const bool IS_SPLIT_KERNEL>
 __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAndArgmaxV3VF(__ubuf__ T1* xLocal,
@@ -424,78 +505,76 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
             uint32_t computeLoopTmp = cIndex == (cLoop - 1) ? cOutputTail : VREG_LENGTH_DATA_NUM_T2;
             uint32_t computeLoopVL = computeLoopTmp;
             uint32_t computeLoopVLT2 = computeLoopTmp;
-            __VEC_SCOPE__
-            {
-                AscendC::Reg::RegTensor<T1> vreg0;
-                AscendC::Reg::RegTensor<T1> vreg1;
-                AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
-                AscendC::Reg::RegTensor<T2> argmaxResVreg;
-                AscendC::Reg::MaskReg neMask;
-                AscendC::Reg::MaskReg gtMask;
-                AscendC::Reg::MaskReg gtMaskT2;
-                AscendC::Reg::MaskReg gtMaskT4;
-
-                AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
-                AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
-                for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hOutputActual); ++hIndex) {
-                    for (uint16_t wIndex = 0; wIndex < static_cast<uint16_t>(wOutputActual); ++wIndex) {
-                        int64_t outputOffset = nIndex * hOutputActual * wOutputActual * cOutputActualAlign +
-                                               hIndex * wOutputActual * cOutputActualAlign +
-                                               wIndex * cOutputActualAlign + cIndex * VREG_LENGTH_DATA_NUM_T2;
-                        // UB内偏移
-                        int64_t offsetC = cIndex * VREG_LENGTH_DATA_NUM_T2;
-                        int64_t offsetW = wIndex * wStride * cOutputActualAlign;
-                        int64_t offsetH = hIndex * hStride * wInputActual * cOutputActualAlign;
-                        int64_t offsetN = nIndex * hInputActual * wInputActual * cOutputActualAlign;
-                        int64_t startInUb = offsetC + offsetW + offsetH + offsetN;
-
-                        // 起始点hw面偏移
-                        int64_t scopeHWOffset = indexWHplanOffset + hIndex * hStride * wInput + wIndex * wStride;
-
-                        if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
-                            AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
-                        } else {
-                            AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
-                            AscendC::Reg::Duplicate(argmaxResVreg, scopeHWOffset);
-                        }
-
-                        for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(hKernel); ++hKernelIdx) {
-                            for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(wKernel); wKernelIdx++) {
-                                AscendC::Reg::LoadAlign(
-                                    vreg1,
-                                    xLocal + startInUb + (hKernelIdx * wInputActual + wKernelIdx) * cOutputActualAlign);
-                                AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
-
-                                Duplicate(argmaxUpdateVreg, scopeHWOffset + hKernelIdx * wInput + wKernelIdx);
-                                if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
-                                } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
-                                } else {
-                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
-                                    AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
-                                }
-
-                                AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
-                            }
-                        }
-
-                        if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
-                        } else {
-                            AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
-                        }
-                    }
-                }
-            }
+            const int64_t VREG_LENGTH_DATA_NUM_T2_vf2 = VREG_LENGTH_DATA_NUM_T2;
+            ComputeMaxAndArgmaxVf<IS_SPLIT_KERNEL, T1, T2, IS_PAD>(
+                computeLoopVL, computeLoopVLT2, hOutputActual, wOutputActual, nIndex, cOutputActualAlign, cIndex,
+                VREG_LENGTH_DATA_NUM_T2_vf2, wStride, hStride, wInputActual, hInputActual, indexWHplanOffset, wInput,
+                maxValueHelp, argmaxHelp, xLocal, hKernel, wKernel, maxValueLocal, argmaxLocal);
         }
+    }
+}
+
+template <const bool IS_SPLIT_KERNEL, typename T1, typename T2, const uint32_t IS_PAD>
+__simd_vf__ void ComputeMaxAndArgmaxWithPadVf(uint32_t computeLoopVL, uint32_t computeLoopVLT2,
+                                              __ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp, __ubuf__ T1* xLocal,
+                                              int64_t startInUb, int64_t kernelStartArgmaxOffset,
+                                              uint32_t correctHKernel, uint32_t correctWKernel, int64_t wInputActualPad,
+                                              int64_t cOutputActualAlign, int64_t wInput, __ubuf__ T1* maxValueLocal,
+                                              int64_t outputOffset, __ubuf__ T2* argmaxLocal)
+{
+    AscendC::Reg::RegTensor<T1> vreg0;
+    AscendC::Reg::RegTensor<T1> vreg1;
+
+    AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
+    AscendC::Reg::RegTensor<T2> argmaxResVreg;
+
+    AscendC::Reg::RegTensor<uint32_t> startOffsetRegU32;
+    AscendC::Reg::RegTensor<uint32_t> separateOffsetRegU32;
+    AscendC::Reg::RegTensor<uint16_t> separateOffsetRegU16;
+    AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
+    AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
+    AscendC::Reg::MaskReg neMask;
+    AscendC::Reg::MaskReg gtMask;
+    AscendC::Reg::MaskReg gtMaskT2;
+    AscendC::Reg::MaskReg gtMaskT4;
+
+    if constexpr (IS_SPLIT_KERNEL == 1) {
+        AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
+        AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
+    } else {
+        AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
+        AscendC::Reg::Duplicate(argmaxResVreg, kernelStartArgmaxOffset);
+    }
+
+    for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(correctHKernel); ++hKernelIdx) {
+        for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(correctWKernel); ++wKernelIdx) {
+            AscendC::Reg::LoadAlign(
+                vreg1, xLocal + startInUb + (hKernelIdx * wInputActualPad + wKernelIdx) * cOutputActualAlign);
+
+            AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
+            AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
+            AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
+            Duplicate(argmaxUpdateVreg, hKernelIdx * wInput + wKernelIdx + kernelStartArgmaxOffset);
+            if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
+                AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
+            } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
+                AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
+            } else {
+                AscendC::Reg::UnPack(gtMaskT2, gtMask);
+                AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
+                AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
+            }
+
+            AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
+        }
+    }
+    if constexpr (IS_SPLIT_KERNEL == 1) {
+        AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
+        AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
+    } else {
+        AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
+        AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
     }
 }
 
@@ -569,66 +648,10 @@ __aicore__ inline void MaxPoolWithArgmaxV3NhwCKernel<T1, T2, IS_PAD>::MaxPoolAnd
                     int64_t leftOffsetCoast = leftOffset >= 0 ? leftOffset : 0;
                     int64_t kernelStartArgmaxOffset = topOffsetCoast * wInput_ + leftOffsetCoast;
 
-                    __VEC_SCOPE__
-                    {
-                        AscendC::Reg::RegTensor<T1> vreg0;
-                        AscendC::Reg::RegTensor<T1> vreg1;
-
-                        AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
-                        AscendC::Reg::RegTensor<T2> argmaxResVreg;
-
-                        AscendC::Reg::RegTensor<uint32_t> startOffsetRegU32;
-                        AscendC::Reg::RegTensor<uint32_t> separateOffsetRegU32;
-                        AscendC::Reg::RegTensor<uint16_t> separateOffsetRegU16;
-                        AscendC::Reg::MaskReg computeMaskT1 = AscendC::Reg::UpdateMask<T1>(computeLoopVL);
-                        AscendC::Reg::MaskReg computeMaskT2 = AscendC::Reg::UpdateMask<T2>(computeLoopVLT2);
-                        AscendC::Reg::MaskReg neMask;
-                        AscendC::Reg::MaskReg gtMask;
-                        AscendC::Reg::MaskReg gtMaskT2;
-                        AscendC::Reg::MaskReg gtMaskT4;
-
-                        if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
-                            AscendC::Reg::LoadAlign(argmaxResVreg, argmaxHelp);
-                        } else {
-                            AscendC::Reg::LoadAlign(vreg0, xLocal + startInUb);
-                            AscendC::Reg::Duplicate(argmaxResVreg, kernelStartArgmaxOffset);
-                        }
-
-                        for (uint16_t hKernelIdx = 0; hKernelIdx < static_cast<uint16_t>(correctHKernel);
-                             ++hKernelIdx) {
-                            for (uint16_t wKernelIdx = 0; wKernelIdx < static_cast<uint16_t>(correctWKernel);
-                                 ++wKernelIdx) {
-                                AscendC::Reg::LoadAlign(
-                                    vreg1, xLocal + startInUb +
-                                               (hKernelIdx * wInputActualPad + wKernelIdx) * cOutputActualAlign);
-
-                                AscendC::Reg::Compare<T1, CMPMODE::GT>(gtMask, vreg1, vreg0, computeMaskT1);
-                                AscendC::Reg::Compare<T1, CMPMODE::NE>(neMask, vreg1, vreg1, computeMaskT1);
-                                AscendC::Reg::Or(gtMask, gtMask, neMask, computeMaskT1);
-                                Duplicate(argmaxUpdateVreg, hKernelIdx * wInput + wKernelIdx + kernelStartArgmaxOffset);
-                                if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_1) {
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMask);
-                                } else if constexpr (sizeof(T2) / sizeof(T1) == DIGIT_2) {
-                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT2);
-                                } else {
-                                    AscendC::Reg::UnPack(gtMaskT2, gtMask);
-                                    AscendC::Reg::UnPack(gtMaskT4, gtMaskT2);
-                                    AscendC::Reg::Select(argmaxResVreg, argmaxUpdateVreg, argmaxResVreg, gtMaskT4);
-                                }
-
-                                AscendC::Reg::Max(vreg0, vreg0, vreg1, computeMaskT1);
-                            }
-                        }
-                        if constexpr (IS_SPLIT_KERNEL == 1) {
-                            AscendC::Reg::StoreAlign(maxValueHelp, vreg0, computeMaskT1);
-                            AscendC::Reg::StoreAlign(argmaxHelp, argmaxResVreg, computeMaskT2);
-                        } else {
-                            AscendC::Reg::StoreAlign(maxValueLocal + outputOffset, vreg0, computeMaskT1);
-                            AscendC::Reg::StoreAlign(argmaxLocal + outputOffset, argmaxResVreg, computeMaskT2);
-                        }
-                    }
+                    ComputeMaxAndArgmaxWithPadVf<IS_SPLIT_KERNEL, T1, T2, IS_PAD>(
+                        computeLoopVL, computeLoopVLT2, maxValueHelp, argmaxHelp, xLocal, startInUb,
+                        kernelStartArgmaxOffset, correctHKernel, correctWKernel, wInputActualPad, cOutputActualAlign,
+                        wInput, maxValueLocal, outputOffset, argmaxLocal);
                 }
             }
         }

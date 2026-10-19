@@ -30,8 +30,8 @@ using computeType = float;
 constexpr static int64_t V_REG_SIZE = platform::GetVRegSize();
 
 template <typename T1>
-__aicore__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
-                                          uint32_t gradOffset)
+__simd_callee__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
+                                               uint32_t gradOffset)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::MicroAPI::RegTensor<T1> gradRegT1;
@@ -47,9 +47,9 @@ __aicore__ inline void GetContinuousInput(MicroAPI::RegTensor<computeType>& grad
 }
 
 template <typename T>
-__aicore__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
-                                       T scatterIndex, MicroAPI::RegTensor<float> divisorReg,
-                                       MicroAPI::MaskReg& pregRes)
+__simd_callee__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+                                            T scatterIndex, MicroAPI::RegTensor<float> divisorReg,
+                                            MicroAPI::MaskReg& pregRes)
 {
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
     AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
@@ -60,12 +60,13 @@ __aicore__ inline void GradientAccBigC(__local_mem__ computeType* yAddr, MicroAP
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void DoSingleCNdhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, uint32_t gradOffset,
-                                      uint32_t gradMaskCount, int32_t dOutputActual, int32_t hOutputActual,
-                                      int32_t wOutputActual, int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
-                                      int32_t dkStart, int32_t dkEnd, int32_t hkStart, int32_t hkEnd, int32_t wkStart,
-                                      int32_t wkEnd, MicroAPI::RegTensor<float>& divisorReg, int32_t dIndex,
-                                      int32_t hIndex, int32_t wIndex)
+__simd_callee__ inline void DoSingleCNdhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
+                                           uint32_t gradOffset, uint32_t gradMaskCount, int32_t dOutputActual,
+                                           int32_t hOutputActual, int32_t wOutputActual, int32_t cOutputAligned,
+                                           int32_t cOffset, int32_t nOffset, int32_t dkStart, int32_t dkEnd,
+                                           int32_t hkStart, int32_t hkEnd, int32_t wkStart, int32_t wkEnd,
+                                           MicroAPI::RegTensor<float>& divisorReg, int32_t dIndex, int32_t hIndex,
+                                           int32_t wIndex)
 {
     int32_t scatterIndex = 0;
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
@@ -91,15 +92,14 @@ __aicore__ inline void DoSingleCNdhwc(__local_mem__ computeType* yAddr, __local_
 }
 
 template <typename T1, typename T3, const MicroAPI::RegTrait& Trait, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulCNdhwc(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                   MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount,
-                                   int32_t nOffset, int32_t wOutputActual, int32_t hOutputActual, int32_t dOutputActual,
-                                   int32_t cOutputAligned, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                   MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg,
-                                   MicroAPI::RegTensor<int32_t>& dMaxReg, uint16_t kD, uint16_t kH, uint16_t kW,
-                                   MicroAPI::RegTensor<float>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
-                                   MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& dIndexReg,
-                                   AscendC::MicroAPI::RegTensor<T3, Trait>& tmplWRegIdxT3)
+__simd_callee__ inline void DoMulCNdhwc(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
+    uint32_t gradMaskCount, int32_t nOffset, int32_t wOutputActual, int32_t hOutputActual, int32_t dOutputActual,
+    int32_t cOutputAligned, MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
+    MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& dMaxReg, uint16_t kD, uint16_t kH, uint16_t kW,
+    MicroAPI::RegTensor<float>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
+    MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& dIndexReg,
+    AscendC::MicroAPI::RegTensor<T3, Trait>& tmplWRegIdxT3)
 {
     AscendC::MicroAPI::RegTensor<int32_t> tmplWRegIdx;
     if constexpr (std::is_same<T3, int64_t>::value) {
@@ -154,8 +154,8 @@ __aicore__ inline void DoMulCNdhwc(__local_mem__ computeType* yAddr, __local_mem
 }
 
 template <typename T, const MicroAPI::RegTrait& Trait = MicroAPI::RegTraitNumOne>
-__aicore__ inline void GenRepeatIndices(MicroAPI::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
-                                        uint16_t repeatSize)
+__simd_callee__ inline void GenRepeatIndices(MicroAPI::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
+                                             uint16_t repeatSize)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T, Trait> constReg;
@@ -166,8 +166,8 @@ __aicore__ inline void GenRepeatIndices(MicroAPI::RegTensor<T, Trait>& indexReg,
 }
 
 template <typename T, const MicroAPI::RegTrait& Trait = MicroAPI::RegTraitNumOne>
-__aicore__ inline void GenRepeatIndicesWithLoop(MicroAPI::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
-                                                uint16_t repeatSize, uint16_t wProBatchSize)
+__simd_callee__ inline void GenRepeatIndicesWithLoop(MicroAPI::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
+                                                     uint16_t repeatSize, uint16_t wProBatchSize)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T, Trait> constReg;
@@ -183,9 +183,10 @@ __aicore__ inline void GenRepeatIndicesWithLoop(MicroAPI::RegTensor<T, Trait>& i
 }
 
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
-__aicore__ inline void ComputeStridedIndices(MicroAPI::RegTensor<T, Trait>& outReg,
-                                             MicroAPI::RegTensor<T, Trait>& inputGradRepeatReg, uint16_t cOutputActual,
-                                             uint16_t cOutputAligned, int64_t curIndex, uint16_t padW)
+__simd_callee__ inline void ComputeStridedIndices(MicroAPI::RegTensor<T, Trait>& outReg,
+                                                  MicroAPI::RegTensor<T, Trait>& inputGradRepeatReg,
+                                                  uint16_t cOutputActual, uint16_t cOutputAligned, int64_t curIndex,
+                                                  uint16_t padW)
 {
     AscendC::MicroAPI::RegTensor<T, Trait> tmpReg;
     AscendC::MicroAPI::RegTensor<T, Trait> modReg;
@@ -202,14 +203,14 @@ __aicore__ inline void ComputeStridedIndices(MicroAPI::RegTensor<T, Trait>& outR
 }
 
 template <typename T, const MicroAPI::RegTrait& Trait = MicroAPI::RegTraitNumOne>
-__aicore__ inline void ComputeOutDHWIndex(MicroAPI::RegTensor<int32_t>& wIndexReg,
-                                          MicroAPI::RegTensor<int32_t>& hIndexReg,
-                                          MicroAPI::RegTensor<int32_t>& dIndexReg,
-                                          MicroAPI::RegTensor<T, Trait>& outWStart,
-                                          MicroAPI::RegTensor<T, Trait>& outHStart,
-                                          MicroAPI::RegTensor<T, Trait>& outDStart, int64_t curWIndex,
-                                          int64_t curHIndex, int64_t curDIndex, uint16_t cOutputAligned, uint16_t padD,
-                                          uint16_t padH, uint16_t padW, uint32_t count)
+__simd_callee__ inline void ComputeOutDHWIndex(MicroAPI::RegTensor<int32_t>& wIndexReg,
+                                               MicroAPI::RegTensor<int32_t>& hIndexReg,
+                                               MicroAPI::RegTensor<int32_t>& dIndexReg,
+                                               MicroAPI::RegTensor<T, Trait>& outWStart,
+                                               MicroAPI::RegTensor<T, Trait>& outHStart,
+                                               MicroAPI::RegTensor<T, Trait>& outDStart, int64_t curWIndex,
+                                               int64_t curHIndex, int64_t curDIndex, uint16_t cOutputAligned,
+                                               uint16_t padD, uint16_t padH, uint16_t padW, uint32_t count)
 {
     AscendC::MicroAPI::RegTensor<T, Trait> wIndexRegT;
     AscendC::MicroAPI::RegTensor<T, Trait> hIndexRegT;
@@ -230,9 +231,9 @@ __aicore__ inline void ComputeOutDHWIndex(MicroAPI::RegTensor<int32_t>& wIndexRe
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndicesForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate,
-                                                   int64_t rowGenRate, int64_t colNum, int64_t fullBatchColNum,
-                                                   int64_t cOutputActual, int64_t cOutputAligned)
+__simd_callee__ inline void GenInitial3DIndicesForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate,
+                                                        int64_t rowGenRate, int64_t colNum, int64_t fullBatchColNum,
+                                                        int64_t cOutputActual, int64_t cOutputAligned)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
@@ -257,8 +258,8 @@ __aicore__ inline void GenInitial3DIndicesForNDHWC(MicroAPI::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNum,
-                                             int64_t cOutputActual, int64_t cOutputAligned)
+__simd_callee__ inline void Gen3DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNum,
+                                                  int64_t cOutputActual, int64_t cOutputAligned)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
@@ -274,10 +275,10 @@ __aicore__ inline void Gen3DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, i
 }
 
 template <typename T>
-__aicore__ inline void GenInitial4DIndicesForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate,
-                                                   int64_t rowGenRate, int64_t depthGenRate, int64_t colNum,
-                                                   int64_t fullBatchColNum, int64_t fullBatchRowNum,
-                                                   int64_t cOutputActual, int64_t cOutputAligned, int64_t rowNum)
+__simd_callee__ inline void GenInitial4DIndicesForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate,
+                                                        int64_t rowGenRate, int64_t depthGenRate, int64_t colNum,
+                                                        int64_t fullBatchColNum, int64_t fullBatchRowNum,
+                                                        int64_t cOutputActual, int64_t cOutputAligned, int64_t rowNum)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segD;
@@ -313,9 +314,9 @@ __aicore__ inline void GenInitial4DIndicesForNDHWC(MicroAPI::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void Gen4DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t depthGenRate,
-                                             int64_t colNum, int64_t fullBatchRowNum, int64_t cOutputActual,
-                                             int64_t cOutputAligned, int64_t rowNum)
+__simd_callee__ inline void Gen4DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate,
+                                                  int64_t depthGenRate, int64_t colNum, int64_t fullBatchRowNum,
+                                                  int64_t cOutputActual, int64_t cOutputAligned, int64_t rowNum)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segD;

@@ -134,7 +134,7 @@ __aicore__ inline uint32_t GetCopyMode(const CopyPadShapeInfo& params, int32_t s
 }
 
 template <typename T, uint32_t DEFAULT_MODE>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, int16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, int16_t loop)
 {
     uint32_t sreg = calNum;
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
@@ -168,8 +168,9 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, int
 }
 
 template <typename T>
-__aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr, const CopyPadShapeInfo& params,
-                                  int16_t loopCols, int16_t tailCols, int16_t repeatElm)
+__simd_callee__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                       const CopyPadShapeInfo& params, int16_t loopCols, int16_t tailCols,
+                                       int16_t repeatElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -198,9 +199,9 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                    const CopyPadShapeInfo& params, int16_t loopCols, int16_t elems,
-                                                    int16_t repeatElm)
+__simd_callee__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                         const CopyPadShapeInfo& params, int16_t loopCols,
+                                                         int16_t elems, int16_t repeatElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -238,10 +239,10 @@ __aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                  Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                  uint32_t srcStrideDim2, uint32_t dstStrideDim2, int16_t loopRows,
-                                                  uint32_t repeatElm, uint32_t tailElm)
+__simd_callee__ inline void CustomCopyByScatterTwoDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                       Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                       uint32_t srcStrideDim2, uint32_t dstStrideDim2, int16_t loopRows,
+                                                       uint32_t repeatElm, uint32_t tailElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -297,10 +298,10 @@ __aicore__ inline void CustomCopyByScatterTwoDims(const __ubuf__ T* dstAddr, con
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterThreeDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                    Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                    uint32_t srcStrideDim3, uint32_t dstStrideDim3, int16_t loopDeps,
-                                                    uint32_t repeatElm, uint32_t tailElm)
+__simd_callee__ inline void CustomCopyByScatterThreeDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                         Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                         uint32_t srcStrideDim3, uint32_t dstStrideDim3,
+                                                         int16_t loopDeps, uint32_t repeatElm, uint32_t tailElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -352,10 +353,10 @@ __aicore__ inline void CustomCopyByScatterThreeDims(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                   Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                   uint32_t srcStrideDim4, uint32_t dstStrideDim4, int16_t loopDim4,
-                                                   uint32_t repeatElm, uint32_t tailElm)
+__simd_callee__ inline void CustomCopyByScatterFourDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                        Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                        uint32_t srcStrideDim4, uint32_t dstStrideDim4,
+                                                        int16_t loopDim4, uint32_t repeatElm, uint32_t tailElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -403,10 +404,10 @@ __aicore__ inline void CustomCopyByScatterFourDims(const __ubuf__ T* dstAddr, co
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                   Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
-                                                   uint32_t srcStrideDim5, uint32_t dstStrideDim5, int16_t loopDim5,
-                                                   uint32_t repeatElm, uint32_t tailElm)
+__simd_callee__ inline void CustomCopyByScatterFiveDims(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                        Reg::RegTensor<U> index, const CopyPadShapeInfo& params,
+                                                        uint32_t srcStrideDim5, uint32_t dstStrideDim5,
+                                                        int16_t loopDim5, uint32_t repeatElm, uint32_t tailElm)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;

@@ -714,6 +714,23 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
     }
 }
 
+__simd_vf__ void InitMultiLineProcessIndices(uint16_t wProBatchSize, uint16_t hArgmaxActual, int64_t wArgmaxAligned,
+                                             uint32_t wFullBatchCount, __ubuf__ uint32_t* helpAddr,
+                                             int32_t V_REG_SIZE_vf5)
+{
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+
+    PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
+                                        hArgmaxActual, wArgmaxAligned, wFullBatchCount);
+    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual,
+                                  wArgmaxAligned);
+
+    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE_vf5 / sizeof(uint32_t), initial2DRegIndex, allMask);
+    AscendC::Reg::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE_vf5 / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+}
+
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 template <const bool IS_OVERLAP>
 __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::multipleLineProcessVF2Int64(
@@ -771,20 +788,9 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
         AscendC::Reg::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
     }
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-
-        PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
-                                            hArgmaxActual, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual,
-                                      wArgmaxAligned);
-
-        AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::Reg::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
-    }
+    const int32_t V_REG_SIZE_vf5 = V_REG_SIZE;
+    InitMultiLineProcessIndices(wProBatchSize, hArgmaxActual, wArgmaxAligned, wFullBatchCount, helpAddr,
+                                V_REG_SIZE_vf5);
 
     for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
         uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * hArgmaxActual * wArgmaxAligned;

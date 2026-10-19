@@ -106,13 +106,13 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut();
-    __aicore__ inline void CalGradInputGMDHW(
+    __simd_callee__ inline void CalGradInputGMDHW(
         AscendC::Reg::RegTensor<INDEX>& gradInputUbIdx, AscendC::Reg::RegTensor<INDEX>& gradInputHigh,
         AscendC::Reg::RegTensor<INDEX>& gradInputD, AscendC::Reg::RegTensor<INDEX>& gradInputH,
         AscendC::Reg::RegTensor<INDEX>& gradInputW, AscendC::Reg::RegTensor<INDEX>& gradInputDHWValueConstReg,
         AscendC::Reg::RegTensor<INDEX>& gradInputHWValueConstReg,
         AscendC::Reg::RegTensor<INDEX>& gradInputWValueConstReg, AscendC::Reg::MaskReg& allMaskIndex);
-    __aicore__ inline void CalAndCopyGradInputStAndEdSingle(
+    __simd_callee__ inline void CalAndCopyGradInputStAndEdSingle(
         AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
         AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
         AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
@@ -146,13 +146,13 @@ public:
                                                  __ubuf__ INDEX* gmStWAddr, __ubuf__ INDEX* gmEdWAddr,
                                                  __ubuf__ INDEX* gmHighIdxAddr, __ubuf__ INDEX* gmKernelSizeAddr,
                                                  __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr);
-    __aicore__ inline void ComputeGradIndexHW(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelW,
-                                              INDEX gradStHIdxOffset, INDEX gradStWIdx, INDEX highDHOffset,
-                                              AscendC::Reg::MaskReg& pregU32MaskAll);
-    __aicore__ inline void ComputeGradIndexDHW(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelHW,
-                                               INDEX gradKernelW, INDEX gradStDIdxOffset, INDEX outputHWAlign,
-                                               INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset,
-                                               AscendC::Reg::MaskReg& pregU32MaskAll);
+    __simd_callee__ inline void ComputeGradIndexHW(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelW,
+                                                   INDEX gradStHIdxOffset, INDEX gradStWIdx, INDEX highDHOffset,
+                                                   AscendC::Reg::MaskReg& pregU32MaskAll);
+    __simd_callee__ inline void ComputeGradIndexDHW(AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelHW,
+                                                    INDEX gradKernelW, INDEX gradStDIdxOffset, INDEX outputHWAlign,
+                                                    INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset,
+                                                    AscendC::Reg::MaskReg& pregU32MaskAll);
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> gradInputQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
@@ -388,7 +388,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ProcessPer
 }
 
 template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInputGMDHW(
+__simd_callee__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInputGMDHW(
     AscendC::Reg::RegTensor<INDEX>& gradInputUbIdx, AscendC::Reg::RegTensor<INDEX>& gradInputHigh,
     AscendC::Reg::RegTensor<INDEX>& gradInputD, AscendC::Reg::RegTensor<INDEX>& gradInputH,
     AscendC::Reg::RegTensor<INDEX>& gradInputW, AscendC::Reg::RegTensor<INDEX>& gradInputDHWValueConstReg,
@@ -413,7 +413,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalGradInp
 }
 
 template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdSingle(
+__simd_callee__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopyGradInputStAndEdSingle(
     AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstBig, AscendC::Reg::RegTensor<INDEX>& gradKernelRegConstSmall,
     AscendC::Reg::RegTensor<INDEX>& gradKernelKernelStIdx, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelEdIdx,
     AscendC::Reg::RegTensor<INDEX>& gradInputIdxValue, AscendC::Reg::RegTensor<INDEX>& gradKernelKernelMulTemp,
@@ -561,7 +561,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::CalAndCopy
 }
 
 template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGradIndexHW(
+__simd_callee__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGradIndexHW(
     AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelW, INDEX gradStHIdxOffset, INDEX gradStWIdx,
     INDEX highDHOffset, AscendC::Reg::MaskReg& pregU32MaskAll)
 {
@@ -590,7 +590,7 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGra
 }
 
 template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGradIndexDHW(
+__simd_callee__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::ComputeGradIndexDHW(
     AscendC::Reg::RegTensor<INDEX>& gradOutputUBIdx, INDEX gradKernelHW, INDEX gradKernelW, INDEX gradStDIdxOffset,
     INDEX outputHWAlign, INDEX gradStHIdx, INDEX gradStWIdx, INDEX highOffset, AscendC::Reg::MaskReg& pregU32MaskAll)
 {
@@ -870,6 +870,47 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoGradInpu
 }
 
 template <typename T, typename INDEX>
+__simd_vf__ void DivideGradByKernelSizeInt32(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
+                                             __ubuf__ INDEX* gmKernelSizeAddr,
+                                             __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+{
+    AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
+    AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    ops_vf::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
+
+    AscendC::Reg::RegTensor<INDEX> kernelSize;
+    AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
+    AscendC::Reg::LoadAlign(kernelSize, gmKernelSizeAddr);
+
+    AscendC::Reg::Cast<COMPUTE_TYPE, INDEX, castTraitI32TF32>(kernelSizeF32, kernelSize, allMaskU32);
+    AscendC::Reg::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
+    AscendC::Reg::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
+}
+
+template <typename T, typename INDEX>
+__simd_vf__ void DivideGradByKernelSizeInt64(__ubuf__ T* gradAddr, uint32_t gradInputUbIdxValue,
+                                             __ubuf__ INDEX* gmKernelSizeAddr,
+                                             __ubuf__ COMPUTE_TYPE* gmGradInputF32Addr)
+{
+    AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
+    AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    ops_vf::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
+
+    AscendC::Reg::RegTensor<INDEX> kernelSize;
+    AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
+    AscendC::Reg::LoadAlign(kernelSize, gmKernelSizeAddr);
+    AscendC::Reg::MaskReg allMaskU = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
+
+    AscendC::Reg::Cast<COMPUTE_TYPE, INDEX, castTraitI64TF32>(kernelSizeF32, kernelSize, allMaskU);
+    AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)kernelSizeF32,
+                       (AscendC::Reg::RegTensor<uint64_t>&)kernelSizeF32);
+    AscendC::Reg::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
+    AscendC::Reg::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
+}
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradInputProcess(
     uint32_t gradInputLoopCount, uint32_t gradInputUbIdxValue, __ubuf__ T* gradAddr, __ubuf__ COMPUTE_TYPE* yAddr,
     __ubuf__ INDEX* gmStDAddr, __ubuf__ INDEX* gmEdDAddr, __ubuf__ INDEX* gmStHAddr, __ubuf__ INDEX* gmEdHAddr,
@@ -880,40 +921,9 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWBigKernel<T, INDEX>::DoAllGradI
                             gmHighIdxAddr, gmKernelSizeAddr);
 
     if constexpr (std::is_same<INDEX, int64_t>::value) {
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
-            AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
-
-            AscendC::Reg::RegTensor<INDEX> kernelSize;
-            AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
-            AscendC::Reg::LoadAlign(kernelSize, gmKernelSizeAddr);
-            AscendC::Reg::MaskReg allMaskU = AscendC::Reg::CreateMask<INDEX, AscendC::Reg::MaskPattern::ALL>();
-
-            AscendC::Reg::Cast<COMPUTE_TYPE, INDEX, castTraitI64TF32>(kernelSizeF32, kernelSize, allMaskU);
-            AscendC::Reg::Pack((AscendC::Reg::RegTensor<uint32_t>&)kernelSizeF32,
-                               (AscendC::Reg::RegTensor<uint64_t>&)kernelSizeF32);
-            AscendC::Reg::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
-            AscendC::Reg::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
-        }
+        DivideGradByKernelSizeInt64<T, INDEX>(gradAddr, gradInputUbIdxValue, gmKernelSizeAddr, gmGradInputF32Addr);
     } else {
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
-            AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
-
-            AscendC::Reg::RegTensor<INDEX> kernelSize;
-            AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
-            AscendC::Reg::LoadAlign(kernelSize, gmKernelSizeAddr);
-
-            AscendC::Reg::Cast<COMPUTE_TYPE, INDEX, castTraitI32TF32>(kernelSizeF32, kernelSize, allMaskU32);
-            AscendC::Reg::Div(gradInputUbValue, gradInputUbValue, kernelSizeF32, allMaskU32);
-            AscendC::Reg::StoreAlign(gmGradInputF32Addr, gradInputUbValue, allMaskU32);
-        }
+        DivideGradByKernelSizeInt32<T, INDEX>(gradAddr, gradInputUbIdxValue, gmKernelSizeAddr, gmGradInputF32Addr);
     }
     PIPE_V_S();
     DoGradInputAccUb(gradInputLoopCount, gradInputUbIdxValue, gradAddr, yAddr, gmStDAddr, gmEdDAddr, gmStHAddr,

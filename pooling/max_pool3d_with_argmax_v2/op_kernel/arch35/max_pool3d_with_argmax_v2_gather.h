@@ -43,37 +43,38 @@ private:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut();
-    __aicore__ inline void DupBufferNegInf(__ubuf__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail);
-    __aicore__ inline void CopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch, uint16_t deps,
-                                            uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm,
-                                            uint32_t srcBatchStride, uint32_t srcDepStride, uint32_t srcRowStride,
-                                            uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride,
-                                            uint32_t dstDepOffset, uint32_t dstRowOffset, uint32_t dstColOffset);
+    __simd_callee__ inline void DupBufferNegInf(__ubuf__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail);
+    __simd_callee__ inline void CopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch,
+                                                 uint16_t deps, uint16_t rows, uint16_t loopCols, uint16_t tailCols,
+                                                 uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride,
+                                                 uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride,
+                                                 uint32_t dstRowStride, uint32_t dstDepOffset, uint32_t dstRowOffset,
+                                                 uint32_t dstColOffset);
     __aicore__ inline void DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr);
-    __aicore__ inline void ComputeBaseIndex(Reg::RegTensor<UB_INDEXT>& srcReg, uint32_t wStrideOffset,
-                                            uint32_t hInputActualPad, int32_t ncInputOffset,
-                                            Reg::RegTensor<UB_INDEXT>& t1Reg, Reg::RegTensor<UB_INDEXT>& divResultReg,
-                                            Reg::RegTensor<UB_INDEXT>& wIndexRegUnpack);
-    __aicore__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<CAL_INDEXT>& t1Reg,
-                                                       Reg::RegTensor<CAL_INDEXT>& divResultReg,
-                                                       Reg::RegTensor<CAL_INDEXT>& wIndexRegUnpack, CAL_INDEXT left,
-                                                       CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
-                                                       CAL_INDEXT dIndexBase, Reg::RegTensor<CAL_INDEXT>& dstReg);
+    __simd_callee__ inline void ComputeBaseIndex(Reg::RegTensor<UB_INDEXT>& srcReg, uint32_t wStrideOffset,
+                                                 uint32_t hInputActualPad, int32_t ncInputOffset,
+                                                 Reg::RegTensor<UB_INDEXT>& t1Reg,
+                                                 Reg::RegTensor<UB_INDEXT>& divResultReg,
+                                                 Reg::RegTensor<UB_INDEXT>& wIndexRegUnpack);
+    __simd_callee__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<CAL_INDEXT>& t1Reg,
+                                                            Reg::RegTensor<CAL_INDEXT>& divResultReg,
+                                                            Reg::RegTensor<CAL_INDEXT>& wIndexRegUnpack,
+                                                            CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase,
+                                                            CAL_INDEXT hInput, CAL_INDEXT dIndexBase,
+                                                            Reg::RegTensor<CAL_INDEXT>& dstReg);
 
-    __aicore__ inline void ProcessW(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, UB_INDEXT hOffset,
-                                    uint32_t wStrideOffset, uint32_t hInputActualPad,
-                                    Reg::RegTensor<UB_INDEXT>& indexReg, uint16_t dKernel, uint16_t hKernel,
-                                    uint16_t wKernel, uint16_t repeatElem, UB_INDEXT outputOffset,
-                                    Reg::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t dDilation, uint16_t hDilation,
-                                    uint16_t wDilation);
+    __simd_callee__ inline void ProcessW(__ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, UB_INDEXT hOffset,
+                                         uint32_t wStrideOffset, uint32_t hInputActualPad,
+                                         Reg::RegTensor<UB_INDEXT>& indexReg, uint16_t dKernel, uint16_t hKernel,
+                                         uint16_t wKernel, uint16_t repeatElem, UB_INDEXT outputOffset,
+                                         Reg::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t dDilation, uint16_t hDilation,
+                                         uint16_t wDilation);
 
-    __aicore__ inline void ConvertBaseIndexAndWriteArgmax(Reg::RegTensor<UB_INDEXT>& maxIndexReg,
-                                                          uint32_t wInputActualAlignedPad, uint32_t hInputActualPad,
-                                                          UB_INDEXT ncInputOffset, CAL_INDEXT left, CAL_INDEXT wInput,
-                                                          CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
-                                                          CAL_INDEXT dIndexBase, __ubuf__ T2*& argmaxAddrLocal,
-                                                          const uint16_t* v2Part, uint16_t totalElem);
-    __aicore__ inline void ConvertNcAndWriteArgmax(
+    __simd_callee__ inline void ConvertBaseIndexAndWriteArgmax(
+        Reg::RegTensor<UB_INDEXT>& maxIndexReg, uint32_t wInputActualAlignedPad, uint32_t hInputActualPad,
+        UB_INDEXT ncInputOffset, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
+        CAL_INDEXT dIndexBase, __ubuf__ T2*& argmaxAddrLocal, const uint16_t* v2Part, uint16_t totalElem);
+    __simd_callee__ inline void ConvertNcAndWriteArgmax(
         Reg::RegTensor<UB_INDEXT>& maxIndexReg, Reg::RegTensor<int32_t>& maxIndexConvertRegTep,
         Reg::RegTensor<T2>& maxIndexConvertRegT2, Reg::UnalignRegForStore& u1, uint32_t wInputActualAlignedPad,
         CAL_INDEXT hInputActualPad, CAL_INDEXT left, CAL_INDEXT wInput, CAL_INDEXT hIndexBase, CAL_INDEXT hInput,
@@ -309,7 +310,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupBufferNegInf(
+__simd_callee__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupBufferNegInf(
     __ubuf__ T1* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
 {
     Reg::RegTensor<T1> v0;
@@ -324,7 +325,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
+__simd_callee__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::CopyToCalcBuffer(
     __ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows, uint16_t loopCols,
     uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride, uint32_t srcRowStride,
     uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset, uint32_t dstRowOffset,
@@ -443,7 +444,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ComputeBaseIndex(
+__simd_callee__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ComputeBaseIndex(
     Reg::RegTensor<UB_INDEXT>& srcReg, uint32_t wStrideOffset, uint32_t hInputActualPad, int32_t ncInputOffset,
     Reg::RegTensor<UB_INDEXT>& t1Reg, Reg::RegTensor<UB_INDEXT>& divResultReg,
     Reg::RegTensor<UB_INDEXT>& wIndexRegUnpack)
@@ -852,7 +853,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ProcessW(
+__simd_callee__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::ProcessW(
     __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, UB_INDEXT hOffset, uint32_t wStrideOffset,
     uint32_t hInputActualPad, Reg::RegTensor<UB_INDEXT>& indexReg, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
     uint16_t repeatElem, UB_INDEXT outputOffset, Reg::RegTensor<UB_INDEXT>& maxIndexReg, uint16_t dDilation,

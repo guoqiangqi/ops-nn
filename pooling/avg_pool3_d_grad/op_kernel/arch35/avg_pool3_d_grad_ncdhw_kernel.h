@@ -23,7 +23,7 @@ using namespace AvgPool3DGrad;
 constexpr static int64_t V_REG_SIZE = platform::GetVRegSize();
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoScatterForDhwParallel(
+__simd_callee__ inline void DoScatterForDhwParallel(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
     uint32_t gradMaskCount, int32_t wOutputAligned, int32_t hOutputActual, int32_t highOutputOffset,
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
@@ -76,7 +76,7 @@ __aicore__ inline void DoScatterForDhwParallel(
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoScatterForHwParallel(
+__simd_callee__ inline void DoScatterForHwParallel(
     __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
     uint32_t gradMaskCount, int32_t wOutputAligned, int32_t hOutputActual, int32_t highOutputOffset,
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& hMaxReg,
@@ -121,14 +121,12 @@ __aicore__ inline void DoScatterForHwParallel(
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoScatterForWParallel(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                             MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount,
-                                             int32_t wOutputAligned, int32_t hOutputActual, int32_t highOutputOffset,
-                                             MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                             MicroAPI::RegTensor<int32_t>& wMaxReg, uint16_t kW,
-                                             MicroAPI::RegTensor<float>& divisorReg,
-                                             MicroAPI::RegTensor<int32_t>& wIndexReg, int32_t dIndex, int32_t dkStart,
-                                             int32_t dkEnd, int32_t hIndex, int32_t hkStart, int32_t hkEnd)
+__simd_callee__ inline void DoScatterForWParallel(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
+    uint32_t gradMaskCount, int32_t wOutputAligned, int32_t hOutputActual, int32_t highOutputOffset,
+    MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& wMaxReg, uint16_t kW,
+    MicroAPI::RegTensor<float>& divisorReg, MicroAPI::RegTensor<int32_t>& wIndexReg, int32_t dIndex, int32_t dkStart,
+    int32_t dkEnd, int32_t hIndex, int32_t hkStart, int32_t hkEnd)
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> scatterStartIdxReg;

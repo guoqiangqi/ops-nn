@@ -38,7 +38,7 @@ constexpr Reg::CastTrait castTraitU32U16 = {
 };
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
-__aicore__ inline void MaxPoolWithArgMaxGatherImpl(
+__simd_callee__ inline void MaxPoolWithArgMaxGatherImpl(
     __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW,
     uint32_t rowStrideInUb, uint16_t alignedC, int32_t gatterIndexOffset, Reg::RegTensor<uint32_t>& gatterStartIdx,
     int32_t count, Reg::RegTensor<T2>& argmaxHStart, Reg::RegTensor<T2>& argmaxWStart, T2 argmaxHOffset,
@@ -352,6 +352,45 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
+__simd_vf__ void InitMultiBatchArgmaxWAndScatter(T2 argNum3D, T2 argNum2D, T2 argNum1D, T2 argRate2D,
+                                                 int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
+                                                 __ubuf__ uint32_t* helpAddr, uint32_t V_REG_SIZE_vf3)
+{
+    Reg::RegTensor<T2> argmaxCStart;
+    Reg::RegTensor<T2> argmaxWStart;
+    Reg::RegTensor<uint32_t> scatterStartIdx;
+    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+
+    PoolUtils::Index::GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D);
+    PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
+    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                scatterIdxNum1D);
+
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf3 / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
+                    maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf3 / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf3 / sizeof(uint32_t) * FOUR, (Reg::RegTensor<uint32_t>&)argmaxCStart,
+                    maskAllU32);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
+__simd_vf__ void InitMultiBatchGatterAndArgmaxH(int32_t rate4D, int32_t num3D, int32_t rate3D, int32_t num2D,
+                                                int32_t rate2D, int32_t num1D, T2 argNum3D, uint16_t hStride,
+                                                T2 argNum2D, __ubuf__ uint32_t* helpAddr, uint32_t V_REG_SIZE_vf2)
+{
+    Reg::RegTensor<uint32_t> gatterStartIdx;
+    Reg::RegTensor<T2> argmaxHStart;
+    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+
+    PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D, num2D,
+                                                rate2D, num1D);
+    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
+
+    Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf2 / sizeof(uint32_t), (Reg::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiBatchForInt64(
     __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
 {
@@ -400,38 +439,13 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
     // 产生N的输出索引的索引
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<uint32_t> gatterStartIdx;
-        Reg::RegTensor<T2> argmaxHStart;
-        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    const uint32_t V_REG_SIZE_vf2 = V_REG_SIZE;
+    InitMultiBatchGatterAndArgmaxH<T1, T2, IS_PAD, NANPROP>(rate4D, num3D, rate3D, num2D, rate2D, num1D, argNum3D,
+                                                            hStride, argNum2D, helpAddr, V_REG_SIZE_vf2);
 
-        PoolUtils::Index::GenGatterIndex4D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate4D, num3D, rate3D,
-                                                    num2D, rate2D, num1D);
-        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxHStart, 0, argNum3D, hStride, argNum2D, 0);
-
-        Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), (Reg::RegTensor<uint32_t>&)argmaxHStart, maskAllU32);
-    }
-
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T2> argmaxCStart;
-        Reg::RegTensor<T2> argmaxWStart;
-        Reg::RegTensor<uint32_t> scatterStartIdx;
-        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxCStart, 0, argNum3D, 0, argNum2D, 0, argNum1D);
-        PoolUtils::Index::GenGatterIndex4D<T2>(argmaxWStart, 0, argNum3D, 0, argNum2D, argRate2D, argNum1D, 0);
-        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                    scatterIdxNum1D);
-
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
-                        maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, scatterStartIdx, maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR, (Reg::RegTensor<uint32_t>&)argmaxCStart,
-                        maskAllU32);
-    }
+    const uint32_t V_REG_SIZE_vf3 = V_REG_SIZE;
+    InitMultiBatchArgmaxWAndScatter<T1, T2, IS_PAD, NANPROP>(argNum3D, argNum2D, argNum1D, argRate2D, scatterIdxRate2D,
+                                                             scatterIdxNum1D, helpAddr, V_REG_SIZE_vf3);
 
     __VEC_SCOPE__
     {
@@ -583,6 +597,43 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
 }
 
 template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
+__simd_vf__ void InitMultiRowArgmaxHW(T2 argMaxNum2D, T2 argmaxNum1D, T2 argMaxRate2D, T2 argHRate3D,
+                                      __ubuf__ uint32_t* helpAddr, uint32_t V_REG_SIZE_vf7)
+{
+    Reg::RegTensor<T2> argmaxCStart;
+    Reg::RegTensor<T2> argmaxHStart;
+    Reg::RegTensor<T2> argmaxWStart;
+    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+
+    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
+    PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
+    PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
+
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf7 / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxHStart,
+                    maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf7 / sizeof(uint32_t) * THREE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
+                    maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf7 / sizeof(uint32_t) * FOUR, (Reg::RegTensor<uint32_t>&)argmaxCStart,
+                    maskAllU32);
+}
+
+__simd_vf__ void InitMultiRowGatterAndScatter(int32_t rate3D, int32_t num2D, int32_t rate2D, int32_t num1D,
+                                              int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
+                                              __ubuf__ uint32_t* helpAddr, uint32_t V_REG_SIZE_vf6)
+{
+    Reg::RegTensor<uint32_t> gatterStartIdx;
+    Reg::RegTensor<uint32_t> scatterStartIdx;
+    Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+
+    PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D, num1D);
+    PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
+                                                scatterIdxNum1D);
+
+    Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
+    Reg::StoreAlign(helpAddr + V_REG_SIZE_vf6 / sizeof(uint32_t), scatterStartIdx, maskAllU32);
+}
+
+template <typename T1, typename T2, const uint32_t IS_PAD, const uint32_t NANPROP>
 __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::ComputeMultiRowForInt64(
     __ubuf__ T1* xAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr, __ubuf__ uint32_t* helpAddr)
 {
@@ -629,39 +680,13 @@ __aicore__ inline void MaxPoolWithArgmaxSmallC<T1, T2, IS_PAD, NANPROP>::Compute
     int32_t scatterIdxNum1D = this->cInput_;
     int32_t scatterIdxRate2D = this->cOutputActualAlign_;
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<uint32_t> gatterStartIdx;
-        Reg::RegTensor<uint32_t> scatterStartIdx;
-        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    const uint32_t V_REG_SIZE_vf6 = V_REG_SIZE;
+    InitMultiRowGatterAndScatter(rate3D, num2D, rate2D, num1D, scatterIdxRate2D, scatterIdxNum1D, helpAddr,
+                                 V_REG_SIZE_vf6);
 
-        PoolUtils::Index::GenGatterIndex3D<int32_t>((Reg::RegTensor<int32_t>&)gatterStartIdx, rate3D, num2D, rate2D,
-                                                    num1D);
-        PoolUtils::Index::GenGatterIndex2D<int32_t>((Reg::RegTensor<int32_t>&)scatterStartIdx, scatterIdxRate2D,
-                                                    scatterIdxNum1D);
-
-        Reg::StoreAlign(helpAddr, gatterStartIdx, maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), scatterStartIdx, maskAllU32);
-    }
-
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T2> argmaxCStart;
-        Reg::RegTensor<T2> argmaxHStart;
-        Reg::RegTensor<T2> argmaxWStart;
-        Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-
-        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxCStart, 0, argMaxNum2D, 0, argmaxNum1D);
-        PoolUtils::Index::GenGatterIndex3D<T2>(argmaxWStart, 0, argMaxNum2D, argMaxRate2D, argmaxNum1D, 0);
-        PoolUtils::Index::GenGatterIndex2D<T2>(argmaxHStart, argHRate3D, argMaxNum2D, 0);
-
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * DOUBLE, (Reg::RegTensor<uint32_t>&)argmaxHStart,
-                        maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * THREE, (Reg::RegTensor<uint32_t>&)argmaxWStart,
-                        maskAllU32);
-        Reg::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t) * FOUR, (Reg::RegTensor<uint32_t>&)argmaxCStart,
-                        maskAllU32);
-    }
+    const uint32_t V_REG_SIZE_vf7 = V_REG_SIZE;
+    InitMultiRowArgmaxHW<T1, T2, IS_PAD, NANPROP>(argMaxNum2D, argmaxNum1D, argMaxRate2D, argHRate3D, helpAddr,
+                                                  V_REG_SIZE_vf7);
 
     __VEC_SCOPE__
     {
