@@ -28,6 +28,7 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
+constexpr int64_t MIN_OWN_CORES_FINE_GRAIN = 6;
 // R轴足够长(>LONG_R_FACTOR*coreNum)时即便切A的备选模板能填满核，切R仍更优。
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
@@ -72,6 +73,19 @@ int64_t BatchNormGradV3TilingRASplitR::CalcUsedCoreNum() const { return Ops::Bas
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
+    int64_t packedGroups = 0;
+    // Keep full-load precedence without registering a separate packed template.
+    if (CanUsePackedRAFullLoad(packedGroups)) {
+        return false;
+    }
+    packed_ = r0Dim == 1 && aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
+    if (packed_) {
+        packedK_ = 1;
+        while (packedK_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
+            packedK_ *= 2;
+        }
+        return true;
+    }
     if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || r1Dim < aDim) {
         return false;
     }
@@ -94,6 +108,16 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
     // 此时只靠第二分支(R 足够长)接管,不在第一分支抢。
     if ((rivalCores >= MIN_RIVAL_CORES && rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
         r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
+        return true;
+    }
+    // 第三分支(访存粒度):切A那路每核每行只摸 aFactor*dtypeSize 字节,小于一个 VL 时 GM 访问过细。
+    // 上板实测每核边际吞吐 32B 粒度仅 ~6GB/s、64B ~18GB/s;切R 每核一次拿
+    // min(VL/dtypeSize, aDim) 个通道(最多 256B 连续),即便只用 1/4 的核也更快
+    // (NHWC(1,1,979,512) fp16: 切A 32 核 18.3us -> 切R 16 核 10.6us)。
+    // ownCores 下限是标定值:60 条同包对照里 own>=6 最差 -2.9%(噪声带内)、几何均值 +30%;
+    // own<=4 时切R的 workspace 往返 + 2xSyncAll 固定开销吃光收益(实测 -18%~-33%)。
+    if (aFactor * dtypeSize < static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) &&
+        ownCores >= MIN_OWN_CORES_FINE_GRAIN) {
         return true;
     }
     return false;

@@ -65,6 +65,9 @@ static constexpr uint64_t BNG_V3_RAR_ALL_LOAD_TK_BASE = 10000000;
 static constexpr uint64_t BNG_V3_RA_ALL_LOAD_TK_BASE = 20000000;
 static constexpr uint64_t BNG_V3_RA_PACKED_ALL_LOAD_TK_BASE = 21000000;
 static constexpr int64_t RA_FULL_LOAD_UNROLLED_ROWS = 4;
+static constexpr int64_t RA_PACKED_MAX_CHANNELS = 32;
+static constexpr int64_t RA_PACKED_MIN_REDUCE = 256;
+static constexpr int64_t RA_PACKED_MAX_GROUPS = 192;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_TK_BASE = 30000000;
 static constexpr uint64_t BNG_V3_RA_RECOMPUTE_TK_BASE = 40000000;
 static constexpr uint64_t BNG_V3_RA_RECOMPUTE_RECENT_TK = 41000000;
@@ -765,26 +768,86 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
+bool BatchNormGradV3TilingBase::CanUsePackedRAFullLoad(int64_t& groups) const
 {
-    int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    constexpr static int64_t B32_B32_MODE_THRESHOLD = 958;
-    constexpr static int64_t B16_B16_MODE_THRESHOLD = 766;
-    constexpr static int64_t B16_B32_MODE_THRESHOLD = 766;
-    if (r0Dim == 1) {
-        if (dtypeSize == FLOAT16_BYTE_NUMBER && weightDtypeSize == FLOAT16_BYTE_NUMBER) {
-            return r1Dim < B16_B16_MODE_THRESHOLD;
-        }
-        if (dtypeSize == FLOAT16_BYTE_NUMBER && weightDtypeSize == FLOAT_BYTE_NUMBER) {
-            return r1Dim < B16_B32_MODE_THRESHOLD;
-        }
-        if (dtypeSize == FLOAT_BYTE_NUMBER && weightDtypeSize == FLOAT_BYTE_NUMBER) {
-            return r1Dim < B32_B32_MODE_THRESHOLD;
-        }
+    // Small-R measurements favor the existing paths; packing amortizes its setup from R256.
+    if (r0Dim != 1 || aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE) {
         return false;
     }
-    return false;
+    int64_t k = 1;
+    while (k * 2 * aDim <= vlFp32) {
+        k *= 2;
+    }
+    groups = Ops::Base::CeilDiv(r1Dim, k);
+    // Limit single-core reduction work: G256 regresses for half-precision C32.
+    if (groups > RA_PACKED_MAX_GROUPS) {
+        return false;
+    }
+    int64_t power2k = groups <= 1 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(groups - 1)));
+    int64_t aligned = 0;
+    // InitBuffer uses two P/2-row fp32 scratch tensors; G<=4 uses register-only reductions.
+    int64_t binaryRows = groups > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+    return Bngv3RA::CalcRAFullLoadALoopFactor(vlFp32, groups, binaryRows, ge::GetSizeByDataType(dyDtype),
+                                              ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
+}
+
+bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
+{
+    if (r0Dim != 1) {
+        return false;
+    }
+    packed_ = CanUsePackedRAFullLoad(packedGroups_);
+    if (packed_) {
+        return true;
+    }
+    int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    int64_t aBlockFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
+                                    static_cast<int64_t>(blockSize) / dtypeSize);
+    int64_t numBlocks = Ops::Base::CeilDiv(aDim, aBlockFactor);
+    aBlockFactor = Ops::Base::CeilDiv(aDim, numBlocks);
+    // power2k 与 DoOpTiling 同式；r1Dim<=1 时 __builtin_clzl(0) 未定义，单独取 1
+    int64_t power2k = (r1Dim <= 1) ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(r1Dim - 1)));
+    // Match InitBuffer: each reduction scratch tensor has P/2 rows; R<=4
+    // reduces entirely in registers and allocates no scratch tensors.
+    int64_t binaryRows = r1Dim > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+    int64_t aLoopFactorAligned = 0;
+    int64_t aLoopFactor = Bngv3RA::CalcRAFullLoadALoopFactor(
+        aBlockFactor, r1Dim, binaryRows, dtypeSize, weightDtypeSize, blockSize, ubSize, aLoopFactorAligned, vlFp32);
+    if (aLoopFactor <= 0) {
+        return false; // 一个通道的整条 R 都装不下，全载无解
+    }
+    if (aLoopFactor >= aBlockFactor) {
+        return true; // 整核份额一次装下(aLoopTimes==1)，全载恒优
+    }
+    // When the whole core channels do not fit, reject very narrow tiles even
+    // for an unaligned per-core block smaller than one fp32 vector.
+    if (aLoopFactor < static_cast<int64_t>(vlFp32) / TWO) {
+        return false;
+    }
+    // Retain the measured full-load preference for unaligned per-core blocks
+    // after rejecting narrow tiles. UB padding is not extra GM input traffic:
+    // CopyIn uses the effective channel count as its block length.
+    if (Ops::Base::CeilAlign(aBlockFactor, static_cast<int64_t>(blockSize) / dtypeSize) > aBlockFactor) {
+        return true;
+    }
+    // For aligned blocks, require at least half a vector of input bytes.
+    // FP32 C32 copies 128B; fp16/bf16 require C64 for the same granularity.
+    int64_t minCopyBytes = static_cast<int64_t>(vlFp32) * FLOAT_BYTE_NUMBER / TWO;
+    if (aLoopFactor >= static_cast<int64_t>(vlFp32)) {
+        return true;
+    }
+    if (aLoopFactor * dtypeSize < minCopyBytes) {
+        return false;
+    }
+    // Relax only in the intermediate recompute regime; retain the existing
+    // choice when recompute has R64 tiles or wide-channel R16 tiles.
+    int64_t recomputeAFactor = BASIC_FACTOR;
+    int64_t recomputeAFactorAligned = BASIC_FACTOR;
+    int64_t recomputeRFactor = BASIC_FACTOR;
+    Bngv3RA::CalcRARecomputeLoopFactors(aBlockFactor, r1Dim, ubSize, recomputeAFactor, recomputeAFactorAligned,
+                                        recomputeRFactor);
+    return recomputeRFactor == BASIC_FACTOR / TWO;
 }
 
 ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
