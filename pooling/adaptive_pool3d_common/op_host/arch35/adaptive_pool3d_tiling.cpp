@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -15,6 +14,7 @@
  */
 
 #include "adaptive_pool3d_tiling.h"
+#include "op_host/tiling_util.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 using namespace std;
@@ -217,10 +217,9 @@ ge::graphStatus AdaptivePool3dBaseTiling::DoLibApiTiling() { return ge::GRAPH_SU
 
 ge::graphStatus AdaptivePool3dBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = SYS_WORKSPACE_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sys_workspace);
+    currentWorkspace[0] = Ops::NN::OpTiling::IsDav3510SocVersion(context_) ? 0U : SYS_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

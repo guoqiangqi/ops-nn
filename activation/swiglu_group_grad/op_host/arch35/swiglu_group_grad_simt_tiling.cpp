@@ -16,6 +16,7 @@
 #include <algorithm>
 #include "swiglu_group_grad_simt_tiling.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 
@@ -45,7 +46,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = Ops::NN::OpTiling::IsDav3510SocVersion(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
