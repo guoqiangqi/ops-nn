@@ -16,14 +16,23 @@
 #define TPL_ROUND_MODE_RINT 0
 #define TPL_ROUND_MODE_ROUND 1
 #define TPL_ROUND_MODE_HYBRID 2
+#define GROUPED_QUANT_MAX_V2_PATH_GENERIC 0
+#define GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER 1
 
 namespace GroupedQuantMaxV2Op {
 
-ASCENDC_TPL_ARGS_DECL(GroupedQuantMaxV2, ASCENDC_TPL_UINT_DECL(roundMode, 2, ASCENDC_TPL_UI_LIST, TPL_ROUND_MODE_ROUND,
-                                                             TPL_ROUND_MODE_RINT, TPL_ROUND_MODE_HYBRID));
+ASCENDC_TPL_ARGS_DECL(GroupedQuantMaxV2,
+                      ASCENDC_TPL_UINT_DECL(roundMode, 2, ASCENDC_TPL_UI_LIST, TPL_ROUND_MODE_ROUND,
+                                            TPL_ROUND_MODE_RINT, TPL_ROUND_MODE_HYBRID),
+                      ASCENDC_TPL_UINT_DECL(kernelPath, 1, ASCENDC_TPL_UI_LIST,
+                                            GROUPED_QUANT_MAX_V2_PATH_GENERIC,
+                                            GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(roundMode, ASCENDC_TPL_UI_LIST, TPL_ROUND_MODE_ROUND,
-                                                          TPL_ROUND_MODE_RINT, TPL_ROUND_MODE_HYBRID)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
+    ASCENDC_TPL_UINT_SEL(roundMode, ASCENDC_TPL_UI_LIST, TPL_ROUND_MODE_ROUND, TPL_ROUND_MODE_RINT,
+                         TPL_ROUND_MODE_HYBRID),
+    ASCENDC_TPL_UINT_SEL(kernelPath, ASCENDC_TPL_UI_LIST, GROUPED_QUANT_MAX_V2_PATH_GENERIC,
+                         GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER)));
 } // namespace GroupedQuantMaxV2Op
 
 #endif // _GROUPED_QUANT_MAX_V2_STRUCT_H_

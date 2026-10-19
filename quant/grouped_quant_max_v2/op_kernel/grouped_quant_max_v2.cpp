@@ -17,7 +17,7 @@
 using namespace AscendC;
 using namespace GroupedQuantMaxV2;
 
-template <uint64_t RoundMode>
+template <uint64_t RoundMode, uint64_t KernelPath>
 __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                              GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -29,11 +29,23 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, usrWorkspace);
     if (tilingData.isDynamic) {
-        op.template Process<false, true>();
-        SyncAll();
-        op.MergeScale();
-        if (tilingData.outputAmax) { op.MergeAmax(); }
-        op.template Process<true, false>();
+        if constexpr (KernelPath == GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER) {
+            if (op.CanProcessDynamicGroups()) {
+                op.ProcessDynamicGroups();
+            } else {
+                op.template Process<false, true>();
+                SyncAll();
+                op.MergeScale();
+                if (tilingData.outputAmax) { op.MergeAmax(); }
+                op.template Process<true, false>();
+            }
+        } else {
+            op.template Process<false, true>();
+            SyncAll();
+            op.MergeScale();
+            if (tilingData.outputAmax) { op.MergeAmax(); }
+            op.template Process<true, false>();
+        }
     } else {
         if (tilingData.outputAmax) {
             op.template Process<true, true>();

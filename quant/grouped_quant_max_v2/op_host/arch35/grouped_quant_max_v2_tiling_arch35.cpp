@@ -349,8 +349,14 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
 void GroupedQuantMaxV2Regbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
-    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey);
+    uint32_t kernelPathKey = GROUPED_QUANT_MAX_V2_PATH_GENERIC;
+    if (xDtype_ == ge::DT_BF16 && !hasScale_ && hasGroupList_ && numGroups_ >= actualCoreNum_ &&
+        actualCoreNum_ > 0) {
+        kernelPathKey = GROUPED_QUANT_MAX_V2_PATH_GROUP_OWNER;
+    }
+    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, kernelPathKey);
     OP_LOGD(context_->GetNodeName(), "roundMode is %ld", roundMode_);
+    OP_LOGD(context_->GetNodeName(), "kernelPath is %u", kernelPathKey);
     context_->SetTilingKey(tilingKey_);
 }
 
