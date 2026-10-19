@@ -95,7 +95,9 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
         socVersion = compileInfoPtr->socVersion;
         supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
-    if (socVersion == platform_ascendc::SocVersion::ASCEND960DT) {
+    auto platformInfoPtr = context->GetPlatformInfo();
+    if (platformInfoPtr != nullptr &&
+        platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch() == NpuArch::DAV_9201) {
         WeightQuantBatchMatmulV2CheckerFor920R1 wqbmmv2Checker(context);
         OP_TILING_CHECK(wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
                         VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
