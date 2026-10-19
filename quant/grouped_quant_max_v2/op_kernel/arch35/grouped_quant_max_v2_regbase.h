@@ -585,9 +585,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
         uint32_t one = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
-        uint16_t groupLoopCount = static_cast<uint16_t>(groupCount);
         uint16_t loops = static_cast<uint16_t>((actualCoreNum_ + VL_ - 1) / VL_);
-        for (uint16_t i = 0; i < groupLoopCount; ++i) {
+        for (int64_t i = 0; i < groupCount; ++i) {
             AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
             for (uint16_t j = 0; j < loops; ++j) {
                 uint32_t count = actualCoreNum_ - j * VL_;
@@ -691,9 +690,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
             AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
             uint32_t one = 1;
             AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
-            uint16_t groupLoopCount = static_cast<uint16_t>(numGroups_);
             uint16_t loops = static_cast<uint16_t>((actualCoreNum_ + VL_ - 1) / VL_);
-            for (uint16_t g = 0; g < groupLoopCount; ++g) {
+            for (int64_t g = 0; g < numGroups_; ++g) {
                 AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
                 for (uint16_t j = 0; j < loops; ++j) {
                     uint32_t count = actualCoreNum_ - j * VL_;
