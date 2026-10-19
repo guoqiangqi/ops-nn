@@ -22,7 +22,6 @@
 #include "test_cube_util.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "../../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "../../../../op_host/arch35/swiglu_group_quant_tiling.h"
 
 namespace {
@@ -229,8 +228,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
 TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_fp16)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.scaleShape = {{8, 128, 64, 1}, {8, 128, 64, 1}};
     tc.quantMode = 4;
     tc.tilingKey = 6000;
@@ -241,8 +240,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_bf16_y_origin_weight_group)
 {
     TilingCase tc;
     tc.xDtype = ge::DT_BF16;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.yOriginDtype = ge::DT_BF16;
     tc.xShape = {{4, 64, 2048}, {4, 64, 2048}};
     tc.yShape = {{4, 64, 1024}, {4, 64, 1024}};
@@ -260,8 +259,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_bf16_y_origin_weight_group)
 TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_empty)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.xShape = {{0, 256}, {0, 256}};
     tc.yShape = {{0, 128}, {0, 128}};
     tc.scaleShape = {{0, 2, 1}, {0, 2, 1}};
@@ -274,7 +273,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_hif4_empty)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_scale_dtype)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
+    tc.yDtype = ge::DT_HIFLOAT4;
     tc.scaleDtype = ge::DT_FLOAT;
     tc.scaleShape = {{8, 128, 64, 1}, {8, 128, 64, 1}};
     tc.quantMode = 4;
@@ -286,7 +285,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_y_dtype)
 {
     TilingCase tc;
     tc.yDtype = ge::DT_FLOAT8_E4M3FN;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.scaleShape = {{8, 128, 64, 1}, {8, 128, 64, 1}};
     tc.quantMode = 4;
     tc.status = ge::GRAPH_FAILED;
@@ -296,8 +295,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_y_dtype)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_rank_eight)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.xShape = {{2, 2, 2, 2, 2, 2, 2, 256}, {2, 2, 2, 2, 2, 2, 2, 256}};
     tc.yShape = {{2, 2, 2, 2, 2, 2, 2, 128}, {2, 2, 2, 2, 2, 2, 2, 128}};
     tc.scaleShape = {{2, 2, 2, 2, 2, 2, 2, 2, 1}, {2, 2, 2, 2, 2, 2, 2, 2, 1}};
@@ -310,8 +309,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_rank_eight)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_low_precision_weight)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.scaleShape = {{8, 128, 64, 1}, {8, 128, 64, 1}};
     tc.quantMode = 4;
     tc.hasWeight = true;
@@ -323,8 +322,8 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_low_precision_weight)
 TEST_F(SwigluGroupQuantTilingTest, tiling_error_hif4_alpha)
 {
     TilingCase tc;
-    tc.yDtype = Ops::NN::DT_HIFLOAT4;
-    tc.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    tc.yDtype = ge::DT_HIFLOAT4;
+    tc.scaleDtype = ge::DT_HIFLOAT4_SCALE;
     tc.scaleShape = {{8, 128, 64, 1}, {8, 128, 64, 1}};
     tc.quantMode = 4;
     tc.alpha = 1.702f;

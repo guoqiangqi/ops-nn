@@ -17,7 +17,6 @@
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "../../../op_graph/swiglu_group_quant_proto.h"
 
 namespace {
@@ -159,8 +158,8 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_hif4)
     op.SetAttr("quant_mode", static_cast<int64_t>(4));
 
     EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), Ops::NN::DT_HIFLOAT4);
-    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), Ops::NN::DT_HIFLOAT4_SCALE);
+    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), ge::DT_HIFLOAT4);
+    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), ge::DT_HIFLOAT4_SCALE);
     EXPECT_EQ(op.GetOutputDesc(2).GetDataType(), ge::DT_FLOAT16);
 }
 
@@ -172,8 +171,8 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_hif4_ignores_dst_type)
     op.SetAttr("quant_mode", static_cast<int64_t>(4));
 
     EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), Ops::NN::DT_HIFLOAT4);
-    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), Ops::NN::DT_HIFLOAT4_SCALE);
+    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), ge::DT_HIFLOAT4);
+    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), ge::DT_HIFLOAT4_SCALE);
     EXPECT_EQ(op.GetOutputDesc(2).GetDataType(), ge::DT_BF16);
 }
 

@@ -18,7 +18,6 @@
 #include <sstream>
 #include <limits>
 #include <graph/utils/type_utils.h>
-#include "../../../../common/inc/op_host/op_const_def_nn.h"
 #include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_mx_tiling.h"
 #include "../../../swiglu_group_quant_with_dual_axis/op_host/arch35/swiglu_group_quant_with_dual_axis_policy.h"
 #include "swiglu_group_quant_tiling.h"
@@ -190,7 +189,7 @@ ge::graphStatus SwigluGroupQuantTiling::GetAttr()
 
     if (isHif4Quant) {
         // quant_mode=4 always quantizes to HIFLOAT4 and ignores dst_type.
-        dstType_ = Ops::NN::DT_HIFLOAT4;
+        dstType_ = ge::DT_HIFLOAT4;
     } else {
         auto dstTypeAttr = attrs->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
         dstType_ = dstTypeAttr == nullptr ? ge::DT_FLOAT8_E4M3FN : static_cast<ge::DataType>(*dstTypeAttr);
@@ -359,7 +358,7 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype, con
     const bool isMxQuant = quantMode_ == MX_QUANT || quantMode_ == MX_QUANT_EXTEND;
     ge::DataType expectedYScaleDtype;
     if (quantMode_ == HIF4_QUANT) {
-        expectedYScaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+        expectedYScaleDtype = ge::DT_HIFLOAT4_SCALE;
     } else {
         expectedYScaleDtype = isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
     }

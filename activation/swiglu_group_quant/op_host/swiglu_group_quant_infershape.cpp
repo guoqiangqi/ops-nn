@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
-#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 using namespace ge;
 namespace ops {
@@ -45,9 +44,8 @@ constexpr int64_t MX_QUANT_V2_MODE = 5;
 constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 constexpr int64_t PER_HIF4 = 64;
 
-static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2,
-                                                                        ge::DT_FLOAT4_E2M1,   ge::DT_FLOAT4_E1M2,
-                                                                        ge::DT_HIFLOAT8,      Ops::NN::DT_HIFLOAT4};
+static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
+    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_HIFLOAT8, ge::DT_HIFLOAT4};
 
 bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out)
 {
@@ -260,7 +258,7 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
     const int64_t* dstTypePtr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
     ge::DataType dstType = (isDynamicHif8Quant || isStaticHif8Quant) ?
                                ge::DT_HIFLOAT8 :
-                               (isHif4Quant ? Ops::NN::DT_HIFLOAT4 :
+                               (isHif4Quant ? ge::DT_HIFLOAT4 :
                                               (dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN :
                                                                        static_cast<ge::DataType>(*dstTypePtr)));
     OP_CHECK_IF(
@@ -275,7 +273,7 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
     }
 
     if (isHif4Quant) {
-        if (context->SetOutputDataType(OUTPUT_IDX_Y_SCALE, Ops::NN::DT_HIFLOAT4_SCALE) != ge::GRAPH_SUCCESS) {
+        if (context->SetOutputDataType(OUTPUT_IDX_Y_SCALE, ge::DT_HIFLOAT4_SCALE) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
     } else if (context->SetOutputDataType(OUTPUT_IDX_Y_SCALE,
