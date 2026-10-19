@@ -24,20 +24,24 @@ namespace PoolUtils {
 namespace DataMove {
 
 template <typename T1, typename T2>
+__simd_vf__ void CopyResultToUbVf(__ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp, __ubuf__ T1* maxValueLocal,
+                                  __ubuf__ T2* argmaxLocal)
+{
+    AscendC::Reg::RegTensor<T1> vreg0;
+    AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
+    AscendC::Reg::MaskReg pregAllT1 = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
+    AscendC::Reg::LoadAlign(argmaxUpdateVreg, argmaxHelp);
+    AscendC::Reg::StoreAlign(maxValueLocal, vreg0, pregAllT1);
+    AscendC::Reg::StoreAlign(argmaxLocal, argmaxUpdateVreg, pregAllT2);
+}
+
+template <typename T1, typename T2>
 __aicore__ inline void CopyResultToUb(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal, __ubuf__ T1* maxValueHelp,
                                       __ubuf__ T2* argmaxHelp)
 {
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T1> vreg0;
-        AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
-        AscendC::Reg::MaskReg pregAllT1 = AscendC::Reg::CreateMask<T1, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg pregAllT2 = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::LoadAlign(vreg0, maxValueHelp);
-        AscendC::Reg::LoadAlign(argmaxUpdateVreg, argmaxHelp);
-        AscendC::Reg::StoreAlign(maxValueLocal, vreg0, pregAllT1);
-        AscendC::Reg::StoreAlign(argmaxLocal, argmaxUpdateVreg, pregAllT2);
-    }
+    CopyResultToUbVf<T1, T2>(maxValueHelp, argmaxHelp, maxValueLocal, argmaxLocal);
 }
 
 } // namespace DataMove

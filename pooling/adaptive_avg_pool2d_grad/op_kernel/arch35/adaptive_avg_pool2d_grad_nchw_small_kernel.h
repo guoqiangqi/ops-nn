@@ -301,11 +301,97 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
 }
 
 template <typename T, typename INDEX>
+__simd_vf__ void ComputeWTileRanges(INDEX wBaseIdx, uint32_t batchCountMask, INDEX wOutput, INDEX wGradInput,
+                                    INDEX wTileStart, INDEX wTileEnd, __ubuf__ INDEX* stWAddr, __ubuf__ INDEX* edWAddr,
+                                    __ubuf__ INDEX* coverWAddr)
+{
+    Reg::RegTensor<INDEX> idx;
+    Reg::Arange(idx, wBaseIdx);
+
+    Reg::MaskReg allMask = Reg::CreateMask<INDEX, Reg::MaskPattern::ALL>();
+    Reg::MaskReg batchMask = Reg::UpdateMask<INDEX>(batchCountMask);
+
+    Reg::RegTensor<INDEX> regConstOutput;
+    Reg::Duplicate(regConstOutput, wOutput);
+
+    Reg::RegTensor<INDEX> regConstInput;
+    Reg::Duplicate(regConstInput, wGradInput);
+
+    Reg::RegTensor<INDEX> stGlobal;
+    Reg::Mul(stGlobal, idx, regConstOutput, allMask);
+    Reg::Div(stGlobal, stGlobal, regConstInput, allMask);
+
+    Reg::RegTensor<INDEX> edGlobal;
+    Reg::Adds(edGlobal, idx, INDEX(1), allMask);
+    Reg::Mul(edGlobal, edGlobal, regConstOutput, allMask);
+    Reg::Add(edGlobal, edGlobal, regConstInput, allMask);
+    Reg::Adds(edGlobal, edGlobal, INDEX(-1), allMask);
+    Reg::Div(edGlobal, edGlobal, regConstInput, allMask);
+
+    Reg::RegTensor<INDEX> cover;
+    Reg::Sub(cover, edGlobal, stGlobal, allMask);
+
+    Reg::Maxs(stGlobal, stGlobal, wTileStart, allMask);
+    Reg::Adds(stGlobal, stGlobal, INDEX(-wTileStart), allMask);
+
+    Reg::Mins(edGlobal, edGlobal, wTileEnd, allMask);
+    Reg::Adds(edGlobal, edGlobal, INDEX(-wTileStart), allMask);
+
+    Reg::StoreAlign(stWAddr, stGlobal, batchMask);
+    Reg::StoreAlign(edWAddr, edGlobal, batchMask);
+    Reg::StoreAlign(coverWAddr, cover, batchMask);
+}
+
+template <typename T, typename INDEX>
+__simd_vf__ void ComputeHTileRanges(INDEX hBaseIdx, uint32_t hBatchCountMask, INDEX hOutput, INDEX hGradInput,
+                                    INDEX hTileStart, INDEX hTileEnd, __ubuf__ INDEX* stHAddr, __ubuf__ INDEX* edHAddr,
+                                    __ubuf__ INDEX* coverHAddr)
+{
+    Reg::RegTensor<INDEX> hIdx;
+    Reg::Arange(hIdx, hBaseIdx);
+
+    Reg::MaskReg hAllMask = Reg::CreateMask<INDEX, Reg::MaskPattern::ALL>();
+    Reg::MaskReg hBatchMask = Reg::UpdateMask<INDEX>(hBatchCountMask);
+
+    Reg::RegTensor<INDEX> hRegOut;
+    Reg::Duplicate(hRegOut, hOutput);
+
+    Reg::RegTensor<INDEX> hRegIn;
+    Reg::Duplicate(hRegIn, hGradInput);
+
+    Reg::RegTensor<INDEX> hStGlobal;
+    Reg::Mul(hStGlobal, hIdx, hRegOut, hAllMask);
+    Reg::Div(hStGlobal, hStGlobal, hRegIn, hAllMask);
+
+    Reg::RegTensor<INDEX> hEdGlobal;
+    Reg::Adds(hEdGlobal, hIdx, INDEX(1), hAllMask);
+    Reg::Mul(hEdGlobal, hEdGlobal, hRegOut, hAllMask);
+    Reg::Add(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
+    Reg::Adds(hEdGlobal, hEdGlobal, INDEX(-1), hAllMask);
+    Reg::Div(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
+
+    Reg::RegTensor<INDEX> hCover;
+    Reg::Sub(hCover, hEdGlobal, hStGlobal, hAllMask);
+
+    Reg::Maxs(hStGlobal, hStGlobal, hTileStart, hAllMask);
+    Reg::Adds(hStGlobal, hStGlobal, INDEX(-hTileStart), hAllMask);
+
+    Reg::Mins(hEdGlobal, hEdGlobal, hTileEnd, hAllMask);
+    Reg::Adds(hEdGlobal, hEdGlobal, INDEX(-hTileStart), hAllMask);
+
+    Reg::StoreAlign(stHAddr, hStGlobal, hBatchMask);
+    Reg::StoreAlign(edHAddr, hEdGlobal, hBatchMask);
+    Reg::StoreAlign(coverHAddr, hCover, hBatchMask);
+}
+
+__simd_vf__ void BarrierVecStoreToLoad(void) { Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>(); }
+
+template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp32Core(
     LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal, uint32_t dstElemCount)
 {
     Duplicate(dstLocal, static_cast<COMPUTE_TYPE>(0), dstElemCount);
-    __VEC_SCOPE__ { Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>(); }
+    BarrierVecStoreToLoad();
 
     LocalTensor<INDEX> stWLocal = stWRegBuf_.Get<INDEX>();
     LocalTensor<INDEX> edWLocal = edWRegBuf_.Get<INDEX>();
@@ -343,44 +429,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
         const INDEX hBaseIdx = static_cast<INDEX>(hStLeftCornerIdx_ + shLocalBatch);
         uint32_t hBatchCountMask = static_cast<uint32_t>(curHBatchCount);
 
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<INDEX> hIdx;
-            Reg::Arange(hIdx, hBaseIdx);
-
-            Reg::MaskReg hAllMask = Reg::CreateMask<INDEX, Reg::MaskPattern::ALL>();
-            Reg::MaskReg hBatchMask = Reg::UpdateMask<INDEX>(hBatchCountMask);
-
-            Reg::RegTensor<INDEX> hRegOut;
-            Reg::Duplicate(hRegOut, hOutput);
-
-            Reg::RegTensor<INDEX> hRegIn;
-            Reg::Duplicate(hRegIn, hGradInput);
-
-            Reg::RegTensor<INDEX> hStGlobal;
-            Reg::Mul(hStGlobal, hIdx, hRegOut, hAllMask);
-            Reg::Div(hStGlobal, hStGlobal, hRegIn, hAllMask);
-
-            Reg::RegTensor<INDEX> hEdGlobal;
-            Reg::Adds(hEdGlobal, hIdx, INDEX(1), hAllMask);
-            Reg::Mul(hEdGlobal, hEdGlobal, hRegOut, hAllMask);
-            Reg::Add(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
-            Reg::Adds(hEdGlobal, hEdGlobal, INDEX(-1), hAllMask);
-            Reg::Div(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
-
-            Reg::RegTensor<INDEX> hCover;
-            Reg::Sub(hCover, hEdGlobal, hStGlobal, hAllMask);
-
-            Reg::Maxs(hStGlobal, hStGlobal, hTileStart, hAllMask);
-            Reg::Adds(hStGlobal, hStGlobal, INDEX(-hTileStart), hAllMask);
-
-            Reg::Mins(hEdGlobal, hEdGlobal, hTileEnd, hAllMask);
-            Reg::Adds(hEdGlobal, hEdGlobal, INDEX(-hTileStart), hAllMask);
-
-            Reg::StoreAlign(stHAddr, hStGlobal, hBatchMask);
-            Reg::StoreAlign(edHAddr, hEdGlobal, hBatchMask);
-            Reg::StoreAlign(coverHAddr, hCover, hBatchMask);
-        }
+        ComputeHTileRanges<T, INDEX>(hBaseIdx, hBatchCountMask, hOutput, hGradInput, hTileStart, hTileEnd, stHAddr,
+                                     edHAddr, coverHAddr);
 
         for (int64_t swLocalBatch = 0; swLocalBatch < wGradInputActual_; swLocalBatch += INDEX_VF_LEN) {
             int64_t curBatchCount = wGradInputActual_ - swLocalBatch;
@@ -389,44 +439,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
             const INDEX wBaseIdx = static_cast<INDEX>(wStLeftCornerIdx_ + swLocalBatch);
             uint32_t batchCountMask = static_cast<uint32_t>(curBatchCount);
 
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<INDEX> idx;
-                Reg::Arange(idx, wBaseIdx);
-
-                Reg::MaskReg allMask = Reg::CreateMask<INDEX, Reg::MaskPattern::ALL>();
-                Reg::MaskReg batchMask = Reg::UpdateMask<INDEX>(batchCountMask);
-
-                Reg::RegTensor<INDEX> regConstOutput;
-                Reg::Duplicate(regConstOutput, wOutput);
-
-                Reg::RegTensor<INDEX> regConstInput;
-                Reg::Duplicate(regConstInput, wGradInput);
-
-                Reg::RegTensor<INDEX> stGlobal;
-                Reg::Mul(stGlobal, idx, regConstOutput, allMask);
-                Reg::Div(stGlobal, stGlobal, regConstInput, allMask);
-
-                Reg::RegTensor<INDEX> edGlobal;
-                Reg::Adds(edGlobal, idx, INDEX(1), allMask);
-                Reg::Mul(edGlobal, edGlobal, regConstOutput, allMask);
-                Reg::Add(edGlobal, edGlobal, regConstInput, allMask);
-                Reg::Adds(edGlobal, edGlobal, INDEX(-1), allMask);
-                Reg::Div(edGlobal, edGlobal, regConstInput, allMask);
-
-                Reg::RegTensor<INDEX> cover;
-                Reg::Sub(cover, edGlobal, stGlobal, allMask);
-
-                Reg::Maxs(stGlobal, stGlobal, wTileStart, allMask);
-                Reg::Adds(stGlobal, stGlobal, INDEX(-wTileStart), allMask);
-
-                Reg::Mins(edGlobal, edGlobal, wTileEnd, allMask);
-                Reg::Adds(edGlobal, edGlobal, INDEX(-wTileStart), allMask);
-
-                Reg::StoreAlign(stWAddr, stGlobal, batchMask);
-                Reg::StoreAlign(edWAddr, edGlobal, batchMask);
-                Reg::StoreAlign(coverWAddr, cover, batchMask);
-            }
+            ComputeWTileRanges<T, INDEX>(wBaseIdx, batchCountMask, wOutput, wGradInput, wTileStart, wTileEnd, stWAddr,
+                                         edWAddr, coverWAddr);
 
             PIPE_V_S();
 

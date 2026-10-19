@@ -24,9 +24,9 @@ namespace PoolUtils {
 namespace Index {
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
-                                           int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
-                                           int64_t fullBatchColNum, int64_t colNumAligned)
+__simd_callee__ inline void GenInitial3DIndices(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate,
+                                                int64_t rowGenRate, int64_t colGenRate, int64_t fullBatchRowNum,
+                                                int64_t rowNumCount, int64_t fullBatchColNum, int64_t colNumAligned)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -56,8 +56,8 @@ __aicore__ inline void GenInitial3DIndices(AscendC::Reg::RegTensor<T>& indexReg,
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
-                                     int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
+__simd_callee__ inline void Gen3DIndexOne(AscendC::Reg::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
+                                          int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;

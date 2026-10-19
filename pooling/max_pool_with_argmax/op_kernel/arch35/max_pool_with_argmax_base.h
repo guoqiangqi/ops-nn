@@ -23,7 +23,7 @@
 using namespace AscendC;
 
 template <typename T>
-__aicore__ inline void DuplicateLowestReg(Reg::RegTensor<T>& negInfReg)
+__simd_callee__ inline void DuplicateLowestReg(Reg::RegTensor<T>& negInfReg)
 {
     // min
     constexpr uint32_t FLOAT32_MIN = 0xFF7FFFFF;
