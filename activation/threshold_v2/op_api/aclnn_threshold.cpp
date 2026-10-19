@@ -25,6 +25,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "activation/common/op_api/threshold.h"
 #include "aclnn_threshold.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -42,7 +43,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -66,7 +67,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
 
     // 检查self的数据类型能否转换为输出的数据类型
-    if (GetCurrentPlatformInfo().GetCurNpuArch() < NpuArch::DAV_3510) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() < Ops::Base::DAV_3510) {
         OP_CHECK_RESULT_DTYPE_CAST_FAILED(self->GetDataType(), out->GetDataType(), return false);
     }
 
@@ -120,7 +121,7 @@ aclnnStatus ExecThresholdGetWorkspaceSize(const aclTensor* self, const aclScalar
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     const aclTensor* selfCast = selfContiguous;
-    if (GetCurrentPlatformInfo().GetCurNpuArch() < NpuArch::DAV_3510 &&
+    if (GetCurrentPlatformInfo().GetCurNpuArch() < Ops::Base::DAV_3510 &&
         selfContiguous->GetDataType() == op::DataType::DT_INT16) {
         selfCast = l0op::Cast(selfContiguous, op::DataType::DT_INT32, uniqueExecutor.get());
     }

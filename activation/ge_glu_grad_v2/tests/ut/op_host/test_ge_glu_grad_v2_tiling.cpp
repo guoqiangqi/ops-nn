@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
+#include "op_common/op_host/util/op_const_def.h"
 #include <array>
 #include <cstring>
 #include <vector>
@@ -118,7 +119,7 @@ TEST_F(GeGluGradV2Tiling, regbase_balanced_tiles_do_not_create_an_extra_tail)
         SCOPED_TRACE(item.m);
         gert::StorageShape dy = {{65, item.m}, {65, item.m}};
         gert::StorageShape x = {{65, 2 * item.m}, {65, 2 * item.m}};
-        optiling::GeGluGradV2CompileInfo info = {64, 253952, NpuArch::DAV_3510, true};
+        optiling::GeGluGradV2CompileInfo info = {64, 253952, Ops::Base::DAV_3510, true};
         auto data = gert::TilingData::CreateCap(4096);
         auto workspace = gert::ContinuousVector::Create<size_t>(4096);
         auto holder = gert::TilingContextFaker()
@@ -191,7 +192,7 @@ TEST_F(GeGluGradV2Tiling, regbase_direct_group_uses_per_core_budget)
         SCOPED_TRACE(item.m);
         gert::StorageShape dy = {{item.n, item.m}, {item.n, item.m}};
         gert::StorageShape x = {{item.n, 2 * item.m}, {item.n, 2 * item.m}};
-        optiling::GeGluGradV2CompileInfo info = {64, 253952, NpuArch::DAV_3510, true};
+        optiling::GeGluGradV2CompileInfo info = {64, 253952, Ops::Base::DAV_3510, true};
         auto data = gert::TilingData::CreateCap(4096);
         auto workspace = gert::ContinuousVector::Create<size_t>(4096);
         auto holder = gert::TilingContextFaker()
@@ -234,7 +235,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_bfp16_001)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -278,7 +279,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_bfp16_002)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -322,7 +323,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_bfp16_003)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -365,7 +366,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_bfp16_004)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -408,7 +409,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp16_001)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -451,7 +452,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp16_002)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -494,7 +495,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp16_003)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -537,7 +538,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp16_004)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -580,7 +581,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_001)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -623,7 +624,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_002)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -666,7 +667,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_003)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -709,7 +710,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_004)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2201, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2201, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -752,7 +753,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_fp32_005)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {64, 262144, NpuArch::DAV_3510, true};
+    compileInfo = {64, 262144, Ops::Base::DAV_3510, true};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -795,7 +796,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_310p_erf)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 0;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2002, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2002, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
@@ -837,7 +838,7 @@ TEST_F(GeGluGradV2Tiling, ge_glu_grad_v2_tiling_bfp16_310p)
     int64_t dimAttr = -1;
     int64_t approximateAttr = 1;
     bool activateLeftAttr = false;
-    compileInfo = {48, 196608, NpuArch::DAV_2002, false};
+    compileInfo = {48, 196608, Ops::Base::DAV_2002, false};
 
     // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(4096);
