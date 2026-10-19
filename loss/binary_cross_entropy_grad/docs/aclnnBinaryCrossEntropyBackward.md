@@ -48,8 +48,15 @@
   $$
 
   $$
-  out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out = mean(grad\_output) \ if \ reduction = mean
+  \begin{aligned}
+  grad\_input &= grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
+  out &=
+  \begin{cases}
+  grad\_input & \text{if reduction = 0 (none)} \\
+  \text{mean}(grad\_input) & \text{if reduction = 1 (mean)} \\
+  \text{sum}(grad\_input) & \text{if reduction = 2 (sum)}
+  \end{cases}
+  \end{aligned}
   $$
 
 ## 函数原型
@@ -224,6 +231,12 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>gradOutput、target和weightOptional的shape不能<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       </tr>
       <tr>
+      <td>out的shape与self的shape不匹配。</td>
+      </tr>
+      <tr>
+      <td>gradOutput、self、target、weightOptional的数据格式不一致。</td>
+      </tr>
+      <tr>
       <td>reduction的值非0、1、2三值之一。</td>
       </tr>
       <tr>
@@ -279,6 +292,29 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
 - 确定性计算：
   - aclnnBinaryCrossEntropyBackward默认确定性实现。
+
+- 数值稳定性与值域：
+  - 为避免除零，计算公式中的分母 x(1-x) 被钳位到最小值 1e-12。
+  - 虽然数学公式期望 x∈[0,1] 和 target∈{0,1}，但实现不校验输入值域，用户应确保输入在合理范围内以避免未定义行为。
+
+- 输入输出约束：
+  - 支持空 tensor（任一维度为 0 的 tensor）。
+  - 输出 dtype 与 self 保持一致（与 gradOutput/target/weightOptional 的 dtype 无关）。
+  - 输出 shape 与 self 完全相同（reduction 属性不影响输出 shape）。
+  - self、gradOutput、target、weightOptional 的数据格式需保持一致。
+
+- 动态 shape/rank 支持：
+  - 支持动态 shape（shape 中包含 -1 标记表示运行时确定的维度）。
+  - 支持动态 rank（shape=[-2] 标记表示运行时确定的秩）。
+  - 各输入张量的 shape 维度边界为 [0, INT64_MAX]。
+
+- weightOptional 缺省行为：
+  - 当 weightOptional 为空指针时，视为权重全为 1。
+
+- 框架路由约束（PyTorch eager 模式）：
+  - 通过 PyTorch eager 路由调用时，torch_npu 根据张量维度数推断存储格式。
+  - 若 self 的秩（rank）高于 gradOutput/target 的秩，且存在广播关系，可能因格式不一致被拒绝（ACLNN 错误码 161002："Format of self and target can't be different"）。
+  - 建议在 PyTorch 调用路径中确保 self、gradOutput、target 的秩一致，或显式指定存储格式以避免此问题。
 
 ## 调用示例
 
