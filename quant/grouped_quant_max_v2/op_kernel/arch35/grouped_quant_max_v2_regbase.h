@@ -353,6 +353,23 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         if constexpr (WriteY) { AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask); }
 
         uint32_t count = dataCount;
+        if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && WriteY && !ComputeMax) {
+            __local_mem T* xPostCursor = xLocalAddr;
+            for (uint16_t i = 0; i < vfLoopNum; i++) {
+                uint32_t remaining = static_cast<uint32_t>(dataCount - i * VL_);
+                mask = AscendC::Reg::UpdateMask<float>(remaining);
+                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(
+                    vregX, xPostCursor, VL_);
+                AscendC::Reg::Cast<float, bfloat16_t,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
+                                                                                                    mask);
+                AscendC::Reg::Mul(vregFloatY, vregFloatX, vregS, mask);
+                AscendC::Reg::Cast<U, float,
+                                   GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
+                                                                                                     mask);
+                AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
+            }
+        } else {
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
 
@@ -391,6 +408,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                     AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
                 }
             }
+        }
         }
 
         if constexpr (ComputeMax) {
