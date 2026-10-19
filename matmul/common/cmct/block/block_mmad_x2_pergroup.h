@@ -179,7 +179,16 @@ public:
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        CopyScale(tile, groupIndex, groupBufferId);
+        // The final L1 span of the preceding group prefetches this group's
+        // first span and scale. Group zero starts a new half-tile pipeline.
+        uint8_t l1BufferId = prefetchedL1BufferId_;
+        if (!hasPrefetchedGroup_) {
+            l1BufferId = 0;
+            CopyScale(tile, groupIndex, groupBufferId);
+            BeginCopyInputs(tile, groupKOffset,
+                static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK))), l1BufferId);
+        }
+        hasPrefetchedGroup_ = false;
 
         // L0C is retained across every baseK iteration in this group. Wait for
         // the previous group's FixPipe before the first write to the same C1.
@@ -187,8 +196,6 @@ public:
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
-        uint8_t l1BufferId = 0;
-        BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
         bool firstK = true;
         uint64_t chunkIndex = 0;
         while (l1KOffset < groupK) {
@@ -201,6 +208,21 @@ public:
                 // Issue the next GM->L1 move before consuming the current span
                 // so the two L1 buffers form an actual ping/pong pipeline.
                 BeginCopyInputs(tile, groupKOffset + nextL1KOffset, nextL1K, nextL1BufferId);
+            } else {
+                const uint64_t nextGroupOffset = groupKOffset + groupK;
+                if (nextGroupOffset < tilingData_->matmulTiling.k) {
+                    // Current span remains in l1BufferId. The opposite slot is
+                    // protected by its MTE1->MTE2 credit, including multi-span G.
+                    const uint32_t nextGroupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                        tilingData_->params.groupSizeK,
+                        static_cast<uint64_t>(tilingData_->matmulTiling.k) - nextGroupOffset));
+                    CopyScale(tile, groupIndex + 1UL, groupBufferId ^ 1U);
+                    BeginCopyInputs(tile, nextGroupOffset,
+                        static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(nextGroupK))),
+                        nextL1BufferId);
+                    prefetchedL1BufferId_ = nextL1BufferId;
+                    hasPrefetchedGroup_ = true;
+                }
             }
 
             WaitInputsReady(l1BufferId);
@@ -333,7 +355,6 @@ private:
             true, 0, static_cast<uint8_t>(Align(tile.actualN, scalePerBlock) - tile.actualN), 0UL};
         AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
     __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
@@ -442,6 +463,8 @@ private:
                                            uint8_t groupBufferId, uint8_t cBufferId,
                                            const QbmmX2PerGroupOutputTensor& groupOutput)
     {
+        // Consume scale readiness only at its actual reader, not during prefetch.
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[groupBufferId]);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
@@ -499,6 +522,8 @@ private:
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
     uint8_t l0cBufferCount_{1};
+    uint8_t prefetchedL1BufferId_{0};
+    bool hasPrefetchedGroup_{false};
 };
 
 } // namespace Block

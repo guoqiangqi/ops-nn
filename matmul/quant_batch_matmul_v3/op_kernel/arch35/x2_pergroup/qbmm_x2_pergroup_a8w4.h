@@ -45,8 +45,8 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
 {
     using BlockMmad = QbmmX2PerGroupMmad<BType, TransB>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
-    // Switch only this policy to X2PerGroupLinearScheduler for a baseline build.
-    using BlockScheduler = Cmct::Gemm::X2PerGroupSlidingWindowScheduler;
+    // Keep linear scheduling as the baseline for cross-group pipeline work.
+    using BlockScheduler = Cmct::Gemm::X2PerGroupLinearScheduler;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     typename Kernel::Params params{{x1, x2, scale, bias, y}, MakeX2PerGroupCmctTiling(data)};

@@ -191,7 +191,7 @@ private:
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
         }
         // The next tile reuses these slots through FIX.
-        // CopyScale's MTE2_FIX wait also makes
+        // CopyGroupResult's scale-readiness MTE2_FIX wait also makes
         // FIX wait for this MTE3_MTE2 fence before writing either output slot.
         // One fence after both half-tile stores protects both reused UB slots.
         // This dependency is required even when diagnostic printing is disabled.

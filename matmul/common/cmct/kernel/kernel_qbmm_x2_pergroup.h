@@ -73,7 +73,16 @@ private:
                     const uint32_t groupK = static_cast<uint32_t>(
                         QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
                     groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
-                    aiv.ConsumeGroup(m0Index, group, halfTile.actualM, halfTile.actualN);
+                    // Warm up with group 0, then submit g before consuming g-1.
+                    // At most two UB results are outstanding; g's slot was
+                    // released by g-2. Preserve the FP32 reduction order.
+                    if (group != 0UL) {
+                        aiv.ConsumeGroup(m0Index, group - 1UL, halfTile.actualM, halfTile.actualN);
+                    }
+                }
+                // Drain before switching half-tiles or reusing UB for bias/output.
+                if (groupCount_ != 0UL) {
+                    aiv.ConsumeGroup(m0Index, groupCount_ - 1UL, halfTile.actualM, halfTile.actualN);
                 }
             }
             aiv.StoreTile(tile);
