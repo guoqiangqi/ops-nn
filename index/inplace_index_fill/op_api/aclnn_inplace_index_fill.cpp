@@ -244,9 +244,14 @@ aclnnStatus ExecInplaceIndexFillGetWorkspaceSize(const aclTensor* selfRef, int64
         dim = 0;
     }
 
-    // 进行InplaceIndexFill计算
-    const aclTensor* indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim,
-                                                           uniqueExecutor.get());
+    // 进行InplaceIndexFill计算：regbase平台(950/960)走InplaceIndexFill kernel，
+    // 非regbase平台(如910b)无InplaceIndexFill kernel，与原实现一致走IndexFill后拷回
+    const aclTensor* indexFillOut = nullptr;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+    } else {
+        indexFillOut = l0op::IndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
+    }
     CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (needTranspose) {
