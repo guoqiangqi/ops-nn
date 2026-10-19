@@ -29,7 +29,6 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
 )
 import matmul_golden_util as _util
-from matmul_golden_util import u64_to_deq_scale
 
 
 def _kernel_compute(
@@ -72,7 +71,7 @@ def _kernel_compute(
 
     if scale is not None:
         if scale.dtype in (np.int64, np.uint64):
-            scale = u64_to_deq_scale(scale)
+            scale = _util.u64_to_deq_scale(scale)
         mm_out = np.transpose(mm_out, axes=list(perm_y))
         M, B, N = mm_out.shape
         mm_out = mm_out.reshape(M, B * N)
