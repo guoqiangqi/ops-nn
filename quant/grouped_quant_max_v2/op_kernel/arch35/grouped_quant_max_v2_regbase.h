@@ -42,13 +42,14 @@ private:
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     template <bool WriteY, bool ComputeMax>
-    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex, int64_t yOffset);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
     constexpr static int32_t bufferNum_ = 2;
+    constexpr static bool ReuseDynamicOutputUb_ = sizeof(U) <= sizeof(T);
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -123,7 +124,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     }
 
     pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
+    // Dynamic quantization compacts each input tile into FP8 in place, so it
+    // does not need a second UB queue for the output tile.
+    if (!(tilingData_->isDynamic && ReuseDynamicOutputUb_)) {
+        pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
+    }
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
@@ -250,28 +255,34 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             } else if (i + 1 == loopNum && loopTail != 0) {
                 CopyInX(loopTail, segStart + loopNum * ubFactor);
             }
-            Compute<WriteY, ComputeMax>(ubFactor, g);
+            Compute<WriteY, ComputeMax>(ubFactor, g, segStart + i * ubFactor);
             if constexpr (WriteY) {
-                if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
+                if (!(tilingData_->isDynamic && ReuseDynamicOutputUb_) && i > 0) {
+                    CopyOutY(ubFactor, segStart + (i - 1) * ubFactor);
+                }
             }
         }
         if (loopTail != 0) {
             if (loopNum == 0) {
                 CopyInX(loopTail, segStart);
-                Compute<WriteY, ComputeMax>(loopTail, g);
+                Compute<WriteY, ComputeMax>(loopTail, g, segStart);
             } else {
-                Compute<WriteY, ComputeMax>(loopTail, g);
+                Compute<WriteY, ComputeMax>(loopTail, g, segStart + loopNum * ubFactor);
             }
             if constexpr (WriteY) {
                 if (loopNum == 0) {
-                    CopyOutY(loopTail, segStart);
+                    if (!(tilingData_->isDynamic && ReuseDynamicOutputUb_)) { CopyOutY(loopTail, segStart); }
                 } else {
-                    CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
-                    CopyOutY(loopTail, segStart + loopNum * ubFactor);
+                    if (!(tilingData_->isDynamic && ReuseDynamicOutputUb_)) {
+                        CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+                        CopyOutY(loopTail, segStart + loopNum * ubFactor);
+                    }
                 }
             }
         } else if constexpr (WriteY) {
-            if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
+            if (!(tilingData_->isDynamic && ReuseDynamicOutputUb_) && loopNum != 0) {
+                CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+            }
         }
 
         if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
@@ -295,7 +306,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComput
                                                                                 int64_t groupIndex)
 {
     CopyInX(dataCount, offset);
-    Compute<WriteY, ComputeMax>(dataCount, groupIndex);
+    Compute<WriteY, ComputeMax>(dataCount, groupIndex, offset);
     if constexpr (WriteY) {
         CopyOutY(dataCount, offset);
     }
@@ -313,7 +324,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 
 template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex,
+                                                                          int64_t yOffset)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
@@ -322,7 +334,17 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal;
-    if constexpr (WriteY) { outLocal = outQueueY_.AllocTensor<U>(); }
+    if constexpr (WriteY) {
+        if (tilingData_->isDynamic && ReuseDynamicOutputUb_) {
+            // For the supported quantized outputs, each output element is no
+            // larger than its input. Each vector is loaded before its compact
+            // output is stored, and the compact store ends before the next
+            // input vector begins, so the remaining tile data stays intact.
+            outLocal = xLocal.template ReinterpretCast<U>();
+        } else {
+            outLocal = outQueueY_.AllocTensor<U>();
+        }
+    }
 
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ U* outLocalAddr = nullptr;
@@ -400,8 +422,18 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
     }
 
+    if constexpr (WriteY) {
+        if (tilingData_->isDynamic && ReuseDynamicOutputUb_) {
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(U)), 0, 0, 0};
+            DataCopyPad(yGm_[yOffset], outLocal, copyParams);
+            int32_t mte3ToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V);
+            SetFlag<AscendC::HardEvent::MTE3_V>(mte3ToVector);
+            WaitFlag<AscendC::HardEvent::MTE3_V>(mte3ToVector);
+        } else {
+            outQueueY_.EnQue(outLocal);
+        }
+    }
     inQueueX_.FreeTensor(xLocal);
-    if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
