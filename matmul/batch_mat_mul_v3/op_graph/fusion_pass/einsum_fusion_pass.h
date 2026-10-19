@@ -111,7 +111,7 @@ private:
                                    const std::vector<ge::fusion::SubgraphInput>& subgraphInputs);
 
     // MeetRequirements helpers (split from the original oversized function)
-    bool CheckEquationFormat(const ge::GNode& matchedNode, std::string& equation,
+    bool CheckEquationFormat(const ge::GNode& matchedNode, const std::string& equation,
                              std::vector<std::string>& inEquations) const;
     bool CheckLabelConsistency(const ge::GNode& matchedNode, const std::vector<std::string>& inEquations,
                                std::vector<ge::DataType>& inputDtypes,

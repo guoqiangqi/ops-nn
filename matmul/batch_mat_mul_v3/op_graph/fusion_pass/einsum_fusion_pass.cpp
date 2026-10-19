@@ -631,7 +631,7 @@ static bool CheckOutputLabelCount(const GNode& matchedNode, const std::string& e
     return true;
 }
 
-bool EinsumPass::CheckEquationFormat(const GNode& matchedNode, std::string& equation,
+bool EinsumPass::CheckEquationFormat(const GNode& matchedNode, const std::string& equation,
                                      std::vector<std::string>& inEquations) const
 {
     FUSION_PASS_CHECK(equation.find("->") == std::string::npos,
@@ -3806,8 +3806,6 @@ Status EinsumPass::BuildSumproductBmm(const GNode& matchedNode, const DimClassif
 }
 
 Status EinsumPass::SumproductPair(const GNode& matchedNode, const std::vector<int64_t>& sumDims)
-// NOTE: the legacy signature carried an unused `keepdim` param (the legacy body also
-// hard-coded keep_dims=true); removed here, the behavior stays keep_dims=true.
 {
     auto leftDesc = GetPrevOutputDesc(matchedNode, 0);
     auto rightDesc = GetPrevOutputDesc(matchedNode, 1);

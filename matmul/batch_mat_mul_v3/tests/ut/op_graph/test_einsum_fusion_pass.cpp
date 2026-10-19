@@ -2068,6 +2068,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcCd2AbdSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 5}));
 }
 
 // === Coverage: dispatch handler for "abc,dc->abd" lacks a dynamic-shape case ===
@@ -2081,6 +2084,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcDc2AbdSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 5}));
 }
 
 // === Coverage: dispatch handler for "abcd,abde->abce" lacks a dynamic-shape case ===
@@ -2095,6 +2101,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdAbde2AbceSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 4, 6}));
 }
 
 // === Coverage: dispatch handler for "abcd,abce->abde" lacks a dynamic-shape case ===
@@ -2109,6 +2118,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdAbce2AbdeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 5, 6}));
 }
 
 // === Coverage: dispatch handler for "abc,abd->acd" lacks a dynamic-shape case ===
@@ -2122,6 +2134,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcAbd2AcdSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 4, 5}));
 }
 
 // === Coverage: dispatch handler for "ab,cb->ac" lacks a dynamic-shape case ===
@@ -2135,6 +2150,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbCb2AcSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 4}));
 }
 
 // === Coverage: dispatch handler for "abc,acd->abd" lacks a dynamic-shape case ===
@@ -2148,6 +2166,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcAcd2AbdSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 5}));
 }
 
 // === Coverage: dispatch handler for "abc,adc->abd" lacks a dynamic-shape case ===
@@ -2161,6 +2182,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcAdc2AbdSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 5}));
 }
 
 // === Coverage: dispatch handler for "abcd,abce->acde" lacks a dynamic-shape case ===
@@ -2175,6 +2199,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdAbce2AcdeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 4, 5, 6}));
 }
 
 // === Coverage: dispatch handler for "abcd,ebcd->bcae" lacks a dynamic-shape case ===
@@ -2189,6 +2216,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdEbcd2BcaeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {3, 4, 2, 6}));
 }
 
 // === Coverage: dispatch handler for "abcd,cde->abe" lacks a dynamic-shape case ===
@@ -2203,6 +2233,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdCde2AbeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 6}));
 }
 
 // === Coverage: dispatch handler for "abc,abd->dc" lacks a dynamic-shape case ===
@@ -2216,6 +2249,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcAbd2DcSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {5, 4}));
 }
 
 // === Coverage: dispatch handler for "abcd,ecd->abe" lacks a dynamic-shape case ===
@@ -2230,6 +2266,9 @@ TEST_F(EinsumPassTest, dynamicShapeAbcdEcd2AbeSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {2, 3, 6}));
 }
 
 // === Coverage: int32 dual-input dynamic fuzz forces dims to -1 (forcedInputDims_ path) ===
@@ -2243,6 +2282,9 @@ TEST_F(EinsumPassTest, dynamicFuzzInt32DualInputSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30}));
 }
 
 // === Coverage: promoted-dtype cast, opposite side (input0 stays fp16, cast up via else branch) ===
@@ -2262,6 +2304,7 @@ TEST_F(EinsumPassTest, dynamicFuzzPromotedDtypeCastFlowReverseSuccess)
     TensorDesc outDesc;
     finalNode.GetOutputDesc(0, outDesc);
     EXPECT_EQ(outDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {-1, 30}));
 }
 
 // === Coverage: ellipsis broadcast check on the dynamic fuzz route (dual input) ===
@@ -2275,4 +2318,7 @@ TEST_F(EinsumPassTest, dynamicFuzzEllipsisBroadcastSuccess)
     Status status = pass.Run(graph, passContext);
     EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "Einsum"), 0);
+    GNode finalNode;
+    ASSERT_TRUE(FindFinalOutputNode(graph, finalNode));
+    EXPECT_TRUE(CheckNodeOutputShape(finalNode, {4, -1}));
 }
