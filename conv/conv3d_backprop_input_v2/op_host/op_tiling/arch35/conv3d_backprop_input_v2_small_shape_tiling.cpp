@@ -74,6 +74,8 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         uint64_t limitedN = std::min(alignedNVal, static_cast<uint64_t>(MAX_BASE_MN));
         blockSizeLimit = alignedMVal * limitedN;
     }
+    // 保护：放宽后的块上限不允许超过标准基本块 256*256，避免切出超出 kernel 支持范围的大基本块
+    blockSizeLimit = std::min(blockSizeLimit, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256) * BASIC_BLOCK_SIZE_256);
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
                                   tilingRunInfo_.nValue * tilingRunInfo_.mValue * ge::GetSizeByDataType(ge::DT_FLOAT),
                                   static_cast<uint64_t>(blockSizeLimit * ge::GetSizeByDataType(ge::DT_FLOAT))) *
