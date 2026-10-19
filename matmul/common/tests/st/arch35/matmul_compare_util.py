@@ -58,67 +58,32 @@ def _fail(error_info, precision=0.0, diff_indices=None, metrics=None):
 # ============================================================================
 
 
-def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
-    """基于 np.isclose 的自定义精度比较，复现 ttk --compare close 的行为。
+def _compare_integer(npu_flat, golden_flat):
+    """整型严格比较：全元素 |diff| <= 1 才 PASS，否则按失配比例上报。"""
+    diff = np.abs(npu_flat.astype(np.int64) - golden_flat.astype(np.int64))
+    match = diff <= 1
+    precision = match.sum() / match.size
+    if bool(match.all()):
+        return {"pass": True, "precision": round(precision * 100, 4)}
+    bad = np.flatnonzero(~match)
+    max_diff = int(diff.max())
+    return _fail(
+        f"{bad.size}/{match.size} mismatched (integer |diff| > 1), max abs diff={max_diff}",
+        precision=round(precision * 100, 4),
+        diff_indices=[int(i) for i in bad[:_DIFF_INDEX_LIMIT]],
+        metrics={"mismatch_count": int(bad.size), "max_abs_diff": max_diff},
+    )
 
-    从 CSV 的 precision_tolerances 和 absolute_precision 字段读取精度配置，
-    使用 np.isclose(rtol, atol) 逐元素比较，按 ptol 判定通过比例。
 
-    浮点比较的 dtype 对齐：两侧 dtype 相同则原样比较；不同则统一抬升 float32
-    （窄类型间 promote 会报错，float32 可无损容纳）。
-    整数输出采用严格判定：所有数据点绝对误差 <= 1 才算 PASS。
-    失败时返回 error_info / diff_indices / metrics 供 ttk 记录与落盘。
+def _compare_float(npu_flat, golden_flat, compare_context):
+    """浮点 np.isclose 比较：容差取自 CSV，按 dtype 对齐后逐元素判定。
 
-    Args:
-        npu_out: NPU 输出数组
-        golden_out: golden 参考数组
-        compare_context: ttk 注入的 CompareContext，通过 csv_fields 访问 CSV 字段
-        **kwargs: 吸收 ttk 传入的额外参数
-
-    Returns:
-        dict: {"pass": bool, "precision": float, [error_info/diff_indices/metrics]}
+    同 dtype 原样比较；跨 dtype 统一抬升 float32（窄类型间 promote 会抛
+    DTypePromotionError）；同 dtype 窄类型在部分 numpy/ml_dtypes 组合下
+    promote 失败时，退化为 float32 重试。CSV 缺容差时按 ttk 内置同款档位
+    回退（float16 / bfloat16 / complex32 -> 0.001，其余 -> 0.0001；atol
+    默认 1e-8）。
     """
-    if hasattr(npu_out, "detach"):
-        npu_out = torch_to_numpy(npu_out)
-    if hasattr(golden_out, "detach"):
-        golden_out = torch_to_numpy(golden_out)
-
-    if npu_out is None or golden_out is None:
-        return _fail(
-            f"tensor is None: npu={npu_out is None}, golden={golden_out is None}"
-        )
-
-    # 空张量短路（对齐 ttk 内置比对语义）：都空→PASS；仅一方空→FAIL
-    if npu_out.size == 0 and golden_out.size == 0:
-        return {"pass": True, "precision": 100.0}
-    if npu_out.size == 0 or golden_out.size == 0:
-        return _fail(
-            f"empty mismatch: npu size={npu_out.size}, golden size={golden_out.size}"
-        )
-    if npu_out.size != golden_out.size:
-        return _fail(
-            f"size mismatch: npu size={npu_out.size}, golden size={golden_out.size}"
-        )
-
-    # 与 ttk 内置比对一致按元素个数逐点比较（与形状无关）
-    npu_flat = npu_out.ravel()
-    golden_flat = golden_out.ravel()
-
-    if np.issubdtype(npu_flat.dtype, np.integer):
-        diff = np.abs(npu_flat.astype(np.int64) - golden_flat.astype(np.int64))
-        match = diff <= 1
-        precision = match.sum() / match.size
-        if bool(match.all()):
-            return {"pass": True, "precision": round(precision * 100, 4)}
-        bad = np.flatnonzero(~match)
-        max_diff = int(diff.max())
-        return _fail(
-            f"{bad.size}/{match.size} mismatched (integer |diff| > 1), max abs diff={max_diff}",
-            precision=round(precision * 100, 4),
-            diff_indices=[int(i) for i in bad[:_DIFF_INDEX_LIMIT]],
-            metrics={"mismatch_count": int(bad.size), "max_abs_diff": max_diff},
-        )
-
     csv = compare_context.csv_fields if compare_context else {}
 
     ptol_raw = csv.get("precision_tolerances", "")
@@ -128,7 +93,9 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
         rtol, ptol = ast.literal_eval(ptol_raw)[0]
     else:
         dtype_str = str(npu_flat.dtype).split(".")[-1]
-        rtol = ptol = 0.0001 if dtype_str == "float32" else 0.001
+        rtol = ptol = (
+            0.001 if dtype_str in ("float16", "bfloat16", "complex32") else 0.0001
+        )
 
     atol = ast.literal_eval(atol_raw) if atol_raw else 1e-8
 
@@ -156,6 +123,55 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
         diff_indices=[int(i) for i in bad[:_DIFF_INDEX_LIMIT]],
         metrics={"mismatch_count": int(bad.size), "max_abs_diff": max_diff},
     )
+
+
+def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
+    """基于 np.isclose 的精度比较入口（ttk custom compare 契约）。
+
+    负责与 dtype 无关的转换与守卫，并按输出 dtype 分发：
+      - 整型输出 -> _compare_integer：严格判定，全元素 |diff| <= 1 才 PASS
+      - 浮点输出 -> _compare_float：按 CSV 容差（rtol/ptol/atol）逐元素对比
+
+    失败时返回 error_info / diff_indices / metrics 供 ttk 记录与落盘。
+
+    Args:
+        npu_out: NPU 输出数组
+        golden_out: golden 参考数组
+        compare_context: ttk 注入的 CompareContext，通过 csv_fields 访问 CSV 字段
+        **kwargs: 吸收 ttk 传入的额外参数
+
+    Returns:
+        dict: {"pass": bool, "precision": float, [error_info/diff_indices/metrics]}
+    """
+    if hasattr(npu_out, "detach"):
+        npu_out = torch_to_numpy(npu_out)
+    if hasattr(golden_out, "detach"):
+        golden_out = torch_to_numpy(golden_out)
+
+    if npu_out is None or golden_out is None:
+        return _fail(
+            f"tensor is None: npu={npu_out is None}, golden={golden_out is None}"
+        )
+
+    # 空张量短路（对齐 ttk 内置比对语义）：都空->PASS；仅一方空->FAIL
+    if npu_out.size == 0 and golden_out.size == 0:
+        return {"pass": True, "precision": 100.0}
+    if npu_out.size == 0 or golden_out.size == 0:
+        return _fail(
+            f"empty mismatch: npu size={npu_out.size}, golden size={golden_out.size}"
+        )
+    if npu_out.size != golden_out.size:
+        return _fail(
+            f"size mismatch: npu size={npu_out.size}, golden size={golden_out.size}"
+        )
+
+    # 与 ttk 内置比对一致按元素个数逐点比较（与形状无关）
+    npu_flat = npu_out.ravel()
+    golden_flat = golden_out.ravel()
+
+    if np.issubdtype(npu_flat.dtype, np.integer):
+        return _compare_integer(npu_flat, golden_flat)
+    return _compare_float(npu_flat, golden_flat, compare_context)
 
 
 # ============================================================================
