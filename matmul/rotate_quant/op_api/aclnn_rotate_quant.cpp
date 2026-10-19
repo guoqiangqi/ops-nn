@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 #include "aclnn_rotate_quant.h"
 #include "rotate_quant.h"
 #include "acl/acl.h"
@@ -63,13 +64,15 @@ static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {o
 static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4};
+static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIF4 = {
+    static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4)};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_FLOAT};
 
 static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {op::DataType::DT_FLOAT8_E8M0};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {op::DataType::DT_HIFLOAT4_SCALE};
+static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_HIF4 = {
+    static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4_SCALE)};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST},
@@ -135,7 +138,7 @@ static bool CheckScaleDtypeValid(const aclTensor* scaleOut, const aclTensor* yOu
     auto yDtype = yOut->GetDataType();
     auto scaleDtype = scaleOut->GetDataType();
     const std::initializer_list<op::DataType>* scaleList = &GetDtypeSupportList(SOC_SCALE_SUPPORT_DTYPES);
-    if (yDtype == op::DataType::DT_HIFLOAT4) {
+    if (yDtype == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4)) {
         scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
     }
     OP_CHECK(std::find(scaleList->begin(), scaleList->end(), scaleDtype) != scaleList->end(),
@@ -420,7 +423,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* rotation, const aclT
     if (scaleOut->GetDataType() == op::DataType::DT_FLOAT8_E8M0) {
         return CheckMxShape(x, rotation, yOut, scaleOut);
     }
-    if (scaleOut->GetDataType() == op::DataType::DT_HIFLOAT4_SCALE) {
+    if (scaleOut->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4_SCALE)) {
         int64_t n = x->GetViewShape().GetDim(x->GetViewShape().GetDimNum() - 1);
         int64_t k = rotation->GetViewShape().GetDim(rotation->GetViewShape().GetDimNum() - 1);
         return CheckHif4Shape(x, rotation, yOut, scaleOut, n, k);
@@ -500,7 +503,7 @@ static bool CheckRoundModeValid(const char* roundModeValue, const aclTensor* yOu
                  FormatString("The value of %s must be one of %s", "round_mode", "{rint, floor, round}").c_str()),
              return false);
     if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2 ||
-        yOut->GetDataType() == op::DataType::DT_HIFLOAT4) {
+        yOut->GetDataType() == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4)) {
         OP_CHECK(
             roundMode == "rint",
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -528,7 +531,7 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
                 kOpName, "scaleAlg", FormatString("%ld", scaleAlg).c_str(),
                 FormatString("The value of %s must be in %s for %s output", "scaleAlg", "{0, 2}", "MXFP4").c_str()),
             return false);
-    } else if (yDtype == op::DataType::DT_HIFLOAT4) {
+    } else if (yDtype == static_cast<op::DataType>(Ops::NN::DT_HIFLOAT4)) {
         OP_CHECK(scaleAlg == 0,
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                      kOpName, "scaleAlg", FormatString("%ld", scaleAlg).c_str(),
