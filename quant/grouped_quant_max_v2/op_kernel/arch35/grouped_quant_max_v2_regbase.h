@@ -303,15 +303,9 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-    const int64_t copyBytes = xLen * sizeof(T);
-    const int64_t offsetBytes = xInOffset * sizeof(T);
-    if (copyBytes % ALIGN_BYTES == 0 && offsetBytes % ALIGN_BYTES == 0) {
-        DataCopy(xLocal, xGm_[xInOffset], static_cast<uint32_t>(xLen));
-    } else {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyBytes), 0, 0, 0};
-        DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-        DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
-    }
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
+    DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
     inQueueX_.EnQue(xLocal);
 }
 
@@ -500,14 +494,8 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
 {
     LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
-    const int64_t copyBytes = yLen * sizeof(U);
-    const int64_t offsetBytes = yOutOffset * sizeof(U);
-    if (copyBytes % ALIGN_BYTES == 0 && offsetBytes % ALIGN_BYTES == 0) {
-        DataCopy(yGm_[yOutOffset], outLocal, static_cast<uint32_t>(yLen));
-    } else {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyBytes), 0, 0, 0};
-        DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
-    }
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
+    DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
     outQueueY_.FreeTensor(outLocal);
 }
 
