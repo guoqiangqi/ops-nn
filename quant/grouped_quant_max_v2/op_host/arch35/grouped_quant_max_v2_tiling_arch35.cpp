@@ -332,9 +332,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
                 return ge::GRAPH_FAILED);
     if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
     actualCoreNum_ = std::min(shape, coreNum_);
-    if (!hasScale_) {
-        actualCoreNum_ = std::min(shape, std::max<int64_t>(1, coreNum_ * 3 / 4));
-    }
     blockFactor_ = CeilDiv(shape, actualCoreNum_);
     blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
     if (blockTailCoreNum_ == 0) {
