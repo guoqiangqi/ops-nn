@@ -31,8 +31,16 @@ __aicore__ inline void PackedCopyChannel(const LocalTensor<T>& dst, const Global
 
 template <typename T>
 __aicore__ inline void PackedCopyInput(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t rows,
-                                       uint32_t channels, uint32_t k)
+                                       uint32_t channels, uint32_t k, bool dense = false)
 {
+    if (dense) {
+        DataCopyExtParams copy{};
+        copy.blockCount = 1;
+        copy.blockLen = rows * channels * sizeof(T);
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        DataCopyPad(dst, src, copy, pad);
+        return;
+    }
     uint32_t lanes = k * channels;
     uint32_t groups = rows / k;
     uint32_t tail = rows % k * channels;

@@ -53,6 +53,31 @@ __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
     return 0;
 }
 
+// Statistics read main blocks in order, interleaved with the folded upper half.
+// If every main has a fold, the final read is the partition tail; otherwise it
+// ends at the last main. Stage2 may use a different R factor from statistics.
+__aicore__ inline int64_t RecomputeHotBlock(int64_t rLength, int64_t statsFactor, int64_t statsBlocks,
+                                            int64_t foldPoint, int64_t dxFactor)
+{
+    // A single DX tile needs no permutation or scalar division.
+    if (rLength <= dxFactor) {
+        return 0;
+    }
+    int64_t recentEnd = rLength;
+    if (foldPoint > 0 && statsBlocks < TWO * foldPoint) {
+        recentEnd = foldPoint * statsFactor;
+        recentEnd = recentEnd < rLength ? recentEnd : rLength;
+    }
+    return (recentEnd - 1) / dxFactor;
+}
+
+// Visit [hot .. 0], then [last .. hot+1]. Each output tile is independent;
+// statistics and their binary reduction order remain unchanged.
+__aicore__ inline int64_t RecomputeBlockIndex(int64_t iteration, int64_t blocks, int64_t hot)
+{
+    return iteration <= hot ? hot - iteration : blocks - 1 - (iteration - hot - 1);
+}
+
 __aicore__ inline uint32_t RoundUpOneBlock(uint32_t x) { return (x + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE; }
 
 __aicore__ inline uint32_t RoundUpTwoBlock(uint32_t x) { return (x + TWO_BLK_SIZE - 1) / TWO_BLK_SIZE * TWO_BLK_SIZE; }

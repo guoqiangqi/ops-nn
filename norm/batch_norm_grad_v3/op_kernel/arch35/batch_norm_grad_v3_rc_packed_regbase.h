@@ -15,9 +15,9 @@
 
 namespace BatchNormGradV3 {
 // Only the channel parameters are broadcast. Input and output retain dense RC order.
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE>
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
 template <typename T>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::CopyChannel(
+__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::CopyChannel(
     const LocalTensor<T>& dst, const GlobalTensor<T>& src, const DataCopyExtParams& copy,
     const DataCopyPadExtParams<T>& pad)
 {
@@ -28,20 +28,22 @@ __aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::Copy
     }
 }
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::PackedLoadInputs(int64_t offset,
-                                                                                             uint32_t rows)
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
+__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedLoadInputs(
+    int64_t offset, uint32_t rows)
 {
     LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
     LocalTensor<DY_TYPE> x = xInQue_.template AllocTensor<DY_TYPE>();
-    PackedCopyInput(dy, dyGm_[offset], rows, tilingData_->aDim, packedK_);
-    PackedCopyInput(x, xGm_[offset], rows, tilingData_->aDim, packedK_);
+    bool dense = PackedInputStride(tilingData_->aDim) == PackedLanes(tilingData_->aDim);
+    PackedCopyInput(dy, dyGm_[offset], rows, tilingData_->aDim, packedK_, dense);
+    PackedCopyInput(x, xGm_[offset], rows, tilingData_->aDim, packedK_, dense);
     dyInQue_.EnQue(dy);
     xInQue_.EnQue(x);
 }
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::PackedStoreDx(int64_t offset, uint32_t rows)
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
+__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedStoreDx(
+    int64_t offset, uint32_t rows)
 {
     LocalTensor<DY_TYPE> dx = dxOutQue_.template DeQue<DY_TYPE>();
     if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
@@ -50,13 +52,13 @@ __aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::Pack
     dxOutQue_.FreeTensor(dx);
 }
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE>
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
 template <bool FOLD>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::PackedInputs(int64_t rows,
-                                                                                         const LocalTensor<DY_TYPE>& dy,
-                                                                                         const LocalTensor<DY_TYPE>& x)
+__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedInputs(
+    int64_t rows, const LocalTensor<DY_TYPE>& dy, const LocalTensor<DY_TYPE>& x)
 {
     uint32_t lanes = packedK_ * tilingData_->aDim;
+    uint32_t inputStride = PackedInputStride(tilingData_->aDim);
     uint16_t groups = PackedRows(rows);
     uint32_t elements = rows * tilingData_->aDim;
     __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
@@ -76,8 +78,8 @@ __aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::Pack
             uint32_t count = remaining < lanes ? remaining : lanes;
             Reg::MaskReg valid = Reg::UpdateMask<float>(count);
             uint32_t offset = g * VL_FP32;
-            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, valid, offset);
-            LoadOneTensor<DY_TYPE>(xAddr, xReg, valid, offset);
+            LoadOneTensor<DY_TYPE>(dyAddr, dyReg, valid, g * inputStride);
+            LoadOneTensor<DY_TYPE>(xAddr, xReg, valid, g * inputStride);
             Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, valid);
             Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, valid);
             Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, valid);
@@ -95,8 +97,8 @@ __aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::Pack
     }
 }
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE>::PackedFinalize(
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
+__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedFinalize(
     const LocalTensor<float>& dst, const LocalTensor<float>& src)
 {
     uint16_t k = packedK_;

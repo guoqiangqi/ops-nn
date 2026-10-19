@@ -38,6 +38,10 @@ constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY = 53000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_BYPASS_TILING_KEY = 54000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_BYPASS_TILING_KEY = 55000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_RECENT_TILING_KEY = 56000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_RECENT_TILING_KEY = 57000000;
 constexpr int64_t RC_PACKED_MAX_CHANNELS = 32;
 constexpr int64_t RC_PACKED_VECTOR_ELEMENTS = 64;
 constexpr int64_t RC_PACKED_MIN_GROUPS_PER_CORE = 4;
@@ -187,8 +191,18 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
+    // Partial-channel writes regress when bypassing L2. Complete aligned
+    // rows can bypass only when dy/x themselves exceed the platform L2.
+    // If inputs fit, caching dx avoids unnecessary direct-memory writes.
+    bool writesWholeRows = aFactor_ >= aDim && (packed_ ? packedK_ : 1) * aDim * dyTypeSize_ % blockSize == 0;
+    bool recentRead = RecomputeWorkingSetExceedsL2(context_, r1Dim, aDim, dyTypeSize_);
+    constexpr uint64_t INPUT_FEATURE_ARRAYS = 2;
+    bool bypassDxL2 = writesWholeRows &&
+                      RecomputeWorkingSetExceedsL2(context_, r1Dim, aDim, dyTypeSize_, INPUT_FEATURE_ARRAYS);
     if (packed_) {
-        return BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
+        // Input sets that fit L2, and padded DMA groups, have no stable
+        // traversal benefit in the measured packed cases. Keep their original path.
+        return bypassDxL2 ? BNG_V3_RA_SPLIT_R_PACKED_BYPASS_TILING_KEY : BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
     }
     // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2)：
     //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
@@ -235,7 +249,11 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
             return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
         }
     }
-    return BNG_V3_RA_SPLIT_R_TILING_KEY;
+    // Recent-first traversal has no stable benefit for partial-channel writes.
+    if (!recentRead || !writesWholeRows) {
+        return BNG_V3_RA_SPLIT_R_TILING_KEY;
+    }
+    return bypassDxL2 ? BNG_V3_RA_SPLIT_R_BYPASS_TILING_KEY : BNG_V3_RA_SPLIT_R_RECENT_TILING_KEY;
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
