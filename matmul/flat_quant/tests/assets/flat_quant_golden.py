@@ -210,13 +210,13 @@ def mx_quantize(
             return -float.fromhex("0x1.8p2"), float.fromhex("0x1.8p2")
         if "float4_e1m2" in str(dt):
             return -float.fromhex("0x1.Cp0"), float.fromhex("0x1.Cp0")
-        if "float8_e8m0" in str(dt):
+        if _util.dtype_to_str(dt) == "float8_e8m0":
             return float.fromhex("0x1.p-127"), float.fromhex("0x1.p127")
         if "float8_e5m2" in str(dt):
             return -float.fromhex("0x1.Cp15"), float.fromhex("0x1.Cp15")
         if "float8_e4m3fn" in str(dt):
             return -float.fromhex("0x1.Cp8"), float.fromhex("0x1.Cp8")
-        if "hifloat8" in str(dt):
+        if _util.dtype_to_str(dt) == "hifloat8":
             return -float.fromhex("0x1.p15"), float.fromhex("0x1.p15")
         if "complex32" in str(dt):
             dt = "float16"

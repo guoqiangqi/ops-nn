@@ -42,14 +42,6 @@ _SCALAR_TYPE_TO_STR = {
     15: "bfloat16",
 }
 
-# torch_npu dtype enum → dtype 字符串
-# npu_quant_matmul 的 x1_dtype/x2_dtype 参数使用 torch_npu dtype int
-_TORCH_NPU_DTYPE_TO_STR = {
-    290: "hifloat8",
-    291: "float8_e5m2",
-    292: "float8_e4m3fn",
-}
-
 
 def _output_dtype_to_str(output_dtype):
     """将 output_dtype 参数（int 或 torch.dtype）转换为 dtype 字符串。
