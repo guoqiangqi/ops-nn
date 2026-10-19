@@ -184,13 +184,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
 
     bool reusedRetainedInput = false;
+    bool retainedTileComputed = false;
     if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
-        if (retainedInputValid_) {
-            scaleValue_ = scaleLocal.GetValue(retainedInputGroup_);
-            Compute<true, false, true>(retainedInputLength_, retainedInputGroup_);
-            CopyOutY(retainedInputLength_, retainedInputOffset_);
-            reusedRetainedInput = true;
-        }
+        reusedRetainedInput = retainedInputValid_;
     }
 
     groupListLocal = groupListBuf_.Get<int64_t>();
@@ -254,6 +250,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t ubFactor = ubFactor_;
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
+        bool seedInputDone = false;
 
         if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
             if (reusedRetainedInput && g == retainedInputGroup_) {
@@ -267,8 +264,23 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             }
         }
 
+        if constexpr (WriteY && !ComputeMax && IsSameType<T, bfloat16_t>::value) {
+            if (reusedRetainedInput && !retainedTileComputed) {
+                if (loopNum != 0) {
+                    CopyInX(ubFactor, segStart);
+                    seedInputDone = true;
+                }
+                float currentScale = scaleValue_;
+                scaleValue_ = scaleLocal.GetValue(retainedInputGroup_);
+                Compute<true, false, true>(retainedInputLength_, retainedInputGroup_);
+                CopyOutY(retainedInputLength_, retainedInputOffset_);
+                scaleValue_ = currentScale;
+                retainedTileComputed = true;
+            }
+        }
+
         // Seed one tile ahead to overlap MTE2 copies with vector work.
-        if (loopNum != 0) { CopyInX(ubFactor, segStart); }
+        if (loopNum != 0 && !seedInputDone) { CopyInX(ubFactor, segStart); }
         for (int64_t i = 0; i < loopNum; ++i) {
             if (i == 0 && (loopNum > 1 || loopTail != 0)) {
                 int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
