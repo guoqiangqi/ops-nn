@@ -297,6 +297,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
+        // Probe whether a smaller dynamic tile exposes more useful copy/compute overlap.
+        ubFactor_ = ((ubFactor_ * 3 / 4) / alignElem) * alignElem;
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
             const int64_t maxCoreElements = blockFactor_ * dim1_;
