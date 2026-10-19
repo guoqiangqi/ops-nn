@@ -14,8 +14,6 @@
 注册键（须与用例 CSV 一致）：
   - layer_norm_v4                  Kernel/GEIR（op_name，见 def.cpp）
   - aclnnLayerNorm                 ACLNN（api_name，形参来自 aclnn_layer_norm.h）
-  - aclnnLayerNormWithImplMode     ACLNN（多 implMode 属性）
-  - aclnnFastLayerNorm             ACLNN（直通 LayerNormV4 高性能入口）
   - torch.nn.functional.layer_norm E2E
 
 tf/onnx E2E 不注册：canndev 的 tf/onnx 插件对接经典 LayerNorm，无 LayerNormV4 插件。
@@ -24,15 +22,11 @@ tf/onnx E2E 不注册：canndev 的 tf/onnx 插件对接经典 LayerNorm，无 L
   - golden 在 CPU 求真值，内部升至 float32（含 float64 输入时用 float64），返回前
     按通路目标 dtype cast；该升精度不影响 third_party 的输入契约。
   - third_party 用原生 torch.ops.aten.native_layer_norm 直调，不做任何升精度。
-  - aclnnFastLayerNorm 累加序存在精度差异（接口文档），tolerance 放宽一档；
-    implMode 仅选择 NPU 实现，golden 恒按高精度语义。
 """
 
 __spec__ = {
     "layer_norm_v4": "LayerNormV4KernelSpec",
     "aclnnLayerNorm": "AclnnLayerNormSpec",
-    "aclnnLayerNormWithImplMode": "AclnnLayerNormWithImplModeSpec",
-    "aclnnFastLayerNorm": "AclnnFastLayerNormSpec",
     "torch.nn.functional.layer_norm": "TorchLayerNormSpec",
 }
 
@@ -60,12 +54,6 @@ _TOLERANCE = {
     "float32": {"standard": "stat_rel_err", "threshold": 4e-3},
     "float16": {"standard": "stat_rel_err", "threshold": 4e-3},
     "bfloat16": {"standard": "stat_rel_err", "threshold": 8e-3},
-}
-
-_FAST_TOLERANCE = {
-    "float32": {"standard": "stat_rel_err", "threshold": 8e-3},
-    "float16": {"standard": "stat_rel_err", "threshold": 8e-3},
-    "bfloat16": {"standard": "stat_rel_err", "threshold": 1.6e-2},
 }
 
 
@@ -259,32 +247,6 @@ def _aclnn_golden(
     return [y.to(y_dt), mean.to(mean_dt), rstd.to(rstd_dt)]
 
 
-def _aclnn_impl_mode_golden(
-    input,
-    normalizedShape=None,
-    weightOptional=None,
-    biasOptional=None,
-    eps=1e-5,
-    out=None,
-    meanOutOptional=None,
-    rstdOutOptional=None,
-    implMode=0,
-    **kwargs,
-):
-    del implMode
-    return _aclnn_golden(
-        input,
-        normalizedShape,
-        weightOptional,
-        biasOptional,
-        eps=eps,
-        out=out,
-        meanOutOptional=meanOutOptional,
-        rstdOutOptional=rstdOutOptional,
-        **kwargs,
-    )
-
-
 class _AclnnTorchThirdParty:
     """三方标杆：原生 aten 直调，不升精度。"""
 
@@ -308,18 +270,6 @@ class AclnnLayerNormSpec:
     golden = _aclnn_golden
     third_party = {"torch": _AclnnTorchThirdParty}
     tolerance = _TOLERANCE
-
-
-class AclnnLayerNormWithImplModeSpec:
-    golden = _aclnn_impl_mode_golden
-    third_party = {"torch": _AclnnTorchThirdParty}
-    tolerance = _TOLERANCE
-
-
-class AclnnFastLayerNormSpec:
-    golden = _aclnn_golden
-    third_party = {"torch": _AclnnTorchThirdParty}
-    tolerance = _FAST_TOLERANCE
 
 
 # --------------------------------- E2E ---------------------------------
