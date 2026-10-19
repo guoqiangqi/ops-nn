@@ -183,7 +183,8 @@ ge::graphStatus ScatterTiling::GetShapeAttrsInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, reducePtr);
     std::string reduce(reducePtr);
     if (reduce != "update" && reduce != "none" && reduce != "") {
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "reduce", reduce.c_str(), "'update', 'none' or empty");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "reduce", reduce.c_str(),
+                                              "The value of reduce must be 'update', 'none' or empty");
         return ge::GRAPH_FAILED;
     }
 

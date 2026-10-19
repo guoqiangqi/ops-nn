@@ -144,21 +144,23 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     }
     auto attrs = tilingContext->GetAttrs();
     if (attrs == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "attrs", "null", "non_empty_value");
+        OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "attrs");
         return false;
     }
     const int64_t* vocabStartPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_INDEX);
     const int64_t* vocabEndPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_INDEX);
     if (vocabStartPtr == nullptr || vocabEndPtr == nullptr) {
-        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_start_index/vocab_end_index", "nullptr",
-                                  "not nullptr");
+        OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "vocab_start_index/vocab_end_index");
         return false;
     }
     vocabStart_ = *vocabStartPtr;
     vocabEnd_ = *vocabEndPtr;
     if (vocabEnd_ <= vocabStart_) {
-        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_end_index", std::to_string(vocabEnd_).c_str(),
-                                  "larger than vocab_start_index");
+        std::string incorrectValues = "vocab_end_index=" + std::to_string(vocabEnd_) +
+                                      ", vocab_start_index=" + std::to_string(vocabStart_);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(tilingContext->GetNodeName(), "vocab_end_index and vocab_start_index",
+                                               incorrectValues.c_str(),
+                                               "The value of vocab_end_index must be greater than vocab_start_index");
         return false;
     }
 
@@ -217,8 +219,11 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
         return false;
     }
     if (vocabEnd_ - vocabStart_ != vLocal) {
-        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_end_index", std::to_string(vocabEnd_).c_str(),
-                                  "vocab_start_index + V_local");
+        std::string incorrectValues = "vocab_end_index - vocab_start_index=" + std::to_string(vocabEnd_ - vocabStart_) +
+                                      ", V_local=" + std::to_string(vLocal);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(tilingContext->GetNodeName(), "vocab_end_index and vocab_start_index",
+                                               incorrectValues.c_str(),
+                                               "The value of vocab_end_index - vocab_start_index must be equal to V_local");
         return false;
     }
 

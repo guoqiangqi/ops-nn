@@ -210,7 +210,9 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     gluLimit_ = attrLimit == nullptr ? CLAMP_LIMIT_DEFAULT : *attrLimit;
 
     OP_CHECK_IF(gluLimit_ <= 0.0f,
-                OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "limit", std::to_string(gluLimit_), "> 0"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "limit",
+                                                      std::to_string(gluLimit_).c_str(),
+                                                      "The value of limit must be greater than 0"),
                 return ge::GRAPH_FAILED);
     auto* attrBias = attrs->GetAttrPointer<float>(BIAS_INDEX);
     gluBias_ = attrBias == nullptr ? GLU_BIAS_DEFAULT : *attrBias;
@@ -222,7 +224,9 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     clampMode_ = attrClampMode == nullptr ? 0 : *attrClampMode;
     OP_CHECK_IF(
         clampMode_ != 0 && clampMode_ != 1,
-        OP_LOGE_WITH_INVALID_ATTR(context_->GetNodeName(), "clamp_mode", std::to_string(clampMode_), "must be 1 or 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "clamp_mode",
+                                              std::to_string(clampMode_).c_str(),
+                                              "The value of clamp_mode must be 0 or 1"),
         return ge::GRAPH_FAILED);
 
     auto shapeX = context_->GetInputShape(X_INDEX);
