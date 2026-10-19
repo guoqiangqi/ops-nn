@@ -1579,10 +1579,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                   coreParams.singleCoreM);
-    if (TryJointLocalWSplit(baselineCriticalWork)) {
-        PrintTilingSummary();
-        return ge::GRAPH_SUCCESS;
-    }
+    TryJointLocalWSplit(baselineCriticalWork);
 
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
