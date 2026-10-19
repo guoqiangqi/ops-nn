@@ -16,6 +16,34 @@
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
 
+// Profiling-only work switches. Keep them numeric (0 or 1) so the disabled
+// instructions are removed at compile time while the original loop and event
+// choreography remains in place.
+//
+//   AIC  AIV  mode
+//    1    1   normal kernel
+//    1    0   AIC work only (current default)
+//    0    1   AIV work only; AIV consumes uninitialized profiling data
+//    0    0   synchronization/control overhead only
+//
+// Any mode other than 1/1 is for performance profiling only. Its output is
+// intentionally invalid.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
+#endif
+
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 0
+#endif
+
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 0) && (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_WORK must be 0 or 1"
+#endif
+
+#if (QBMM_X2_PERGROUP_PROFILE_AIV_WORK != 0) && (QBMM_X2_PERGROUP_PROFILE_AIV_WORK != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIV_WORK must be 0 or 1"
+#endif
+
 namespace Cmct {
 namespace Gemm {
 // The target 5102 SDK exposes this config and the LocalTensor + L1 scale

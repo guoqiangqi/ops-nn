@@ -16,13 +16,6 @@
 
 #include "../utils/qbmm_x2_pergroup_utils.h"
 
-// Profiling-only switch. When enabled, AIV arithmetic and data movement are
-// bypassed while all AIC/AIV and local pipeline handshakes are preserved.
-// The output tensor is intentionally not written in this mode.
-#ifndef QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
-#define QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE 1
-#endif
-
 namespace Cmct {
 namespace Gemm {
 namespace Block {
@@ -95,10 +88,10 @@ public:
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
-#if QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
+#if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
         // Keep the original FIX -> MTE2 -> V and V -> MTE2 event chain, but
-        // deliberately omit Cast/Add so profiling measures the AIC/FixPipe
-        // producer with only the mandatory consumer-side synchronization.
+        // Deliberately omit Cast/Add while retaining the mandatory
+        // consumer-side synchronization for the selected profiling mode.
         (void)m0Index;
         (void)group;
         (void)actualM;
@@ -123,7 +116,7 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
-#if QBMM_X2_PERGROUP_CUBE_ONLY_PROFILE
+#if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
         SignalOnlyStoreTile(tile);
 #else
         if (hasBias_) {
@@ -137,7 +130,7 @@ private:
     __aicore__ inline void SignalOnlyStoreTile(const QbmmX2PerGroupTile& tile)
     {
         // Preserve the bias-copy MTE2 -> V event pair even though neither the
-        // bias DMA nor its Cast is issued in cube-only profiling mode.
+        // bias DMA nor its Cast is issued when AIV work is disabled.
         if (hasBias_) {
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);

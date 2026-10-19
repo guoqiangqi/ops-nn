@@ -359,8 +359,14 @@ private:
                                            uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
+#else
+        (void)tile;
+        (void)kOffset;
+        (void)currentK;
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
 
@@ -368,7 +374,13 @@ private:
                                       uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
+#else
+        (void)tile;
+        (void)kOffset;
+        (void)currentK;
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
 
@@ -401,10 +413,11 @@ private:
 
     __aicore__ inline void CopyScale(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint8_t bufferId)
     {
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t groupCount = CeilDiv(mm.k, tilingData_->params.groupSizeK);
         const uint64_t gmOffset = (tile.batchB * groupCount + groupIndex) * mm.n + tile.nOffset;
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
         const uint64_t fixpipeN = Align(tile.actualN, BLOCK_CUBE);
         if (fixpipeN != tile.actualN) {
             // UB NZ2ND writes complete 16-half channel groups. Initialize
@@ -425,6 +438,10 @@ private:
         AscendC::DataCopyPadExtParams<uint64_t> padParams{
             true, 0, static_cast<uint8_t>(Align(tile.actualN, scalePerBlock) - tile.actualN), 0UL};
         AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
+#else
+        (void)tile;
+        (void)groupIndex;
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
@@ -434,11 +451,23 @@ private:
                                          uint32_t currentL1K, uint8_t cBufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
+#else
+        (void)tile;
+        (void)currentK;
+        (void)firstK;
+        (void)lastK;
+        (void)l1BufferId;
+        (void)l1KOffset;
+        (void)currentL1K;
+        (void)cBufferId;
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         AscendC::MmadParams params;
         params.m = tile.actualM;
         params.n = tile.actualN;
@@ -453,6 +482,7 @@ private:
         params.cmatrixInitVal = firstK;
         params.cmatrixSource = false;
         AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
     }
 
@@ -549,6 +579,7 @@ private:
         // has finished; the consumer returns it through the MTE2 control relay.
         QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_WORK
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
         params.dstStride = params.nSize;
@@ -563,6 +594,10 @@ private:
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+#else
+        (void)tile;
+        (void)groupOutput;
+#endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
