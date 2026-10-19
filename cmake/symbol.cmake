@@ -47,7 +47,6 @@ function(gen_es_nn_lib_ready)
     proto_${PKG_NAME} SHARED
     ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
   )
-  target_include_directories(proto_${PKG_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/common/inc/op_host)
   add_dependencies(proto_${PKG_NAME} merge_ops_proto_${PKG_NAME})
   target_link_libraries(
     proto_${PKG_NAME}
@@ -93,7 +92,6 @@ function(gen_es_nn_lib_ready_cust)
     proto_${PKG_NAME}_cust SHARED
     ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
   )
-  target_include_directories(proto_${PKG_NAME}_cust PRIVATE ${PROJECT_SOURCE_DIR}/common/inc/op_host)
   add_dependencies(proto_${PKG_NAME}_cust merge_ops_proto_${PKG_NAME}_cust)
   target_link_libraries(
     proto_${PKG_NAME}_cust
@@ -144,7 +142,6 @@ function(gen_opgraph_symbol)
     PRIVATE
     ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
   )
-  target_include_directories(${OPGRAPH_NAME} PRIVATE ${PROJECT_SOURCE_DIR}/common/inc/op_host)
   target_link_libraries(
     ${OPGRAPH_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
@@ -318,7 +315,6 @@ function(gen_cust_proto_symbol)
     endif()
   endif()
   add_dependencies(cust_proto merge_ops_proto_${PKG_NAME}_cust)
-  target_include_directories(cust_proto PRIVATE ${PROJECT_SOURCE_DIR}/common/inc/op_host)
   target_sources(
     cust_proto
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>

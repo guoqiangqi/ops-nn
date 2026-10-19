@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file weight_quant_batch_matmul_v2_tiling_tool.cpp
+ * \file weight_quant_batch_matmul_tiling_tool.cpp
  * \brief
  */
-#include "weight_quant_batch_matmul_v2_tiling_tool.h"
+#include "weight_quant_batch_matmul_tiling_tool.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 
 namespace optiling {
@@ -52,7 +52,7 @@ int64_t GetDtypeBits(ge::DataType dtype)
         dtype == Ops::NN::DT_HIFLOAT4) {
         return B4_BITS;
     } else if (dtype == ge::DT_INT8 || dtype == ge::DT_HIFLOAT8 || dtype == ge::DT_FLOAT8_E4M3FN ||
-        dtype == ge::DT_FLOAT8_E8M0) {
+               dtype == ge::DT_FLOAT8_E8M0) {
         return B8_BITS;
     } else if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
         return B16_BITS;
