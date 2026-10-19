@@ -7,6 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
@@ -171,8 +175,32 @@ BuiltGraph BuildSoftmaxGradGraph(DataType dtype, const vector<int64_t>& dims, in
     return ret;
 }
 
+// UT stub for rtGetSocSpec: the pass gates on NpuArch via this API and the UT must control the
+// arch per test case. The weak definition in the executable takes precedence over the runtime
+// lib one, feeding the arch from the ASCEND_NPU_ARCH env variable (same convention as the
+// opbase runtime_stub.cpp).
+extern "C" {
+typedef int32_t rtError_t;
+static const int32_t RT_ERROR_NONE = 0;
+rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen);
+}
+
+__attribute__((weak)) rtError_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
+{
+    const char* arch = std::getenv("ASCEND_NPU_ARCH");
+    if (arch == nullptr || std::strcmp(label, "version") != 0 || std::strcmp(key, "NpuArch") != 0) {
+        return static_cast<rtError_t>(1);
+    }
+    (void)std::snprintf(val, maxLen, "%s", arch);
+    return RT_ERROR_NONE;
+}
+
+static void SetNpuArch(const char* arch) { (void)setenv("ASCEND_NPU_ARCH", arch, 1); }
+
 void SetPlatform(const string& soc)
 {
+    // 同步设置 rtGetSocSpec 桩：Ascend950/Ascend350 为 dav_3510，其余按各自 arch（如 910_93 → 2201）
+    SetNpuArch(soc == "Ascend950" || soc == "Ascend350" ? "3510" : "2201");
     PlatformInfo platformInfo;
     OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
