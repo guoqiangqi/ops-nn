@@ -9,6 +9,8 @@
  */
 
 #include "platform/platform_info.h"
+#include "common/inc/op_graph/arch_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include <list>
@@ -19,6 +21,13 @@
 
 using namespace ge;
 namespace ops {
+// NpuArch 3510/9201 覆盖 Ascend950/Ascend350/Ascend960dt(不支持NC1HWC0, mask随x)
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201"};
+// mask 为 uint1 的 NpuArch 集合:
+// 2201(Ascend910B/910_93)/3510(Ascend950/350)/9201(Ascend960DT)/3505(Ascend031)/3002(Ascend310B)
+const std::set<std::string> kUint1MaskNpuArchs = {"2201", "3510", "9201", "3505", "3002"};
+// AS31XM1 无 NpuArch 映射，保留 soc 名兼容
+constexpr char kUint1MaskSocFallback[] = "AS31XM1";
 constexpr size_t SHAPE_4D_SIZE = 4;
 constexpr int64_t LAST_DIM_EIGHT = 8;
 constexpr int64_t NUM_ZERO = 0;
@@ -175,24 +184,8 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
                                                          "the operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        ge::GRAPH_SUCCESS) {
-        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
-                                           "relu_v2" :
-                                           context->GetNodeName());
-        const std::string msgReason = (std::string(__func__) + ": " + "Cannot get platform info!");
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
-        return ge::GRAPH_FAILED;
-        ;
-    };
-    if (platformInfo.str_info.short_soc_version == "Ascend950" ||
-        platformInfo.str_info.short_soc_version == "Ascend350" ||
-        platformInfo.str_info.short_soc_version == "Ascend960DT") {
-        // 950/350/960DT不支持NC1HWC0
+    if (CheckNpuArch("ReluV2", kSupportedNpuArchs)) {
+        // 950/350/960dt不支持NC1HWC0
         *mask_shape = *x_shape;
         return GRAPH_SUCCESS;
     }
@@ -215,8 +208,11 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static std::list<std::string> gUint1List = {"Ascend910B",  "Ascend910_93", "Ascend950", "Ascend350",
-                                            "Ascend960DT", "AS31XM1",      "Ascend031", "Ascend310B"};
+static bool IsUint1MaskArch(const fe::PlatformInfo& platformInfo)
+{
+    return ops::CheckNpuArch("ReluV2", kUint1MaskNpuArchs) ||
+           platformInfo.str_info.short_soc_version == kUint1MaskSocFallback;
+}
 
 static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
 {
@@ -233,11 +229,10 @@ static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
         REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
                                   (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
-        ;
-    };
+    }
     auto inputDtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, inputDtype);
-    if (std::find(gUint1List.begin(), gUint1List.end(), platformInfo.str_info.short_soc_version) != gUint1List.end()) {
+    if (IsUint1MaskArch(platformInfo)) {
         OP_LOGD(context->GetNodeName(), "set mask dtype uint1");
         context->SetOutputDataType(1, ge::DT_UINT1);
     } else {
