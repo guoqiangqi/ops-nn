@@ -11,27 +11,21 @@
 # ----------------------------------------------------------------------------
 """LayerNormV4 golden（TestSpec 多通路）。
 
-注册键与通路（键必须与用例 CSV 完全一致）：
-  - ``layer_norm_v4``                  Kernel / GEIR（共用 op_name，见 def.cpp）
-  - ``aclnnLayerNorm``                 ACLNN（api_name，形参名来自 aclnn_layer_norm.h）
-  - ``aclnnLayerNormWithImplMode``     ACLNN（多 implMode 属性）
-  - ``aclnnFastLayerNorm``             ACLNN（直通 LayerNormV4 的高性能入口）
-  - ``torch.nn.functional.layer_norm`` E2E（torch 侧唯一原生通路）
+注册键（须与用例 CSV 一致）：
+  - layer_norm_v4                  Kernel/GEIR（op_name，见 def.cpp）
+  - aclnnLayerNorm                 ACLNN（api_name，形参来自 aclnn_layer_norm.h）
+  - aclnnLayerNormWithImplMode     ACLNN（多 implMode 属性）
+  - aclnnFastLayerNorm             ACLNN（直通 LayerNormV4 高性能入口）
+  - torch.nn.functional.layer_norm E2E
 
-不存在的通路（grep 实测证据，按仓内惯例显式声明）：
-  - tf/onnx E2E：canndev ``ops/built-in/framework/tf_plugin/layer_norm_plugin.cc`` 等
-    插件对接的是经典 LayerNorm 算子，不含 LayerNormV4/aclnnFastLayerNorm 的插件，
-    故本文件不注册 tf 键。
+tf/onnx E2E 不注册：canndev 的 tf/onnx 插件对接经典 LayerNorm，无 LayerNormV4 插件。
 
-精度口径：
-  - golden 在 CPU 求真值，内部提升到 float32（任一输入为 float64 时提升到 float64），
-    返回前按通路声明 cast 回目标 dtype（Kernel：y 随 x、mean/rstd 恒 float32）。
-    该升精度只作用于 golden，不影响 third_party 的输入契约。
-  - third_party 采用原生 ``torch.ops.aten.native_layer_norm`` 直调：接收与 NPU 相同
-    值/shape/dtype 的逻辑输入，适配层不做任何 .float()/.to() 升精度。
-  - aclnnFastLayerNorm 官方文档声明累加序优化存在精度差异，其 tolerance 单独放宽一档。
-  - implMode 只影响 NPU 侧实现选择（高精度/高性能/keep-fp16），golden 恒按高精度
-    语义计算；高性能模式用例的额外容差经 CSV 的 precision_tolerances 列声明。
+精度约定：
+  - golden 在 CPU 求真值，内部升至 float32（含 float64 输入时用 float64），返回前
+    按通路目标 dtype cast；该升精度不影响 third_party 的输入契约。
+  - third_party 用原生 torch.ops.aten.native_layer_norm 直调，不做任何升精度。
+  - aclnnFastLayerNorm 累加序存在精度差异（接口文档），tolerance 放宽一档；
+    implMode 仅选择 NPU 实现，golden 恒按高精度语义。
 """
 
 __spec__ = {
@@ -42,7 +36,7 @@ __spec__ = {
     "torch.nn.functional.layer_norm": "TorchLayerNormSpec",
 }
 
-# 存量兼容入口：旧 __golden__ loader（仅 Kernel 命名空间；GEIR 复用 Kernel 键）。
+# 旧 __golden__ loader 兼容入口（仅 Kernel；GEIR 复用 Kernel 键）。
 __golden__ = {
     "kernel": {
         "layer_norm_v4": "layer_norm_v4_golden",
@@ -59,19 +53,15 @@ try:
 except ImportError:  # pragma: no cover
     _BF16 = None
 
-# 阈值校准依据（TTK stat_rel_err 判据：mere < th 且 mare < 10*th）：
-# 实测 21 个仓内 kernel 用例 mere ~1e-6，mare 上界 ~1.7%，超限元素全部是
-# |y|~1e-6 量级的近零抵消值（绝对误差 ~1e-9，bf16 的 2-ulp 级），属 NPU 与
-# CPU 参考的正常舍入差。threshold 取 4e-3 与用例 CSV precision_tolerances
-# (0.004) 口径对齐；f32 必须显式声明，否则落到框架默认 2^-13=1.22e-4，
-# 对抵消元素的 mare 过苛；bf16 按 eps 放宽一倍。
+# 阈值经 A5 真机 21 用例校准：mere ~1e-6，mare 上界 ~1.7%（近零抵消元素的正常
+# 舍入差）。取 4e-3 对齐 CSV precision_tolerances(0.004)；f32 必须显式声明，
+# 否则落框架默认 1.22e-4 对 mare 过苛；bf16 按 eps 放宽一倍。
 _TOLERANCE = {
     "float32": {"standard": "stat_rel_err", "threshold": 4e-3},
     "float16": {"standard": "stat_rel_err", "threshold": 4e-3},
     "bfloat16": {"standard": "stat_rel_err", "threshold": 8e-3},
 }
 
-# aclnnFastLayerNorm：接口文档声明“累加序优化导致精度存在差异”，阈值放宽一档。
 _FAST_TOLERANCE = {
     "float32": {"standard": "stat_rel_err", "threshold": 8e-3},
     "float16": {"standard": "stat_rel_err", "threshold": 8e-3},
@@ -80,7 +70,7 @@ _FAST_TOLERANCE = {
 
 
 def _as_int_list(normalized_shape):
-    """int 数组/Tensor/list/tuple -> python int 列表（归约轴大小 R1..Rj）。"""
+    """int 数组/Tensor/list/tuple -> python int 列表。"""
     if normalized_shape is None:
         return []
     if isinstance(normalized_shape, torch.Tensor):
@@ -123,15 +113,13 @@ def _resolve_np_dtype(dt):
 
 
 def _shape_of(t):
-    if isinstance(t, torch.Tensor):
-        return tuple(int(v) for v in t.shape)
-    if isinstance(t, np.ndarray):
+    if isinstance(t, (torch.Tensor, np.ndarray)):
         return tuple(int(v) for v in t.shape)
     return ()
 
 
 def _is_absent(tensor):
-    """可选输入缺席：None 或 0 元素（TTK 对 absent 输入以空数组传入）。"""
+    """可选输入缺席：None 或 0 元素（TTK 以空数组传入 absent 输入）。"""
     if tensor is None:
         return True
     try:
@@ -143,11 +131,10 @@ def _is_absent(tensor):
 def _effective_norm_dims(x, normalized_shape, gamma):
     """归一化维度 R1..Rj 的可靠推导。
 
-    算子语义上 R1..Rj == gamma.shape == x 的尾部 j 维（j 为 normalized_shape
-    输入的元素个数）。Kernel/GEIR 用例中 normalized_shape 输入按
-    input_data_ranges 随机生成（值不可信，仅元素个数有意义），因此仅当传入值
-    与 x 尾部维度自洽时才信任（ACLNN/E2E 的语义值场景），否则按
-    gamma.shape / x 尾部维度推导——与算子 tiling 只读 ns 张量 shape 的行为对齐。
+    算子语义上 R1..Rj == gamma.shape == x 的尾部 j 维。Kernel/GEIR 用例中
+    normalized_shape 输入按 input_data_ranges 随机生成（值不可信），因此仅当
+    值与 x 尾部自洽时才信任（ACLNN/E2E 场景），否则按 gamma.shape 或 x 尾部
+    推导——与算子 tiling 只读 ns 张量 shape 的行为对齐。
     """
     ns = _as_int_list(normalized_shape)
     x_shape = _shape_of(x)
@@ -166,7 +153,7 @@ def _effective_norm_dims(x, normalized_shape, gamma):
 
 
 def _fill_param(tensor, normalized_shape, value, dtype):
-    """可选参数缺席时按算子语义补全：gamma 空 -> 全 1，beta 空 -> 全 0。"""
+    """缺席时按算子语义补全：gamma 空 -> 全 1，beta 空 -> 全 0。"""
     if not _is_absent(tensor):
         return tensor
     return torch.full(normalized_shape, value, dtype=dtype)
@@ -189,10 +176,8 @@ def _native_layer_norm(x, normalized_shape, weight, bias, eps):
     return y, mean, rstd
 
 
-# ---------------------------------------------------------------------------
-# Kernel / GEIR golden：输入为 numpy.ndarray，参数名与顺序来自 layer_norm_v4_def.cpp
-# （x, normalized_shape, gamma, beta；属性 epsilon）。
-# ---------------------------------------------------------------------------
+# ---------------------------- Kernel / GEIR ----------------------------
+# 输入 numpy.ndarray，形参名与顺序来自 layer_norm_v4_def.cpp。
 
 
 def _kernel_golden(x, normalized_shape, gamma=None, beta=None, epsilon=1e-5, **kwargs):
@@ -225,12 +210,12 @@ def _kernel_golden(x, normalized_shape, gamma=None, beta=None, epsilon=1e-5, **k
 def layer_norm_v4_golden(
     x, normalized_shape, gamma=None, beta=None, epsilon=1e-5, **kwargs
 ):
-    """旧 ``__golden__`` 兼容入口，与 Kernel TestSpec 共用同一计算核心。"""
+    """旧 __golden__ 兼容入口。"""
     return _kernel_golden(x, normalized_shape, gamma, beta, epsilon=epsilon, **kwargs)
 
 
 class _KernelTorchThirdParty:
-    """Kernel/GEIR 三方标杆：原生 aten 直调，不做任何升精度。"""
+    """三方标杆：原生 aten 直调，不升精度。"""
 
     def __call__(
         self, x, normalized_shape, gamma=None, beta=None, epsilon=1e-5, **kwargs
@@ -243,18 +228,13 @@ class _KernelTorchThirdParty:
 
 
 class LayerNormV4KernelSpec:
-    """Kernel/GEIR TestSpec；参数与约束遵循 layer_norm_v4_def.cpp。"""
-
     golden = _kernel_golden
     third_party = {"torch": _KernelTorchThirdParty}
     tolerance = _TOLERANCE
 
 
-# ---------------------------------------------------------------------------
-# ACLNN golden：输入为 torch.Tensor，形参名与顺序来自 aclnn_layer_norm.h
-# （input, normalizedShape, weightOptional, biasOptional, eps, out,
-#   meanOutOptional, rstdOutOptional[, implMode]）。
-# ---------------------------------------------------------------------------
+# -------------------------------- ACLNN --------------------------------
+# 输入 torch.Tensor，形参名与顺序来自 aclnn_layer_norm.h。
 
 
 def _aclnn_golden(
@@ -291,7 +271,6 @@ def _aclnn_impl_mode_golden(
     implMode=0,
     **kwargs,
 ):
-    # implMode 只选择 NPU 侧实现（0 高精度/1 高性能/2 keep-fp16），golden 恒按高精度语义。
     del implMode
     return _aclnn_golden(
         input,
@@ -307,7 +286,7 @@ def _aclnn_impl_mode_golden(
 
 
 class _AclnnTorchThirdParty:
-    """ACLNN 三方标杆：原生 aten 直调，不做任何升精度。"""
+    """三方标杆：原生 aten 直调，不升精度。"""
 
     def __call__(
         self,
@@ -326,32 +305,24 @@ class _AclnnTorchThirdParty:
 
 
 class AclnnLayerNormSpec:
-    """aclnnLayerNorm TestSpec；mean/rstd 经接口层 Cast 支持多种输出 dtype。"""
-
     golden = _aclnn_golden
     third_party = {"torch": _AclnnTorchThirdParty}
     tolerance = _TOLERANCE
 
 
 class AclnnLayerNormWithImplModeSpec:
-    """aclnnLayerNormWithImplMode TestSpec；implMode 仅影响 NPU 实现选择。"""
-
     golden = _aclnn_impl_mode_golden
     third_party = {"torch": _AclnnTorchThirdParty}
     tolerance = _TOLERANCE
 
 
 class AclnnFastLayerNormSpec:
-    """aclnnFastLayerNorm TestSpec；out 与 input 同 dtype，累加序差异放宽容差。"""
-
     golden = _aclnn_golden
     third_party = {"torch": _AclnnTorchThirdParty}
     tolerance = _FAST_TOLERANCE
 
 
-# ---------------------------------------------------------------------------
-# E2E golden：torch.nn.functional.layer_norm（单输出 y）。
-# ---------------------------------------------------------------------------
+# --------------------------------- E2E ---------------------------------
 
 
 def _e2e_golden(input, normalized_shape, weight=None, bias=None, eps=1e-5, **kwargs):
@@ -362,8 +333,6 @@ def _e2e_golden(input, normalized_shape, weight=None, bias=None, eps=1e-5, **kwa
 
 
 class TorchLayerNormSpec:
-    """E2E TestSpec；third_party 即 torch 原生 F.layer_norm。"""
-
     golden = _e2e_golden
     third_party = {"torch": "torch.nn.functional.layer_norm"}
     tolerance = _TOLERANCE
