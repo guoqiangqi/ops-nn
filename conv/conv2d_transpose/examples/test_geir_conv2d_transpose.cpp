@@ -71,18 +71,21 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
-    for (uint32_t i = 0; i < shapes.size(); i++) {
+    for (size_t i = 0; i < shapes.size(); i++) {
         size *= static_cast<size_t>(shapes[i]);
     }
-    uint32_t data_len = static_cast<uint32_t>(size) * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
+    size_t data_len = size * GetDataTypeSize(data_type);
+    // the buffer is sized in bytes by the dtype and filled with the value byte pattern, so
+    // every element of the tensor carries the same constant: the example only checks the
+    // shapes and sizes of the inputs and outputs, not the numeric values
+    uint8_t* pData = new (std::nothrow) uint8_t[data_len];
     if (pData == nullptr) {
         return FAILED;
     }
-    for (uint32_t i = 0; i < size; ++i) {
-        *(pData + i) = value;
-    }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    memset(pData, value, data_len);
+    // the Tensor constructor copies the data, the temp buffer is released right after
+    input_tensor = Tensor(input_tensor_desc, pData, data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -91,15 +94,17 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 int32_t GenInputSizeData(vector<int64_t> outputShapes, Tensor& input_tensor, TensorDesc& input_tensor_desc)
 {
     input_tensor_desc.SetRealDimCnt(outputShapes.size());
-    uint32_t data_len = static_cast<uint32_t>(outputShapes.size()) * sizeof(int32_t);
+    size_t data_len = outputShapes.size() * sizeof(int32_t);
     int32_t* pData = new (std::nothrow) int32_t[outputShapes.size()];
     if (pData == nullptr) {
         return FAILED;
     }
-    for (uint32_t i = 0; i < outputShapes.size(); ++i) {
+    for (size_t i = 0; i < outputShapes.size(); ++i) {
         *(pData + i) = static_cast<int32_t>(outputShapes[i]);
     }
+    // the Tensor constructor copies the data, the temp buffer is released right after
     input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -109,7 +114,11 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     if (fp == nullptr) {
         return FAILED;
     }
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    // a short write leaves a silently truncated bin file, report it instead
+    if (fwrite(inputData, sizeof(uint8_t), static_cast<size_t>(data_size), fp) != static_cast<size_t>(data_size)) {
+        fclose(fp);
+        return FAILED;
+    }
     fclose(fp);
     return SUCCESS;
 }
@@ -216,17 +225,20 @@ int main(int argc, char* argv[])
 
     std::map<AscendString, AscendString> build_options = {};
     printf("%s - INFO - [XIR]: Start to create ir session using build options\n", GetTime().c_str());
+    // the plain new throws on failure, no reachable nullptr check is needed here
     ge::Session* session = new Session(build_options);
-    if (session == nullptr) {
-        printf("%s - ERROR - [XIR]: Create ir session using build options failed\n", GetTime().c_str());
-        return FAILED;
-    }
     printf("%s - INFO - [XIR]: Create ir session using build options success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to add compute graph to ir session\n", GetTime().c_str());
 
     std::map<AscendString, AscendString> graph_options = {};
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Session add ir compute graph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
     std::string file_path = "./conv2d_transpose_dump";
@@ -247,9 +259,11 @@ int main(int argc, char* argv[])
         string input_file = "./tc_ge_irrun_test_conv2d_transpose_npu_input_" + std::to_string(i) + ".bin";
         uint8_t* input_data_i = inputTensors[i].GetData();
         int64_t input_shape = inputTensors[i].GetTensorDesc().GetShape().GetShapeSize();
-        uint32_t data_size = static_cast<uint32_t>(input_shape) *
+        uint64_t data_size = static_cast<uint64_t>(input_shape) *
                              GetDataTypeSize(inputTensors[i].GetTensorDesc().GetDataType());
-        WriteDataToFile(input_file, data_size, input_data_i);
+        if (WriteDataToFile(input_file, data_size, input_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Write input data to file failed\n", GetTime().c_str());
+        }
     }
 
     int output_num = static_cast<int>(output.size());
@@ -257,9 +271,11 @@ int main(int argc, char* argv[])
         string output_file = "./tc_ge_irrun_test_conv2d_transpose_npu_output_" + std::to_string(i) + ".bin";
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        uint32_t data_size = static_cast<uint32_t>(output_shape) *
+        uint64_t data_size = static_cast<uint64_t>(output_shape) *
                              GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile(output_file, data_size, output_data_i);
+        if (WriteDataToFile(output_file, data_size, output_data_i) != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Write output data to file failed\n", GetTime().c_str());
+        }
     }
 
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
