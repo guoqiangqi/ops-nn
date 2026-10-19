@@ -16,6 +16,20 @@
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
 
+// Full-K resident A8W4 path only: issue one GM->L1 A/B segment per
+// 1, 2 or 4 baseK blocks, and prefetch the next segment before consuming
+// the current one. This does not change the complete-K L1 allocation,
+// MMAD's baseK, quant-group boundaries, or the batched scale load.
+// Override with -D or edit the default here; rebuild the kernel for each run.
+#ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
+#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 1
+#endif
+
+#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
+    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
+#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 1, 2 or 4"
+#endif
+
 // Profiling-only work switches. Keep them numeric (0 or 1) so the disabled
 // instructions are removed at compile time while the original loop and event
 // choreography remains in place.
@@ -54,27 +68,27 @@
 #endif
 
 #ifndef PROFILE_AIC_MTE2_B
-#define PROFILE_AIC_MTE2_B 0
+#define PROFILE_AIC_MTE2_B 1
 #endif
 
 #ifndef PROFILE_AIC_MTE2_SCALE
-#define PROFILE_AIC_MTE2_SCALE 0
+#define PROFILE_AIC_MTE2_SCALE 1
 #endif
 
 #ifndef PROFILE_AIC_MTE1
-#define PROFILE_AIC_MTE1 0
+#define PROFILE_AIC_MTE1 1
 #endif
 
 #ifndef PROFILE_AIC_MMAD
-#define PROFILE_AIC_MMAD 0
+#define PROFILE_AIC_MMAD 1
 #endif
 
 #ifndef PROFILE_AIC_FIXPIPE
-#define PROFILE_AIC_FIXPIPE 0
+#define PROFILE_AIC_FIXPIPE 1
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
-#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 0
+#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 1
 #endif
 
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 0) && (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 1)
