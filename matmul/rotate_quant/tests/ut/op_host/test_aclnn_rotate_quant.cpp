@@ -593,14 +593,6 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp4_invalid_dst_type_max)
 // ==================== ascend960dt (v121) hif4 success cases ====================
 
 // hif4: bf16 x, K=64, scale shape (M, CeilDiv(N,64), 1)
-// ascend960dt用例区: op::SocVersion::ASCEND960DT仅v121 SDK的opdev/platform.h存在,
-// 主线/CI环境的头无该枚举(编译报"not a member"), 整区用宏开关默认关闭;
-// 带v121头的环境编译UT时传 -DROTATE_QUANT_UT_SOC_960=1 启用
-#ifndef ROTATE_QUANT_UT_SOC_960
-#define ROTATE_QUANT_UT_SOC_960 0
-#endif
-
-#if ROTATE_QUANT_UT_SOC_960
 TEST_F(l2_rotate_quant_test, ascend960dt_hif4_bf16_k64_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND960DT);
@@ -938,4 +930,3 @@ TEST_F(l2_rotate_quant_test, ascend960dt_hif4_n_not_divisible_fail)
     uint64_t workspace_size = 0;
     EXPECT_NE(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
-#endif // ROTATE_QUANT_UT_SOC_960
