@@ -104,14 +104,14 @@ VC 协作模式在仓内已有成熟先例：`op_kernel/arch35/n_first/weight_qu
 
 ### 2.3 架构与数据流
 
-kernel 类型沿用 `KERNEL_TYPE_MIX_AIC_1_2`（1 个 AIC + 2 个 AIV，blockDim 语义与 ASW 完全相同，仍是 `usedCoreNum` 个 block）。
+kernel 类型为 `KERNEL_TYPE_MIX_AIC_1_1`（1 个 AIC + 1 个 AIV，blockDim 语义与 ASW 完全相同，仍是 `usedCoreNum` 个 block）。实现按 `GetTaskRation()` 自适应，兼容 1:2 配比。
 
 ```
         GM(x, FP16/ND)      GM(weight, INT4/NZ, (n1,k1,k0,n0))   GM(scale, FP32, [ceil(k/gs), n])
              │                        │                                 │
   ┌──────────┘              ┌─────────┴────────────┬────────────────┴──────────┐
-  │  AIC (cube)             │      AIV[0] / AIV[1] (vector)                   │
-  │                         │      （两 vector 核按 n1 块二分）                │
+  │  AIC (cube)             │      AIV (vector)                               │
+  │                         │      （1:1 单核整条带；1:2 时两核按 n1 块二分） │
   │  MTE2: Nd2Nz GM→L1 A区  │  MTE2: 按 n1 块搬运 int4 条带 → UB (低bit区)    │
   │                         │  MTE2: scale 行段 [gLo,gHi)×[nLo,nHi) → UB      │
   │                         │  V:    F32→F16 scale Cast（整段一次）            │
@@ -137,7 +137,7 @@ kernel 类型沿用 `KERNEL_TYPE_MIX_AIC_1_2`（1 个 AIC + 2 个 AIV，blockDim
 
 | 模块 | ASW（A16W8，weight ND） | ASW-VC（A16W4 pergroup，weight NZ） |
 |---|---|---|
-| kernel 类型 | MIX_AIC_1_2（AIV 空转） | MIX_AIC_1_2（AIV 承担反量化） |
+| kernel 类型 | MIX_AIC_1_2（AIV 空转） | MIX_AIC_1_1（AIV 承担反量化） |
 | weight dtype / 格式 | INT8 / ND | **INT4 / FRACTAL_NZ** |
 | 转置组合 | TRANS_A/B 全组合 | **固定 TRANS_A=0、TRANS_B=0**（场景约束） |
 | scale dtype | UINT64/INT64（定点编码） | **FP32** |
@@ -272,7 +272,7 @@ bool IsCapable() override {
    - `__CUBE_S8S4_S4S4__` 段新增 selector：
      ```cpp
      ASCENDC_TPL_ARGS_SEL(
-         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
+         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
          ASCENDC_TPL_UINT_SEL(SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_SOC_SUPPORT_MMAD_S8S4),
          ASCENDC_TPL_UINT_SEL(SUB_SOC_VERSION_TYPE, ASCENDC_TPL_UI_LIST, WQBMMV2_DEFAULT),
          ASCENDC_TPL_UINT_SEL(ANTIQUANT_SCENARIO, ASCENDC_TPL_UI_LIST, WQBMMV2_DEFAULT),
@@ -353,7 +353,7 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
 
 #### 3.6.1 任务划分
 
-- 同一 block 内 2 个 AIV（`GetSubBlockIdx()` = 0/1）按 **n1 块（16 列）二分**当前 tile 的权重条带：AIV0 处理 n1 ∈ [0, ⌈nBlk/2⌉)，AIV1 处理其余（NZ 块粒度切分，天然 16 对齐，参考 VCV “vec 上两 core 切 n” 模式）；
+- 1:1 配比时单个 AIV 处理当前 tile 的整条权重条带；1:2 配比时同一 block 内 2 个 AIV（`GetSubBlockIdx()` = 0/1）按 **n1 块（16 列）二分**：AIV0 处理 n1 ∈ [0, ⌈nBlk/2⌉)，AIV1 处理其余（NZ 块粒度切分，天然 16 对齐，参考 VCV “vec 上两 core 切 n” 模式）。实现按 `GetTaskRation()` 自适应两种配比；
 - AIV 与 AIC 使用相同的 `block_.UpdateBasicIndex / UpdateBlockParams` 调度序列：AIC 每轮消费 `singleCoreN × singleK` 的权重，AIV 按相同顺序生产。权重仅依赖 `(nIndex, k)`，与 mIndex 无关（mBlockCnt>1 时同一 nIndex 条带会被重复反量化，见第 5 节性能讨论）。
 
 #### 3.6.2 GM→UB 搬运
@@ -575,7 +575,7 @@ ND 路径的 `Nd2Nz` 硬件补零语义（K/N pad 不贡献结果）在 NZ 路�
 | TSCM 与 A1 地址空间一致性 | AIC LoadData2D 读不到 AIV 写入的数据 | VCV 已验证 TSCM 消费路径；开发初期先用仿真（npu_sim）确认布局；本设计 AIC 侧 B 区统一按 TSCM 寻址 |
 | VF 直写 L1 的 bank 冲突 | AIV 存储吞吐下降 | 备选两级方案：VF 写 UB（reg_base 的 pingpong 间隔布局规避冲突）+ MTE3 搬 L1；UB 预算已预留 |
 | F16×F16 Mmad 吞吐低于 A16W8 混合精度 | cube 利用率下降 | AIV 反量化与 AIC 计算流水重叠（B 区多 buffer + 跨核同步）；B 侧 FP16 化使 L1/L0B 占用上升（原 tiling 即按 FP16 估算，预算不变） |
-| AIV 反量化吞吐成为瓶颈 | 每 tile 需产出 singleN×k 个 FP16 | 2 AIV 按 n1 块二分；NZ 块搬运规整无碎片；VF 直写 L1 免 UB 中转；l1BufferNum=4 提高重叠深度 |
+| AIV 反量化吞吐成为瓶颈 | 每 tile 需产出 singleN×k 个 FP16 | AIV 按 n1 块划分（1:2 时两核二分）；NZ 块搬运规整无碎片；VF 直写 L1 免 UB 中转；l1BufferNum=4 提高重叠深度 |
 | mBlockCnt>1 重复反量化 | AIV 冗余计算 | 见 5.2；首版接受，后续做条带复用 |
 | groupSize 非 2 幂/k 非 groupSize 整数倍 | VF 循环碎块 | group 循环 + 尾 group 逻辑兜底（reg_base 先例）；tiling 偏好 kL1 对齐候选 |
 
@@ -619,7 +619,7 @@ ND 路径的 `Nd2Nz` 硬件补零语义（K/N pad 不贡献结果）在 NZ 路�
 | 文件 | 修改点 |
 |---|---|
 | `op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h` | 新增 `WeightQuantBatchMatmulV2ASWVCTilingDataParams` |
-| `op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h` | 新增 `WQBMMV2_SUB_ALGO_ASW_VC=9` 及 `ASCENDC_TPL_ARGS_SEL`（MIX_AIC_1_2，NZ 变体，2 实例） |
+| `op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h` | 新增 `WQBMMV2_SUB_ALGO_ASW_VC=9` 及 `ASCENDC_TPL_ARGS_SEL`（MIX_AIC_1_1，NZ 变体，2 实例） |
 | `op_kernel/arch35/weight_quant_batch_matmul_v2.cpp` | 新增 `INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL` 与 dispatch 分支（**NZ 编译变体守卫 `FORMAT_WEIGHT == FORMAT_FRACTAL_NZ` 下**，与 ND 的 ASW 分支平级） |
 | `op_kernel/arch35/weight_quant_batch_matmul_v2_asw_block.h` | `CalcGMOffset` 增加 weight NZ 偏移分支（供 AIV 计算 GM 地址） |
 | `op_host/op_tiling/weight_quant_batch_matmul_v2_tiling_registry.cpp` | `ASW_VC_PRIORITY=10`，registerList 加入 ASW_VC |

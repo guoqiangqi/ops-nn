@@ -182,9 +182,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     kAlignTotal_ = CeilAlign(static_cast<uint64_t>(tiling_->k), BLOCK_CUBE);
     nAlignTotal_ = CeilAlign(nSize_, BLOCK_CUBE);
 
-    // 本 AIV 的 n 宽度上界：条带按 n1 块二分
+    // 本 AIV 的 n 宽度上界：1:2 时条带按 n1 块二分，1:1 时单 AIV 处理整条带
     uint64_t nAlignMax = CeilAlign(baseN, BLOCK_CUBE);
-    nHalfMax_ = nAlignMax > BLOCK_CUBE ? CeilAlign(nAlignMax >> 1, BLOCK_CUBE) : nAlignMax;
+    nHalfMax_ = (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM && nAlignMax > BLOCK_CUBE)
+                    ? CeilAlign(nAlignMax >> 1, BLOCK_CUBE) : nAlignMax;
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
     scaleSingleElems_ = (CeilDiv(kL1_, groupSize_) + 1) * nHalfMax_;
 
@@ -261,9 +262,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     const LocalTensor<xType>& bL1, uint64_t bL1BufElems, uint64_t l1BufId, uint64_t kGmOffset, uint64_t curK,
     uint64_t nOffset, uint64_t singleN, uint64_t batchBOffset)
 {
-    // 两 AIV 按 n1 块二分（16 对齐）
+    // 1:2 时两 AIV 按 n1 块二分（16 对齐），1:1 时单 AIV 处理整条带
     uint64_t nAlignCur = CeilAlign(singleN, BLOCK_CUBE);
-    uint64_t halfN = nAlignCur > BLOCK_CUBE ? CeilAlign(nAlignCur >> 1, BLOCK_CUBE) : nAlignCur;
+    uint64_t halfN = (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM && nAlignCur > BLOCK_CUBE)
+                         ? CeilAlign(nAlignCur >> 1, BLOCK_CUBE) : nAlignCur;
     uint64_t subIdx = GetSubBlockIdx();
     uint64_t nHalfLo = (subIdx == 0) ? 0 : halfN;
     uint64_t nHalfLen = (subIdx == 0) ? halfN : (nAlignCur - halfN);

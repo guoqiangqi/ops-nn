@@ -104,9 +104,9 @@ BasicBlock VC 的参考文件为：
 ### 4.1 核间数据流
 
 ```text
-                        一个 AIC 对应两个 AIV
+                        一个 AIC 对应一个 AIV（1:1）
 +----------------------------+          +-----------------------------+
-| AIC                        |          | AIV0 / AIV1                 |
+| AIC                        |          | AIV                         |
 |                            |          |                             |
 | A GM -> A L1 -> L0A        |          | INT4 W GM -> UB             |
 |                         \  |          | FP32 scale GM -> UB         |
@@ -156,7 +156,7 @@ antiQuantType      == PER_GROUP
 antiquantScaleType == FLOAT
 groupSize          > 0
 A/输出/bias/trans  == 本模板已验证的合法组合
-硬件                == 支持 MIX_AIC_1_2、共享 L1 和所需 A16 Cube 指令
+硬件                == 支持 MIX_AIC_1_1、共享 L1 和所需 A16 Cube 指令
 ```
 
 其他场景必须返回 false，使原有 ASW 或其他模板继续参与选择。
@@ -186,11 +186,11 @@ IS_WEIGHT_NZ     = false
 `ALGORITHM=VECTOR_ANTIQUANT` 与原 ASW 的 `FIXPIPE_ANTIQUANT` 已能区分两类 Kernel。新增对应的 `ASCENDC_TPL_ARGS_SEL`，并声明：
 
 ```text
-ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2)
+ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1)
 ASCENDC_TPL_TILING_STRUCT_SEL(ASW VC tiling struct)
 ```
 
-Kernel 入口同步设置 `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2)`，并只在 A16、INT4、ND、PerGroup、FP32 scale 的编译实例中包含和调用 VC 模板。
+Kernel 入口同步设置 `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1)`，并只在 A16、INT4、ND、PerGroup、FP32 scale 的编译实例中包含和调用 VC 模板。
 
 ## 6. Tiling Data 设计
 
@@ -281,10 +281,10 @@ baseM/baseN 的候选解搜索、负载均衡率和尾块重切沿用 ASW。VC �
 ```text
 usedCoreNum = Min(batchNum * mBlockCnt * nBlockCnt,
                   aicNum,
-                  aivNum / 2)
+                  aivNum)
 ```
 
-`context_->SetBlockDim(usedCoreNum)` 保持 ASW 语义。AIV 数量由 `MIX_AIC_1_2` 启动方式派生，不重复计入 blockDim。
+`context_->SetBlockDim(usedCoreNum)` 保持 ASW 语义。AIV 数量由 `MIX_AIC_1_1` 启动方式派生，不重复计入 blockDim。
 
 ### 7.3 baseM/baseN 与 L0C
 
@@ -388,7 +388,7 @@ A/B 进入 L0 后均为 `xType`：
 
 ### 7.7 Vector UB tiling
 
-两个 AIV 的分 work 方式与 weight 布局关联：
+AIV 的分 work 方式与 weight 布局及 AIC:AIV 配比关联（1:2 时两个 AIV 按下表方向二分，1:1 时单 AIV 处理整条带）：
 
 | weight 布局 | AIV 分 work 方向 | 原因 |
 | --- | --- | --- |
@@ -492,9 +492,9 @@ AIC 与 AIV 使用同一个纯函数计算每个 `kIter` 的 `kGmOffset/curK`，
 
 - AIC：`blockIdx_=GetBlockIdx()`。
 - AIV：`blockIdx_=GetBlockIdx()/GetTaskRation()`。
-- AIV 内使用 `GetSubBlockIdx()` 区分 0/1 两个 Vector 核。
+- 1:2 配比时 AIV 内使用 `GetSubBlockIdx()` 区分 0/1 两个 Vector 核并按 n1 块二分；1:1 时只有一个 AIV，处理整条带（实现按 `GetTaskRation()` 自适应）。
 
-AIC 和两个 AIV 必须执行完全一致的 batch、round 和 tile 遍历。特别是：
+AIC 和 AIV 必须执行完全一致的 batch、round 和 tile 遍历。特别是：
 
 1. `singleCoreM==0` 或 `singleCoreN==0` 时，三类核必须在同一轮同时跳过；
 2. batch broadcast 只改变地址，不改变各核的 chunk 数和同步次数；
@@ -621,7 +621,7 @@ L0C 乒乓、首个 tile 后的搬出、`isFirstTile_` 和 round 调度保持 AS
 | `BReady[i]` | AIV，MTE3 写 L1 完成后 | AIC，L1→L0 前 | 防止 Cube 读取未写完的 B |
 | `BFree[i]` | AIC，最后一次 L1→L0 完成后 | AIV，覆盖 L1 前 | 防止 Vector 覆盖 Cube 尚未读取的 B |
 
-同一个 B L1 buffer 可能由两个 AIV 分片共同产生，因此采用与 BasicBlock 一致的 `SYNC_MODE4` 集合同步：两个 AIV 都完成各自分片的 MTE3 写入后，AIC 才能观察到完整的 `BReady[i]`；AIC 发出的 `BFree[i]` 对两个 AIV 同时生效。分到空工作的 AIV 也必须参加对应的集合同步。
+1:2 配比时同一个 B L1 buffer 由两个 AIV 分片共同产生，采用与 BasicBlock 一致的 `SYNC_MODE4` 集合同步（第二个 AIV 的 flag 按 `FLAG_ID_MAX` 偏移）：两个 AIV 都完成各自分片的 MTE3 写入后，AIC 才能观察到完整的 `BReady[i]`；AIC 发出的 `BFree[i]` 对两个 AIV 同时生效，分到空工作的 AIV 也必须参加集合同步。1:1 配比时只有一个 AIV，跨核 flag 只操作未偏移的那一个（实现按 `GetTaskRation()` 自适应），协议其余部分不变。
 
 `l1BufId` 与 ASW 一样按 `l1LoopCnt & (l1BufferNum-1)` 轮转。前 `l1BufferNum` 轮 B buffer 初始为空闲，可通过预置 free flag 或按 loop count 跳过 wait 实现；实现只能选择一种协议并保持首尾一致。
 
