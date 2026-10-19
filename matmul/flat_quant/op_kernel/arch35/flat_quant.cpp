@@ -41,8 +41,14 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
-        // mxfp4 对齐: CMCT 路径 (key6), capTag=TPL_CAP_MXFP
-        if (TILING_KEY_IS(6)) {
+        // 非对齐 mxfp4: FlatQuantHighV2 回退路径 (key4)
+        if (TILING_KEY_IS(4)) {
+            FlatQuantHighV2<DTYPE_X> op;
+            REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
+            op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
+            op.Process();
+        } else if (TILING_KEY_IS(6)) {
+            // mxfp4 对齐: CMCT 路径 (key6), capTag=TPL_CAP_MXFP
             FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, Cmct::Gemm::layout::RowMajor, TPL_CAP_MXFP>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
