@@ -17,6 +17,7 @@
 example 判定：examples 目录不存在，目录内（含子目录）无任何源码文件，
 或仅有 arch35 一个子目录且def文件声明支持ascend910b/ascend910_93（纯950等非910芯片算子不统计）。
 ut 判定：tests/ut 目录不存在，或目录内除 CMakeLists.txt 外无任何文件。
+EXAMPLES_UT_WHITELIST中的算子（按算子名匹配）全部豁免检测，不报告、不计入门禁。
 检测结果按类别汇总写入 build/check_examples_ut.csv，
 列为: 算子路径, 算子名, OPTYPE(def文件中OP_ADD声明的值), 类别。
 指定pr_filelist时（-p参数或首个位置参数为文件），仅检查pr涉及的算子，
@@ -51,6 +52,14 @@ EXAMPLE_EXTS = (".cpp", ".cc", ".py")
 ISSUE_EXAMPLES_MISSING = "examples缺失/为空"
 ISSUE_ARCH35_ONLY = "examples仅含arch35目录"
 ISSUE_UT_MISSING = "ut缺失/为空"
+
+# examples/ut 白名单：命中的算子名全部豁免检测（不报告、不写入csv、不计入门禁）。
+# 每项为算子目录名，与算子路径basename精确匹配；存量无examples/ut的算子按需登记在此。
+EXAMPLES_UT_WHITELIST = frozenset(
+    {
+        "linear_index_v2",
+    }
+)
 
 
 class OpIssue(NamedTuple):
@@ -136,17 +145,21 @@ def check_op(op_path: str) -> Optional[OpIssue]:
 
 def check_all(
     repo_root: str, op_dirs: Optional[List[str]] = None
-) -> Tuple[List[OpIssue], int]:
-    """检查算子，op_dirs为None时全仓扫描，否则仅检查指定算子目录，返回问题列表与算子总数。"""
+) -> Tuple[List[OpIssue], int, int]:
+    """检查算子，op_dirs为None时全仓扫描，否则仅检查指定算子目录，返回问题列表、算子总数与白名单豁免数。"""
     issues: List[OpIssue] = []
     total = 0
+    skipped = 0
     op_paths = op_dirs if op_dirs is not None else iter_op_dirs(repo_root)
     for op_path in op_paths:
+        if os.path.basename(op_path) in EXAMPLES_UT_WHITELIST:
+            skipped += 1
+            continue
         total += 1
         issue = check_op(op_path)
         if issue is not None:
             issues.append(issue)
-    return issues, total
+    return issues, total, skipped
 
 
 def print_report(
@@ -350,7 +363,9 @@ def main() -> int:
             f"其中直接涉及: {len(direct_dirs)}个"
         )
 
-    issues, total = check_all(repo_root, op_dirs)
+    issues, total, skipped = check_all(repo_root, op_dirs)
+    if skipped:
+        print(f"白名单豁免: {skipped}个")
     # 门禁范围：--strict时全量；PR模式默认仅直接涉及算子（依赖展开与存量缺失只提示）；
     # 全仓扫描模式默认report-only，不作为门禁
     if args.strict:
