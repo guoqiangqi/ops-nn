@@ -43,7 +43,10 @@ bool SoftmaxV2TilingAR::IsCapable()
     OP_CHECK_IF(a0_ != DIM_NUM_ONE || (enableBatchInvariant_ && reduceAxes_ != xShapeSize_ - DIM_NUM_ONE),
                 OP_LOGI(context_->GetNodeName(), "AR full load template is not capable. "), return false);
 
-    const int64_t rMaxValue = CONST_FOUR * vlFp32_ * vlFp32_;
+    OP_LOGI(context_->GetNodeName(), "vlFp32_ is --- %ld", vlFp32_);
+
+    int64_t vRegElements = 32 / sizeof(float);
+    const int64_t rMaxValue = CONST_FOUR * vRegElements * vRegElements;
     OP_CHECK_IF(r_ > rMaxValue,
                 OP_LOGI(context_->GetNodeName(),
                         "AR full load template is not capable. actual r is %ld, larger than %ld", r_, rMaxValue),
