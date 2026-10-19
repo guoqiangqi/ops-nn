@@ -580,7 +580,7 @@ function(AddOpTestCase)
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
             COMMAND cp -r ${PROJECT_SOURCE_DIR}/pooling/pool_3d_common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/pool_3d_common
-            COMMAND ${CMAKE_COMMAND} -E copy_directory ${CATLASS}/include ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass/include
+            COMMAND ${CMAKE_COMMAND} -E copy_directory ${CATLASS} ${CMAKE_BINARY_DIR}/tbe/ascendc/common/catlass/include
         )
     endif()
     if(NOT TARGET ${KERNEL_COPY_TARGET})
