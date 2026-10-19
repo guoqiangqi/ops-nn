@@ -328,6 +328,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
     __local_mem__ U* outLocalAddr = nullptr;
     if constexpr (WriteY) { outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr(); }
     __local_mem__ float* maxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr();
+    __local_mem__ T* xPostCursor = xLocalAddr;
 
     uint16_t vfLoopNum = (dataCount + VL_ - 1) / VL_;
 
@@ -354,7 +355,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
         uint32_t count = dataCount;
         if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && WriteY && !ComputeMax) {
-            __local_mem T* xPostCursor = xLocalAddr;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 uint32_t remaining = static_cast<uint32_t>(dataCount - i * VL_);
                 mask = AscendC::Reg::UpdateMask<float>(remaining);
