@@ -37,6 +37,7 @@ function(gen_aclnn_classify host_obj prefix ori_out_srcs ori_out_headers opbuild
         PACKAGE opbuild_gen_${prefix}
         OPTIONS OPS_PROTO_SEPARATE 1 OPS_PROJECT_NAME ${prefix} OPS_ACLNN_GEN ${need_gen_aclnn}
         COMPILE_OPTIONS "-I${CMAKE_SOURCE_DIR}"
+        LINK_OPTIONS "-lops_base"
         OUT_DIR ${out_src_path}
       )
       execute_process(COMMAND bash -c "rm -fr ${out_src_path}/*.ini"
