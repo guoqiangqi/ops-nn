@@ -14,7 +14,7 @@
  */
 
 #include "register/op_def_registry.h"
-// #include "version/metadef_version.h"
+#include "version/metadef_version.h"
 
 namespace ops {
 class QuantBatchMatmulV3 : public OpDef {
