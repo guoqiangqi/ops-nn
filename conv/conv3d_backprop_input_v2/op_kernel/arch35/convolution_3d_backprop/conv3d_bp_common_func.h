@@ -126,7 +126,9 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     }
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
     if (nextKIdx >= self->ctx.kIter_) {
-        if (l0aKIdx == 0) {
+        // 仅最后iterate的末K窗口头触发跨块预取: 预取EnQue后队列不再有本块后续装载,
+        // 下一块首个DeQue才必然弹到预取数据(mIter/nIter>1时早触发会被块内iterate错消费)
+        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0) {
             Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
         }
         return;

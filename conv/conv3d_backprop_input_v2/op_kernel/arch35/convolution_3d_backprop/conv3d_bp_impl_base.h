@@ -191,6 +191,10 @@ public:
         // 两个ping-pong槽的句柄(FreeTensor后地址仍有效, 复用块无新Alloc覆盖)
         DEFINE_STUCT_FIELD(uint8_t, b1KeepNext_);
         DEFINE_STUCT_FIELD(uint8_t, b1KeepActive_);
+        // 块内iterate是否为最后一个(M/N/Din三维全到尾): 跨块预取触发点仅在此iterate的
+        // 最后K窗口头发出, 保证预取EnQue后队列中不再有本块后续装载(否则预取slot会被
+        // 块内下一iterate的DeQue错消费); InitFirstIterState/AdvanceIterIndices维护。
+        DEFINE_STUCT_FIELD(uint8_t, isLastIter_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepHead_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepG2_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);

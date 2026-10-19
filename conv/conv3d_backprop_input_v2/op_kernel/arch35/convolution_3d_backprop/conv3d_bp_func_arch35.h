@@ -336,6 +336,7 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.xblkPreloadValid_ = 0;
     self->ctx.b1KeepNext_ = 0;
     self->ctx.b1KeepActive_ = 0;
+    self->ctx.isLastIter_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
@@ -976,6 +977,10 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.curDkIdx_ = 0;
     self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
     self->ctx.isFirstIter_ = false;
+    self->ctx.isLastIter_ = (self->ctx.mIter_ <= 1 && self->ctx.nIter_ <= 1 &&
+                             self->ctx.curDinIdx_ + 1 >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) ?
+                                1 :
+                                0;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -1033,6 +1038,12 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
             }
         }
     }
+    // 预判本iterate是否块内最后一个(M/N/Din全到尾): 预取触发点据此限定时机,
+    // 避免预取数据被块内后续iterate错消费(见isLastIter_字段注释)
+    self->ctx.isLastIter_ = (self->ctx.curMIdx_ + 1 >= self->ctx.mIter_ && self->ctx.curNIdx_ + 1 >= self->ctx.nIter_ &&
+                             self->ctx.curDinIdx_ + 1 >= self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_) ?
+                                1 :
+                                0;
     return true;
 }
 // 跨块A1+B1预取的武装(块间调用, 非K循环关键路径): 换入下一基本块首iterate状态,
@@ -1042,7 +1053,7 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 门控(缺一不可, 与触发点解耦后在此统一判定):
 // - 模板: NO_SPLIT + GM_TO_L1 + 非C04 + 非ENLARGE + dedy格式NCDHW(Dn2Nz路径)
 // - 运行时: 非splitK/ksCoutFullLoad/fullLoad, al1Pbuffer>1, ORDER_N, dk==1,
-//   单iterate/块(mIter_==1且nIter_==1且singleShapeDin_==1, 否则预取slot会被块内iterate错消费)
+//   任意mIter/nIter(触发点限定最后iterate末K窗口, 见ComputeL1APreLoad的isLastIter_守卫)
 // 跨块预取特性门控(供块类在调用PrefetchNextRoundA1Head之前前置判断):
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
@@ -1058,8 +1069,7 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
              self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
              self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) || self->ctx.tiling_->dk != 1 ||
-             self->ctx.tiling_->enableVecTrans != 0 || self->ctx.mIter_ != 1 || self->ctx.nIter_ != 1 ||
-             self->ctx.singleShapeDin_ != 1);
+             self->ctx.tiling_->enableVecTrans != 0 || self->ctx.singleShapeDin_ != 1);
 }
 
 template <class Intf>
@@ -1074,8 +1084,8 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
         if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                      self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                      self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-                     self->ctx.tiling_->dk != 1 || self->ctx.tiling_->enableVecTrans != 0 || self->ctx.mIter_ != 1 ||
-                     self->ctx.nIter_ != 1 || self->ctx.singleShapeDin_ != 1)) {
+                     self->ctx.tiling_->dk != 1 || self->ctx.tiling_->enableVecTrans != 0 ||
+                     self->ctx.singleShapeDin_ != 1)) {
             return;
         }
         if ASCEND_IS_AIC_SCALAR {
