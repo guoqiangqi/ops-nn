@@ -9,6 +9,8 @@
  */
 
 #include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include <list>
@@ -139,13 +141,7 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     *y_shape = *x_shape;
     auto mask_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, mask_shape);
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    OP_CHECK_IF(fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-                    ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED;);
-    if (platformInfo.str_info.short_soc_version == "Ascend950" ||
-        platformInfo.str_info.short_soc_version == "Ascend350") {
+    if (ops::IsDav3510Arch()) {
         // 950/350不支持NC1HWC0
         *mask_shape = *x_shape;
         return GRAPH_SUCCESS;
@@ -169,8 +165,15 @@ static ge::graphStatus InferShape4ReluV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static std::list<std::string> gUint1List = {"Ascend910B", "Ascend910_93", "Ascend950", "Ascend350",
-                                            "AS31XM1",    "Ascend031",    "Ascend310B"};
+static bool IsUint1MaskArch(const fe::PlatformInfo& platformInfo)
+{
+    const int32_t archType = platformInfo.soc_info.arch_type;
+    return archType == static_cast<int32_t>(Ops::Base::DAV_2201) || // Ascend910B/Ascend910_93
+           archType == static_cast<int32_t>(Ops::Base::DAV_3510) || // Ascend950/Ascend350
+           archType == static_cast<int32_t>(Ops::Base::DAV_3505) || // Ascend031
+           archType == static_cast<int32_t>(Ops::Base::DAV_3002) || // Ascend310B
+           platformInfo.str_info.short_soc_version == "AS31XM1";    // 无 NpuArch 映射，保留 soc 名兼容
+}
 
 static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
 {
@@ -182,7 +185,7 @@ static ge::graphStatus InferDataType4ReluV2(gert::InferDataTypeContext* context)
                 OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED;);
     auto inputDtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, inputDtype);
-    if (std::find(gUint1List.begin(), gUint1List.end(), platformInfo.str_info.short_soc_version) != gUint1List.end()) {
+    if (IsUint1MaskArch(platformInfo)) {
         OP_LOGD(context->GetNodeName(), "set mask dtype uint1");
         context->SetOutputDataType(1, ge::DT_UINT1);
     } else {
