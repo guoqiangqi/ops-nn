@@ -295,10 +295,10 @@ __aicore__ inline void SigmoidEigenHalf(const AscendC::LocalTensor<float>& dst,
 {
     if constexpr (sizeof(T) == 2) {
         AscendC::Exp(dst, dst, work); /* fp32 exp */
-        /* Exp -> Select 链为纯同管 V RAW（互锁实测，见 vec_helper.h）；
-         * DataCopy/Adds/Div -> RoundHalfPlane 的 HL Cast 输入侧：C4 起
-         * 裁撤（82 例 sweep 实证含 fp16 全系；V 写 -> HL Cast 读的保守
-         * PIPE_V 见 SigmoidEigenHalf 之前的形态，如需回退恢复于此）。 */
+        /* Exp -> Select 链为纯同管 V RAW（互锁实测，见 vec_helper.h），
+         * 其间无需 barrier；DataCopy/Adds/Div（V 写）-> RoundHalfPlane 的
+         * 混合 dtype Cast（V 读）边界保留 PIPE_V——同管互锁实测不覆盖
+         * mix-dtype Cast，sweep 未触发 != 竞态不存在（检视意见恢复）。 */
         /* inf -> 65504, NaN 原样保留（三缓冲 Select：dst 与两个源均不别名，
          * 本仓登记过 Select dst==src0 别名损坏，见 MergePairKS 注释） */
         AscendC::Duplicate(clipBuf, 65504.0f, work);
@@ -393,8 +393,9 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
         }
 
         /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO).
-         * 各激活函数内部均以 PIPE_ALL 收尾（VF 域 / 混合 dtype Cast 纪律），
-         * 其后的 PIPE_V 冗余，全部裁撤。 */
+         * 链间 PIPE_V：V 写（SigmoidEigenHalf 内 RoundHalfPlane 的 Cast /
+         * TanhVec 的 VF store）-> 下一激活的 V/Cast 读的边界保护，与
+         * SigmoidEigenHalf 内部同款纪律（TanhVec 两侧另有内部 PIPE_ALL）。 */
         SigmoidEigenHalf<T>(gi, t2, t3, msk, halfBuf, work);
         AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
@@ -1024,8 +1025,10 @@ __aicore__ inline void VectorCellUnit(uint32_t mIdx, uint32_t round, uint32_t j,
     StorePlane<T>(outCi, halfBuf, gci, rowOff, colOff, count, n, nPad, L.hid, work);
 
     /* co = tanh(cs_new) -> gci; o = sigmoid(o_logit + wco*cs_new); h = o * co -> gf.
-     * TanhVec/RoundHalfPlane 内部自带 PIPE_ALL（VF 域 / 混合 dtype 纪律），
-     * 其后无需再补；Mul(gf) 的 V 产出由紧随 StorePlane 的 V_MTE3 pre 对同步。 */
+     * 同步账本：TanhVec 内部两侧 PIPE_ALL（vendor Tanh 的 VF 域 store 对
+     * V/MTE3 读需全量 barrier）序住 tanh 产出；其后的 RoundHalfPlane /
+     * StorePlane 消费各有 PIPE_V 或事件对承接（见各调用点）；Mul(gf) 的
+     * V 产出由紧随 StorePlane 的 pre 对同步。 */
     vh::TanhVec(gci, cc, t1, msk, work);
     if constexpr (isHalf) {
         RoundHalfPlane<T>(gci, halfBuf, work);
