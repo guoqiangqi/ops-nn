@@ -134,11 +134,13 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         OP_LOGE(tilingContext, "totalRows <= 0");
         return ge::GRAPH_FAILED;
     }
-    // Guard the narrowing into uint32 TilingData fields: a silent truncation would corrupt
-    // channelNum/totalRows and drive wrong block/split decisions downstream.
+    // Guard the narrowing into uint32 TilingData fields, and leave headroom below UINT32_MAX for
+    // ceil(channelNum, VL) so channelNum_ + VL never wraps around (a wrap would make dCap/dTileLen
+    // collapse to 0 and the following d-chunk division divide by zero).
     constexpr int64_t kUint32Max = static_cast<int64_t>(0xFFFFFFFFu);
-    if (totalRows > kUint32Max || channelNum > kUint32Max) {
-        OP_LOGE(tilingContext, "totalRows %ld or channelNum %ld exceeds uint32 range", totalRows, channelNum);
+    constexpr int64_t kChannelNumMax = kUint32Max - static_cast<int64_t>(VL_FP32);
+    if (totalRows > kUint32Max || channelNum > kChannelNumMax) {
+        OP_LOGE(tilingContext, "totalRows %ld or channelNum %ld exceeds representable range", totalRows, channelNum);
         return ge::GRAPH_FAILED;
     }
     totalRows_ = static_cast<uint32_t>(totalRows);
