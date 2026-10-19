@@ -23,7 +23,10 @@
 // QBMM_X2_PERGROUP_PROFILE_AIC_WORK is retained as a compatibility/default
 // umbrella. Each AIC stage inherits its value unless explicitly overridden:
 //
-//   PROFILE_AIC_MTE2     GM -> L1 copies for A, B and scale
+//   PROFILE_AIC_MTE2     GM -> L1 umbrella for A, B and scale
+//     PROFILE_AIC_MTE2_A      A GM -> L1 ND2NZ copy
+//     PROFILE_AIC_MTE2_B      B GM -> L1 copy
+//     PROFILE_AIC_MTE2_SCALE  Scale GM -> L1 copy/initialization
 //   PROFILE_AIC_MTE1     L1 -> L0A/L0B LoadData
 //   PROFILE_AIC_MMAD     Cube Mmad
 //   PROFILE_AIC_FIXPIPE  L0C -> UB Fixpipe
@@ -41,19 +44,33 @@
 #endif
 
 #ifndef PROFILE_AIC_MTE2
-#define PROFILE_AIC_MTE2 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define PROFILE_AIC_MTE2 1
+#endif
+
+// Keep PROFILE_AIC_MTE2 as the compatibility umbrella. Define any child
+// explicitly to override only that MTE2 data path for profiling.
+#ifndef PROFILE_AIC_MTE2_A
+#define PROFILE_AIC_MTE2_A 1
+#endif
+
+#ifndef PROFILE_AIC_MTE2_B
+#define PROFILE_AIC_MTE2_B 0
+#endif
+
+#ifndef PROFILE_AIC_MTE2_SCALE
+#define PROFILE_AIC_MTE2_SCALE 0
 #endif
 
 #ifndef PROFILE_AIC_MTE1
-#define PROFILE_AIC_MTE1 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define PROFILE_AIC_MTE1 0
 #endif
 
 #ifndef PROFILE_AIC_MMAD
-#define PROFILE_AIC_MMAD QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define PROFILE_AIC_MMAD 0
 #endif
 
 #ifndef PROFILE_AIC_FIXPIPE
-#define PROFILE_AIC_FIXPIPE QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define PROFILE_AIC_FIXPIPE 0
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
@@ -66,6 +83,18 @@
 
 #if (PROFILE_AIC_MTE2 != 0) && (PROFILE_AIC_MTE2 != 1)
 #error "PROFILE_AIC_MTE2 must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MTE2_A != 0) && (PROFILE_AIC_MTE2_A != 1)
+#error "PROFILE_AIC_MTE2_A must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MTE2_B != 0) && (PROFILE_AIC_MTE2_B != 1)
+#error "PROFILE_AIC_MTE2_B must be 0 or 1"
+#endif
+
+#if (PROFILE_AIC_MTE2_SCALE != 0) && (PROFILE_AIC_MTE2_SCALE != 1)
+#error "PROFILE_AIC_MTE2_SCALE must be 0 or 1"
 #endif
 
 #if (PROFILE_AIC_MTE1 != 0) && (PROFILE_AIC_MTE1 != 1)

@@ -359,10 +359,13 @@ private:
                                            uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-#if PROFILE_AIC_MTE2
+#if PROFILE_AIC_MTE2_A
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
+#endif
+#if PROFILE_AIC_MTE2_B
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
-#else
+#endif
+#if !PROFILE_AIC_MTE2_A && !PROFILE_AIC_MTE2_B
         (void)tile;
         (void)kOffset;
         (void)currentK;
@@ -374,7 +377,7 @@ private:
                                       uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-#if PROFILE_AIC_MTE2
+#if PROFILE_AIC_MTE2_A
         CopyX1NdToNz(tile, kOffset, currentK, bufferId);
 #else
         (void)tile;
@@ -414,7 +417,7 @@ private:
     __aicore__ inline void CopyScale(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
-#if PROFILE_AIC_MTE2
+#if PROFILE_AIC_MTE2_SCALE
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t groupCount = CeilDiv(mm.k, tilingData_->params.groupSizeK);
         const uint64_t gmOffset = (tile.batchB * groupCount + groupIndex) * mm.n + tile.nOffset;
