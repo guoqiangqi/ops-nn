@@ -39,6 +39,8 @@ import math
 
 import numpy as np
 
+from matmul_torch_util import torch_to_numpy
+
 # 窄浮点（ml_dtypes/en_dtypes 扩展类型 dtype.kind == 'V'，issubdtype 判据
 # 不可用）在比较前无损抬升 float32：既规避 numpy>=2 跨 dtype 提升差异，
 # 也避免窄浮点 isclose 逐元素转换带来的性能损失。
@@ -88,9 +90,6 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
     Returns:
         dict: {"pass": bool, "precision": float, [error_info/diff_indices/metrics]}
     """
-    # 延迟导入：主入口在模块级 re-export 本模块，模块级反向 import 会成环
-    from matmul_golden_util import torch_to_numpy
-
     if hasattr(npu_out, "detach"):
         npu_out = torch_to_numpy(npu_out)
     if hasattr(golden_out, "detach"):
@@ -194,9 +193,6 @@ def numeric_ulp_compare(npu_out, golden_out, compare_context=None, **kwargs):
     Returns:
         dict: {"pass": bool, "precision": float}
     """
-    # 延迟导入：主入口在模块级 re-export 本模块，模块级反向 import 会成环
-    from matmul_golden_util import torch_to_numpy
-
     if hasattr(npu_out, "detach"):
         npu_out = torch_to_numpy(npu_out)
     if hasattr(golden_out, "detach"):

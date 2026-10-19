@@ -32,6 +32,7 @@ import numpy as np
 import torch
 
 from matmul_dtype_util import dtype_to_str
+from matmul_torch_util import torch_to_numpy
 
 
 # ============================================================================
@@ -85,9 +86,6 @@ def sanitize_e8m0_scale(tensor, testcase_name="unknown"):
     """
     if tensor is None or "float8_e8m0" not in str(tensor.dtype):
         return tensor
-
-    # 延迟导入：总入口在模块级 re-export 本模块，模块级反向 import 会成环
-    from matmul_golden_util import torch_to_numpy
 
     tensor_np = torch_to_numpy(tensor)
     nan_count = int(np.isnan(tensor_np.astype(np.float32)).sum())
