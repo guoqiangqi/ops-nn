@@ -622,6 +622,7 @@ bool GeluV2ONNXFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::Ma
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for GeluV2ONNXFusionPass");
     if (!IsDav3510Arch()) {
+        OPS_LOG_D(kPassName.c_str(), "Current platform is not DAV_3510, skip fusion.");
         return false;
     }
 
