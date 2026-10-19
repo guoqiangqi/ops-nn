@@ -19,7 +19,6 @@ import os
 import sys
 
 import numpy as np
-from ml_dtypes import bfloat16
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
@@ -27,7 +26,7 @@ sys.path.insert(
 import matmul_golden_util as _util
 
 
-_DTYPE_ATTR_MAP = {1: np.float16, 27: bfloat16}
+_DTYPE_ATTR_MAP = {1: np.float16, 27: _util.np_bfloat16}
 
 
 def customize_inputs(
