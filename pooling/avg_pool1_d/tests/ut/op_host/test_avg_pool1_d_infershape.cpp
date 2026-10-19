@@ -95,6 +95,21 @@ TEST_F(AvgPool1dInfershape, avg_pool1_d_floor_basic)
                      {.expectSuccess = true, .expectOutputShape = {1, 1, 4}});
 }
 
+// Scenario: ceil mode, pad_left=0, tail window start >= L: (1,1,2), ksize=1, strides=2, pads=[0,0]
+// L_out = floor((2+0+0-1+2-1)/2)+1 = 2, then (2-1)*2 >= L + pad_left = 2 -> L_out = 1
+// (PyTorch AvgPool1d ceil_mode 修正，无条件生效)
+TEST_F(AvgPool1dInfershape, avg_pool1_d_ceil_tail_window_dropped)
+{
+    DoInferShapeCase({.xShape = {1, 1, 2},
+                      .dt = ge::DT_FLOAT,
+                      .ksize = 1,
+                      .strides = 2,
+                      .pads = {0, 0},
+                      .ceilMode = true,
+                      .countIncludePad = false},
+                     {.expectSuccess = true, .expectOutputShape = {1, 1, 1}});
+}
+
 // Scenario: ceil mode, (1,2,10), ksize=3, strides=2, pads=[1,1], ceil_mode=true
 // L_out = (10+1+1-3+2-1)/2+1 = 6
 TEST_F(AvgPool1dInfershape, avg_pool1_d_ceil_mode)
@@ -145,6 +160,20 @@ TEST_F(AvgPool1dInfershape, avg_pool1_d_empty_tensor)
                       .dt = ge::DT_FLOAT16,
                       .ksize = 3,
                       .strides = 1,
+                      .pads = {0, 0},
+                      .ceilMode = false,
+                      .countIncludePad = false},
+                     {.expectSuccess = true, .expectOutputShape = {1, 1, 0}});
+}
+
+// Scenario: ksize > L_padded, L>0, floor mode, (1,1,1), ksize=2, strides=2, pads=[0,0]
+// Negative dividend (-strides < -1 < 0): L_out = floor((1-2)/2)+1 = 0
+TEST_F(AvgPool1dInfershape, avg_pool1_d_negative_dividend_floor)
+{
+    DoInferShapeCase({.xShape = {1, 1, 1},
+                      .dt = ge::DT_FLOAT16,
+                      .ksize = 2,
+                      .strides = 2,
                       .pads = {0, 0},
                       .ceilMode = false,
                       .countIncludePad = false},
