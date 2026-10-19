@@ -14,8 +14,8 @@ dtype 常量、名称解析与转换。
 
 matmul golden 公共 util 的 dtype 分类模块，包含：
   - numpy dtype 别名（ml_dtypes / en_dtypes 扩展类型）
-  - dtype 与名称字符串的映射与转换（dtype_to_str / cast_output_dtype /
-    torch_dtype_to_str / get_dtype_name）
+  - dtype 与名称字符串的映射与转换（dtype_to_str（唯一名字入口，支持
+    tensor/dtype/字符串） / cast_output_dtype）
   - dtype 相关的 cast 与精度截断动作（get_intermediate_dtype / truncate /
     hf32_truncate_np）
 
@@ -72,14 +72,84 @@ _STR_TO_DTYPE = {
 # ============================================================================
 
 
-def dtype_to_str(dtype):
-    """将 numpy dtype（类或实例）转换为字符串名称。"""
-    key = dtype
+# numpy dtype 名称规范口径：同一数据类型的不同拼写统一到 canonical 名
+_NAME_CANON = {
+    "float8_e8m0fnu": "float8_e8m0",
+}
+
+# torch dtype -> 规范名（惰性构建，避免模块级 import torch）
+_TORCH_DTYPE_TO_STR = None
+
+
+def _get_torch_dtype_to_str():
+    global _TORCH_DTYPE_TO_STR
+    if _TORCH_DTYPE_TO_STR is None:
+        import torch
+
+        table = {
+            torch.float16: "float16",
+            torch.float32: "float32",
+            torch.float64: "float64",
+            torch.bfloat16: "bfloat16",
+            torch.int8: "int8",
+            torch.int16: "int16",
+            torch.int32: "int32",
+            torch.int64: "int64",
+            torch.uint8: "uint8",
+            torch.bool: "bool",
+            torch.float8_e4m3fn: "float8_e4m3fn",
+            torch.float8_e5m2: "float8_e5m2",
+        }
+        if hasattr(torch, "hifloat8"):
+            table[torch.hifloat8] = "hifloat8"
+        if hasattr(torch, "float8_e8m0"):
+            table[torch.float8_e8m0] = "float8_e8m0"
+        if hasattr(torch, "float8_e8m0fnu"):
+            table[torch.float8_e8m0fnu] = "float8_e8m0"
+        _TORCH_DTYPE_TO_STR = table
+    return _TORCH_DTYPE_TO_STR
+
+
+def dtype_to_str(x):
+    """任意对象 -> 规范 dtype 名（None -> None）。
+
+    支持 torch.Tensor / numpy.ndarray / torch.dtype / numpy dtype（类或实例）
+    / 名称字符串；跨框架口径统一（如 torch.float8_e8m0fnu 与 en_dtypes 的
+    float8_e8m0 均归一为 "float8_e8m0"），映射表驱动，不做字符剥离。
+    """
+    if x is None:
+        return None
+
+    # 名称字符串：numpy 可解析则取规范名，否则原样透传
+    if isinstance(x, str):
+        try:
+            name = np.dtype(x).name
+        except TypeError:
+            return x
+        return _NAME_CANON.get(name, name)
+
     try:
-        key = np.dtype(dtype).type
+        import torch
+    except ModuleNotFoundError:  # pragma: no cover - 纯 numpy 环境
+        torch = None
+
+    # torch dtype -> 规范名
+    if torch is not None and isinstance(x, torch.dtype):
+        name = _get_torch_dtype_to_str().get(x)
+        if name is None:
+            raise ValueError(f"Unsupported torch dtype: {x}")
+        return name
+
+    # 张量/数组 -> 取其 dtype 递归
+    if isinstance(x, np.ndarray) or (torch is not None and isinstance(x, torch.Tensor)):
+        return dtype_to_str(x.dtype)
+
+    # numpy dtype 类/实例（含字节序变体，经 .type 归一）
+    try:
+        d = np.dtype(x)
     except TypeError:
-        pass
-    return _DTYPE_TO_STR.get(key, str(dtype))
+        raise TypeError(f"Cannot resolve dtype from {x!r}") from None
+    return _DTYPE_TO_STR.get(d.type, d.name)
 
 
 def cast_output_dtype(arr, dtype_name):
@@ -88,27 +158,6 @@ def cast_output_dtype(arr, dtype_name):
     if target is not None:
         return arr.astype(target)
     return arr.astype(dtype_name)
-
-
-def torch_dtype_to_str(dtype):
-    """将 PyTorch dtype 转换为字符串表示（如 torch.float16 → "float16"）。"""
-    import torch
-
-    dtype_map = {
-        torch.float16: "float16",
-        torch.float32: "float32",
-        torch.bfloat16: "bfloat16",
-        torch.int8: "int8",
-        torch.int32: "int32",
-    }
-    return dtype_map.get(dtype, str(dtype).replace("torch.", ""))
-
-
-def get_dtype_name(tensor):
-    """Get dtype string from torch.Tensor or numpy.ndarray."""
-    if tensor is None:
-        return None
-    return str(tensor.dtype).replace("torch.", "")
 
 
 def e8m0_to_float(arr):

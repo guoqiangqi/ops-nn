@@ -31,7 +31,6 @@ from matmul_dtype_util import (
     np_hif8,
     np_mx_scale,
     dtype_to_str,
-    torch_dtype_to_str,
 )
 
 
@@ -116,4 +115,4 @@ def out_dtype_name(out, fallback):
             return dtype_to_str(out_np.dtype)
     if isinstance(fallback, np.ndarray):
         return dtype_to_str(fallback.dtype)
-    return torch_dtype_to_str(fallback.dtype)
+    return dtype_to_str(fallback.dtype)
