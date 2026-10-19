@@ -792,6 +792,23 @@ void WeightQuantBatchMatmulV2TilingAS::SetPreLoad()
             ops::CeilDiv(static_cast<uint64_t>(matmulInfoPtr_->mSize * matmulInfoPtr_->kSize),
                          static_cast<uint64_t>(tilingData_->cubeNumBlocksN * tilingData_->cubeNumBlocksM)),
             static_cast<uint64_t>(64)); // 64 表示128B的cacheline对齐
+        // kernel侧L1布局为 WeightL1_P0 | (Bias_P0) | AL1双缓冲 | (Bias_P1) | WeightL1_P1，
+        // A可用空间为L1去除双缓冲Weight和Bias后的剩余空间，预取长度超过该空间会越界踩踏WeightL1_P1，
+        // 与AIV反量化写Weight形成竞态导致结果非确定性错误，因此aPreloadSize必须按此封顶。
+        // bias单块固定预留4KB，与DAV3510的BT(Bias Table)容量一致。
+        // 注意：本公式与kernel的L1布局强耦合（见
+        // matmul/common/cmct/block/block_mmad_a_prefetch_b_prologue.h 及
+        // op_kernel/arch35/n_first/weight_quant_batch_matmul_v2_cube_compute.h），
+        // kernel布局若调整，此处需同步修改
+        uint64_t elemSize = GetSizeByDataType(matmulInfoPtr_->aDtype);
+        uint64_t weightL1Bytes = static_cast<uint64_t>(tilingData_->matmulTiling.baseN) *
+                                 tilingData_->matmulTiling.baseK * tilingData_->matmulTiling.stepKb * elemSize;
+        uint64_t biasL1Bytes = matmulInfoPtr_->hasBias ? 4UL * KILOBYTE : 0UL;
+        uint64_t aL1Available = L1_MAX_SIZE > NUM_TWO * (weightL1Bytes + biasL1Bytes) ?
+                                    L1_MAX_SIZE - NUM_TWO * (weightL1Bytes + biasL1Bytes) :
+                                    0UL;
+        uint64_t maxPreloadSize = aL1Available / elemSize / 64UL * 64UL;
+        tilingData_->aPreloadSize = std::min(tilingData_->aPreloadSize, static_cast<uint32_t>(maxPreloadSize));
     }
 }
 
