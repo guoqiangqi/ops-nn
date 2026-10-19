@@ -501,7 +501,7 @@ aclnnStatus aclnnSwigluMxQuant(
 - swigluMode为2或3时，axis必须为-1（仅支持尾轴量化）。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，yOut的最后一维需要是2的倍数。
 - 当输出yOut的数据类型为FLOAT4_E2M1、FLOAT4_E1M2时，scaleAlg必须为0。
-- groupIndexOptional的每个元素必须为大于等于0的整数，所有元素之和必须大于0，且不能大于x经SwiGLU操作后的总行数（即SwiGLU输出yOut的总行数：activateDim为尾轴时等于x除尾轴之外剩余轴的乘积，activateDim为非尾轴时等于x总行数的一半）。
+- **groupIndexOptional 数据约束（用户侧保证）**：groupIndexOptional的每个元素必须为大于等于0的整数，所有元素之和必须大于0，且不能大于x经SwiGLU操作后的总行数（即SwiGLU输出yOut的总行数：activateDim为尾轴时等于x除尾轴之外剩余轴的乘积，activateDim为非尾轴时等于x总行数的一半）。**算子仅校验 shape 维度，不对 tensor 数据值进行运行时校验，违反数据值约束可能导致未定义行为或运行时错误。**
 - 输出yOut/mxscaleOut由调用方按接口推导的形状分配内存，算子将量化结果完整写回输出Tensor；超出groupIndexOptional所有元素之和覆盖范围的输出部分不清理，为垃圾数据。
 - 输入与输出的内存空间不能重叠，不支持原地修改（inplace）场景。
 - 算子执行过程中不修改任何输入数据。

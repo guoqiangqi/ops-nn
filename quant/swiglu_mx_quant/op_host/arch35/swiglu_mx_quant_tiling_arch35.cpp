@@ -308,6 +308,10 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
                     OP_LOGE(context_->GetNodeName(), "group_index shape[0] must be <= 256 and > 0, but got %ld.",
                             inputInfo_.groupIndexNum),
                     return ge::GRAPH_FAILED);
+
+        // 注意：此处仅校验 group_index 的 shape 维度和范围，无法校验 tensor 数据值。
+        // 文档约束的"每个元素非负、元素和大于0且不超过 SwiGLU 输出总行数"由调用方保证。
+        // 在 tiling 阶段无法访问 device tensor 数据，违反数据值约束将导致运行时错误。
     } else {
         inputInfo_.groupIndexType = 0;
         OP_LOGI(context_->GetNodeName(), "group_index does not exist");

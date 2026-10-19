@@ -102,6 +102,8 @@ graphStatus ComputeInferShape(gert::InferShapeContext* context, const gert::Shap
     int64_t groupIndexNum = 0;
     if (hasGroup) {
         groupIndexNum = groupIndexShape->GetDim(0);
+        // 注意：infershape 阶段仅校验 group_index 的 shape 维度，无法校验 tensor 数据值。
+        // 文档约束的"每个元素非负、元素和合法"由调用方保证，违反将导致运行时错误。
     }
 
     // 计算 mxscale 的倒数第二维
