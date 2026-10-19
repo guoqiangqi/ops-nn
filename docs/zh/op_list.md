@@ -950,10 +950,10 @@
   <tr>
     <td>control</td>
     <td><a href="../../control/npu_clear_float_status/README.md">npu_clear_float_status</a></td>
-    <td>√</td>
-    <td>×</td>
-    <td>×</td>
-    <td>√</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>清除NPU浮点溢出状态寄存器，输出固定8个float32零值。</td>
   </tr>
