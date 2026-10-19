@@ -642,6 +642,7 @@
     {"name":"MaxPoolWithArgmaxV3", "compute_units": ["ascend950", "ascend350"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
     {"name":"MaxPoolGradWithArgmaxV3", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name": "KlDivLossGrad", "compute_units": ["ascend950", "ascend350"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "ascend350": ["--cce-no-dcache-flush"]}},
+    {"name":"MaxPoolGradWithArgmax", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"GetPaddingOffset", "compute_units": ["ascend910b", "ascend910_93", "ascend310p"], "auto_sync": true},
     {"name":"MemSetV2", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
     {"name":"ArgMaxWithValue", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""},
