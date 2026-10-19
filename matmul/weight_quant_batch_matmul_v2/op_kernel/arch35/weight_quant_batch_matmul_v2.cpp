@@ -602,6 +602,8 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
 #endif
 #if defined(A16) && defined(WQBMMV2_S4) && defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT == FORMAT_FRACTAL_NZ)
     // ASW-VC 模板（A16W4 pergroup，weight FRACTAL_NZ）：NZ 编译变体，AIV 反量化 + AIC matmul
+    // mix 启动（1 AIC + 2 AIV），缺省为 AIC_ONLY 时 AIV 不会拉起，L1 B 区无写入
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 &&
                   SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT &&
                   ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_VC) {
