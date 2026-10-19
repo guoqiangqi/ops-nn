@@ -732,7 +732,7 @@
     <td><a href="../../activation/softshrink/README.md">softshrink</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>对输入张量应用Softshrink激活函数。</td>
@@ -950,11 +950,10 @@
   <tr>
     <td>control</td>
     <td><a href="../../control/npu_clear_float_status/README.md">npu_clear_float_status</a></td>
-    <td>√</td>
-    <td>×</td>
-    <td>×</td>
-    <td>√</td>
-    <td>√</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>清除NPU浮点溢出状态寄存器，输出固定8个float32零值。</td>
   </tr>
@@ -1783,7 +1782,7 @@
     <td><a href="../../index/broadcast_gradient_args/README.md">broadcast_gradient_args</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>接收两个输入shape，并输出两个整数向量，通过广播机制，分别得出两个输入shape在梯度计算时需要在哪些维度上进行聚合。</td>
@@ -1937,16 +1936,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>沿输入x的给定轴dim，将indices指定位置的值使用value进行非原地填充替换。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/index_fill/README.md">index_fill</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>在输入Tensor副本上指定维度dim，根据index填写特定的数value。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -3619,6 +3608,7 @@
     <td>BN3DTrainingUpdate算子用于3D BatchNorm训练流程的更新环节，结合前驱算子产出的逐通道sum和square_sum对输入做批归一化，输出归一化结果y，同时以factor为EMA权重更新running mean和running variance。</td>
   </tr>
   <tr>
+    <td>norm</td>
     <td><a href="../../norm/bn_training_reduce_grad/README.md">bn_training_reduce_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4600,16 +4590,6 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/apply_gradient_descent/README.md">apply_gradient_descent</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>用于在梯度下降训练过程中更新模型参数。</td>
-  </tr>
-  <tr>
-    <td>optim</td>
     <td><a href="../../optim/apply_fused_ema_adam/README.md">apply_fused_ema_adam</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4707,16 +4687,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>AdaptiveAvgPool3d的反向计算。</td>
-  </tr>
-  <tr>
-    <td>pooling</td>
-    <td><a href="../../pooling/adaptive_max_pool2d/README.md">adaptive_max_pool2d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>根据输入的output_size计算每次kernel的大小，对输入x进行2维最大池化操作，输出池化后的值y和索引indices。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -5770,6 +5740,16 @@
   </tr>
   <tr>
     <td>vfusion</td>
+    <td><a href="../../vfusion/modulate/README.md">modulate</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现特征的自适应缩放（scale）和平移（shift）。</td>
+  </tr>
+  <tr>
+    <td>vfusion</td>
     <td><a href="../../vfusion/multi_scale_deformable_attention_grad/README.md">multi_scale_deformable_attention_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5957,8 +5937,7 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
-	    <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
-	  </tr>
+  </tr>
 	  <tr>
     <td>optim</td>
     <td><a href="../../optim/inplace_apply_proximal_gradient_descent/README.md">inplace_apply_proximal_gradient_descent</a></td>
