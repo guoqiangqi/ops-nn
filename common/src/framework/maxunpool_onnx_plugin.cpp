@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 #include "op_nn_proto_extend.h"
 #include "index/scatter_elements/op_graph/scatter_elements_proto.h"
 
@@ -21,43 +23,52 @@ constexpr int I_INDEX = 1;
 constexpr int OUTPUT_SHAPE_INDEX = 2;
 } // namespace
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
 
-static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxUnpool");
-    int n = node->input_size();
+    int n = static_cast<int>(op_src.GetInputsSize());
     std::vector<int> kernel_shape = {};
     std::vector<int> pads = {};
     std::vector<int> strides = {};
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                kernel_shape.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    if (attr_name == "kernel_shape" && attr.value("type", 0) == 7) {
+                        for (const auto& v : ints_arr) {
+                            kernel_shape.push_back(static_cast<int>(v.get<int64_t>()));
+                        }
+                    } else if (attr_name == "pads" && attr.value("type", 0) == 7) {
+                        for (const auto& v : ints_arr) {
+                            pads.push_back(static_cast<int>(v.get<int64_t>()));
+                        }
+                    } else if (attr_name == "strides" && attr.value("type", 0) == 7) {
+                        for (const auto& v : ints_arr) {
+                            strides.push_back(static_cast<int>(v.get<int64_t>()));
+                        }
+                    }
+                }
             }
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                pads.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                strides.push_back(attr.ints(i));
-            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     if (kernel_shape.empty()) {
         OP_LOGE(op_dest.GetName().c_str(), "node must have attr kernel_shape");
         return FAILED;
     }
-
     if (pads.size() == 0) {
         pads.resize(kernel_shape.size() * 2, 0);
     }
@@ -68,7 +79,7 @@ static Status ParseParamsMaxUnpool(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("kernel_shape", kernel_shape);
     op_dest.SetAttr("pads", pads);
     op_dest.SetAttr("strides", strides);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.DynamicInputRegister("x", n);
     op_dest.DynamicOutputRegister("y", 1);
     return SUCCESS;
@@ -220,7 +231,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::9::MaxUnpool", "ai.onnx::11::MaxUnpool", "ai.onnx::12::MaxUnpool",
                    "ai.onnx::13::MaxUnpool", "ai.onnx::14::MaxUnpool", "ai.onnx::15::MaxUnpool",
                    "ai.onnx::16::MaxUnpool", "ai.onnx::17::MaxUnpool", "ai.onnx::18::MaxUnpool"})
-    .ParseParamsFn(ParseParamsMaxUnpool)
+    .ParseParamsByOperatorFn(ParseParamsMaxUnpool)
     .ParseOpToGraphFn(ParseOpToGraphMaxUnpool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
