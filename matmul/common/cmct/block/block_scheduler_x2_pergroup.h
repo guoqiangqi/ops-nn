@@ -10,7 +10,7 @@
 
 /*!
  * \file block_scheduler_x2_pergroup.h
- * \brief CMCT selector specialization preserving the MC62 N-fast batch traversal.
+ * \brief MC62 N-fast baseline traversal with optional fixed-M A-full-load reuse.
  */
 #pragma once
 #include "block_scheduler_policy.h"
@@ -28,6 +28,7 @@ public:
         uint32_t baseM;
         uint32_t baseN;
         QbmmX2PerGroupDataParams batch;
+        bool aFullLoad{false};
     };
 
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
@@ -49,8 +50,17 @@ public:
         }
         const uint64_t batchC = next_ / tilesPerBatch_;
         const uint64_t inBatch = next_ % tilesPerBatch_;
-        const uint64_t mOffset = (inBatch / nCount_) * params_.baseM;
-        const uint64_t nOffset = (inBatch % nCount_) * params_.baseN;
+        uint64_t mOffset = (inBatch / nCount_) * params_.baseM;
+        uint64_t nOffset = (inBatch % nCount_) * params_.baseN;
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+        if (params_.aFullLoad) {
+            // The selection gate guarantees batch=1 and step_%mCount_=0.
+            // Like perchannel A-full-load, pin M=blockIdx%mCount_ and
+            // advance only N on subsequent rounds. Do not split the M tail.
+            mOffset = (inBatch % mCount_) * params_.baseM;
+            nOffset = (inBatch / mCount_) * params_.baseN;
+        }
+#endif
         tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
                 QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),

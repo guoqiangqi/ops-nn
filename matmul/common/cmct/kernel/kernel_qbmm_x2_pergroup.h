@@ -39,9 +39,10 @@ public:
         groupCount_ = (mm.k + tilingData_->params.groupSizeK - 1) / tilingData_->params.groupSizeK;
         ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
-        typename BlockSchedulerOp::Params scheduleParams{mm.baseM, mm.baseN, tilingData_->params};
-        BlockSchedulerOp scheduler(shape, scheduleParams);
         groupMmad_.Init(params.args, tilingData_, pipe);
+        typename BlockSchedulerOp::Params scheduleParams{
+            mm.baseM, mm.baseN, tilingData_->params, groupMmad_.IsAFullLoad()};
+        BlockSchedulerOp scheduler(shape, scheduleParams);
         epilogue_.Init(params.args, tilingData_, pipe);
         Process(epilogue_, scheduler);
     }

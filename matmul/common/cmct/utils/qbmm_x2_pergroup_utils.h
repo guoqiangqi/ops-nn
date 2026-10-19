@@ -13,6 +13,7 @@
  * \brief Shared MC62 X2 per-group parameters, weight traits and UB-slot synchronization.
  */
 #pragma once
+#include "qbmm_x2_pergroup_config.h"
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
 
@@ -62,7 +63,9 @@
 // choreography remains in place.
 //
 // QBMM_X2_PERGROUP_PROFILE_AIC_WORK is retained as a compatibility/default
-// umbrella. Each AIC stage inherits its value unless explicitly overridden:
+// umbrella. MTE2/MTE1/MMAD/FIXPIPE inherit it unless explicitly overridden;
+// the A/B/scale leaves inherit PROFILE_AIC_MTE2 unless overridden themselves.
+// Define overrides before including this header, pass -D, or edit defaults.
 //
 //   PROFILE_AIC_MTE2     GM -> L1 umbrella for A, B and scale
 //     PROFILE_AIC_MTE2_A      A GM -> L1 ND2NZ copy
@@ -78,40 +81,40 @@
 //
 // All Wait/Set events, CV handshakes and loop control remain enabled in every
 // combination. AIV work is controlled independently below. Any combination
-// other than all five stage switches being 1 is profiling-only and produces
+// other than all six leaf stage switches being 1 is profiling-only and produces
 // intentionally invalid output.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
 #endif
 
 #ifndef PROFILE_AIC_MTE2
-#define PROFILE_AIC_MTE2 1
+#define PROFILE_AIC_MTE2 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 
 // Keep PROFILE_AIC_MTE2 as the compatibility umbrella. Define any child
 // explicitly to override only that MTE2 data path for profiling.
 #ifndef PROFILE_AIC_MTE2_A
-#define PROFILE_AIC_MTE2_A 1
+#define PROFILE_AIC_MTE2_A PROFILE_AIC_MTE2
 #endif
 
 #ifndef PROFILE_AIC_MTE2_B
-#define PROFILE_AIC_MTE2_B 1
+#define PROFILE_AIC_MTE2_B PROFILE_AIC_MTE2
 #endif
 
 #ifndef PROFILE_AIC_MTE2_SCALE
-#define PROFILE_AIC_MTE2_SCALE 1
+#define PROFILE_AIC_MTE2_SCALE PROFILE_AIC_MTE2
 #endif
 
 #ifndef PROFILE_AIC_MTE1
-#define PROFILE_AIC_MTE1 1
+#define PROFILE_AIC_MTE1 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 
 #ifndef PROFILE_AIC_MMAD
-#define PROFILE_AIC_MMAD 1
+#define PROFILE_AIC_MMAD QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 
 #ifndef PROFILE_AIC_FIXPIPE
-#define PROFILE_AIC_FIXPIPE 1
+#define PROFILE_AIC_FIXPIPE QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK

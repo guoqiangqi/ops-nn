@@ -18,6 +18,7 @@
 #include <algorithm>
 
 #include "base_block_calculator.h"
+#include "matmul/common/cmct/utils/qbmm_x2_pergroup_config.h"
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "log/log.h"
@@ -152,11 +153,11 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()));
+            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -268,8 +269,8 @@ void X2PerGroupTiling::CalcUsedCoreNum()
 
 bool X2PerGroupTiling::CalcL1Tiling()
 {
-    // L1 holds one base block along M and N. SRS 4.1.3.4 does not pin these, so follow what the
-    // other strategies do; only iterbatch differs, and that is because it full-loads A.
+    // Streaming/per-tile windows span one baseM/baseN block. A-full-load also
+    // retains one M block, but keeps its complete K resident across N tiles.
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
@@ -294,6 +295,9 @@ bool X2PerGroupTiling::CalcL1Tiling()
 
 bool X2PerGroupTiling::CanFullKLoad() const
 {
+    if (CanAFullLoad()) {
+        return true;
+    }
     if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
         inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
@@ -314,6 +318,37 @@ bool X2PerGroupTiling::CanFullKLoad() const
     const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
     const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
     return slotBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::CanAFullLoad() const
+{
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+    // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
+    // No serialized flag is added: kernel and scheduler select the mode from
+    // the same shape, launch dimension and L1 capacity.
+    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+        inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
+        !(mCnt_ == 1UL || mCnt_ == 2UL || mCnt_ == 4UL) ||
+        aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
+        nCnt_ <= aicoreParams_.aicNum / mCnt_) {
+        return false;
+    }
+    constexpr uint64_t dataBlock = 32UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : 64UL);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, 64UL) / 2UL;
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t bsSlotBytes = ops::CeilAlign(
+        ops::CeilAlign(bBytes, dataBlock) + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return aBytes <= 256UL * 1024UL && aBytes <= aicoreParams_.l1Size / 2UL &&
+           aBytes + bsSlotBytes * 2UL <= aicoreParams_.l1Size;
+#else
+    return false;
+#endif
 }
 
 // SRS 4.1.2.1 guarantees every L1 half carries a whole number of group boundaries, so one kL1 tile

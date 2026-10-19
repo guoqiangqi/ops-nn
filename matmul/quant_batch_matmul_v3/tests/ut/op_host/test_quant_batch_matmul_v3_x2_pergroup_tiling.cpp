@@ -34,6 +34,7 @@
 
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "matmul/common/cmct/utils/qbmm_x2_pergroup_config.h"
 
 using namespace std;
 using namespace ut_str;
@@ -174,6 +175,23 @@ const X2PerGroupCsvLoadResult& GetCases()
         }
         if (res.cases.empty()) {
             res.errors.push_back("no valid case loaded from: " + casePath);
+        }
+        // Cover reuse/fallback and the capacity boundary where two A copies
+        // do not fit but one resident A plus two B/scale windows still fits.
+        for (bool transB : {false, true}) {
+            const std::string suffix = transB ? "_t1" : "_t0";
+            res.cases.push_back({"a_full_reuse" + suffix, 35, 2048, 13056, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
+            res.cases.push_back({"a_full_single_a_budget" + suffix, 35, 3072, 13056, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
+            res.cases.push_back({"a_full_over_budget_fallback" + suffix, 35, 3200, 13056, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
+            res.cases.push_back({"a_full_no_n_reuse" + suffix, 35, 2048, 2048, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
+            res.cases.push_back({"a_full_two_m_tiles" + suffix, 128, 2048, 13056, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
+            res.cases.push_back({"a_full_four_m_tiles" + suffix, 256, 2048, 13056, 128,
+                                 ge::DT_INT4, 2, 0, false, transB, false, true});
         }
         return res;
     }();
@@ -318,8 +336,16 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             const uint64_t bBytes = align(baseN, c.transB ? 16UL : 64UL) * align(c.k, 64UL) / 2UL;
             const uint64_t scaleOffset = align(align(aBytes, 32UL) + bBytes, 32UL);
             const uint64_t fullSlotBytes = align(scaleOffset + groupCnt * align(baseN, 16UL) * 8UL, 32UL);
+            const uint64_t mCnt = (c.m + baseM - 1UL) / baseM;
+            const uint64_t nCnt = (c.n + baseN - 1UL) / baseN;
+            const bool aFullLoad = QBMM_X2_PERGROUP_A_FULL_LOAD && (c.rank == 2 || c.batch == 1) &&
+                                   (mCnt == 1UL || mCnt == 2UL || mCnt == 4UL) &&
+                                   16UL >= mCnt && 16UL % mCnt == 0UL && nCnt > 16UL / mCnt &&
+                                   aBytes <= 256UL * 1024UL && aBytes <= 1048576UL / 2UL &&
+                                   aBytes + (fullSlotBytes - aBytes) * 2UL <= 1048576UL;
             const auto& mm = tilingData->matmulTiling;
-            if (fullSlotBytes * 2UL <= 1048576UL && static_cast<uint64_t>(c.n) <= 0xFFFFFFFFUL / 8UL) {
+            if ((aFullLoad || fullSlotBytes * 2UL <= 1048576UL) &&
+                static_cast<uint64_t>(c.n) <= 0xFFFFFFFFUL / 8UL) {
                 EXPECT_EQ(mm.kAL1, align(c.k, baseK)) << "case: " << c.name << " must select full K";
                 EXPECT_EQ(mm.kBL1, mm.kAL1);
                 EXPECT_EQ(mm.scaleKL1, groupCnt);

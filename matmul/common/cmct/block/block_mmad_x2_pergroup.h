@@ -137,6 +137,8 @@ public:
         tilingData_ = tilingData;
         pipe_ = pipe;
         l0PingPong_ = 0U;
+        aFullLoad_ = false;
+        aFullLoaded_ = false;
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
             // Each ping/pong slot owns its event for the whole kernel. FetchEventID
             // does not reserve IDs and would return the same ID for both slots.
@@ -182,8 +184,8 @@ public:
         fullKSegmentK_ = static_cast<uint64_t>(mm.baseK) * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
 #endif
         if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
-            // Full-K slots alternate between output tiles, not between groups.
-            // Budget the physical NZ padding and ALL scale rows in both slots.
+            // Full-K B/scale windows alternate between output tiles, not
+            // groups. Include NZ padding and ALL scale rows in the budget.
             const uint64_t fullAElements = alignedL1M_ * Align(mm.k, aC0);
             const uint64_t fullBElements = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) * Align(mm.k, bC0);
             const uint64_t fullBOffset = Align(fullAElements * sizeof(int8_t), DATA_BLOCK_BYTES);
@@ -191,14 +193,34 @@ public:
                 fullBOffset + CeilDiv(fullBElements, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
             const uint64_t fullSlotBytes = Align(
                 fullScaleOffset + groupCount_ * alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+            const uint64_t mCount = CeilDiv(mm.m, mm.baseM);
+            const uint64_t nCount = CeilDiv(mm.n, mm.baseN);
+            const uint64_t coreCount = AscendC::GetBlockNum();
+            // Match X2PerGroupTiling::CanAFullLoad: fixed M per core, at least
+            // one N-reuse round, and the same 256 KiB A cap as perchannel.
+            const uint64_t aBytes = fullBOffset;
+            const uint64_t bsSlotBytes = fullSlotBytes - aBytes;
+            aFullLoad_ = tilingData_->params.batchC == 1UL &&
+                         (mCount == 1UL || mCount == 2UL || mCount == 4UL) &&
+                         coreCount >= mCount && coreCount % mCount == 0UL &&
+                         nCount > coreCount / mCount && aBytes <= 256UL * 1024UL &&
+                         aBytes <= AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER &&
+                         aBytes + bsSlotBytes * DOUBLE_BUFFER <= AscendC::TOTAL_L1_SIZE &&
+                         kL1_ >= mm.k && mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
+#endif
             fullKLoad_ = kL1_ >= mm.k && fullSlotBytes * DOUBLE_BUFFER <= AscendC::TOTAL_L1_SIZE &&
                          mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
+            fullKLoad_ = fullKLoad_ || aFullLoad_;
             if (fullKLoad_) {
                 aL1Elements_ = fullAElements;
                 bL1Elements_ = fullBElements;
                 bL1ByteOffset_ = fullBOffset;
                 scaleL1ByteOffset_ = fullScaleOffset;
-                l1BufferBytes_ = fullSlotBytes;
+                // Reuse layout: A | B0,allScales0 | B1,allScales1.
+                // b/scale offsets include A once; only the B/scale stride
+                // repeats. The normal path retains two complete A/B slots.
+                l1BufferBytes_ = aFullLoad_ ? fullSlotBytes - fullBOffset : fullSlotBytes;
             }
         }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
@@ -213,6 +235,11 @@ public:
         }
 #endif
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
+    }
+
+    __aicore__ inline bool IsAFullLoad() const
+    {
+        return aFullLoad_;
     }
 
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
@@ -379,7 +406,7 @@ private:
         // window, whose storage is protected separately by inputEvent_.
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[readyPhase]);
 #if PROFILE_AIC_MTE2_A
-        CopyX1NdToNz(tile, kOffset, currentK, fullKBufferId_, kOffset);
+        CopyInputsA(tile, kOffset, currentK, fullKBufferId_, kOffset);
 #endif
 #if PROFILE_AIC_MTE2_B
         weightCopy_.Copy(GetB1(fullKBufferId_), tile, kOffset, currentK,
@@ -430,6 +457,11 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA1(uint8_t bufferId)
     {
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+        if (aFullLoad_) {
+            return l1_.template ReinterpretCast<int8_t>();
+        }
+#endif
         return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
     }
 
@@ -450,7 +482,7 @@ private:
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
 #if PROFILE_AIC_MTE2_A
-        CopyX1NdToNz(tile, kOffset, currentK, bufferId);
+        CopyInputsA(tile, kOffset, currentK, bufferId);
 #endif
 #if PROFILE_AIC_MTE2_B
         weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
@@ -471,6 +503,24 @@ private:
     __aicore__ inline void ReleaseInputs(uint8_t bufferId)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
+    }
+
+    __aicore__ inline void CopyInputsA(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
+                                       uint8_t bufferId, uint64_t l1KOffset = 0UL)
+    {
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+        if (aFullLoad_) {
+            if (!aFullLoaded_) {
+                // First input-ready marker also covers this entire A copy.
+                // Scheduler pins batchA/mOffset for this core, so A remains
+                // read-only until End; no extra/reused event ID is needed.
+                CopyX1NdToNz(tile, 0UL, tilingData_->matmulTiling.k, 0U);
+                aFullLoaded_ = true;
+            }
+            return;
+        }
+#endif
+        CopyX1NdToNz(tile, kOffset, currentK, bufferId, l1KOffset);
     }
 
     __aicore__ inline void CopyX1NdToNz(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
@@ -763,6 +813,8 @@ private:
     uint64_t fullKSegmentIndex_{0};
 #endif
     bool fullKLoad_{false};
+    bool aFullLoad_{false};
+    bool aFullLoaded_{false};
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
     uint8_t l0cBufferCount_{1};

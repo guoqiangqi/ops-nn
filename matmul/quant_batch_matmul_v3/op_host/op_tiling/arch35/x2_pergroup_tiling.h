@@ -60,8 +60,11 @@ private:
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
-    // A8W4 full-K A/B plus all scale rows, with two complete L1 slots.
+    // A8W4 full-K A/B plus all scales: two complete slots, or one resident A
+    // plus two B/scale windows when cross-N reuse is selected.
     bool CanFullKLoad() const;
+    // One resident A plus two full-K B/all-scale windows, fixed M per core.
+    bool CanAFullLoad() const;
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
     // a single group does not fit (SRS 4.1.2.3).
     uint64_t CalcL1StepK() const;
