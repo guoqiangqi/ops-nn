@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 #include "error_util.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_shape_range_context.h"
 #include "graph/utils/type_utils.h"
@@ -828,11 +829,32 @@ static ge::graphStatus InferShapeRangeForDepthwiseConv2D(gert::InferShapeRangeCo
             Shape2String(*ranges.yShapeRange->GetMax()).c_str());
     return ge::GRAPH_SUCCESS;
 }
+// RT1.0 outputDataType: 量化输入输出 INT32，其余与输入一致（对齐 nn_calculation_ops.cc）。
+static ge::graphStatus InferDataTypeForDepthwiseConv2D(gert::InferDataTypeContext* context)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE("DepthwiseConv2D", "%s is nullptr!", "context"), return ge::GRAPH_FAILED);
+    const ge::DataType xDtype = context->GetInputDataType(X_IDX_DEPTHWISE);
+    ge::DataType yDtype = xDtype;
+    switch (xDtype) {
+        case ge::DT_INT8:
+        case ge::DT_INT4:
+        case ge::DT_INT16:
+            yDtype = ge::DT_INT32;
+            break;
+        default:
+            yDtype = xDtype;
+            break;
+    }
+    OP_LOGD(context->GetNodeName(), "Infer xDtype[%d] yDtype[%d].", static_cast<int32_t>(xDtype),
+            static_cast<int32_t>(yDtype));
+    return context->SetOutputDataType(Y_IDX_DEPTHWISE, yDtype);
+}
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(DepthwiseConv2D)
     .InferShape(Ops::NN::Conv::InferShapeForDepthwiseConv2D)
     .InferShapeRange(Ops::NN::Conv::InferShapeRangeForDepthwiseConv2D)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForDepthwiseConv2D)
     .PrivateAttr(DepthwiseConv2DInfer::PADDING, DepthwiseConv2DInfer::DEFAULT_ATTR_VAL_PADDING)
     .PrivateAttr(DepthwiseConv2DInfer::AUTO_PAD, DepthwiseConv2DInfer::DEFAULT_ATTR_VAL_AUTOPAD);
 } // namespace NN

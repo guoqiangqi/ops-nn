@@ -19,6 +19,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
+#include "infer_datatype_context_faker.h"
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -345,4 +346,162 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, nullInferShapeRangeContext)
     auto* inferRangeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2D")->infer_shape_range;
     ASSERT_NE(inferRangeFunc, nullptr);
     ASSERT_EQ(inferRangeFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, stridesSizeNot4Fail)
+{
+    DepthwiseInferOpt opt;
+    opt.strides = {1, 1, 1};
+    std::string y;
+    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, dilationsSizeNot4Fail)
+{
+    DepthwiseInferOpt opt;
+    opt.dilations = {1, 1};
+    std::string y;
+    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, xYFormatMismatchFail)
+{
+    DepthwiseInferOpt opt;
+    opt.xFmt = ge::FORMAT_NCHW;
+    opt.yFmt = ge::FORMAT_NHWC;
+    std::string y;
+    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+}
+
+// RT1.0 零张量路径：filterN/filterC 为 0 时输出通道为 0
+TEST_F(DepthwiseConv2DRuntimeInferShape, filterNZeroTensorSuccess)
+{
+    std::string y;
+    ASSERT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {0, 1, 3, 3}, &y), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(y, "[1, 0, 222, 222]");
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, filterCZeroTensorSuccess)
+{
+    std::string y;
+    ASSERT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {4, 0, 3, 3}, &y), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(y, "[1, 0, 222, 222]");
+}
+
+// 零张量动态下界：输入 range 下界为 0 时输出 range 下界保持 0 而非 1
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferShapeRangeZeroTensorLowerBound)
+{
+    DepthwiseInferOpt opt;
+    std::string yMin;
+    std::string yMax;
+    ASSERT_EQ(RunDepthwiseRange({1, 4, 0, 5}, {1, 4, 10, 20}, {4, 1, 3, 3}, {4, 1, 3, 3}, &yMin, &yMax, opt),
+              ge::GRAPH_SUCCESS);
+    // H: low=(0-2-1)+1=-2→下界0；high=(10-2-1)+1=8。W: low=(5-2-1)+1=3；high=(20-2-1)+1=18
+    ASSERT_EQ(yMin, "[1, 4, 0, 3]");
+    ASSERT_EQ(yMax, "[1, 4, 8, 18]");
+}
+
+// SAME + H/W 上界未知：输出上界保持 -1
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferShapeRangeSameUnknownHigh)
+{
+    DepthwiseInferOpt opt;
+    opt.strides = {1, 1, 1, 1};
+    opt.padding = "SAME";
+    std::string yMin;
+    std::string yMax;
+    ASSERT_EQ(RunDepthwiseRange({1, 4, 1, 1}, {1, 4, -1, -1}, {4, 1, 3, 3}, {4, 1, 3, 3}, &yMin, &yMax, opt),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yMin, "[1, 4, 1, 1]");
+    ASSERT_EQ(yMax, "[1, 4, -1, -1]");
+}
+
+// HWCN filter 的 range 推导（NHWC 输出排布）
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferShapeRangeHwcnFilter)
+{
+    DepthwiseInferOpt opt;
+    opt.xFmt = ge::FORMAT_NHWC;
+    opt.wFmt = ge::FORMAT_HWCN;
+    opt.yFmt = ge::FORMAT_NHWC;
+    opt.dataFormat = "NHWC";
+    std::string yMin;
+    std::string yMax;
+    ASSERT_EQ(RunDepthwiseRange({1, 8, 8, 4}, {1, 16, 16, 4}, {3, 3, 4, 1}, {3, 3, 4, 1}, &yMin, &yMax, opt),
+              ge::GRAPH_SUCCESS);
+    // H: (8-2-1)+1=6 ~ (16-2-1)+1=14；W 同；C=filterN*filterC=4
+    ASSERT_EQ(yMin, "[1, 6, 6, 4]");
+    ASSERT_EQ(yMax, "[1, 14, 14, 4]");
+}
+
+static ge::graphStatus RunDepthwiseInferDataType(ge::DataType xDtype, ge::DataType& yDtype)
+{
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, xDtype, ge::FORMAT_NCHW, ge::FORMAT_RESERVED)
+                      .NodeInputTd(1, xDtype, ge::FORMAT_NCHW, ge::FORMAT_RESERVED)
+                      .NodeOutputTd(0, xDtype, ge::FORMAT_NCHW, ge::FORMAT_RESERVED)
+                      .Build();
+    auto* inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2D")->infer_datatype;
+    const ge::graphStatus ret = inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>());
+    if (ret == ge::GRAPH_SUCCESS) {
+        yDtype = holder.GetContext<gert::InferDataTypeContext>()->GetOutputDataType(0);
+    }
+    return ret;
+}
+
+// RT1.0 outputDataType 规则：INT8/INT4/INT16 量化输入输出 INT32，其余与输入一致
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeInt8ToInt32)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_INT8, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_INT32);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeInt4ToInt32)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_INT4, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_INT32);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeInt16ToInt32)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_INT16, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_INT32);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeFp16Passthrough)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_FLOAT16, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_FLOAT16);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeBf16Passthrough)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_BF16, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_BF16);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeFp32Passthrough)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_FLOAT, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_FLOAT);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, inferDataTypeHifloat8Passthrough)
+{
+    ge::DataType yDtype = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunDepthwiseInferDataType(ge::DT_HIFLOAT8, yDtype), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(yDtype, ge::DT_HIFLOAT8);
+}
+
+TEST_F(DepthwiseConv2DRuntimeInferShape, nullInferDataTypeContext)
+{
+    auto* inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("DepthwiseConv2D")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+    ASSERT_EQ(inferDataTypeFunc(nullptr), ge::GRAPH_FAILED);
 }
