@@ -12,8 +12,9 @@
  * \brief
  */
 
+#include <algorithm>
+#include <cstdint>
 #include "batch_norm_grad_v3_tiling.h"
-#include "batch_norm_grad_v3_ra_tiling_common.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -83,6 +84,92 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t THREE = 3;
 static constexpr int64_t BASIC_FACTOR = 64;
+
+// File-local capacity calculations used by the RA tiling implementations.
+namespace {
+inline int64_t RARecomputeBytesPerChannel(int64_t rDim, int64_t rFactor)
+{
+    int64_t blockCount = Ops::Base::CeilDiv(rDim, rFactor);
+    int64_t cacheCount = blockCount <= 1 ? 1 : ULONG_BIT_LEN - __builtin_clzl(blockCount - 1);
+    return FLOAT_BYTE_NUMBER * DOUBLE_BUFFER * (THREE * rFactor + THREE + TWO * cacheCount);
+}
+
+inline void CalcRARecomputeLoopFactors(int64_t blockFactor, int64_t rDim, uint64_t ubSize, int64_t& aFactor,
+                                       int64_t& aFactorAligned, int64_t& rFactor)
+{
+    if (blockFactor <= BASIC_FACTOR || rDim < BASIC_FACTOR) {
+        return;
+    }
+    constexpr int64_t MIN_R_FACTOR = 16;
+    int64_t maxChannels = static_cast<int64_t>(ubSize) / RARecomputeBytesPerChannel(rDim, MIN_R_FACTOR);
+    maxChannels = maxChannels / BASIC_FACTOR * BASIC_FACTOR;
+    if (maxChannels < BASIC_FACTOR) {
+        return;
+    }
+    // Keep a whole core's channels together when possible; otherwise split only
+    // after filling the UB budget at the minimum binary-reduction row count.
+    aFactor = std::min(blockFactor, maxChannels);
+    aFactorAligned = Ops::Base::CeilAlign(aFactor, BASIC_FACTOR);
+    while (rFactor > MIN_R_FACTOR &&
+           aFactorAligned * RARecomputeBytesPerChannel(rDim, rFactor) > static_cast<int64_t>(ubSize)) {
+        rFactor /= TWO;
+    }
+}
+
+inline int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int64_t binaryRows, int64_t dtypeSize,
+                                         int64_t weightDtypeSize, uint64_t blockSize, uint64_t ubSize,
+                                         int64_t& loopFactorAligned, int64_t vectorChannels = 0)
+{
+    int64_t loopFactor = 0;
+    loopFactorAligned = 0;
+    for (int64_t factor = 1; factor <= blockFactor; ++factor) {
+        int64_t factorAligned = static_cast<int64_t>(
+                                    Ops::Base::CeilDiv(static_cast<uint64_t>(factor * dtypeSize), blockSize) *
+                                    blockSize) /
+                                dtypeSize;
+        int64_t totalBytes = rDim * factorAligned * dtypeSize * DOUBLE_BUFFER * THREE +
+                             factorAligned * FLOAT_BYTE_NUMBER * DOUBLE_BUFFER * TWO +
+                             factorAligned * weightDtypeSize * DOUBLE_BUFFER * THREE +
+                             binaryRows * factorAligned * FLOAT_BYTE_NUMBER * TWO;
+        if (static_cast<uint64_t>(totalBytes) > ubSize) {
+            break;
+        }
+        loopFactor = factor;
+        loopFactorAligned = factorAligned;
+    }
+    // Prefer full fp32 vectors when a narrower vector-aligned tile needs no
+    // extra C loops. This is a performance choice after the exact UB check.
+    if (vectorChannels > 0 && loopFactor < blockFactor) {
+        int64_t vectorFactor = loopFactor / vectorChannels * vectorChannels;
+        if (vectorFactor > 0 &&
+            Ops::Base::CeilDiv(blockFactor, vectorFactor) == Ops::Base::CeilDiv(blockFactor, loopFactor)) {
+            loopFactor = vectorFactor;
+            loopFactorAligned = static_cast<int64_t>(
+                                    Ops::Base::CeilDiv(static_cast<uint64_t>(loopFactor * dtypeSize), blockSize) *
+                                    blockSize) /
+                                dtypeSize;
+        }
+    }
+    return loopFactor;
+}
+} // namespace
+
+namespace Bngv3RA {
+bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels, int64_t inputBytes,
+                                  uint64_t liveFeatureArrays)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr || rows <= 0 || channels <= 0 || inputBytes <= 0 || liveFeatureArrays == 0) {
+        return false;
+    }
+    uint64_t l2Bytes = 0;
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Bytes);
+    return l2Bytes > 0 && static_cast<uint64_t>(rows) > l2Bytes /
+                                                            (liveFeatureArrays * static_cast<uint64_t>(inputBytes)) /
+                                                            static_cast<uint64_t>(channels);
+}
+} // namespace Bngv3RA
 
 template <typename TilingData>
 bool SetRABlockFactorsCommon(TilingData& tilingData, int64_t aDim, int64_t dtypeSize, uint32_t coreNum,
@@ -787,8 +874,8 @@ bool BatchNormGradV3TilingBase::CanUsePackedRAFullLoad(int64_t& groups) const
     int64_t aligned = 0;
     // InitBuffer uses two P/2-row fp32 scratch tensors; G<=4 uses register-only reductions.
     int64_t binaryRows = groups > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
-    return Bngv3RA::CalcRAFullLoadALoopFactor(vlFp32, groups, binaryRows, ge::GetSizeByDataType(dyDtype),
-                                              ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
+    return CalcRAFullLoadALoopFactor(vlFp32, groups, binaryRows, ge::GetSizeByDataType(dyDtype),
+                                     ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) == vlFp32;
 }
 
 bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
@@ -812,8 +899,8 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
     // reduces entirely in registers and allocates no scratch tensors.
     int64_t binaryRows = r1Dim > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
     int64_t aLoopFactorAligned = 0;
-    int64_t aLoopFactor = Bngv3RA::CalcRAFullLoadALoopFactor(
-        aBlockFactor, r1Dim, binaryRows, dtypeSize, weightDtypeSize, blockSize, ubSize, aLoopFactorAligned, vlFp32);
+    int64_t aLoopFactor = CalcRAFullLoadALoopFactor(aBlockFactor, r1Dim, binaryRows, dtypeSize, weightDtypeSize,
+                                                    blockSize, ubSize, aLoopFactorAligned, vlFp32);
     if (aLoopFactor <= 0) {
         return false; // 一个通道的整条 R 都装不下，全载无解
     }
@@ -845,8 +932,8 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
     int64_t recomputeAFactor = BASIC_FACTOR;
     int64_t recomputeAFactorAligned = BASIC_FACTOR;
     int64_t recomputeRFactor = BASIC_FACTOR;
-    Bngv3RA::CalcRARecomputeLoopFactors(aBlockFactor, r1Dim, ubSize, recomputeAFactor, recomputeAFactorAligned,
-                                        recomputeRFactor);
+    CalcRARecomputeLoopFactors(aBlockFactor, r1Dim, ubSize, recomputeAFactor, recomputeAFactorAligned,
+                               recomputeRFactor);
     return recomputeRFactor == BASIC_FACTOR / TWO;
 }
 
@@ -899,12 +986,12 @@ void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize
     int64_t tailALoopFactorAligned = 0;
     int64_t binaryRows = rDim_ > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
 
-    int64_t mainALoopFactor = Bngv3RA::CalcRAFullLoadALoopFactor(tilingData.get_mainBlockFactor(), rDim_, binaryRows,
-                                                                 dtypeSize, weightDtypeSize, blockSize, ubSize,
-                                                                 mainALoopFactorAligned, vlFp32);
-    int64_t tailALoopFactor = Bngv3RA::CalcRAFullLoadALoopFactor(tilingData.get_tailBlockFactor(), rDim_, binaryRows,
-                                                                 dtypeSize, weightDtypeSize, blockSize, ubSize,
-                                                                 tailALoopFactorAligned, vlFp32);
+    int64_t mainALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_mainBlockFactor(), rDim_, binaryRows, dtypeSize,
+                                                        weightDtypeSize, blockSize, ubSize, mainALoopFactorAligned,
+                                                        vlFp32);
+    int64_t tailALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_tailBlockFactor(), rDim_, binaryRows, dtypeSize,
+                                                        weightDtypeSize, blockSize, ubSize, tailALoopFactorAligned,
+                                                        vlFp32);
 
     tilingData.set_mainALoopFactor(mainALoopFactor);
     tilingData.set_mainALoopFactorAligned(mainALoopFactorAligned);
@@ -993,12 +1080,11 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::DoOpTiling()
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to set RA block factors."),
                     return ge::GRAPH_FAILED);
 
-    Bngv3RA::CalcRARecomputeLoopFactors(tilingData.get_mainBlockFactor(), rDim_, ubSize, aLoopFactor,
-                                        aLoopFactorAligned, rLoopFactor);
-    OP_TILING_CHECK(
-        aLoopFactorAligned * Bngv3RA::RARecomputeBytesPerChannel(rDim_, rLoopFactor) > static_cast<int64_t>(ubSize),
-        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "RA recompute UB budget exceeded."),
-        return ge::GRAPH_FAILED);
+    CalcRARecomputeLoopFactors(tilingData.get_mainBlockFactor(), rDim_, ubSize, aLoopFactor, aLoopFactorAligned,
+                               rLoopFactor);
+    OP_TILING_CHECK(aLoopFactorAligned * RARecomputeBytesPerChannel(rDim_, rLoopFactor) > static_cast<int64_t>(ubSize),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "RA recompute UB budget exceeded."),
+                    return ge::GRAPH_FAILED);
 
     // ub tiling
     int64_t rLoopTimes = rDim_ / rLoopFactor;
