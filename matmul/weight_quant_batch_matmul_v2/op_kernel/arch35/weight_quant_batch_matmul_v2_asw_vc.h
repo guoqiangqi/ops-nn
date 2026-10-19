@@ -139,17 +139,23 @@ private:
     template <bool sync = true>
     __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm);
     // AIC 侧跨核同步：等待/通知 AIV
+    // mode4 下 AIV 的 flag 按 subBlockIdx 错开 FLAG_ID_MAX：1:2 时每个 AIC 配对 2 个 AIV，
+    // 需等/通知两个 flag；1:1 时只有 1 个 AIV，操作第二个 flag 会永久阻塞/计数泄漏
     __aicore__ inline void WaitAivToAic()
     {
 #ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+        if (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM) {
+            CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIV_AIC_FLAG + FLAG_ID_MAX);
+        }
         CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIV_AIC_FLAG);
 #endif
     }
     __aicore__ inline void SetAicToAiv()
     {
 #ifndef __CCE_KT_TEST__
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+        if (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM) {
+            CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIC_AIV_FLAG + FLAG_ID_MAX);
+        }
         CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE1>(SYNC_AIC_AIV_FLAG);
 #endif
     }
@@ -214,7 +220,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, const void* tilingData)
 {
     tiling_ = static_cast<const VCTiling*>(tilingData);
-    blockIdx_ = GetBlockIdx();
+    // AIV 核号需除以 task ratio 折算成配对的 AIC 核号，否则分到的 tile 错位（reg_base 同款处理）
+    blockIdx_ = ASCEND_IS_AIV ? (GetBlockIdx() / AscendC::GetTaskRation()) : GetBlockIdx();
     // AIV/AIC 共用的形状与 L1 布局参数（两侧必须完全一致）
     baseM_ = tiling_->baseM;
     baseN_ = tiling_->baseN;

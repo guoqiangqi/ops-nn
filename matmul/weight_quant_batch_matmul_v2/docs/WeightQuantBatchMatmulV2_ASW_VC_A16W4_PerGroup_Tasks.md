@@ -53,7 +53,7 @@ T5 (P2) ──> T6,T7 ──> T16          T10 ──^
 ### T4 tiling key 宏与 selector
 - **内容**：`op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h`：
   1. 新增 `#define WQBMMV2_SUB_ALGO_ASW_VC 9`，加入 `SUB_ALGORITHM` 的 `ASCENDC_TPL_UINT_DECL` 值列表；
-  2. `__CUBE_S8S4_S4S4__` 段新增 `ASCENDC_TPL_ARGS_SEL`（设计文档 3.4：MIX_AIC_1_2、ALGORITHM=VECTOR_ANTIQUANT、TRANS_A/B=0、ANTIQUANT_TYPE=PER_GROUP、QUANT_TYPE=NONE、IS_WEIGHT_NZ=1、HAS_BIAS={0,1}，绑定新 tiling struct）。
+  2. `__CUBE_S8S4_S4S4__` 段新增 `ASCENDC_TPL_ARGS_SEL`（设计文档 3.4：MIX_AIC_1_1、ALGORITHM=VECTOR_ANTIQUANT、TRANS_A/B=0、ANTIQUANT_TYPE=PER_GROUP、QUANT_TYPE=NONE、IS_WEIGHT_NZ=1、HAS_BIAS={0,1}，绑定新 tiling struct）。
 - **验收**：NZ 编译变体生成 2 个 kernel 实例（HAS_BIAS×1）；`ASCENDC_TPL_SEL` 展开无冲突
 - **工作量**：1
 
@@ -116,7 +116,7 @@ T5 (P2) ──> T6,T7 ──> T16          T10 ──^
   4. **VF 反量化** `AntiQuantInt4NzPergroupVf`：以 reg_base `AntiQuantComputeKNGroupWeightNz` 为蓝本（n1→group→128 元素三层循环，`DIST_UNPACK4_B8`/`CAST_S4_TO_F16_TRAIT`/`DIST_BLK` scale 广播/`DIST_NORM_B16` 存储），按 T2 结论选择直写 TSCM 或 UB 中转；输出布局 `n1*(kL1*16) + k*16 + n0`；
   5. **尾块置零**：K 尾块（curK%16≠0）与 N 尾块（singleN%16≠0）的部分 mask（ZEROING）置零，mask 值预生成于 UB（复用 `ubAntiQuantScaleMaskBuffer_` 机制）；
   6. **跨核同步封装**：`SetAivToAic/WaitAicToAiv`（CrossCoreFlag，SYNC_MODE4，flag id = l1BufId 0~3）；
-  7. **AIV 主循环** `VecIterate`：kL1Iter/curK 序列与 AIC `Iterate` 完全一致（含首 tile 半块预热），首轮 `l1BufNum_` 个 buffer 免等；2 个 AIV 按 n1 块二分（`GetSubBlockIdx`）；
+  7. **AIV 主循环** `VecIterate`：kL1Iter/curK 序列与 AIC `Iterate` 完全一致（含首 tile 半块预热），首轮 `l1BufNum_` 个 buffer 免等；按 `GetTaskRation()` 自适应：1:2 时 2 个 AIV 按 n1 块二分（`GetSubBlockIdx`），1:1 时单 AIV 处理整条带；
   8. **batch/滑窗对齐**：复用 `WeightQuantBmmAswBlock` 的 `UpdateBasicIndex/UpdateBlockParams` 序列。
 - **依赖**：T1、T2（方案结论）、T3（groupSize 字段）
 - **验收**：仿真单测：给定 int4 NZ + fp32 scale 输入，L1 B 区数据与参考反量化结果逐元素一致（含 K/N 尾块 pad 为 0）

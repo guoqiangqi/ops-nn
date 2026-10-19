@@ -186,7 +186,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASWVC::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
-    // 每个 block 含 1 AIC + 2 AIV（MIX_AIC_1_2），blockDim 与 ASW 一致为 usedCoreNum 个 block
+    // 本平台每个 block 含 1 AIC + 1 AIV（MIX_AIC_1_1），blockDim 与 ASW 一致为 usedCoreNum 个 block
     context_->SetBlockDim(basicTiling_.usedCoreNum);
     context_->GetRawTilingData()->SetDataSize(vcTilingDataSize_);
     return ge::GRAPH_SUCCESS;
