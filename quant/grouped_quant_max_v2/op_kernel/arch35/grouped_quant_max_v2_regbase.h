@@ -592,7 +592,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeOwnedD
     {
         AscendC::Reg::RegTensor<float> vregFloat;
         AscendC::Reg::RegTensor<T> vregOut;
-        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(1);
+        uint32_t count = 1;
+        AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(count);
         AscendC::Reg::MaskReg maskU8 = AscendC::Reg::CreateMask<uint8_t>();
         AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloat, maxAddr);
         if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
