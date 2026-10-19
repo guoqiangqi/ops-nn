@@ -1374,17 +1374,13 @@ Status Conv2DTransposeFixpipeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         // from the original fixpipe pass)
         if (outputDesc.GetDataType() == ge::DT_FLOAT) {
             outputDesc.SetDataType(ge::DT_FLOAT16);
-            outputDesc.SetOriginDataType(ge::DT_FLOAT16);
         } else if (outputDesc.GetDataType() == ge::DT_INT32) {
             outputDesc.SetDataType(ge::DT_INT8);
-            outputDesc.SetOriginDataType(ge::DT_INT8);
         }
         if (outputDesc1.GetDataType() == ge::DT_FLOAT) {
             outputDesc1.SetDataType(ge::DT_FLOAT16);
-            outputDesc1.SetOriginDataType(ge::DT_FLOAT16);
         } else if (outputDesc1.GetDataType() == ge::DT_INT32) {
             outputDesc1.SetDataType(ge::DT_INT8);
-            outputDesc1.SetOriginDataType(ge::DT_INT8);
         }
 
         // detect the removable Transpose successor of the output path (migrated from the
