@@ -32,6 +32,9 @@ $$
 out(x) = \begin{cases} x, & x\gt threshold \\ value, & otherwise \end{cases}
 $$
 
+> [!NOTE]说明
+> 当输入self中的元素为NaN，或threshold为NaN时，比较判定按不成立处理，输出保留输入x的值（与PyTorch torch.threshold行为一致）。
+
 ## 函数原型
 
 - aclnnThreshold和aclnnInplaceThreshold实现相同的功能，使用区别如下，请根据自身实际场景选择合适的算子。
@@ -115,7 +118,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
       <td>表示阈值，公式中的输入threshold。</td>
-      <td>-</td>
+      <td><ul><li>必选，无默认值。</li><li>数值域无限制，任意标量值均可传入，特殊值（如NaN）的输出行为见约束说明。</li><li>传入后转换为self的数据类型参与计算，标量数据类型可与self不同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -125,7 +128,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value（aclScalar*）</td>
       <td>输入</td>
       <td>表示输入self的元素小于阈值时的返回值，公式中的输入value。</td>
-      <td>-</td>
+      <td><ul><li>必选，无默认值。</li><li>数值域无限制，任意标量值均可传入。</li><li>传入后转换为self的数据类型参与计算，标量数据类型可与self不同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>-</td>
       <td>-</td>
@@ -135,7 +138,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>表示输出张量，公式中的输出out。</td>
-      <td>shape需要与self一致。</td>
+      <td><ul><li>shape需要与self一致。</li><li>数据类型需可由self的数据类型转换得到。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT32、INT8、UINT8、INT16、INT64</td>
       <td>ND</td>
       <td>0-8</td>
@@ -193,15 +196,12 @@ aclnnStatus aclnnInplaceThreshold(
       <td>传入的self、threshold、value或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>self的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self和threshold、value不满足数据类型推导规则。</td>
-    </tr>
-      <tr>
-      <td>self与threshold、value推导后的数据类型无法转换为指定输出out的类型。</td>
+      <td>self的数据类型无法转换为指定输出out的数据类型。</td>
     </tr>
       <tr>
       <td>self和out的shape超过8维，或者两者shape不一致。</td>
@@ -323,12 +323,9 @@ aclnnStatus aclnnInplaceThreshold(
       <td>传入的selfRef、threshold或value是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>selfRef的数据类型不在支持的范围之内。</td>
-    </tr>
-    <tr>
-      <td>selfRef和threshold、value不满足数据类型推导规则。</td>
     </tr>
     <tr>
       <td>selfRef的shape超过8维。</td>
@@ -384,6 +381,10 @@ aclnnStatus aclnnInplaceThreshold(
   - aclnnThreshold&aclnnInplaceThreshold默认确定性实现。
 
 - 当输入是INT32类型时，数值不在[-16777216, 16777216]范围内，会存在精度误差。
+
+- 当输入self中的元素为NaN，或threshold为NaN时，比较判定按不成立处理，输出保留输入x的值（与PyTorch torch.threshold行为一致）。
+
+- 输入self与输出out的数据格式为ND。
 
 ## 调用示例
 
@@ -661,9 +662,10 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // inplace接口的计算结果写回self，需要从selfDeviceAddr拷贝结果
     auto inplaceSize = GetShapeSize(selfShape);
     std::vector<float> inplaceResultData(inplaceSize, 0);
-    ret = aclrtMemcpy(inplaceResultData.data(), inplaceResultData.size() * sizeof(inplaceResultData[0]), outDeviceAddr,
+    ret = aclrtMemcpy(inplaceResultData.data(), inplaceResultData.size() * sizeof(inplaceResultData[0]), selfDeviceAddr,
                       inplaceSize * sizeof(inplaceResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < inplaceSize; i++) {
