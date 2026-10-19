@@ -191,6 +191,33 @@ TEST_F(INTrainingUpdateGradTiling, accept_fp16_input)
     EXPECT_EQ(key, 100000U);
 }
 
+// ---------------- 32B 行对齐：C0*sizeof(T) 非 32B 倍数时按填充行步长计容量 ----------------
+
+// fp32 C0=4（行 16B，UB 内填充到 32B 行距）：小归约仍走 full-load
+TEST_F(INTrainingUpdateGradTiling, tilingkey_full_load_misaligned_c0_fp32)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(2, 2, 2, 8, 8, 4, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 100000U);
+}
+
+// fp16 C0=8（行 16B，UB 内填充到 32B 行距）：小归约走 full-load
+TEST_F(INTrainingUpdateGradTiling, tilingkey_full_load_misaligned_c0_fp16)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(2, 2, 2, 8, 8, 8, key, ge::DT_FLOAT16), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 100000U);
+}
+
+// fp32 C0=4、reduceR=2000：紧凑布局放得下 UB，但填充行距(32B/行)放不下 -> 降级 stream。
+// 若按紧凑足迹误判 full-load，内核逐行寄存器加载会因行地址未 32B 对齐在设备上崩溃。
+TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_when_padded_rows_exceed_ub)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1, 1, 50, 40, 4, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 200000U);
+}
+
 // ---------------- 反向：非法输入必须被校验拒绝 ----------------
 
 // dy 的 dtype 非 fp16/fp32
