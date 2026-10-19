@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "rt_soc_spec_stub.h"
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "es_nn_ops.h"
@@ -30,6 +31,7 @@ class AscendQuantV2ScatterFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
+        ut::SetUtNpuArch("3510");
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -41,6 +43,7 @@ protected:
 
     void SetUp() override
     {
+        ut::SetUtNpuArch("3510");
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;

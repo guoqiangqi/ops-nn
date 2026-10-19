@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "rt_soc_spec_stub.h"
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "ge/compliant_node_builder.h"
@@ -173,6 +174,8 @@ BuiltGraph BuildSoftmaxGradGraph(DataType dtype, const vector<int64_t>& dims, in
 
 void SetPlatform(const string& soc)
 {
+    // 同步设置 rtGetSocSpec 桩：Ascend950/Ascend350 为 dav_3510，其余按各自 arch（如 910_93 → 2201）
+    ut::SetUtNpuArch(soc == "Ascend950" || soc == "Ascend350" ? "3510" : "2201");
     PlatformInfo platformInfo;
     OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;

@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "rt_soc_spec_stub.h"
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "es_nn_ops.h"
@@ -32,6 +33,7 @@ class PReluGradFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
+        ut::SetUtNpuArch("3510");
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -43,6 +45,7 @@ protected:
 
     void SetUp() override
     {
+        ut::SetUtNpuArch("3510");
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
@@ -204,6 +207,7 @@ TEST_F(PReluGradFusionPassTest, prelu_grad_fusion_950_success)
 
 TEST_F(PReluGradFusionPassTest, prelu_grad_fusion_unsupported_platform_fail)
 {
+    ut::SetUtNpuArch("2201"); // Ascend910_93 对应 dav_2201，非 3510
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;

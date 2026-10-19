@@ -39,6 +39,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
 
     add_executable(${OP_GRAPH_UT_EXE}
         ${INFERSHAPE_STUB_FILES}
+        ${INFERSHAPE_STUB_DIR}/rt_soc_spec_stub.cpp
         test_op_graph_main.cpp
     )
 
