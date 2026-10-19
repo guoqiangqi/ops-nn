@@ -12,6 +12,7 @@
 #include <cstring>
 #include <map>
 #include <gtest/gtest.h>
+#include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
 #define private public
 #include "platform/platform_info.h"
@@ -23,6 +24,7 @@ using namespace ge;
 using Builder = ge::es::CompliantNodeBuilder;
 class TestPass : public ops::MatmulQuantToFixpipeFusionPass {
 public:
+    using MatmulQuantToFixpipeFusionPass::Fuse;
     using MatmulQuantToFixpipeFusionPass::Run;
 };
 
@@ -156,7 +158,8 @@ protected:
     Status Run()
     {
         CustomPassContext context;
-        return pass.Run(graph, context);
+        // Test graph rewriting independently of other suites' process-wide ACL version stubs.
+        return pass.Fuse(graph, context);
     }
     Status TextAttr(GNode& node, const char* key, const char* text)
     {
@@ -597,4 +600,19 @@ TEST_F(FixpipeFusionTest, ExtraUnconnectedInputSlotIsNotCounted)
     EXPECT_EQ(Run(), GRAPH_SUCCESS);
 }
 
+TEST_F(FixpipeFusionTest, RuntimeVersionGate)
+{
+    Build();
+    int32_t version = 0;
+    char component[] = "ge-compiler";
+    const bool supported = aclsysGetVersionNum(component, &version) == 0 && version >= 90200000;
+    CustomPassContext context;
+    const auto nodeCount = graph->GetAllNodes().size();
+    EXPECT_EQ(pass.Run(graph, context), supported ? GRAPH_SUCCESS : GRAPH_NOT_CHANGED);
+    if (!supported) {
+        EXPECT_EQ(graph->GetAllNodes().size(), nodeCount);
+        EXPECT_NE(graph->FindNodeByName("m"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("q"), nullptr);
+    }
+}
 } // namespace

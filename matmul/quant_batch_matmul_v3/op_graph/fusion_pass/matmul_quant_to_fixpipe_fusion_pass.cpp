@@ -528,7 +528,15 @@ std::vector<Match> Matches(const GraphPtr& graph, bool threeNodes)
 
 ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
-    if (!IsTargetVersion() || !graph || !graph->IsValid()) {
+    if (!IsTargetVersion()) {
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    return Fuse(graph, context);
+}
+
+ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassContext& context)
+{
+    if (!graph || !graph->IsValid()) {
         return ge::GRAPH_NOT_CHANGED;
     }
     context.SetPassName(PASS_NAME);
