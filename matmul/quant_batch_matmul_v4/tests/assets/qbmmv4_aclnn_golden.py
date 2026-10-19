@@ -44,17 +44,7 @@ sys.path.insert(
 )
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from matmul_golden_util import (
-    nz_to_nd,
-    dtype_to_str,
-    torch_to_numpy,
-    torch_dtype_to_str,
-    write_back,
-    u64_to_deq_scale,
-    u64_to_offset,
-    sanitize_e8m0_scale,
-    generate_u64_scale,
-)
+import matmul_golden_util as _util
 from qbmmv4_kernel_golden import (
     qbmmv4_kernel_compute,
     FP8_INPUT_DTYPE,
@@ -106,7 +96,7 @@ def _to_np(*tensors):
         elif isinstance(t, np.ndarray):
             result.append(t)
         else:
-            result.append(torch_to_numpy(t))
+            result.append(_util.torch_to_numpy(t))
     return tuple(result)
 
 
@@ -118,10 +108,10 @@ def _out_dtype(out, fallback):
     if out is not None:
         (out_np,) = _to_np(out)
         if out_np is not None:
-            return dtype_to_str(out_np.dtype)
+            return _util.dtype_to_str(out_np.dtype)
     if isinstance(fallback, np.ndarray):
-        return dtype_to_str(fallback.dtype)
-    return torch_dtype_to_str(fallback.dtype)
+        return _util.dtype_to_str(fallback.dtype)
+    return _util.torch_dtype_to_str(fallback.dtype)
 
 
 def _out_shape(out):
@@ -142,7 +132,7 @@ def _nz_to_nd_if_needed(tensor_np, tensor_idx, kwargs):
     storage_shapes = kwargs.get("tensor_storage_shapes", ())
     ori_shape = storage_shapes[tensor_idx] if len(storage_shapes) > tensor_idx else None
     if ori_shape is not None and tuple(tensor_np.shape) != tuple(ori_shape):
-        tensor_np = nz_to_nd(tensor_np, ori_shape)
+        tensor_np = _util.nz_to_nd(tensor_np, ori_shape)
     return tensor_np
 
 
@@ -160,8 +150,8 @@ def _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np):
       else
           -> l0op::QuantBatchMatmulV3
     """
-    x1_dt = dtype_to_str(x1_np.dtype)
-    x2_dt = dtype_to_str(x2_np.dtype)
+    x1_dt = _util.dtype_to_str(x1_np.dtype)
+    x2_dt = _util.dtype_to_str(x2_np.dtype)
 
     # isA8W4Float: FP8 x FP4 (MX 或 T_CG)
     if x1_dt in FP8_INPUT_DTYPE and x2_dt in FP4_INPUT_DTYPE:
@@ -173,8 +163,8 @@ def _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np):
         and x2_dt == "int8"
         and x1_scale_np is not None
         and x2_scale_np is not None
-        and dtype_to_str(x1_scale_np.dtype) == "float32"
-        and dtype_to_str(x2_scale_np.dtype) == "float32"
+        and _util.dtype_to_str(x1_scale_np.dtype) == "float32"
+        and _util.dtype_to_str(x2_scale_np.dtype) == "float32"
         and x1_scale_np.ndim == x1_np.ndim
         and x2_scale_np.ndim == x2_np.ndim
     ):
@@ -187,11 +177,11 @@ def _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np):
         and x1_scale_np is not None
         and x2_scale_np is not None
         and x2_offset_np is not None
-        and dtype_to_str(x1_scale_np.dtype) == "float32"
+        and _util.dtype_to_str(x1_scale_np.dtype) == "float32"
         and x1_scale_np.ndim >= 2
-        and dtype_to_str(x2_scale_np.dtype) == "float32"
+        and _util.dtype_to_str(x2_scale_np.dtype) == "float32"
         and x2_scale_np.ndim >= 2
-        and dtype_to_str(x2_offset_np.dtype) == "float16"
+        and _util.dtype_to_str(x2_offset_np.dtype) == "float16"
         and x2_offset_np.ndim >= 2
     ):
         return True
@@ -257,11 +247,11 @@ def _decode_u64_scale(scale_np):
     """UINT64/int64 scale 解码为 float32 deq_scale + offset。"""
     if scale_np is None:
         return scale_np, None
-    scale_dt = dtype_to_str(scale_np.dtype)
+    scale_dt = _util.dtype_to_str(scale_np.dtype)
     if scale_dt not in ("uint64", "int64"):
         return scale_np, None
-    deq_scale = u64_to_deq_scale(scale_np)
-    offset = u64_to_offset(scale_np)
+    deq_scale = _util.u64_to_deq_scale(scale_np)
+    offset = _util.u64_to_offset(scale_np)
     return deq_scale, offset
 
 
@@ -289,7 +279,7 @@ def _v3_compute(
     pertoken_scale = x1_scale_np
 
     if scale is not None:
-        scale_dt = dtype_to_str(scale.dtype)
+        scale_dt = _util.dtype_to_str(scale.dtype)
         if scale_dt in ("uint64", "int64"):
             deq_scale, u64_offset = _decode_u64_scale(scale)
             scale = deq_scale
@@ -300,7 +290,7 @@ def _v3_compute(
     if out_dtype:
         temp_kwargs["output_dtypes"] = [out_dtype]
     if scale is not None:
-        temp_kwargs["scale_dtype"] = dtype_to_str(scale.dtype)
+        temp_kwargs["scale_dtype"] = _util.dtype_to_str(scale.dtype)
     if out_shapes:
         temp_kwargs["output_shapes"] = out_shapes
         temp_kwargs["output_ori_shapes"] = out_shapes
@@ -342,24 +332,24 @@ def _customize_inputs_impl(x1, x2, x1Scale, x2Scale, yScale, bias, **kwargs):
     for tensor in [x1, x2, x1Scale, x2Scale]:
         if tensor is None:
             continue
-        cleaned = sanitize_e8m0_scale(tensor, testcase_name)
+        cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
         if cleaned is not tensor:
-            write_back(tensor, cleaned)
+            _util.write_back(tensor, cleaned)
 
     # 2. UINT64 scale 生成
     for tensor in [x2Scale, yScale]:
         if tensor is None:
             continue
         if isinstance(tensor, np.ndarray):
-            tensor_dt = dtype_to_str(tensor.dtype)
+            tensor_dt = _util.dtype_to_str(tensor.dtype)
         else:
             tensor_dt = str(tensor.dtype).replace("torch.", "")
         if tensor_dt in ("uint64", "int64"):
             tensor_shape = tuple(tensor.shape)
-            new_scale = generate_u64_scale(tensor_shape)
+            new_scale = _util.generate_u64_scale(tensor_shape)
             if tensor_dt == "int64":
                 new_scale = new_scale.astype(np.int64)
-            write_back(tensor, new_scale)
+            _util.write_back(tensor, new_scale)
 
 
 # ============================================================================

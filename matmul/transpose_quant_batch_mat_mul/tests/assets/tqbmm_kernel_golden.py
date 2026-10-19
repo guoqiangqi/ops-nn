@@ -48,7 +48,6 @@ sys.path.insert(
 )
 
 import matmul_golden_util as _util
-from matmul_golden_util import pack_u64_scale, u64_to_deq_scale
 
 # CANN dtype enum -> numpy dtype for the "dtype" attribute (DT_FLOAT16 / DT_BF16).
 _DTYPE_ATTR_MAP = {1: np.float16, 27: _util.np_bfloat16}
@@ -85,7 +84,7 @@ def _kc_matmul(x1, x2, x1_scale, x2_scale, is_hifp8_mode):
     if is_hifp8_mode:
         if x2_scale is not None:
             if x2_scale.dtype in (np.int64, np.uint64):
-                x2_scale = u64_to_deq_scale(x2_scale)
+                x2_scale = _util.u64_to_deq_scale(x2_scale)
             mm_out = mm_out * x2_scale.astype(np.float32).reshape(1, 1, -1)
         return mm_out
 
@@ -253,7 +252,7 @@ class TransposeQuantBatchMatMulTestSpec:
                 .uniform(-5, 5, x2_scale.shape)
                 .astype(np.float32)
             )
-            x2_scale = pack_u64_scale(fp32_scale).astype(x2_scale.dtype)
+            x2_scale = _util.pack_u64_scale(fp32_scale).astype(x2_scale.dtype)
 
         return x1, x2, bias, x1_scale, x2_scale
 

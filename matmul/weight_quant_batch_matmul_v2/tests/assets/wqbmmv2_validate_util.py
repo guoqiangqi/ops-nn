@@ -18,6 +18,7 @@ WQBMMV2 950 (DAV_3510) 参数约束校验（op 专属，原 matmul_quant_util �
 import os
 import sys
 import warnings
+from importlib import import_module
 
 _common = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "../../../common/tests/st/arch35"
@@ -25,7 +26,7 @@ _common = os.path.join(
 if _common not in sys.path:
     sys.path.insert(0, _common)
 
-from matmul_golden_util import get_dtype_name  # noqa: E402
+_util = import_module("matmul_golden_util")
 
 
 def validate_wqbmmv2_constraints(
@@ -46,11 +47,11 @@ def validate_wqbmmv2_constraints(
     Supports both kernel (input_formats) and aclnn (tensor_formats) kwargs.
     """
     testcase_name = kwargs.get("testcase_name", "unknown")
-    x_dtype = get_dtype_name(x)
-    weight_dtype = get_dtype_name(weight)
-    scale_dtype = get_dtype_name(antiquant_scale)
-    offset_dtype = get_dtype_name(antiquant_offset)
-    bias_dtype = get_dtype_name(bias)
+    x_dtype = _util.get_dtype_name(x)
+    weight_dtype = _util.get_dtype_name(weight)
+    scale_dtype = _util.get_dtype_name(antiquant_scale)
+    offset_dtype = _util.get_dtype_name(antiquant_offset)
+    bias_dtype = _util.get_dtype_name(bias)
 
     formats = kwargs.get("input_formats") or kwargs.get("tensor_formats")
     weight_format = formats[1] if formats and len(formats) > 1 else "ND"
@@ -62,12 +63,12 @@ def validate_wqbmmv2_constraints(
     if quant_scale is not None:
         warnings.warn(
             f"[{testcase_name}] 950 does not support quantScale, must be null. "
-            f"Got dtype={get_dtype_name(quant_scale)}"
+            f"Got dtype={_util.get_dtype_name(quant_scale)}"
         )
     if quant_offset is not None:
         warnings.warn(
             f"[{testcase_name}] 950 does not support quantOffset, must be null. "
-            f"Got dtype={get_dtype_name(quant_offset)}"
+            f"Got dtype={_util.get_dtype_name(quant_offset)}"
         )
 
     if (is_fp4_weight or is_fp8_weight) and antiquant_offset is not None:
