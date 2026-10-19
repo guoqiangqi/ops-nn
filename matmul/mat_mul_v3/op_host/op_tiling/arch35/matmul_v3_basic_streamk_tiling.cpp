@@ -140,6 +140,15 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         if (singleCoreMaxRoundTmp > 1) {
             continue;
         }
+        // SK执行路径要求候选baseM/baseN不超过256：超出时DoOpTiling尾部的kValueMax(L0A容量/max(base)按baseK对齐)
+        // 会退化为0使baseK=0，并在CalL1Tiling中触发除零，此类候选直接跳过
+        uint64_t baseKAlignValue = !args.isATrans || args.isBTrans ? BASIC_BLOCK_SIZE_128 / args.aDtypeSize :
+                                                                     BASIC_BLOCK_SIZE_16;
+        uint64_t kValueMax = ops::FloorAlign(
+            L0A_SIZE_2 / DB_SIZE / args.aDtypeSize / std::max(runInfoTmp.baseM, runInfoTmp.baseN), baseKAlignValue);
+        if (kValueMax == 0UL) {
+            continue;
+        }
         double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
         double negPerf = GetNegPerf(compileInfo, args, kCnt, mCntTmp * nCntTmp * kCnt, platformInfo);
         double curCubePerf = runInfoTmp.baseM * runInfoTmp.baseN *
