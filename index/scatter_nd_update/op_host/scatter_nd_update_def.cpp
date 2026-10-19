@@ -138,6 +138,7 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                  ge::FORMAT_ND, ge::FORMAT_ND});
+        // test...................
         aicoreConfigArch35Hif4.Output("var")
             .ParamType(REQUIRED)
             .DataType({ge::DT_INT64,         ge::DT_INT8,          ge::DT_FLOAT,         ge::DT_FLOAT16,
