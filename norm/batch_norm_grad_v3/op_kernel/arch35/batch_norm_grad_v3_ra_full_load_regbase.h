@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "batch_norm_grad_v3_common.h"
+#include "batch_norm_grad_v3_rc_packed_common.h"
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
@@ -26,7 +27,7 @@ using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MemType;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
+template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool PACKED = false>
 class BatchNormGradV3RAFullLoad {
 public:
     int64_t outputMask_ = OUTPUT_MASK_ALL;
@@ -63,6 +64,13 @@ public:
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         rDim_ = baseTilingData.r1Dim;
         aDim_ = baseTilingData.aDim;
+        originalR_ = rDim_;
+        if constexpr (PACKED) {
+            while (packedK_ * TWO * aDim_ <= VL_FP32) {
+                packedK_ *= TWO;
+            }
+            rDim_ = CeilDiv(originalR_, packedK_);
+        }
         numBlocks = tilingData->numBlocks;
         mainBlockCount = tilingData->mainBlockCount;
         mainBlockFactor = tilingData->mainBlockFactor;
@@ -135,36 +143,42 @@ public:
     }
 
 public:
-    __aicore__ inline void ProcessBlock(const int64_t gmOffset, const int64_t factor, const int64_t stride)
+    __aicore__ inline void ProcessBlock(const int64_t gmOffset, const int64_t channelFactor, const int64_t stride)
     {
+        const int64_t factor = PACKED ? channelFactor * packedK_ : channelFactor;
+        const uint32_t channels = channelFactor;
+        const uint16_t k = packedK_;
         /* Process one Block */
         // load dy
         LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
-        CopyIn(dy, dyGm_[gmOffset], rDim_, factor, stride, aDim_);
+        LoadInput(dy, dyGm_[gmOffset], channelFactor, stride);
         dyInQue_.EnQue(dy);
         dy = dyInQue_.template DeQue<DY_TYPE>();
 
         // load x
         LocalTensor<DY_TYPE> x = xInQue_.template AllocTensor<DY_TYPE>();
-        CopyIn(x, xGm_[gmOffset], rDim_, factor, stride, aDim_);
+        LoadInput(x, xGm_[gmOffset], channelFactor, stride);
         xInQue_.EnQue(x);
         x = xInQue_.template DeQue<DY_TYPE>();
+        if constexpr (PACKED) {
+            ClearPackedTail(dy, x);
+        }
 
         // load mean
         LocalTensor<float> mean = meanInQue_.template AllocTensor<float>();
-        CopyIn(mean, meanGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(mean, meanGm_[gmOffset], channelFactor);
         meanInQue_.EnQue(mean);
         mean = meanInQue_.template DeQue<float>();
 
         // load rstd
         LocalTensor<float> rstd = rstdInQue_.template AllocTensor<float>();
-        CopyIn(rstd, rstdGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(rstd, rstdGm_[gmOffset], channelFactor);
         rstdInQue_.EnQue(rstd);
         rstd = rstdInQue_.template DeQue<float>();
 
         // load gamma
         LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template AllocTensor<WEIGHT_TYPE>();
-        CopyIn(gamma, gammaGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(gamma, gammaGm_[gmOffset], channelFactor);
         gammaInQue_.EnQue(gamma);
         gamma = gammaInQue_.template DeQue<WEIGHT_TYPE>();
 
@@ -176,7 +190,7 @@ public:
         uint16_t innerLoop = rDim_;
         uint32_t outerStride = 64;
         uint32_t innerStride = stride;
-        float reciprocal = 1.0f / (float)rDim_;
+        float reciprocal = 1.0f / static_cast<float>(originalR_);
 
         // dichotomy add
         uint16_t vfFoldLoopStep1 = foldLoopStep1;
@@ -213,12 +227,12 @@ public:
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, i * outerStride);
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, i * outerStride);
                     Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dbetaReg, dyReg, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
+                    StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, k);
                     Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dgammaReg, xReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dyReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
+                    StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
@@ -261,7 +275,7 @@ public:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg2, pMask, i * outerStride + innerStride);
                     // dbetaReg = dyReg + dyReg2
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
+                    StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, k);
                     // dgammaReg = (xReg - meanReg) * rstdReg * dyReg + (xReg2 - meanReg) * rstdReg * dyReg2
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
@@ -270,7 +284,7 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
+                    StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
@@ -313,7 +327,7 @@ public:
                     // dbetaReg = dyReg + dyReg2 + dyReg3
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, dyReg3, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
+                    StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, k);
                     // dgammaReg = (xReg - meanReg) * rstdReg * dyReg
                     //           + (xReg2 - meanReg) * rstdReg * dyReg2
                     //           + (xReg3 - meanReg) * rstdReg * dyReg3
@@ -328,7 +342,7 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, dyReg3, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, xReg3, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
+                    StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
@@ -375,7 +389,7 @@ public:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg2, dyReg2, dyReg4, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dbetaReg, dyReg, dyReg2, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
+                    StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, k);
 
                     // calc dgamma
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, i * outerStride);
@@ -401,7 +415,7 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, rstdReg, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, xReg4, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
-                    StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
+                    StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
@@ -553,10 +567,10 @@ public:
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                     LoadTwoTensorSum(dbetawsAddr, dbetaReg, pMask, i * outerStride + 0 * innerStride,
                                      i * outerStride + 1 * innerStride);
-                    StoreOneTensor<WEIGHT_TYPE>(dbetaAddr, dbetaReg, pMask, i * outerStride);
+                    StoreGradient(dbetaAddr, dbetaReg, pMask, i * outerStride, channels, k);
                     LoadTwoTensorSum(dgammawsAddr, dgammaReg, pMask, i * outerStride + 0 * innerStride,
                                      i * outerStride + 1 * innerStride);
-                    StoreOneTensor<WEIGHT_TYPE>(dgammaAddr, dgammaReg, pMask, i * outerStride);
+                    StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
@@ -586,7 +600,7 @@ public:
         dbetaOutQue_.EnQue(dbeta);
         dbeta = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
-            CopyOut(dbetaGm_[gmOffset], dbeta, factor);
+            CopyOut(dbetaGm_[gmOffset], dbeta, channelFactor);
         }
         dbetaOutQue_.FreeTensor(dbeta);
 
@@ -594,7 +608,7 @@ public:
         dgammaOutQue_.EnQue(dgamma);
         dgamma = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
-            CopyOut(dgammaGm_[gmOffset], dgamma, factor);
+            CopyOut(dgammaGm_[gmOffset], dgamma, channelFactor);
         }
         dgammaOutQue_.FreeTensor(dgamma);
 
@@ -602,12 +616,76 @@ public:
         dxOutQue_.EnQue(dx);
         dx = dxOutQue_.template DeQue<DY_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
-            CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+            if constexpr (PACKED) {
+                PackedCopyOutput(dxGm_[gmOffset], dx, originalR_, channels, k);
+            } else {
+                CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+            }
         }
         dxOutQue_.FreeTensor(dx);
     }
 
 private:
+    __aicore__ inline void LoadInput(const LocalTensor<DY_TYPE>& dst, const GlobalTensor<DY_TYPE>& src,
+                                     int64_t channels, int64_t stride)
+    {
+        if constexpr (PACKED) {
+            PackedCopyInput(dst, src, originalR_, channels, packedK_);
+        } else {
+            CopyIn(dst, src, rDim_, channels, stride, aDim_);
+        }
+    }
+
+    template <typename T>
+    __aicore__ inline void LoadChannel(const LocalTensor<T>& dst, const GlobalTensor<T>& src, int64_t channels)
+    {
+        if constexpr (PACKED) {
+            PackedCopyChannel(dst, src, channels, packedK_);
+        } else {
+            CopyIn(dst, src, 1, channels, 0, aDim_);
+        }
+    }
+
+    __aicore__ inline void ClearPackedTail(const LocalTensor<DY_TYPE>& dy, const LocalTensor<DY_TYPE>& x)
+    {
+        uint32_t tail = originalR_ % packedK_ * aDim_;
+        if (tail == 0) {
+            return;
+        }
+        uint32_t offset = (rDim_ - 1) * VL_FP32;
+        __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
+        __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)x.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            Reg::RegTensor<float> value;
+            Reg::MaskReg valid = Reg::UpdateMask<float>(tail);
+            Reg::MaskReg all = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+            LoadOneTensor<DY_TYPE>(dyAddr, value, valid, offset);
+            Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(value, value, 1.0f, valid);
+            StoreOneTensor<DY_TYPE>(dyAddr, value, all, offset);
+            LoadOneTensor<DY_TYPE>(xAddr, value, valid, offset);
+            Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(value, value, 1.0f, valid);
+            StoreOneTensor<DY_TYPE>(xAddr, value, all, offset);
+            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        }
+    }
+
+    __aicore__ inline void StoreGradient(__ubuf__ WEIGHT_TYPE* dst, Reg::RegTensor<float>& value, Reg::MaskReg& mask,
+                                         uint32_t offset, uint32_t channels, uint16_t k)
+    {
+        if constexpr (PACKED) {
+            PackedFoldChannels(value, channels, k);
+            uint32_t count = channels;
+            Reg::MaskReg channelMask = Reg::UpdateMask<float>(count);
+            StoreOneTensor<WEIGHT_TYPE>(dst, value, channelMask, offset);
+            PackedBroadcastChannels(value, channels, k);
+        } else {
+            StoreOneTensor<WEIGHT_TYPE>(dst, value, mask, offset);
+        }
+    }
+
+    int64_t originalR_{0};
+    uint16_t packedK_{1};
     TPipe* pipe_ = nullptr;
     int64_t rDim_;
     int64_t aDim_;

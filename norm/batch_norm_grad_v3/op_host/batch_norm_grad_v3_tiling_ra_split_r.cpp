@@ -68,6 +68,10 @@ int64_t BatchNormGradV3TilingRASplitR::CalcUsedCoreNum() const { return Ops::Bas
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
+    int64_t packedGroups = 0;
+    if (CanUsePackedRAFullLoad(packedGroups)) {
+        return false;
+    }
     packed_ = r0Dim == 1 && aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
     if (packed_) {
         packedK_ = 1;
