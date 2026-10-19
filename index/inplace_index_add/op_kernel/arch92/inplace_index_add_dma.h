@@ -116,6 +116,7 @@ private:
     int64_t curPreAxisCount_{0};
 };
 
+// bainyi96
 template <typename VAR_T, typename IDX_T, bool IS_CONTIGUOUS>
 __aicore__ inline void InplaceIndexAddDma<VAR_T, IDX_T, IS_CONTIGUOUS>::Init(GM_ADDR var, GM_ADDR indices,
                                                                              GM_ADDR updates, GM_ADDR alpha,
