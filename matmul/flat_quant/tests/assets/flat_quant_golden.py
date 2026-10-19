@@ -25,7 +25,6 @@ sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
 )
 import matmul_golden_util as _util
-import numeric_ulp
 
 np_bfloat16 = _util.np_bfloat16
 np_fp4_e2m1 = _util.np_fp4_e2m1
@@ -34,7 +33,7 @@ np_fp8_e4m3 = _util.np_fp8_e4m3
 np_fp8_e5m2 = _util.np_fp8_e5m2
 np_mx_scale = _util.np_mx_scale
 np_int4 = _util.np_int4
-numeric_ulp_compare = numeric_ulp.numeric_ulp_compare
+numeric_ulp_compare = _util.numeric_ulp_compare
 
 MXFP4_DST_DTYPE = 40
 

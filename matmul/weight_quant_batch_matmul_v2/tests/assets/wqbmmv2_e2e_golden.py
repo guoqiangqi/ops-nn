@@ -28,26 +28,6 @@ for _d in (_common, _assets):
 
 _aclnn = import_module("wqbmmv2_aclnn_golden")
 _util = import_module("matmul_golden_util")
-_quant_util = import_module("matmul_quant_util")
-
-_FP4_E2M1_TABLE = [
-    0.0,
-    0.5,
-    1.0,
-    1.5,
-    2.0,
-    3.0,
-    4.0,
-    6.0,
-    -0.0,
-    -0.5,
-    -1.0,
-    -1.5,
-    -2.0,
-    -3.0,
-    -4.0,
-    -6.0,
-]
 
 _N0_PACKED = 2
 
@@ -129,7 +109,7 @@ def _pack_int4_weight(weight, need_nz, is_transposed):
         # ND 非转置: 容器 (K, N_packed)，int4 沿 N 打包（与 aclnn golden unpack axis=-1 一致）
         K, N_packed = weight.shape
         unpacked = torch.randint(-8, 8, (K, N_packed * 8), dtype=torch.int32)
-        packed = _quant_util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
+        packed = _util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
         weight.copy_(torch.from_numpy(packed))
         return
 
@@ -140,7 +120,7 @@ def _pack_int4_weight(weight, need_nz, is_transposed):
     # 生成 unpacked 数据，逻辑形状 (N, K)
     unpacked = torch.randint(-8, 8, (N, K), dtype=torch.int32)
     # 打包: (N, K) → (N, K_packed)
-    packed = _quant_util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
+    packed = _util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
 
     if need_nz:
         # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ
@@ -180,7 +160,7 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
         # ND 非转置: 容器 (K, N_packed)，fp4 沿 N 打包（与 aclnn golden unpack axis=-1 一致）
         K, N_packed = weight.shape
         fp4_indices = torch.randint(0, 16, (K, N_packed * 8), dtype=torch.int32)
-        packed = _quant_util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
+        packed = _util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
         weight.copy_(torch.from_numpy(packed).view(weight.dtype))
         return
 
@@ -191,7 +171,7 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
     # 生成 unpacked 数据，逻辑形状 (N, K)
     fp4_indices = torch.randint(0, 16, (N, K), dtype=torch.int32)
     # 打包: (N, K) → (N, K_packed)
-    packed = _quant_util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
+    packed = _util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
 
     if need_nz:
         # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ
@@ -278,7 +258,7 @@ class WeightQuantBatchMatmulV2TorchApiTestSpec:
         testcase_name = kwargs.get("testcase_name", "unknown")
 
         if antiquant_scale is not None:
-            sanitized = _quant_util.sanitize_e8m0_scale(antiquant_scale, testcase_name)
+            sanitized = _util.sanitize_e8m0_scale(antiquant_scale, testcase_name)
             if sanitized is not antiquant_scale:
                 _util.write_back(antiquant_scale, sanitized)
 

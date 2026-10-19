@@ -33,7 +33,6 @@ sys.path.insert(
 )
 
 import matmul_golden_util as _util
-import matmul_quant_util as _quant
 import qbmmv3_kernel_golden as _kernel
 
 
@@ -105,8 +104,8 @@ def _decode_u64_scale(scale_np):
     scale_dt = _util.dtype_to_str(scale_np.dtype)
     if scale_dt not in ("uint64", "int64"):
         return scale_np, None
-    deq_scale = _quant.u64_to_deq_scale(scale_np)
-    offset = _quant.u64_to_offset(scale_np)
+    deq_scale = _util.u64_to_deq_scale(scale_np)
+    offset = _util.u64_to_offset(scale_np)
     return deq_scale, offset
 
 
@@ -169,7 +168,7 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs
     for tensor in [x1, x2, scale, pertoken_scale]:
         if tensor is None:
             continue
-        cleaned = _quant.sanitize_e8m0_scale(tensor, testcase_name)
+        cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
         if cleaned is not tensor:
             _util.write_back(tensor, cleaned)
 
@@ -181,7 +180,7 @@ def _customize_inputs_impl(x1, x2, scale, offset, bias, pertoken_scale, **kwargs
             scale_dt = str(scale.dtype).replace("torch.", "")
         if scale_dt in ("uint64", "int64"):
             scale_shape = tuple(scale.shape)
-            new_scale = _quant.generate_u64_scale(scale_shape)
+            new_scale = _util.generate_u64_scale(scale_shape)
             if scale_dt == "int64":
                 new_scale = new_scale.astype(np.int64)
             _util.write_back(scale, new_scale)

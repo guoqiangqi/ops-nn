@@ -26,7 +26,6 @@ sys.path.insert(
 )
 
 import matmul_golden_util as _util
-import matmul_quant_util as _quant
 from qbmmia_kernel_golden import QuantBatchMatmulInplaceAddTestSpec
 
 
@@ -48,7 +47,7 @@ def _customize_inputs_impl(x1, x2, x1ScaleOptional, x2Scale, yRef, **kwargs):
     for tensor in [x1, x2, x1ScaleOptional, x2Scale, yRef]:
         if tensor is None:
             continue
-        cleaned = _quant.sanitize_e8m0_scale(tensor, testcase_name)
+        cleaned = _util.sanitize_e8m0_scale(tensor, testcase_name)
         if cleaned is not tensor:
             _util.write_back(tensor, cleaned)
 

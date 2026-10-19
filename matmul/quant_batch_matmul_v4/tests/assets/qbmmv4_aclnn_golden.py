@@ -50,8 +50,6 @@ from matmul_golden_util import (
     torch_to_numpy,
     torch_dtype_to_str,
     write_back,
-)
-from matmul_quant_util import (
     u64_to_deq_scale,
     u64_to_offset,
     sanitize_e8m0_scale,
@@ -74,7 +72,8 @@ _DTYPE_TO_CANN_ENUM = {
 }
 
 # ============================================================================
-# Import V3 kernel golden (isolated to avoid module conflicts)
+# Import V3 kernel golden (loaded under a distinct module name so it does not
+# clash with the ttk spec loader / other goldens in the same process)
 # ============================================================================
 
 _v3_assets_path = os.path.normpath(
@@ -85,34 +84,12 @@ _v3_assets_path = os.path.normpath(
 )
 _v3_kernel_golden_path = os.path.join(_v3_assets_path, "qbmmv3_kernel_golden.py")
 
-_saved_sys_path = sys.path.copy()
-_saved_sys_modules = {
-    k: v
-    for k, v in sys.modules.items()
-    if k in ("matmul_golden_util", "matmul_quant_util", "qbmmv4_kernel_golden")
-}
-
-for mod_name in ("matmul_golden_util", "matmul_quant_util", "qbmmv4_kernel_golden"):
-    if mod_name in sys.modules:
-        del sys.modules[mod_name]
-
-sys.path = [_v3_assets_path] + [
-    p for p in _saved_sys_path if "quant_batch_matmul_v4" not in p
-]
-
 _v3_spec = importlib.util.spec_from_file_location(
     "v3_kernel_golden", _v3_kernel_golden_path
 )
 v3_kernel_golden = importlib.util.module_from_spec(_v3_spec)
 _v3_spec.loader.exec_module(v3_kernel_golden)
 _qbmmv3_kernel_compute = v3_kernel_golden.qbmmv3_kernel_compute
-
-sys.path = _saved_sys_path
-sys.modules.update(_saved_sys_modules)
-
-for mod_name in ("matmul_golden_util", "matmul_quant_util", "qbmmv4_kernel_golden"):
-    if mod_name in sys.modules:
-        del sys.modules[mod_name]
 
 
 # ============================================================================
