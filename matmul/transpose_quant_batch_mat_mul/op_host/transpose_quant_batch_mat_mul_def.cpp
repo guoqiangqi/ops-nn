@@ -12,8 +12,10 @@
  * \brief
  */
 #include "register/op_def_registry.h"
+#include "../../../common/inc/op_host/op_const_def_nn.h"
 
 namespace ops {
+using Ops::NN::DT_HIFLOAT4_SCALE;
 class TransposeQuantBatchMatMul : public OpDef {
 public:
     explicit TransposeQuantBatchMatMul(const char* name) : OpDef(name)
@@ -92,14 +94,14 @@ public:
 
         this->Input("x1_scale")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
-                       ge::DT_UINT64,      ge::DT_UINT64,         ge::DT_UINT64,        ge::DT_UINT64,
-                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
-                       ge::DT_FLOAT8_E8M0, ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE})
+            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
+                       ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,
+                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
+                       ge::DT_FLOAT8_E8M0, DT_HIFLOAT4_SCALE,  DT_HIFLOAT4_SCALE})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -116,14 +118,14 @@ public:
 
         this->Input("x2_scale")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT,       ge::DT_FLOAT,          ge::DT_FLOAT,         ge::DT_FLOAT,
-                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
-                       ge::DT_UINT64,      ge::DT_UINT64,         ge::DT_UINT64,        ge::DT_UINT64,
-                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0,    ge::DT_FLOAT8_E8M0,   ge::DT_FLOAT8_E8M0,
-                       ge::DT_FLOAT8_E8M0, ge::DT_HIFLOAT4_SCALE, ge::DT_HIFLOAT4_SCALE})
+            .DataType({ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,       ge::DT_FLOAT,
+                       ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
+                       ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,      ge::DT_UINT64,
+                       ge::DT_UINT64,      ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0, ge::DT_FLOAT8_E8M0,
+                       ge::DT_FLOAT8_E8M0, DT_HIFLOAT4_SCALE,  DT_HIFLOAT4_SCALE})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
