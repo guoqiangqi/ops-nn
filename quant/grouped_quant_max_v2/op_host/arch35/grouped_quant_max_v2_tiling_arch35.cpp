@@ -394,7 +394,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     tilingData_->blockFactor = blockFactor_;
     tilingData_->blockTailFactor = blockTailFactor_;
     tilingData_->ubFactor = ubFactor_;
-    tilingData_->maxPassUbFactor = maxPassUbFactor_;
     tilingData_->dim1 = dim1_;
     tilingData_->numGroups = numGroups_;
     tilingData_->isDynamic = !hasScale_;
