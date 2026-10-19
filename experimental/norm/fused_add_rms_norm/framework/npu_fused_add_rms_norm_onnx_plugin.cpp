@@ -2,9 +2,9 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * Please refer to the License for details. You should not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,39 +12,72 @@
  * \file npu_fused_add_rms_norm_onnx_plugin.cpp
  * \brief ONNX plugin for FusedAddRmsNorm.
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 namespace {
-using NodeProto = ge::onnx::NodeProto;
 constexpr float kDefaultEpsilon = 1e-6F;
 constexpr float kDefaultScale = 1.0F;
 
-float GetOptionalFloatAttr(const NodeProto &node, const char *attrName, float defaultValue)
+// 返回 false 表示取值非法；未命中或类型不符时保持 defaultValue（found 置 false）
+bool GetOptionalFloatAttr(const json& attrs, const char *attrName, float defaultValue, float& out)
 {
-    for (const auto &attr : node.attribute()) {
-        if (attr.name() != attrName) {
+    for (const auto &attr : attrs) {
+        if (!attr.is_object()) {
             continue;
         }
-        if (attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            return attr.f();
+        if (attr.value("name", "") != attrName) {
+            continue;
+        }
+        if (attr.value("type", 0) == 1) {
+            if (attr.contains("f")) {
+                return JsonValToFloat(attr["f"], out);
+            }
+            // GE 序列化 float 属性时会省略值为 0 的 "f" 字段，此时实际值为 0
+            out = 0.0F;
+            return true;
         }
         break;
     }
-    return defaultValue;
+    out = defaultValue;
+    return true;
 }
 }  // namespace
 
-static Status ParseParamsNpuFusedAddRmsNorm(const Message *opSrc, ge::Operator &opDest)
+static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Operator &opDest)
 {
-    const auto *node = dynamic_cast<const NodeProto *>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Convert op source to ONNX NodeProto failed.");
-        return FAILED;
+    float epsilon = kDefaultEpsilon;
+    float scale = kDefaultScale;
+    ge::AscendString attrs_string;
+    if (opSrc.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                float value = kDefaultEpsilon;
+                if (!GetOptionalFloatAttr(attrs["attribute"], "epsilon", kDefaultEpsilon, value)) {
+                    OP_LOGE(GetOpName(opDest).c_str(), "invalid epsilon value");
+                    return FAILED;
+                }
+                epsilon = value;
+                if (!GetOptionalFloatAttr(attrs["attribute"], "scale", kDefaultScale, value)) {
+                    OP_LOGE(GetOpName(opDest).c_str(), "invalid scale value");
+                    return FAILED;
+                }
+                scale = value;
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(opDest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(opDest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
+        }
     }
 
-    opDest.SetAttr("epsilon", GetOptionalFloatAttr(*node, "epsilon", kDefaultEpsilon));
-    opDest.SetAttr("scale", GetOptionalFloatAttr(*node, "scale", kDefaultScale));
+    opDest.SetAttr("epsilon", epsilon);
+    opDest.SetAttr("scale", scale);
     return SUCCESS;
 }
 
@@ -60,6 +93,6 @@ REGISTER_CUSTOM_OP("FusedAddRmsNorm")
         ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"),
         ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
         ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
-    .ParseParamsFn(ParseParamsNpuFusedAddRmsNorm)
+    .ParseParamsByOperatorFn(ParseParamsNpuFusedAddRmsNorm)
     .ImplyType(ImplyType::TVM);
-}  // namespace domi
+} // namespace domi

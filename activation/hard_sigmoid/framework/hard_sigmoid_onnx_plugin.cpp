@@ -27,8 +27,11 @@ static Status parse_params_hard_sigmoid(const ge::Operator& op_src, ge::Operator
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {
             json attrs = json::parse(attrs_string.GetString());
-            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
                 for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
                     std::string attr_name = attr.value("name", "");
                     if (attr_name == "alpha" && attr.value("type", 0) == 1) {
                         if (attr.contains("f")) {

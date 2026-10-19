@@ -24,16 +24,13 @@
 namespace domi {
 using json = nlohmann::json;
 
-// GE 序列化 onnx 标量浮点属性（"f" 键）存在两种形态：字符串（约 6 位有效数字）或数字（全精度），
-// 读取时两种形态均需接受，否则合法输入会被误判为解析失败。
+// GE 序列化 onnx 标量浮点属性（"f" 键）按字符串承载（与仓内已迁移参考实现一致，
+// 如 bounding_box_decode）；非字符串形态（与承载约定不符）或非法数值返回 false，
+// 调用方按 FAILED 处理。
 inline bool JsonValToFloat(const json& value, float& out)
 {
     if (value.is_string()) {
         return StrToFloat(value.get<std::string>(), out);
-    }
-    if (value.is_number()) {
-        out = value.get<float>();
-        return true;
     }
     return false;
 }

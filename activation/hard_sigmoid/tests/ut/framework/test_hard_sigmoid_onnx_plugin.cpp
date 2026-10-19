@@ -137,17 +137,14 @@ TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenAttributeJsonInvalid)
     EXPECT_EQ(domi::parse_params_hard_sigmoid(op_src, op_dest), domi::FAILED);
 }
 
-// 场景4：f 以数字形态承载（GE 对部分取值序列化为全精度数字而非字符串）——按数值解析
-TEST(OnnxHardSigmoidPluginTest, ParseAlphaWhenFOfNumberForm)
+// 场景4：f 以数字形态承载（与"f 是字符串"的承载约定不符）——返回 FAILED
+TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenFOfNumberForm)
 {
     ge::Operator op_src = CreateSourceOperator(
         R"({"attribute":[{"name":"alpha","type":1,"f":0.006712345872074366}]})");
     ge::Operator op_dest = CreateOperator("hardsigmoid");
-    float alpha = 0.0f;
 
-    EXPECT_EQ(domi::parse_params_hard_sigmoid(op_src, op_dest), domi::SUCCESS);
-    EXPECT_EQ(op_dest.GetAttr("alpha", alpha), ge::GRAPH_SUCCESS);
-    EXPECT_FLOAT_EQ(alpha, 0.006712345872074366f);
+    EXPECT_EQ(domi::parse_params_hard_sigmoid(op_src, op_dest), domi::FAILED);
 }
 
 // 场景4：f 为字符串但取值非法——返回 FAILED
