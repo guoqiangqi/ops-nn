@@ -1571,20 +1571,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-size_t Conv3DDXV2InnerProductTiling::GetSysWorkspaceSize()
-{
-    if (IsSocVersionFuse(context_)) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        return static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    }
-    return 0;
-}
-
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-    workspaces[0] = GetSysWorkspaceSize();
+    workspaces[0] = 0;
 
     if (isGetTilingFromRepo) {
         workspaces[0] = usrSpaceSize;
