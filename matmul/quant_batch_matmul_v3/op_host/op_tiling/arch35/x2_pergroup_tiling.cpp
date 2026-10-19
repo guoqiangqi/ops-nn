@@ -152,11 +152,11 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size);
+            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -273,9 +273,9 @@ bool X2PerGroupTiling::CalcL1Tiling()
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
-    // Defensive only: the UB budget in CalcBaseBlock() caps baseM * baseN at 40960, which bounds one
-    // baseK step at 217088 B against a 1 MB L1, so satisfying UB already satisfies L1 and stepK >= 1.
-    const uint64_t stepK = CalcL1StepK();
+    // Full K is rounded only for tiling metadata. The kernel allocates/copies
+    // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
+    const uint64_t stepK = CanFullKLoad() ? ops::CeilDiv(inputParams_.kSize, basicTiling_.baseK) : CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "L1 cannot hold one kL1 tile: baseM %u, baseN %u, baseK %u, G %lu, "
@@ -288,6 +288,30 @@ bool X2PerGroupTiling::CalcL1Tiling()
     // L1 depth is not written: BasicAPICubeTiling has no field for it. The kernel recovers it as
     // (kAL1 / baseK) * nBufferNum, since stepM and stepN are 1 in this mode.
     return true;
+}
+
+bool X2PerGroupTiling::CanFullKLoad() const
+{
+    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+        inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return false;
+    }
+    // Match BlockMmadX2PerGroup::Init exactly, including non-transposed B's
+    // 64-channel physical padding and the fixed pitch of every scale row.
+    constexpr uint64_t dataBlock = 32UL;
+    constexpr uint64_t cubeBlock = 16UL;
+    constexpr uint64_t weightC0 = 64UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), cubeBlock);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), cubeBlock);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? cubeBlock : weightC0);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, weightC0) / 2UL;
+    const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return slotBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l1Size;
 }
 
 // SRS 4.1.2.1 guarantees every L1 half carries a whole number of group boundaries, so one kL1 tile

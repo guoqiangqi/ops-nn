@@ -168,12 +168,37 @@ public:
         // This L1 slot carries only the scale row of the group currently being computed.
         // scaleKL1 describes how many groups the host's K span covers; it is not a per-slot buffer depth.
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+        groupCount_ = CeilDiv(mm.k, tilingData_->params.groupSizeK);
+        if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
+            // Full-K slots alternate between output tiles, not between groups.
+            // Budget the physical NZ padding and ALL scale rows in both slots.
+            const uint64_t fullAElements = alignedL1M_ * Align(mm.k, aC0);
+            const uint64_t fullBElements = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) * Align(mm.k, bC0);
+            const uint64_t fullBOffset = Align(fullAElements * sizeof(int8_t), DATA_BLOCK_BYTES);
+            const uint64_t fullScaleOffset = Align(
+                fullBOffset + CeilDiv(fullBElements, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
+            const uint64_t fullSlotBytes = Align(
+                fullScaleOffset + groupCount_ * alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+            fullKLoad_ = kL1_ >= mm.k && fullSlotBytes * DOUBLE_BUFFER <= AscendC::TOTAL_L1_SIZE &&
+                         mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
+            if (fullKLoad_) {
+                aL1Elements_ = fullAElements;
+                bL1Elements_ = fullBElements;
+                bL1ByteOffset_ = fullBOffset;
+                scaleL1ByteOffset_ = fullScaleOffset;
+                l1BufferBytes_ = fullSlotBytes;
+            }
+        }
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
                                         const QbmmX2PerGroupOutputTensor& groupOutput)
     {
+        if (fullKLoad_) {
+            ComputeGroupFullK(tile, groupIndex, groupK, groupOutput);
+            return;
+        }
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -260,6 +285,40 @@ public:
     }
 
 private:
+    __aicore__ inline void ComputeGroupFullK(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
+                                             const QbmmX2PerGroupOutputTensor& groupOutput)
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        if (groupIndex == 0UL) {
+            fullKBufferId_ ^= 1U;
+            CopyAllScales(tile, fullKBufferId_);
+            BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
+            WaitInputsReady(fullKBufferId_);
+        }
+
+        const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
+        const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
+        uint64_t processedK = 0;
+        uint64_t chunkIndex = 0;
+        while (processedK < groupK) {
+            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
+            const bool lastK = processedK + currentK == groupK;
+            // Both the K offset and the non-transposed B source stride refer
+            // to the complete resident window, not the current quant group.
+            LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, fullKBufferId_,
+                          static_cast<uint8_t>(chunkIndex & 1UL), groupKOffset + processedK, mm.k, cBufferId);
+            processedK += currentK;
+            ++chunkIndex;
+        }
+        const bool lastGroup = groupIndex + 1UL == groupCount_;
+        if (lastGroup) {
+            ReleaseInputs(fullKBufferId_);
+        }
+        CopyGroupResult(tile, groupIndex, fullKBufferId_, cBufferId, groupOutput, groupIndex, lastGroup);
+    }
+
     __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     {
         return (value + divisor - 1UL) / divisor;
@@ -362,6 +421,41 @@ private:
 #else
         (void)tile;
         (void)groupIndex;
+#endif
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
+    }
+
+    __aicore__ inline void CopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
+    {
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
+#if PROFILE_AIC_MTE2_SCALE
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t gmOffset = tile.batchB * groupCount_ * mm.n + tile.nOffset;
+        if (Align(tile.actualN, BLOCK_CUBE) != tile.actualN) {
+            // Keep rows at a fixed alignedN_ pitch, including the N-tail tile.
+            // Clear the expanded FixPipe channels in every row, not just row 0.
+            auto scaleWords = GetScaleL1(bufferId).template ReinterpretCast<uint16_t>();
+            AscendC::InitConstValueParams<uint16_t> init;
+            init.repeatTimes = 1;
+            init.blockNum = static_cast<uint16_t>(groupCount_ * alignedN_ * sizeof(uint64_t) / DATA_BLOCK_BYTES);
+            init.dstGap = 0;
+            init.initValue = 0;
+            AscendC::InitConstValue(scaleWords, init);
+            AscendC::PipeBarrier<PIPE_MTE2>();
+        }
+        const uint64_t scalePerBlock = DATA_BLOCK_BYTES / sizeof(uint64_t);
+        const uint64_t paddedN = Align(tile.actualN, scalePerBlock);
+        AscendC::DataCopyExtParams params;
+        params.blockCount = static_cast<uint16_t>(groupCount_);
+        params.blockLen = static_cast<uint32_t>(tile.actualN * sizeof(uint64_t));
+        params.srcStride = static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(uint64_t));
+        params.dstStride = static_cast<uint32_t>((alignedN_ - paddedN) * sizeof(uint64_t) / DATA_BLOCK_BYTES);
+        AscendC::DataCopyPadExtParams<uint64_t> padParams{
+            true, 0, static_cast<uint8_t>(paddedN - tile.actualN), 0UL};
+        AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
+#else
+        (void)tile;
 #endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
@@ -487,7 +581,8 @@ private:
 
     __aicore__ inline void CopyGroupResult(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
                                            uint8_t groupBufferId, uint8_t cBufferId,
-                                           const QbmmX2PerGroupOutputTensor& groupOutput)
+                                           const QbmmX2PerGroupOutputTensor& groupOutput,
+                                           uint64_t scaleRow = 0UL, bool releaseScale = true)
     {
         const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
@@ -510,15 +605,18 @@ private:
             Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
-            groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId), params);
+            groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
 #else
         (void)tile;
         (void)groupOutput;
+        (void)scaleRow;
 #endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
+        if (releaseScale) {
+            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
+        }
     }
 
 private:
@@ -550,6 +648,9 @@ private:
     uint64_t bL1ByteOffset_{0};
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
+    uint64_t groupCount_{0};
+    bool fullKLoad_{false};
+    uint8_t fullKBufferId_{1};
     uint8_t l0cBufferCount_{1};
 };
 

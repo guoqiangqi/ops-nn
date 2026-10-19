@@ -23,3 +23,12 @@ a8w4_fullm256_bias,256,1024,64,256,INT4,2,0,0,0,1,TRUE,Large full M tile and bia
 a8w4_fullm_large_mn,4096,2048,2048,512,INT4,2,0,0,1,0,TRUE,Full M UB budget fallback with many output tiles
 a8w4_fullm_l1_fraction,256,32768,256,16384,INT4,2,0,0,0,0,TRUE,Group larger than L1 uses within-group ping/pong
 a8w4_fullm_large_g_tail,35,2050,130,1024,INT4,3,2,0,1,1,TRUE,Full M batched K and N tails with bias
+a8w4_fullk_g256_t0,35,2048,13056,256,INT4,2,0,0,0,0,TRUE,Full K A B and eight scale rows
+a8w4_fullk_g384_t0,35,2048,13056,384,INT4,2,0,0,0,1,TRUE,Full K with partial last group and bias
+a8w4_fullk_g512_t0,35,2048,13056,512,INT4,2,0,0,0,0,TRUE,Full K A B and four scale rows
+a8w4_fullk_g256_t1,35,2048,13056,256,INT4,2,0,0,1,0,TRUE,Transposed B full K
+a8w4_fullk_g384_t1,35,2048,13056,384,INT4,2,0,0,1,1,TRUE,Transposed B partial last group with bias
+a8w4_fullk_g512_t1,35,2048,13056,512,INT4,2,0,0,1,0,TRUE,Transposed B four scale rows
+a8w4_fullk_n18_t0,35,257,18,128,INT4,3,2,0,0,1,TRUE,Batch plus odd K and short N scale padding
+a8w4_fullk_n18_t1,35,258,18,128,INT4,3,2,0,1,1,TRUE,Batch plus transposed B and short N scale padding
+a8w4_fullk_single_group,35,384,128,512,INT4,2,0,0,0,0,TRUE,Single partial quant group releases all full K events
