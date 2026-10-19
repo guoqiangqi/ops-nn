@@ -319,8 +319,8 @@ __aicore__ inline void AvgPoolV2GradKernelNHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 }
 
 template <typename T1>
-__aicore__ inline void GetContinuousInput(Reg::RegTensor<computeType>& gradReg, __ubuf__ T1* gradAddr,
-                                          uint32_t gradOffset)
+__simd_callee__ inline void GetContinuousInput(Reg::RegTensor<computeType>& gradReg, __ubuf__ T1* gradAddr,
+                                               uint32_t gradOffset)
 {
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::Reg::RegTensor<T1> gradRegT1;
@@ -336,9 +336,9 @@ __aicore__ inline void GetContinuousInput(Reg::RegTensor<computeType>& gradReg, 
 }
 
 template <typename T, const Reg::RegTrait& Trait, const uint32_t COUNT_PAD>
-__aicore__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::RegTensor<T, Trait>& outWStart,
-                                      Reg::RegTensor<T, Trait>& zeroConstRegT, int32_t wOutput, uint16_t padW,
-                                      uint16_t padRightW, uint16_t kW, uint32_t count)
+__simd_callee__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::RegTensor<T, Trait>& outWStart,
+                                           Reg::RegTensor<T, Trait>& zeroConstRegT, int32_t wOutput, uint16_t padW,
+                                           uint16_t padRightW, uint16_t kW, uint32_t count)
 {
     uint32_t numT = count;
     AscendC::Reg::MaskReg maskT = AscendC::Reg::UpdateMask<T, Trait>(numT);
@@ -360,10 +360,11 @@ __aicore__ inline void ComputeDivisor(Reg::RegTensor<int32_t>& divisorW, Reg::Re
 
 template <typename T, const Reg::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
           const uint32_t COUNT_PAD>
-__aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<T, Trait>& outWStart,
-                                  Reg::RegTensor<T, Trait>& outHStart, Reg::RegTensor<T, Trait>& zeroConstRegT,
-                                  int32_t hOutput, int32_t wOutput, uint16_t padH, uint16_t padW, uint16_t padDownH,
-                                  uint16_t padRightW, uint16_t kH, uint16_t kW, int32_t divisorOverride, uint32_t count)
+__simd_callee__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<T, Trait>& outWStart,
+                                       Reg::RegTensor<T, Trait>& outHStart, Reg::RegTensor<T, Trait>& zeroConstRegT,
+                                       int32_t hOutput, int32_t wOutput, uint16_t padH, uint16_t padW,
+                                       uint16_t padDownH, uint16_t padRightW, uint16_t kH, uint16_t kW,
+                                       int32_t divisorOverride, uint32_t count)
 {
     if constexpr (HAS_DIVISOR == 1) {
         AscendC::Reg::Duplicate(divisorReg, divisorOverride);
@@ -381,8 +382,8 @@ __aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegT
 }
 
 template <typename T>
-__aicore__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
-                                       T scatterIndex, Reg::RegTensor<int32_t> divisorReg, Reg::MaskReg& pregRes)
+__simd_callee__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, Reg::RegTensor<computeType>& gradReg,
+                                            T scatterIndex, Reg::RegTensor<int32_t> divisorReg, Reg::MaskReg& pregRes)
 {
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
     AscendC::Reg::RegTensor<computeType> divisorCastReg;
@@ -396,11 +397,11 @@ __aicore__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, Reg::RegTens
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
-__aicore__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t gradOffset,
-                                     uint32_t gradMaskCount, int32_t hOutputActual, int32_t wOutputActual,
-                                     int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t hkStart,
-                                     int32_t hkEnd, int32_t wkStart, int32_t wkEnd, Reg::RegTensor<int32_t>& divisorReg,
-                                     int32_t hIndex, int32_t wIndex)
+__simd_callee__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, uint32_t gradOffset,
+                                          uint32_t gradMaskCount, int32_t hOutputActual, int32_t wOutputActual,
+                                          int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t hkStart,
+                                          int32_t hkEnd, int32_t wkStart, int32_t wkEnd,
+                                          Reg::RegTensor<int32_t>& divisorReg, int32_t hIndex, int32_t wIndex)
 {
     int32_t scatterIndex = 0;
     AscendC::Reg::RegTensor<computeType> gradReg;
@@ -420,12 +421,14 @@ __aicore__ inline void DoSingleCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* g
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
-                                  Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount, int32_t nOffset,
-                                  int32_t wOutputActual, int32_t cOutputAligned, Reg::RegTensor<int32_t>& zeroConstReg,
-                                  Reg::RegTensor<int32_t>& wMaxReg, Reg::RegTensor<int32_t>& hMaxReg, uint16_t kH,
-                                  uint16_t kW, Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<int32_t>& wIndexReg,
-                                  Reg::RegTensor<int32_t>& hIndexReg, AscendC::Reg::RegTensor<int32_t>& tmplWRegIdx)
+__simd_callee__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                       Reg::RegTensor<uint32_t>& parallelRegIndex, uint32_t gradMaskCount,
+                                       int32_t nOffset, int32_t wOutputActual, int32_t cOutputAligned,
+                                       Reg::RegTensor<int32_t>& zeroConstReg, Reg::RegTensor<int32_t>& wMaxReg,
+                                       Reg::RegTensor<int32_t>& hMaxReg, uint16_t kH, uint16_t kW,
+                                       Reg::RegTensor<int32_t>& divisorReg, Reg::RegTensor<int32_t>& wIndexReg,
+                                       Reg::RegTensor<int32_t>& hIndexReg,
+                                       AscendC::Reg::RegTensor<int32_t>& tmplWRegIdx)
 {
     AscendC::Reg::RegTensor<computeType> gradReg;
     AscendC::Reg::RegTensor<int32_t> scatterStartIdxReg;
@@ -464,7 +467,8 @@ __aicore__ inline void DoMulCNhwc(__ubuf__ computeType* yAddr, __ubuf__ T1* grad
 }
 
 template <typename T, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
-__aicore__ inline void GenRepeatIndices(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount, uint16_t repeatSize)
+__simd_callee__ inline void GenRepeatIndices(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
+                                             uint16_t repeatSize)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T, Trait> constReg;
@@ -476,8 +480,8 @@ __aicore__ inline void GenRepeatIndices(Reg::RegTensor<T, Trait>& indexReg, uint
 }
 
 template <typename T, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
-__aicore__ inline void GenRepeatIndicesWithLoop(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
-                                                uint16_t repeatSize, uint16_t wProBatchSize)
+__simd_callee__ inline void GenRepeatIndicesWithLoop(Reg::RegTensor<T, Trait>& indexReg, uint16_t repeatCount,
+                                                     uint16_t repeatSize, uint16_t wProBatchSize)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T, Trait> constReg;
@@ -495,9 +499,9 @@ __aicore__ inline void GenRepeatIndicesWithLoop(Reg::RegTensor<T, Trait>& indexR
 }
 
 template <typename T, const AscendC::Reg::RegTrait& Trait = AscendC::Reg::RegTraitNumOne>
-__aicore__ inline void ComputeStridedIndices(Reg::RegTensor<T, Trait>& outReg,
-                                             Reg::RegTensor<T, Trait>& inputGradRepeatReg, uint16_t cOutputActual,
-                                             uint16_t cOutputAligned, int64_t curIndex, uint16_t padW)
+__simd_callee__ inline void ComputeStridedIndices(Reg::RegTensor<T, Trait>& outReg,
+                                                  Reg::RegTensor<T, Trait>& inputGradRepeatReg, uint16_t cOutputActual,
+                                                  uint16_t cOutputAligned, int64_t curIndex, uint16_t padW)
 {
     AscendC::Reg::RegTensor<T, Trait> tmpReg;
     AscendC::Reg::RegTensor<T, Trait> modReg;
@@ -517,10 +521,10 @@ __aicore__ inline void ComputeStridedIndices(Reg::RegTensor<T, Trait>& outReg,
 }
 
 template <typename T, const Reg::RegTrait& Trait = Reg::RegTraitNumOne>
-__aicore__ inline void ComputeOutWHIndex(Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<int32_t>& hIndexReg,
-                                         Reg::RegTensor<T, Trait>& outWStart, Reg::RegTensor<T, Trait>& outHStart,
-                                         int64_t curWIndex, int64_t curHIndex, uint16_t cOutputAligned, uint16_t padH,
-                                         uint16_t padW, uint32_t count)
+__simd_callee__ inline void ComputeOutWHIndex(Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<int32_t>& hIndexReg,
+                                              Reg::RegTensor<T, Trait>& outWStart, Reg::RegTensor<T, Trait>& outHStart,
+                                              int64_t curWIndex, int64_t curHIndex, uint16_t cOutputAligned,
+                                              uint16_t padH, uint16_t padW, uint32_t count)
 {
     AscendC::Reg::RegTensor<T, Trait> wIndexRegT;
     AscendC::Reg::RegTensor<T, Trait> hIndexRegT;

@@ -28,7 +28,7 @@ static constexpr int32_t SPLIT_KERNEL_C = 3;
 static constexpr int64_t GATHER_THRES = 32;
 
 template <typename T>
-__aicore__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     Reg::MaskReg pregAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();

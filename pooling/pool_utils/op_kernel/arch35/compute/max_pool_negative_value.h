@@ -25,7 +25,7 @@ namespace PoolUtils {
 namespace Compute {
 
 template <typename T>
-__aicore__ inline void DuplicateNegInfReg(AscendC::Reg::RegTensor<T>& negInfReg)
+__simd_callee__ inline void DuplicateNegInfReg(AscendC::Reg::RegTensor<T>& negInfReg)
 {
     // -inf
     constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
