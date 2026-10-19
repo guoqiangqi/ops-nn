@@ -10,13 +10,14 @@
 
 /*!
  * \file weight_quant_batch_matmul_v2_asw_vc_vec.h
- * \brief ASW-VC 模板的 vector 核反量化模块（A16W4 pergroup，weight FRACTAL_NZ）。
+ * \brief ASW-VC 模板的 vector 反量化模块（A16W4 pergroup，weight FRACTAL_NZ），
+ *        面向 1952 CV 耦合架构（MIXCORE，C:V=1:1）：与 cube 计算同核发射，
+ *        仅使用核内硬事件同步，无 AIV/AIC 跨核 flag。
  *        数据流（单个 L1 chunk）：
  *        MTE2: GM(int4 NZ 块条带) -> UB低bit区；GM(fp32 scale 行段) -> UB scale区
  *        V:    scale F32->F16 Cast；VF: UNPACK4解包 -> S4->F16 Cast -> Mul(group scale)
  *              -> NZ 布局写 UB staging（K 尾块 pad 行置零）
- *        MTE3: UB staging -> L1(TSCM) B 区（与 AIC LoadData2D 期望的紧凑 NZ 布局一致）
- *        跨核 flag 通知 AIC 该 B buffer 就绪。
+ *        MTE3: UB staging -> L1(TSCM) B 区（与 LoadData2D 期望的紧凑 NZ 布局一致）
  *        布局约定（bTrans=false，逻辑 (K, N)）：
  *        GM NZ: (n1, k1, k0, n0)，n1 最外层，固定 n1 后 K 条带连续（128B/块）
  *        L1 B:  (n1, k, n0)，本 chunk 紧凑布局，元素偏移 = n1 * CeilAlign(curK,16)*16 + k*16 + n0
@@ -38,12 +39,9 @@
 #endif
 
 using AscendC::BLOCK_CUBE;
-using AscendC::CrossCoreSetFlag;
-using AscendC::CrossCoreWaitFlag;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPadExtParams;
 using AscendC::DataCopyParams;
-using AscendC::GetSubBlockIdx;
 using AscendC::GlobalTensor;
 using AscendC::HardEvent;
 using AscendC::LocalTensor;
@@ -55,7 +53,7 @@ namespace Reg = AscendC::Reg;
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
-// AIV 内部 HardEvent flag id（与 AIC 侧本地 flag 相互独立）
+// 反量化流水核内 HardEvent flag id（与 cube 侧 flag 分属不同事件类型，互不冲突）
 constexpr uint16_t ASWVC_EVT_MTE2_V = 0;         // MTE2 搬运完成（瞬态 set+wait）
 constexpr uint16_t ASWVC_EVT_V_MTE2_BUF0 = 1;    // 低bit/scale 双 buffer 的 V 读完释放
 constexpr uint16_t ASWVC_EVT_V_MTE2_BUF1 = 2;
@@ -125,25 +123,11 @@ public:
     __aicore__ inline void DequantChunk(const LocalTensor<xType>& bL1, uint64_t bL1BufElems, uint64_t l1BufId,
                                         uint64_t kGmOffset, uint64_t curK, uint64_t nOffset, uint64_t singleN,
                                         uint64_t batchBOffset);
-    // 尾部跨核 flag 配平（与 AIC 的 Set 次数对齐）
-    __aicore__ inline void End();
 
 private:
-    __aicore__ inline void CopyWeightNzGmToUb(uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nHalfLo,
-                                              uint64_t nHalfLen, uint64_t batchBOffset);
-    __aicore__ inline void CopyScaleGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nHalfLo, uint64_t nHalfLen);
-    __aicore__ inline void SetAivToAic()
-    {
-#ifndef __CCE_KT_TEST__
-        CrossCoreSetFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIV_AIC_FLAG);
-#endif
-    }
-    __aicore__ inline void WaitAicToAiv()
-    {
-#ifndef __CCE_KT_TEST__
-        CrossCoreWaitFlag<SYNC_MODE4, PIPE_MTE3>(SYNC_AIC_AIV_FLAG);
-#endif
-    }
+    __aicore__ inline void CopyWeightNzGmToUb(uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nStart, uint64_t nLen,
+                                              uint64_t batchBOffset);
+    __aicore__ inline void CopyScaleGmToUb(uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen);
 
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams* tiling_ = nullptr;
     GlobalTensor<wType> wGlobal_;
@@ -154,15 +138,14 @@ private:
     LocalTensor<xType> ubScaleF16_;      // cast 后 scale，双 buffer
     LocalTensor<xType> ubWeightF16_;     // 反量化结果 staging（紧凑 NZ），单 buffer
 
-    uint64_t kL1_ = 1;          // A/B 在 L1 单 buffer 的 K 长度（与 AIC InitMmad 一致）
-    uint64_t l1BufNum_ = 2;     // L1 B 区 buffer 级数
+    uint64_t kL1_ = 1;          // A/B 在 L1 单 buffer 的 K 长度（与 cube 侧 InitMmad 一致）
     uint64_t groupSize_ = 1;
     uint64_t nSize_ = 1;
     uint64_t kAlignTotal_ = 16; // CeilAlign(k, 16)，NZ GM 的 k1 维块数
     uint64_t nAlignTotal_ = 16; // CeilAlign(n, 16)，NZ GM 的 n1 维块数
-    uint64_t nHalfMax_ = 16;    // 单 AIV 的最大 n 宽度（16 对齐），用于 UB 定容
+    uint64_t nMax_ = 16;        // 本核 V 流水处理的最大 n 宽度（16 对齐），用于 UB 定容
     uint64_t scaleSingleElems_ = 0; // scale 单 buffer 元素数
-    uint64_t vecLoopCnt_ = 0;   // chunk 计数，驱动 buffer 轮转与跨核同步
+    uint64_t vecLoopCnt_ = 0;   // chunk 计数，驱动 UB buffer 轮转
 };
 
 template <typename xType, typename wType, typename scaleType>
@@ -172,29 +155,26 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     tiling_ = tiling;
     uint64_t baseN = tiling_->baseN;
     uint64_t baseK = tiling_->baseK;
-    // 与 AIC InitMmad 保持一致：kL1_ 取 stepKa/stepKb 较小者
+    // 与 cube 侧 InitMmad 保持一致：kL1_ 取 stepKa/stepKb 较小者
     uint64_t stepKa = static_cast<uint64_t>(tiling_->stepKa);
     uint64_t stepKb = static_cast<uint64_t>(tiling_->stepKb);
     kL1_ = (stepKa < stepKb ? stepKa : stepKb) * baseK;
-    l1BufNum_ = tiling_->l1BufferNum == QUADRUPLE_BUFFER_NUM ? QUADRUPLE_BUFFER_NUM : DOUBLE_BUFFER_NUM;
     groupSize_ = tiling_->groupSize;
     nSize_ = tiling_->n;
     kAlignTotal_ = CeilAlign(static_cast<uint64_t>(tiling_->k), BLOCK_CUBE);
     nAlignTotal_ = CeilAlign(nSize_, BLOCK_CUBE);
 
-    // 本 AIV 的 n 宽度上界：1:2 时条带按 n1 块二分，1:1 时单 AIV 处理整条带
-    uint64_t nAlignMax = CeilAlign(baseN, BLOCK_CUBE);
-    nHalfMax_ = (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM && nAlignMax > BLOCK_CUBE)
-                    ? CeilAlign(nAlignMax >> 1, BLOCK_CUBE) : nAlignMax;
+    // CV 耦合单核：本核 V 流水处理当前 tile 的整条权重条带，n 宽度上界为 baseN 的 16 对齐
+    nMax_ = CeilAlign(baseN, BLOCK_CUBE);
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
-    scaleSingleElems_ = (CeilDiv(kL1_, groupSize_) + 1) * nHalfMax_;
+    scaleSingleElems_ = (CeilDiv(kL1_, groupSize_) + 1) * nMax_;
 
     // UB 布局（字节）：[F16 staging][int4 低bit x2][scaleF32 x2][scaleF16 x2]
     uint64_t offset = 0;
-    uint64_t f16StageBytes = nHalfMax_ * kL1_ * sizeof(xType);
+    uint64_t f16StageBytes = nMax_ * kL1_ * sizeof(xType);
     ubWeightF16_ = LocalTensor<xType>(TPosition::LCM, offset, f16StageBytes);
     offset += f16StageBytes;
-    uint64_t lowBitBytes = DOUBLE_BUFFER_NUM * (nHalfMax_ * kL1_ / 2); // int4 每 2 元素 1 字节
+    uint64_t lowBitBytes = DOUBLE_BUFFER_NUM * (nMax_ * kL1_ / 2); // int4 每 2 元素 1 字节
     ubWeightLowBit_ = LocalTensor<int8_t>(TPosition::LCM, offset, lowBitBytes);
     offset += lowBitBytes;
     uint64_t scaleF32Bytes = DOUBLE_BUFFER_NUM * scaleSingleElems_ * sizeof(scaleType);
@@ -222,37 +202,37 @@ WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::UpdateGlobalAd
 
 template <typename xType, typename wType, typename scaleType>
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::CopyWeightNzGmToUb(
-    uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nHalfLo, uint64_t nHalfLen, uint64_t batchBOffset)
+    uint64_t kGmOffset, uint64_t kAlignCur, uint64_t nStart, uint64_t nLen, uint64_t batchBOffset)
 {
     // GM NZ (n1, k1, k0, n0)：固定 n1 后 K 条带连续，每 n1 搬 kAlignCur*8 字节
     DataCopyExtParams intriParams;
-    intriParams.blockCount = static_cast<uint16_t>(CeilDiv(nHalfLen, static_cast<uint64_t>(BLOCK_CUBE)));
+    intriParams.blockCount = static_cast<uint16_t>(CeilDiv(nLen, static_cast<uint64_t>(BLOCK_CUBE)));
     intriParams.blockLen = kAlignCur * ASWVC_BYTES_PER_KROW_INT4;
     intriParams.srcStride = (kAlignTotal_ - kAlignCur) * ASWVC_BYTES_PER_KROW_INT4;
     intriParams.dstStride = 0;
     DataCopyPadExtParams<wType> padParams;
     // 偏移以 int4 元素计：batch stride = nAlignTotal_*kAlignTotal_，n1 块 stride = kAlignTotal_*16，
     // chunk 起点 = kGmOffset*16（k 行粒度）
-    uint64_t gmOffset = batchBOffset * nAlignTotal_ * kAlignTotal_ + nHalfLo * kAlignTotal_ +
+    uint64_t gmOffset = batchBOffset * nAlignTotal_ * kAlignTotal_ + nStart * kAlignTotal_ +
                         kGmOffset * BLOCK_CUBE;
-    uint64_t ubOffset = (vecLoopCnt_ & 1) * (nHalfMax_ * kL1_ / 2);
+    uint64_t ubOffset = (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2);
     DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset], intriParams, padParams);
 }
 
 template <typename xType, typename wType, typename scaleType>
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::CopyScaleGmToUb(
-    uint64_t kGmOffset, uint64_t curK, uint64_t nHalfLo, uint64_t nHalfLen)
+    uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen)
 {
     // scale GM 为 [ceil(k/groupSize), n] 行主序，搬本 chunk 覆盖的 group 行段（行内连续、无跳写）
     uint64_t gLo = kGmOffset / groupSize_;
     uint64_t groupCnt = CeilDiv(kGmOffset + curK, groupSize_) - gLo;
     DataCopyExtParams intriParams;
     intriParams.blockCount = static_cast<uint16_t>(groupCnt);
-    intriParams.blockLen = nHalfLen * sizeof(scaleType);
-    intriParams.srcStride = (nSize_ - nHalfLen) * sizeof(scaleType);
+    intriParams.blockLen = nLen * sizeof(scaleType);
+    intriParams.srcStride = (nSize_ - nLen) * sizeof(scaleType);
     intriParams.dstStride = 0;
     DataCopyPadExtParams<scaleType> padParams;
-    uint64_t gmOffset = gLo * nSize_ + nHalfLo;
+    uint64_t gmOffset = gLo * nSize_ + nStart;
     uint64_t ubOffset = (vecLoopCnt_ & 1) * scaleSingleElems_;
     DataCopyPad(ubScaleF32_[ubOffset], scaleGlobal_[gmOffset], intriParams, padParams);
 }
@@ -262,24 +242,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     const LocalTensor<xType>& bL1, uint64_t bL1BufElems, uint64_t l1BufId, uint64_t kGmOffset, uint64_t curK,
     uint64_t nOffset, uint64_t singleN, uint64_t batchBOffset)
 {
-    // 1:2 时两 AIV 按 n1 块二分（16 对齐），1:1 时单 AIV 处理整条带
-    uint64_t nAlignCur = CeilAlign(singleN, BLOCK_CUBE);
-    uint64_t halfN = (AscendC::GetTaskRation() == DOUBLE_BUFFER_NUM && nAlignCur > BLOCK_CUBE)
-                         ? CeilAlign(nAlignCur >> 1, BLOCK_CUBE) : nAlignCur;
-    uint64_t subIdx = GetSubBlockIdx();
-    uint64_t nHalfLo = (subIdx == 0) ? 0 : halfN;
-    uint64_t nHalfLen = (subIdx == 0) ? halfN : (nAlignCur - halfN);
-    // 跨核同步协议：无任务的 AIV 也必须保持 Set/Wait 次数与另一 AIC/AIV 一致
-    if (vecLoopCnt_ >= l1BufNum_) {
-        WaitAicToAiv();
-    }
-    if (nHalfLen == 0) {
-        SetAivToAic();
-        vecLoopCnt_++;
-        return;
-    }
+    // CV 耦合单核：本核唯一的 V 流水处理整条 n 条带；L1 B 区复用/就绪同步由调用方核内硬事件完成
+    uint64_t nLen = CeilAlign(singleN, BLOCK_CUBE);
     uint64_t kAlignCur = CeilAlign(curK, BLOCK_CUBE);
-    uint64_t n1Cnt = nHalfLen / BLOCK_CUBE;
+    uint64_t n1Cnt = nLen / BLOCK_CUBE;
     uint64_t bufId = vecLoopCnt_ & 1;
 
     // 1. 等 V 读完低bit/scale 双 buffer（前两轮免等）
@@ -287,8 +253,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
         WaitFlag<HardEvent::V_MTE2>(ASWVC_EVT_V_MTE2_BUF0 + bufId);
     }
     // 2. MTE2：weight NZ 块条带与 scale 行段搬入 UB
-    CopyWeightNzGmToUb(kGmOffset, kAlignCur, nOffset + nHalfLo, nHalfLen, batchBOffset);
-    CopyScaleGmToUb(kGmOffset, curK, nOffset + nHalfLo, nHalfLen);
+    CopyWeightNzGmToUb(kGmOffset, kAlignCur, nOffset, nLen, batchBOffset);
+    CopyScaleGmToUb(kGmOffset, curK, nOffset, nLen);
     AscendC::SetFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
     AscendC::WaitFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
     // 3. 等 MTE3 搬完上一 chunk 的 staging（首轮免等）
@@ -299,11 +265,11 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     uint64_t gLo = kGmOffset / groupSize_;
     uint64_t groupCnt = CeilDiv(kGmOffset + curK, groupSize_) - gLo;
     AscendC::Cast(ubScaleF16_[bufId * scaleSingleElems_], ubScaleF32_[bufId * scaleSingleElems_],
-                  AscendC::RoundMode::CAST_NONE, static_cast<int32_t>(groupCnt * nHalfLen));
+                  AscendC::RoundMode::CAST_NONE, static_cast<int32_t>(groupCnt * nLen));
     // 5. V：pergroup 反量化（int4 解包 -> F16 -> mul scale -> NZ 布局写 staging）
     ASWVCAntiQuantInt4NzPergroupVf<xType, wType>(
-        n1Cnt, kAlignCur, kGmOffset, groupSize_, nHalfLen,
-        (__local_mem__ int8_t*)ubWeightLowBit_[bufId * (nHalfMax_ * kL1_ / 2)].GetPhyAddr(),
+        n1Cnt, kAlignCur, kGmOffset, groupSize_, nLen,
+        (__local_mem__ int8_t*)ubWeightLowBit_[bufId * (nMax_ * kL1_ / 2)].GetPhyAddr(),
         (__local_mem__ xType*)ubScaleF16_[bufId * scaleSingleElems_].GetPhyAddr(),
         (__local_mem__ xType*)ubWeightF16_.GetPhyAddr());
     // 6. K 尾块置零：pad 行（curK..kAlignCur）写 0，保证 mmad 全 16 行块累加不受 GM pad 垃圾污染
@@ -321,27 +287,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     // 9. MTE3：staging -> L1 B 区（紧凑 NZ 布局，整段连续）
     DataCopyParams mte3Params;
     mte3Params.blockCount = 1;
-    mte3Params.blockLen = static_cast<uint16_t>((nHalfLen * kAlignCur * sizeof(xType)) / ONE_BLK_SIZE);
+    mte3Params.blockLen = static_cast<uint16_t>((nLen * kAlignCur * sizeof(xType)) / ONE_BLK_SIZE);
     mte3Params.srcStride = 0;
     mte3Params.dstStride = 0;
-    uint64_t l1Offset = l1BufId * bL1BufElems + (nHalfLo / BLOCK_CUBE) * kAlignCur * BLOCK_CUBE;
+    uint64_t l1Offset = l1BufId * bL1BufElems;
     DataCopy(bL1[l1Offset], ubWeightF16_, mte3Params);
     AscendC::SetFlag<HardEvent::MTE3_V>(ASWVC_EVT_MTE3_V_STAGING);
-    // 10. 通知 AIC：该 B buffer 就绪
-    SetAivToAic();
     vecLoopCnt_++;
-}
-
-template <typename xType, typename wType, typename scaleType>
-__aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, scaleType>::End()
-{
-    // 配平跨核 flag：AIC 每个 chunk Set 一次 AIC->AIV flag；本 AIV 首轮 l1BufNum_ 次
-    // WaitAicToAiv 免等，结束时补齐（每个 AIV 恰好等待 vecLoopCnt_ 次）
-    for (uint64_t j = 0; j < l1BufNum_; ++j) {
-        if (vecLoopCnt_ > j) {
-            WaitAicToAiv();
-        }
-    }
 }
 
 } // namespace WeightQuantBatchMatmulV2::Arch35
