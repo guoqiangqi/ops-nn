@@ -12,14 +12,16 @@
  * \brief
  */
 
-#if __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
-#include "./arch35/embedding_bag_regbase_1d_sum.h"
-#include "./arch35/embedding_bag_regbase_1d_mean.h"
-#include "./arch35/embedding_bag_regbase_1d_max.h"
-#include "./arch35/embedding_bag_regbase_2d.h"
-#include "./arch35/embedding_bag_regbase_1d_simt.h"
-#include "./arch35/embedding_bag_regbase_2d_simt.h"
-#include "./arch35/embedding_bag_regbase_empty_simt.h"
+#if defined(__DAV_VEC__)
+#if (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH == 9202) && \
+    !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
+#include "embedding_bag_regbase_1d_sum.h"
+#include "embedding_bag_regbase_1d_mean.h"
+#include "embedding_bag_regbase_1d_max.h"
+#include "embedding_bag_regbase_2d.h"
+#include "embedding_bag_regbase_1d_simt.h"
+#include "embedding_bag_regbase_2d_simt.h"
+#include "embedding_bag_regbase_empty_simt.h"
 
 #define TILING_KEY_INDICES_1D_SAME 100
 #define TILING_KEY_INDICES_1D_PROMOTE 101
@@ -42,8 +44,8 @@
 #define MODE_MEAN 1
 #define MODE_MAX 2
 #else
-#include "embedding_bag.h"
-#include "embedding_bag_fp16.h"
+#include "../embedding_bag.h"
+#include "../embedding_bag_fp16.h"
 #endif
 
 using namespace AscendC;
@@ -59,7 +61,8 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
 
-#if __CCE_AICORE__ == 310 && !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
+#if (__CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH == 9202) && \
+    !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)
     GM_ADDR gmParam[TENSOR_COUNT] = {weight, indices,    offsets,  per_sample_weights,
                                      y,      offset2bag, bag_size, max_indices};
     if (TILING_KEY_IS(TILING_KEY_INDICES_1D_SAME)) {
@@ -224,7 +227,8 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
         EmbeddingBagFP16<half, int> op(gmTensor, tilingData, pipe);
         op.Process();
     }
-#if __CCE_AICORE__ >= 220 && !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ >= 220 || __CCE_AICORE__ == 920) && \
+    !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     if (TILING_KEY_IS(3)) {
         EmbeddingBagFP16<bfloat16_t, int> op(gmTensor, tilingData, pipe);
         op.Process();
@@ -232,3 +236,4 @@ extern "C" __global__ __aicore__ void embedding_bag(GM_ADDR weight, GM_ADDR indi
 #endif
 #endif
 }
+#endif
