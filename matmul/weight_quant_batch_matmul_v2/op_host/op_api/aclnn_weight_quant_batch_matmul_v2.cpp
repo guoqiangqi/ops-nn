@@ -1054,8 +1054,7 @@ static bool CheckValForWeightC032B89201(
 }
 
 static bool CheckValForWeightC016B89201(
-    const aclTensor* x, const aclTensor* weight, bool transposeWeight, int antiquantGroupSize,
-    const aclTensor* antiquantScale)
+    const aclTensor* x, const aclTensor* weight, bool transposeWeight, int antiquantGroupSize)
 {
     bool transposeX = IsTransposeLastTwoDims(x);
     int64_t kWeight = GetWeightK(weight);
@@ -1109,7 +1108,7 @@ static bool CheckValForWeightB89201(
         return CheckValForWeightC032B89201(
             weight, transposeWeight, antiquantGroupSize, antiquantScale, antiquantOffsetOptional);
     } else if (soc96C0Size == ALIGN_VALUE_VC_SOC96) {
-        return CheckValForWeightC016B89201(x, weight, transposeWeight, antiquantGroupSize, antiquantScale);
+        return CheckValForWeightC016B89201(x, weight, transposeWeight, antiquantGroupSize);
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             kOpName, "weight C0", std::to_string(soc96C0Size).c_str(),
