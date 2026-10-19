@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_QUANT_MATMUL_SITU_QUANT_H
-#define OP_API_INC_QUANT_MATMUL_SITU_QUANT_H
-#include "aclnn/aclnn_base.h"
-#include "aclnn_util.h"
+#ifndef OP_HOST_OP_API_QUANT_MATMUL_SITU_QUANT_H
+#define OP_HOST_OP_API_QUANT_MATMUL_SITU_QUANT_H
+
+#include "opdev/op_executor.h"
+#include "opdev/make_op_executor.h"
 
 namespace l0op {
-
 constexpr size_t QUANT_MATMUL_SITU_QUANT_OUT_NUM = 2; // output y and yScale
 
 const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQuant(
@@ -22,6 +22,6 @@ const std::array<aclTensor*, QUANT_MATMUL_SITU_QUANT_OUT_NUM> QuantMatmulSituQua
     bool transposeX1, bool transposeX2, int64_t groupSize, const char* situType, bool activateLeft, double beta,
     double linearBeta, int64_t y_dtype, const char* quantMode, const char* roundMode, int64_t scaleAlg,
     double dstTypeMax, aclOpExecutor* executor);
-
 } // namespace l0op
-#endif // OP_API_INC_QUANT_MATMUL_SITU_QUANT_H
+
+#endif // OP_HOST_OP_API_QUANT_MATMUL_SITU_QUANT_H
