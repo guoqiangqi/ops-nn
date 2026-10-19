@@ -36,6 +36,7 @@ public:
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
+    __aicore__ inline void StoreAmax();
 
 private:
     template <bool WriteY, bool ComputeMax>
@@ -647,6 +648,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         }
     }
     inQueueGroupMax_.FreeTensor(groupMax);
+    if (tilingData_->outputAmax && coreIdx_ == 0) { StoreAmax(); }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -704,6 +706,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
         inQueueGroupMax_.FreeTensor(groupMax);
     }
 
+    StoreAmax();
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::StoreAmax()
+{
+    LocalTensor<float> merged = maxBuf_.Get<float>();
     int32_t scalarToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V);
     SetFlag<AscendC::HardEvent::S_V>(scalarToVector);
     WaitFlag<AscendC::HardEvent::S_V>(scalarToVector);
