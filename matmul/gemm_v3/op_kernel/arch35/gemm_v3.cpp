@@ -12,7 +12,7 @@
  * \file gemm_v3.cpp
  * \brief
  */
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 #include "gemm_v3_tiling_key.h"
 #include "../../mat_mul_v3/arch35/mat_mul_asw_kernel.h"
