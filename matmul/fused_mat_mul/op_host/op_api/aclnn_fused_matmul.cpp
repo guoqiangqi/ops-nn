@@ -299,14 +299,23 @@ static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
     return true;
 }
 
-static bool CheckBiasShape(const aclTensor* bias)
+static bool CheckBiasShape(const aclTensor* bias, const aclTensor* x2)
 {
     if (bias == nullptr) {
         return true;
     }
-    size_t biasDimNum = bias->GetViewShape().GetDimNum();
+    const auto& biasShape = bias->GetViewShape();
+    const size_t biasDimNum = biasShape.GetDimNum();
     if (biasDimNum != 1 && biasDimNum != DIM_LEN_MIN) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input dimension of bias cannot be larger than 2");
+        return false;
+    }
+    const auto& x2Shape = x2->GetViewShape();
+    const int64_t n = x2Shape[x2Shape.GetDimNum() - 1];
+    if (biasShape[biasDimNum - 1] != n || (biasDimNum == DIM_LEN_MIN && biasShape[0] != 1)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            "aclnnFusedMatmul", "bias", op::ToString(biasShape).GetString(),
+            FormatString("The shape of bias must be [%ld] or [1, %ld]", n, n).c_str());
         return false;
     }
     return true;
@@ -477,7 +486,7 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
     // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x1, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckKZeroBias(x1, bias), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckBiasShape(bias), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckBiasShape(bias, x2), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入的数据类型是否在支持的数据类型之内
     CHECK_RET(CheckDtypeValid(x1, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
