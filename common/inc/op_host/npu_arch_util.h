@@ -34,6 +34,23 @@ inline bool IsDav3510Arch()
     return std::string(npuArchStr) == "3510";
 }
 
+/**
+ * @brief Check if current platform is DAV_9201 arch (Ascend960DT).
+ *
+ * @return true if current platform is DAV_9201, false otherwise or on failure.
+ */
+inline bool IsDav9201Arch()
+{
+    constexpr uint32_t kMaxLen = 32;
+    char npuArchStr[kMaxLen] = {};
+    if (rtGetSocSpec("version", "NpuArch", npuArchStr, kMaxLen) != 0) {
+        OP_LOGW("IsDav9201Arch", "rtGetSocSpec failed, cannot get NpuArch.");
+        return false;
+    }
+    OP_LOGD("IsDav9201Arch", "Current NpuArch: %s", npuArchStr);
+    return std::string(npuArchStr) == "9201";
+}
+
 } // namespace ops
 
 #endif // OP_HOST_NPU_ARCH_UTIL_H_

@@ -22,6 +22,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -68,10 +69,10 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return X_DTYPE_SUPPORT_LIST_WITH_BF16;
         }
-        case NpuArch::DAV_2002:
+        case Ops::Base::DAV_2002:
             return X_DTYPE_SUPPORT_LIST;
         default: {
             const std::vector<const char*> ez3002Key = {"optype", "opskernel", "reason"};
@@ -89,7 +90,7 @@ static const std::initializer_list<DataType>& GetInDtypeSupportList()
 static const std::initializer_list<DataType>& GetOutDtypeSupportList()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2002) {
+    if (npuArch == Ops::Base::DAV_2002) {
         return OUT_DTYPE_SUPPORT_LIST_INT8;
     } else {
         return OUT_DTYPE_SUPPORT_LIST_INT;
@@ -100,10 +101,10 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
 {
     NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST_WITH_BF16;
         }
-        case NpuArch::DAV_2002:
+        case Ops::Base::DAV_2002:
             return SCALE_OFFSET_DTYPE_SUPPORT_LIST;
         default: {
             const std::vector<const char*> ez3002Key = {"optype", "opskernel", "reason"};
