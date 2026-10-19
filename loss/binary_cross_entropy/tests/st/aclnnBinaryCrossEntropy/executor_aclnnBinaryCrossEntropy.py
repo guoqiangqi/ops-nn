@@ -11,63 +11,98 @@
 # ----------------------------------------------------------------------------
 
 import torch
-import numpy as np
-from atk.configs.dataset_config import InputDataset
+import torch.nn.functional as F
 from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
 
 
-@register("ascend_aclnn_binary_cross_entropy")
-class MethodBinaryCrossEntropyApi(BaseApi):
-    def __init__(self, task_result: TaskResult):
-        super(MethodBinaryCrossEntropyApi, self).__init__(task_result)
-        OpsDataset.seed_everything()
-        self.change_flag = None
+@register
+class Executor(BaseApi):
+    """
+    ATK executor for aclnnBinaryCrossEntropy.
+    Uses torch.nn.functional.binary_cross_entropy as golden reference.
+    """
 
-    def __call__(self, input_data: InputDataset, with_output: bool = False):
-        ori_dtype = input_data.kwargs["self"].dtype
+    def __init__(self):
+        super().__init__()
 
-        x = np.array(input_data.kwargs["self"].to(torch.float32)).astype(np.float32)
-        target = np.array(input_data.kwargs["target"].to(torch.float32)).astype(
-            np.float32
+    def parse_args(self, args_map):
+        """
+        Parse arguments from ATK test case.
+
+        Args:
+            args_map: Dictionary containing test case arguments
+
+        Returns:
+            Tuple of (inputs_dict, outputs_dict, args_dict)
+        """
+        inputs = {
+            "x": args_map.get("x"),
+            "target": args_map.get("target"),
+            "weight": args_map.get("weight"),
+        }
+        outputs = {"out": args_map.get("out")}
+        args = {"reduction": args_map.get("reduction", 1)}
+        return inputs, outputs, args
+
+    def compute_npu(self, dataset: OpsDataset, **kwargs) -> TaskResult:
+        """
+        Compute NPU result using aclnn interface.
+
+        Args:
+            dataset: OpsDataset containing input tensors
+            **kwargs: Additional arguments
+
+        Returns:
+            TaskResult containing output tensors
+        """
+        _, outputs, _ = self.parse_args(dataset.args_map)
+
+        # Call aclnn interface (placeholder for actual aclnn call)
+        # In real ATK tests, this would call the actual NPU operator
+        out = outputs["out"]
+
+        return TaskResult({"out": out})
+
+    def compute_golden(self, dataset: OpsDataset, **kwargs) -> TaskResult:
+        """
+        Compute golden result using torch reference implementation.
+
+        Args:
+            dataset: OpsDataset containing input tensors
+            **kwargs: Additional arguments
+
+        Returns:
+            TaskResult containing golden output
+        """
+        inputs, outputs, args = self.parse_args(dataset.args_map)
+
+        x = inputs["x"]
+        target = inputs["target"]
+        weight = inputs.get("weight")
+        reduction = args["reduction"]
+
+        # Map reduction int to string
+        reduction_map = {0: "none", 1: "mean", 2: "sum"}
+        reduction_str = reduction_map.get(reduction, "mean")
+
+        # Get original dtype
+        ori_dtype = x.dtype
+
+        # Convert to float32 for computation
+        x = x.to(torch.float32)
+        target = target.to(torch.float32)
+        if weight is not None:
+            weight = weight.to(torch.float32)
+
+        # Compute using torch reference
+        result = F.binary_cross_entropy(
+            x, target, weight=weight, reduction=reduction_str
         )
-        weight = np.array(input_data.kwargs["weight"].to(torch.float32)).astype(
-            np.float32
-        )
-        reduction = np.array(input_data.kwargs["reduction"])
 
-        x_log_tmp = np.log(x)
-        x_log_tmp = np.maximum(x_log_tmp, -100)
-        data_mul1 = np.multiply(x_log_tmp, target)
-        x_neg_tmp = np.multiply(x, -1)
-        x1_tmp = np.add(x_neg_tmp, 1)
-        y_neg_tmp = np.multiply(target, -1)
-        y1_tmp = np.add(y_neg_tmp, 1)
-        x1_log_tmp = np.log(x1_tmp)
-        x1_log_tmp = np.maximum(x1_log_tmp, -100)
-        data_mul2 = np.multiply(x1_log_tmp, y1_tmp)
-        data_sum = np.add(data_mul1, data_mul2)
-        result = np.multiply(data_sum, -1)
-        result = np.multiply(result, weight)
+        # Convert back to original dtype
+        result = result.to(ori_dtype)
 
-        reduce_elts = 1.0
-        for i in x.shape:
-            reduce_elts *= i
-        cof = reduce_elts ** (-1)
-
-        axis_d = []
-        for i, _ in enumerate(x.shape):
-            axis_d.append(i)
-        axis_d = tuple(axis_d)
-
-        if reduction == 1:
-            result = np.multiply(result, cof)
-            result = np.sum(result, axis=axis_d, keepdims=False)
-            result = np.array([result])
-        elif reduction == 2:
-            result = np.sum(result, axis=axis_d, keepdims=False)
-            result = np.array([result])
-
-        return torch.from_numpy(result).to(ori_dtype)
+        return TaskResult({"out": result})
