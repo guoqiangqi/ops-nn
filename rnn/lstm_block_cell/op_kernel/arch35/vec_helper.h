@@ -82,15 +82,13 @@ __aicore__ inline void TanhVec(const AscendC::LocalTensor<float>& dst, const Asc
         return;
     }
     AscendC::DataCopy(t1, src, n);
-    /* V 写(t1) -> vendor Tanh(VF 读)：VF 域边界，PIPE_V 与 SigmoidVecVF
-     * 前的同步同款（562 全量验证形态）；不再让 MTE2/MTE3 白等全停。 */
-    AscendC::PipeBarrier<PIPE_V>();
+    /* ⚠ PIPE_ALL（非 PIPE_V）：vendor Tanh 的内部实现含 VF 域 store，
+     * VF 写对后续 MTE3/V 读需全量 barrier 才可见（仓内实测登记：PIPE_V
+     * 下读到 stale 字节）。保守取全量。 */
+    AscendC::PipeBarrier<PIPE_ALL>();
     static constexpr AscendC::TanhConfig kTanhHpCfg = {AscendC::TanhAlgo::SUBSECTION_COMPENSATION};
     AscendC::Tanh<float, false, kTanhHpCfg>(dst, t1, msk, n);
-    /* vendor Tanh 的 VF 域 store -> 后续 V/MTE3 读：PIPE_V（SigmoidVecVF
-     * 后同款形态；后续 MTE3 消费由 V_MTE3 事件对序——VF 指令占 V 队列
-     * 槽位，PR#10942 (7) 实证）。 */
-    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::PipeBarrier<PIPE_ALL>();
 }
 
 } // namespace vh

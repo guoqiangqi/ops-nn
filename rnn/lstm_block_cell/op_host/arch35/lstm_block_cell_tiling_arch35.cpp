@@ -427,8 +427,12 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
             const uint64_t K64 = I + H;
             const double cubeMs = 2.0 * B * GATES * H * K64 / (SPLIT_CUBE_TFLOPS * 1e12) * 1e3;
             const double partMs = static_cast<double>(ksPartElems) * 8.0 / 1.1e12 * 1e3;
+            /* A 项按 2*ksSk 计：SplitPrepass 的 A 行 cast 由本 strip 的全部
+             * SK 个 block x 2 AIV 冗余执行（kernel 只按 mIdx/span 定址，与
+             * kIdx 无关），真实 A 侧流量 = 2*ksSk*B*(I+H)*8B——旧模型只按
+             * 单 block 的 2.0 计，SK>2 时系统性低估 cast 成本（检视修正）。 */
             const double castMs = SPLIT_CAST_FIXED_MS +
-                                  (2.0 * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
+                                  (2.0 * ksSk * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
             const uint64_t partialBytes = ksPartElems * sizeof(float);
             const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float);
             const bool gateCube = midKForceSplit || (cubeMs >= 2.0 * partMs);

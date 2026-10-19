@@ -396,9 +396,13 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
          * 各激活函数内部均以 PIPE_ALL 收尾（VF 域 / 混合 dtype Cast 纪律），
          * 其后的 PIPE_V 冗余，全部裁撤。 */
         SigmoidEigenHalf<T>(gi, t2, t3, msk, halfBuf, work);
+        AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
+        AscendC::PipeBarrier<PIPE_V>();
         RoundHalfPlane(gci, halfBuf, work); /* ci = RNE(tanh) */
+        AscendC::PipeBarrier<PIPE_V>();
         SigmoidEigenHalf<T>(gf, t2, t3, msk, halfBuf, work);
+        AscendC::PipeBarrier<PIPE_V>();
 
         /* cs = ci * i + cs_prev * f  (cc updated IN PLACE); TF materializes
          * both products and the sum in half. The fp32 mul/add of half-valued
@@ -444,10 +448,13 @@ __aicore__ inline void LstmCellGates(const AscendC::LocalTensor<float>& gi, cons
         }
 
         /* Activations: i = sigmoid, ci = tanh, f = sigmoid (ICFO).
-         * ⚠ SigmoidVecVF 前后的 PIPE_V 是 VF 域边界纪律（asc_vf_call 的
-         * Reg::Load/Store 与 V 管互锁关系未实测），不可去除；TanhVec 内部
-         * 自带 PIPE_ALL（vendor Tanh VF 域 store 可见性），其后的 PIPE_V
-         * 与同管 V 链（互锁，见 vec_helper.h 测量记录）已全部裁撤。 */
+         * 同步账本（检视修正版）：
+         * - SigmoidVecVF 前后 PIPE_V：VF 域边界纪律（asc_vf_call 的
+         *   Reg::Load/Store 与 V 管互锁关系未实测），不可去除；
+         * - TanhVec 内部两侧 PIPE_ALL（vendor Tanh 的 VF 域 store 对
+         *   V/MTE3 读需全量 barrier 才可见，见 vec_helper.h）；
+         * - 各 RoundHalfPlane 调用前 PIPE_V：V 写 -> 混合 dtype Cast
+         *   读的边界（互锁实测不覆盖 mix-dtype Cast）。 */
         SigmoidVecVF<float>(gi, gi, work);
         AscendC::PipeBarrier<PIPE_V>();
         vh::TanhVec(gci, gci, t1, msk, work);
@@ -682,8 +689,9 @@ __aicore__ inline void CastSpan(AscendC::GlobalTensor<half>& hiGM, AscendC::Glob
  * 平面版）：
  *
  *   A 行（strip mIdx 的 [spanBase, spanEnd) 行，x 与 h 两张平面）：两个
- *       subBlock 各拆一半（按 flat 元素对半；同 strip 的另一个 block 冗余
- *       写同值，无竞态——同值并发写任意交错结果不变）。
+ *       subBlock 各拆一半（按 flat 元素对半；同 strip 的 SK 个 block 冗余
+ *       写同值，无竞态——同值并发写任意交错结果不变。A 侧 cast 流量因此
+ *       是 2*SK*stripRows*(I+H)（tiling 的 split 成本模型按此计）。
  *   w 行（kIdx 拥有的段 s = kIdx, kIdx+SK, ... 的 [s*W, min(s*W+W,K)) 行）：
  *       按 kIdx 分区全网格无冗余；owned flat 元素对半分给两个 subBlock
  *       （段区间各自连续，逐段求交后按 flat 序切半）。
