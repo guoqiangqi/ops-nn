@@ -49,11 +49,16 @@ AscendString DepthwiseDfFusionPass::GetNodeType() const { return PASS_NAME; }
 bool DepthwiseDfFusionPass::GetResizeDepthwiseFilterShape(std::vector<int64_t>& resizeShape)
 {
     const TensorDesc& filterDesc = isDynamic ? input1Desc : input0Desc;
-    const auto& oriShape = filterDesc.GetShape().GetDims();
+    const auto& oriShape = filterDesc.GetOriginShape().GetDims();
     ge::Format format = filterDesc.GetOriginFormat();
     if (oriShape.size() != FILTER_DIM_EXPECT) {
         OP_LOGE(GetNodeType().GetString(), "filter dim only supports 4 dims, got %zu.", oriShape.size());
         return false;
+    }
+    for (auto filterDim : oriShape) {
+        OP_CHECK_IF(filterDim <= 0,
+                    OP_LOGE(GetNodeType().GetString(), "%ld in filter shape should be positive.", filterDim),
+                    return false);
     }
     // 格式未知时不抛异常，走下方NCHW默认分支外的失败路径
     auto dimIt = FORMAT_TO_NCHW_DIM_MAP.find(format);
@@ -180,12 +185,9 @@ bool DepthwiseDfFusionPass::GetNodeAttrs(const GNode& node)
 
 void DepthwiseDfFusionPass::SetNodeAttrs(GNode& outNode)
 {
+    // input_size(D算子静态场景决定输出shape的关键属性)的设置移至 BuildStaticTargetNode：
+    // SetNodeAttrs 为 void 无法传播失败，关键属性设置失败必须中止融合，不走静默日志通道
     ConvBackpropFusionBasePass::SetNodeAttrs(outNode);
-    if (!isDynamic) {
-        if (outNode.SetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS) {
-            OP_LOGD(GetNodeType().GetString(), "Set input_size attr failed");
-        }
-    }
 }
 
 void DepthwiseDfFusionPass::CreateBoundaryInputs(EsGraphBuilder& builder, EsTensorHolder& iFilterHolder,
@@ -349,6 +351,9 @@ GraphUniqPtr DepthwiseDfFusionPass::BuildStaticTargetNode(EsGraphBuilder& builde
                                          static_cast<int32_t>(GRAD_OUTPUT_INDEX_D)) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Add edge grad output to target failed"), return nullptr);
     SetNodeAttrs(targetNode);
+    // D算子(静态场景)的input_size为属性输入，设置失败直接中止，避免输出shape推导错误静默传播
+    OP_CHECK_IF(targetNode.SetAttr("input_size", convBpAttr.input_size) != GRAPH_SUCCESS,
+                OP_LOGE(GetNodeType().GetString(), "Failed to set input_size attr"), return nullptr);
     OP_CHECK_IF(targetNode.SetAttr("from_depthwise", convBpAttr.from_depthwise) != GRAPH_SUCCESS,
                 OP_LOGE(GetNodeType().GetString(), "Set from_depthwise attr failed"), return nullptr);
     OP_CHECK_IF(targetNode.UpdateInputDesc(FILTER_INDEX_D, targetFilterDesc) != GRAPH_SUCCESS ||

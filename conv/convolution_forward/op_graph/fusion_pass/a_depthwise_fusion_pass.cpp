@@ -98,25 +98,31 @@ bool ADepthwiseFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& depthwi
 
 bool ADepthwiseFusionPass::DealQuantNodeCase(Graph& graph, GNode& quantNode, GNode& depthwiseNode)
 {
-    FUSION_PASS_CHECK_NOLOG(!UpdateQuantAndDepthwiseFilterDesc(quantNode, depthwiseNode), return false);
+    // AscendWeightQuant(x, offset, dst_type): x 即 weight 输入(index 0)。
+    // 仅处理 weight 输入的上游，scale/offset 等其它输入的上游不参与 Reshape 改写，
+    // 避免量化参数的 shape 被误改导致静默数据错误。
+    auto upstreamPair = quantNode.GetInDataNodesAndPortIndexs(WEIGHT_INPUT_INDEX);
+    GNodePtr upstreamProducer = upstreamPair.first;
+    FUSION_PASS_CHECK(
+        upstreamProducer == nullptr,
+        OP_LOGE(FUSION_NAME, "%s get quant weight producer node failed.", convDescInfo.nodeNameStr.c_str()),
+        return false);
 
-    for (size_t inIdx = 0; inIdx < quantNode.GetInputsSize(); ++inIdx) {
-        auto upstreamPair = quantNode.GetInDataNodesAndPortIndexs(static_cast<int32_t>(inIdx));
-        GNodePtr upstreamProducer = upstreamPair.first;
-        if (upstreamProducer == nullptr) {
-            continue;
-        }
-        TensorDesc upstreamOutDesc;
-        FUSION_PASS_CHECK(
-            upstreamProducer->GetOutputDesc(upstreamPair.second, upstreamOutDesc) != GRAPH_SUCCESS,
-            OP_LOGE(FUSION_NAME, "%s get upstream producer output desc failed.", convDescInfo.nodeNameStr.c_str()),
-            return false);
-        Format upstreamFormat = upstreamOutDesc.GetOriginFormat();
-        if (upstreamFormat != Format::FORMAT_HWCN && upstreamFormat != Format::FORMAT_NCHW) {
-            continue;
-        }
-        FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(graph, *upstreamProducer, TARGET_TYPES_QUANT), return false);
-    }
+    // 前置校验：weight 上游需满足 Reshape 条件(格式 HWCN/NCHW 且 4D)。
+    // 不满足时整体放弃融合，不改动任何 desc，避免"desc 已改而 Reshape 未插"的布局错位静默传播。
+    bool resolved = false;
+    std::vector<int64_t> curPreShape;
+    std::vector<int64_t> curNewShape;
+    FUSION_PASS_CHECK_NOLOG(
+        !ResolveReshapeShapes(*upstreamProducer, upstreamPair.second, resolved, curPreShape, curNewShape),
+        return false);
+    FUSION_PASS_CHECK_NOLOG(!resolved, OP_LOGD(FUSION_NAME, "%s quant weight upstream cannot be reshaped, not changed.",
+                                               convDescInfo.nodeNameStr.c_str());
+                            return false);
+
+    // 先插 Reshape 桥接，全部成功后再改写 quant/depthwise 的 filter desc。
+    FUSION_PASS_CHECK_NOLOG(!InsertReshapeForConsumers(graph, *upstreamProducer, TARGET_TYPES_QUANT), return false);
+    FUSION_PASS_CHECK_NOLOG(!UpdateQuantAndDepthwiseFilterDesc(quantNode, depthwiseNode), return false);
     return true;
 }
 
@@ -244,23 +250,38 @@ bool ADepthwiseFusionPass::UpdateConsumerInputShape(GNode& consumer, int32_t con
 
 bool ADepthwiseFusionPass::InsertReshapeBetween(const ReshapeEdgeInfo& edge, const ReshapeDescInfo& descInfo)
 {
+    // 失败回滚：恢复 producer -> consumer 原边，避免原边已删、新边未建导致 consumer 输入悬空。
+    // 中途新建的 Reshape 节点若已入图，回滚后成为无引用孤岛节点，由图编译阶段统一清理。
+    auto rollbackOriginalEdge = [&edge]() {
+        (void)edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx);
+    };
+
     FUSION_PASS_CHECK(edge.graph.RemoveEdge(edge.src, edge.srcOutIdx, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "%s remove edge failed.", convDescInfo.nodeNameStr.c_str()), return false);
 
     AscendString srcName;
-    FUSION_PASS_CHECK(edge.src.GetName(srcName) != GRAPH_SUCCESS,
-                      OP_LOGE(FUSION_NAME, "%s get src node name failed.", convDescInfo.nodeNameStr.c_str()),
-                      return false);
+    if (edge.src.GetName(srcName) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s get src node name failed.", convDescInfo.nodeNameStr.c_str());
+        rollbackOriginalEdge();
+        return false;
+    }
 
     GNode reshapeNode;
-    FUSION_PASS_CHECK_NOLOG(!CreateReshapeNode(edge.graph, srcName, descInfo, reshapeNode), return false);
+    FUSION_PASS_CHECK_NOLOG(!CreateReshapeNode(edge.graph, srcName, descInfo, reshapeNode), rollbackOriginalEdge();
+                            return false);
 
-    FUSION_PASS_CHECK(
-        edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "%s add edge src->reshape failed.", convDescInfo.nodeNameStr.c_str()), return false);
-    FUSION_PASS_CHECK(
-        edge.graph.AddDataEdge(reshapeNode, RESHAPE_OUTPUT_INDEX, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "%s add edge reshape->dst failed.", convDescInfo.nodeNameStr.c_str()), return false);
+    if (edge.graph.AddDataEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s add edge src->reshape failed.", convDescInfo.nodeNameStr.c_str());
+        rollbackOriginalEdge();
+        return false;
+    }
+    if (edge.graph.AddDataEdge(reshapeNode, RESHAPE_OUTPUT_INDEX, edge.dst, edge.dstInIdx) != GRAPH_SUCCESS) {
+        OP_LOGE(FUSION_NAME, "%s add edge reshape->dst failed.", convDescInfo.nodeNameStr.c_str());
+        // 回滚：先拆除 src->reshape 半成品边，再恢复原边
+        (void)edge.graph.RemoveEdge(edge.src, edge.srcOutIdx, reshapeNode, RESHAPE_INPUT_INDEX);
+        rollbackOriginalEdge();
+        return false;
+    }
     return true;
 }
 
@@ -299,6 +320,11 @@ bool ADepthwiseFusionPass::CreateReshapeNode(Graph& graph, const AscendString& p
 bool ADepthwiseFusionPass::ComputeFilterShapes(const std::vector<int64_t>& filterShape, Format originFormat,
                                                FilterShapeResult& result) const
 {
+    if (filterShape.size() != static_cast<size_t>(FILTER_SHAPE_SIZE)) {
+        OP_LOGE(FUSION_NAME, "%s filter shape size[%zu] is not 4, cannot compute filter shapes.",
+                convDescInfo.nodeNameStr.c_str(), filterShape.size());
+        return false;
+    }
     if (originFormat == Format::FORMAT_HWCN) {
         result.h = filterShape[INDEX_0];
         result.w = filterShape[INDEX_1];

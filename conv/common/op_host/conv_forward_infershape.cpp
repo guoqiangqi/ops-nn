@@ -389,7 +389,7 @@ static bool CheckConvBiasDimLegal(const InferShapeContext* context, const gert::
     }
     // Get bias channel index
     auto biasDesc = context->GetOptionalInputDesc(opInfo.paramIdx.biasIdx);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, biasDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, biasDesc);
     ge::Format biasFormat = biasDesc->GetOriginFormat();
     GetConvShapeIdx(biasFormat, opInfo.biasFormatIdx);
     auto filterShape = context->GetInputShape(opInfo.paramIdx.weightIdx);
@@ -494,6 +494,7 @@ static bool GetConvDilations(const T* context, ConvOpInfo& opInfo)
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, attrs);
     const gert::ContinuousVector* dilationsList = attrs->GetAttrPointer<gert::ContinuousVector>(
         opInfo.paramIdx.dilationIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsList);
     if (opInfo.isConv3DLike) {
         OP_LOGE_IF(dilationsList->GetSize() != CONV3DV2_SUPPORTED_DIM_NUM, false, context->GetNodeName(),
                    "The shape of the dilations should be %zu, actual dim num: %zu", CONV3DV2_SUPPORTED_DIM_NUM,
@@ -762,7 +763,7 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
         opInfo.ic = opInfo.kc * groups;
     }
 
-    if (opInfo.ic < 0 || opInfo.kc < 0 || groups < 0) {
+    if (opInfo.ic < 0 || opInfo.kc < 0 || groups <= 0) {
         OP_LOGW(context->GetNodeName(), "Exist unknown shape, skip check: in_channels[%ld] = kc * groups[%ld * %ld]",
                 opInfo.ic, opInfo.kc, groups);
         return true;
@@ -776,6 +777,7 @@ static bool ReportInputWithPadError(const InferShapeContext* context, const Conv
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, attrs);
     const gert::ContinuousVector* dilationsList = attrs->GetAttrPointer<gert::ContinuousVector>(
         opInfo.paramIdx.dilationIdx);
+    OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsList);
     const int64_t* dilationsPtr = static_cast<const int64_t*>(dilationsList->GetData());
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, dilationsPtr);
     const gert::Shape* xShapePtr = context->GetInputShape(opInfo.paramIdx.fMapIdx);
