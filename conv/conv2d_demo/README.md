@@ -101,6 +101,10 @@ NPU 上启动即报 `AIC error 263 (scalar 地址越界)`。系统性二分定�
   在线动态编译与 `-b release` 预编二进制同样触发；算子侧补
   `-cce-aicore-stack-size/function-stack-size=32768`、`addr-transform`、`record-stack-size`
   （均已确认进入编译命令）均无效；
+- **加载通路无关**（终局实验）：把自编 kernel/tiling .so/config 手动注入 builtin 树
+  （`source=builtin` 加载，已完整还原并回归验证 conv2dv2 PASS）**仍 263**——
+  即同机同版工具链自产的带栈二进制，经任何通路都无法运行，而华为 CI 预编二进制正常；
+  缺陷锁定在编译工具链产物侧（本地 ccec/tbe 产物 vs CI 产物存在未知差异）；
 - **预编内置算子不受影响**（builtin conv2d_v2 同机正常）；
 - tbe 的 `ccec.py` 对 ascend950 不加任何 `-cce-aicore-stack-size`（910B 显式加 32768），
   且补齐编译侧后 runtime 仍不映射——**编译器与 runtime 双侧缺失**，属 CANN 版本缺陷，
