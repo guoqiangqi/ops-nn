@@ -13,45 +13,55 @@
  * \brief onnx plugin for custom operator npu_lstm
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 #include "rnn/dynamic_rnnv2/op_graph/dynamic_rnnv2_proto.h"
 
 namespace {
 const int OUTPUT_SIZE = 8;
 }
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuLSTMCell(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuLSTMCell(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+        std::string direction = "UNIDIRECTIONAL";
+        std::string gate_order = "ifco";
+        bool train = false;
+        bool flag_bias = true;
+
+        for (auto& attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "hasBias" && attr.value("type", 0) == 2 && attr.value("i", int64_t{0}) == 0) {
+                flag_bias = false;
+            }
+        }
+
+        op_dest.SetAttr("direction", direction);
+        op_dest.SetAttr("gate_order", gate_order);
+        op_dest.SetAttr("is_training", train);
+        op_dest.SetAttr("flag_bias", flag_bias);
+        std::string node_name;
+        if (GetOpNameChecked(node, node_name) != SUCCESS) {
+            return FAILED;
+        }
+        op_dest.SetAttr("name", node_name);
+        op_dest.SetAttr("original_type", "npu::1::NPULstmCell");
+
+        auto input_size = GetOnnxInputCount(node);
+        op_dest.DynamicInputRegister("x", input_size);
+        op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    std::string direction = "UNIDIRECTIONAL";
-    std::string gate_order = "ifco";
-    bool train = false;
-    bool flag_bias = true;
-
-    for (auto& attr : node->attribute()) {
-        if (attr.name() == "hasBias" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 0) {
-            flag_bias = false;
-        }
-    }
-
-    op_dest.SetAttr("direction", direction);
-    op_dest.SetAttr("gate_order", gate_order);
-    op_dest.SetAttr("is_training", train);
-    op_dest.SetAttr("flag_bias", flag_bias);
-    op_dest.SetAttr("name", node->name());
-    op_dest.SetAttr("original_type", "npu::1::NPULstmCell");
-
-    auto input_size = node->input_size();
-    op_dest.DynamicInputRegister("x", input_size);
-    op_dest.DynamicOutputRegister("y", OUTPUT_SIZE);
-
-    return SUCCESS;
 }
 
 static Status GetNpuLSTMCellAttrs(const ge::Operator& op, std::string& ori_name, std::string& direction,
@@ -151,7 +161,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::NPULstmCell"), ge::AscendString("ai.onnx::15::NPULstmCell"),
                    ge::AscendString("ai.onnx::16::NPULstmCell"), ge::AscendString("ai.onnx::17::NPULstmCell"),
                    ge::AscendString("ai.onnx::18::NPULstmCell")})
-    .ParseParamsFn(ParseParamsNpuLSTMCell)
+    .ParseParamsByOperatorFn(ParseParamsNpuLSTMCell)
     .ParseOpToGraphFn(ParseOpToGraphNpuLSTMCell)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

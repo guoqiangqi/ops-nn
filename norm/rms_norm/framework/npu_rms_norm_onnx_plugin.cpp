@@ -12,21 +12,27 @@
  * \file npu_rms_norm_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuRmsNorm(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuRmsNorm(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+        float epsilon = 1e-6;
+        op_dest.SetAttr("epsilon", epsilon);
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    float epsilon = 1e-6;
-    op_dest.SetAttr("epsilon", epsilon);
-    return SUCCESS;
 }
 
 // register npu_rms_norm op info to GE
@@ -37,6 +43,6 @@ REGISTER_CUSTOM_OP("RmsNorm")
                    ge::AscendString("ai.onnx::14::NPURmsNorm"), ge::AscendString("ai.onnx::15::NPURmsNorm"),
                    ge::AscendString("ai.onnx::16::NPURmsNorm"), ge::AscendString("ai.onnx::17::NPURmsNorm"),
                    ge::AscendString("ai.onnx::18::NPURmsNorm")})
-    .ParseParamsFn(ParseParamsNpuRmsNorm)
+    .ParseParamsByOperatorFn(ParseParamsNpuRmsNorm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

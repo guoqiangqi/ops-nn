@@ -8,36 +8,47 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 #include "activation/threshold/op_graph/threshold_relu_proto.h"
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
-static Status ParseParamsThresholdedRelu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+        float alpha = 1.0;
+        for (auto attr : GetOnnxAttributes(node)) {
+            if (attr.value("name", std::string{}) == "alpha") {
+                alpha = GetOnnxFloat(attr);
+            }
+        }
+
+        std::string node_name;
+        if (GetOpNameChecked(node, node_name) != SUCCESS) {
+            return FAILED;
+        }
+        op_dest.SetAttr("name", node_name);
+        op_dest.SetAttr("alpha", alpha);
+        op_dest.SetAttr("original_type", "ai.onnx::11::ThresholdedRelu");
+
+        op_dest.DynamicInputRegister("x", 1);
+        op_dest.DynamicOutputRegister("y", 1);
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    float alpha = 1.0;
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
-        }
-    }
-
-    op_dest.SetAttr("name", node->name());
-    op_dest.SetAttr("alpha", alpha);
-    op_dest.SetAttr("original_type", "ai.onnx::11::ThresholdedRelu");
-
-    op_dest.DynamicInputRegister("x", 1);
-    op_dest.DynamicOutputRegister("y", 1);
-
-    return SUCCESS;
 }
 
 static Status ParseOpToThresholdedRelu(const ge::Operator& op, Graph& graph)
@@ -70,7 +81,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ThresholdedRelu"), ge::AscendString("ai.onnx::15::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::16::ThresholdedRelu"), ge::AscendString("ai.onnx::17::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::18::ThresholdedRelu")})
-    .ParseParamsFn(ParseParamsThresholdedRelu)
+    .ParseParamsByOperatorFn(ParseParamsThresholdedRelu)
     .ParseOpToGraphFn(ParseOpToThresholdedRelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
