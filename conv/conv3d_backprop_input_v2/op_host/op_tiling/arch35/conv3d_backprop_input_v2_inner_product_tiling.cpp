@@ -153,6 +153,7 @@ bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::Til
                                 optiling::OpTypeV2 opType)
 {
     const bool isUnitDilation = runInfo.dilation_d == 1 && runInfo.dilation_h == 1 && runInfo.dilation_w == 1;
+
     const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 && runInfo.pad_d == 0 &&
                                runInfo.pad_l == 0 && runInfo.pad_r == 0;
     const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
