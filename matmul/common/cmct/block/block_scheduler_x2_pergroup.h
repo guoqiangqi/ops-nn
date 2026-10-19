@@ -10,7 +10,7 @@
 
 /*!
  * \file block_scheduler_x2_pergroup.h
- * \brief CMCT selector specialization preserving the MC62 N-fast batch traversal.
+ * \brief MC62 batch-aware linear and sliding-window serpentine tile schedules.
  */
 #pragma once
 #include "block_scheduler_policy.h"
@@ -21,7 +21,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class ProblemShape>
+template <class ProblemShape, bool SlidingWindow = false>
 class BlockSchedulerX2PerGroup {
 public:
     struct Params {
@@ -40,6 +40,16 @@ public:
         // One coupled MC62 scalar task drives both pipelines; no AIV sub-block division.
         next_ = AscendC::GetBlockIdx();
         step_ = AscendC::GetBlockNum();
+        if constexpr (SlidingWindow) {
+            // Reuse the non-full-load mapping from BlockSchedulerQuantBatchMatmulV3.
+            // Keep its tail-window merge, but not its task-ratio division or tail resplit.
+            // Each batch restarts the same window traversal independently.
+            if (mCount_ != 0UL) {
+                windowM_ = QbmmX2PerGroupMin(WINDOW_LEN, mCount_);
+                fullWindows_ = mCount_ / windowM_ - 1UL;
+                tailWindowM_ = mCount_ - fullWindows_ * windowM_;
+            }
+        }
     }
 
     __aicore__ inline bool GetTile(QbmmX2PerGroupTile& tile)
@@ -49,8 +59,25 @@ public:
         }
         const uint64_t batchC = next_ / tilesPerBatch_;
         const uint64_t inBatch = next_ % tilesPerBatch_;
-        const uint64_t mOffset = (inBatch / nCount_) * params_.baseM;
-        const uint64_t nOffset = (inBatch % nCount_) * params_.baseN;
+        uint64_t mIndex = inBatch / nCount_;
+        uint64_t nIndex = inBatch % nCount_;
+        if constexpr (SlidingWindow) {
+            uint64_t windowIndex = inBatch / nCount_ / windowM_;
+            if (windowIndex < fullWindows_) {
+                mIndex = windowIndex * windowM_ + inBatch % windowM_;
+                nIndex = (inBatch / windowM_) % nCount_;
+            } else {
+                windowIndex = fullWindows_;
+                const uint64_t tailIndex = inBatch - fullWindows_ * windowM_ * nCount_;
+                mIndex = fullWindows_ * windowM_ + tailIndex % tailWindowM_;
+                nIndex = tailIndex / tailWindowM_;
+            }
+            if (windowIndex & 1UL) {
+                nIndex = nCount_ - 1UL - nIndex;
+            }
+        }
+        const uint64_t mOffset = mIndex * params_.baseM;
+        const uint64_t nOffset = nIndex * params_.baseN;
         tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
                 QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
@@ -65,12 +92,19 @@ private:
     ProblemShape problem_;
     Params params_;
     uint64_t mCount_{0}, nCount_{0}, tilesPerBatch_{0}, total_{0}, next_{0}, step_{0};
+    uint64_t windowM_{1}, fullWindows_{0}, tailWindowM_{1};
 };
 
 template <class ProblemShape, class L1TileShape, class L0TileShape, bool TransA, bool TransB, class AType>
 struct BlockSchedulerSelector<ProblemShape, L1TileShape, L0TileShape,
                               X2PerGroupLinearScheduler, TransA, TransB, AType> {
     using SchedulerOp = BlockSchedulerX2PerGroup<ProblemShape>;
+};
+
+template <class ProblemShape, class L1TileShape, class L0TileShape, bool TransA, bool TransB, class AType>
+struct BlockSchedulerSelector<ProblemShape, L1TileShape, L0TileShape,
+                              X2PerGroupSlidingWindowScheduler, TransA, TransB, AType> {
+    using SchedulerOp = BlockSchedulerX2PerGroup<ProblemShape, true>;
 };
 
 } // namespace Block
