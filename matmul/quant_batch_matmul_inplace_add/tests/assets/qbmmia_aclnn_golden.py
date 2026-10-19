@@ -29,18 +29,6 @@ import matmul_golden_util as _util
 from qbmmia_kernel_golden import QuantBatchMatmulInplaceAddTestSpec
 
 
-def _to_np(*tensors):
-    result = []
-    for t in tensors:
-        if t is None:
-            result.append(None)
-        elif isinstance(t, np.ndarray):
-            result.append(t)
-        else:
-            result.append(_util.torch_to_numpy(t))
-    return tuple(result)
-
-
 def _customize_inputs_impl(x1, x2, x1ScaleOptional, x2Scale, yRef, **kwargs):
     testcase_name = kwargs.get("testcase_name", "unknown")
 
@@ -66,7 +54,7 @@ class AclnnQuantBatchMatmulInplaceAddTestSpec(QuantBatchMatmulInplaceAddTestSpec
         groupSize=0,
         **kwargs,
     ):
-        x1_np, x2_np, x1_scale_np, x2_scale_np, y_np = _to_np(
+        x1_np, x2_np, x1_scale_np, x2_scale_np, y_np = _util.to_numpy(
             x1, x2, x1ScaleOptional, x2Scale, yRef
         )
 

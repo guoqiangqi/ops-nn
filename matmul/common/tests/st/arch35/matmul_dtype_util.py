@@ -111,6 +111,21 @@ def get_dtype_name(tensor):
     return str(tensor.dtype).replace("torch.", "")
 
 
+def e8m0_to_float(arr):
+    """将 float8_e8m0（或等宽原始字节数组）解码为 float32：2^(raw-127)，255→NaN。
+
+    与 en_dtypes float8_e8m0 的 astype(np.float32) 数值一致；
+    fp32/fp64 输入直接透传（对齐上游平台归一新增的 scale 直传路径）。
+    """
+    dt = arr.dtype
+    if dt == np.float32 or dt == np.float64:
+        return arr.astype(np.float32)
+    raw = np.ascontiguousarray(arr).view(np.uint8).astype(np.float32)
+    result = np.power(2.0, raw - 127.0)
+    result[raw == 255.0] = np.nan
+    return result
+
+
 # ============================================================================
 # intermediate precision simulation
 # ============================================================================

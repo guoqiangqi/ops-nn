@@ -17,8 +17,9 @@ matmul golden 公共 util 的 quant 分类模块，包含：
   - scale/offset 生成与截断：scale_generate / f32_2_s9 / needs_scale_generate
   - e8m0 输入规整：sanitize_e8m0_scale
   - UINT64 量化参数编解码：u64_to_deq_scale / u64_to_offset / pack_u64_scale /
-    generate_u64_scale
-  - group_size 解码：unpack_groupsize / get_effective_group_size
+    generate_u64_scale / decode_u64_scale
+  - group_size 解码与打包：unpack_groupsize / get_effective_group_size /
+    pack_group_sizes
   - packed weight 打包/解包：pack_int32_from_int4 / pack_int32_from_fp4 /
     unpack_int32_to_int4 / unpack_float_to_fp4
 
@@ -29,6 +30,8 @@ import warnings
 
 import numpy as np
 import torch
+
+from matmul_dtype_util import dtype_to_str
 
 
 # ============================================================================
@@ -143,6 +146,18 @@ def generate_u64_scale(shape):
     return scale_generate(fp32_scale).view(np.uint32).astype(np.uint64)
 
 
+def decode_u64_scale(scale):
+    """解码 UINT64 scale，返回 (float32 deq_scale, float32 offset)。
+
+    scale 为 None 或非 uint64/int64 时原样返回 (scale, None)。
+    """
+    if scale is None:
+        return scale, None
+    if dtype_to_str(scale.dtype) not in ("uint64", "int64"):
+        return scale, None
+    return u64_to_deq_scale(scale), u64_to_offset(scale)
+
+
 # ============================================================================
 # Group size utilities
 # ============================================================================
@@ -180,6 +195,18 @@ def get_effective_group_size(group_size):
     if gs_k > 0:
         return gs_k
     return 32
+
+
+def pack_group_sizes(group_sizes):
+    """归一化 group_sizes 为编码整数：None→0；int 直通；list/tuple→(m<<32)|(n<<16)|k。"""
+    if group_sizes is None:
+        return 0
+    if isinstance(group_sizes, (list, tuple)):
+        gs_m = int(group_sizes[0]) if len(group_sizes) > 0 else 0
+        gs_n = int(group_sizes[1]) if len(group_sizes) > 1 else 0
+        gs_k = int(group_sizes[2]) if len(group_sizes) > 2 else 0
+        return (gs_m << 32) | (gs_n << 16) | gs_k
+    return int(group_sizes)
 
 
 # ============================================================================
