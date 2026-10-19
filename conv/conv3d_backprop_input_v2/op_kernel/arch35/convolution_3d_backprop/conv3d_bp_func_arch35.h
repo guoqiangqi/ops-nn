@@ -1127,6 +1127,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                         self->ctx.xblkB1Ok_ = 0;
                         // 下一块load3d_/realWoSize_快照: skip分支拷贝替代完整Calc重算
                         self->ctx.xblkLoad3d_ = self->ctx.load3d_;
+                        // kExtension修正: 武装时点ctx.load3d_.kExtension是当前块K循环末尾
+                        // 残留(尾窗tailK), 下一块kIdx=0窗口的正确值应为kIter_>1?baseK:tailK
+                        // (对齐UpdateL1KParams的kIdx==0分支)
+                        self->ctx.xblkLoad3d_.kExtension = (self->ctx.kIter_ > 1) ? self->ctx.tiling_->baseK :
+                                                                                    self->ctx.tailK_;
                         self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
                         if (self->ctx.tiling_->bl1Pbuffer > 1) {
                             if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_) {

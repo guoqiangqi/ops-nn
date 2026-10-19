@@ -88,7 +88,13 @@ static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curD
         if (unlikely(loadFlag && self->ctx.a1HeadPreloaded_ != 0)) {
             loadFlag = false;
             self->ctx.a1HeadPreloaded_ = 0;
+            // mStartPt保留本块UpdateL1ComputeInfo刚算的值: 块首Iterate对M起点做了
+            // 正确重算(mStartPt=curWiIdx), 而武装点换入重算的快照值在部分块序下与
+            // 实际不符, 覆盖会破坏LoadData3D的M行起点; 其余fmatrix/kExtension字段
+            // 用快照(kExtension已按kIdx==0语义修正)
+            auto savedMStartPt = self->ctx.load3d_.mStartPt;
             self->ctx.load3d_ = self->ctx.xblkLoad3d_;
+            self->ctx.load3d_.mStartPt = savedMStartPt;
             self->ctx.realWoSize_ = self->ctx.xblkRealWoSize_;
         }
     } else {
