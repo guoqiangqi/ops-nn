@@ -49,7 +49,7 @@ class AclnnGemmTestSpec:
         cubeMathType=0,
         **kwargs,
     ):
-        a_np, b_np, c_np = _util.to_numpy(A), _util.to_numpy(B), _util.to_numpy(C)
+        a_np, b_np, c_np = _util.to_numpy(A, B, C)
         if int(transA):
             a_np = a_np.T
         if int(transB):
