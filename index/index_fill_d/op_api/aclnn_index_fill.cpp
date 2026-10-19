@@ -95,7 +95,7 @@ static bool CheckIndexDtypeValid(const aclTensor* index)
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93 ||
-        Ops::NN::AclnnUtil::IsRegbase() || curArch == NpuArch::DAV_9201) {
+        Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_SUPPORT_LIST, return false);
     }
     return true;
@@ -108,7 +108,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_910B_SUPPORT_LIST, return false);
-    } else if (Ops::NN::AclnnUtil::IsRegbase() || curArch == NpuArch::DAV_9201) {
+    } else if (Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_950_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(self, NULL_SUPPORT_LIST, return false);
@@ -135,7 +135,7 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTens
 static bool NeedTranspose(const aclTensor* self, int64_t dim)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase() || curArch == NpuArch::DAV_9201) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         // 950芯片不需要做转置操作
         return false;
     }
@@ -222,7 +222,7 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(const aclTensor* self, int64_t dim, co
 
     const aclTensor* indexFillOut = nullptr;
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (isInplace && (Ops::NN::AclnnUtil::IsRegbase() || curArch == NpuArch::DAV_9201)) {
+    if (isInplace && Ops::NN::AclnnUtil::IsRegbase()) {
         indexFillOut = l0op::InplaceIndexFill(selfContiguous, indexContiguous, valueTensor, dim, uniqueExecutor.get());
         CHECK_RET(indexFillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
