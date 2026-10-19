@@ -22,11 +22,23 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferDataType4SoftmaxGrad(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SoftmaxGrad");
-    context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
+
+    const ge::DataType softmaxDtype = context->GetInputDataType(IDX_0);
+    const ge::DataType gradSoftmaxDtype = context->GetInputDataType(IDX_1);
+    OP_CHECK_IF(
+        softmaxDtype != gradSoftmaxDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "SoftmaxGrad", "softmax and grad_softmax",
+            Ops::Base::ToString(softmaxDtype) + " and " + Ops::Base::ToString(gradSoftmaxDtype),
+            "softmax and grad_softmax must have the same dtype"),
+        return ge::GRAPH_FAILED);
+
+    context->SetOutputDataType(IDX_0, softmaxDtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4SoftmaxGrad");
     return ge::GRAPH_SUCCESS;
 }
