@@ -119,7 +119,10 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P, GATTER_DMA>::Init(GM_A
     }
 
     if constexpr (GATTER_DMA == 1) {
-        pipe_.InitBuffer(gatherIndexBuf_, ops::CeilAlign(tilingData_.indiceSize * sizeof(int64_t), UB_AGLIN_VALUE));
+        /* 与 host 预算口径一致: GetWeightAlignSize2D 按 weightRowFactor 预留, 且实际用量
+         * weightRowNum <= weightRowMainLen_ = weightRowFactor (见 CopyInWeightByGatherDma) */
+        pipe_.InitBuffer(gatherIndexBuf_,
+                         ops::CeilAlign(tilingData_.weightRowFactor * sizeof(int64_t), UB_AGLIN_VALUE));
     }
 
     /* 计算搬运的起始偏移 */
