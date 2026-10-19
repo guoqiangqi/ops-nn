@@ -289,6 +289,11 @@ private:
         this->ubNHPrev = this->vbNHPrev.template Get<float>();
         // R17: 复用闲置的预取 hPrev 槽位作 dy 预取视图(原 ubNHPrev 无消费者)
         this->ubNDy = this->ubNHPrev;
+        // A5: bias 累加器 = ubGate 尾部别名视图（不新增 TBuf, UB 256KB 已满）。
+        // band 路径 mCnt×hA ≤ 4096/3 = 1365 < 2048（安全偏移）;
+        // 占用 [2048, 2048+6hA), 对 H≤512 (6×512=3072, 2048+3072=5120>4096 不满足时弃用)
+        this->ubBiasIh = this->ubGate[2048];
+        this->ubBiasHh = this->ubGate[2048 + this->H * GRU_GATE_SIZE];
     }
 
     // -------------------------------------------------------------------------------------------
@@ -1103,14 +1108,31 @@ private:
         // dGi/dGh 侧已由 T 循环后 SyncAll + 全量 DCCI 覆盖）。
         SyncAll();
         ggsync::VecSignalCube2();         // V2C#2(FLAG 10, 独立 ID): 转置全局完成, AIC 跑 dW GEMMs
-        // 与 dW GEMMs 重叠: StoreDhPrev(读 dhPrevWs) + BiasReduce(读 dGi/dGh) 只依赖
-        // T 循环产出, 不依赖 GEMM 输出 —— 原在 C2V 后串行, 白等 AIC GEMM 时间
         this->StoreDhPrev();
+        // A5: bias 输出——band 路径从 T-loop 内累积的 UB 累加器直写（消 39MB GM 重读）;
+        // 非 band 域仍走 ProcessBiasReduce GM 读入路径
         if (this->tiling->isBias == 1) {
-            int64_t rows = this->totalSteps_;
-            int64_t cols = this->H * GRU_GATE_SIZE;
-            this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
-            this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
+            if (this->bandPath_) {
+                const int64_t cols3H = this->H * GRU_GATE_SIZE;
+                const int64_t cAl = ((cols3H + this->alignMask) / this->alignPara) * this->alignPara;
+                if ((2048 + 6 * ((this->H + this->alignMask) / this->alignPara * this->alignPara)) <=
+                    this->allocLength) {
+                    SyncVtoM3();
+                    CopyOutRow(this->outputGm.dbInputGm, this->ubBiasIh, 0, 1, cols3H, 0, cAl);
+                    CopyOutRow(this->outputGm.dbHiddenGm, this->ubBiasHh, 0, 1, cols3H, 0, cAl);
+                    SyncM3toV();
+                } else {
+                    int64_t rows = this->totalSteps_;
+                    int64_t cols = this->H * GRU_GATE_SIZE;
+                    this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
+                    this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
+                }
+            } else {
+                int64_t rows = this->totalSteps_;
+                int64_t cols = this->H * GRU_GATE_SIZE;
+                this->ProcessBiasReduce(this->workGm.dGiGm, this->outputGm.dbInputGm, rows, cols);
+                this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
+            }
         }
         ggsync::VecWaitCube();            // 终轮 C->V（本簇 AIC 的 GEMM 完成）
         PipeBarrier<PIPE_ALL>();
@@ -1212,6 +1234,9 @@ private:
     LocalTensor<float> ubGate;
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
+    // A5: bias 累加器——ubGate 尾部别名视图（band 路径 mCnt*hA≤1280 < 2048 安全区）
+    // 无新 TBuf（UB 256KB 已满），[2048, 2048+6hA) 区段与 hp 预取 [0, mCnt*hA) 无交叠
+    LocalTensor<float> ubBiasIh, ubBiasHh;
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
     // P1: 快路径判定缓存（形状派生量 kernel 内恒定，VecProcess 入口一次算齐）
     bool coreRowsInit_{false};    // P1a: GetCoreRows 缓存有效位
