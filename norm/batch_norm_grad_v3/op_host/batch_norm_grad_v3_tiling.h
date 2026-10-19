@@ -38,6 +38,24 @@ constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM
 
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
 
+// Select recent-first reads only when dy/x/dx exceed the shared L2.
+// Cache-resident shapes retain the original traversal without index overhead.
+// Unknown platform capacity keeps the original traversal and caching.
+inline bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels,
+                                         int64_t inputBytes, uint64_t liveFeatureArrays = 3)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr || rows <= 0 || channels <= 0 || inputBytes <= 0 || liveFeatureArrays == 0) {
+        return false;
+    }
+    uint64_t l2Bytes = 0;
+    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Bytes);
+    return l2Bytes > 0 && static_cast<uint64_t>(rows) > l2Bytes /
+                                                            (liveFeatureArrays * static_cast<uint64_t>(inputBytes)) /
+                                                            static_cast<uint64_t>(channels);
+}
+
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴
@@ -146,6 +164,7 @@ TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000000, BatchNormGradV3RARecomputeTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_41000000, BatchNormGradV3RARecomputeTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RASplitRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rDim);
@@ -177,6 +196,11 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_50000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_51000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_52000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_53000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_54000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_55000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_56000000, BatchNormGradV3RASplitRTilingData);
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_57000000, BatchNormGradV3RASplitRTilingData);
 
 // inference - channel last format tiling data (NHWC format)
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferChannelLastTilingData)
