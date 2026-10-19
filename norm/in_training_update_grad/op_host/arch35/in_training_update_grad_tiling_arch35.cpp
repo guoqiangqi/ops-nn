@@ -45,6 +45,14 @@ constexpr int64_t FP16_BYTE = 2;
 constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t MAX_BLOCK_COUNT = 65535; // DataCopyExtParams.blockCount is uint16
 constexpr int64_t SINGLE_AIV_THRESHOLD_BYTES = 32L * 1024L;
+// The kernel lays dy/x UB rows out with a 32B-aligned padded stride (register loads need 32B-aligned
+// row starts), so capacity is accounted with the padded row size, not the raw C0 footprint.
+constexpr int64_t UB_ALIGN_BYTES = 32;
+
+int64_t CeilAlign32(int64_t bytes)
+{
+    return (bytes + UB_ALIGN_BYTES - 1) / UB_ALIGN_BYTES * UB_ALIGN_BYTES;
+}
 
 constexpr uint64_t TILINGKEY_REDUCE_EMPTY = 50000;
 constexpr uint64_t TILINGKEY_FULL_LOAD = 100000;
@@ -310,7 +318,8 @@ bool InTrainingUpdateGradFullLoadTiling::IsCapable()
     }
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
     int64_t regPad = vectorLength_;
-    int64_t spatialBytes = reduceR_ * numC0_ * elemSize;
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t spatialBytes = reduceR_ * CeilAlign32(numC0_ * elemSize);
     int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 + // dy + x
                    2 * (numC0_ * FP32_BYTE + regPad) +           // variance + mean
                    DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta
@@ -378,7 +387,8 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
                        numC0_ * FP32_BYTE +                       // rstd
                        DOUBLE_BUFFER * regPad * 2;                // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
-    int64_t perRowBytes = numC0_ * elemSize;
+    // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
+    int64_t perRowBytes = CeilAlign32(numC0_ * elemSize);
     int64_t streamTileRows = avail / (DOUBLE_BUFFER * perRowBytes * 2);
     if (streamTileRows < 1) {
         streamTileRows = 1;
