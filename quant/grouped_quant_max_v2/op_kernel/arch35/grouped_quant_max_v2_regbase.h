@@ -471,7 +471,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::RegTensor<uint16_t> vregTileMax3;
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<uint16_t>();
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<uint16_t>();
-        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<uint16_t>(static_cast<uint32_t>(vlB16));
+        uint32_t fullCount = vlB16;
+        AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<uint16_t>(fullCount);
         uint32_t one = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<uint16_t>(one);
 
@@ -480,7 +481,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax1, 0, maskAll);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax3, 0, maskAll);
-        for (uint16_t block = 0; block + 3 < loopNum; block += 4) {
+        uint16_t fullLoopNum = (loopNum / 4) * 4;
+        for (uint16_t block = 0; block < fullLoopNum; block += 4) {
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + block * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
@@ -502,7 +504,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                                maskFull);
         }
-        uint16_t tailStart = (loopNum / 4) * 4;
+        uint16_t tailStart = fullLoopNum;
         for (uint16_t i = tailStart; i < loopNum; ++i) {
             uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
             mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
