@@ -1,5 +1,17 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software: you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 from __future__ import annotations
+
+import importlib.util as _ilu
+import pathlib as _pathlib
 
 import numpy as np
 
@@ -30,7 +42,13 @@ def _round_like(value, dtype_name):
     if dtype_name == "float16":
         return np.asarray(value, dtype=np.float16)
     if dtype_name == "bfloat16" and torch is not None:
-        return torch.from_numpy(np.asarray(value, dtype=np.float32)).to(torch.bfloat16).to(torch.float32).cpu().numpy()
+        return (
+            torch.from_numpy(np.asarray(value, dtype=np.float32))
+            .to(torch.bfloat16)
+            .to(torch.float32)
+            .cpu()
+            .numpy()
+        )
     return np.asarray(value, dtype=np.float32)
 
 
@@ -44,13 +62,6 @@ def confusion_softmax_grad_golden(grad, x, **attrs):
     return _round_like(gf - summed, dtype_name)
 
 
-def compute(*inputs, **attrs):
-    op_name = str(attrs.get("op_name") or attrs.get("op_quality_review_name") or "").lower()
-    if "confusion" in op_name:
-        return confusion_softmax_grad_golden(*inputs, **attrs)
-    raise NotImplementedError(f"No golden found for op_name={op_name}")
-
-
 def reference(inputs: dict, attrs: dict) -> dict:
     ordered = [inputs[key] for key in sorted(inputs) if key.startswith("input_")]
     result = compute(*ordered, **dict(attrs or {}))
@@ -62,15 +73,16 @@ def reference(inputs: dict, attrs: dict) -> dict:
 # TTK golden plugin 调用）。共用逻辑集中在 op_ref/_golden_utils.py（单一共享文件，
 # 避免散弹修改）；本段仅为薄委托。
 # ---------------------------------------------------------------------------
-import importlib.util as _ilu
-import pathlib as _pathlib
 
 
 def _load_golden_utils():
     """动态加载 op_ref/_golden_utils.py（golden 常被 spec_from_file_location 无包上下文加载）。"""
     _here = _pathlib.Path(__file__).resolve()
     for _parent in _here.parents:
-        for _cand in (_parent / "_golden_utils.py", _parent / "op_ref" / "_golden_utils.py"):
+        for _cand in (
+            _parent / "_golden_utils.py",
+            _parent / "op_ref" / "_golden_utils.py",
+        ):
             if _cand.is_file():
                 _spec = _ilu.spec_from_file_location("_golden_utils", _cand)
                 if _spec and _spec.loader:
@@ -100,14 +112,21 @@ def call_registered(level, api_name, *inputs, **attrs):
 def call_input(api_name, *inputs, **attrs):
     if _utils is not None:
         return _utils.call_input_with_globals(
-            globals().get("__input__", {}), globals(), api_name, _OP_NORM, *inputs, **attrs
+            globals().get("__input__", {}),
+            globals(),
+            api_name,
+            _OP_NORM,
+            *inputs,
+            **attrs,
         )
     return None
 
 
 def compute(*inputs, **attrs):
     if _utils is not None:
-        return _utils.compute_from_registry(__golden__, globals(), _OP_NORM, *inputs, **attrs)
+        return _utils.compute_from_registry(
+            __golden__, globals(), _OP_NORM, *inputs, **attrs
+        )
     for _level in ("kernel", "aclnn", "e2e"):
         _funcs = __golden__.get(_level, {})
         if isinstance(_funcs, dict):
