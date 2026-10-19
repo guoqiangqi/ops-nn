@@ -12,12 +12,12 @@
  * \file flat_quant.cc
  * \brief
  */
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform/platform_info.h"
-#include "version/metadef_version.h"
 
 using namespace ge;
 namespace ops {
@@ -179,11 +179,9 @@ static ge::graphStatus InferDataType4FlatQuant(gert::InferDataTypeContext* conte
             if (dstDtype == DTYPE_FLOAT4_E2M1) {
                 context->SetOutputDataType(0, ge::DT_FLOAT4_E2M1);
                 context->SetOutputDataType(1, ge::DT_FLOAT8_E8M0);
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
             } else if (dstDtype == DTYPE_HIFLOAT4) {
-                context->SetOutputDataType(0, ge::DT_HIFLOAT4);
-                context->SetOutputDataType(1, ge::DT_HIFLOAT4_SCALE);
-#endif
+                context->SetOutputDataType(0, Ops::NN::DT_HIFLOAT4);
+                context->SetOutputDataType(1, Ops::NN::DT_HIFLOAT4_SCALE);
             } else {
                 context->SetOutputDataType(0, ge::DT_INT4);
                 context->SetOutputDataType(1, ge::DT_FLOAT);
