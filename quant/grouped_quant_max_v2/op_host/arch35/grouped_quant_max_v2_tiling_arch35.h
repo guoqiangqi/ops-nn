@@ -70,6 +70,7 @@ private:
     int64_t blockFactor_{-1};
     int64_t blockTailFactor_{-1};
     int64_t ubFactor_{-1};
+    int64_t maxPassUbFactor_{-1};
     int64_t dim1_{0};
     int64_t numGroups_{0};
     uint32_t sysWorkspaceSize_{0};
