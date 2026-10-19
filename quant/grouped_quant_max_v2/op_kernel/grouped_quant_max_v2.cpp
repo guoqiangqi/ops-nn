@@ -29,17 +29,10 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, usrWorkspace);
     if (tilingData.isDynamic) {
-        const bool groupOwnerMode = tilingData.hasGroupList && tilingData.numGroups > 1 &&
-                                    tilingData.numGroups == tilingData.actualCoreNum &&
-                                    tilingData.numGroups >= (tilingData.totalCoreNum * 3 + 3) / 4;
         op.template Process<false, true>();
-        if (groupOwnerMode) {
-            op.FinalizeOwnedDynamicGroup();
-        } else {
-            SyncAll();
-            op.MergeScale();
-            if (tilingData.outputAmax) { op.MergeAmax(); }
-        }
+        SyncAll();
+        op.MergeScale();
+        if (tilingData.outputAmax) { op.MergeAmax(); }
         op.template Process<true, false>();
     } else {
         if (tilingData.outputAmax) {
