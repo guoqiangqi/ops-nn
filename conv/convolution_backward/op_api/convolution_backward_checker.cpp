@@ -132,11 +132,11 @@ bool CheckResolutionGEKernelShape(const op::Shape& inputShape, const op::Shape& 
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                  ACLNN_CONVOLUTION_BACKWARD_NAME, "input, padding",
                  FormatString("%ld,%ld", inputShape.GetDim(dimIdx), (*params.padding)[dimOrder]),
-                 FormatString(
-                     "(in_dim + pad_dim * 2 - output_padding) should be greater than or equal to "
-                     "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, output_padding= %d,weight_shape=%d, dilation=%d",
-                     inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], outputPad, weightShape[dimIdx],
-                     (*params.dilation)[dimOrder])),
+                 FormatString("(in_dim + pad_dim * 2 - output_padding) should be greater than or equal to "
+                              "((weight_shape - 1) * dilation + 1), current in_dim=%d, pad_dim=%d, output_padding= "
+                              "%d,weight_shape=%d, dilation=%d",
+                              inputShape.GetDim(dimIdx), (*params.padding)[dimOrder], outputPad, weightShape[dimIdx],
+                              (*params.dilation)[dimOrder])),
              return false);
     return true;
 }
