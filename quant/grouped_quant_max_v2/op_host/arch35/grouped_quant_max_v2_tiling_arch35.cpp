@@ -331,12 +331,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
                 return ge::GRAPH_FAILED);
     if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
     actualCoreNum_ = std::min(shape, coreNum_);
-    // Dynamic grouped quantization needs a cross-core max merge. When there
-    // are fewer groups than AIV cores, cap the workers at the group count so
-    // the reduction has fewer partial rows to read and combine.
-    if (!hasScale_ && numGroups_ > 1 && numGroups_ < actualCoreNum_) {
-        actualCoreNum_ = numGroups_;
-    }
     blockFactor_ = CeilDiv(shape, actualCoreNum_);
     blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
     if (blockTailCoreNum_ == 0) {
