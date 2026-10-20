@@ -64,7 +64,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
     tilingRunInfo_.lenHkWkC0 = static_cast<uint64_t>(kernelSplitPara_.maxSplitKh) * kernelSplitPara_.maxSplitKw *
                                tilingRunInfo_.k0;
     uint64_t vecUseSize = tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w *
-                          dtypeByteL0b_ * TWO;
+                          dtypeByteL0b_ * TWO * TWO; // TWO*TWO: vecin、vecout各2块做double buffer
     tilingRunInfo_.enableVecTransFlag = runInfo_.filterFormat == ge::FORMAT_NCDHW && !kSCoutFullLoad_ &&
                                         (vecUseSize <= platformInfo_.ub_size) &&
                                         (runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w != 1);
