@@ -16,7 +16,7 @@
  *  - GM 契约不变：12 输入 / 6 输出 / workspace 前六段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H]
  *    + xRevWs [TS,I] + dhPrevWs/dhFromHGm [B,H]）与 TilingData 结构体逐字段一致；
  *    workspace 尾段为 A5 扩展（dGiT/dGhT/dhPrevF32/dwIF32/dwHF32/dxF32），由
- *    rnn/gru_grad/op_host/a5/gru_grad_a5_tiling.cpp 显式预留。
+ *    rnn/gru_grad/op_host/arch35/gru_grad_a5_tiling.cpp 显式预留。
  *  - 分块参数来源：四路 TCubeTiling（host 侧 MultiCoreMatmulTiling 产出）——本实现消费
  *    M/N/singleCoreM/singleCoreN/baseM/baseN/usedCoreNum 作为分块参数；depthA1/depthB1
  *    已由 host 钳制为 2（raw 路径无 TPipe 槽位约束，钳制保留为字段语义不变量）。
@@ -44,7 +44,7 @@
 #define _GRU_GRAD_A5_KERNEL_H_
 
 #include "kernel_operator.h"
-#include "../gru_grad_tiling_data.h" // a3/a5 公用 TilingData（struct GruGradTilingData + CutBatchTiling，a5 全量消费）
+#include "../gru_grad_tiling_data.h" // 基线/A5 公用 TilingData（struct GruGradTilingData + CutBatchTiling，A5 全量消费）
 #include "gru_grad_a5_sync.h"
 #include "gru_grad_a5_cube.h"
 
@@ -422,8 +422,6 @@ private:
             }
         }
         BuildOnePlan(this->dgatePlan, dgateT);
-        // P1(L0 pingpong)已判死: M_MTE1 延迟信令在 MIX AIC 语境确定性腐蚀(P1/P1b 两轮实证,
-        // 与 R22/R23 同病), bisect A(PIPE_ALL+双槽)位级一致证明寻址无误——瓶颈在事件机制本身。
         {   // dW^T = xT @ dGi: M/N 交换消费 host tiling
             TCubeTiling t = this->tiling->dwIhMMParam;
             SwapTilingMN(t);
@@ -493,9 +491,8 @@ private:
         this->dgResident_ = r;
     }
 
-    // W7: wNz 路径判定——host 域门 + kernel 复核(驻留失效 / plan 对齐无尾 / kChunk 16 整除)。
-    // 判定通过时 T 循环内 dgate 的 B 侧装载从"每步每 chunk GM ND2NZ 变换(~75GB/s)"改为
-    // "预暂存 NZ 像线性拷贝(~250GB/s+)"，AIC 消费点在 RunGemmTiles vanilla 循环(pipelined 路径)。
+    // W7: wNz 路径判定——host 域门 + kernel 复核（驻留失效 / plan 对齐无尾 / kChunk 16 整除）。
+    // 通过后 dgate B 侧装载由逐 chunk ND2NZ 变换取预暂存 NZ 像线性拷贝。
     __aicore__ inline void PlanWNz()
     {
         this->wNzUsable_ = false;
@@ -709,8 +706,7 @@ private:
                 const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
                 if (pipelined && !batched && p.K > p.kChunk && this->H <= 256) {
                     // R26 门: H>256 实证 L1 error(dgate 大 K/N 形状, 8427bba48 实证)——回退原路径。
-                    // W1 复验(20261020): 放开门禁后 T32B8I256H512/T64B31I1024H1024 确定性数值损坏
-                    // (out0 86%/out2 37%, 静默错值), 门禁必须保留; 大 H 串行开销需另寻路径。
+                    // ⚠ 门禁承重：H>256 放开确定性数值损坏（20261020 复验），勿移除。
                     // R26: 深度-1 流水——L1 双缓冲(消 MTE1→MTE2 WAR 边) + CopyIn(c+1) 预发射(与
                     // Mmad(c) 重叠, MTE2/M 不同管不同存) + Mmad 后窄事件 WaitMToMte1(R20 dW 路径
                     // 已证安全)。单 MTE2 在飞——避开 R20 批装载多描述符突发的未解管线 bug。
@@ -865,13 +861,10 @@ private:
         }
     }
 
-    // ---------------------------------------------------------------------------------------------
-    // S1: dgate K 维切分 GEMM——全 B 行 × 本簇 K 切片, 输出部分和 partials[本簇][B, H]。
-    // billed MMAD 从 28 簇×16 行(每簇 1-2 真实行) 降至 ceil(B/16) 行×全 K/28——m 填充 33/48。
-    // B 侧走 W7 预暂存 NZ 像(全局 chunk 索引), A 侧 dGh 全行 ND2NZ。K 累加序 = 切片内 chunk 序,
-    // 跨簇由 AIV 规约按簇序求和(与逐 chunk 序不同 → fp32 再结合级差异, 数学等价)。
-    // 同步: 调用方保证 dGh 全簇可见(SyncAll#1 前置), 返回后部分和经 SyncAll#2 发布。
-    // ---------------------------------------------------------------------------------------------
+    // S1: dgate K 维切分 GEMM——全 B 行 × 本簇 K 切片，输出部分和 partials[本簇][B, H]。
+    // billed MMAD 由 28 簇各 16 行分形（每核 1-2 真实行）降至 ceil(B/16) 行 × 全 K/28。
+    // B 侧走 W7 预暂存 NZ 像，A 侧 dGh 全行 ND2NZ。K 累加序为切片内 chunk 序，跨簇按簇序
+    // 规约求和（fp32 再结合级差异，数学等价）。
     __aicore__ inline void RunDgateSliceGEMM(int64_t aBase, int64_t kFrom, int64_t kTo)
     {
         const GGemmPlan& p = this->dgatePlan;
@@ -1145,12 +1138,9 @@ private:
     // -------------------------------------------------------------------------------------------
     // AIV 主流程
     // -------------------------------------------------------------------------------------------
-    // ---------------------------------------------------------------------------------------------
-    // S1: 部分和规约——partials[c][own rows, H] 按簇序 fp32 求和 → dhPrevF32[own rows]。
-    // 逐行分段(段长 <= allocLength fp32 元素, 借 ubTmp 累加/ubTmp2 装载), M2→V/M3 定向同步。
-    // 簇序求和为确定性序(与 vanilla 逐 chunk K 累加序不同 → fp32 再结合级差异, 数学等价)。
-    // 调用点保证: SyncAll#2 之后(部分和全簇落地), 下轮 SyncAll#1 之前(单缓冲无 WAR)。
-    // ---------------------------------------------------------------------------------------------
+    // S1: 部分和规约——partials[c][own rows, H] 按簇序 fp32 求和写 dhPrevF32[own rows]。
+    // 逐行分段（段长 ≤ allocLength），M2→V / M3→M2 定向同步。调用点位于 SyncAll#2 之后、
+    // 下轮 SyncAll#1 之前（单缓冲复用无 WAR）。
     __aicore__ inline void ReduceS1()
     {
         int64_t mStart = 0, mCnt = 0;
@@ -1177,9 +1167,8 @@ private:
                 SyncM3toV();
             }
         }
-        // MTE3 写(dhPrevF32) → 同核后续 MTE2 读(band CopyInRow/Accumulate)跨管定序:
-        // SyncM3toV 仅排 V 管, 不覆盖 MTE2 读者——须全停排空(行级竞态实证: 同 shape 下
-        // 行 1/3 完美而行 0/2/4+ 全坏 = 各 AIV 的 M3 落地时序差异)。
+        // MTE3 写(dhPrevF32) → 同核后续 MTE2 读跨管定序：SyncM3toV 仅排 V 管，
+        // 不覆盖 MTE2 读者，须全停排空。
         PipeBarrier<PIPE_ALL>();
         GlobalTensor<float> dp;
         dp.SetGlobalBuffer(this->dhPrevF32Gm.GetPhyAddr(mStart * this->H * FLOAT_BYTES), mCnt * this->H);
@@ -1224,13 +1213,10 @@ private:
         }
     }
 
-    // W7: 一次性把 w_hh [3H,H] 的 dgate-plan NZ 像写入 workspace(输入 dtype)。
-    // NZ 像分形寻址(与 SplitBV2 源布局同构, 生产验证): fractal(kfrac, c0) 于槽内偏移
-    // (kfrac + kFrac*c0)*512B; 每 c0 列组的 [kChunk, c0] GM 步进读恰为 kFrac 个连续分形
-    // (行主序逐行堆叠) → 逐组线性写出。槽布局: slot(nt, cIdx) = flat*l1BElems,
-    // flat = nt*chunkCnt + cIdx —— 与 RunGemmTiles 消费点一致。
-    // 借用预循环空闲的 ubGate/ubTmp/ubTmp2/ubTmp3(各 16KB)批量 64KB/轮(2 barrier/轮),
-    // 其内容本函数后均被 T 循环首写覆盖(写先于读, 无活数据)。
+    // W7: 一次性写 w_hh [3H,H] 的 dgate-plan NZ 像到 workspace。分形寻址与 SplitBV2 源
+    // 布局同构：fractal(kfrac, c0) 槽内偏移 (kfrac + kFrac*c0)*512B，每 c0 列组的
+    // [kChunk, c0] GM 步进读恰为 kFrac 个连续分形。槽址 flat = nt*chunkCnt + cIdx，
+    // 与消费点一致。借用预循环空闲 TBuf（ubGate/ubTmp/ubTmp2/ubTmp3）批量转写。
     __aicore__ inline void WriteWNzImage()
     {
         const GGemmPlan& p = this->dgatePlan;

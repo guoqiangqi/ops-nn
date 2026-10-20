@@ -524,27 +524,10 @@ static ge::graphStatus TilingFunc4GruGradA3(gert::TilingContext* ctx)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepareForGruGrad(gert::TilingParseContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "TilingPrepareForGruGrad start.");
-    auto ci = context->GetCompiledInfo<GruGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, ci);
-    fe::PlatFormInfos* pi = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, pi);
-    auto plat = platform_ascendc::PlatformAscendC(pi);
-    ci->aicCoreNum = plat.GetCoreNumAic();
-    OP_CHECK_IF(ci->aicCoreNum <= 0, OP_LOGE(context->GetNodeName(), "aicCore<=0"), return ge::GRAPH_FAILED);
-    ci->aivCoreNum = ci->aicCoreNum * AIV_DOUBLE;
-    OP_CHECK_IF(ci->aivCoreNum <= 0, OP_LOGE(context->GetNodeName(), "aivCore<=0"), return ge::GRAPH_FAILED);
-    uint64_t ub = 0;
-    plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-    ci->ubSizePlatForm = static_cast<int64_t>(ub);
-    ci->sysWorkspaceSize = static_cast<int64_t>(plat.GetLibApiWorkSpaceSize());
-    return ge::GRAPH_SUCCESS;
-}
-
-// IMPL_OP_OPTILING(GruGrad) 注册收敛到 rnn/gru_grad/op_host/gru_grad_tiling.cpp（单注册点 +
-// 运行时 SoC 分派：IsRegbaseSocVersion → TilingFunc4GruGradA5，否则本实现 TilingFunc4GruGradA3）。
-// TilingFunc4GruGrad 入口更名 TilingFunc4GruGradA3 以便分派点区分两套实现。
+// arch22（ascend910b / ascend910_93）注册点：本目录 tiling 仅随对应 SoC 构建编译
+// （add_tiling_sources 按 TILING_DIR glob），与 arch35/ 互斥——无单注册点收编需求。
+IMPL_OP_OPTILING(GruGrad)
+    .Tiling(TilingFunc4GruGradA3)
+    .TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
 
 } // namespace optiling
