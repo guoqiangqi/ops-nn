@@ -140,13 +140,12 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckBias(const gert::StorageShape* bia
 {
     if (biasShape != nullptr) {
         auto biasDimNum = biasShape->GetStorageShape().GetDimNum();
-        const bool isA8W4PerGroup = inputParams_.isX2PerGroup && inputParams_.aDtype == ge::DT_INT8 &&
-                                    inputParams_.bDtype == ge::DT_INT4;
-        const bool isValidBiasDim = biasDimNum == 1 || (isA8W4PerGroup && biasDimNum == BIAS_THREE_DIM);
+        const bool isValidBiasDim = biasDimNum == 1 ||
+                                    (inputParams_.isX2PerGroup && biasDimNum == BIAS_THREE_DIM);
         OP_TILING_CHECK(!isValidBiasDim,
                         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias",
                                                                  FormatString("%zuD", biasDimNum).c_str(),
-                                                                 isA8W4PerGroup
+                                                                 inputParams_.isX2PerGroup
                                                                      ? "the shape dim of bias must be 1 or 3"
                                                                      : "the shape dim of bias must be 1"),
                         return false);
@@ -316,8 +315,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
-    // 4) offset and pertokenScale must be null. A8W4 accepts FP16 bias [N]
-    // or [batchC, 1, N] for 3D output; A8W8 accepts FP16 bias [N].
+    // 4) offset and pertokenScale must be null. Both weight types accept FP16
+    // bias [N] or [batchC, 1, N] for 3D output.
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",
