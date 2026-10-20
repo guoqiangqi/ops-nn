@@ -32,11 +32,11 @@ const aclTensor* LinearIndex(const aclTensor* indices, const aclTensor* var, int
 
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[LinearIndex] only support ASCEND910B and ASCEND910_93");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "[LinearIndex] only support ASCEND910B and ASCEND910_93");
     }
 
     if (!CheckType(indices->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "[LinearIndex] indices must be in int32,int64");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "[LinearIndex] indices must be in int32,int64");
     }
 
     op::Shape outShape = indices->GetViewShape();
@@ -64,7 +64,9 @@ const aclTensor* LinearIndex(const aclTensor* indices, const aclTensor* var, int
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LinearIndex, OP_INPUT(indices, shapeTensor), OP_OUTPUT(index),
                                            OP_ATTR(axis, combine));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LinearIndexAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "LinearIndexAiCore ADD_TO_LAUNCHER_LIST_AICORE failed. ret: %d.", ret),
+             return nullptr);
     return index;
 }
 } // namespace l0op
