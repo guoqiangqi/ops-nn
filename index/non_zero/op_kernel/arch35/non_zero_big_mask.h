@@ -520,7 +520,10 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNum(LocalTensor<int32_t>& 
 template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNumB64(LocalTensor<int64_t>& addUbSize)
 {
-    auto addUbPtr = (__ubuf__ int64_t*)addUbSize.GetPhyAddr();
+    // dav_5162 等架构矢量算术(Arange/Muls/Adds/Add)不支持64位，索引与累加改为i32域。
+    // workspace中各core计数槽间距为OFFSET_NUM_16个int64，u32视图下步进为OFFSET_NUM_32；
+    // 各core计数小于2^31，仅采样u64槽位的低32位(u32视图偶数位置)即可。
+    auto addUbPtr = (__ubuf__ int32_t*)addUbSize.GetPhyAddr();
     uint32_t realCoreNum = tiling_->realCoreNum;
     uint32_t oneMask = 1;
     uint32_t blockNum = blockIdx_;
@@ -528,32 +531,33 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::ClacAllNumB64(LocalTensor<int64_t
     uint32_t repeatElmT1 = repeatElmT1_;
     __VEC_SCOPE__
     {
-        AscendC::Reg::RegTensor<int64_t> idxReg;
-        AscendC::Reg::RegTensor<int64_t> dstReg;
-        AscendC::Reg::RegTensor<int64_t> offsetReg;
+        AscendC::Reg::RegTensor<int32_t> idxReg;
+        AscendC::Reg::RegTensor<int32_t> dstReg;
+        AscendC::Reg::RegTensor<int32_t> offsetReg;
         Duplicate(dstReg, 0);
         Duplicate(offsetReg, 0);
         AscendC::Reg::MaskReg coreMask;
         AscendC::Reg::MaskReg oneMaskReg;
         AscendC::Reg::MaskReg blockMask;
-        oneMaskReg = AscendC::Reg::UpdateMask<int64_t>(oneMask);
+        oneMaskReg = AscendC::Reg::UpdateMask<int32_t>(oneMask);
         AscendC::Reg::Arange(idxReg, 0);
         for (uint16_t i = 0; i < loopNum; i++) {
-            AscendC::Reg::RegTensor<int64_t> addReg, idxRegTmp;
-            AscendC::Reg::RegTensor<int64_t> dstRegTmp;
-            AscendC::Reg::RegTensor<int64_t> offsetRegTmp;
-            coreMask = AscendC::Reg::UpdateMask<int64_t>(realCoreNum);
-            blockMask = AscendC::Reg::UpdateMask<int64_t>(blockNum);
-            Muls(idxRegTmp, idxReg, OFFSET_NUM_16, coreMask);
-            AscendC::Reg::Gather(addReg, addUbPtr, (AscendC::Reg::RegTensor<uint64_t>&)idxRegTmp, coreMask);
+            AscendC::Reg::RegTensor<int32_t> addReg, idxRegTmp;
+            AscendC::Reg::RegTensor<int32_t> dstRegTmp;
+            AscendC::Reg::RegTensor<int32_t> offsetRegTmp;
+            coreMask = AscendC::Reg::UpdateMask<int32_t>(realCoreNum);
+            blockMask = AscendC::Reg::UpdateMask<int32_t>(blockNum);
+            Muls(idxRegTmp, idxReg, OFFSET_NUM_32, coreMask);
+            AscendC::Reg::Gather(addReg, addUbPtr, (AscendC::Reg::RegTensor<uint32_t>&)idxRegTmp, coreMask);
             AscendC::Reg::Reduce<Reg::ReduceType::SUM>(dstRegTmp, addReg, coreMask);
             AscendC::Reg::Reduce<Reg::ReduceType::SUM>(offsetRegTmp, addReg, blockMask);
             Add(dstReg, dstReg, dstRegTmp, oneMaskReg);
             Add(offsetReg, offsetReg, offsetRegTmp, oneMaskReg);
             AscendC::Reg::Adds(idxReg, idxReg, repeatElmT1, coreMask);
         }
+        // 写回u64[0]/u64[1]的低32位(u32视图[0]/[2])，高32位保持0(计数值均小于2^31)
         AscendC::Reg::StoreAlign(addUbPtr, dstReg, oneMaskReg);
-        AscendC::Reg::StoreAlign(addUbPtr + 8, offsetReg, oneMaskReg);
+        AscendC::Reg::StoreAlign(addUbPtr + 2, offsetReg, oneMaskReg);
     }
 }
 
@@ -1257,6 +1261,7 @@ template <typename T1, typename T2>
 __aicore__ inline void NonZeroBigMask<T1, T2>::GetNonZeroNumB64(int32_t processNum, __ubuf__ T1* xUbPtr,
                                                                 __ubuf__ int64_t* dstUbPtr)
 {
+    // dav_5162 等架构矢量算术(Add)不支持64位，计数在i32域完成，结果经UnPack零扩展为i64后写出
     uint32_t addMask = repeatElmB64_;
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB64_);
     __VEC_SCOPE__
@@ -1264,12 +1269,13 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::GetNonZeroNumB64(int32_t processN
         uint32_t sreg = processNum;
         AscendC::Reg::MaskReg preg, cmpReg, addComReg;
         AscendC::Reg::RegTensor<T1> xSrcReg;
-        AscendC::Reg::RegTensor<int64_t> src0Reg, src1Reg, selectReg, dstReg, addReg;
+        AscendC::Reg::RegTensor<int32_t> src0Reg, src1Reg, selectReg, dstReg, addReg;
+        AscendC::Reg::RegTensor<int64_t> dstRegB64;
         AscendC::Reg::UnalignRegForStore u0;
-        Duplicate(src1Reg, (int64_t)1);
-        Duplicate(src0Reg, (int64_t)0);
-        Duplicate(addReg, (int64_t)0);
-        addComReg = AscendC::Reg::UpdateMask<int64_t>(addMask);
+        Duplicate(src1Reg, (int32_t)1);
+        Duplicate(src0Reg, (int32_t)0);
+        Duplicate(addReg, (int32_t)0);
+        addComReg = AscendC::Reg::UpdateMask<int32_t>(addMask);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             preg = AscendC::Reg::UpdateMask<T1>(sreg);
             AscendC::Reg::LoadAlign(xSrcReg, xUbPtr + i * repeatElmB64_);
@@ -1278,7 +1284,8 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::GetNonZeroNumB64(int32_t processN
             Add(addReg, addReg, selectReg, addComReg);
         }
         AscendC::Reg::Reduce<Reg::ReduceType::SUM>(dstReg, addReg, addComReg);
-        AscendC::Reg::StoreUnAlign(dstUbPtr, dstReg, u0, 1);
+        AscendC::Reg::UnPack<int64_t, int32_t, AscendC::Reg::HighLowPart::LOWEST>(dstRegB64, dstReg);
+        AscendC::Reg::StoreUnAlign(dstUbPtr, dstRegB64, u0, 1);
         AscendC::Reg::StoreUnAlignPost(dstUbPtr, u0, 0);
     }
 }
