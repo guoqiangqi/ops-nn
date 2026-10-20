@@ -34,7 +34,7 @@ namespace ge {
 *@li gamma: A 4D tensor of type float32, format [NCHW, NHWC] and HW=1. \n
 
 *@par Outputs:
-*pd_x: A 4D tensor of type float16 or float32, for the offset of "x", format [NCHW, NHWC]. \n
+*pd_x: A 4D tensor of type float16 or float32, for the gradient of "x" with respect to the loss, format [NCHW, NHWC]. \n
 
 *@attention Constraints:
 * The preceding layer of this operator must be INTrainingUpdateGrad. \n
