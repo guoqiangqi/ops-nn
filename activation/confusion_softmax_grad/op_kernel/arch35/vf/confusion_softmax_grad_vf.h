@@ -211,58 +211,20 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
     }
 }
 
-// NormCompute 块的 UB 地址束（11 个指针，均 32B 对齐，由宿主按 tile 布局计算）
+// NormCompute 块参数（11 个指针 + 8 个标量）由宿主按 tile 布局计算后逐个平铺传入，
+// 符合 asc_vf_call「仅支持裸指针与基本数据类型」的约束。
 template <typename T>
-struct ArFullLoadNormComputeAddr {
-    __ubuf__ float* sumBase; // reduceSumTemp 基址（块内 dst 每轮外层循环由此重定位）
-    __ubuf__ T* foldSrcX0A;  // 折叠段 X0 A 半基址
-    __ubuf__ T* foldSrcX0B;  // 折叠段 X0 B 半基址
-    __ubuf__ T* tailSrcX0A;  // 尾块折叠段 X0 A 半基址
-    __ubuf__ T* tailSrcX0B;  // 尾块折叠段 X0 B 半基址
-    __ubuf__ T* unFoldX0;    // 非折叠段 X0 基址
-    __ubuf__ T* foldSrcX1A;
-    __ubuf__ T* foldSrcX1B;
-    __ubuf__ T* tailSrcX1A;
-    __ubuf__ T* tailSrcX1B;
-    __ubuf__ T* unFoldX1;
-};
-
-// NormCompute 块的循环形状与步长（宿主按 tiling 一次性算好）
-struct ArFullLoadNormComputeShape {
-    uint16_t outerLoopTimes;     // = aSize
-    uint16_t mainFoldLoopTimes;  // 折叠段内层循环次数
-    uint16_t tailFoldLoopTimes;  // 尾块折叠段内层循环次数
-    uint16_t unFoldLoopTimes;    // 非折叠段内层循环次数
-    uint32_t tailFoldElemCount;  // 尾块折叠段有效元素数
-    uint32_t outerLoopStride;    // 行步长（元素）
-    uint32_t innerLoopStride;    // = VL_FP32
-    uint32_t outerLoopDstStride; // 归约结果在 reduceSumTemp 上的行步长
-};
-
-template <typename T>
-__simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<T> addr,
-                                                const ArFullLoadNormComputeShape shape)
+__simd_vf__ inline void ArFullLoadNormComputeVF(__ubuf__ float* sumBase, __ubuf__ T* foldSrcX0A,
+                                                __ubuf__ T* foldSrcX0B, __ubuf__ T* tailSrcX0A,
+                                                __ubuf__ T* tailSrcX0B, __ubuf__ T* unFoldX0,
+                                                __ubuf__ T* foldSrcX1A, __ubuf__ T* foldSrcX1B,
+                                                __ubuf__ T* tailSrcX1A, __ubuf__ T* tailSrcX1B,
+                                                __ubuf__ T* unFoldX1, uint16_t outerLoopTimes,
+                                                uint16_t mainFoldLoopTimes, uint16_t tailFoldLoopTimes,
+                                                uint16_t unFoldLoopTimes, uint32_t tailFoldElemCount,
+                                                uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                uint32_t outerLoopDstStride)
 {
-    __ubuf__ float* sumBase = addr.sumBase;
-    __ubuf__ T* foldSrcX0A = addr.foldSrcX0A;
-    __ubuf__ T* foldSrcX0B = addr.foldSrcX0B;
-    __ubuf__ T* tailSrcX0A = addr.tailSrcX0A;
-    __ubuf__ T* tailSrcX0B = addr.tailSrcX0B;
-    __ubuf__ T* unFoldX0 = addr.unFoldX0;
-    __ubuf__ T* foldSrcX1A = addr.foldSrcX1A;
-    __ubuf__ T* foldSrcX1B = addr.foldSrcX1B;
-    __ubuf__ T* tailSrcX1A = addr.tailSrcX1A;
-    __ubuf__ T* tailSrcX1B = addr.tailSrcX1B;
-    __ubuf__ T* unFoldX1 = addr.unFoldX1;
-    const uint16_t outerLoopTimes = shape.outerLoopTimes;
-    const uint16_t tailFoldLoopTimes = shape.tailFoldLoopTimes;
-    const uint32_t tailFoldElemCount = shape.tailFoldElemCount;
-    const uint16_t mainFoldLoopTimes = shape.mainFoldLoopTimes;
-    const uint16_t unFoldLoopTimes = shape.unFoldLoopTimes;
-    const uint32_t outerLoopStride = shape.outerLoopStride;
-    const uint32_t innerLoopStride = shape.innerLoopStride;
-    const uint32_t outerLoopDstStride = shape.outerLoopDstStride;
-
     __ubuf__ float* dst = sumBase;
 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();

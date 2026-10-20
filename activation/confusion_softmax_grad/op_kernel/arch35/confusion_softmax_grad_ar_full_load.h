@@ -233,28 +233,10 @@ __aicore__ inline void ConfusionSoftmaxGradAR<T>::NormCompute(
     __ubuf__ T* tailSrcX1B = (__ubuf__ T*)x1Tensor.GetPhyAddr() + tailSrcBOffset;
     __ubuf__ T* unFoldX1 = (__ubuf__ T*)x1Tensor.GetPhyAddr() + unFoldSrcOffset;
 
-    ArFullLoadNormComputeAddr<T> addr;
-    addr.sumBase = dst;
-    addr.foldSrcX0A = foldSrcX0A;
-    addr.foldSrcX0B = foldSrcX0B;
-    addr.tailSrcX0A = tailSrcX0A;
-    addr.tailSrcX0B = tailSrcX0B;
-    addr.unFoldX0 = unFoldX0;
-    addr.foldSrcX1A = foldSrcX1A;
-    addr.foldSrcX1B = foldSrcX1B;
-    addr.tailSrcX1A = tailSrcX1A;
-    addr.tailSrcX1B = tailSrcX1B;
-    addr.unFoldX1 = unFoldX1;
-    ArFullLoadNormComputeShape shape;
-    shape.outerLoopTimes = outerLoopTimes;
-    shape.tailFoldLoopTimes = tailFoldLoopTimes;
-    shape.tailFoldElemCount = tailFoldElemCount;
-    shape.mainFoldLoopTimes = mainFoldLoopTimes;
-    shape.unFoldLoopTimes = unFoldLoopTimes;
-    shape.outerLoopStride = outerLoopStride;
-    shape.innerLoopStride = innerLoopStride;
-    shape.outerLoopDstStride = outerLoopDstStride;
-    asc_vf_call<ArFullLoadNormComputeVF<T>>(addr, shape);
+    asc_vf_call<ArFullLoadNormComputeVF<T>>(dst, foldSrcX0A, foldSrcX0B, tailSrcX0A, tailSrcX0B, unFoldX0,
+                                            foldSrcX1A, foldSrcX1B, tailSrcX1A, tailSrcX1B, unFoldX1,
+                                            outerLoopTimes, mainFoldLoopTimes, tailFoldLoopTimes, unFoldLoopTimes,
+                                            tailFoldElemCount, outerLoopStride, innerLoopStride, outerLoopDstStride);
     NormComputePost(dstTensor, x0Tensor, x1Tensor, reduceSumTempTensor, aSize, foldPoint, outerLoopDstStride);
 }
 

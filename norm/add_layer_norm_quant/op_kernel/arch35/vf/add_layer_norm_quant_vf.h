@@ -179,9 +179,11 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local
 // ---------------------------------------------------------------------------
 
 template <typename X1_TYPE, int32_t TILING_KEY>
-__simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE> localAddr, float colsNumFp,
-                                                       uint16_t rowsCount, uint32_t colsPerLoop,
-                                                       uint32_t colsPerLoopAlign)
+__simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE* x2Addr,
+                                                       __ubuf__ X1_TYPE* biasAddr, __ubuf__ X1_TYPE* xOutAddr,
+                                                       __ubuf__ float* x32Addr, __ubuf__ float* meanAddr,
+                                                       __ubuf__ float* varAddr, float colsNumFp, uint16_t rowsCount,
+                                                       uint32_t colsPerLoop, uint32_t colsPerLoopAlign)
 {
     RegTensor<float> x;
     RegTensor<float> xFactor;
@@ -201,23 +203,23 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
     Duplicate(colsNum, colsNumFp, pregMain);
     for (uint16_t i = 0; i < rowsCount; i++) {
         if constexpr (IS_BIAS_BROADCAST) {
-            LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
-                                                                         localAddr.biasAddr, x, pregLoop,
+            LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr,
+                                                                         biasAddr, x, pregLoop,
                                                                          i * colsPerLoopAlign, i * colsPerLoopAlign, 0);
         } else {
             LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop, i * colsPerLoopAlign,
+                x1Addr, x2Addr, biasAddr, x, pregLoop, i * colsPerLoopAlign,
                 i * colsPerLoopAlign, i * colsPerLoopAlign);
         }
         // save xOut
-        StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, i * colsPerLoopAlign);
+        StoreRegToOutputCallee(xOutAddr, x, pregLoop, i * colsPerLoopAlign);
         // save x32
-        StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * colsPerLoopAlign, x, pregLoop);
+        StoreAlign((__ubuf__ float*)x32Addr + i * colsPerLoopAlign, x, pregLoop);
         Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
 
         // save mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + i, mean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)meanAddr + i, mean, pregMerge);
 
         Duplicate(mean, mean, pregMain);
         Muls(mean, mean, (float)-1.0, pregMain);
@@ -226,13 +228,16 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         Mul(y, x, x, pregLoop);
         Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + i, var, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)varAddr + i, var, pregMerge);
     }
 }
 
 // （块外导出的标量由宿主计算后传参；Load/Store helper 改用 __simd_callee__ 变体）
 template <typename X1_TYPE, int32_t TILING_KEY>
-__simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> localAddr, __ubuf__ float* binaryAddAddr,
+__simd_vf__ inline void AddLayerNormQuantMeanVarVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X1_TYPE* x2Addr,
+                                                   __ubuf__ X1_TYPE* biasAddr, __ubuf__ X1_TYPE* xOutAddr,
+                                                   __ubuf__ float* x32Addr, __ubuf__ float* meanAddr,
+                                                   __ubuf__ float* varAddr, __ubuf__ float* binaryAddAddr,
                                                    float colsNumFp, uint16_t rowsCount, uint32_t colsPerLoopAlign,
                                                    uint32_t vlFp32, int64_t binaryAddRemainder,
                                                    uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
@@ -272,28 +277,28 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             pregLoop = UpdateMask<float>(sreg0);
             if constexpr (IS_BIAS_BROADCAST) {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop,
                     i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset, i * vlFp32 + binaryAddOffset);
             } else {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddQ, pregLoop,
                     i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign,
                     i * vlFp32 + k * colsPerLoopAlign);
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             }
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
+            StoreRegToOutputCallee(xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+            StoreRegToOutputCallee(xOutAddr, binaryAddR, pregLoop,
                                    i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ, pregLoop);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
+            StoreAlign((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ, pregLoop);
+            StoreAlign((__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                        binaryAddR, pregLoop);
 
             Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregLoop);
@@ -308,35 +313,35 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             pregLoop = UpdateMask<float>(sreg0);
             if constexpr (IS_BIAS_BROADCAST) {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
+                    x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                     (binaryAddRemainderLoop - 1) * vlFp32);
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     (binaryAddRemainderLoop - 1) * vlFp32 + binaryAddOffset);
             } else {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
+                    x1Addr, x2Addr, biasAddr, binaryAddQ, pregMain,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
+                    x1Addr, x2Addr, biasAddr, binaryAddR, pregLoop,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             }
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregMain,
+            StoreRegToOutputCallee(xOutAddr, binaryAddQ, pregMain,
                                    (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
+            StoreRegToOutputCallee(xOutAddr, binaryAddR, pregLoop,
                                    (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             StoreAlign(
-                (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
+                (__ubuf__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                 binaryAddQ, pregMain);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
+            StoreAlign((__ubuf__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
                            k * colsPerLoopAlign + binaryAddOffset,
                        binaryAddR, pregLoop);
 
@@ -351,21 +356,21 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             if constexpr (IS_BIAS_BROADCAST) {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
+                    x1Addr, x2Addr, biasAddr, x, pregMain,
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                     (i + binaryAddRemainderLoop) * vlFp32);
             } else {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
+                    x1Addr, x2Addr, biasAddr, x, pregMain,
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
             }
-            StoreRegToOutputCallee(localAddr.xOutAddr, x, pregMain,
+            StoreRegToOutputCallee(xOutAddr, x, pregMain,
                                    (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
             StoreAlign(
-                (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign, x,
+                (__ubuf__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign, x,
                 pregMain);
             Div<float, &divHighPrecMode>(x, x, colsNum, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
@@ -392,7 +397,7 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
 
         // batch mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)localAddr.meanAddr + k), mean,
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)meanAddr + k), mean,
                                                              pregMerge);
         Duplicate(mean, mean, pregMain);
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
@@ -400,9 +405,9 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         uint32_t sreg1 = binaryAddRemainder;
         for (uint16_t i = 0; i < (uint16_t)(binaryAddRemainderLoop - 1); i++) {
             pregLoop = UpdateMask<float>(sreg1);
-            LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign);
+            LoadAlign(binaryAddQ, (__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign);
             LoadAlign(binaryAddR,
-                      (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+                      (__ubuf__ float*)x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             Sub(binaryAddQ, binaryAddQ, mean, pregLoop);
             Sub(binaryAddR, binaryAddR, mean, pregLoop);
             Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregLoop);
@@ -418,9 +423,9 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
         {
             pregLoop = UpdateMask<float>(sreg1);
-            LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
+            LoadAlign(binaryAddQ, (__ubuf__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
                                       k * colsPerLoopAlign);
-            LoadAlign(binaryAddR, (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
+            LoadAlign(binaryAddR, (__ubuf__ float*)x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
                                       k * colsPerLoopAlign + binaryAddOffset);
             Sub(binaryAddQ, binaryAddQ, mean, pregMain);
             Sub(binaryAddR, binaryAddR, mean, pregLoop);
@@ -437,7 +442,7 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             LoadAlign(
-                x1, (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                x1, (__ubuf__ float*)x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
             Sub(y1, x1, mean, pregMain);
             Mul(y1Pow, y1, y1, pregMain);
             Div<float, &divHighPrecMode>(y1Pow, y1Pow, colsNum, pregMain);
@@ -462,7 +467,7 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             pregLoop = UpdateMask<float>(varLastMaskLen);
             LoadAlign(varTemp, ((__ubuf__ float*)binaryAddAddr));
             Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)localAddr.varAddr + k), var,
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)varAddr + k), var,
                                                                  pregMerge);
         }
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
