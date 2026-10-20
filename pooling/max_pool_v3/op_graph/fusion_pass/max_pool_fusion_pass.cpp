@@ -52,23 +52,32 @@ const int64_t kCaptureInput = 0L;
 const int64_t kCapturePool = 1L;
 const size_t kShapeAttrSize = 4U;
 
-inline static bool IsRegbasePlatform()
+inline static bool GetShortSocVersion(std::string& socVersion)
 {
     PlatformInfo info;
     OptionalInfo optInfo;
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS, false,
                kPassName.c_str(), "Get platform_info failed.");
-    const std::string socVersion = info.str_info.short_soc_version;
-    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62" || socVersion == "Ascend960DT" ||
-                              socVersion == "Ascend350");
+    socVersion = info.str_info.short_soc_version;
+    return true;
+}
+
+inline static bool IsRegbasePlatform(const std::string& socVersion)
+{
+    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62" || socVersion == "Ascend350" ||
+                              socVersion == "Ascend960DT" || socVersion == "Ascend5162A");
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
     return isRegbasePlatform;
 }
 
-bool IsSupportedDtype(const DataType dtype)
+bool IsSupportedDtype(const DataType dtype, const std::string& socVersion)
 {
     static const std::initializer_list<DataType> kSupportedDtypes = {DT_FLOAT, DT_FLOAT16, DT_BF16,  DT_INT8,  DT_INT16,
                                                                      DT_INT32, DT_INT64,   DT_UINT8, DT_UINT16};
+    // Ascend5162A向量寄存器宽度为32字节，Reg类二元运算不支持INT64，该芯片不支持INT64数据类型
+    if (socVersion == "Ascend5162A" && dtype == DT_INT64) {
+        return false;
+    }
     return std::find(kSupportedDtypes.begin(), kSupportedDtypes.end(), dtype) != kSupportedDtypes.end();
 }
 
@@ -129,7 +138,11 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     if (version < GE_COMPILER_VERSION_900) {
         return false;
     }
-    if (!IsRegbasePlatform()) {
+    std::string socVersion;
+    if (!GetShortSocVersion(socVersion)) {
+        return false;
+    }
+    if (!IsRegbasePlatform(socVersion)) {
         return false;
     }
 
@@ -139,7 +152,7 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
                "Get input desc failed.");
-    if (!IsSupportedDtype(inputDesc.GetDataType())) {
+    if (!IsSupportedDtype(inputDesc.GetDataType(), socVersion)) {
         return false;
     }
 
