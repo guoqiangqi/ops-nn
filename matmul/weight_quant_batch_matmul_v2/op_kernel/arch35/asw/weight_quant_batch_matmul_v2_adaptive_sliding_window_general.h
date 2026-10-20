@@ -193,7 +193,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_F
         for (int idx = 0; idx < DOUBLE_BUFFER; ++idx) {
             SetFlag<HardEvent::M_MTE1>(MTE_SYNC_DB_FLAG_IDS_1[idx]);
             SetFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_1[idx]);
-            SetFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_2[idx]);
         }
     }
 }
@@ -1021,7 +1020,6 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWGeneralKernel<LOCAL_TEMPLATE_F
         for (int idx = 0; idx < DOUBLE_BUFFER; ++idx) {
             WaitFlag<HardEvent::M_MTE1>(MTE_SYNC_DB_FLAG_IDS_1[idx]);
             WaitFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_1[idx]);
-            WaitFlag<HardEvent::MTE1_MTE2>(MTE_SYNC_DB_FLAG_IDS_2[idx]);
         }
     }
 }
