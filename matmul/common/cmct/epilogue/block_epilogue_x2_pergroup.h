@@ -102,17 +102,18 @@ public:
                                              uint32_t actualN)
     {
         WaitRingReady(slot);
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        // The previous group's Add was left in flight while the producer
+        // issued this group's MTE2/MMAD/FixPipe work. Drain it after FIX has
+        // made the current slot ready, but before relaying readiness through
+        // MTE2 -> V. Otherwise the relay can sit behind outstanding Vector
+        // work and turn the intended overlap into MTE2/control-pipe stalls.
+        WaitPendingAccumulation();
+#endif
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        // The previous group's FP32 Add was intentionally left in flight so
-        // Cube/MTE2/FixPipe could run ahead. Drain it only when the next Cast
-        // is about to reuse castTmp_/accumulation_. Keeping this wait here,
-        // after the ring-ready relay, maximizes the producer/Vector overlap.
-        WaitPendingAccumulation();
-#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
 #else
