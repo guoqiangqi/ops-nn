@@ -152,7 +152,6 @@ void UpdateFloatDesc(TensorDesc& desc)
 {
     if (desc.GetDataType() == DT_FLOAT) {
         desc.SetDataType(DT_FLOAT16);
-        desc.SetOriginDataType(DT_FLOAT16);
     }
 }
 
