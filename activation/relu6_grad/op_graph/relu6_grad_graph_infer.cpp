@@ -14,6 +14,7 @@
 #include "graph/operator_reg.h"
 #include "log/log.h"
 #include "op_host/infershape_broadcast_util.h"
+#include "register/op_impl_registry.h"
 
 namespace ge {
 namespace {
@@ -57,7 +58,23 @@ IMPLEMT_COMMON_INFERFUNC(Relu6GradGraphInferShape)
     return op.UpdateOutputDesc("backprops", backprops);
 }
 
-// GE static graphs use the legacy registry; keep its broadcast contract aligned
-// with the runtime2.0 InferShape4Broadcast registration in op_host.
+// Legacy-package compatibility: keep this broadcast bridge until canndev's
+// product-specific legacy-registration isolation is delivered and validated.
 COMMON_INFER_FUNC_REG(Relu6Grad, Relu6GradGraphInferShape);
 } // namespace ge
+
+namespace ops {
+ge::graphStatus InferDataType4Relu6Grad(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dtype = context->GetInputDataType(0);
+    OP_CHECK_IF(dtype != context->GetInputDataType(1),
+                OP_LOGE(context->GetNodeName(), "gradients and features must have the same dtype."),
+                return ge::GRAPH_FAILED);
+    return context->SetOutputDataType(0, dtype);
+}
+
+IMPL_OP(Relu6Grad).InferDataType(InferDataType4Relu6Grad);
+} // namespace ops

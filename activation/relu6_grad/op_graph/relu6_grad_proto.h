@@ -24,8 +24,11 @@ namespace ge {
 * @brief Gradient of ReLU6. Strict open-interval semantics:
 *        dx[i] = gradients[i]  if  0 < features[i] < 6
 *        dx[i] = 0              otherwise (including features[i] == 0 and 6)
-*        gradients and features follow NumPy broadcasting rules, including
-*        scalar and cross-rank broadcasting. backprops has the broadcast shape.
+*        On <term>Ascend 950PR&950DT系列产品</term>, gradients and features support
+*        bidirectional broadcasting: dimensions are aligned from the right and
+*        each pair must be equal or contain a dimension of size 1.
+*        On <term>Atlas A3系列产品</term> and <term>Atlas A2系列产品</term>, features
+*        must have the same shape as gradients or have shape [1].
 
 * @par Inputs:
 * Two inputs, including:
@@ -33,11 +36,11 @@ namespace ge {
 *     following types: float16, float32, bfloat16.
 * @li features: A ND tensor. Forward input or output of ReLU6; either gives
 *     the same interval mask. Must have the same dtype as gradients and a
-*     broadcast-compatible shape. \n
+*     shape satisfying the product-specific constraints above. \n
 
 * @par Outputs:
 * backprops: A ND tensor. Has the same dtype as gradients; shape is the
-*            broadcast shape of gradients and features. \n
+*            broadcast shape under the product-specific constraints above. \n
 
 * @par Third-party framework compatibility
 * For finite gradients, matches TensorFlow Relu6Grad and PyTorch

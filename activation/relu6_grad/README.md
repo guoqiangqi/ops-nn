@@ -57,14 +57,14 @@
     <tr>
       <td>features</td>
       <td>输入</td>
-      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。其shape须与gradients可广播。</td>
+      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。与gradients的shape关系见产品差异说明。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>backprops</td>
       <td>输出</td>
-      <td>公式中的输出张量，shape为gradients与features广播后的形状。</td>
+      <td>公式中的输出张量，shape由输入shape按各产品的广播约束确定，见产品差异说明。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -72,13 +72,14 @@
 
 ### 产品差异说明
 
-- <term>Ascend 950PR&950DT系列产品</term>：gradients和features的维度数均不超过8。
-- <term>Ascend 950PR&950DT系列产品</term>：GE图模式支持满足广播关系的空Tensor，输出保持广播后的shape，元素数为0。
+| 产品 | 输入shape约束 | 输出shape |
+| --- | --- | --- |
+| <term>Ascend 950PR&950DT系列产品</term> | gradients与features支持双向广播，各自rank不超过8；GE图模式支持满足广播关系的空Tensor | 两个输入广播后的shape；空Tensor的输出元素数为0 |
+| <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> | features的shape须与gradients一致，或为[1] | 与gradients一致 |
 
 ## 约束说明
 
 - gradients、features、backprops的数据类型须保持一致，不支持混合数据类型。
-- gradients与features按NumPy规则广播，支持标量、单维广播和跨rank广播。
 - 支持动态shape与动态rank。
 
 ## 实现方案
@@ -88,7 +89,7 @@
 | 计算图原型 | `op_graph/relu6_grad_proto.h` | `REG_OP(Relu6Grad)`，二输入一输出 |
 | 算子定义 | `op_host/relu6_grad_def.cpp` | `OpDef::AddConfig("ascend950", ...)` |
 | InferShape | `op_host/relu6_grad_infershape.cpp` | 复用`Ops::Base::InferShape4Broadcast` |
-| GE静态图InferShape | `op_graph/relu6_grad_graph_infer.cpp` | 复用`Ops::Base::BroadcastShape`推导广播后的输出shape |
+| 图推导 | `op_graph/relu6_grad_graph_infer.cpp` | 提供兼容广播shape推导，校验两个输入dtype一致并推导输出dtype |
 | Tiling | `op_host/arch35/relu6_grad_tiling_arch35.{h,cpp}` | 按dtype分支调用`Ops::Base::BroadcastBaseTiling<OpDag>` |
 | DAG | `op_kernel/arch35/relu6_grad_dag.h` | fp32通路原生计算；fp16/bf16通路提升fp32中间精度 |
 | Struct | `op_kernel/arch35/relu6_grad_struct.h` | `BRC_TEMP_SCH_MODE_KEY_DECL/SEL` |
