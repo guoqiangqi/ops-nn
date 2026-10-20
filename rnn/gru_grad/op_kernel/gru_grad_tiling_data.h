@@ -85,10 +85,10 @@ struct GruGradTilingData {
     int64_t inputSizeAligned = 0;
     int64_t hiddenSizeAligned = 0;
     int64_t oneLineAligned = 0;
-    CutBatchTiling dxhInputTiling;   // deprecated: 早期 concat [x|h] 方案遗留，kernel 未消费
-    CutBatchTiling dxhHiddenTiling;  // deprecated
-    CutBatchTiling xhInputTiling;    // deprecated
-    CutBatchTiling xhHiddenTiling;   // deprecated
+    CutBatchTiling dxhInputTiling;  // deprecated: 早期 concat [x|h] 方案遗留，kernel 未消费
+    CutBatchTiling dxhHiddenTiling; // deprecated
+    CutBatchTiling xhInputTiling;   // deprecated
+    CutBatchTiling xhHiddenTiling;  // deprecated
 
     TCubeTiling dwIhMMParam;
     TCubeTiling dwHhMMParam;

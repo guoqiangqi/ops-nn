@@ -70,8 +70,8 @@ const int64_t GG_DEFAULT_ELEMENTS_PER_PART = 4096;
 const int64_t GRU_GRAD_ARCH35_MAX_DEPTH = 2;
 
 const int64_t GG_INPUT_X = 0, GG_INPUT_WI = 1, GG_INPUT_WH = 2, GG_INPUT_H0 = 3;
-const int64_t GG_INPUT_H = 4, GG_INPUT_R = 5, GG_INPUT_Z = 6, GG_INPUT_N = 7, GG_INPUT_HN = 8, GG_INPUT_DY = 9, GG_INPUT_DH = 10,
-              GG_INPUT_BS = 11;
+const int64_t GG_INPUT_H = 4, GG_INPUT_R = 5, GG_INPUT_Z = 6, GG_INPUT_N = 7, GG_INPUT_HN = 8, GG_INPUT_DY = 9,
+              GG_INPUT_DH = 10, GG_INPUT_BS = 11;
 const int64_t GG_OUT_DX = 0, GG_OUT_DHP = 1, GG_OUT_DWI = 2, GG_OUT_DWH = 3, GG_OUT_DBI = 4, GG_OUT_DBH = 5;
 const int64_t GG_T_IDX = 0, GG_B_IDX = 1, GG_S_IDX = 2;
 
@@ -204,14 +204,16 @@ ge::graphStatus GruGradTilingArch35::DoOpTiling()
     // 预暂存 NZ 像(一次)后每步线性装载。host 域门(粗): 非变长+H>=512+T>=8;
     // kernel 侧复核(plan 对齐/驻留失效), 不满足则弃用(段位闲置无害)。
     // GG_WNZ_DISABLE=1 强制关闭(A/B 同种子位级对比验证用)。
-    tilingData_.wNzEnabled =
-        (getenv("GG_WNZ_DISABLE") == nullptr && tilingData_.isSeqLength == 0 && tilingData_.hiddenSize >= 512 &&
-         tilingData_.timeStep >= 8) ? 1 : 0;
+    tilingData_.wNzEnabled = (getenv("GG_WNZ_DISABLE") == nullptr && tilingData_.isSeqLength == 0 &&
+                              tilingData_.hiddenSize >= 512 && tilingData_.timeStep >= 8) ?
+                                 1 :
+                                 0;
     // S1: StreamK 式 dgate K 维切分——billed MMAD 9x 降(m 填充 48/33 vs 28*16/33), 跨簇部分和
     // 规约回 [B,H]。需 wNz 域(B 侧线性装载) + H>=1024(3H/kChunk >= 28 核)。GG_S1_DISABLE A/B 用。
-    tilingData_.s1Enabled =
-        (getenv("GG_S1_DISABLE") == nullptr && tilingData_.wNzEnabled == 1 && tilingData_.hiddenSize >= 1024 &&
-         tilingData_.batch <= 128) ? 1 : 0;
+    tilingData_.s1Enabled = (getenv("GG_S1_DISABLE") == nullptr && tilingData_.wNzEnabled == 1 &&
+                             tilingData_.hiddenSize >= 1024 && tilingData_.batch <= 128) ?
+                                1 :
+                                0;
 
     SetTilingData();
     context_->SetBlockDim(sysAicCoreNum_);
@@ -232,14 +234,14 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     int64_t H = tilingData_.hiddenSize;
     int64_t B = tilingData_.batch;
     int64_t I = tilingData_.inputSize;
-    int64_t r1 = TS * GG_GATES_NUM * H;         // dGhGm
-    int64_t r2 = TS * GG_GATES_NUM * H;         // dGiGm
-    int64_t r3 = TS * H;                     // hPrevWsGm
-    int64_t r4 = TS * I;                     // xRevWsGm
-    int64_t r5 = B * H;                      // dhPrevWsGm (per-batch, independent of time)
-    int64_t r6 = B * H;                      // dhFromHGm
-    int64_t r7 = TS * I;                     // xT（dwIh^T GEMM 的 A 侧转置物化 [I,TS]）
-    int64_t r8 = TS * H;                     // hPrevT（dwHh^T GEMM 的 A 侧转置物化 [H,TS]）
+    int64_t r1 = TS * GG_GATES_NUM * H; // dGhGm
+    int64_t r2 = TS * GG_GATES_NUM * H; // dGiGm
+    int64_t r3 = TS * H;                // hPrevWsGm
+    int64_t r4 = TS * I;                // xRevWsGm
+    int64_t r5 = B * H;                 // dhPrevWsGm (per-batch, independent of time)
+    int64_t r6 = B * H;                 // dhFromHGm
+    int64_t r7 = TS * I;                // xT（dwIh^T GEMM 的 A 侧转置物化 [I,TS]）
+    int64_t r8 = TS * H;                // hPrevT（dwHh^T GEMM 的 A 侧转置物化 [H,TS]）
     // master f30f597ef 同构垫片: dGh/dGi +16*3H, dhPrevWs +16*H——16 行分形整装的 GM 读越界
     // (Mmad mSub 对齐装载) 落入段尾 slack 而非越过 workspace 末段(H4097 族 507015 实证)。
     // kernel InitWorkBuffers 分段偏移不含垫(段间读越界进下段头, 数据面无害; 写路径无越界)。
@@ -249,7 +251,8 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     r2 += padDgate;
     r5 += padDhPrev;
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) * inputDSize_;
-    int64_t ws2 = (B * H + GG_GATES_NUM * H * I + GG_GATES_NUM * H * H + TS * I) * GG_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
+    int64_t ws2 = (B * H + GG_GATES_NUM * H * I + GG_GATES_NUM * H * H + TS * I) *
+                  GG_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
     // W7: wNz 段(输入 dtype, dxF32 之后)——w_hh [3H,H] 的 NZ 像(分形布局, 容量=3H*H 对齐域)
     int64_t r9 = tilingData_.wNzEnabled ? (GG_GATES_NUM * H * H) : 0;
     int64_t ws3 = r9 * inputDSize_;
@@ -293,7 +296,7 @@ bool GruGradTilingArch35::ValidateOutputShape(int idx, const std::vector<int64_t
 }
 
 void GruGradTilingArch35::LogShapeCheck(bool isInput, int index, const std::vector<int64_t>& expected, const char* name,
-                                    bool ok)
+                                        bool ok)
 {
     auto shape = isInput ? context_->GetInputShape(index) : context_->GetOutputShape(index);
     if (shape) {
@@ -454,7 +457,8 @@ void GruGradTilingArch35::GetDwIhMMTiling(matmul_tiling::DataType mmDataType)
     ClampDepth(tilingData_.dwIhMMParam);
     if (getenv("GG_DEBUG_TILING")) {
         auto& q = tilingData_.dwIhMMParam;
-        fprintf(stderr, "[GGDBG] dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld\n",
+        fprintf(stderr,
+                "[GGDBG] dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld\n",
                 (long)q.M, (long)q.N, (long)q.Ka, (long)q.Kb, (long)q.singleCoreM, (long)q.singleCoreN,
                 (long)q.singleCoreK, (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
     }
@@ -509,9 +513,9 @@ void GruGradTilingArch35::GetDxMMTiling(matmul_tiling::DataType mmDataType)
     ClampDepth(tilingData_.dxMMParam);
     if (getenv("GG_DEBUG_TILING")) {
         auto pr = [&](const char* nm, AscendC::tiling::TCubeTiling& q) {
-            fprintf(stderr, "[GGDBG] %s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld\n",
-                    nm, (long)q.M, (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN,
-                    (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
+            fprintf(stderr, "[GGDBG] %s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld\n", nm,
+                    (long)q.M, (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN, (long)q.baseM,
+                    (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
         };
         pr("dwIh", tilingData_.dwIhMMParam);
         pr("dwHh", tilingData_.dwHhMMParam);
@@ -522,11 +526,12 @@ void GruGradTilingArch35::GetDxMMTiling(matmul_tiling::DataType mmDataType)
 
 void GruGradTilingArch35::ReduceBlockCalculate()
 {
-    tilingData_.baseReduceN = Ops::Base::CeilDiv(Ops::Base::CeilDiv(tilingData_.hiddenSize * GG_GATES_NUM, sysAivCoreNum_),
-                                                  alignedPara_) *
-                               alignedPara_;
+    tilingData_.baseReduceN = Ops::Base::CeilDiv(
+                                  Ops::Base::CeilDiv(tilingData_.hiddenSize * GG_GATES_NUM, sysAivCoreNum_),
+                                  alignedPara_) *
+                              alignedPara_;
     tilingData_.baseReduceN = tilingData_.baseReduceN > GG_DEFAULT_REDUCE_N_LIMIT ? GG_DEFAULT_REDUCE_N_LIMIT :
-                                                                                  tilingData_.baseReduceN;
+                                                                                    tilingData_.baseReduceN;
     tilingData_.maxReduceNumOnce = (tilingData_.ubSize - GG_DEFAULT_UB_RESERVE_SIZE) / GG_FP32_BYTES /
                                    tilingData_.baseReduceN;
     tilingData_.reduceBlockSize = tilingData_.totalSteps;
@@ -569,9 +574,9 @@ void GruGradTilingArch35::SplitDxhBlockCalculate()
         f = inputDSize_ == GG_FP32_BYTES ? GG_DEFAULT_COPY_FACTOR_FP32 : GG_DEFAULT_COPY_FACTOR_FP16;
         ub = Ops::Base::CeilAlign((tilingData_.ubSize - GG_DEFAULT_UB_RESERVE_SIZE) / f, alignedPara_);
         dxhInputParam_ = CalculateCutBatchTiling(ub, tilingData_.inputSizeAligned, tilingData_.inputSize, ml,
-                                                  tilingData_.batch);
+                                                 tilingData_.batch);
         dxhHiddenParam_ = CalculateCutBatchTiling(ub, tilingData_.hiddenSizeAligned, tilingData_.hiddenSize, ml,
-                                                   tilingData_.batch);
+                                                  tilingData_.batch);
     }
 }
 
@@ -585,10 +590,10 @@ void GruGradTilingArch35::ConcatXhBlockCalculate()
             ub, tilingData_.oneLineAligned, tilingData_.inputSize + tilingData_.hiddenSize, ml, tilingData_.batch);
     } else {
         xhHiddenParam_ = CalculateCutBatchTiling(ub, tilingData_.hiddenSizeAligned, tilingData_.hiddenSize, ml,
-                                                  tilingData_.batch);
+                                                 tilingData_.batch);
         int64_t mli = Ops::Base::CeilDiv(tilingData_.batch * tilingData_.timeStep, sysAivCoreNum_);
         xhInputParam_ = CalculateCutBatchTiling(ub, tilingData_.inputSizeAligned, tilingData_.inputSize, mli,
-                                                 tilingData_.batch * tilingData_.timeStep);
+                                                tilingData_.batch * tilingData_.timeStep);
     }
 }
 
@@ -619,8 +624,6 @@ static ge::graphStatus TilingFunc4GruGrad(gert::TilingContext* ctx)
 
 // 优化栈（ascend950）注册点：本目录 tiling 仅随对应 SoC 构建编译（add_tiling_sources 按
 // TILING_DIR glob），与基线目录互斥。TilingPrepare 共用基线头文件 inline 实现。
-IMPL_OP_OPTILING(GruGrad)
-    .Tiling(TilingFunc4GruGrad)
-    .TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
+IMPL_OP_OPTILING(GruGrad).Tiling(TilingFunc4GruGrad).TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
 
 } // namespace optiling

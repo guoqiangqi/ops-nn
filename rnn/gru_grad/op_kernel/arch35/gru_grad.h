@@ -54,13 +54,13 @@ constexpr int64_t GRU_GATE_SIZE = 3;
 constexpr int64_t GATE_IDX_NEW = 2;
 constexpr int64_t AIV_PER_AIC = 2;
 constexpr int64_t FLOAT_BYTES = 4;
-constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096;   // 与 host tiling DEFAULT_ELEMENTS_PER_PART 的隐式契约
-constexpr int64_t ALIGN_32B_FP32 = 8;               // UB fp32 tile 行距对齐（元素）
+constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096; // 与 host tiling DEFAULT_ELEMENTS_PER_PART 的隐式契约
+constexpr int64_t ALIGN_32B_FP32 = 8;             // UB fp32 tile 行距对齐（元素）
 constexpr int64_t ALIGN_32B_FP32_MASK = 7;
-constexpr int64_t BLOCK_BYTES = 32;                 // DataCopyPad UB 侧 stride 单位（32B 块）
-constexpr int64_t UB_TRANS_BUF_BYTES = 16384;       // 转置 pass 的 UB tile 预算（ubTmp）
-constexpr int64_t TRANS_GROUP = 16;                 // 转置 pass 的 TS 维分组
-constexpr int64_t TRANS_STRIP_COLS = 256;           // A3: 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
+constexpr int64_t BLOCK_BYTES = 32;           // DataCopyPad UB 侧 stride 单位（32B 块）
+constexpr int64_t UB_TRANS_BUF_BYTES = 16384; // 转置 pass 的 UB tile 预算（ubTmp）
+constexpr int64_t TRANS_GROUP = 16;           // 转置 pass 的 TS 维分组
+constexpr int64_t TRANS_STRIP_COLS = 256;     // A3: 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
 
 // ------------------------------------------------------------------------------------------------
 // R40: GateGradsVF —— 门梯度链 VF 寄存器级实现（thnn_fused_gru_cell / bn_training_update 同款
@@ -74,25 +74,25 @@ __simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr,  // dst0: drp = dhn·hn
                                     __ubuf__ T* dhnAddr,  // dst2: dhn = A·(1−n²)
                                     __ubuf__ T* dghnAddr, // dst3: dGh_n = r·dhn
                                     __ubuf__ T* dhfhAddr, // dst4: dhFromH = gradH·z
-                                    __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
-                                    __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
-                                    uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+                                    __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr, __ubuf__ T* hpAddr,
+                                    __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t count, uint32_t oneRepeatSize,
+                                    uint16_t repeatTimes);
 
 // ------------------------------------------------------------------------------------------------
 // R40b: GateGradsScatterVF —— R40 计算链 + [r|z|n] staging 布局直写（消除 6 次 UB→UB MTE2
 // 装配与 V→M2→M3 双同步，串行链收敛为单 V→M3）。前置条件 hAligned % oneRepeatSize == 0
-//（整拍无尾掩码，StoreAlign 地址恒 32B 对齐）；不满足走 R40 装配路径。
+// （整拍无尾掩码，StoreAlign 地址恒 32B 对齐）；不满足走 R40 装配路径。
 // dGi/dGh staging 各按行写 [drp|dzp|dhn] / [drp|dzp|dGh_n]（drp/dzp 同值双平面双写）；
 // dhFromH 就地覆写 hp（chunk 内先载后存、跨 chunk 地址带不相交）。
 // ------------------------------------------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,  // dGi staging [bRows, 3hA]
-                                           __ubuf__ T* dGhAddr,  // dGh staging [bRows, 3hA]
-                                           __ubuf__ T* dhfhAddr, // dhFromH 平面（就地覆写 hp）
+__simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,    // dGi staging [bRows, 3hA]
+                                           __ubuf__ T* dGhAddr,    // dGh staging [bRows, 3hA]
+                                           __ubuf__ T* dhfhAddr,   // dhFromH 平面（就地覆写 hp）
                                            __ubuf__ T* hpSaveAddr, // R41b: hp 保留平面（Tail 消费免 GM 重读）
                                            __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
-                                           __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
-                                           uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize);
+                                           __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t bRows,
+                                           uint32_t hAligned, uint32_t oneRepeatSize);
 
 // ------------------------------------------------------------------------------------------------
 // A1-P2: GateGradsBandVF —— 带化 VF：gradH 折叠 + 全宽 staging 带列直写。
@@ -106,14 +106,13 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr,  // dGi staging 
 //  - dhFromH(t) 就地写 ubHPrev 带列（hp(t) 本带已消费）；hp 保留带列同 scatter
 // ------------------------------------------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr,  // dGi staging 全宽 [bRows, 3hA]
-                                        __ubuf__ T* dGhAddr,  // dGh staging 全宽 [bRows, 3hA]
+__simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr,     // dGi staging 全宽 [bRows, 3hA]
+                                        __ubuf__ T* dGhAddr,     // dGh staging 全宽 [bRows, 3hA]
                                         __ubuf__ T* dhfhOutAddr, // dhFromH(t) 带写出（ubHPrev 带列就地）
                                         __ubuf__ T* hpSaveAddr,  // hp 保留带写（ubDHPrevFromH）
                                         __ubuf__ T* gemmResAddr, // gemmRes 带紧凑 [bRows, hAb]
-                                        __ubuf__ T* dyAddr, __ubuf__ T* dhfhInAddr,
-                                        __ubuf__ T* zAddr, __ubuf__ T* nAddr, __ubuf__ T* hpAddr,
-                                        __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                        __ubuf__ T* dyAddr, __ubuf__ T* dhfhInAddr, __ubuf__ T* zAddr,
+                                        __ubuf__ T* nAddr, __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
                                         uint32_t bRows, uint32_t hA, uint32_t hAb, uint32_t bandOff,
                                         uint32_t oneRepeatSize);
 
@@ -126,9 +125,9 @@ struct GGemmPlan {
     int64_t usedCoreNum{0};
     int64_t mCoreLoop{0};
     int64_t nCoreLoop{0};
-    int64_t mStep{0};   // L0C 子 tile 步长（16 对齐，mStep*nStep <= 64K 元素）
+    int64_t mStep{0}; // L0C 子 tile 步长（16 对齐，mStep*nStep <= 64K 元素）
     int64_t nStep{0};
-    int64_t kChunk{0};  // L1 K 分块（c0 对齐）
+    int64_t kChunk{0}; // L1 K 分块（c0 对齐）
     int64_t l1AElems{0};
     int64_t l1BElems{0};
     int64_t l0CElems{0};
@@ -142,8 +141,8 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR w_input, GM_ADDR w_hidden, GM_ADDR init_h, GM_ADDR output_h,
                                 GM_ADDR reset_gate, GM_ADDR update_gate, GM_ADDR new_gate, GM_ADDR h_n, GM_ADDR dy,
                                 GM_ADDR dh, GM_ADDR batch_sizes, GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dw_input,
-                                GM_ADDR dw_hidden, GM_ADDR db_input, GM_ADDR db_hidden,
-                                const GruGradTilingData* tiling, GM_ADDR workspace)
+                                GM_ADDR dw_hidden, GM_ADDR db_input, GM_ADDR db_hidden, const GruGradTilingData* tiling,
+                                GM_ADDR workspace)
     {
         this->tiling = tiling;
         this->T = tiling->timeStep;
@@ -224,7 +223,7 @@ private:
         // S1: dgate K 切分部分和段 [aicoreCnt, B, H] fp32——宿主 s1Enabled 时分配
         if (this->tiling->s1Enabled != 0) {
             this->s1PartGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ws + off),
-                static_cast<int64_t>(GetBlockNum()) * this->B * this->H);
+                                           static_cast<int64_t>(GetBlockNum()) * this->B * this->H);
             this->s1SegValid_ = true;
         }
     }
@@ -237,9 +236,9 @@ private:
 
     __aicore__ inline void InitGlobalBuffers(GM_ADDR x, GM_ADDR w_input, GM_ADDR w_hidden, GM_ADDR init_h,
                                              GM_ADDR output_h, GM_ADDR reset_gate, GM_ADDR update_gate,
-                                             GM_ADDR new_gate, GM_ADDR h_n, GM_ADDR dy, GM_ADDR dh,
-                                             GM_ADDR batch_sizes, GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dw_input,
-                                             GM_ADDR dw_hidden, GM_ADDR db_input, GM_ADDR db_hidden, GM_ADDR workspace)
+                                             GM_ADDR new_gate, GM_ADDR h_n, GM_ADDR dy, GM_ADDR dh, GM_ADDR batch_sizes,
+                                             GM_ADDR dx, GM_ADDR dh_prev, GM_ADDR dw_input, GM_ADDR dw_hidden,
+                                             GM_ADDR db_input, GM_ADDR db_hidden, GM_ADDR workspace)
     {
         this->inputGm.xGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(x), totalSteps_ * I);
         this->inputGm.wInputGm.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE*>(w_input), I * H * GRU_GATE_SIZE);
@@ -320,9 +319,15 @@ private:
     __aicore__ inline void SwapTilingMN(TCubeTiling& t)
     {
         int64_t v;
-        v = t.M; t.M = t.N; t.N = v;
-        v = t.singleCoreM; t.singleCoreM = t.singleCoreN; t.singleCoreN = v;
-        v = t.baseM; t.baseM = t.baseN; t.baseN = v;
+        v = t.M;
+        t.M = t.N;
+        t.N = v;
+        v = t.singleCoreM;
+        t.singleCoreM = t.singleCoreN;
+        t.singleCoreN = v;
+        v = t.baseM;
+        t.baseM = t.baseN;
+        t.baseN = v;
     }
 
     __aicore__ inline void BuildOnePlan(GGemmPlan& p, const TCubeTiling& t)
@@ -363,9 +368,9 @@ private:
         // （GM 突发效率差），且 nTile 数与 b 侧搬运 op 数等比膨胀（dx: nStep=16 → 8 nTile × 8 chunk
         // = 64 次 26KB；提升后 2 nTile × 8 chunk = 16 次 64KB）。
         if (nStep < ggcube::CUBE_BLOCK * 4) {
-            int64_t nFloor = (p.N < ggcube::CUBE_BLOCK * 4)
-                ? ((p.N + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK)
-                : ggcube::CUBE_BLOCK * 4;
+            int64_t nFloor = (p.N < ggcube::CUBE_BLOCK * 4) ?
+                                 ((p.N + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK) :
+                                 ggcube::CUBE_BLOCK * 4;
             nFloor = nFloor < ggcube::L0C_ELEMS / mStep ? nFloor : ggcube::L0C_ELEMS / mStep;
             nFloor = nFloor < nRepCap * ggcube::CUBE_BLOCK ? nFloor : nRepCap * ggcube::CUBE_BLOCK;
             if (nFloor > nStep) {
@@ -422,7 +427,7 @@ private:
             }
         }
         BuildOnePlan(this->dgatePlan, dgateT);
-        {   // dW^T = xT @ dGi: M/N 交换消费 host tiling
+        { // dW^T = xT @ dGi: M/N 交换消费 host tiling
             TCubeTiling t = this->tiling->dwIhMMParam;
             SwapTilingMN(t);
             BuildOnePlan(this->dwIhPlan, t);
@@ -485,7 +490,7 @@ private:
         if (r > total) {
             r = total;
         }
-        if (r < 2 || r * 4 < total) {   // 驻留率 >= 25% 才值得切换
+        if (r < 2 || r * 4 < total) { // 驻留率 >= 25% 才值得切换
             return;
         }
         this->dgResident_ = r;
@@ -504,7 +509,7 @@ private:
             return;
         }
         if (p.K % p.kChunk != 0 || p.N % p.nStep != 0 || p.kChunk % ggcube::CUBE_BLOCK != 0) {
-            return;   // 尾块(k/n)与 kChunk<16 分形形态走原 ND2NZ 路径
+            return; // 尾块(k/n)与 kChunk<16 分形形态走原 ND2NZ 路径
         }
         this->wNzUsable_ = true;
         // S1 复核: K 切片数(chunk 数)须 >= AIC 核数(空切片簇会产生未初始化部分和)
@@ -521,16 +526,15 @@ private:
         for (int64_t nt = 0; nt < this->dgTileCnt_ && loaded < this->dgResident_; ++nt) {
             const int64_t n0 = nt * p.nStep;
             const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
-            const int64_t nLd0 =
-                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
             for (int64_t cIdx = 0; cIdx < this->dgChunkCnt_ && loaded < this->dgResident_; ++cIdx) {
                 const int64_t k0 = cIdx * p.kChunk;
                 const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                    ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                          (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK :
+                                          kSub;
                 AscendC::LocalTensor<DTYPE> b1(TPosition::B1, loaded * this->dgSlotBBytes_, p.l1BElems);
-                ggcube::CopyInNd2Nz<DTYPE>(b1, this->inputGm.wHiddenGm[k0 * this->H + n0], kLoad, nLd0, this->H,
-                                           kLoad);
+                ggcube::CopyInNd2Nz<DTYPE>(b1, this->inputGm.wHiddenGm[k0 * this->H + n0], kLoad, nLd0, this->H, kLoad);
                 ++loaded;
             }
         }
@@ -544,7 +548,7 @@ private:
     __aicore__ inline void RunDgateResident(GlobalTensor<DTYPE>& aGm, GlobalTensor<float>& cGm, int64_t mExt)
     {
         const GGemmPlan& p = this->dgatePlan;
-        const int64_t mSub = ggcube::CUBE_BLOCK;   // mExt <= 16，分形整装
+        const int64_t mSub = ggcube::CUBE_BLOCK; // mExt <= 16，分形整装
         const int64_t aRowPitch = this->H * GRU_GATE_SIZE;
         const int64_t aScrBase = this->dgResident_ * this->dgSlotBBytes_;
         const int64_t bScrOff = aScrBase + this->dgChunkCnt_ * this->dgSlotABytes_;
@@ -569,17 +573,17 @@ private:
             const int64_t cIdx = this->dgResident_ % this->dgChunkCnt_;
             const int64_t k0 = cIdx * p.kChunk;
             const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                      (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK :
+                                      kSub;
             const int64_t n0 = nt * p.nStep;
             const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
-            const int64_t nLd0 =
-                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
             AscendC::LocalTensor<DTYPE> b1(TPosition::B1, bScrOff, p.l1BElems);
             ggcube::CopyInNd2Nz<DTYPE>(b1, this->inputGm.wHiddenGm[k0 * this->H + n0], kLoad, nLd0, this->H, kLoad);
             scratchInFlight = true;
         }
-        ggsync::WaitMte2ToMte1();   // 覆盖 a 突发 +（首步）B 预装 + 首个 scratch 预发射
+        ggsync::WaitMte2ToMte1(); // 覆盖 a 突发 +（首步）B 预装 + 首个 scratch 预发射
         {
             AscendC::LocalTensor<DTYPE> a2Full(TPosition::A2, 0, aFullElems);
             ggcube::SplitA<DTYPE>(a2Full, a1Full, mSub, p.K);
@@ -587,8 +591,7 @@ private:
         for (int64_t nt = 0; nt < this->dgTileCnt_; ++nt) {
             const int64_t n0 = nt * p.nStep;
             const int64_t nSub = (p.N - n0 < p.nStep) ? (p.N - n0) : p.nStep;
-            const int64_t nLd0 =
-                (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
             // A4: 每带独立 L0C 偏移——带间无 WAR，MMAD(带1) 与 Fixpipe(带0) 并行
             AscendC::LocalTensor<float> c(TPosition::CO1, nt * cTileBytes, this->l0CElems_);
             bool firstK = true;
@@ -596,20 +599,21 @@ private:
                 const int64_t flat = nt * this->dgChunkCnt_ + cIdx;
                 const int64_t k0 = cIdx * p.kChunk;
                 const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                    ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                          (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK :
+                                          kSub;
                 if (scratchInFlight) {
-                    ggsync::WaitMte2ToMte1();   // scratch(c) 装载完成（须在 PIPE_ALL 前）
+                    ggsync::WaitMte2ToMte1(); // scratch(c) 装载完成（须在 PIPE_ALL 前）
                     scratchInFlight = false;
                 }
                 if (flat > 0) {
-                    PipeBarrier<PIPE_ALL>();    // Mmad(c-1) 退休，L0A/L0B/scratch 可重写
+                    PipeBarrier<PIPE_ALL>(); // Mmad(c-1) 退休，L0A/L0B/scratch 可重写
                 }
-                AscendC::LocalTensor<DTYPE> b1(TPosition::B1,
-                    (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
-                AscendC::LocalTensor<DTYPE> a2c(TPosition::A2,
-                    cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)), p.l1AElems);
-                ggcube::SplitBV2<DTYPE>(b2, b1, kLoad, nSub, kLoad);  // R34: 单次调用转置(singleK=槽行数)
+                AscendC::LocalTensor<DTYPE> b1(
+                    TPosition::B1, (flat < this->dgResident_) ? flat * this->dgSlotBBytes_ : bScrOff, p.l1BElems);
+                AscendC::LocalTensor<DTYPE> a2c(TPosition::A2, cIdx * p.l1AElems * static_cast<int64_t>(sizeof(DTYPE)),
+                                                p.l1AElems);
+                ggcube::SplitBV2<DTYPE>(b2, b1, kLoad, nSub, kLoad); // R34: 单次调用转置(singleK=槽行数)
                 ggsync::WaitMte1ToM();
                 if (firstK) {
                     ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2c, b2, mSub, nSub, kSub);
@@ -623,12 +627,12 @@ private:
                     const int64_t nc = (flat + 1) % this->dgChunkCnt_;
                     const int64_t nk0 = nc * p.kChunk;
                     const int64_t nkSub = (p.K - nk0 < p.kChunk) ? (p.K - nk0) : p.kChunk;
-                    const int64_t nkLoad = (nkSub > ggcube::CUBE_BLOCK)
-                        ? (nkSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : nkSub;
+                    const int64_t nkLoad = (nkSub > ggcube::CUBE_BLOCK) ? (nkSub + ggcube::CUBE_BLOCK - 1) /
+                                                                              ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK :
+                                                                          nkSub;
                     const int64_t nn0 = nnt * p.nStep;
                     const int64_t nnSub = (p.N - nn0 < p.nStep) ? (p.N - nn0) : p.nStep;
-                    const int64_t nnLd0 =
-                        (nnSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+                    const int64_t nnLd0 = (nnSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
                     AscendC::LocalTensor<DTYPE> nb1(TPosition::B1, bScrOff, p.l1BElems);
                     ggcube::CopyInNd2Nz<DTYPE>(nb1, this->inputGm.wHiddenGm[nk0 * this->H + nn0], nkLoad, nnLd0,
                                                this->H, nkLoad);
@@ -720,16 +724,20 @@ private:
                         bool firstK = true;
                         {
                             const int64_t kSub = (p.K < p.kChunk) ? p.K : p.kChunk;
-                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                                      (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                          ggcube::CUBE_BLOCK :
+                                                      kSub;
                             ggcube::CopyInNd2Nz<DTYPE>(a1p[0], aGm[(m0 + mSub0) * aRowPitch], mSub, kSub, aRowPitch,
                                                        mSub);
                             ggcube::CopyInNd2Nz<DTYPE>(b1p[0], bGm[n0 + nSub0], kLoad, nLd0, bRowPitch, kLoad);
                         }
                         for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
                             const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK : kSub;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                                      (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                          ggcube::CUBE_BLOCK :
+                                                      kSub;
                             ggsync::WaitMte2ToMte1();
                             if (chunkIdx > 0) {
                                 // Mmad(c-1) 完成后 Split(c) 才可写 L0(L0B 无双缓冲, 64KB 满)。
@@ -750,19 +758,18 @@ private:
                                 ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
                             }
                             if (k0 + p.kChunk < p.K) {
-                                const int64_t kSubN = (p.K - k0 - p.kChunk < p.kChunk)
-                                    ? (p.K - k0 - p.kChunk) : p.kChunk;
-                                const int64_t kLoadN = (kSubN > ggcube::CUBE_BLOCK)
-                                    ? (kSubN + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
-                                    : kSubN;
+                                const int64_t kSubN = (p.K - k0 - p.kChunk < p.kChunk) ? (p.K - k0 - p.kChunk) :
+                                                                                         p.kChunk;
+                                const int64_t kLoadN = (kSubN > ggcube::CUBE_BLOCK) ?
+                                                           (kSubN + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                               ggcube::CUBE_BLOCK :
+                                                           kSubN;
                                 const int64_t nxt = ((chunkIdx + 1) % 2) * aBuf;
                                 const int64_t nxtB = ((chunkIdx + 1) % 2) * bBuf;
-                                ggcube::CopyInNd2Nz<DTYPE>(a1p[nxt],
-                                                           aGm[(m0 + mSub0) * aRowPitch + k0 + p.kChunk], mSub, kSubN,
-                                                           aRowPitch, mSub);
-                                ggcube::CopyInNd2Nz<DTYPE>(b1p[nxtB],
-                                                           bGm[(k0 + p.kChunk) * bRowPitch + n0 + nSub0], kLoadN,
-                                                           nLd0, bRowPitch, kLoadN);
+                                ggcube::CopyInNd2Nz<DTYPE>(a1p[nxt], aGm[(m0 + mSub0) * aRowPitch + k0 + p.kChunk],
+                                                           mSub, kSubN, aRowPitch, mSub);
+                                ggcube::CopyInNd2Nz<DTYPE>(b1p[nxtB], bGm[(k0 + p.kChunk) * bRowPitch + n0 + nSub0],
+                                                           kLoadN, nLd0, bRowPitch, kLoadN);
                             }
                             ++chunkIdx;
                         }
@@ -783,22 +790,23 @@ private:
                         for (int64_t ci = 0; ci < nSc; ++ci) {
                             const int64_t k0 = sc0 + ci * p.kChunk;
                             const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
-                                : kSub;
-                            ggcube::CopyInNd2Nz<DTYPE>(a1[ci * p.l1AElems],
-                                                       aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch,
-                                                       mSub);
-                            ggcube::CopyInNd2Nz<DTYPE>(b1[ci * p.l1BElems], bGm[k0 * bRowPitch + n0 + nSub0],
-                                                       kLoad, nLd0, bRowPitch, kLoad);
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                                      (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                          ggcube::CUBE_BLOCK :
+                                                      kSub;
+                            ggcube::CopyInNd2Nz<DTYPE>(a1[ci * p.l1AElems], aGm[(m0 + mSub0) * aRowPitch + k0], mSub,
+                                                       kSub, aRowPitch, mSub);
+                            ggcube::CopyInNd2Nz<DTYPE>(b1[ci * p.l1BElems], bGm[k0 * bRowPitch + n0 + nSub0], kLoad,
+                                                       nLd0, bRowPitch, kLoad);
                         }
                         ggsync::WaitMte2ToMte1();
                         for (int64_t ci = 0; ci < nSc; ++ci) {
                             const int64_t k0 = sc0 + ci * p.kChunk;
                             const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                                ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
-                                : kSub;
+                            const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                                      (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                          ggcube::CUBE_BLOCK :
+                                                      kSub;
                             ggcube::SplitA<DTYPE>(a2, a1[ci * p.l1AElems], mSub, kSub);
                             ggcube::SplitB<DTYPE>(b2, b1[ci * p.l1BElems], kLoad, nSub);
                             ggsync::WaitMte1ToM();
@@ -812,48 +820,50 @@ private:
                             // R22/R23 dgate 批装载"确定性坏根因未定位"即此): 换全栅栏。
                             PipeBarrier<PIPE_ALL>();
                         }
-                        PipeBarrier<PIPE_ALL>();   // 超块尾全栅栏(MTE1→MTE2 边: 范式实证窄事件在此 MIX AIC 语境必坏, R20 dx 复现)
+                        PipeBarrier<PIPE_ALL>(); // 超块尾全栅栏(MTE1→MTE2 边: 范式实证窄事件在此 MIX AIC 语境必坏, R20
+                                                 // dx 复现)
                     }
                 } else {
                 vanillaKLoop:
-                for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
-                    const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                    // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
-                    // （k=32/64/128/256）；非整除 K（如 3H=24、TS=21）的分组跨步落在未测区。
-                    // Mmad 仍用真实 kSub——"k 恰好按值采用，pad 通道不贡献"（范式实测）。
-                    // ⚠ 仅 k>16 时填充：k≤16 的单分形形态已被小 TS 用例实测通过；若强制 16 对齐，
-                    // 大 N（如 H=2048 → kChunk 被 L0B 预算压至 8）时 L0B 足迹 n16*k16*dsize 会
-                    // 突破 64KB——H2048 族 0.25% 元素失配实证（20260914）。
-                    const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK)
-                        ? (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK
-                        : kSub;
-                    // GM -> L1（NZ）：srcDValue = 行起点距（元素，实现内部转 gap）
-                    ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
-                    if (pipelined && this->wNzUsable_) {
-                        // W7: dgate B 侧(w_hh, 跨 t 不变)读预暂存 NZ 像——线性 GM->L1(消每步
-                        // ND2NZ 变换)。槽址 = (nt*chunkCnt + cIdx) * l1Belems, 与 AIV writer 一致。
-                        // 位级等价: 像内容 = CopyInNd2Nz 同参输出(一次变换), SplitB/Mmad 不变。
-                        const int64_t wnFlat = nt * this->dgChunkCnt_ + k0 / p.kChunk;
-                        const int64_t wnOff = wnFlat * p.l1BElems;
-                        DataCopy(b1, this->wNzGm[wnOff], static_cast<uint32_t>(kLoad * nLd0));
-                    } else {
-                        ggcube::CopyInNd2Nz<DTYPE>(b1, bGm[k0 * bRowPitch + n0 + nSub0], kLoad, nLd0, bRowPitch,
-                                                   kLoad);
+                    for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
+                        const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
+                        // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
+                        // （k=32/64/128/256）；非整除 K（如 3H=24、TS=21）的分组跨步落在未测区。
+                        // Mmad 仍用真实 kSub——"k 恰好按值采用，pad 通道不贡献"（范式实测）。
+                        // ⚠ 仅 k>16 时填充：k≤16 的单分形形态已被小 TS 用例实测通过；若强制 16 对齐，
+                        // 大 N（如 H=2048 → kChunk 被 L0B 预算压至 8）时 L0B 足迹 n16*k16*dsize 会
+                        // 突破 64KB——H2048 族 0.25% 元素失配实证（20260914）。
+                        const int64_t kLoad = (kSub > ggcube::CUBE_BLOCK) ?
+                                                  (kSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
+                                                      ggcube::CUBE_BLOCK :
+                                                  kSub;
+                        // GM -> L1（NZ）：srcDValue = 行起点距（元素，实现内部转 gap）
+                        ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
+                        if (pipelined && this->wNzUsable_) {
+                            // W7: dgate B 侧(w_hh, 跨 t 不变)读预暂存 NZ 像——线性 GM->L1(消每步
+                            // ND2NZ 变换)。槽址 = (nt*chunkCnt + cIdx) * l1Belems, 与 AIV writer 一致。
+                            // 位级等价: 像内容 = CopyInNd2Nz 同参输出(一次变换), SplitB/Mmad 不变。
+                            const int64_t wnFlat = nt * this->dgChunkCnt_ + k0 / p.kChunk;
+                            const int64_t wnOff = wnFlat * p.l1BElems;
+                            DataCopy(b1, this->wNzGm[wnOff], static_cast<uint32_t>(kLoad * nLd0));
+                        } else {
+                            ggcube::CopyInNd2Nz<DTYPE>(b1, bGm[k0 * bRowPitch + n0 + nSub0], kLoad, nLd0, bRowPitch,
+                                                       kLoad);
+                        }
+                        ggsync::WaitMte2ToMte1();
+                        // L1 -> L0A/L0B
+                        ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
+                        ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
+                        ggsync::WaitMte1ToM();
+                        if (k0 == 0) {
+                            ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                        } else {
+                            ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                        }
+                        PipeBarrier<PIPE_ALL>();
                     }
-                    ggsync::WaitMte2ToMte1();
-                    // L1 -> L0A/L0B
-                    ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
-                    ggcube::SplitB<DTYPE>(b2, b1, kLoad, nSub);
-                    ggsync::WaitMte1ToM();
-                    if (k0 == 0) {
-                        ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
-                    } else {
-                        ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
-                    }
-                    PipeBarrier<PIPE_ALL>();
                 }
-                }
-                gemmDone:
+            gemmDone:
                 ggsync::WaitMToFix();
                 ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch);
                 ggsync::WaitFixToM();
@@ -889,7 +899,7 @@ private:
                 const int64_t nSub = (p.N - nSub0 < p.nStep) ? (p.N - nSub0) : p.nStep;
                 const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
                 for (int64_t k0 = kFrom; k0 < kTo; k0 += p.kChunk) {
-                    const int64_t kSub = p.kChunk;   // S1 域门保证 K%kChunk==0
+                    const int64_t kSub = p.kChunk; // S1 域门保证 K%kChunk==0
                     ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[mSub0 * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
                     const int64_t wnFlat = nt * this->dgChunkCnt_ + k0 / p.kChunk;
                     DataCopy(b1, this->wNzGm[wnFlat * p.l1BElems], static_cast<uint32_t>(kSub * nLd0));
@@ -985,8 +995,8 @@ private:
             this->RunDgateResident(aGm, cGm, mExt);
             return;
         }
-        RunGemmTiles(this->dgatePlan, aGm, this->H * GRU_GATE_SIZE, this->inputGm.wHiddenGm, this->H, cGm, this->H,
-                     0, 0, mExt, this->H, false, true);   // R26: 深度-1 流水
+        RunGemmTiles(this->dgatePlan, aGm, this->H * GRU_GATE_SIZE, this->inputGm.wHiddenGm, this->H, cGm, this->H, 0,
+                     0, mExt, this->H, false, true); // R26: 深度-1 流水
     }
 
     __aicore__ inline void RunDxGemm()
@@ -1004,11 +1014,11 @@ private:
                 GlobalTensor<float> dxOut;
                 dxOut.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(this->outputGm.dxGm.GetPhyAddr(0)),
                                       this->totalSteps_ * this->I);
-                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm,
-                             this->I, dxOut, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
+                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
+                             dxOut, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
             } else {
-                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm,
-                             this->I, this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
+                RunGemmTiles(this->dxPlan, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->inputGm.wInputGm, this->I,
+                             this->dxF32Gm, this->I, dx0, 0, dxExt, this->dxPlan.N, false);
             }
         }
     }
@@ -1054,8 +1064,8 @@ private:
         //                            dwHh^T[H,3H] = hPrevT[H,TS] @ dGh[TS,3H]
         // B 侧 dGi/dGh ND 直载白拿转置; A 侧为小转置 xT/hPrevT(6x/3x 体积↓)。
         const int64_t TS = this->totalSteps_;
-        this->RunDwGemm2D(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE,
-                          this->dwIF32Gm, this->H * GRU_GATE_SIZE);
+        this->RunDwGemm2D(this->dwIhPlan, this->xTGm, TS, this->workGm.dGiGm, this->H * GRU_GATE_SIZE, this->dwIF32Gm,
+                          this->H * GRU_GATE_SIZE);
         this->RunDwGemm2D(this->dwHhPlan, this->hPrevTGm, TS, this->workGm.dGhGm, this->H * GRU_GATE_SIZE,
                           this->dwHF32Gm, this->H * GRU_GATE_SIZE);
     }
@@ -1092,9 +1102,9 @@ private:
                 AscendC::SyncAll<false>();
             }
             ggsync::CubeWaitVec();
-            this->RunDxGemm();          // dx = dGi x w_ih —— 与 AIV 转置重叠(V2C#1)
-            ggsync::CubeWaitVec2();     // V2C#2: 本簇 xT/hPrevT 就绪
-            this->RunDwGmms();          // dwIh/dwHh —— 需转置产物
+            this->RunDxGemm();      // dx = dGi x w_ih —— 与 AIV 转置重叠(V2C#1)
+            ggsync::CubeWaitVec2(); // V2C#2: 本簇 xT/hPrevT 就绪
+            this->RunDwGmms();      // dwIh/dwHh —— 需转置产物
             PipeBarrier<PIPE_ALL>();
             ggsync::CubeSignalVec();
             return;
@@ -1102,8 +1112,8 @@ private:
         // 时间逆向循环：每步一轮 V->C（消费一次）+ 一轮 C->V（set 一次）——轮次静态配对
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
-            this->band0Early_ = false;   // A1-P1: 每步复位（RunDgateResident 带内置位）
-            this->band1Early_ = false;   // A1-P3a
+            this->band0Early_ = false; // A1-P1: 每步复位（RunDgateResident 带内置位）
+            this->band1Early_ = false; // A1-P3a
             if (hasRows) {
                 this->DgateStep(tIdx);
             }
@@ -1128,9 +1138,9 @@ private:
         //             不依赖转置)与 AIV 的 TransposeGiGhT 并行
         //   V2C #2 —— 转置完成后跑 dW 两路(需 dGiT/dGhT)
         ggsync::CubeWaitVec();
-        this->RunDxGemm();          // dx = dGi x w_ih —— 与 AIV 转置重叠(V2C#1)
-        ggsync::CubeWaitVec2();     // V2C#2: 本簇 xT/hPrevT 就绪
-        this->RunDwGmms();          // dwIh/dwHh —— 需转置产物
+        this->RunDxGemm();      // dx = dGi x w_ih —— 与 AIV 转置重叠(V2C#1)
+        ggsync::CubeWaitVec2(); // V2C#2: 本簇 xT/hPrevT 就绪
+        this->RunDwGmms();      // dwIh/dwHh —— 需转置产物
         PipeBarrier<PIPE_ALL>();
         ggsync::CubeSignalVec();
     }
@@ -1155,12 +1165,11 @@ private:
                 DataCopy(this->ubTmp, this->s1PartGm[(mStart + r) * this->H + h0], static_cast<uint32_t>(seg));
                 SyncM2toV();
                 for (int64_t c = 1; c < aicCnt; ++c) {
-                    DataCopy(this->ubTmp2,
-                             this->s1PartGm[c * this->B * this->H + (mStart + r) * this->H + h0],
+                    DataCopy(this->ubTmp2, this->s1PartGm[c * this->B * this->H + (mStart + r) * this->H + h0],
                              static_cast<uint32_t>(seg));
                     SyncM2toV();
                     Add(this->ubTmp, this->ubTmp, this->ubTmp2, static_cast<uint32_t>(seg));
-                    SyncVtoM2();   // WAR: Add(V 读 ubTmp2) → 下一轮 MTE2 重写 ubTmp2
+                    SyncVtoM2(); // WAR: Add(V 读 ubTmp2) → 下一轮 MTE2 重写 ubTmp2
                 }
                 SyncVtoM3();
                 DataCopy(this->dhPrevF32Gm[(mStart + r) * this->H + h0], this->ubTmp, static_cast<uint32_t>(seg));
@@ -1201,12 +1210,11 @@ private:
             // R21: hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
         } else {
             GlobalTensor<DTYPE> gh;
-            gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H),
-                               mCnt * cols3H);
+            gh.SetGlobalBuffer(this->workGm.dGhGm.GetPhyAddr((gateIdx * this->B + mStart) * cols3H), mCnt * cols3H);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gh);
             // R21: hp DCCI 移入 ProcessVectorTail(GEMM 窗口)
         }
-        if (!this->DhPrevUbPath()) {   // R17: 快路径下 dhFromHGm 无 GM 读者(Accumulate 直取 UB)
+        if (!this->DhPrevUbPath()) { // R17: 快路径下 dhFromHGm 无 GM 读者(Accumulate 直取 UB)
             GlobalTensor<DTYPE> dhf;
             dhf.SetGlobalBuffer(this->workGm.dhFromHGm.GetPhyAddr(mStart * this->H), mCnt * this->H);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dhf);
@@ -1228,12 +1236,11 @@ private:
         const int64_t nBlocks = p.nStep / c0e;
         const int64_t sliceElems = p.kChunk * c0e;
         const int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
-        LocalTensor<DTYPE> bufs[4] = {this->ubGate.template ReinterpretCast<DTYPE>(),
-                                      this->ubTmp.template ReinterpretCast<DTYPE>(),
-                                      this->ubTmp2.template ReinterpretCast<DTYPE>(),
-                                      this->ubTmp3.template ReinterpretCast<DTYPE>()};
+        LocalTensor<DTYPE> bufs[4] = {
+            this->ubGate.template ReinterpretCast<DTYPE>(), this->ubTmp.template ReinterpretCast<DTYPE>(),
+            this->ubTmp2.template ReinterpretCast<DTYPE>(), this->ubTmp3.template ReinterpretCast<DTYPE>()};
         const int64_t ubElems = this->allocLength * FLOAT_BYTES / dSize;
-        const int64_t perBuf = ubElems / sliceElems;   // 每 TBuf 可容切片数(fp32 4KB 切片 → 4)
+        const int64_t perBuf = ubElems / sliceElems; // 每 TBuf 可容切片数(fp32 4KB 切片 → 4)
         DataCopyPadParams pp;
         pp.isPad = false;
         pp.leftPadding = 0;
@@ -1255,12 +1262,12 @@ private:
                         cp.blockLen = static_cast<uint32_t>(c0e * dSize);
                         cp.srcStride = static_cast<uint32_t>((this->H - c0e) * dSize);
                         cp.dstStride = 0;
-                        DataCopyPad(bufs[b][j * sliceElems],
-                                    this->inputGm.wHiddenGm[k0 * this->H + n0 + (g + j) * c0e], cp, pp);
+                        DataCopyPad(bufs[b][j * sliceElems], this->inputGm.wHiddenGm[k0 * this->H + n0 + (g + j) * c0e],
+                                    cp, pp);
                     }
                     done += cnt;
                 }
-                PipeBarrier<PIPE_ALL>();   // MTE2 批完成(MTE2→MTE3 边)
+                PipeBarrier<PIPE_ALL>(); // MTE2 批完成(MTE2→MTE3 边)
                 int64_t gBase = g - done;
                 for (int64_t b = 0; b < 4 && gBase < nBlocks; ++b) {
                     const int64_t cnt = (nBlocks - gBase < perBuf) ? (nBlocks - gBase) : perBuf;
@@ -1271,7 +1278,7 @@ private:
                     }
                     gBase += cnt;
                 }
-                PipeBarrier<PIPE_ALL>();   // MTE3 批排空(下一轮 MTE2 重写 TBuf 的 WAR 边)
+                PipeBarrier<PIPE_ALL>(); // MTE3 批排空(下一轮 MTE2 重写 TBuf 的 WAR 边)
             }
             // 纪律 5: 跨核读者(AIC MTE2)可见性
             GlobalTensor<DTYPE> view;
@@ -1290,8 +1297,8 @@ private:
         }
         // R30: ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
         Duplicate(this->ubGate, 1.0f, this->allocLength);
-        this->InitFastPathCache();   // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
-        if (this->s1Usable_) {       // S1: K 切分主循环（逐步双全局屏障 + 规约）
+        this->InitFastPathCache(); // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
+        if (this->s1Usable_) {     // S1: K 切分主循环（逐步双全局屏障 + 规约）
             for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
                 this->ProcessVector(tIdx);
                 this->DcciStepSlices(tIdx);
@@ -1304,7 +1311,7 @@ private:
             this->VecProcessFinalize();
             return;
         }
-        if (this->bandPath_) {       // A1-P2: 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
+        if (this->bandPath_) { // A1-P2: 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
             this->VecProcessBand();
             return;
         }
@@ -1314,14 +1321,14 @@ private:
         // 时间逆向循环：每步一轮 V->C + 一轮 C->V（双 AIV 都 set / AIC 消费一次；轮次静态配对）
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             this->ProcessVector(tIdx);
-            this->DcciStepSlices(tIdx);   // 纪律 5：dGi/dGh 刷新(hp 已移入 Tail 的 GEMM 窗口)
-            ggsync::VecSignalCube();      // V->C（栅栏语义：双 AIV set，AIC 消费一次）
+            this->DcciStepSlices(tIdx); // 纪律 5：dGi/dGh 刷新(hp 已移入 Tail 的 GEMM 窗口)
+            ggsync::VecSignalCube();    // V->C（栅栏语义：双 AIV set，AIC 消费一次）
             // R21: GEMM 窗口——StoreHPrev + hp DCCI + 门/dy 预取移入(原挂 V2C 前串行链, ~2-3us/步);
             // 其 MTE2/MTE3 在 C2V 等待期间异步排空
             this->ProcessVectorTail(tIdx);
-            ggsync::VecWaitCubeBand();  // A1-P1: 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
-            ggsync::VecWaitCube();        // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
-                                          // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
+            ggsync::VecWaitCubeBand(); // A1-P1: 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
+            ggsync::VecWaitCube();     // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
+                                   // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
             // D5b: 逐步 SyncAll 移除(洁净重试版)。原 D5 失败与 R30 vSyncPredone 毒混淆(三处
             // 同步同缺); 毒源修复后分离变量重验: 48 大形状 + 16 边界形状 golden 零失败。
@@ -1331,7 +1338,6 @@ private:
             // ⚠ D6(hPrevWs 直读消中转) 曾尝试移除 StoreHPrev 并以 M2→M3/M3→M2 双向窄同步补边——
             // 大形状间歇损坏(1/5~5/5), 存在超出两条已识别 WAR 的隐性耦合(疑乒乓预取与 staging
             // 的跨轮交互), 已整体回退。教训: StoreHPrev 的同步链是 T 循环管序的隐性承重墙。
-
         }
         this->VecProcessFinalize();
     }
@@ -1349,7 +1355,7 @@ private:
             gi.SetGlobalBuffer(this->workGm.dGiGm.GetPhyAddr(0), this->totalSteps_ * this->H * GRU_GATE_SIZE);
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(gi);
         }
-        ggsync::VecSignalCube();          // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
+        ggsync::VecSignalCube(); // V2C#1(FLAG 9): dGi/dGh 全局齐, AIC 先跑 dx(与转置重叠)
         this->TransposeGiGhT();
         // ⚠ 转置尾部 DCCI(缓存清刷)不在 V2C#2 的 PIPE_MTE3 定序内——flag 抢跑 cache clean,
         // AIC 读到未刷写的 xT/hPrevT(B=8 小数据滞留 write buffer, rel~0.11 确定性错)。
@@ -1358,7 +1364,7 @@ private:
         // 置位前须网格栅栏为全部簇的转置产物背书（沿用终轮 C2V 后 SyncAll 的 AIV 间背书模式；
         // dGi/dGh 侧已由 T 循环后 SyncAll + 全量 DCCI 覆盖）。
         SyncAll();
-        ggsync::VecSignalCube2();         // V2C#2(FLAG 10, 独立 ID): 转置全局完成, AIC 跑 dW GEMMs
+        ggsync::VecSignalCube2(); // V2C#2(FLAG 10, 独立 ID): 转置全局完成, AIC 跑 dW GEMMs
         this->StoreDhPrev();
         // bias 输出——band 路径从 T-loop 内累积的 UB 累加器直写（消 39MB GM 重读）;
         // 非 band 域仍走 ProcessBiasReduce GM 读入路径
@@ -1385,7 +1391,7 @@ private:
                 this->ProcessBiasReduce(this->workGm.dGhGm, this->outputGm.dbHiddenGm, rows, cols);
             }
         }
-        ggsync::VecWaitCube();            // 终轮 C->V（本簇 AIC 的 GEMM 完成）
+        ggsync::VecWaitCube(); // 终轮 C->V（本簇 AIC 的 GEMM 完成）
         PipeBarrier<PIPE_ALL>();
         // ⚠ dW 两路 convert 行带在 N 维（cols3H）而 GEMM M 带在 M 维——簇 c 的 convert 读 dwIF32/
         // dwHF32 全部 M 行（跨簇产物），仅本簇 C2V 不足。AIV 间 SyncAll：各 AIV 为本簇 AIC 完成背书，
@@ -1474,12 +1480,12 @@ private:
     GlobalTensor<float> dwIF32Gm;
     GlobalTensor<float> dwHF32Gm;
     GlobalTensor<float> dxF32Gm;
-    GlobalTensor<DTYPE> wNzGm;       // W7: w_hh NZ 像预暂存段
-    bool wNzGmValid_{false};         // host 已分配该段
-    bool wNzUsable_{false};          // kernel 复核通过(writer/consumer 双方共同判据)
-    GlobalTensor<float> s1PartGm;    // S1: dgate K 切分部分和段 [aicoreCnt, B, H]
-    bool s1SegValid_{false};         // host 已分配该段
-    bool s1Usable_{false};           // S1 复核通过(K 切片非空 + wNz 域)
+    GlobalTensor<DTYPE> wNzGm;    // W7: w_hh NZ 像预暂存段
+    bool wNzGmValid_{false};      // host 已分配该段
+    bool wNzUsable_{false};       // kernel 复核通过(writer/consumer 双方共同判据)
+    GlobalTensor<float> s1PartGm; // S1: dgate K 切分部分和段 [aicoreCnt, B, H]
+    bool s1SegValid_{false};      // host 已分配该段
+    bool s1Usable_{false};        // S1 复核通过(K 切片非空 + wNz 域)
 
     TBuf<TPosition::VECCALC> vbGradH, vbHPrev, vbReset, vbUpdate, vbNew, vbHN, vbDHPrevFromH;
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;
@@ -1490,30 +1496,30 @@ private:
     LocalTensor<float> ubTmp, ubTmp2, ubTmp3;
     LocalTensor<float> ubGate;
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
-    LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
+    LocalTensor<float> ubNDy; // R17: dy 预取(复用 ubNHPrev 槽位)
     // bias 累加器——ubGate 尾部别名视图（band 路径 mCnt*hA≤1280 < 2048 安全区）
     // 无新 TBuf（UB 256KB 已满），[2048, 2048+6hA) 区段与 hp 预取 [0, mCnt*hA) 无交叠
     LocalTensor<float> ubBiasIh, ubBiasHh;
-    bool gatesPrefetched{false};  // 门平面预取单次消费标志
+    bool gatesPrefetched{false}; // 门平面预取单次消费标志
     // P1: 快路径判定缓存（形状派生量 kernel 内恒定，VecProcess 入口一次算齐）
-    bool coreRowsInit_{false};    // P1a: GetCoreRows 缓存有效位
+    bool coreRowsInit_{false}; // P1a: GetCoreRows 缓存有效位
     bool coreRowsOk_{false};
     int64_t mStart_{0};
     int64_t mCnt_{0};
-    bool fastPathInit_{false};    // P1b: 谓词缓存有效位
-    bool mergedShapeOk_{false};   // H%alignPara==0（merged/scatter 共同前置）
-    bool scatterVOk_{false};      // hiddenSizeAligned % VL == 0（整拍约束）
-    int64_t stagingCapRows_{0};   // allocLength / (3*hiddenSizeAligned)
-    bool dhPrevUbPath_{false};    // DhPrevUbPath 全判定
-    bool pfCapOk_{false};         // 预取容量/单tile判定
-    bool hAlign8Ok_{false};       // H%alignPara==0（hp 预取门）
-    bool vfMte2Dirty_{false};     // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
-    bool band0Early_{false};      // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
-    bool band1Early_{false};      // A1-P3a: 本步已发 B1 末带提前信号（同上补发配对）
-    bool bandPath_{false};        // A1-P2: 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
-    bool dhFromHInHp_{false};     // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
-    bool hpPreserved_{false};     // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
-    bool hpPrefetched{false};     // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
+    bool fastPathInit_{false};  // P1b: 谓词缓存有效位
+    bool mergedShapeOk_{false}; // H%alignPara==0（merged/scatter 共同前置）
+    bool scatterVOk_{false};    // hiddenSizeAligned % VL == 0（整拍约束）
+    int64_t stagingCapRows_{0}; // allocLength / (3*hiddenSizeAligned)
+    bool dhPrevUbPath_{false};  // DhPrevUbPath 全判定
+    bool pfCapOk_{false};       // 预取容量/单tile判定
+    bool hAlign8Ok_{false};     // H%alignPara==0（hp 预取门）
+    bool vfMte2Dirty_{false};   // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
+    bool band0Early_{false};    // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
+    bool band1Early_{false};    // A1-P3a: 本步已发 B1 末带提前信号（同上补发配对）
+    bool bandPath_{false};      // A1-P2: 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
+    bool dhFromHInHp_{false};   // R28: dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
+    bool hpPreserved_{false};   // R41b: 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
+    bool hpPrefetched{false};   // R41a: hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
 
     const GruGradTilingData* tiling{nullptr};
     int64_t T{0};
@@ -1551,10 +1557,9 @@ private:
 // ubHN(hn→dGh_n) / ubHPrev(hp→dhFromH) 就地覆写：repeat 内先载后存、跨 repeat 地址带不相交
 // （thnn HyTailVF ng→hy 同构，生产验证）。UpdateMask 消费 remaining（尾拍掩码，bn 同款）。
 template <typename T>
-__simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __ubuf__ T* dhnAddr,
-                                    __ubuf__ T* dghnAddr, __ubuf__ T* dhfhAddr, __ubuf__ T* gradHAddr,
-                                    __ubuf__ T* zAddr, __ubuf__ T* nAddr, __ubuf__ T* hpAddr,
-                                    __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t count,
+__simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __ubuf__ T* dhnAddr, __ubuf__ T* dghnAddr,
+                                    __ubuf__ T* dhfhAddr, __ubuf__ T* gradHAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
+                                    __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t count,
                                     uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
@@ -1572,20 +1577,20 @@ __simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __
         AscendC::Reg::LoadAlign(hnReg, hnAddr, aReg);
         AscendC::Reg::LoadAlign(rReg, rAddr, aReg);
         AscendC::Reg::Duplicate(oneReg, (T)1.0, mask);
-        AscendC::Reg::Sub(aVal, oneReg, zReg, mask);      // 1−z
-        AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);    // A = gradH·(1−z)
-        AscendC::Reg::Mul(t1, nReg, nReg, mask);          // n²
-        AscendC::Reg::Sub(t1, oneReg, t1, mask);          // 1−n²
-        AscendC::Reg::Mul(t1, aVal, t1, mask);            // dhn = A·(1−n²)
-        AscendC::Reg::Sub(t2, hpReg, nReg, mask);         // hp−n
-        AscendC::Reg::Mul(t2, t2, zReg, mask);            // (hp−n)·z
-        AscendC::Reg::Mul(t2, aVal, t2, mask);            // dzp = A·(hp−n)·z
-        AscendC::Reg::Mul(t3, t1, hnReg, mask);           // dhn·hn
-        AscendC::Reg::Mul(t3, t3, rReg, mask);            // ·r
-        AscendC::Reg::Sub(aVal, oneReg, rReg, mask);      // 1−r（A 已消费）
-        AscendC::Reg::Mul(t3, t3, aVal, mask);            // drp = dhn·hn·r·(1−r)
-        AscendC::Reg::Mul(aVal, rReg, t1, mask);          // dGh_n = r·dhn
-        AscendC::Reg::Mul(t4, gradHReg, zReg, mask);      // dhFromH = gradH·z
+        AscendC::Reg::Sub(aVal, oneReg, zReg, mask);   // 1−z
+        AscendC::Reg::Mul(aVal, gradHReg, aVal, mask); // A = gradH·(1−z)
+        AscendC::Reg::Mul(t1, nReg, nReg, mask);       // n²
+        AscendC::Reg::Sub(t1, oneReg, t1, mask);       // 1−n²
+        AscendC::Reg::Mul(t1, aVal, t1, mask);         // dhn = A·(1−n²)
+        AscendC::Reg::Sub(t2, hpReg, nReg, mask);      // hp−n
+        AscendC::Reg::Mul(t2, t2, zReg, mask);         // (hp−n)·z
+        AscendC::Reg::Mul(t2, aVal, t2, mask);         // dzp = A·(hp−n)·z
+        AscendC::Reg::Mul(t3, t1, hnReg, mask);        // dhn·hn
+        AscendC::Reg::Mul(t3, t3, rReg, mask);         // ·r
+        AscendC::Reg::Sub(aVal, oneReg, rReg, mask);   // 1−r（A 已消费）
+        AscendC::Reg::Mul(t3, t3, aVal, mask);         // drp = dhn·hn·r·(1−r)
+        AscendC::Reg::Mul(aVal, rReg, t1, mask);       // dGh_n = r·dhn
+        AscendC::Reg::Mul(t4, gradHReg, zReg, mask);   // dhFromH = gradH·z
         AscendC::Reg::StoreAlign(drpAddr, t3, aReg, mask);
         AscendC::Reg::StoreAlign(dzpAddr, t2, aReg, mask);
         AscendC::Reg::StoreAlign(dhnAddr, t1, aReg, mask);
@@ -1601,9 +1606,8 @@ __simd_vf__ inline void GateGradsVF(__ubuf__ T* drpAddr, __ubuf__ T* dzpAddr, __
 template <typename T>
 __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr, __ubuf__ T* dhfhAddr,
                                            __ubuf__ T* hpSaveAddr, __ubuf__ T* gradHAddr, __ubuf__ T* zAddr,
-                                           __ubuf__ T* nAddr, __ubuf__ T* hpAddr, __ubuf__ T* hnAddr,
-                                           __ubuf__ T* rAddr, uint32_t bRows, uint32_t hAligned,
-                                           uint32_t oneRepeatSize)
+                                           __ubuf__ T* nAddr, __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
+                                           uint32_t bRows, uint32_t hAligned, uint32_t oneRepeatSize)
 {
     AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
     AscendC::Reg::RegTensor<T> oneReg, aVal, t1, t2, t3, t4;
@@ -1623,20 +1627,20 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhA
             AscendC::Reg::LoadAlign(hpReg, hpAddr + off);
             AscendC::Reg::LoadAlign(hnReg, hnAddr + off);
             AscendC::Reg::LoadAlign(rReg, rAddr + off);
-            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);    // 1−z
-            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);  // A = gradH·(1−z)
-            AscendC::Reg::Mul(t1, nReg, nReg, mask);        // n²
-            AscendC::Reg::Sub(t1, oneReg, t1, mask);        // 1−n²
-            AscendC::Reg::Mul(t1, aVal, t1, mask);          // dhn = A·(1−n²)
-            AscendC::Reg::Sub(t2, hpReg, nReg, mask);       // hp−n
-            AscendC::Reg::Mul(t2, t2, zReg, mask);          // (hp−n)·z
-            AscendC::Reg::Mul(t2, aVal, t2, mask);          // dzp = A·(hp−n)·z
-            AscendC::Reg::Mul(t3, t1, hnReg, mask);         // dhn·hn
-            AscendC::Reg::Mul(t3, t3, rReg, mask);          // ·r
-            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);    // 1−r（A 已消费）
-            AscendC::Reg::Mul(t3, t3, aVal, mask);          // drp = dhn·hn·r·(1−r)
-            AscendC::Reg::Mul(aVal, rReg, t1, mask);        // dGh_n = r·dhn
-            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);    // dhFromH = gradH·z
+            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);                      // 1−z
+            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);                    // A = gradH·(1−z)
+            AscendC::Reg::Mul(t1, nReg, nReg, mask);                          // n²
+            AscendC::Reg::Sub(t1, oneReg, t1, mask);                          // 1−n²
+            AscendC::Reg::Mul(t1, aVal, t1, mask);                            // dhn = A·(1−n²)
+            AscendC::Reg::Sub(t2, hpReg, nReg, mask);                         // hp−n
+            AscendC::Reg::Mul(t2, t2, zReg, mask);                            // (hp−n)·z
+            AscendC::Reg::Mul(t2, aVal, t2, mask);                            // dzp = A·(hp−n)·z
+            AscendC::Reg::Mul(t3, t1, hnReg, mask);                           // dhn·hn
+            AscendC::Reg::Mul(t3, t3, rReg, mask);                            // ·r
+            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);                      // 1−r（A 已消费）
+            AscendC::Reg::Mul(t3, t3, aVal, mask);                            // drp = dhn·hn·r·(1−r)
+            AscendC::Reg::Mul(aVal, rReg, t1, mask);                          // dGh_n = r·dhn
+            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);                      // dhFromH = gradH·z
             AscendC::Reg::StoreAlign(dGiR + cOff, t3, mask);                  // dGi[r] 门 r
             AscendC::Reg::StoreAlign(dGiR + hAligned + cOff, t2, mask);       // dGi[r] 门 z
             AscendC::Reg::StoreAlign(dGiR + 2 * hAligned + cOff, t1, mask);   // dGi[r] 门 n
@@ -1660,9 +1664,8 @@ template <typename T>
 __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr, __ubuf__ T* dhfhOutAddr,
                                         __ubuf__ T* hpSaveAddr, __ubuf__ T* gemmResAddr, __ubuf__ T* dyAddr,
                                         __ubuf__ T* dhfhInAddr, __ubuf__ T* zAddr, __ubuf__ T* nAddr,
-                                        __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr,
-                                        uint32_t bRows, uint32_t hA, uint32_t hAb, uint32_t bandOff,
-                                        uint32_t oneRepeatSize)
+                                        __ubuf__ T* hpAddr, __ubuf__ T* hnAddr, __ubuf__ T* rAddr, uint32_t bRows,
+                                        uint32_t hA, uint32_t hAb, uint32_t bandOff, uint32_t oneRepeatSize)
 {
     AscendC::Reg::RegTensor<T> gradHReg, zReg, nReg, hpReg, hnReg, rReg;
     AscendC::Reg::RegTensor<T> gResReg, dyReg, dhInReg;
@@ -1677,30 +1680,30 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
         __ubuf__ T* dGhR = dGhAddr + row * 3 * hA;
         for (uint32_t c = 0; c < chunks; ++c) {
             const uint32_t cOff = c * oneRepeatSize;
-            AscendC::Reg::LoadAlign(gResReg, gemmResAddr + offComp + cOff);   // dhPrevF32(t+1) 带
-            AscendC::Reg::LoadAlign(dyReg, dyAddr + offFull + cOff);          // dy(t) 带
-            AscendC::Reg::LoadAlign(dhInReg, dhfhInAddr + offFull + cOff);    // dhFromH(t+1) 带
-            AscendC::Reg::Add(gradHReg, gResReg, dhInReg, mask);              // gemmRes + dhFromH
-            AscendC::Reg::Add(gradHReg, gradHReg, dyReg, mask);               // + dy = gradH(t)
+            AscendC::Reg::LoadAlign(gResReg, gemmResAddr + offComp + cOff); // dhPrevF32(t+1) 带
+            AscendC::Reg::LoadAlign(dyReg, dyAddr + offFull + cOff);        // dy(t) 带
+            AscendC::Reg::LoadAlign(dhInReg, dhfhInAddr + offFull + cOff);  // dhFromH(t+1) 带
+            AscendC::Reg::Add(gradHReg, gResReg, dhInReg, mask);            // gemmRes + dhFromH
+            AscendC::Reg::Add(gradHReg, gradHReg, dyReg, mask);             // + dy = gradH(t)
             AscendC::Reg::LoadAlign(zReg, zAddr + offFull + cOff);
             AscendC::Reg::LoadAlign(nReg, nAddr + offFull + cOff);
             AscendC::Reg::LoadAlign(hpReg, hpAddr + offFull + cOff);
             AscendC::Reg::LoadAlign(hnReg, hnAddr + offFull + cOff);
             AscendC::Reg::LoadAlign(rReg, rAddr + offFull + cOff);
-            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);    // 1−z
-            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask);  // A = gradH·(1−z)
-            AscendC::Reg::Mul(t1, nReg, nReg, mask);        // n²
-            AscendC::Reg::Sub(t1, oneReg, t1, mask);        // 1−n²
-            AscendC::Reg::Mul(t1, aVal, t1, mask);          // dhn = A·(1−n²)
-            AscendC::Reg::Sub(t2, hpReg, nReg, mask);       // hp−n
-            AscendC::Reg::Mul(t2, t2, zReg, mask);          // (hp−n)·z
-            AscendC::Reg::Mul(t2, aVal, t2, mask);          // dzp = A·(hp−n)·z
-            AscendC::Reg::Mul(t3, t1, hnReg, mask);         // dhn·hn
-            AscendC::Reg::Mul(t3, t3, rReg, mask);          // ·r
-            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);    // 1−r（A 已消费）
-            AscendC::Reg::Mul(t3, t3, aVal, mask);          // drp = dhn·hn·r·(1−r)
-            AscendC::Reg::Mul(aVal, rReg, t1, mask);        // dGh_n = r·dhn
-            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);    // dhFromH(t) = gradH·z
+            AscendC::Reg::Sub(aVal, oneReg, zReg, mask);   // 1−z
+            AscendC::Reg::Mul(aVal, gradHReg, aVal, mask); // A = gradH·(1−z)
+            AscendC::Reg::Mul(t1, nReg, nReg, mask);       // n²
+            AscendC::Reg::Sub(t1, oneReg, t1, mask);       // 1−n²
+            AscendC::Reg::Mul(t1, aVal, t1, mask);         // dhn = A·(1−n²)
+            AscendC::Reg::Sub(t2, hpReg, nReg, mask);      // hp−n
+            AscendC::Reg::Mul(t2, t2, zReg, mask);         // (hp−n)·z
+            AscendC::Reg::Mul(t2, aVal, t2, mask);         // dzp = A·(hp−n)·z
+            AscendC::Reg::Mul(t3, t1, hnReg, mask);        // dhn·hn
+            AscendC::Reg::Mul(t3, t3, rReg, mask);         // ·r
+            AscendC::Reg::Sub(aVal, oneReg, rReg, mask);   // 1−r（A 已消费）
+            AscendC::Reg::Mul(t3, t3, aVal, mask);         // drp = dhn·hn·r·(1−r)
+            AscendC::Reg::Mul(aVal, rReg, t1, mask);       // dGh_n = r·dhn
+            AscendC::Reg::Mul(t4, gradHReg, zReg, mask);   // dhFromH(t) = gradH·z
             AscendC::Reg::StoreAlign(dGiR + bandOff + cOff, t3, mask);
             AscendC::Reg::StoreAlign(dGiR + hA + bandOff + cOff, t2, mask);
             AscendC::Reg::StoreAlign(dGiR + 2 * hA + bandOff + cOff, t1, mask);
