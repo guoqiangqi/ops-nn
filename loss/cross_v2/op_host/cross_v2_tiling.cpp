@@ -189,7 +189,9 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, x1StorageShape);
     auto x1Shape = x1StorageShape->GetStorageShape();
     OP_CHECK_IF(x1Shape.GetShapeSize() == 0,
-                OP_LOGE(context->GetNodeName(), "the x1Shape of input should not be empty tensor"),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x1",
+                                                          std::to_string(x1Shape.GetShapeSize()),
+                                                          "x1 cannot be an empty tensor"),
                 return ge::GRAPH_FAILED);
     int64_t dimNum = x1Shape.GetDimNum();
     int64_t shape[MAX_SHAPE_DIM];
@@ -202,12 +204,18 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     int64_t dim = DimProcess(shape, dimNum, *attrs->GetInt(DIM_IDX));
     if (dim < 0 || dim >= dimNum) {
-        OP_LOGE(context, "dim is invalid!");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dim", std::to_string(*attrs->GetInt(DIM_IDX)),
+            "the value of dim must be in the range [-dimNum, dimNum), or the shape of x1 must contain a dimension "
+            "of size 3 when dim is not specified");
         return ge::GRAPH_FAILED;
     }
     GetBatchAndStepSize(shape, dimNum, dim, tilingData.batchSize, tilingData.stepSize);
     OP_CHECK_IF(tilingData.batchSize < 1 || tilingData.stepSize < 1,
-                OP_LOGE(context->GetNodeName(), "batchSize and stepSize should not less than 1!"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x1", Ops::Base::ToString(x1Shape),
+                    "the shape of x1 should not contain zero or negative dimensions as batchSize and stepSize "
+                    "derived from it must not be less than 1"),
                 return ge::GRAPH_FAILED);
     uint32_t typeLength = 0;
     auto x1Desc = context->GetInputDesc(X1_IDX);
@@ -215,7 +223,10 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     ge::DataType dtype = x1Desc->GetDataType();
     ge::TypeUtils::GetDataTypeLength(dtype, typeLength);
     int64_t inputBytes = static_cast<int64_t>(typeLength);
-    OP_CHECK_IF(inputBytes == 0, OP_LOGE(context->GetNodeName(), "inputBytes should not be 0!"),
+    OP_CHECK_IF(inputBytes == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context->GetNodeName(), "x1", Ops::Base::ToString(dtype),
+                    "the dtype of x1 must have a byte length greater than 0"),
                 return ge::GRAPH_FAILED);
     if (tilingData.stepSize > THRESHOLD_STEP_SIZE) {
         GetTilingData(dtype, inputBytes, ubSize, tilingData, coreNum);

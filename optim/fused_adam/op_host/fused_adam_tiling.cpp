@@ -196,7 +196,10 @@ ge::graphStatus FusedAdamTiling::CheckStateSteps()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
 
     OP_CHECK_IF(tensorNum_ != anchorInstanceInfo->GetInstanceNum(),
-                OP_LOGE(tilingContext_, "The stateSteps tensorList length is not match params."),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    tilingContext_->GetNodeName(), "params/state_steps",
+                    std::to_string(tensorNum_) + "," + std::to_string(anchorInstanceInfo->GetInstanceNum()),
+                    "The tensor num of state_steps must be the same as that of params"),
                 return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < tensorNum_; i++) {
         auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_STATE_STEPS_IDX, i);

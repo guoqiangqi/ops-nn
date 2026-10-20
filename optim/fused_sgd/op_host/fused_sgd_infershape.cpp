@@ -35,7 +35,9 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, paramsInstanceInfo);
     auto inputNum = paramsInstanceInfo->GetInstanceNum();
     if (inputNum == 0) {
-        OP_LOGE(context, "input num must be greater than 0");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context->GetNodeName(), "params", std::to_string(inputNum).c_str(),
+            "The tensor num of params must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
@@ -77,7 +79,16 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         }
 
         if (*paramsShape != *gradsShape || (momentumShape != nullptr && *paramsShape != *momentumShape)) {
-            OP_LOGE(context, "params, grads and momentum_buffer_list should have the same shape");
+            std::string shapesMsg = Ops::Base::ToString(*paramsShape) + ", " + Ops::Base::ToString(*gradsShape);
+            if (momentumShape != nullptr) {
+                shapesMsg = shapesMsg + " and " + Ops::Base::ToString(*momentumShape);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "params, grads and momentum_buffer_list", shapesMsg.c_str(),
+                    "params, grads and momentum_buffer_list should have the same shape");
+            } else {
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "params, grads", shapesMsg.c_str(),
+                                                       "params, grads should have the same shape");
+            }
             return ge::GRAPH_FAILED;
         }
 

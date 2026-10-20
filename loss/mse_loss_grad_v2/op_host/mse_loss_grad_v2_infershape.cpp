@@ -101,7 +101,10 @@ static ge::graphStatus InferShapeForMseLossGradRegbase(gert::InferShapeContext* 
 
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        if (!IsLegalReduction(attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX))) {
+        const char* reduction = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
+        if (!IsLegalReduction(reduction)) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "reduction", reduction,
+                                                  "reduction must be one of none/mean/sum");
             return ge::GRAPH_FAILED;
         }
     }
@@ -109,6 +112,11 @@ static ge::graphStatus InferShapeForMseLossGradRegbase(gert::InferShapeContext* 
     gert::Shape broadcastShape;
     if (!BroadcastShapes(*predictShape, *labelShape, broadcastShape) ||
         !BroadcastShapes(broadcastShape, *doutShape, broadcastShape)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "predict/label/dout",
+            (Ops::Base::ToString(*predictShape) + "/" + Ops::Base::ToString(*labelShape) + "/" +
+             Ops::Base::ToString(*doutShape)).c_str(),
+            "shapes of predict, label and dout must be broadcast-compatible");
         return ge::GRAPH_FAILED;
     }
     *lossGradShape = broadcastShape;
@@ -124,12 +132,21 @@ static ge::graphStatus InferShapeForMseLossGradRegbase(gert::InferShapeContext* 
         }
         if (declaredAllConcrete) {
             if (lossGradShape->GetDimNum() != declaredRank) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "y",
+                    ("declared " + std::to_string(declaredRank) + "D shape but computed " +
+                     std::to_string(lossGradShape->GetDimNum()) + "D shape")
+                        .c_str(),
+                    "the declared shape of y conflicts with the shape broadcast from predict/label/dout");
                 return ge::GRAPH_FAILED;
             }
             for (size_t i = 0; i < declaredRank; ++i) {
                 const int64_t computed = lossGradShape->GetDim(i);
                 const int64_t declared = declaredShape.GetDim(i);
                 if (computed >= 0 && declared >= 0 && computed != declared) {
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "y", Ops::Base::ToString(declaredShape).c_str(),
+                        "the declared shape of y conflicts with the shape broadcast from predict/label/dout");
                     return ge::GRAPH_FAILED;
                 }
             }

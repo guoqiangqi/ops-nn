@@ -218,7 +218,8 @@ ge::graphStatus FusedAdamWTiling::GetInputTensorInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, anchorInstanceInfo);
     tensorNum_ = static_cast<uint64_t>(anchorInstanceInfo->GetInstanceNum());
     if (tensorNum_ == 0) {
-        OP_LOGE(context_, "tensor num can not be 0");
+        OP_LOGE_FOR_INVALID_TENSORNUM(context_->GetNodeName(), "params", static_cast<int64_t>(tensorNum_),
+                                      "greater than 0");
         return ge::GRAPH_FAILED;
     }
 

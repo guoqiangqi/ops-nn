@@ -120,14 +120,18 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     OP_CHECK_NULL_WITH_CONTEXT(context, gradOutShape);
     auto const gradOutShapeVal = gradOutShape->GetStorageShape();
     OP_CHECK_IF(gradOutShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check grad_out shape failed, the dims of grad_out not equal 1."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "grad_out",
+                                             (std::to_string(gradOutShapeVal.GetDimNum()) + "D").c_str(), "1D"),
+                return false);
     gradOutN = gradOutShapeVal.GetDim(BATCH_DIM);
 
     auto const inputLengthsShape = context->GetInputShape(INPUT_INPUT_LENGTHS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsShape);
     auto const inputLengthsShapeVal = inputLengthsShape->GetStorageShape();
     OP_CHECK_IF(inputLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check input_lengths shape failed, the dims of input_lengths not equal 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "input_lengths",
+                                             (std::to_string(inputLengthsShapeVal.GetDimNum()) + "D").c_str(),
+                                             "1D"),
                 return false);
     inputLengthsN = inputLengthsShapeVal.GetDim(BATCH_DIM);
 
@@ -135,7 +139,9 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
     auto const targetLengthsShapeVal = targetLengthsShape->GetStorageShape();
     OP_CHECK_IF(targetLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check target_lengths shape failed, the dims of target_lengths not equal 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "target_lengths",
+                                             (std::to_string(targetLengthsShapeVal.GetDimNum()) + "D").c_str(),
+                                             "1D"),
                 return false);
     targetLengthsN = targetLengthsShapeVal.GetDim(BATCH_DIM);
 
@@ -143,7 +149,8 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
     auto const lossShapeVal = lossShape->GetStorageShape();
     OP_CHECK_IF(lossShapeVal.GetDimNum() != LOSS_DIM_NUM,
-                OP_LOGE(nodeName, "Check neg_log_likelihood shape failed, the dims of neg_log_likelihood not equal 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "neg_log_likelihood",
+                                             (std::to_string(lossShapeVal.GetDimNum()) + "D").c_str(), "1D"),
                 return false);
     lossN = lossShapeVal.GetDim(BATCH_DIM);
     return true;
@@ -157,7 +164,9 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     OP_CHECK_NULL_WITH_CONTEXT(context, logProbsShape);
     auto const logProbsShapeVal = logProbsShape->GetStorageShape();
     OP_CHECK_IF(logProbsShapeVal.GetDimNum() != GRAD_DIM_NUM,
-                OP_LOGE(nodeName, "Check log_probs shape failed, the dims of log_probs not equal 3."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_probs",
+                                             (std::to_string(logProbsShapeVal.GetDimNum()) + "D").c_str(), "3D"),
+                return false);
     maxInputLength = logProbsShapeVal.GetDim(T_DIM);
     batchSize = logProbsShapeVal.GetDim(N_DIM);
     symbolSet = logProbsShapeVal.GetDim(C_DIM);
@@ -167,7 +176,9 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     auto const targetsShapeVal = targetsShape->GetStorageShape();
     targetsDimNum = targetsShapeVal.GetDimNum();
     OP_CHECK_IF(targetsDimNum != LOSS_DIM_NUM && targetsDimNum != TARGETS_DIM_NUM,
-                OP_LOGE(nodeName, "Check targets shape failed, the dims of targets not equal 1 or 2."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "targets",
+                                             (std::to_string(targetsDimNum) + "D").c_str(), "1D or 2D"),
+                return false);
 
     targetsN = targetsNum = targetsShapeVal.GetDim(BATCH_DIM);
     if (targetsDimNum > LOSS_DIM_NUM) {
@@ -179,7 +190,9 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     OP_CHECK_NULL_WITH_CONTEXT(context, logAlphaShape);
     auto const logAlphaShapeVal = logAlphaShape->GetStorageShape();
     OP_CHECK_IF(logAlphaShapeVal.GetDimNum() != GRAD_DIM_NUM,
-                OP_LOGE(nodeName, "Check log_alpha shape failed, the dims of log_alpha not equal 3."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_alpha",
+                                             (std::to_string(logAlphaShapeVal.GetDimNum()) + "D").c_str(), "3D"),
+                return false);
     logAlphaN = logAlphaShapeVal.GetDim(BATCH_DIM);
     logAlphaT = logAlphaShapeVal.GetDim(ALPHA_T_DIM);
     alphaLength = logAlphaShapeVal.GetDim(ALPHA_DIM);
@@ -189,7 +202,9 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     auto const gradShapeVal = gradShape->GetStorageShape();
     OP_CHECK_IF(gradShapeVal.GetDimNum() != GRAD_DIM_NUM,
-                OP_LOGE(nodeName, "Check grad shape failed, the dims of grad not equal 3."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "grad",
+                                             (std::to_string(gradShapeVal.GetDimNum()) + "D").c_str(), "3D"),
+                return false);
     gradN = gradShapeVal.GetDim(N_DIM);
     gradT = gradShapeVal.GetDim(T_DIM);
     gradC = gradShapeVal.GetDim(C_DIM);
@@ -207,18 +222,53 @@ bool CTCLossV3GradTiling::CheckShapeInfo()
     bool NCheck = gradOutN == batchSize && batchSize == inputLengthsN && inputLengthsN == targetLengthsN &&
                   targetLengthsN == lossN && lossN == logAlphaN && logAlphaN == gradN;
     NCheck = targetsDimNum > 1 ? (NCheck && (batchSize == targetsN)) : NCheck;
-    OP_CHECK_IF(!NCheck, OP_LOGE(nodeName, "Check batchSize failed."), return false);
+    std::string nDims = "grad_out:" + std::to_string(gradOutN) + ", log_probs:" + std::to_string(batchSize) +
+                        ", targets:" + std::to_string(targetsN) + ", input_lengths:" +
+                        std::to_string(inputLengthsN) + ", target_lengths:" + std::to_string(targetLengthsN) +
+                        ", neg_log_likelihood:" + std::to_string(lossN) + ", log_alpha:" +
+                        std::to_string(logAlphaN) + ", grad:" + std::to_string(gradN);
+    OP_CHECK_IF(!NCheck,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    nodeName,
+                    "n-dim of grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, "
+                    "log_alpha and grad",
+                    nDims,
+                    "the n-dim of grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, "
+                    "log_alpha and grad should be the same"),
+                return false);
 
-    OP_CHECK_IF(batchSize > MAX_BATCH, OP_LOGE(nodeName, "BatchSize is too large, AICPU recommended."), return false);
+    OP_CHECK_IF(batchSize > MAX_BATCH,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    nodeName, "log_probs", std::to_string(batchSize),
+                    "the n-dim of log_probs should be less than or equal to " + std::to_string(MAX_BATCH) +
+                        ", AICPU is recommended for larger batch size"),
+                return false);
 
     bool TCheck = maxInputLength == gradT && gradT == logAlphaT;
-    OP_CHECK_IF(!TCheck, OP_LOGE(nodeName, "Check max time failed."), return false);
+    OP_CHECK_IF(!TCheck,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    nodeName, "t-dim of log_probs, grad and log_alpha",
+                    "log_probs:" + std::to_string(maxInputLength) + ", grad:" + std::to_string(gradT) +
+                        ", log_alpha:" + std::to_string(logAlphaT),
+                    "the t-dim of log_probs, grad and log_alpha should be the same"),
+                return false);
 
     bool CCheck = symbolSet == gradC;
-    OP_CHECK_IF(!CCheck, OP_LOGE(nodeName, "Check symbolSet failed."), return false);
+    OP_CHECK_IF(!CCheck,
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    nodeName, "c-dim of log_probs and grad",
+                    "log_probs:" + std::to_string(symbolSet) + ", grad:" + std::to_string(gradC),
+                    "the c-dim of log_probs and grad should be the same"),
+                return false);
 
     OP_CHECK_IF(symbolSet > MAX_SYMBOL_SET || maxTargetLength > MAX_LABEL_LEN,
-                OP_LOGE(nodeName, "SymbolSet or max targetLength is too large, AICPU recommended."), return false);
+                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                    nodeName, "c-dim of log_probs and max target length of log_alpha",
+                    std::to_string(symbolSet) + ", " + std::to_string(maxTargetLength),
+                    "the c-dim of log_probs should be less than or equal to " + std::to_string(MAX_SYMBOL_SET) +
+                        " and the max target length of log_alpha should be less than or equal to " +
+                        std::to_string(MAX_LABEL_LEN) + ", AICPU is recommended for larger values"),
+                return false);
     return true;
 }
 
@@ -244,7 +294,10 @@ ge::graphStatus CTCLossV3GradTiling::Init()
     OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
     BLANK = *blankPtr;
     OP_CHECK_IF(BLANK < 0 || BLANK >= symbolSet,
-                OP_LOGE(nodeName, "BLANK is out of the range, please input the right value."), return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    nodeName, "blank", std::to_string(BLANK),
+                    "blank should be in the range [0, " + std::to_string(symbolSet) + ")"),
+                return false);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, zeroInfinityPtr);
     zeroInfinity = *zeroInfinityPtr;

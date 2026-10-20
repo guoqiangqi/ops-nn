@@ -204,7 +204,9 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, anchorInstanceInfo);
     tensorNum_ = static_cast<uint64_t>(anchorInstanceInfo->GetInstanceNum());
     if (tensorNum_ == 0) {
-        OP_LOGE(context_, "tensor num can not be 0");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            context_->GetNodeName(), "params", std::to_string(tensorNum_).c_str(),
+            "The tensor num of params must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 

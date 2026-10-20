@@ -39,7 +39,8 @@ static ge::graphStatus InferShapeForFusedAdamW(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, paramsInstanceInfo);
     auto inputNum = paramsInstanceInfo->GetInstanceNum();
     if (inputNum == 0) {
-        OP_LOGE(context, "input num must be greater than 0");
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "params", static_cast<int64_t>(inputNum),
+                                      "greater than 0");
         return ge::GRAPH_FAILED;
     }
 
@@ -66,7 +67,13 @@ static ge::graphStatus InferShapeForFusedAdamW(gert::InferShapeContext* context)
 
         if (*paramsShape != *gradsShape || *paramsShape != *expAvgsShape || *paramsShape != *expAvgSqsShape ||
             *paramsShape != *maxExpAvgSqsShape) {
-            OP_LOGE(context, "params, grads, exp_avgs, exp_avg_sqs and max_exp_avg_sqs should have the same shape");
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), "params/grads/exp_avgs/exp_avg_sqs/max_exp_avg_sqs",
+                Ops::Base::ToString(*paramsShape) + "," + Ops::Base::ToString(*gradsShape) + "," +
+                    Ops::Base::ToString(*expAvgsShape) + "," + Ops::Base::ToString(*expAvgSqsShape) + "," +
+                    Ops::Base::ToString(*maxExpAvgSqsShape),
+                "All tensors in the params, grads, exp_avgs, exp_avg_sqs and max_exp_avg_sqs tensor lists "
+                "must have the same shape");
             return ge::GRAPH_FAILED;
         }
 
