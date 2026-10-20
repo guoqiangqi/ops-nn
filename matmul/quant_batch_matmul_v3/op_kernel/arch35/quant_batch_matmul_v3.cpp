@@ -66,10 +66,14 @@
 #endif
 
 // CMCT BasicAPI StreamK kernel：960PR(9202)全量化走 CMCT；960DT(9201)仅 HIF4 走 CMCT BasicAPI。
-#if defined(__NPU_ARCH__) && \
-    ((__NPU_ARCH__ == 9202 && SUPPORT_STREAMK_TILING_KEY) || (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
-#include "qbmm_fixpipe_quant_streamk.h"
+#if defined(__NPU_ARCH__) &&                                                                        \
+    ((__NPU_ARCH__ == 9202 && (QBMMV3_IS_HIF4_DTYPE_TPL || SUPPORT_MX_WITHOUT_BATCH_TILING_KEY)) || \
+     (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
 #include "qbmm_mx_streamk.h"
+#endif
+
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9202 && SUPPORT_NON_MX_STREAMK_TILING_KEY))
+#include "qbmm_fixpipe_quant_streamk.h"
 #endif
 
 #ifdef IS_A4W4I
@@ -276,9 +280,10 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(__NPU_ARCH__) && \
-    ((__NPU_ARCH__ == 9202 && SUPPORT_STREAMK_TILING_KEY) || (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
-// Ascend960PR(DAV_9202) CMCT BasicAPI StreamK: MX per-group path.
+// Ascend960(DAV_9201/9202) CMCT BasicAPI StreamK: MX per-group / HIF4 path.
+#if defined(__NPU_ARCH__) &&                                                                        \
+    ((__NPU_ARCH__ == 9202 && (QBMMV3_IS_HIF4_DTYPE_TPL || SUPPORT_MX_WITHOUT_BATCH_TILING_KEY)) || \
+     (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
 #define QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                                     \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling);    \
@@ -286,7 +291,9 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                             Cmct::Gemm::layout::RowMajor>(x1, x2, bias, y, scale, pertokenScale, user1, &tilingData, \
                                                           0);                                                        \
     } while (0)
+#endif
 // Ascend960PR(DAV_9202) CMCT BasicAPI StreamK: per-tensor fixpipe quant path.
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202 && SUPPORT_NON_MX_STREAMK_TILING_KEY)
 #define QUANT_BMMV3_FIXPIPE_QUANT_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                       \
     do {                                                                                                          \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
