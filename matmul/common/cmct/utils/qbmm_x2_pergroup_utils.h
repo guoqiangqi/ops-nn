@@ -27,10 +27,10 @@
 //   complete K + old L0 phase:        (0, 0, 4)
 //   complete K + continuous L0 phase: (0, 1, 4)
 //   4 * baseK + continuous L0 phase:  (1, 1, 4)
-// BASEK_COUNT is ignored when SEGMENTED=0. Current experiment uses complete K
+// BASEK_COUNT is ignored when SEGMENTED=0. Current experiment uses segmented K
 // with the continuous L0 phase; streaming fallback is unaffected.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
-#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 0
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
 #endif
 
 #ifndef QBMM_X2_PERGROUP_L0_CROSS_GROUP
