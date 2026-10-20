@@ -72,16 +72,10 @@ private:
                     const uint64_t kOffset = group * groupSizeK;
                     const uint32_t groupK = static_cast<uint32_t>(
                         QbmmX2PerGroupMin(groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-                    groupMmad_.ComputeGroup(halfTile, group, groupK);
-                    // Delay V -> MTE2 completion until FIX actually needs to
-                    // overwrite this slot. Submit input/MMAD work before it.
-                    // Return the credit before queuing FIX's wait to avoid a
-                    // cycle through the MTE2 readiness relay.
-                    aiv.ReclaimGroupSlot(slot);
-                    groupMmad_.PublishGroup(halfTile, group, aiv.GetGroupOutput(slot));
+                    groupMmad_.ComputeGroup(halfTile, group, groupK, aiv.GetGroupOutput(slot));
                     // Warm up with group 0, then submit g before consuming g-1.
                     // At most two UB results are outstanding; g's slot was
-                    // released by g-2 above. Preserve the FP32 reduction order.
+                    // released by g-2. Preserve the FP32 reduction order.
                     if (group != 0UL) {
                         aiv.ConsumeGroup(m0Index, group - 1UL, halfTile.actualM, halfTile.actualN);
                     }
@@ -90,14 +84,12 @@ private:
                 if (groupCount_ != 0UL) {
                     aiv.ConsumeGroup(m0Index, groupCount_ - 1UL, halfTile.actualM, halfTile.actualN);
                 }
-                aiv.DrainGroupConsumers();
             }
             aiv.StoreTile(tile);
         }
         // Confirm final GM output writes and Vector completion before draining.
         DrainRingCredits();
         groupMmad_.End();
-        aiv.End();
     }
 
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
