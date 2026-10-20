@@ -436,7 +436,14 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
             const uint64_t partialBytes = ksPartElems * sizeof(float);
             const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float);
             const bool gateCube = midKForceSplit || (cubeMs >= 2.0 * partMs);
-            const bool gateCast = 0.565 * cubeMs >= 2.0 * castMs;
+            /* mid-K 强制 split 豁免 gateCast：mid-K 的 split 收益是实测
+             * 标定（RND_374 0.208✓、ANC_095 1.35x✓），castMs 成本模型
+             * 只作辅助门控（拦截小 GEMM 的净亏 shape），不应否决实测
+             * 决策——castMs 乘 ksSk 修正后曾把 mid-K 大 ksSk 的 RND_329
+             * 误关回 native（K=15780，S=247 段 partial 归并暴涨，实测
+             * 12.5ms->27.3ms x2.18）。非 mid-K 的 SK>2 shape 仍受门控
+             * 约束（检视修正方向不变）。 */
+            const bool gateCast = midKForceSplit || (0.565 * cubeMs >= 2.0 * castMs);
             const bool gateWs = fixedBytes + partialBytes + a16HalfElems * 2ull <= KS_PARTIAL_WS_CAP;
             if (gateCube && gateCast && gateWs) {
                 if (midKForceSplit && W < KS_W_MID * 4u && W < K) {
