@@ -127,7 +127,30 @@ private:
         if (calNum - calCount > 0) {
             Duplicate(xLocal[calCount], (DX)0.0, calNum - calCount);
         }
-        ComputeFormerImplV2(dstLocal, xLocal, workLocal, dstOffset, calNum, power);
+        uint32_t remainTile = calNum - power;
+        uint32_t remainSreg = remainTile;
+        uint16_t remainRepeats = remainTile / (2 * V_LENGTH);
+
+        uint32_t masterTile = power - remainTile;
+        uint32_t masterSreg = masterTile;
+        uint16_t masterRepeats = masterTile / (2 * V_LENGTH);
+
+        uint32_t mergeTile = power / (2 * V_LENGTH);
+        uint32_t mergeSreg = mergeTile;
+        uint16_t mergeRepeats = mergeTile / (2 * V_LENGTH);
+
+        uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
+        uint32_t meanSreg = meanTile;
+
+        __ubuf__ DX* mainAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+        __ubuf__ DX* tailAddr = (__ubuf__ DX*)xLocal.GetPhyAddr() + int64_t(power);
+        __ubuf__ DX* masterAddr = (__ubuf__ DX*)xLocal.GetPhyAddr() + int64_t(remainTile);
+
+        __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+        __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+
+        asc_vf_call<RmsNormFormerV2VF<DX>>(mainAddr, tailAddr, masterAddr, workAddr, dstAddr, remainSreg, masterSreg,
+                                           mergeSreg, meanSreg, remainRepeats, masterRepeats, mergeRepeats, dstOffset);
         inQueueX.FreeTensor(xLocal);
     }
 
@@ -200,7 +223,20 @@ private:
             LocalTensor<DX> xLocal = inQueueX.DeQue<DX>();
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
             uint32_t calCount = CeilAlign((uint64_t)(calColNum * sizeof(DX)), ALIGN_512_FACTOR) / sizeof(DX);
-            ComputeLatterY<DX, DG, IS_GEMMA>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount);
+            uint32_t halfCount = calCount / 2;
+            uint32_t sreg = (uint32_t)halfCount;
+            uint16_t repeatTimes = CeilDivision(halfCount, V_LENGTH);
+
+            __ubuf__ DX* xAddr1 = (__ubuf__ DX*)xLocal.GetPhyAddr();
+            __ubuf__ DX* xAddr2 = (__ubuf__ DX*)xLocal.GetPhyAddr() + halfCount;
+            __ubuf__ DG* gammaAddr1 = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+            __ubuf__ DG* gammaAddr2 = (__ubuf__ DG*)gammaLocal.GetPhyAddr() + halfCount;
+            __ubuf__ float* srcAddr2 = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+            __ubuf__ DX* yAddr1 = (__ubuf__ DX*)yLocal.GetPhyAddr();
+            __ubuf__ DX* yAddr2 = (__ubuf__ DX*)yLocal.GetPhyAddr() + halfCount;
+
+            asc_vf_call<RmsNormLatterYVF<DX, DG, IS_GEMMA>>(xAddr1, xAddr2, gammaAddr1, gammaAddr2, srcAddr2, yAddr1,
+                                                            yAddr2, sreg, repeatTimes, row);
             inQueueX.FreeTensor(xLocal);
             outQueueY.EnQue<DX>(yLocal);
             CopyOutY(rowRepeat * rowFactor + row, colRepeat, calColNum);

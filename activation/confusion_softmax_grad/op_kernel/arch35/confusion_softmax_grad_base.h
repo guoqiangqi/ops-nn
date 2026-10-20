@@ -216,6 +216,24 @@ struct NlastDichotomyAdd<1> {
     }
 };
 
+__simd_vf__ inline void UpdateCacheVF(__ubuf__ float* dstAddr, __ubuf__ float* cahAddr, __ubuf__ float* srcAddr,
+                                      uint16_t outerLoopTimes, uint16_t innerLoopTimes, uint32_t outerLoopStride,
+                                      uint32_t innerLoopStride, int64_t count)
+{
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(bReg, dstAddr + i * outerLoopStride + j * innerLoopStride);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        }
+        StoreAlign(cahAddr + i * outerLoopStride, aReg, pMask);
+    }
+}
+
 __aicore__ inline void ConfusionSoftmaxGradOpsBase::UpdateCache(const LocalTensor<float>& dstTensor,
                                                                 const LocalTensor<float>& srcTensor,
                                                                 const int64_t cacheID, const int64_t stride,
@@ -227,22 +245,31 @@ __aicore__ inline void ConfusionSoftmaxGradOpsBase::UpdateCache(const LocalTenso
     uint16_t innerLoopTimes = cacheID;
     uint32_t outerLoopStride = VL_FP32;
     uint32_t innerLoopStride = stride;
-    __VEC_SCOPE__
-    {
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
-        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
-        uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::Reg::RegTensor<float> aReg, bReg;
-        AscendC::Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::Reg::UpdateMask<float>(sreg);
-            LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-            }
-            StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* cahAddr = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
+    __ubuf__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
+    asc_vf_call<UpdateCacheVF>(dstAddr, cahAddr, srcAddr, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                               innerLoopStride, count);
+}
+
+__simd_vf__ inline void NormalizeVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr, __ubuf__ float* meanAddr,
+                                    __ubuf__ float* rstdAddr, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                    uint32_t outerLoopStride, uint32_t innerLoopStride, int64_t colSize)
+{
+    uint32_t count;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(aReg, srcAddr + i * outerLoopStride + j * innerLoopStride);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
+            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
         }
     }
 }
@@ -259,29 +286,12 @@ __aicore__ inline void ConfusionSoftmaxGradOpsBase::Normalize(const LocalTensor<
                                            static_cast<int64_t>(Ops::Base::GetVRegSize()));
     uint32_t outerLoopStride = colSize;
     uint32_t innerLoopStride = VL_FP32;
-    __VEC_SCOPE__
-    {
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
-        __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
-        __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
-        uint32_t count;
-        AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
-        AscendC::Reg::RegTensor<float> meanReg, rstdReg;
-        AscendC::Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            count = static_cast<uint32_t>(colSize);
-            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, (__ubuf__ float*)mean + i);
-            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, (__ubuf__ float*)rstd + i);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                pMask = AscendC::Reg::UpdateMask<float>(count);
-                LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride + j * innerLoopStride);
-                Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
-                Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
-                StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
-            }
-        }
-    }
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstTensor.GetPhyAddr();
+    __ubuf__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
+    __ubuf__ float* meanAddr = (__ubuf__ float*)meanTensor.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdTensor.GetPhyAddr();
+    asc_vf_call<NormalizeVF>(dstAddr, srcAddr, meanAddr, rstdAddr, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                             innerLoopStride, colSize);
 }
 } // namespace ConfusionSoftmaxGradOps
 
