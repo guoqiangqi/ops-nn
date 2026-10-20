@@ -65,7 +65,6 @@ public:
             .ExtendCfgInfo("opInterface.value", "max_pool_grad_with_argmax")
             .ExtendCfgInfo("opFile.value", "max_pool_grad_with_argmax");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
-        this->AICore().AddConfig("ascend350", aiCoreConfig);
     }
 };
 

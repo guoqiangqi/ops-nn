@@ -6,11 +6,11 @@
 
 - 场景一：
 
-  ![](../../../docs/zh/figures/layer_norm_inference_fusion_pass_1.png)
+  ![](../../../docs/zh/figures/LayerNormInferenceFusionPass_1.png)
 
   **融合为**
 
-  ![](../../../docs/zh/figures/layer_norm_inference_fusion_pass_2.png)
+  ![](../../../docs/zh/figures/LayerNormInferenceFusionPass_2.png)
 
 ## 使用约束
 
@@ -35,5 +35,5 @@
 ## 支持的型号
 
 <!-- npu="950" id1 -->
-Ascend 950PR&950DT系列产品
+Ascend 950PR/Ascend 950DT
 <!-- end id1 -->

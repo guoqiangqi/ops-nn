@@ -163,8 +163,7 @@ bool ConvTilingAlgorithmBase::CheckOptGroupPreload() const
 
 void ConvTilingAlgorithmBase::SetPBufferRes()
 {
-    auto npuArch = tilingIns_->platformInfo.npuArch;
-    bool resetOptGroupFlag = CheckOptGroupPreload() && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202;
+    bool resetOptGroupFlag = CheckOptGroupPreload();
     ResetOptGroupDoubleBuffer(resetOptGroupFlag);
 
     tilingIns_->dbValue.pBufferFlag = 0;

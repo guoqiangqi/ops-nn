@@ -286,7 +286,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetPlatformInfo()
     OP_CHECK_IF((tilingParams.ubSize <= 0),
                 OP_LOGE(context_->GetNodeName(), "Failed to get ub size, ubSize: %ld.", tilingParams.ubSize),
                 return ge::GRAPH_FAILED);
-    tilingParams.workspaceSize = 0;
+    tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }

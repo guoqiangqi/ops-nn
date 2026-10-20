@@ -37,7 +37,7 @@ bool AdaLayerNormGradWorkspaceTiling::IsCapable()
     int64_t bsblockNum = (commonParams.rowSize + 39) / 40;
     int64_t bscoreNum = (commonParams.rowSize + bsblockNum - 1) / bsblockNum;
 
-    if (commonParams.isRegBase || bscoreNum > coreNum) {
+    if (bscoreNum > coreNum) {
         return false;
     }
     return true;

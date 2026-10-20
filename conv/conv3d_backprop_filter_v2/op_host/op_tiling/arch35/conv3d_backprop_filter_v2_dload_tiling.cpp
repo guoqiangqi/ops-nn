@@ -127,7 +127,7 @@ bool Conv3DBackpropFilterV2DLoadTiling::CheckShape()
 
 bool Conv3DBackpropFilterV2DLoadTiling::IsCapable()
 {
-    if (!IsArchAfter35()) {
+    if (!IsSocVersion91095()) {
         return false;
     }
     if (!CheckFormat()) {

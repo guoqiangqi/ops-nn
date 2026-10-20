@@ -57,7 +57,7 @@ namespace Conv {
 
 ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 {
-    if (IsArchAfter35(context_)) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -101,7 +101,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
-    if (IsArchAfter35(context_)) {
+    if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return false;
     }
     // FP16/BF16 + NCDHW 原始格式 filter 由 Conv3DDXV2VecTiling (priority 2) 处理，basic block 让位

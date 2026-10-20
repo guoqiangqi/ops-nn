@@ -192,7 +192,6 @@ private:
     ge::graphStatus GetPlatformInfoInner();
     ge::graphStatus InitConv2dApiTiling();
     ge::graphStatus SetTilingKey();
-    void CalcASWTStrategy();
 
     // get tiilingKey params value
     uint64_t GetL0PingPongVal();

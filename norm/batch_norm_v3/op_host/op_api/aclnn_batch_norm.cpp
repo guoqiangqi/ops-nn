@@ -57,8 +57,7 @@ static const std::initializer_list<op::DataType>& GetSupportDtypeList(NpuArch np
         {NpuArch::DAV_2002, DTYPE_SUPPORT_310P_910_LIST},
         {NpuArch::DAV_1001, DTYPE_SUPPORT_310P_910_LIST},
         {NpuArch::DAV_2201, DTYPE_SUPPORT_910BCD_LIST},
-        {NpuArch::DAV_3510, DTYPE_SUPPORT_910BCD_LIST},
-        {NpuArch::DAV_9201, DTYPE_SUPPORT_910BCD_LIST}};
+        {NpuArch::DAV_3510, DTYPE_SUPPORT_910BCD_LIST}};
 
     auto found = dataTypeSupportedMap.find(npuArch);
     if (found == dataTypeSupportedMap.end()) {
@@ -207,7 +206,7 @@ static bool CheckShape(const aclTensor* input, const aclTensor* out)
     return true;
 }
 
-static bool CheckOtherShape(int64_t dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* runningMean,
+static bool CheckOtherShape(int dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* runningMean,
                             const aclTensor* runningVar)
 {
     if (weight != nullptr && (weight->GetViewShape().GetDimNum() != 1 || weight->GetViewShape()[0] != dimC)) {

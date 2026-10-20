@@ -19,92 +19,67 @@
 template <typename T>
 __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffers()
 {
+    // BF16/FP16 共用：W 维向量化快路径 + FP32 累加兜底；strideW>1 相位分解仅 BF16 使用
     if constexpr (std::is_same<T, bfloat16_t>::value) {
-        InitBuffersBfloat16();
+        if (vecScalarOnly) {
+            // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
+            if (useScalarAcc) {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
+        } else if (CanUseBf16VecStridedRow()) {
+            // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
+            pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutHP, classAlignedWi * sizeof(T));
+        } else {
+            // strideW==1 快路径或标量兜底：全行缓冲
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        }
     } else if constexpr (std::is_same<T, half>::value) {
-        InitBuffersHalf();
+        // FP16 与 BF16 共用：快路径需全行缓冲，标量兜底只需 rowAcc/outH
+        if (vecScalarOnly) {
+            // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
+            if (useScalarAcc) {
+                pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+                pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            }
+        } else if (CanUseBf16VecRow()) {
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        } else {
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        }
     } else if constexpr (std::is_same<T, float>::value) {
-        InitBuffersFloat();
+        // FP32：strideW==1 走 W 维向量化快路径，否则降级 ComputeRowScalarAcc
+        if (vecScalarOnly) {
+            // 极端大 wi 时 tiling 已降级：仅保留 weightDilated，走 ComputeRow 标量路径
+        } else if (CanUseBf16VecRow()) {
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        } else {
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        }
     }
     if constexpr (std::is_same<T, bfloat16_t>::value || std::is_same<T, half>::value || std::is_same<T, float>::value) {
-        FetchVecEventIds();
+        // 事件 ID 一次性获取、循环内复用（热循环内反复 Fetch 是未定义行为）
+        evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
+        evtMte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+        evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+        evtMte3ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+        evtVToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+        evtSToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
     }
-}
-
-// BF16/FP16 共用：W 维向量化快路径 + FP32 累加兜底；strideW>1 相位分解仅 BF16 使用
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffersBfloat16()
-{
-    if (vecScalarOnly) {
-        // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
-        if (useScalarAcc) {
-            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-        }
-    } else if (CanUseBf16VecStridedRow()) {
-        // strideW>1 相位分解向量化（仅 BF16）：只需类缓冲（约 gradInW/strideW 宽）
-        pipe.InitBuffer(tmpBufRowAccP, classAlignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufProdP, classAlignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufGradRowP, classAlignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufOutHP, classAlignedWi * sizeof(T));
-    } else {
-        // strideW==1 快路径或标量兜底：全行缓冲
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-    }
-}
-
-// FP16 与 BF16 共用：快路径需全行缓冲，标量兜底只需 rowAcc/outH
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffersHalf()
-{
-    if (vecScalarOnly) {
-        // UB 预算降级：放得下 rowAcc+outH 时走 ComputeRowScalarAcc，否则纯标量 ComputeRow
-        if (useScalarAcc) {
-            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-        }
-    } else if (CanUseBf16VecRow()) {
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-    } else {
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-    }
-}
-
-// FP32：strideW==1 走 W 维向量化快路径，否则降级 ComputeRowScalarAcc
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::InitBuffersFloat()
-{
-    if (vecScalarOnly) {
-        // 极端大 wi 时 tiling 已降级：仅保留 weightDilated，走 ComputeRow 标量路径
-    } else if (CanUseFp32VecRow()) {
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufRowComp, alignedWi * sizeof(float));
-    } else {
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
-        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
-    }
-}
-
-// 事件 ID 一次性获取、循环内复用（热循环内反复 Fetch 是未定义行为）
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::FetchVecEventIds()
-{
-    evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
-    evtMte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
-    evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-    evtMte3ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
-    evtVToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
-    evtSToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
 }
 
 // 单行计算分派：与 aclnn IsConv3DVecFallbackCase 能力圈一致
@@ -119,7 +94,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
                 ComputeRow(r);
             }
         } else if (CanUseBf16VecRow()) {
-            ComputeRowBf16VecPlain(r);
+            ComputeRowBf16Vec(r);
         } else if (CanUseBf16VecStridedRow()) {
             ComputeRowBf16VecStrided(r);
         } else {
@@ -134,7 +109,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
                 ComputeRow(r);
             }
         } else if (CanUseBf16VecRow()) {
-            ComputeRowBf16VecPlain(r);
+            ComputeRowBf16Vec(r);
         } else {
             ComputeRowScalarAcc(r);
         }
@@ -142,8 +117,8 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ProcessRow(uint64_t 
         // FP32：累加顺序与 ComputeRow 一致，向量化无精度变化，避免大 shape 超时
         if (vecScalarOnly) {
             ComputeRow(r);
-        } else if (CanUseFp32VecRow()) {
-            ComputeRowBf16VecPlain(r);
+        } else if (CanUseBf16VecRow()) {
+            ComputeRowBf16Vec(r);
         } else {
             ComputeRowScalarAcc(r);
         }
@@ -327,16 +302,7 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateScalarRowT
                 }
                 const float gVal = VecToFloat(gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
                 if constexpr (UseUbAcc) {
-                    if constexpr (std::is_same<T, float>::value) {
-                        const float prod = gVal * wv;
-                        const float acc = rowAcc.GetValue(wi);
-                        const float t = acc + prod;
-                        const float e = (acc - t) + prod;
-                        scalarComp.SetValue(wi, scalarComp.GetValue(wi) + e);
-                        rowAcc.SetValue(wi, t);
-                    } else {
-                        rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
-                    }
+                    rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
                 } else {
                     const float cur = VecToFloat(gradInputGm.GetValue(rowBase + wi));
                     gradInputGm.SetValue(rowBase + wi, VecFromFloat<T>(cur + gVal * wv));
@@ -346,10 +312,9 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateScalarRowT
     }
 }
 
-// BF16/FP16/FP32 快路径：整行 W 维向量化累加，行末单次 CAST_RINT
-// FP32 大 pad 走 dh 分块两级累加（分块和寄存于 outH），其余场景补偿量寄存于 rowComp
+// BF16/FP16 快路径：整行 W 维向量化累加，行末单次 CAST_RINT
 template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPlain(uint64_t r)
+__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16Vec(uint64_t r)
 {
     uint32_t n, ci, diRow, hi;
     DecomposeRow(r, n, ci, diRow, hi);
@@ -362,10 +327,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
-    if constexpr (std::is_same<T, float>::value) {
-        dhBlocked = UseDhBlockedAcc() ? 1U : 0U;
-        Duplicate(dhBlocked != 0 ? outH : tmpBufRowComp.Get<float>(), 0.0f, alignedWi);
-    }
 
     uint32_t ciLocal, coStart, coEnd;
     GetGroupRange(ci, ciLocal, coStart, coEnd);
@@ -378,31 +339,12 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowBf16VecPla
                     continue;
                 }
                 BuildWeightDilated(co, ciLocal, dk, weightDilated);
-                if (dhBlocked != 0) {
-                    AccumulateBf16VecRowTapsBlocked(GetGoPlaneBase(n, co, doIdx), hi, rowAcc, prod, gradRow,
-                                                    weightDilated);
-                } else {
-                    AccumulateBf16VecRowTaps(GetGoPlaneBase(n, co, doIdx), hi, rowAcc, prod, gradRow, weightDilated);
-                }
+                AccumulateBf16VecRowTaps(GetGoPlaneBase(n, co, doIdx), hi, rowAcc, prod, gradRow, weightDilated);
             }
         }
     }
 
-    if constexpr (std::is_same<T, float>::value) {
-        if (dhBlocked != 0) {
-            Add(rowAcc, rowAcc, outH, alignedWi);
-        } else {
-            Add(rowAcc, rowAcc, tmpBufRowComp.Get<float>(), alignedWi);
-        }
-    }
     CastRowAccToOutH(rowAcc, outH, alignedWi);
-    WriteRowToGm(rowBase, outH);
-}
-
-// 行结果回写 GM：V/MTE3 双向同步，保证 outH 在被覆写前已搬完
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::WriteRowToGm(uint64_t rowBase, const LocalTensor<T>& outH)
-{
     SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
@@ -412,30 +354,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::WriteRowToGm(uint64_
     // 等待 MTE3 读完 outH 后才能覆写
     SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
     WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
-}
-
-template <typename T>
-__aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::AccumulateBf16VecRowTapsBlocked(
-    uint64_t goPlaneBase, uint32_t hi, LocalTensor<float>& rowAcc, LocalTensor<float>& prod, LocalTensor<T>& gradRow,
-    LocalTensor<T>& weightDilated)
-{
-    for (uint32_t dh = 0; dh < dilatedHk; dh++) {
-        uint32_t ho;
-        if (!GetHoIndex(dh, hi, ho)) {
-            continue;
-        }
-        const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
-        for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-            const float wv = VecToFloat(weightDilated.GetValue(dh * alignedDilatedW + dw));
-            if (wv == 0.0f) {
-                continue;
-            }
-            AccumulateBf16TapBlocked(goRowBase, dw, wv, rowAcc, prod, gradRow);
-        }
-        LocalTensor<float> bucket = tmpBufOutH.Get<float>();
-        Add(bucket, bucket, rowAcc, alignedWi);
-        Duplicate(rowAcc, 0.0f, alignedWi);
-    }
 }
 
 // BF16 strided-W：按相位分解向量化，rowAcc 紧凑类缓冲全程 fp32，行末单次 CAST_RINT
@@ -500,10 +418,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
     Duplicate(rowAcc, 0.0f, alignedWi);
-    if constexpr (std::is_same<T, float>::value) {
-        scalarComp = outH;
-        Duplicate(scalarComp, 0.0f, alignedWi);
-    }
     // V->S 同步：清零完成后标量才能读 rowAcc
     SetFlag<HardEvent::V_S>(evtVToS_);
     WaitFlag<HardEvent::V_S>(evtVToS_);
@@ -528,9 +442,6 @@ __aicore__ inline void KernelConv3dBackpropInputVecImpl<T>::ComputeRowScalarAcc(
     SetFlag<HardEvent::S_V>(evtSToV_);
     WaitFlag<HardEvent::S_V>(evtSToV_);
 
-    if constexpr (std::is_same<T, float>::value) {
-        Add(rowAcc, rowAcc, scalarComp, alignedWi);
-    }
     CastRowAccToOutH(rowAcc, outH, alignedWi);
     SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);

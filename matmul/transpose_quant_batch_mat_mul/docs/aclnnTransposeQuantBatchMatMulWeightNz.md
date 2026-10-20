@@ -1,25 +1,26 @@
 # aclnnTransposeQuantBatchMatMulWeightNz
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/transpose_quant_batch_mat_mul)
 
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：不支持
+- <term>Atlas 推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -276,8 +277,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <td>传入的x1、x2、out、x1Scale、x2Scale、permX1、permX2、permY是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x1、x2、x1Scale、x2Scale或out的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
@@ -287,7 +288,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
       <td>x1或x2的ViewShape的维度大小不等于3。</td>
     </tr>
     <tr>
-      <td>batchSplitFactor不在支持的范围内。</td>
+      <td>batchSplitFactor不在支持的范围内</td>
     </tr>
     <tr>
       <td>permX1、permX2、permY的取值不在支持的范围内。</td>
@@ -348,8 +349,8 @@ aclnnStatus aclnnTransposeQuantBatchMatMulWeightNz(
 - 确定性说明： aclnnTransposeQuantBatchMatMulWeightNz默认确定性实现。
 
 <!-- npu="950" id7 -->
-- <term>Ascend 950PR&950DT系列产品</term>：
-  - x1只支持3维，x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  - x1只支持3维, x2只支持昇腾私有格式，调用此接口之前，必须完成x2从ND到昇腾私有格式的转换。
   - K仅支持64的倍数。groupSize的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
   - groupSize相关约束：
     - 仅在MX量化场景中生效。

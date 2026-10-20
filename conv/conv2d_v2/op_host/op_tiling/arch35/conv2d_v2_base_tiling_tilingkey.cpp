@@ -27,14 +27,7 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
         return static_cast<uint64_t>(flagInfo_.convGroupType);
     }
 
-    if (shapeInfo_.ci != attrInfo_.groups || shapeInfo_.co != shapeInfo_.ci) {
-        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
-    }
-
-    uint64_t dilatedKernelH = (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
-    uint64_t dilatedKernelW = (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
-    if (dilatedKernelH < attrInfo_.padTop || dilatedKernelH < attrInfo_.padBottom ||
-        dilatedKernelW < attrInfo_.padLeft || dilatedKernelW < attrInfo_.padRight) {
+    if (shapeInfo_.ci != attrInfo_.groups) {
         return CONV_GROUP_TYPE_OPT_GROUP_CONV;
     }
 
@@ -234,8 +227,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
-        descInfo_.fMapDtype == descInfo_.weightDtype && tilingData_.get_singleCoreBatch() == 1 &&
-        tilingData_.get_nL0() == tilingData_.get_nBL1()) {
+        descInfo_.fMapDtype == descInfo_.weightDtype && tilingData_.get_singleCoreBatch() == 1) {
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
@@ -246,8 +238,9 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
-    // Not support weight UB or C04.
-    if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) || flagInfo_.enableC04Flag) {
+    // Not support weight UB, N-L0 mismatch, or C04.
+    if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
+        tilingData_.get_nL0() != tilingData_.get_nBL1() || flagInfo_.enableC04Flag) {
         return true;
     }
 
@@ -338,12 +331,6 @@ uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 
 void Conv2dBaseTiling::ReSetTilingKeyPara()
 {
-    auto npuArch = apiInputPlatformInfo.npuArch;
-    if ((npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) &&
-        flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
-        return;
-    }
-
     if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
         tilingKeyPara_.groupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
         return;

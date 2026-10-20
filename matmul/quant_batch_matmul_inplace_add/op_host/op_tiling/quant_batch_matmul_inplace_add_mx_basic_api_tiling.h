@@ -37,8 +37,11 @@ protected:
 private:
     void Reset();
     void UpdateTilingData();
+    void SetWithoutBatchTilingData();
 
-    QMMIA::QbmmiaWithoutBatchTilingData withoutBatchTilingData_;
+    QMMIA::QuantBatchMatmulInplaceAddTilingData basicTilingData_;
+    QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData withoutBatchTilingData_;
+    bool useWithoutBatchTilingData_ = false;
 };
 
 } // namespace optiling
