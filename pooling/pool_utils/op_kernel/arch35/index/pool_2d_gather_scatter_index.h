@@ -153,7 +153,7 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
                                                   AscendC::LocalTensor<U>& indexLocal)
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    uint16_t repeatNum = Ops::Base::GetVRegSize() / sizeof(U);
+    uint16_t repeatNum = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint16_t loopNum = (kW * kH + repeatNum - 1) / repeatNum;
     __VEC_SCOPE__
     {
