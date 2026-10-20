@@ -14,18 +14,19 @@ torch <-> numpy 桥接。
 
 matmul golden 公共 util 的 torch 桥接叶子模块，包含：
   - torch_to_numpy：torch.Tensor → numpy（bf16 / fp8 / e8m0 等无原生 numpy()
-    通道的 dtype 经身份表映射后按字节视图降级）
+    通道的 dtype 经关系表映射后按 uint8 字节视图降级）
   - to_numpy：多个输入批量转换（None 与 ndarray 原样返回）
   - write_back：customize_inputs 场景的 in-place 回写
   - out_dtype_name：输出 dtype 名称解析（out 优先，fallback 兜底）
 
 本模块是叶子模块（只依赖 matmul_dtype_util 的名称转换），可被任意 util
-模块在模块级导入；torch 库按需在函数内导入，不做模块级依赖。
+模块在模块级导入；torch 为模块级依赖（与 util 层现状一致）。
 
 golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 """
 
 import numpy as np
+import torch
 
 from matmul_dtype_util import (
     dtype_to_np,
@@ -42,11 +43,9 @@ def torch_to_numpy(tensor):
     """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 和 float8 等特殊类型。
 
     优先走 torch 原生 numpy() 通道；无原生通道的 dtype（bf16 / fp8 / e8m0）
-    由身份表提供 numpy 实体后按 uint8 字节视图 reinterpret；表外 dtype 保留
+    由关系表提供 numpy 实体后按 uint8 字节视图 reinterpret；表外 dtype 保留
     torch 原始报错。
     """
-    import torch
-
     if tensor is None:
         return None
 
@@ -75,8 +74,6 @@ def write_back(dst, src):
     用于 customize_inputs 场景：框架不捕获返回值时，需要将新生成的数据
     写回原始 tensor/array，使修改对后续 NPU 执行可见。
     """
-    import torch
-
     if isinstance(dst, torch.Tensor):
         if isinstance(src, torch.Tensor):
             dst.copy_(src.to(dst.dtype))
