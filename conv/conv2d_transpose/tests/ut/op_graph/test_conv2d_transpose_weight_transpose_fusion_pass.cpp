@@ -31,8 +31,8 @@ void SetPlatform(const std::string& cubeVectorCombine)
     fe::OptionalInfos optionalInfo;
     platformInfo.Init();
     optionalInfo.Init();
-    platformInfo.SetPlatformRes("SoCInfo",
-                                std::map<std::string, std::string>{{"cube_vector_combine", cubeVectorCombine}});
+    std::map<std::string, std::string> socInfo{{"cube_vector_combine", cubeVectorCombine}};
+    platformInfo.SetPlatformRes("SoCInfo", socInfo);
     optionalInfo.SetSocVersion("weight_transpose_ut");
     fe::PlatformInfoManager::Instance().platform_infos_map_["weight_transpose_ut"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
