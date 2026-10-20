@@ -53,6 +53,7 @@ _FP32_TINY = np.float32(np.finfo(np.float32).tiny)
 # gets a zero reciprocal in the OCP kernel lineage (zeroScaleOnZeroExp=true).
 _MX_BF16_NORMAL_MIN = np.float64(2.0) ** -126
 _QUANTIZE_CHUNK_ELEMENTS = 1 << 20
+_MX_GROUP_SIZE = 32
 
 
 def _ftz_float32(value):
@@ -259,6 +260,11 @@ def _quantize_mx_fp4(values, scale_alg, round_mode, dst_type_max):
                 (127 - scale_codes.astype(np.int32))[..., None],
             )
         normalized = np.where(zero_reciprocal[..., None], 0.0, normalized)
+        # QuantizeFp4Vf multiplies the BF16 activation and reciprocal into a
+        # BF16 register before the FP4 cast. Preserve that rounding boundary:
+        # a tiny negative product may round to -0 here, whereas a direct FP64
+        # -> FP4 floor cast would incorrectly produce -0.5.
+        normalized = round_bfloat16(normalized)
         encoded = encode_fp4(normalized, round_mode)
         encoded[~finite] = np.uint8(0)
         quantized[row_start:row_end] = encoded.reshape(chunk_rows, padded_width)[
@@ -344,8 +350,12 @@ def quantize_mx(
             )
         else:
             normalized = np.where(zero_reciprocal[..., None], 0.0, normalized)
+        # GenScale emits a NaN reciprocal for any group containing Inf/NaN.
+        # E8M0 code 0xFF is NaN, not the finite exponent used by ldexp above:
+        # all members of that group become NaN before the FP8 SAT cast, which
+        # converts NaN to zero under the kernel's default CTRL[50] setting.
+        normalized[~finite] = np.nan
         encoded = encode_fp8(normalized, output_dtype)
-        encoded[~finite] = np.uint8(0x7F)
         quantized[row_start:row_end] = encoded.reshape(chunk_rows, padded_width)[
             :, :width
         ]
@@ -357,7 +367,7 @@ def quantize_mx(
 
 def _dequantize_operand(values, scales, k_axis):
     # Finite FP8 * E8M0 can exceed FP32 even when the scaled dot product is finite.
-    # Keep reference operands wide until the complete matmul result is rounded to FP32.
+    # Keep reference operands wide; round the accumulator at each MX group below.
     values = np.asarray(values, dtype=np.float64)
     scales = np.asarray(scales, dtype=np.float64)
     k = values.shape[k_axis]
@@ -383,7 +393,13 @@ def _dequantize_operand(values, scales, k_axis):
 def matmul_mx(
     x1, x2, x1_scale, x2_scale, bias=None, transpose_x1=False, transpose_x2=False
 ):
-    """Broadcast all batch axes; add the full-N FP32 bias before activation."""
+    """Accumulate MX K groups in FP32, initializing the first group with bias.
+
+    FP64 group dot products avoid premature operand dequantization overflow.
+    The running accumulator is rounded to FP32 after each 32-element MX group;
+    bias participates from the first group instead of being added after MatMul.
+    This models the accumulation boundary, not Cube's internal reduction tree.
+    """
     if x1_scale is None or x2_scale is None:
         raise ValueError("MX inputs require explicit x1_scale and x2_scale")
     x1, x2 = np.asarray(x1), np.asarray(x2)
@@ -397,19 +413,89 @@ def matmul_mx(
         b = np.swapaxes(b, -1, -2)
     if a.shape[-1] != b.shape[-2]:
         raise ValueError("The contraction dimensions must match")
-    result = np.matmul(a, b).astype(np.float32)
+    output_shape = np.broadcast_shapes(a.shape[:-2], b.shape[:-2]) + (
+        a.shape[-2],
+        b.shape[-1],
+    )
     if bias is not None:
         bias = np.asarray(bias, dtype=np.float32)
-        valid_shapes = [(result.shape[-1],)]
-        if result.ndim == 3:
-            valid_shapes.append((result.shape[0], 1, result.shape[-1]))
+        valid_shapes = [(output_shape[-1],)]
+        if len(output_shape) == 3:
+            valid_shapes.append((output_shape[0], 1, output_shape[-1]))
         if bias.shape not in valid_shapes:
             raise ValueError("Bias must be [N], or [B,1,N] for a rank-3 output")
-        result = result + bias
+        result = np.broadcast_to(bias, output_shape).copy()
+    else:
+        result = np.zeros(output_shape, dtype=np.float32)
+    with np.errstate(over="ignore", invalid="ignore"):
+        for start in range(0, a.shape[-1], _MX_GROUP_SIZE):
+            end = min(start + _MX_GROUP_SIZE, a.shape[-1])
+            partial = np.matmul(a[..., start:end], b[..., start:end, :])
+            partial += result
+            result = partial.astype(np.float32)
     return result
 
 
-def activate(values, activation_type):
+def _fma_float32(lhs, rhs, addend):
+    """Model one FP32 fused multiply-add, rather than two FP32 roundings."""
+    return (
+        np.asarray(lhs, dtype=np.float64) * np.asarray(rhs, dtype=np.float64)
+        + np.asarray(addend, dtype=np.float64)
+    ).astype(np.float32)
+
+
+def _erf_kernel_float32(values):
+    """Model arch35 gelu.h::ErfCallee for implementation-consistency testing.
+
+    Preserve the coefficient bit patterns, FP32 Horner FMA boundaries, and
+    exp-based large-argument branch. This is the kernel's approximation, not
+    a higher-accuracy replacement for math.erf.
+    """
+    values = np.asarray(values, dtype=np.float32)
+    split = np.array(0x3F8060FE, dtype=np.uint32).view(np.float32)
+    p_large = np.array(
+        [
+            0x38EB4C3A,
+            0xBAAE005B,
+            0x3C09919F,
+            0xBD24D99A,
+            0x3E235519,
+            0x3F69B4F9,
+            0x3F210A14,
+        ],
+        dtype=np.uint32,
+    ).view(np.float32)
+    p_small = np.array(
+        [
+            0x38B1E96A,
+            0xBA574D20,
+            0x3BAAD5EA,
+            0xBCDC1BE7,
+            0x3DE718AF,
+            0xBEC093AC,
+            0x3E0375D3,
+        ],
+        dtype=np.uint32,
+    ).view(np.float32)
+    magnitude = np.abs(values)
+    large = magnitude >= split
+    argument = np.where(large, magnitude, values * values)
+    polynomial = np.where(large, p_large[0], p_small[0])
+    for large_coeff, small_coeff in zip(p_large[1:], p_small[1:]):
+        polynomial = _fma_float32(
+            polynomial, argument, np.where(large, large_coeff, small_coeff)
+        )
+    tail = np.where(large, -magnitude, values)
+    polynomial = _fma_float32(polynomial, tail, tail)
+    exponent = polynomial * np.float32(math.log(2.0))
+    exp_value = _ftz_float32(np.exp(_ftz_float32(exponent)))
+    large_result = np.copysign(np.float32(1.0) - exp_value, values)
+    # Use the kernel's final LT selection so NaN follows its exp branch too.
+    return np.where(magnitude < split, polynomial, large_result)
+
+
+def activate(values, activation_type, *, kernel_erf=True):
+    """Apply activation; kernel_erf=False retains the math.erf diagnostic path."""
     values = np.asarray(values, dtype=np.float32)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore", under="ignore"):
         if activation_type == "swiglu":
@@ -440,9 +526,12 @@ def activate(values, activation_type):
             exp_neg = _ftz_float32(np.exp(_ftz_float32(exponent)))
             return _div_ftz_float32(values, np.float32(1.0) + exp_neg)
         if activation_type == "gelu_erf":
-            erf = np.vectorize(math.erf, otypes=[np.float32])(
-                values / np.float32(math.sqrt(2))
-            )
+            if kernel_erf:
+                erf = _erf_kernel_float32(values * np.float32(0.707106781))
+            else:
+                erf = np.vectorize(math.erf, otypes=[np.float32])(
+                    values / np.float32(math.sqrt(2))
+                )
             return 0.5 * values * (1 + erf)
     raise ValueError("Unsupported activation_type")
 

@@ -17,7 +17,7 @@
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
 #include "blaze/epilogue/block/block_epilogue_swiglu_mx_quant.h"
-#include "blaze/epilogue/block/block_epilogue_silu_mx_quant.h"
+#include "blaze/epilogue/block/block_epilogue_swish_mx_quant.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_activation_quant.h"
 
@@ -111,7 +111,8 @@ __aicore__ inline void QuantMatmulSiluQuantMxKernel(GM_ADDR x1, GM_ADDR x2, GM_A
                                                           Blaze::Gemm::L0C2UB_MODE_DUAL_DST_SPLIT_M>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, MatmulOutType,
                                                     LayoutC, float, LayoutC>;
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueSiluMxQuant<OutType, MatmulOutType>;
+    // SiLU uses scalar-beta Swish with beta fixed to 1.
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueSwishMxQuant<OutType, MatmulOutType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
@@ -121,7 +122,7 @@ __aicore__ inline void QuantMatmulSiluQuantMxKernel(GM_ADDR x1, GM_ADDR x2, GM_A
         {data.m, data.n, data.k, data.batchCount},
         {x1, x2, y, bias, x1Scale, x2Scale},
         {y, yScale, static_cast<uint32_t>(data.baseM), static_cast<uint32_t>(data.baseN),
-         static_cast<uint32_t>(data.scaleAlg)},
+         static_cast<uint32_t>(data.scaleAlg), 1.0F},
         {data.kL1, data.scaleKL1, static_cast<uint64_t>(data.nBufferNum)},
         {data.baseM, data.baseN, data.mTailTile, data.nTailTile, data.mBaseTailSplitCnt, data.nBaseTailSplitCnt,
          data.mTailMain, data.nTailMain},
