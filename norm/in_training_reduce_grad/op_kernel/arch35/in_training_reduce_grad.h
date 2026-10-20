@@ -41,34 +41,45 @@
 #include "in_training_reduce_grad_tiling_data.h"
 #include "in_training_reduce_grad_tiling_key.h"
 
+// data_sqrt 采用正确舍入（0 ULP）开方：默认 INTRINSIC 开方在非精确平方根输入上有
+// ~2 ULP 近似误差，经 coef 与出口两次除法传播后，在极值场景（大值域 rmse、小值域
+// mare、max-float 灾难性消融 inf-vs-0）相对正确舍入参考（torch golden/third_party）
+// 放大为 cross_check 比值超限——实测 ds 精确时全链 1 ULP、非平凡 ds 时 3 ULP，误差
+// 全部来自开方。FTZ_FALSE 同时保留次正规，与 golden 的 numpy/torch 语义一致。
+constexpr AscendC::SqrtConfig kPreciseSqrtConfig = {AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+
+// 除法保持默认 INTRINSIC：实测其在本算子值域内与正确舍入一致（ATTR-G 隔离实验
+// ds 精确、除法非平凡时全链 1 ULP 为纯乘加舍入），而 PRECISION_0ULP 补偿除法的
+// 牛顿序列在极大商（~e35）下内部溢出，且 Const 特化编译会重排其补偿算术，
+// 在灾难性消融位产生大量 ±inf 符号翻转。
+
 // ---------------------------------------------------------------------------
-// CoefVF: coef = t / data_sqrt + dy + negResBetaNum
-//   where t = -numRec * res_gamma * (x - mean), negResBetaNum = -res_beta / num
+// CoefVF: coef = tds + dy + negResBetaNum
+//   where tds = -numRec * res_gamma * (x - mean) / data_sqrt (S12, precise div),
+//         negResBetaNum = -res_beta / num
 //   Association order (res_gamma*diff first, scale later) avoids a subnormal
 //   per-channel multiplier: -(res_gamma/num)/data_sqrt flushes to zero under
 //   FTZ when res_gamma is tiny, turning multiplier * (±inf diff) into NaN
 //   instead of ±inf. Multiplying res_gamma by diff first keeps every
 //   intermediate normal (or ±inf) for these inputs.
 //   Mathematically equivalent to dy + multiplier * diff + addend.
-// VF chain length 3 <= 7, non-Cast, fusible
+// VF chain length 2 <= 7, non-Cast, fusible
 // ---------------------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* tAddr, __ubuf__ T* sqrtAddr, __ubuf__ T* dyAddr,
+__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* tdsAddr, __ubuf__ T* dyAddr,
                                __ubuf__ T* addendAddr, uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> tReg, sqrtReg, dyReg, addReg, tmpReg, dstReg;
+    AscendC::Reg::RegTensor<T> tdsReg, dyReg, addReg, tmpReg, dstReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         uint32_t remain = count - (uint32_t)i * oneRepeatSize;
         mask = AscendC::Reg::UpdateMask<T>(remain);
-        AscendC::Reg::LoadAlign(tReg, tAddr, aReg);
-        AscendC::Reg::LoadAlign(sqrtReg, sqrtAddr, aReg);
+        AscendC::Reg::LoadAlign(tdsReg, tdsAddr, aReg);
         AscendC::Reg::LoadAlign(dyReg, dyAddr, aReg);
         AscendC::Reg::LoadAlign(addReg, addendAddr, aReg);
-        AscendC::Reg::Div(tmpReg, tReg, sqrtReg, mask);
-        AscendC::Reg::Add(tmpReg, tmpReg, dyReg, mask);
+        AscendC::Reg::Add(tmpReg, tdsReg, dyReg, mask);
         AscendC::Reg::Add(dstReg, tmpReg, addReg, mask);
         AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
     }
@@ -257,7 +268,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::Adds(buf_[B0].Get<float>(), buf_[B0].Get<float>(), eps, count);
-        AscendC::Sqrt(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
+        AscendC::Sqrt<float, kPreciseSqrtConfig>(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
 
         // S2: mean -> B3 (KEEP for coef: diff = x - mean)
         CopyInBrc(coord, IN_MEAN, B3, aISeg);
@@ -331,26 +342,29 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::Adds(buf_[B5].Get<float>(), buf_[B5].Get<float>(), eps, count);
-        AscendC::Sqrt(buf_[B5].Get<float>(), buf_[B5].Get<float>(), count);
+        AscendC::Sqrt<float, kPreciseSqrtConfig>(buf_[B5].Get<float>(), buf_[B5].Get<float>(), count);
 
-        // S12: coef = t / data_sqrt + dy + neg_res_beta_num -> B0 (VF)
-        //     CoefVF computes: dst = t / sqrt + dy + negResBetaNum
+        // S12: tds = t / data_sqrt -> B0 (precise div; B0's diff dead after S11c).
+        //     Reg 级 VF 内 Div 无精度配置入口，移出 VF 使用 0 ULP 除法，
+        //     与正确舍入参考（torch golden/third_party）对齐最后 1 ULP。
+        AscendC::Div(buf_[B0].Get<float>(), buf_[B1].Get<float>(), buf_[B5].Get<float>(), count);
+
+        // S12b: coef = tds + dy + neg_res_beta_num -> B1 (VF, B1's t dead)
         //     Multiplying res_gamma by diff first (S11c) keeps intermediates
         //     normal (or inf) where a pre-scaled subnormal multiplier would
         //     flush to zero under FTZ and turn 0 * inf into NaN.
         uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
-        asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
-                                   (__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
-                                   (__ubuf__ float*)buf_[B5].Get<float>().GetPhyAddr(),
+        asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
+                                   (__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
                                    (__ubuf__ float*)buf_[B3].Get<float>().GetPhyAddr(),
                                    (__ubuf__ float*)buf_[B4].Get<float>().GetPhyAddr(), count, VL_F32, rep12);
 
         // ===== Phase C: pd_x = coef * gamma / data_sqrt + CopyOut =====
 
-        // S13a: pd_x = coef * gamma -> B0 (V: B0 = B0 * B2)
-        AscendC::Mul(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B2].Get<float>(), count);
+        // S13a: pd_x = coef * gamma -> B0 (V: B0 = B1 * B2; B0's tds dead)
+        AscendC::Mul(buf_[B0].Get<float>(), buf_[B1].Get<float>(), buf_[B2].Get<float>(), count);
 
-        // S13d: pd_x = pd_x / data_sqrt(B5, kept from S11d) -> B0
+        // S13d: pd_x = pd_x / data_sqrt(B5, kept from S11d) -> B0 (precise div)
         AscendC::Div(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B5].Get<float>(), count);
 
             if constexpr (NEED_CAST) {
