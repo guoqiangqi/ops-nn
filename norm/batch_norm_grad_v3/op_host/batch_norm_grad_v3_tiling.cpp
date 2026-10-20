@@ -986,6 +986,12 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::DoOpTiling()
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to set RA block factors."),
                     return ge::GRAPH_FAILED);
 
+    CalcRARecomputeLoopFactors(tilingData.get_mainBlockFactor(), rDim_, ubSize, aLoopFactor, aLoopFactorAligned,
+                               rLoopFactor);
+    OP_TILING_CHECK(aLoopFactorAligned * RARecomputeBytesPerChannel(rDim_, rLoopFactor) > static_cast<int64_t>(ubSize),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "RA recompute UB budget exceeded."),
+                    return ge::GRAPH_FAILED);
+
     // ub tiling
     int64_t rLoopTimes = rDim_ / rLoopFactor;
     int64_t rLoopTail = rDim_ - rLoopTimes * rLoopFactor;
