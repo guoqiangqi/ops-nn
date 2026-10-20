@@ -1433,7 +1433,7 @@ private:
         return this->coreRowsOk_;
     }
 
-#include "gru_grad_vector.h"
+#include "gru_grad_vector_arch35.h"
 
 private:
     struct InputGm {

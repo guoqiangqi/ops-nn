@@ -33,7 +33,7 @@
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 // ---- 优化栈 (dav_3510)：基础 API（裸 Mmad/Fixpipe）路径 --------------------------------------
-#include "arch35/gru_grad.h"
+#include "arch35/gru_grad_arch35.h"
 
 #ifndef _GRU_GRAD_ARCH35_GET_TILING_DATA_H_
 #define _GRU_GRAD_ARCH35_GET_TILING_DATA_H_

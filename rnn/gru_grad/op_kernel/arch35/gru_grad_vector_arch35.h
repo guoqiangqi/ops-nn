@@ -12,7 +12,7 @@
  * \file gru_grad_vector.h
  * \brief AIV 段：FP32 门控梯度链 + 偏置规约 + 转置物化与输出回投。
  *
- * 本文件被 #include 进 GruGradKernel<DTYPE> 类体（沿用基线 gru_grad_vector.h 的组织方式）。
+ * 本文件被 #include 进 GruGradKernel<DTYPE> 类体（沿用基线 vector 段组织方式）。
  * 相对基线实现的差异：
  *  1. CopyInRow/CopyOutRow 的 UB 行距修复：多行搬运的 UB 侧行距按 32B 块表达
  *     （DataCopyPad UB 侧 stride 单位为 32B 块，dav_c310/kernel_operator_data_copy_impl.h 实证）。
