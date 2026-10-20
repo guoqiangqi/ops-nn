@@ -16,8 +16,26 @@
 #include <algorithm>
 #include "swiglu_group_grad_simt_tiling.h"
 #include "op_host/tiling_templates_registry.h"
+#include "platform/platform_ascendc.h"
+#include "platform/soc_spec.h"
+#include "register/op_impl_registry.h"
 
 namespace optiling {
+
+namespace {
+bool IsSwigluGroupGradDav3510SocVersion(const gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    platform_ascendc::PlatformAscendC ascendcPlatform(platformInfo);
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
+} // namespace
 
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
@@ -45,7 +63,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = IsSwigluGroupGradDav3510SocVersion(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
