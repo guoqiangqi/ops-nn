@@ -74,19 +74,16 @@ template <typename T>
 __aicore__ inline void KernelAdvanceStep<T>::Process()
 {
     int64_t n_pad = num_seqs - num_queries;
-    if (n_pad && blockIdx == 0) {
+    if (n_pad) {
         int64_t offset = num_queries;
-        for (int i = 0; i < n_pad; i += total_core_num) {
+        for (int64_t i = blockIdx; i < n_pad; i += total_core_num) {
             input_tokens_ptr.SetValue(offset + i, 0);
             input_positions_ptr.SetValue(offset + i, 0);
             slot_mapping_ptr.SetValue(offset + i, -1);
         }
     }
 
-    for (int index = 0; index < total_core_num; index++) {
-        if (index >= num_queries) {
-            return;
-        }
+    for (int64_t index = blockIdx; index < num_queries; index += total_core_num) {
         // Update input_tokens
         input_tokens_ptr.SetValue(index, sampled_token_ids_ptr.GetValue(index));
 
