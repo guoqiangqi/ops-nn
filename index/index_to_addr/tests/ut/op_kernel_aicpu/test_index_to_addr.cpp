@@ -9,6 +9,7 @@
  */
 
 #include "gtest/gtest.h"
+#include <limits>
 #ifndef private
 #define private public
 #define protected public
@@ -111,4 +112,49 @@ TEST_F(TEST_INDEX_TO_ADDR_UT, UnsupportedDtypeFail)
     vector<int64_t> blockSize = {4, 4};
     CREATE_NODEDEF(shapes, dataTypes, datas);
     RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+}
+
+TEST_F(TEST_INDEX_TO_ADDR_UT, NegativeBlockRowFail)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT64, DT_INT64};
+    vector<vector<int64_t>> shapes = {{2}, {2}, {4, 4}};
+    int64_t input0[2] = {20, 40};
+    int64_t input1[2] = {-1, 0};
+    int64_t output[16] = {};
+    vector<void*> datas = {static_cast<void*>(input0), static_cast<void*>(input1), static_cast<void*>(output)};
+    vector<int64_t> oriShape = {16, 16};
+    vector<int64_t> blockSize = {4, 4};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[1], 0);
+}
+
+TEST_F(TEST_INDEX_TO_ADDR_UT, NegativeBlockColumnFail)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT64, DT_INT64};
+    vector<vector<int64_t>> shapes = {{2}, {2}, {4, 4}};
+    int64_t input0[2] = {20, 40};
+    int64_t input1[2] = {0, -1};
+    int64_t output[16] = {};
+    vector<void*> datas = {static_cast<void*>(input0), static_cast<void*>(input1), static_cast<void*>(output)};
+    vector<int64_t> oriShape = {16, 16};
+    vector<int64_t> blockSize = {4, 4};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[1], 0);
+}
+
+TEST_F(TEST_INDEX_TO_ADDR_UT, OverflowingBlockRowFail)
+{
+    vector<DataType> dataTypes = {DT_INT64, DT_INT64, DT_INT64};
+    vector<vector<int64_t>> shapes = {{2}, {2}, {4, 4}};
+    int64_t input0[2] = {20, 40};
+    int64_t input1[2] = {std::numeric_limits<int64_t>::max(), 0};
+    int64_t output[16] = {};
+    vector<void*> datas = {static_cast<void*>(input0), static_cast<void*>(input1), static_cast<void*>(output)};
+    vector<int64_t> oriShape = {16, 16};
+    vector<int64_t> blockSize = {4, 4};
+    CREATE_NODEDEF(shapes, dataTypes, datas);
+    RUN_KERNEL(nodeDef, HOST, KERNEL_STATUS_PARAM_INVALID);
+    EXPECT_EQ(output[1], 0);
 }
