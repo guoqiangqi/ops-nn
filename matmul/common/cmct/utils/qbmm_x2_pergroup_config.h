@@ -43,10 +43,23 @@
 #define QBMM_X2_PERGROUP_ASYNC_STORE 1
 #endif
 
+// 0: produce and consume one quant group at a time.
+// 1: whenever at least two groups and two L0C buffers are available, keep a
+//    rolling two-group producer window over the existing L0C/UB ring slots.
+//    Consume the oldest slot, immediately reuse it for group+2, and preserve
+//    the original Vector accumulation order without changing the UB layout.
+#ifndef QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE
+#define QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE 1
+#endif
+
 #if (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 0) && (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 1)
 #error "QBMM_X2_PERGROUP_EARLY_RING_RELEASE must be 0 or 1"
 #endif
 
 #if (QBMM_X2_PERGROUP_ASYNC_STORE != 0) && (QBMM_X2_PERGROUP_ASYNC_STORE != 1)
 #error "QBMM_X2_PERGROUP_ASYNC_STORE must be 0 or 1"
+#endif
+
+#if (QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE != 0) && (QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE != 1)
+#error "QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE must be 0 or 1"
 #endif
