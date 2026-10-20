@@ -38,7 +38,8 @@ TEST_F(advance_step_test, test_advance_step_int_0)
            "../../../../optim/advance_step/tests/ut/op_kernel/advance_step_data ./");
 
     system("chmod -R 755 ./advance_step_data/");
-    system("cd ./advance_step_data/ && python3 gen_data.py '(16, 1)' '(8, 1)' 'int64'");
+    // aiv_num 与下方 needCoreNum 一致（ascend910B1 为 40，ascend950pr_9599 为 56）
+    system("cd ./advance_step_data/ && python3 gen_data.py '(16, 1)' '(8, 1)' 'int64' 40");
     size_t M = 16;
     size_t N = 8;
     size_t D = N / 2;
@@ -87,6 +88,9 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     tilingDatafromBin->blockSize = blockSize;
 
     ICPU_SET_TILING_KEY(tilingKey);
+    // CPU 仿真默认 MIX_MODE 会为混合核组派生多个子进程重复执行 kernel（blockDim=1 时为 3 次），
+    // 导致 inplace 累加型输出与单次执行的 golden 不一致；AIV_MODE 下按 blockDim 1:1 派生
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
                 block_tables, nullptr, nullptr, input_tokens, input_positions, seq_lens, slot_mapping, workspace,
                 (uint8_t*)tilingDatafromBin);
@@ -107,56 +111,87 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     AscendC::GmFree((void*)block_tables);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    system("cd ./advance_step_data/ && python3 compare_data.py 'int64'");
+    EXPECT_EQ(system("cd ./advance_step_data/ && python3 compare_data.py 'int64'"), 0);
 }
 
 TEST_F(advance_step_test, test_advance_step_int_2)
 {
-    size_t num_seqs = 16;
-    size_t spec_num = 2;
-    size_t block_size = 8;
+    // V2（投机采样）路径：参数与 gen_data.py v2 模式保持一致
+    size_t numSeqs = 16;
+    size_t specNum = 2;
+    const size_t tokenEachReqs = specNum + 1;
+    const size_t blockTablesStride = 1000;
+    const int64_t blockSize = 128;
 
-    size_t inputTokenSize = num_seqs * (spec_num + 1) * sizeof(int64_t) + 1024;
-    size_t sampledTokenSize = num_seqs * (spec_num + 1) * sizeof(int64_t) + 1024;
-    size_t blockTableSize = num_seqs * 1000 * sizeof(int64_t) * 2;
-    size_t acceptedNumSize = num_seqs * sizeof(int64_t) + 1024;
+    system("cp -rf "
+           "../../../../optim/advance_step/tests/ut/op_kernel/advance_step_data ./");
+    system("chmod -R 755 ./advance_step_data/");
+    system("cd ./advance_step_data/ && python3 gen_data.py v2");
 
-    uint8_t* input_tokens = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
+    size_t stateSize = numSeqs * tokenEachReqs * sizeof(int64_t);
+    size_t sampledTokenSize = numSeqs * tokenEachReqs * sizeof(int64_t);
+    size_t specTokenSize = numSeqs * specNum * sizeof(int64_t);
+    size_t acceptedNumSize = numSeqs * sizeof(int64_t);
+    size_t blockTableSize = numSeqs * blockTablesStride * sizeof(int64_t);
+
+    uint8_t* input_tokens = (uint8_t*)AscendC::GmAlloc(stateSize);
     uint8_t* sampled_token_ids = (uint8_t*)AscendC::GmAlloc(sampledTokenSize);
-    uint8_t* input_positions = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
-    uint8_t* seq_lens = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
-    uint8_t* slot_mapping = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
+    uint8_t* input_positions = (uint8_t*)AscendC::GmAlloc(stateSize);
+    uint8_t* seq_lens = (uint8_t*)AscendC::GmAlloc(stateSize);
+    uint8_t* slot_mapping = (uint8_t*)AscendC::GmAlloc(stateSize);
     uint8_t* block_tables = (uint8_t*)AscendC::GmAlloc(blockTableSize);
     uint8_t* accepted_num = (uint8_t*)AscendC::GmAlloc(acceptedNumSize);
-    uint8_t* spec_token = (uint8_t*)AscendC::GmAlloc(inputTokenSize);
+    uint8_t* spec_token = (uint8_t*)AscendC::GmAlloc(specTokenSize);
 
     uint64_t tilingKey = 2;
     uint32_t blockDim = 16;
     size_t workspaceFileSize = 16781184;
-    int64_t needCoreNum = 16;
-    int64_t blockTablesStride = 10000;
-    int64_t numSeqs = 16;
-    int64_t numQueries = 16;
-    int64_t blockSize = 128;
     size_t tilingDataSize = sizeof(AdvanceStepTilingDataTest);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
+    std::string fileName1 = "./advance_step_data/v2_input_tokens_input_advance_step.bin";
+    std::string fileName2 = "./advance_step_data/v2_sampled_token_ids_input_advance_step.bin";
+    std::string fileName3 = "./advance_step_data/v2_input_positions_input_advance_step.bin";
+    std::string fileName4 = "./advance_step_data/v2_seq_lens_input_advance_step.bin";
+    std::string fileName5 = "./advance_step_data/v2_slot_mapping_input_advance_step.bin";
+    std::string fileName6 = "./advance_step_data/v2_block_tables_input_advance_step.bin";
+    std::string fileName7 = "./advance_step_data/v2_spec_token_input_advance_step.bin";
+    std::string fileName8 = "./advance_step_data/v2_accepted_num_input_advance_step.bin";
+    ReadFile(fileName1, stateSize, input_tokens, stateSize);
+    ReadFile(fileName2, sampledTokenSize, sampled_token_ids, sampledTokenSize);
+    ReadFile(fileName3, stateSize, input_positions, stateSize);
+    ReadFile(fileName4, stateSize, seq_lens, stateSize);
+    ReadFile(fileName5, stateSize, slot_mapping, stateSize);
+    ReadFile(fileName6, blockTableSize, block_tables, blockTableSize);
+    ReadFile(fileName7, specTokenSize, spec_token, specTokenSize);
+    ReadFile(fileName8, acceptedNumSize, accepted_num, acceptedNumSize);
+
     AdvanceStepTilingDataTest* tilingDatafromBin = reinterpret_cast<AdvanceStepTilingDataTest*>(tiling);
-    tilingDatafromBin->needCoreNum = needCoreNum;
+    tilingDatafromBin->needCoreNum = 16;
     tilingDatafromBin->blockTablesStride = blockTablesStride;
     tilingDatafromBin->numSeqs = numSeqs;
-    tilingDatafromBin->numQueries = numQueries;
+    tilingDatafromBin->numQueries = numSeqs;
     tilingDatafromBin->blockSize = blockSize;
     tilingDatafromBin->perCoreSeqs = 1;
     tilingDatafromBin->lastCoreSeqs = 1;
     tilingDatafromBin->perLoopMaxSeqs = 1;
-    tilingDatafromBin->specNum = 2;
+    tilingDatafromBin->specNum = specNum;
 
     ICPU_SET_TILING_KEY(tilingKey);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(advance_step, blockDim, input_tokens, sampled_token_ids, input_positions, seq_lens, slot_mapping,
                 block_tables, spec_token, accepted_num, input_tokens, input_positions, seq_lens, slot_mapping,
                 workspace, (uint8_t*)tilingDatafromBin);
+
+    fileName1 = "./advance_step_data/v2_1_output_advance_step.bin";
+    fileName2 = "./advance_step_data/v2_2_output_advance_step.bin";
+    fileName3 = "./advance_step_data/v2_3_output_advance_step.bin";
+    fileName4 = "./advance_step_data/v2_4_output_advance_step.bin";
+    WriteFile(fileName1, input_tokens, stateSize);
+    WriteFile(fileName2, input_positions, stateSize);
+    WriteFile(fileName3, seq_lens, stateSize);
+    WriteFile(fileName4, slot_mapping, stateSize);
 
     AscendC::GmFree((void*)input_tokens);
     AscendC::GmFree((void*)sampled_token_ids);
@@ -168,4 +203,5 @@ TEST_F(advance_step_test, test_advance_step_int_2)
     AscendC::GmFree((void*)spec_token);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
+    EXPECT_EQ(system("cd ./advance_step_data/ && python3 compare_data.py 'int64' v2_"), 0);
 }

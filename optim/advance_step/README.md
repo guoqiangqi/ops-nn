@@ -19,6 +19,8 @@
 
 - 计算公式：
 
+  以下公式仅适用于 **V1 路径**（可选输入specToken/acceptedNum未传入或仅传入其一时，numSeqs > numQueries）。V2 投机采样路径（可选输入同时传入）的输出语义不同，见 [aclnnAdvanceStepV2](./docs/aclnnAdvanceStepV2.md) 的功能说明。
+
   记 query 行序号 $i \in [0, numQueries)$，$pos_i$ 为更新前的 $seqLens[i]$，$blockTablesFlat$ 为 $blockTables$ 按行展开的一维视角：
 
   $$
@@ -63,8 +65,8 @@
   <tbody>
     <tr>
       <td>inputTokens</td>
-      <td>输入/输出</td>
-      <td>公式中的输入/输出inputTokens。</td>
+      <td>输入</td>
+      <td>公式中的输入inputTokens；算子以原地（inplace）方式将更新结果写回该张量。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -77,22 +79,22 @@
     </tr>
     <tr>
       <td>inputPositions</td>
-      <td>输入/输出</td>
-      <td>公式中的输入/输出inputPositions。</td>
+      <td>输入</td>
+      <td>公式中的输入inputPositions；算子以原地（inplace）方式将更新结果写回该张量。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
      <tr>
       <td>seqLens</td>
-      <td>输入/输出</td>
-      <td>公式中的输入/输出seqLens。</td>
+      <td>输入</td>
+      <td>公式中的输入seqLens；算子以原地（inplace）方式将更新结果写回该张量。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>slotMapping</td>
-      <td>输入/输出</td>
-      <td>公式中的输入/输出slotMapping。</td>
+      <td>输入</td>
+      <td>公式中的输入slotMapping；算子以原地（inplace）方式将更新结果写回该张量。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -105,14 +107,14 @@
     </tr>
     <tr>
       <td>specToken</td>
-      <td>输入（可选）</td>
+      <td>可选输入</td>
       <td>投机采样路径（V2）的可选输入，shape为[numSeqs, specNum]；与acceptedNum须同时传入或同时不传入，传入空Tensor视为未传入（回落V1路径）。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>acceptedNum</td>
-      <td>输入（可选）</td>
+      <td>可选输入</td>
       <td>投机采样路径（V2）的可选输入，每序列接受的投机token数量，shape为[numSeqs]；与specToken须同时传入或同时不传入，传入空Tensor视为未传入（回落V1路径）。</td>
       <td>INT64</td>
       <td>ND</td>
@@ -121,14 +123,14 @@
       <td>numSeqs</td>
       <td>属性</td>
       <td><ul><li>记录输入的seq数量。</li><li>取值范围是大于0且小于200000000的整数。</li><li>V1路径（可选输入未传入）：大于numQueries，且等于inputTokens等1-D输入的长度。</li><li>V2路径（可选输入同时传入）：等于numQueries。</li></ul></td>
-      <td>INT</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
     <tr>
       <td>numQueries</td>
       <td>属性</td>
       <td><ul><li>记录输入的Query的数量，大小与sampledTokenIds第一维的长度一致。</li><li>取值范围是大于0的正整数。</li></ul></td>
-      <td>INT</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
       <tr>
@@ -171,8 +173,8 @@ GE图模式支持动态shape（-1）与动态rank（-2）编译执行，覆盖�
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                             |
+| 调用方式 | 样例代码                                                                   | 说明                                                             |
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_advance_step](./examples/test_aclnn_advance_step.cpp) | 通过[aclnnAdvanceStep](./docs/aclnnAdvanceStep.md)接口方式调用AdvanceStep算子。    |
-| aclnn调用 | [test_aclnn_advance_step_v2](./examples/test_aclnn_advance_step_v2.cpp) | 通过[aclnnAdvanceStepV2](./docs/aclnnAdvanceStepV2.md)接口方式调用AdvanceStep算子。    |
-| 图模式调用 | [test_geir_advance_step_dynamic](./examples/test_geir_advance_step_dynamic.cpp) | 通过[算子IR](./op_graph/advance_step_proto.h)构图方式调用AdvanceStep算子（含动态shape/rank样例）。 |
+| aclnn API | [test_aclnn_advance_step](./examples/test_aclnn_advance_step.cpp) | 通过[aclnnAdvanceStep](./docs/aclnnAdvanceStep.md)接口方式调用AdvanceStep算子。    |
+| aclnn API | [test_aclnn_advance_step_v2](./examples/test_aclnn_advance_step_v2.cpp) | 通过[aclnnAdvanceStepV2](./docs/aclnnAdvanceStepV2.md)接口方式调用AdvanceStep算子。    |
+| GE图模式 | [test_geir_advance_step_dynamic](./examples/test_geir_advance_step_dynamic.cpp) | 通过[算子IR](./op_graph/advance_step_proto.h)构图方式调用AdvanceStep算子（含动态shape/rank样例）。 |

@@ -55,6 +55,8 @@
 slotMapping[i] = (blockTablesFlat[⌊pos_i / blockSize⌋] + blockTablesStride * i) * blockSize + (pos_i \% blockSize)
   $$
 
+  padding 行为：numSeqs大于numQueries时，kernel会对 $j = numQueries + k \times aivNum < numSeqs$（$k=0,1,\dots$，$aivNum$ 为芯片AIV核数）的padding行写入 $inputTokens[j]=0$、$inputPositions[j]=0$、$slotMapping[j]=-1$，其余padding行保留输入原值；该写回作用于调用方输入Tensor的对应区域，调用方须保证其可写。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnAdvanceStepGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnAdvanceStep”接口执行计算。
@@ -162,7 +164,7 @@ aclnnStatus aclnnAdvanceStep(
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStep计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度须覆盖更新后位置的block索引（V1路径更新后位置等于更新前的seqLens值），即大于（seqLens中的最大值）/blockSize。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -365,7 +367,11 @@ int Init(int64_t deviceId, aclrtStream* stream) {
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+    LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret);
+    (void)aclFinalize();
+    return ret;
+    }
     ret = aclrtCreateStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
     return 0;
@@ -404,10 +410,14 @@ int main() {
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> inputShape = {8};  // 1-D 状态张量
-    std::vector<int64_t> blockTablesShape = {8, 1};  // 2-D [numSeqs, blockTablesStride]
+    // blockTables 为 2-D [numSeqs, blockTablesStride]；约束要求第二维长度大于
+    // seqLens 最大值/blockSize（本例 7/2=3.5，故取 4），每行按序列给出 block 索引
+    std::vector<int64_t> blockTablesShape = {8, 4};
     std::vector<int64_t> input2Shape = {4,1};
     std::vector<int64_t> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<int64_t> input2HostData = {0, 1, 2, 3};
+    std::vector<int64_t> blockTablesHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+                                                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 
     void* input1DeviceAddr = nullptr;
     aclTensor* input1 = nullptr;
@@ -433,7 +443,7 @@ int main() {
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(inputHostData, inputShape, &input5DeviceAddr, aclDataType::ACL_INT64, &input5);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(inputHostData, blockTablesShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
+    ret = CreateAclTensor(blockTablesHostData, blockTablesShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     int64_t numseq = 8;

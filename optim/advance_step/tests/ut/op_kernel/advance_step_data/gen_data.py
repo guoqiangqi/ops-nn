@@ -22,8 +22,11 @@ def Advance_step(
     seq_lens,
     slot_mapping,
     block_tables,
+    aiv_num=40,
 ):
-    for blockIdx in range(40):
+    # aiv_num 与 kernel V1 路径 tiling 中的 needCoreNum（被覆写为 AIV 核数）一致：
+    # padding 行以 aiv_num 为步长标记；ascend910B1 为 40，ascend950pr_9599 为 56
+    for blockIdx in range(aiv_num):
         n_pad = num_seqs - num_queries
         if n_pad > 0 and blockIdx == 0:
             offset = num_queries
@@ -32,7 +35,7 @@ def Advance_step(
                 input_tokens[offset + i] = 0
                 input_positions[offset + i] = 0
                 slot_mapping[offset + i] = -1
-                i += 40
+                i += aiv_num
 
         num_query_blocks = num_queries // 1
         if blockIdx >= num_query_blocks:
@@ -58,13 +61,132 @@ def Advance_step(
         slot_mapping[cur_query_id] = slot_num
 
 
+def advance_step_v2_golden(
+    num_seqs,
+    spec_num,
+    block_size,
+    block_tables_stride,
+    input_tokens,
+    sampled_token_ids,
+    input_positions,
+    seq_lens,
+    slot_mapping,
+    block_tables,
+    spec_token,
+    accepted_num,
+):
+    # 与 op_kernel/advance_step_spec.h 的 V2 实现逐项对齐：
+    # 1) inputPositions 逐元素 += acceptedNum[seq] + 1；seqLens = 更新后位置 + 1
+    # 2) slotMapping 按行查表：blockTablesFlat[pos/blockSize + stride*seq]*blockSize + pos%blockSize
+    # 3) lastToken = 行末补 -1 后首个 -1 的前一元素（行首 -1 时为 -1）
+    # 4) inputTokens 第 0 列写 lastToken，后 specNum 列写 specToken
+    token_each_reqs = spec_num + 1
+    out_tokens = np.array(input_tokens, dtype=np.int64).reshape(
+        num_seqs, token_each_reqs
+    )
+    out_pos = np.array(input_positions, dtype=np.int64).reshape(
+        num_seqs, token_each_reqs
+    )
+    out_lens = np.array(seq_lens, dtype=np.int64).reshape(num_seqs, token_each_reqs)
+    out_slot = np.array(slot_mapping, dtype=np.int64).reshape(num_seqs, token_each_reqs)
+    in_pos = np.array(input_positions, dtype=np.int64).reshape(
+        num_seqs, token_each_reqs
+    )
+    in_sampled = np.array(sampled_token_ids, dtype=np.int64).reshape(
+        num_seqs, token_each_reqs
+    )
+    in_spec = np.array(spec_token, dtype=np.int64).reshape(num_seqs, spec_num)
+    bt = np.array(block_tables, dtype=np.int64).reshape(num_seqs, block_tables_stride)
+    for s in range(num_seqs):
+        row = in_sampled[s]
+        padded = np.append(row, -1)
+        min_index = int(np.argmin(padded))
+        last_token = -1 if min_index == 0 else int(row[min_index - 1])
+        out_tokens[s, 0] = last_token
+        out_tokens[s, 1:] = in_spec[s]
+        acc = int(accepted_num[s])
+        for j in range(token_each_reqs):
+            new_pos = int(in_pos[s][j]) + acc + 1
+            out_pos[s, j] = new_pos
+            out_lens[s, j] = new_pos + 1
+            out_slot[s, j] = (
+                int(bt[s, new_pos // block_size]) * block_size + new_pos % block_size
+            )
+    return (
+        out_tokens.flatten(),
+        out_pos.flatten(),
+        out_lens.flatten(),
+        out_slot.flatten(),
+    )
+
+
+def gen_v2_data_and_golden(
+    num_seqs=16, spec_num=2, block_size=128, block_tables_stride=1000
+):
+    token_each_reqs = spec_num + 1
+    rng = np.random.default_rng(20261019)
+
+    input_tokens = rng.integers(10, 1000, size=num_seqs * token_each_reqs).astype(
+        np.int64
+    )
+    input_positions = rng.integers(0, 100, size=num_seqs * token_each_reqs).astype(
+        np.int64
+    )
+    seq_lens = rng.integers(0, 100, size=num_seqs * token_each_reqs).astype(np.int64)
+    slot_mapping = rng.integers(10, 1000, size=num_seqs * token_each_reqs).astype(
+        np.int64
+    )
+    block_tables = rng.integers(0, 1000, size=num_seqs * block_tables_stride).astype(
+        np.int64
+    )
+    spec_token = rng.integers(10, 1000, size=num_seqs * spec_num).astype(np.int64)
+    accepted_num = rng.integers(0, 4, size=num_seqs).astype(np.int64)
+
+    sampled_token_ids = rng.integers(10, 1000, size=(num_seqs, token_each_reqs)).astype(
+        np.int64
+    )
+    # 构造哨兵分支：首行行首 -1（lastToken=-1）、次行行内 -1、第三行全非 -1
+    sampled_token_ids[0][0] = -1
+    sampled_token_ids[1] = [5, -1, 3]
+
+    out_tokens, out_pos, out_lens, out_slot = advance_step_v2_golden(
+        num_seqs,
+        spec_num,
+        block_size,
+        block_tables_stride,
+        input_tokens,
+        sampled_token_ids,
+        input_positions,
+        seq_lens,
+        slot_mapping,
+        block_tables,
+        spec_token,
+        accepted_num,
+    )
+
+    input_tokens.astype(np.int64).tofile("v2_input_tokens_input_advance_step.bin")
+    sampled_token_ids.astype(np.int64).tofile(
+        "v2_sampled_token_ids_input_advance_step.bin"
+    )
+    input_positions.astype(np.int64).tofile("v2_input_positions_input_advance_step.bin")
+    seq_lens.astype(np.int64).tofile("v2_seq_lens_input_advance_step.bin")
+    slot_mapping.astype(np.int64).tofile("v2_slot_mapping_input_advance_step.bin")
+    block_tables.astype(np.int64).tofile("v2_block_tables_input_advance_step.bin")
+    spec_token.astype(np.int64).tofile("v2_spec_token_input_advance_step.bin")
+    accepted_num.astype(np.int64).tofile("v2_accepted_num_input_advance_step.bin")
+    out_tokens.tofile("v2_1_golden_advance_step.bin")
+    out_pos.tofile("v2_2_golden_advance_step.bin")
+    out_lens.tofile("v2_3_golden_advance_step.bin")
+    out_slot.tofile("v2_4_golden_advance_step.bin")
+
+
 def parse_str_to_shape_list(shape_str):
     shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
 
 
-def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
+def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64", aiv_num=40):
     d_type_dict = {
         "int64": np.int64,
     }
@@ -103,6 +225,7 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
         seq_lens_tensor,
         slot_mapping_tensor,
         block_tables_tensor,
+        aiv_num,
     )
 
     input_tokens.astype(np_type).tofile("input_tokens_input_advance_step.bin")
@@ -118,9 +241,14 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="int64"):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        print("Param num must be 4, actually is ", len(sys.argv))
+    if len(sys.argv) >= 2 and sys.argv[1] == "v2":
+        # V2（投机采样）用例：参数与 test_advance_step_int_2 的 tiling 保持一致
+        gen_v2_data_and_golden()
+        sys.exit(0)
+    if len(sys.argv) != 4 and len(sys.argv) != 5:
+        print("Param num must be 4 or 5, actually is ", len(sys.argv))
         sys.exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    aiv_num = int(sys.argv[4]) if len(sys.argv) == 5 else 40
+    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3], aiv_num)

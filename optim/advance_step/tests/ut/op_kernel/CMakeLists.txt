@@ -9,5 +9,5 @@
 # ----------------------------------------------------------------------------
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(advance_step "ascend910B1" "-DDTYPE_X1=float")
+    AddOpTestCase(advance_step "ascend910B1;ascend950pr_9599" "-DDTYPE_X1=float")
 endif()

@@ -39,20 +39,26 @@ V2投机采样路径（specToken与acceptedNum同时传入，numSeqs == numQueri
   blockTablesStride = blockTables.stride(0)
   $$
 
+  记序列序号 $i \in [0, numSeqs)$、序列内token序号 $j \in [0, tokenEachReqs)$，更新后位置 $nextPos_{i,j} = inputPositions[i * tokenEachReqs + j] + acceptedNum[i] + 1$：
+
   $$
-  inputTokens[i * tokenEachReqs] = lastToken_i（sampledTokenIds[i] 中最后一个非-1元素；行首为-1时 lastToken_i = -1）
+  inputTokens[i * tokenEachReqs] = lastToken_i（sampledTokenIds[i] 行末补-1后首个-1的前一元素；行首为-1时 lastToken_i = -1）
   $$
 
   $$
-  inputPositions[i * tokenEachReqs : (i+1) * tokenEachReqs] = 该序列各token更新后的位置（逐token递增）
+  inputTokens[i * tokenEachReqs + 1 : (i+1) * tokenEachReqs] = specToken[i, :]
   $$
 
   $$
-  seqLens[i * tokenEachReqs : (i+1) * tokenEachReqs] = 更新后的对应序列长度
+  inputPositions[i * tokenEachReqs + j] = nextPos_{i,j}
   $$
 
   $$
-slotMapping[i * tokenEachReqs + j] = (blockTablesFlat[⌊nextPos_{i,j} / blockSize⌋] + blockTablesStride * i) * blockSize + nextPos_{i,j} \% blockSize
+  seqLens[i * tokenEachReqs + j] = nextPos_{i,j} + 1
+  $$
+
+  $$
+slotMapping[i * tokenEachReqs + j] = blockTablesFlat[⌊nextPos_{i,j} / blockSize⌋ + blockTablesStride * i] * blockSize + nextPos_{i,j} \% blockSize
   $$
 
 ## 函数原型
@@ -164,7 +170,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>blockTables（aclTensor*）</td>
       <td>输入</td>
       <td>待进行AdvanceStepV2计算的入参，用于记录不同blockIdx下block的物理块编号，公式中的输入blockTables。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维大于（seqLens中的最大值）/blockSize且不为0。</li><li>取值范围为非负整数（0为合法值）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape第一维长度与numSeqs一致，第二维长度blockTablesStride大于0，且须覆盖更新后位置的block索引：V2路径按每序列更新后位置（inputPositions值+acceptedNum[i]+1）计，须满足其小于blockTablesStride*blockSize；回落V1路径时按更新前seqLens最大值/blockSize计。</li><li>取值范围为非负整数（0为合法值）。</li><li>更新后位置越出blockTables覆盖范围属未定义输入域，kernel对查表下标越界做防御性检查并写入0。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>2</td>
@@ -194,7 +200,7 @@ aclnnStatus aclnnAdvanceStepV2(
       <td>numSeqs（int64_t）</td>
       <td>输入</td>
       <td>记录输入的seq数量，大小与seqLens的长度一致。</td>
-      <td><ul><li>取值范围是大于0且小于200000000的正整数。</li><li>numSeqs的值与输入numQueries的值一致。</li></ul></td>
+      <td><ul><li>取值范围是大于0且小于200000000的正整数。</li><li>V2路径（specToken与acceptedNum同时传入）：numSeqs的值与输入numQueries的值一致。</li><li>可选输入未传入或仅传入其一时回落V1路径：此时要求numSeqs大于numQueries，inputTokens等1-D输入长度为numSeqs，sampledTokenIds为[numQueries, 1]，适用约束见aclnnAdvanceStep。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -272,29 +278,32 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>inputTokens、sampledTokenIds、inputPositions、seqLens、slotMapping、blockTables、specToken、acceptedNum的数据类型不在支持的范围之内。</td>
   </tr>
   <tr>
-    <td rowspan="7">aclnnAdvanceStepV2GetWorkspaceSize failed</td>
-    <td rowspan="7">561002</td>
-    <td>输入inputTokens、inputPositions、seqLens、slotMapping的shape长度不为numSeqs * (1 + specNum)。</td>
+    <td rowspan="8">aclnnAdvanceStepV2GetWorkspaceSize failed</td>
+    <td rowspan="8">561002</td>
+    <td>（V2路径）输入inputTokens、inputPositions、seqLens、slotMapping的shape长度不为numSeqs * (1 + specNum)。</td>
   </tr>
   <tr>
-    <td>输入sampledTokenIds的shape的第一维长度与numSeqs不一致，或者shape的第二维长度不为1 + specNum。</td>
+    <td>（V2路径）输入sampledTokenIds的shape的第一维长度与numSeqs不一致，或者shape的第二维长度不为1 + specNum。</td>
   </tr>
   <tr>
-    <td>输入specToken的shape的第一维长度与numSeqs不一致，或者shape的维度不为2。</td>
+    <td>（V2路径）输入specToken的shape的第一维长度与numSeqs不一致，或者shape的维度不为2。</td>
   </tr>
   <tr>
-    <td>输入acceptedNum的shape长度与numSeqs不一致。</td>
+    <td>（V2路径）输入acceptedNum的shape长度与numSeqs不一致。</td>
   </tr>
   <tr>
     <td>输入blockTables的shape的第一维长度与numSeqs不一致，或者shape的第二维长度不为正数。</td>
   </tr>
   <tr>
-    <td>输入numSeqs的值不等于输入numQueries的值。</td>
+    <td>（V2路径）输入numSeqs的值不等于输入numQueries的值。</td>
   </tr>
   <tr>
     <td>numSeqs、numQueries、blockSize不是大于0的正整数，或者numSeqs不小于200000000。</td>
   </tr>
-</tbody>
+  <tr>
+    <td>（V2路径）specNum过大导致每序列输入缓冲超出可用UB预算（Invalid ubRequired）；specNum规模上限取决于芯片可用UB，须保证tokenEachReqs对应的每序列缓冲在UB预算内。</td>
+  </tr>
+ </tbody>
 </table>
 
 ## aclnnAdvanceStepV2
@@ -342,6 +351,13 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 
 ## 约束说明
 
+- 路径选择：
+  - specToken与acceptedNum同时传入走V2路径；未传入或仅传入其一时回落V1路径，此时适用aclnnAdvanceStep的约束与行为（含numSeqs>numQueries时对padding行写入0/0/-1，见该文档功能说明）。
+- V2路径规模约束：
+  - specNum受每序列输入缓冲的UB预算限制：tokenEachReqs=specNum+1过大时tiling以Invalid ubRequired失败（561002拒绝），specNum规模上限取决于芯片可用UB。
+- V2路径取值域约束：
+  - blockSize与blockTablesStride须小于2^31（tiling校验，违反时报561002）。
+  - 中间计算以int32（位置/序列长度/槽位）与fp32（token ID哨兵检索）参与运算：inputPositions、seqLens、acceptedNum的值及slotMapping计算结果须在int32表示域内，sampledTokenIds、specToken的token ID须在fp32精确整数范围内。
 - 确定性计算：
   - aclnnAdvanceStepV2默认确定性实现。
 
@@ -390,7 +406,11 @@ int Init(int64_t deviceId, aclrtStream* stream) {
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+    LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret);
+    (void)aclFinalize();
+    return ret;
+    }
     ret = aclrtCreateStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
     return 0;

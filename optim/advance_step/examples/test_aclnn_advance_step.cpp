@@ -51,7 +51,11 @@ int Init(int64_t deviceId, aclrtStream* stream)
     auto ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret);
+        (void)aclFinalize();
+        return ret;
+    }
     ret = aclrtCreateStream(stream);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
@@ -107,8 +111,13 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> inputShape = {8};
     std::vector<int64_t> input2Shape = {4, 1};
+    // blockTables 为 2-D [numSeqs, blockTablesStride]；约束要求第二维长度大于
+    // seqLens 最大值/blockSize（本例 7/2=3.5，故取 4），每行按序列给出 block 索引
+    std::vector<int64_t> blockTablesShape = {8, 4};
     std::vector<int64_t> inputHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<int64_t> input2HostData = {0, 1, 2, 3};
+    std::vector<int64_t> blockTablesHostData = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
+                                                16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
 
     void* input1DeviceAddr = nullptr;
     aclTensor* input1 = nullptr;
@@ -134,7 +143,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
     ret = CreateAclTensor(inputHostData, inputShape, &input5DeviceAddr, aclDataType::ACL_INT64, &input5);
     CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
-    ret = CreateAclTensor(inputHostData, inputShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
+    ret = CreateAclTensor(blockTablesHostData, blockTablesShape, &input6DeviceAddr, aclDataType::ACL_INT64, &input6);
     CHECK_RET(ret == ACL_SUCCESS, result = ret; goto CLEANUP);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
