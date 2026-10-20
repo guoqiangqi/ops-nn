@@ -29,8 +29,6 @@ for _d in (_common, _assets):
 _aclnn = import_module("wqbmmv2_aclnn_golden")
 _util = import_module("matmul_golden_util")
 
-_N0_PACKED = 2
-
 
 def _get_logical_shape(weight, is_transposed):
     """从 weight tensor 获取逻辑形状 (N, K_packed)。
@@ -53,26 +51,6 @@ def _get_logical_shape(weight, is_transposed):
         K = weight.shape[0]
         N_packed = weight.shape[1]
         return (N_packed, K)
-
-
-def _get_nz_storage_shape(packed_shape, is_transposed):
-    """计算 NZ storage shape (A5 only, n0_packed=2, k0=16)
-
-    packed_shape: (outer, inner) where outer 是 K 或 N, inner 是 N_packed 或 K_packed
-    非转置: packed=(K, N_packed) → storage=(n1, k1, 16, 2)
-    转置: packed=(N, K_packed) → storage=(k1, n1, 16, 2)
-    """
-    M, L = packed_shape
-    if not is_transposed:
-        # M=K, L=N_packed
-        k1 = (M + 15) // 16
-        n1 = (L + _N0_PACKED - 1) // _N0_PACKED
-        return (n1, k1, 16, _N0_PACKED)
-    else:
-        # M=N, L=K_packed
-        n1 = (M + 15) // 16
-        k1 = (L + _N0_PACKED - 1) // _N0_PACKED
-        return (k1, n1, 16, _N0_PACKED)
 
 
 def _write_nz_to_storage(weight, nz_data):
@@ -129,8 +107,7 @@ def _pack_int4_weight(weight, need_nz, is_transposed):
             packed_for_nz = packed.T
         else:
             packed_for_nz = packed
-        storage_shape = _get_nz_storage_shape(packed_for_nz.shape, is_transposed=False)
-        nz_data = _util.nd_to_nz(packed_for_nz, storage_shape, is_transposed=False)
+        nz_data = _util.nd_to_nz(packed_for_nz)
         _write_nz_to_storage(weight, nz_data)
     else:
         # ND 场景: 转置 packed 以匹配 view shape，然后 copy_
@@ -179,8 +156,7 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
             packed_for_nz = packed.T
         else:
             packed_for_nz = packed
-        storage_shape = _get_nz_storage_shape(packed_for_nz.shape, is_transposed=False)
-        nz_data = _util.nd_to_nz(packed_for_nz, storage_shape, is_transposed=False)
+        nz_data = _util.nd_to_nz(packed_for_nz)
         _write_nz_to_storage(weight, nz_data.view(weight.dtype))
     else:
         # ND 场景: 转置 packed 以匹配 view shape，然后 copy_

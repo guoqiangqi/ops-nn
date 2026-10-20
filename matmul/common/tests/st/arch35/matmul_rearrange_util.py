@@ -13,7 +13,7 @@
 数据排布与结构变换。
 
 matmul golden 公共 util 的 rearrange 分类模块，包含：
-  - transdata：FRACTAL_NZ ↔ ND 互转（nz_to_nd / nz_2d_to_nd / nd_to_nz）
+  - transdata：FRACTAL_NZ ↔ ND 互转（nz_to_nd / nd_to_nz）
   - transpose：末两维交换与多维转置轴序生成
   - 排布识别：从 strides 推断末两维是否转置
 
@@ -67,7 +67,9 @@ def nz_to_nd(data, target_shape=None):
 
     where M = (M1-1)*M0 + pad_m, N = (N1-1)*N0 + pad_n
 
-    target_shape 为 None 时返回未裁剪的 padded 形状（A... + (M1*M0, N1*N0)）。
+    target_shape 为 None 时按对齐假设返回未裁剪的 padded 形状
+    （A... + (M1*M0, N1*N0)）；非对齐场景由调用方传入真实目标 ND 形状，
+    据此裁剪 padding。
     """
     if target_shape is None:
         shape = data.shape
@@ -110,21 +112,21 @@ def nz_to_nd(data, target_shape=None):
     return nd
 
 
-def nz_to_nd_if_needed(tensor, kwargs, tensor_idx=1):
-    """按 ttk kwargs 在必要时做 NZ→ND：仅当 FRACTAL_NZ 且输入 shape 与原始 ND
-    shape 不一致时转换。
+def nz_to_nd_target(tensor, kwargs, tensor_idx=1):
+    """按 ttk kwargs 判定该输入是否需要 NZ→ND，需要则返回目标 ND 形状，否则 None。
 
-    tensor_formats / tensor_storage_shapes 取自 aclnn/e2e 的 kwargs。
+    仅做判断与目标取用（tensor_formats / tensor_storage_shapes 取自 aclnn/e2e
+    的 kwargs）；转换由调用方显式调用 nz_to_nd 完成。
     """
     tensor_formats = kwargs.get("tensor_formats", ())
     if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
-        return tensor
+        return None
 
     storage_shapes = kwargs.get("tensor_storage_shapes", ())
     ori_shape = storage_shapes[tensor_idx] if len(storage_shapes) > tensor_idx else None
-    if ori_shape is not None and tuple(tensor.shape) != tuple(ori_shape):
-        tensor = nz_to_nd(tensor, ori_shape)
-    return tensor
+    if ori_shape is None or tuple(tensor.shape) == tuple(ori_shape):
+        return None
+    return ori_shape
 
 
 def get_nz_n0(dtype_str):
@@ -137,43 +139,25 @@ def get_nz_n0(dtype_str):
         return 16
 
 
-def nz_2d_to_nd(weight_2d, dtype_str):
-    """将 NZ 格式的 2D view weight 转换为 ND 格式。"""
-    m, n = weight_2d.shape
-    n0 = get_nz_n0(dtype_str)
-    n1 = (n + n0 - 1) // n0
-    m1 = (m + 16 - 1) // 16
-    weight_4d = np.ascontiguousarray(weight_2d).reshape(n1, m1, 16, n0)
-    return nz_to_nd(weight_4d, (m, n))
+def nd_to_nz(nd, n0=None):
+    """将 ND 数据（2 维~N 维，末两维为 (M, N)）重排为 FRACTAL_NZ 物理布局。
 
+    ND:  (A0, .., An, M, N)
+    NZ:  (A0, .., An, N1, M1, 16, N0)
+    映射: nz[..., j//N0, i//16, i%16, j%N0] = nd[..., i, j]
 
-def nd_to_nz(nd_2d, storage_shape, is_transposed):
-    """将 2D ND packed 数据重排为 4D NZ 物理存储。
-
-    匹配 C++ convert_weight_to_int4_pack 的 TransNdToNz 逻辑。
-
-    非转置: nd(K, N_packed) → nz(n1, k1, 16, n0_packed)
-      nz[n_p//n0, k//16, k%16, n_p%n0] = nd[k, n_p]
-
-    转置:   nd(N, K_packed) → nz(k1_packed, n1, 16, n0_packed)
-      nz[k_p//n0, n//16, n%16, k_p%n0] = nd[n, k_p]
-
-    两种场景的映射公式相同:
-      nz[j//n0, i//16, i%16, j%n0] = nd[i, j]
-    区别在于 storage_shape 前两维的含义不同。
-
-    Args:
-        nd_2d: 2D numpy array, packed int32 数据
-        storage_shape: 4D tuple, NZ 物理存储形状
-        is_transposed: bool, 是否转置 (用于文档说明，实际映射公式相同)
-
-    Returns:
-        4D numpy array, NZ 物理存储数据
+    M/N 方向不足分块宽度时补 0；n0 缺省按 dtype 推导（get_nz_n0）。
     """
-    M, L = nd_2d.shape
-    n0 = storage_shape[-1]
-    nz = np.zeros(storage_shape, dtype=nd_2d.dtype)
-    for i in range(M):
-        for j in range(L):
-            nz[j // n0, i // 16, i % 16, j % n0] = nd_2d[i, j]
-    return nz
+    nd = np.ascontiguousarray(nd)
+    if n0 is None:
+        n0 = get_nz_n0(np.dtype(nd.dtype).name)
+    batch = nd.shape[:-2]
+    m, n = nd.shape[-2], nd.shape[-1]
+    m1 = (m + 15) // 16
+    n1 = (n + n0 - 1) // n0
+    padded = np.zeros(batch + (m1 * 16, n1 * n0), dtype=nd.dtype)
+    padded[..., :m, :n] = nd
+    blocks = padded.reshape(batch + (m1, 16, n1, n0))
+    offset = len(batch)
+    axes = list(range(offset)) + [offset + 2, offset, offset + 1, offset + 3]
+    return np.ascontiguousarray(blocks.transpose(axes))

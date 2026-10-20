@@ -50,9 +50,8 @@ from matmul_rearrange_util import (
     gen_axes_for_transpose,
     detect_transpose_from_strides,
     nz_to_nd,
-    nz_to_nd_if_needed,
+    nz_to_nd_target,
     get_nz_n0,
-    nz_2d_to_nd,
     nd_to_nz,
 )
 from matmul_torch_util import (
@@ -109,9 +108,8 @@ __all__ = [
     "gen_axes_for_transpose",
     "detect_transpose_from_strides",
     "nz_to_nd",
-    "nz_to_nd_if_needed",
+    "nz_to_nd_target",
     "get_nz_n0",
-    "nz_2d_to_nd",
     "nd_to_nz",
     # quant
     "ceil_div",
