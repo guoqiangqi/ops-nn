@@ -261,7 +261,7 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
     }
     LocalTensor<T> avgOutLocal = uBOutput_.Get<T>();
     __ubuf__ T* dstAddr = (__ubuf__ T*)avgOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
