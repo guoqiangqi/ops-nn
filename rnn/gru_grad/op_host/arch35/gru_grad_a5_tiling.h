@@ -16,12 +16,12 @@
  *  1. 类名加 A5 后缀（GruGradA5Tiling，与基线 GruGradTiling 无 ODR 冲突）；CompileInfo 复用基线
  *     GruGradCompileInfo（字段完全一致）。IMPL_OP_OPTILING(GruGrad)
  *     全工程唯一注册点在 rnn/gru_grad/op_host/gru_grad_tiling.cpp（host 构建不按 SoC 选源，
- *     a3/a5 两套实现以单 TU 收编，运行时按 Ops::Base::IsRegbaseSocVersion 分派）。
+ *     arch22/arch35 目录按 SoC 构建期隔离（本目录仅 ascend950 编译）。
  *  2. 四路 MM tiling GetTiling 后 depthA1/depthB1 钳制为 2（PR357 §3.4：大 H TPipe 槽位超限规避）。
  *  3. GetWorkspaceSize 增加基础 API 路径的扩展段（dGiT/dGhT [TS,3H] 输入 dtype + dhPrevF32 [B,H] /
  *     dwIF32 [3H,I] / dwHF32 [3H,H] / dxF32 [TS,I] fp32），与 kernel InitWorkBuffers 同序。
- *  4. TilingData 用 a3/a5 公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
- *     （struct GruGradTilingData / CutBatchTiling）：单注册点 TU 同时收编 a3/a5 两套 tiling，
+ *  4. TilingData 用基线/A5 公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
+ *     （struct GruGradTilingData / CutBatchTiling）：
  *     共享单一 struct，a3 只消费前段字段。
  */
 #ifndef _GRU_GRAD_A5_TILING_H_
@@ -30,8 +30,8 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h" // a3/a5 公用 TilingData（struct GruGradTilingData）
-#include "../a3/gru_grad_tiling.h" // GruGradCompileInfo（单注册点统一 TilingParse 类型）
+#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h" // 基线/A5 公用 TilingData（struct GruGradTilingData）
+#include "../arch22/gru_grad_tiling.h" // GruGradCompileInfo（单注册点统一 TilingParse 类型）
 
 constexpr uint64_t GRU_GRAD_A5_TILING_KEY = 0;
 

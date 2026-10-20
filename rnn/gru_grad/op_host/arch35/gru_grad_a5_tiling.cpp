@@ -14,9 +14,9 @@
  *
  * 与基线的差异：
  *  1. 类名加 A5 后缀（GruGradA5Tiling）；CompileInfo 复用基线 GruGradCompileInfo（字段一致）。
- *     IMPL_OP_OPTILING(GruGrad) 全工程唯一注册点在 rnn/gru_grad/op_host/gru_grad_tiling.cpp——
+ *     IMPL_OP_OPTILING(GruGrad) 注册点在本文件（arch35 目录随 ascend950 构建编译）——
  *     host 构建不按 SoC 选源（add_modules_sources 的 COMPUTE_UNIT/TILING_DIR 机制在多 SoC 构建下
- *     find_value_by_key 对组合值直接 FATAL），a3/a5 两套实现以单 TU 收编（本文件被注册点
+ *     find_value_by_key 对组合值直接 FATAL），arch22/arch35 目录按 SoC 构建期隔离（本文件为 arch35 注册点
  *     #include），运行时按 Ops::Base::IsRegbaseSocVersion 分派（与仓内 clipped_swiglu 等
  *     arch35 适配算子同模式）。故本文件的 TilingPrepareForGruGradA5 删除（Prepare 统一走基线实现），
  *     仅保留 TilingFunc4GruGradA5 供注册点分派调用。
@@ -26,18 +26,18 @@
  *  3. GetWorkspaceSize 扩展：基线六段 workspace（dGhGm/dGiGm 各 [TS,3H] + hPrevWs [TS,H] +
  *     xRevWs [TS,I] + dhPrevWs/dhFromH 各 [B,H]，输入 dtype）之后，追加基础 API 路径扩展段：
  *     dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] + dwHF32 [3H,H] +
- *     dxF32 [TS,I]（fp32）。段序与 kernel a5/gru_grad_a5.h 的 InitWorkBuffers 逐段对齐（已核对：
+ *     dxF32 [TS,I]（fp32）。段序与 kernel arch35/gru_grad_a5.h 的 InitWorkBuffers 逐段对齐（已核对：
  *     dGhGm→dGiGm→hPrevWs→xRevWs→dhPrevWs→dhFromH→xT[I,TS]→hPrevT[H,TS]→dhPrevF32→dwIF32→dwHF32→dxF32）。
  *     总 workspace 仍含 GetLibApiWorkSpaceSize() 系统段：A5 kernel 无 KFC、不调 GetSysWorkSpacePtr，
  *     系统段预留无害（kernel 从 workspace 起始地址消费用户段）。
  *  4. 命名空间级常量加 GG_A5_ 前缀（与本文件被 #include 进注册点 TU 后的基线 a3 常量防冲突）。
- *  5. include 指向 a3/a5 公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
+ *  5. include 指向基线/A5 公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
  *     （GruGradTilingData/CutBatchTiling，经 gru_grad_a5_tiling.h 引入）。
  *
  * 其他与基线的行为差异：
  *  - DoOpTiling 不再调用 context_->SetScheduleMode(1)：调度模式是 KFC（Matmul 高阶 API）的
  *    框架握手概念，A5 kernel 为基础 API 手驱实现（无 REGIST_MATMUL_OBJ / GetSysWorkSpacePtr），
- *    跨核同步由 a5/gru_grad_a5_sync.h 的显式事件对承担，与调度模式无关，故移除。
+ *    跨核同步由 arch35/gru_grad_a5_sync.h 的显式事件对承担，与调度模式无关，故移除。
  */
 
 #include "gru_grad_a5_tiling.h"
@@ -616,5 +616,11 @@ static ge::graphStatus TilingFunc4GruGradA5(gert::TilingContext* ctx)
     }
     return ge::GRAPH_SUCCESS;
 }
+
+// arch35（ascend950）注册点：本目录 tiling 仅随对应 SoC 构建编译（add_tiling_sources 按
+// TILING_DIR glob），与 arch22/ 互斥。TilingPrepare 共用 arch22 头文件 inline 实现。
+IMPL_OP_OPTILING(GruGrad)
+    .Tiling(TilingFunc4GruGradA5)
+    .TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
 
 } // namespace optiling

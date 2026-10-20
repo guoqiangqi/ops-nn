@@ -18,22 +18,22 @@
  *    get_kernel_source 的缺省查找名，三 SoC 统一）；opFile.value = gru_grad（runtime 按 SoC
  *    定位 kernel/<soc>/gru_grad/ 下的二进制目录，按 SoC 构建各自产出）。
  *  - __NPU_ARCH__ 由 dav_3510 kernel 编译期定义（本机 CANN 头文件 asc/include/c_api/sync/sync.h
- *    等大量使用同一判定），== 3510 走 A5（rnn/gru_grad/op_kernel/a5，基础 API 裸 Mmad/Fixpipe），
- *    否则走 A2/A3（a3/，KFC 高阶 API 基线，语义不变）。
+ *    等大量使用同一判定），== 3510 走 A5（op_kernel/arch35/，基础 API 裸 Mmad/Fixpipe），
+ *    否则走 A2/A3（顶层 gru_grad.h，KFC 高阶 API 基线，语义不变）。
  *  - KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2) 保留在入口：arch35 不自动推导核类型，
  *    缺失即链接期 "auto derivate failed"；A2/A3 上与 KFC 自动推导结果一致（1:2），无害。
  *  - 按 DTYPE_X 实例化 half/float 两份二进制（框架按输入 dtype 分别编译）。
  */
 
 #include "kernel_operator.h"
-// TilingData a3/a5 公用单一声明：op_kernel/gru_grad_tiling_data.h（struct GruGradTilingData），
-// 经 a5/gru_grad_a5.h、a3/gru_grad.h 分别引入；a3 kernel 只消费前段字段，a5 kernel 全量消费。
+// TilingData 基线/A5 公用单一声明：op_kernel/gru_grad_tiling_data.h（struct GruGradTilingData），
+// 经 arch35/gru_grad_a5.h、顶层 gru_grad.h 分别引入；基线 kernel 只消费前段字段，A5 kernel 全量消费。
 // 两分支 REGISTER_TILING_DEFAULT 指向同一类型，合并为函数体顶部一处（每 SoC 只编一个分支，
 // 注册行为不变）。
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 // ---- A5 (dav_3510)：基础 API（裸 Mmad/Fixpipe）路径 -------------------------------------------
-#include "a5/gru_grad_a5.h"
+#include "arch35/gru_grad_a5.h"
 
 #ifndef _GRU_GRAD_A5_GET_TILING_DATA_H_
 #define _GRU_GRAD_A5_GET_TILING_DATA_H_
@@ -52,7 +52,7 @@ __aicore__ inline void GruGradA5LoadTilingData(GM_ADDR src, T* dst, int64_t byte
 #endif
 #else
 // ---- A2/A3 (ascend910b / ascend910_93)：KFC 高阶 API 基线路径（语义不变）-----------------------
-#include "a3/gru_grad.h"
+#include "gru_grad.h"
 #include "lib/matmul_intf.h"
 #endif
 

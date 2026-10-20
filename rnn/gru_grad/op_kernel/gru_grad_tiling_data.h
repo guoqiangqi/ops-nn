@@ -10,15 +10,15 @@
 
 /*!
  * \file gru_grad_tiling_data.h
- * \brief GRU 反向 TilingData —— a3/a5 公用单一声明（struct GruGradTilingData / CutBatchTiling）。
+ * \brief GRU 反向 TilingData —— 基线(arch22)/A5(arch35) 公用单一声明（struct GruGradTilingData / CutBatchTiling）。
  *
  * 消费方与字段使用范围：
- *  - a3 kernel（op_kernel/a3/gru_grad.h，KFC 基线）：只消费前段字段（基础分块 + 四路 TCubeTiling
+ *  - 基线 kernel（op_kernel/gru_grad.h，arch22/ascend910b/910_93，KFC）：只消费前段字段（基础分块 + 四路 TCubeTiling
  *    前的字段）与四路 TCubeTiling；deprecated 的四个 CutBatchTiling（早期 concat [x|h] 方案遗留）
  *    kernel 未消费，保留为字段布局不变量。
- *  - a5 kernel（op_kernel/a5/gru_grad_a5.h，基础 API）：全量消费。
- *  - op_host 两套 tiling 实现（op_host/a3/gru_grad_tiling.cpp、op_host/a5/gru_grad_a5_tiling.cpp，
- *    经单注册点 TU rnn/gru_grad/op_host/gru_grad_tiling.cpp 收编）写同一 struct，host 构建不按
+ *  - A5 kernel（op_kernel/arch35/gru_grad_a5.h，ascend950，基础 API）：全量消费。
+ *  - op_host 两套 tiling 实现（op_host/arch22/gru_grad_tiling.cpp、op_host/arch35/gru_grad_a5_tiling.cpp，
+ *    分属 op_host/arch22/ 与 op_host/arch35/）写同一 struct，host 按 TILING_DIR 构建
  *    SoC 选源，共用本声明无重定义冲突。
  *
  * TCubeTiling 来源按编译侧选择（三棵头文件的 TCubeTiling 布局一致，已逐一 diff 核对）：
@@ -29,8 +29,8 @@
  *    （bisheng 直调恒定义的内置宏，直调无架构宏注入，以它兜底保证 kernel 侧判定命中）。
  *  - host 侧 (g++, op_host 编译)：tiling/tiling_api.h 的 TCubeTiling（与 adv_api 同一规范布局，
  *    以「host 写 / kernel 读」同一 TCubeTiling 字节布局工作）。
- * a5 kernel 侧经 GruGradA5LoadTilingData 字节循环拷贝消费（arch35 无 GET_TILING_DATA_WITH_STRUCT）；
- * a3 kernel 侧走框架 GET_TILING_DATA_WITH_STRUCT（字节 memcpy 语义相同）。
+ * A5 kernel 侧经 GruGradA5LoadTilingData 字节循环拷贝消费（arch35 无 GET_TILING_DATA_WITH_STRUCT）；
+ * 基线 kernel 侧走框架 GET_TILING_DATA_WITH_STRUCT（字节 memcpy 语义相同）。
  */
 #ifndef _GRU_GRAD_TILING_DATA_H_
 #define _GRU_GRAD_TILING_DATA_H_
