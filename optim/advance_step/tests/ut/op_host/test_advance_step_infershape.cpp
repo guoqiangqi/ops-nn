@@ -38,7 +38,10 @@ void ExpectOutputsShapeEquals(const ge::op::AdvanceStep& op, const std::vector<i
 {
     for (size_t i = 0; i < 4; i++) {
         const auto dims = op.GetOutputDesc(i).GetShape().GetDims();
-        EXPECT_EQ(dims.size(), expected.size());
+        if (dims.size() != expected.size()) {
+            EXPECT_EQ(dims.size(), expected.size());
+            return;
+        }
         for (size_t d = 0; d < expected.size(); d++) {
             EXPECT_EQ(dims[d], expected[d]);
         }
@@ -67,15 +70,56 @@ TEST_F(AdvanceStep, AdvanceStep_infershape_case_0)
     ExpectOutputsShapeEquals(op, {NUM_SEQS});
 }
 
-// 4 个 inplace 状态张量输出与 input_tokens 同 shape：2-D 用例
+// 4 个 inplace 状态张量输出与 input_tokens 同 shape：不同长度的 1-D 用例
 TEST_F(AdvanceStep, AdvanceStep_infershape_case_1)
 {
     ge::op::AdvanceStep op;
-    SetAdvanceStepInputs(op, {NUM_SEQS, 9}, {NUM_QUERIES, 1}, {NUM_SEQS, 4});
+    SetAdvanceStepInputs(op, {16}, {4, 1}, {16, 4});
+    op.SetAttr("num_seqs", 16);
+    op.SetAttr("num_queries", 4);
+    op.SetAttr("block_size", 2);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    ExpectOutputsShapeEquals(op, {16});
+}
+
+// Host 形状门负例：0-D（标量）状态张量按 rank 0 拒绝
+TEST_F(AdvanceStep, AdvanceStep_infershape_reject_rank0)
+{
+    ge::op::AdvanceStep op;
+    SetAdvanceStepInputs(op, {}, {NUM_QUERIES, 1}, {NUM_SEQS, 4});
     op.SetAttr("num_seqs", NUM_SEQS);
     op.SetAttr("num_queries", NUM_QUERIES);
     op.SetAttr("block_size", BLOCK_SIZE);
 
-    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
-    ExpectOutputsShapeEquals(op, {NUM_SEQS, 9});
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// Host 形状门负例：状态张量第一维长度不一致
+TEST_F(AdvanceStep, AdvanceStep_infershape_reject_length_mismatch)
+{
+    ge::op::AdvanceStep op;
+    op.UpdateInputDesc("input_tokens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("sampled_token_ids", create_desc({NUM_QUERIES, 1}, ge::DT_INT64));
+    op.UpdateInputDesc("input_positions", create_desc({NUM_SEQS + 1}, ge::DT_INT64));
+    op.UpdateInputDesc("seq_lens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("slot_mapping", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("block_tables", create_desc({NUM_SEQS, 4}, ge::DT_INT64));
+    op.SetAttr("num_seqs", NUM_SEQS);
+    op.SetAttr("num_queries", NUM_QUERIES);
+    op.SetAttr("block_size", BLOCK_SIZE);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// Host 形状门负例：blockTables 秩不为 2
+TEST_F(AdvanceStep, AdvanceStep_infershape_reject_bt_rank)
+{
+    ge::op::AdvanceStep op;
+    SetAdvanceStepInputs(op, {NUM_SEQS}, {NUM_QUERIES, 1}, {NUM_SEQS});
+    op.SetAttr("num_seqs", NUM_SEQS);
+    op.SetAttr("num_queries", NUM_QUERIES);
+    op.SetAttr("block_size", BLOCK_SIZE);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
 }

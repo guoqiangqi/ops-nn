@@ -26,12 +26,95 @@ static constexpr int64_t IDX_2 = 2;
 static constexpr int64_t IDX_3 = 3;
 static constexpr int64_t IDX_4 = 4;
 static constexpr int64_t IDX_5 = 5;
+static constexpr int64_t IDX_6 = 6;
+static constexpr int64_t IDX_7 = 7;
 
 static constexpr size_t SIZE_2 = 2;
+
+// Host 形状门辅助：描述符含未知 rank 标记(-2)时跳过该输入的全部检查
+static bool HasUnknownRankMark(const gert::Shape* shape)
+{
+    for (size_t i = 0; i < shape->GetDimNum(); i++) {
+        if (shape->GetDim(i) == ge::UNKNOWN_DIM_NUM) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Host 形状门（GE 图模式早期校验）：rank、空 Tensor 与状态张量跨输入一致性。
+// 仅覆盖路径无关的可判定子集；动态 shape(-1) 跳过取值检查，未知 rank(-2) 跳过
+// 全部检查，V1/V2 路径相关的完整形状约束仍由 tiling 阶段校验。
+static ge::graphStatus CheckAdvanceStepInputShape(gert::InferShapeContext* context)
+{
+    // 必选 1-D 状态张量：input_tokens/input_positions/seq_lens/slot_mapping
+    for (int64_t idx : {IDX_0, IDX_2, IDX_3, IDX_4}) {
+        auto shape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+        if (HasUnknownRankMark(shape)) {
+            continue;
+        }
+        if (shape->GetDimNum() != 1) {
+            OP_LOGE(context, "input %ld must be 1-D, got rank %zu.", idx, shape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        if (shape->GetDim(0) == 0) {
+            OP_LOGE(context, "input %ld does not support empty tensor.", idx);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    // 必选 2-D 张量：sampled_token_ids/block_tables
+    for (int64_t idx : {IDX_1, IDX_5}) {
+        auto shape = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+        if (HasUnknownRankMark(shape)) {
+            continue;
+        }
+        if (shape->GetDimNum() != SIZE_2) {
+            OP_LOGE(context, "input %ld must be 2-D, got rank %zu.", idx, shape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        if (shape->GetDim(0) == 0 || shape->GetDim(1) == 0) {
+            OP_LOGE(context, "input %ld does not support empty tensor.", idx);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    // 可选输入：使用 GetOptionalInputShape 按实例化状态访问（未连接返回 nullptr，
+    // 直接 GetInputShape 会越过已连接实例布局造成越界）；已连接时校验 rank
+    auto specShape = context->GetOptionalInputShape(IDX_6);
+    if (specShape != nullptr && !HasUnknownRankMark(specShape) && specShape->GetDimNum() != SIZE_2) {
+        OP_LOGE(context, "input %ld must be 2-D, got rank %zu.", IDX_6, specShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    auto accShape = context->GetOptionalInputShape(IDX_7);
+    if (accShape != nullptr && !HasUnknownRankMark(accShape) && accShape->GetDimNum() != 1) {
+        OP_LOGE(context, "input %ld must be 1-D, got rank %zu.", IDX_7, accShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    // 跨输入一致性：4 个状态张量的第一维取具体值时应一致（V1=numSeqs，V2=numSeqs*(1+specNum)）
+    int64_t refDim0 = -1;
+    for (int64_t idx : {IDX_0, IDX_2, IDX_3, IDX_4}) {
+        auto shape = context->GetInputShape(idx);
+        if (shape->GetDimNum() == 1 && shape->GetDim(0) >= 0) {
+            if (refDim0 < 0) {
+                refDim0 = shape->GetDim(0);
+            } else if (shape->GetDim(0) != refDim0) {
+                OP_LOGE(context, "1-D state tensors must share the same length, input 0 is %ld but input %ld is %ld.",
+                        refDim0, idx, shape->GetDim(0));
+                return ge::GRAPH_FAILED;
+            }
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus InferShape4AdvanceStep(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "Begin to do InferShape4AdvanceStep");
+
+    if (CheckAdvanceStepInputShape(context) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     // get input shapes
     auto x1Shape = context->GetInputShape(IDX_0);

@@ -46,3 +46,44 @@ TEST(AdvanceStepGraphInfer, RejectsNullContext)
 {
     EXPECT_EQ(ops::InferDataType4AdvanceStep(nullptr), ge::GRAPH_FAILED);
 }
+
+// Host dtype 门负例：必选输入非 INT64 直接拒绝
+TEST(AdvanceStepGraphInfer, InferDataTypeRejectsNonInt64)
+{
+    gert::OpInferDataTypeContextBuilder builder;
+    builder.OpType("AdvanceStep").OpName("AdvanceStep");
+    builder.IONum(8, 4);
+    builder.InputTensorDesc(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
+    for (size_t i = 1; i < 8; i++) {
+        builder.InputTensorDesc(i, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    for (size_t i = 0; i < 4; i++) {
+        builder.OutputTensorDesc(i, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = builder.Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(ops::InferDataType4AdvanceStep(context), ge::GRAPH_FAILED);
+}
+
+// Host dtype 门负例：已连接的可选输入非 INT64 拒绝，未连接（DT_UNDEFINED）放行
+TEST(AdvanceStepGraphInfer, InferDataTypeRejectsNonInt64Optional)
+{
+    gert::OpInferDataTypeContextBuilder builder;
+    builder.OpType("AdvanceStep").OpName("AdvanceStep");
+    builder.IONum(8, 4);
+    for (size_t i = 0; i < 6; i++) {
+        builder.InputTensorDesc(i, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    builder.InputTensorDesc(6, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(7, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND);
+    for (size_t i = 0; i < 4; i++) {
+        builder.OutputTensorDesc(i, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = builder.Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+
+    EXPECT_EQ(ops::InferDataType4AdvanceStep(context), ge::GRAPH_FAILED);
+}
