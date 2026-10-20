@@ -123,3 +123,44 @@ TEST_F(AdvanceStep, AdvanceStep_infershape_reject_bt_rank)
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
 }
+
+// Host 形状门与 tiling 宽容度对齐：空可选张量（numel==0，任意 rank）视为未传入，
+// 跳过 rank 检查回落 V1（tiling CheckOptionalShapeExisting 同口径），门必须放行
+TEST_F(AdvanceStep, AdvanceStep_infershape_allows_empty_optional_any_rank)
+{
+    ge::op::AdvanceStep op;
+    op.UpdateInputDesc("input_tokens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("sampled_token_ids", create_desc({NUM_QUERIES, 1}, ge::DT_INT64));
+    op.UpdateInputDesc("input_positions", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("seq_lens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("slot_mapping", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("block_tables", create_desc({NUM_SEQS, 4}, ge::DT_INT64));
+    // spec_token 传 1-D 空张量 (0,)：numel==0 → 视为未传入，rank 1 不应被拒
+    op.UpdateInputDesc("spec_token", create_desc({0}, ge::DT_INT64));
+    op.UpdateInputDesc("accepted_num", create_desc({0}, ge::DT_INT64));
+    op.SetAttr("num_seqs", NUM_SEQS);
+    op.SetAttr("num_queries", NUM_QUERIES);
+    op.SetAttr("block_size", BLOCK_SIZE);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+// Host 形状门负例：已传入（非空）的可选 spec_token 秩不为 2
+TEST_F(AdvanceStep, AdvanceStep_infershape_reject_spec_rank)
+{
+    ge::op::AdvanceStep op;
+    op.UpdateInputDesc("input_tokens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("sampled_token_ids", create_desc({NUM_QUERIES, 1}, ge::DT_INT64));
+    op.UpdateInputDesc("input_positions", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("seq_lens", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("slot_mapping", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.UpdateInputDesc("block_tables", create_desc({NUM_SEQS, 4}, ge::DT_INT64));
+    // spec_token 非空 (8,2,1) rank 3：已传入，tiling CheckOptionalInputs 会拒，门同样拒
+    op.UpdateInputDesc("spec_token", create_desc({NUM_SEQS, 2, 1}, ge::DT_INT64));
+    op.UpdateInputDesc("accepted_num", create_desc({NUM_SEQS}, ge::DT_INT64));
+    op.SetAttr("num_seqs", NUM_SEQS);
+    op.SetAttr("num_queries", NUM_QUERIES);
+    op.SetAttr("block_size", BLOCK_SIZE);
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}

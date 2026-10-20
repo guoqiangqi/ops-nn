@@ -67,8 +67,9 @@ TEST(AdvanceStepGraphInfer, InferDataTypeRejectsNonInt64)
     EXPECT_EQ(ops::InferDataType4AdvanceStep(context), ge::GRAPH_FAILED);
 }
 
-// Host dtype 门负例：已连接的可选输入非 INT64 拒绝，未连接（DT_UNDEFINED）放行
-TEST(AdvanceStepGraphInfer, InferDataTypeRejectsNonInt64Optional)
+// Host dtype 门与 tiling 宽容度对齐：可选输入 dtype 不在门内校验
+// （tiling 按存在性 numel>0 判定后才查，空张量任意 dtype 视为未传入回落 V1）
+TEST(AdvanceStepGraphInfer, InferDataTypeDefersOptionalDtypeToTiling)
 {
     gert::OpInferDataTypeContextBuilder builder;
     builder.OpType("AdvanceStep").OpName("AdvanceStep");
@@ -85,5 +86,5 @@ TEST(AdvanceStepGraphInfer, InferDataTypeRejectsNonInt64Optional)
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
 
-    EXPECT_EQ(ops::InferDataType4AdvanceStep(context), ge::GRAPH_FAILED);
+    EXPECT_EQ(ops::InferDataType4AdvanceStep(context), ge::GRAPH_SUCCESS);
 }

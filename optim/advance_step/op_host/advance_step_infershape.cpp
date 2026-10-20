@@ -31,6 +31,26 @@ static constexpr int64_t IDX_7 = 7;
 
 static constexpr size_t SIZE_2 = 2;
 
+// Host 形状门辅助：与 tiling CheckOptionalShapeExisting 同口径的"存在性"判定——
+// 任一维度为负（未知 -1 / 未知 rank -2）时无法证明非空，跳过检查（不比 tiling 更严格）；
+// 全部维度具体时 numel>0 才视为"已传入"，空张量（任意 rank）= 未传入，tiling 侧
+// 跳过全部可选校验并回落 V1，门必须同样放行
+static bool IsConcreteNonEmptyOptional(const gert::Shape* shape)
+{
+    if (shape == nullptr) {
+        return false;
+    }
+    int64_t numel = 1;
+    for (size_t i = 0; i < shape->GetDimNum(); i++) {
+        const int64_t dim = shape->GetDim(i);
+        if (dim < 0) {
+            return false;
+        }
+        numel *= dim;
+    }
+    return numel > 0;
+}
+
 // Host 形状门辅助：描述符含未知 rank 标记(-2)时跳过该输入的全部检查
 static bool HasUnknownRankMark(const gert::Shape* shape)
 {
@@ -80,14 +100,16 @@ static ge::graphStatus CheckAdvanceStepInputShape(gert::InferShapeContext* conte
         }
     }
     // 可选输入：使用 GetOptionalInputShape 按实例化状态访问（未连接返回 nullptr，
-    // 直接 GetInputShape 会越过已连接实例布局造成越界）；已连接时校验 rank
+    // 直接 GetInputShape 会越过已连接实例布局造成越界）。存在性判定与 tiling
+    // CheckOptionalShapeExisting 同口径：空张量（numel==0，任意 rank）视为未传入，
+    // 跳过检查回落 V1；仅在已传入且 rank 已知时校验 rank（不比 tiling 更严格）
     auto specShape = context->GetOptionalInputShape(IDX_6);
-    if (specShape != nullptr && !HasUnknownRankMark(specShape) && specShape->GetDimNum() != SIZE_2) {
+    if (IsConcreteNonEmptyOptional(specShape) && specShape->GetDimNum() != SIZE_2) {
         OP_LOGE(context, "input %ld must be 2-D, got rank %zu.", IDX_6, specShape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
     auto accShape = context->GetOptionalInputShape(IDX_7);
-    if (accShape != nullptr && !HasUnknownRankMark(accShape) && accShape->GetDimNum() != 1) {
+    if (IsConcreteNonEmptyOptional(accShape) && accShape->GetDimNum() != 1) {
         OP_LOGE(context, "input %ld must be 1-D, got rank %zu.", IDX_7, accShape->GetDimNum());
         return ge::GRAPH_FAILED;
     }
