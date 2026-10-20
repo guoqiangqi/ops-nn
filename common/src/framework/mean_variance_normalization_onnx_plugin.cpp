@@ -38,7 +38,8 @@ static Status UpdateAttrFromOnnx(const ge::Operator& op_src, MeanVarianceNormali
                     }
                     if (attr.value("name", "") == "axes" && attr.value("type", 0) == 7) {
                         node_attr.set_axes_flag = true;
-                        const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                        const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                                   json::array();
                         for (const auto& v : ints_arr) {
                             node_attr.v_axes.push_back(v.get<int64_t>());
                         }

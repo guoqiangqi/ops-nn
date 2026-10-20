@@ -156,10 +156,9 @@ TEST(OnnxCompressPluginTest, IgnoreAxisWithMismatchedType)
 // 且无关属性（名不匹配）被忽略、不影响结果
 TEST(OnnxCompressPluginTest, LastAxisWinsWhenDuplicated)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":1},)"
-        R"({"name":"batch_dims","type":2,"i":9},)"
-        R"({"name":"axis","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},)"
+                                               R"({"name":"batch_dims","type":2,"i":9},)"
+                                               R"({"name":"axis","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("compress");
 
     EXPECT_EQ(domi::parseParamsCompress(op_src, op_dest), domi::SUCCESS);

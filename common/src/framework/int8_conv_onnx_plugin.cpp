@@ -51,7 +51,8 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const ge::Operator& op_src, ge::Operator
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "strides" && attr.value("type", 0) == 7) {
                         for (const auto& v : ints_arr) {
                             tbeAttr.strides.push_back(v.get<int64_t>());
@@ -112,7 +113,6 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const ge::Operator& op_src, ge::Operator
 
 static Status ParseParamsInt8Conv(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-
     op_dest.DynamicInputRegister("x", 3);
     op_dest.DynamicOutputRegister("output", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Conv");

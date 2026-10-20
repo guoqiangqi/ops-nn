@@ -149,9 +149,8 @@ TEST(OnnxNpuLstmPluginTest, DirectionNonOneKeepsUnidirectional)
 // 其余属性（train）不受影响
 TEST(OnnxNpuLstmPluginTest, IgnoreDirectionWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"direction","type":3,"s":"REDIRECTIONAL"},)"
-        R"({"name":"train","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"direction","type":3,"s":"REDIRECTIONAL"},)"
+                                               R"({"name":"train","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("npu_lstm");
     std::string direction;
     bool is_training = false;
@@ -166,8 +165,7 @@ TEST(OnnxNpuLstmPluginTest, IgnoreDirectionWithMismatchedType)
 // 场景4：flagSeq 的 type 不是 INT（误标为 STRING）——按缺失处理，flag_seq 保持 false
 TEST(OnnxNpuLstmPluginTest, IgnoreFlagSeqWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"flagSeq","type":3,"s":"1"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"flagSeq","type":3,"s":"1"}]})");
     ge::Operator op_dest = CreateOperator("npu_lstm");
     bool flag_seq = true;
 

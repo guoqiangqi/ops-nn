@@ -70,9 +70,8 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // 场景1：正常解析——ignore_index=5（int64）与 reduction="mean"（std::string）均写出
 TEST(OnnxSoftmaxCrossEntropyLossPluginTest, ParseIgnoreIndexAndReduction)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"ignore_index","type":2,"i":5},)"
-        R"({"name":"reduction","type":3,"s":"mean"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"ignore_index","type":2,"i":5},)"
+                                               R"({"name":"reduction","type":3,"s":"mean"}]})");
     ge::Operator op_dest = CreateOperator("sce_loss");
 
     EXPECT_EQ(domi::ParseParamsSoftmaxCrossEntropyLoss(op_src, op_dest), domi::SUCCESS);
@@ -83,9 +82,8 @@ TEST(OnnxSoftmaxCrossEntropyLossPluginTest, ParseIgnoreIndexAndReduction)
 // 场景1/4：负值原样透传——ignore_index=-1（ONNX 默认值）与 reduction="sum"
 TEST(OnnxSoftmaxCrossEntropyLossPluginTest, ParseNegativeIgnoreIndexAndSumReduction)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"ignore_index","type":2,"i":-1},)"
-        R"({"name":"reduction","type":3,"s":"sum"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"ignore_index","type":2,"i":-1},)"
+                                               R"({"name":"reduction","type":3,"s":"sum"}]})");
     ge::Operator op_dest = CreateOperator("sce_loss");
 
     EXPECT_EQ(domi::ParseParamsSoftmaxCrossEntropyLoss(op_src, op_dest), domi::SUCCESS);
@@ -142,9 +140,8 @@ TEST(OnnxSoftmaxCrossEntropyLossPluginTest, ParseZeroWhenFieldsOmitted)
 // 均不写出（GetAttr 失败），返回 SUCCESS
 TEST(OnnxSoftmaxCrossEntropyLossPluginTest, IgnoreAttributesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"ignore_index","type":1,"i":3,"f":"3.0"},)"
-        R"({"name":"reduction","type":2,"i":1,"s":"mean"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"ignore_index","type":1,"i":3,"f":"3.0"},)"
+                                               R"({"name":"reduction","type":2,"i":1,"s":"mean"}]})");
     ge::Operator op_dest = CreateOperator("sce_loss");
 
     EXPECT_EQ(domi::ParseParamsSoftmaxCrossEntropyLoss(op_src, op_dest), domi::SUCCESS);

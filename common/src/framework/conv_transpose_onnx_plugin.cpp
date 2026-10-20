@@ -119,7 +119,8 @@ static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator&
                     if (!attr.is_object()) {
                         continue;
                     }
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr.value("type", 0) == 7) {
                         if (attr.value("name", "") == "strides") {
                             SetIntListValue(ints_arr, strides_list);
@@ -185,7 +186,8 @@ static Status SetAttrToOpConvTranspose(const ge::Operator& op_src, ge::Operator&
     }
     if (!out_shape_list.empty()) {
         if ((int)out_shape_list.size() < out_len) {
-            OP_LOGE(op_name.GetString(), "attr output shape size[%d] should >= [%d]", (int)out_shape_list.size(), out_len);
+            OP_LOGE(op_name.GetString(), "attr output shape size[%d] should >= [%d]", (int)out_shape_list.size(),
+                    out_len);
             return FAILED;
         }
         int offset = (int)out_shape_list.size() - out_len;

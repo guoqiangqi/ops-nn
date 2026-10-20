@@ -30,7 +30,8 @@ static Status ParseParamsInt8GivenIntTensorFill(const ge::Operator& op_src, ge::
                     if (!attr.is_object()) {
                         continue;
                     }
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr.value("name", "") == "values") {
                         for (const auto& v : ints_arr) {
                             vals.push_back(static_cast<int32_t>(v.get<int64_t>()));

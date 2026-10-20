@@ -125,9 +125,8 @@ TEST(OnnxInstanceNormalizationPluginTest, IgnoreEpsilonWithMismatchedType)
 // 场景4：同名属性重复出现——后者生效（迁移前按 attribute 顺序遍历覆盖）
 TEST(OnnxInstanceNormalizationPluginTest, DuplicateEpsilonLastOneWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"epsilon","type":1,"f":"0.5"},)"
-        R"({"name":"epsilon","type":1,"f":"0.25"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":1,"f":"0.5"},)"
+                                               R"({"name":"epsilon","type":1,"f":"0.25"}]})");
     ge::Operator op_dest = CreateOperator("instance_norm");
     float epsilon = 0.0f;
 

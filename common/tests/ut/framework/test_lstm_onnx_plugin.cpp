@@ -46,9 +46,8 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——direction 生效；hidden_size 属性出现但迁移前不赋值，仍为 0（历史行为）
 TEST(OnnxLSTMPluginTest, ParseDirectionAndKeepHistoricalHiddenSize)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":2,"i":64},)"
-        R"({"name":"direction","type":3,"s":"bidirectional"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":2,"i":64},)"
+                                               R"({"name":"direction","type":3,"s":"bidirectional"}]})");
     ge::Operator op_dest = CreateOperator("lstm");
     int32_t hidden_size = -1;
     std::string direction;
@@ -153,9 +152,8 @@ TEST(OnnxLSTMPluginTest, ParseEmptyDirectionWhenSFieldOmitted)
 // 场景4：同名 direction 重复出现——后出现者生效
 TEST(OnnxLSTMPluginTest, LaterDuplicateDirectionWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"direction","type":3,"s":"forward"},)"
-        R"({"name":"direction","type":3,"s":"bidirectional"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"direction","type":3,"s":"forward"},)"
+                                               R"({"name":"direction","type":3,"s":"bidirectional"}]})");
     ge::Operator op_dest = CreateOperator("lstm");
     std::string direction;
 

@@ -39,7 +39,6 @@ enum OnnxDataType {
     BFLOAT_16 = 16
 };
 
-
 // base64 解码（raw_data 按 protobuf JSON 约定以 base64 承载）
 static std::vector<uint8_t> Base64Decode(const std::string& in)
 {
@@ -50,7 +49,7 @@ static std::vector<uint8_t> Base64Decode(const std::string& in)
     for (char c : in) {
         size_t pos = kChars.find(c);
         if (pos == std::string::npos) {
-            continue;  // 跳过 '=' 与非法字符
+            continue; // 跳过 '=' 与非法字符
         }
         val = (val << 6) + static_cast<uint32_t>(pos);
         valb += 6;
@@ -80,29 +79,33 @@ static uint8_t* ParseTensorValue(const json& tp, std::vector<uint8_t>& buffer)
     int32_t data_type = tp.value("data_type", 0);
     OP_LOGD("ConstantOfShape", "Datatype[%d.]", data_type);
     switch (data_type) {
-        case 7: {  // INT64
-            const json& arr = (tp.contains("int64_data") && tp["int64_data"].is_array()) ? tp["int64_data"] : json::array();
+        case 7: { // INT64
+            const json& arr = (tp.contains("int64_data") && tp["int64_data"].is_array()) ? tp["int64_data"] :
+                                                                                           json::array();
             std::vector<int64_t> tmp = arr.get<std::vector<int64_t>>();
             const uint8_t* raw = reinterpret_cast<const uint8_t*>(tmp.data());
             buffer.assign(raw, raw + tmp.size() * sizeof(int64_t));
             return buffer.data();
         }
-        case 6: {  // INT32
-            const json& arr = (tp.contains("int32_data") && tp["int32_data"].is_array()) ? tp["int32_data"] : json::array();
+        case 6: { // INT32
+            const json& arr = (tp.contains("int32_data") && tp["int32_data"].is_array()) ? tp["int32_data"] :
+                                                                                           json::array();
             std::vector<int32_t> tmp = arr.get<std::vector<int32_t>>();
             const uint8_t* raw = reinterpret_cast<const uint8_t*>(tmp.data());
             buffer.assign(raw, raw + tmp.size() * sizeof(int32_t));
             return buffer.data();
         }
-        case 1: {  // FLOAT
-            const json& arr = (tp.contains("float_data") && tp["float_data"].is_array()) ? tp["float_data"] : json::array();
+        case 1: { // FLOAT
+            const json& arr = (tp.contains("float_data") && tp["float_data"].is_array()) ? tp["float_data"] :
+                                                                                           json::array();
             std::vector<float> tmp = arr.get<std::vector<float>>();
             const uint8_t* raw = reinterpret_cast<const uint8_t*>(tmp.data());
             buffer.assign(raw, raw + tmp.size() * sizeof(float));
             return buffer.data();
         }
-        case 11: {  // DOUBLE
-            const json& arr = (tp.contains("double_data") && tp["double_data"].is_array()) ? tp["double_data"] : json::array();
+        case 11: { // DOUBLE
+            const json& arr = (tp.contains("double_data") && tp["double_data"].is_array()) ? tp["double_data"] :
+                                                                                             json::array();
             std::vector<double> tmp = arr.get<std::vector<double>>();
             const uint8_t* raw = reinterpret_cast<const uint8_t*>(tmp.data());
             buffer.assign(raw, raw + tmp.size() * sizeof(double));
@@ -200,7 +203,7 @@ static Status ParseOpToGraphConstantOfShape(const Operator& op, Graph& graph)
     auto fill = op::Fill((ori_name + "_Fill").c_str()).set_input_dims(data0).set_input_value(data1);
 
     std::vector<Operator> inputs{data0};
-    std::vector<std::pair<Operator, std::vector<size_t> > > output_indexs;
+    std::vector<std::pair<Operator, std::vector<size_t>>> output_indexs;
     output_indexs.emplace_back(fill, vector<std::size_t>{0});
     graph.SetInputs(inputs).SetOutputs(output_indexs);
     return SUCCESS;

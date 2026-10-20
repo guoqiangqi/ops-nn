@@ -17,7 +17,8 @@
  *   - alpha / beta 仅当 type=FLOAT 时生效（类型不符按缺失处理，取默认值）；
  *     FLOAT 而 f 字段缺省时按 0.0 取值（proto3 零值省略语义，会覆盖默认值）；
  *   - 非法 attribute JSON：返回 FAILED。
- * include 相对路径按仓内实际 UT 目录调整（建议放置：activation/hard_sigmoid/tests/ut/framework/test_hard_sigmoid_onnx_plugin.cpp）。
+ * include 相对路径按仓内实际 UT
+ * 目录调整（建议放置：activation/hard_sigmoid/tests/ut/framework/test_hard_sigmoid_onnx_plugin.cpp）。
  */
 
 #include <gtest/gtest.h>
@@ -140,8 +141,7 @@ TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenAttributeJsonInvalid)
 // 场景4：f 以数字形态承载（与"f 是字符串"的承载约定不符）——返回 FAILED
 TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenFOfNumberForm)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":0.006712345872074366}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":0.006712345872074366}]})");
     ge::Operator op_dest = CreateOperator("hardsigmoid");
 
     EXPECT_EQ(domi::parse_params_hard_sigmoid(op_src, op_dest), domi::FAILED);
@@ -150,8 +150,7 @@ TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenFOfNumberForm)
 // 场景4：f 为字符串但取值非法——返回 FAILED
 TEST(OnnxHardSigmoidPluginTest, ReturnFailedWhenAlphaInvalidString)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"not_a_float"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"not_a_float"}]})");
     ge::Operator op_dest = CreateOperator("hardsigmoid");
 
     EXPECT_EQ(domi::parse_params_hard_sigmoid(op_src, op_dest), domi::FAILED);

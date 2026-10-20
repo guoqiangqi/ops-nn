@@ -102,8 +102,9 @@ static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
                         if (shift <= FIXED_SHIFT_VALUE_MAX && shift >= FIXED_SHIFT_VALUE_MIN) {
                             fixed_shift_value = shift;
                         } else {
-                            OP_LOGW(op_name.GetString(), "fixed_shift_value %ld is out of range [%ld, %ld], use default %ld.",
-                                    shift, FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX, FIXED_SHIFT_VALUE_DEFAULT);
+                            OP_LOGW(op_name.GetString(),
+                                    "fixed_shift_value %ld is out of range [%ld, %ld], use default %ld.", shift,
+                                    FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX, FIXED_SHIFT_VALUE_DEFAULT);
                         }
                     }
                 }

@@ -123,10 +123,9 @@ TEST(OnnxGatherElementsPluginTest, IgnoreAxisWithMismatchedType)
 // 无关属性（名不匹配）被忽略
 TEST(OnnxGatherElementsPluginTest, LastAxisWinsWhenDuplicated)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":2},)"
-        R"({"name":"batch_dims","type":2,"i":9},)"
-        R"({"name":"axis","type":2,"i":-1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":2},)"
+                                               R"({"name":"batch_dims","type":2,"i":9},)"
+                                               R"({"name":"axis","type":2,"i":-1}]})");
     ge::Operator op_dest = CreateOperator("gather_elements");
 
     EXPECT_EQ(domi::ParseParamsGatherElements(op_src, op_dest), domi::SUCCESS);

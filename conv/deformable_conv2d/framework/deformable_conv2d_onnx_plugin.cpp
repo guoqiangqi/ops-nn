@@ -47,7 +47,8 @@ static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Ope
                     if (!attr.is_object()) {
                         continue;
                     }
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr.value("name", "") == "strides" && attr.value("type", 0) == 7) {
                         for (const auto& v : ints_arr) {
                             strides.push_back(static_cast<int>(v.get<int64_t>()));

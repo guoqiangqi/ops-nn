@@ -116,8 +116,7 @@ TEST(OnnxLpNormalizationPluginTest, UseDefaultsWhenNoAttributeKey)
 // 场景4：proto3 零值缺键——属性在但 "i" 键缺省时按 0 处理，不回落默认值 -1 / 2
 TEST(OnnxLpNormalizationPluginTest, ZeroValueWithoutIKey)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2},{"name":"p","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2},{"name":"p","type":2}]})");
     ge::Operator op_dest = CreateOperator("lp_norm");
     int32_t axis = -1;
     int32_t p = 2;

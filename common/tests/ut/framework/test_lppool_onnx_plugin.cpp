@@ -103,12 +103,11 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // （[0,0,1,1]→[0,1,0,1]），auto_pad 映射为 padding_mode=SAME，dims=2、trans_2d=false、p=1
 TEST(OnnxLpPoolPluginTest, Parse2DAttributesAllSet)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME_UPPER"},)"
-        R"({"name":"kernel_shape","type":7,"ints":[2,3]},)"
-        R"({"name":"strides","type":7,"ints":[2,2]},)"
-        R"({"name":"pads","type":7,"ints":[0,0,1,1]},)"
-        R"({"name":"p","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME_UPPER"},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[2,3]},)"
+                                               R"({"name":"strides","type":7,"ints":[2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[0,0,1,1]},)"
+                                               R"({"name":"p","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("lppool");
 
     EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
@@ -126,8 +125,7 @@ TEST(OnnxLpPoolPluginTest, Parse2DAttributesAllSet)
 // {1,1,1,1}、pads 补 {0,0,0,0}，p 取默认 2
 TEST(OnnxLpPoolPluginTest, UseDefaultsWhenOptionalAttributesMissing)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]}]})");
     ge::Operator op_dest = CreateOperator("lppool");
 
     EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
@@ -144,12 +142,11 @@ TEST(OnnxLpPoolPluginTest, UseDefaultsWhenOptionalAttributesMissing)
 // ksize [3]→[1,1,3,1]、strides [2]→[1,1,2,1]、pads [1,1]→[1,1,0,0]
 TEST(OnnxLpPoolPluginTest, Parse1DAttributesKeepsTrans2d)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"auto_pad","type":3,"s":"VALID"},)"
-        R"({"name":"kernel_shape","type":7,"ints":[3]},)"
-        R"({"name":"strides","type":7,"ints":[2]},)"
-        R"({"name":"pads","type":7,"ints":[1,1]},)"
-        R"({"name":"p","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3,"s":"VALID"},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[3]},)"
+                                               R"({"name":"strides","type":7,"ints":[2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,1]},)"
+                                               R"({"name":"p","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("lppool");
 
     EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
@@ -165,11 +162,10 @@ TEST(OnnxLpPoolPluginTest, Parse1DAttributesKeepsTrans2d)
 // pads 6 元素交错重排 [1,2,3,4,5,6]→[1,4,2,5,3,6]；dims=3、trans_2d=false
 TEST(OnnxLpPoolPluginTest, Parse3DAttributesPassthrough)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME_LOWER"},)"
-        R"({"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
-        R"({"name":"strides","type":7,"ints":[1,1,1]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME_LOWER"},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[2,2,2]},)"
+                                               R"({"name":"strides","type":7,"ints":[1,1,1]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]}]})");
     ge::Operator op_dest = CreateOperator("lppool");
 
     EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
@@ -188,8 +184,7 @@ TEST(OnnxLpPoolPluginTest, ParseAutoPadMapping)
         const char* auto_pad;
         const char* padding_mode;
     };
-    const Case cases[] = {
-        {"NOTSET", "CALCULATED"}, {"SAME_UPPER", "SAME"}, {"SAME_LOWER", "SAME"}, {"VALID", "VALID"}};
+    const Case cases[] = {{"NOTSET", "CALCULATED"}, {"SAME_UPPER", "SAME"}, {"SAME_LOWER", "SAME"}, {"VALID", "VALID"}};
     for (const auto& c : cases) {
         const std::string attrs = std::string(R"({"attribute":[{"name":"auto_pad","type":3,"s":")") + c.auto_pad +
                                   R"("},{"name":"kernel_shape","type":7,"ints":[2,2]}]})";
@@ -207,27 +202,23 @@ TEST(OnnxLpPoolPluginTest, ReturnFailedWhenAutoPadNotInMapping)
     ge::Operator op_dest = CreateOperator("lppool");
 
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME"},)"
-            R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3,"s":"SAME"},)"
+                                                   R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"auto_pad","type":3,"s":"notset"},)"
-            R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3,"s":"notset"},)"
+                                                   R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"auto_pad","type":3},)"
-            R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":3},)"
+                                                   R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"auto_pad","type":7,"ints":[1]},)"
-            R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"auto_pad","type":7,"ints":[1]},)"
+                                                   R"({"name":"kernel_shape","type":7,"ints":[2,2]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
 }
@@ -252,8 +243,7 @@ TEST(OnnxLpPoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalidDims)
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
@@ -262,14 +252,12 @@ TEST(OnnxLpPoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalidDims)
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":2,"i":2}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-            R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                                   R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
 }
@@ -279,16 +267,14 @@ TEST(OnnxLpPoolPluginTest, ReturnFailedWhenKernelShapeMissingOrInvalidDims)
 TEST(OnnxLpPoolPluginTest, ParityOfPadsListLength)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-            R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                                   R"({"name":"pads","type":7,"ints":[1,2,3]}]})");
         ge::Operator op_dest = CreateOperator("lppool");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-            R"({"name":"pads","type":7,"ints":[]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                                   R"({"name":"pads","type":7,"ints":[]}]})");
         ge::Operator op_dest = CreateOperator("lppool");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
         ExpectInt64VecAttr(op_dest, "pads", {0, 0, 0, 0});
@@ -300,11 +286,10 @@ TEST(OnnxLpPoolPluginTest, ParityOfPadsListLength)
 TEST(OnnxLpPoolPluginTest, ParseZeroIntKeysAndIgnoredCeilModeDilations)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-            R"({"name":"ceil_mode","type":2,"i":1},)"
-            R"({"name":"dilations","type":7,"ints":[3,3]},)"
-            R"({"name":"p","type":2}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                                   R"({"name":"ceil_mode","type":2,"i":1},)"
+                                                   R"({"name":"dilations","type":7,"ints":[3,3]},)"
+                                                   R"({"name":"p","type":2}]})");
         ge::Operator op_dest = CreateOperator("lppool");
         std::string ceil_mode;
         int32_t dilations = 0;
@@ -315,9 +300,8 @@ TEST(OnnxLpPoolPluginTest, ParseZeroIntKeysAndIgnoredCeilModeDilations)
         EXPECT_EQ(op_dest.GetAttr("dilations", dilations), ge::GRAPH_FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-            R"({"name":"p","type":2,"i":-3}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                                   R"({"name":"p","type":2,"i":-3}]})");
         ge::Operator op_dest = CreateOperator("lppool");
         EXPECT_EQ(domi::ParseParamsLpPool(op_src, op_dest), domi::SUCCESS);
         ExpectInt32Attr(op_dest, "p", -3);
@@ -328,9 +312,8 @@ TEST(OnnxLpPoolPluginTest, ParseZeroIntKeysAndIgnoredCeilModeDilations)
 // 未知属性 alpha 不落盘；original_type 恒为 ai.onnx::11::LpPool
 TEST(OnnxLpPoolPluginTest, OnlyExpectedAttributesWrittenAndUnknownIgnored)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"alpha","type":1,"f":"0.5"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"alpha","type":1,"f":"0.5"}]})");
     ge::Operator op_dest = CreateOperator("lppool");
     std::string str_value;
     float float_value = 0.0f;

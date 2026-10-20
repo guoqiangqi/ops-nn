@@ -94,7 +94,8 @@ TEST(OnnxAdaptiveMaxPool2dPluginTest, ParseNegativeValues)
 // 场景4：proto3 零值/截断边界——ints 元素按 int64 读出后截断为 int（4294967296 → 0）
 TEST(OnnxAdaptiveMaxPool2dPluginTest, ParseValuesTruncatedToInt32)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[4294967296,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"output_size","type":7,"ints":[4294967296,2]}]})");
     ge::Operator op_dest = CreateOperator("adaptive_max_pool2d");
 
     EXPECT_EQ(domi::ParseParamsAdaptiveMaxPool2d(op_src, op_dest), domi::SUCCESS);
@@ -111,8 +112,8 @@ TEST(OnnxAdaptiveMaxPool2dPluginTest, ParseOutputSizeWithInvalidLengthWritesEmpt
         ExpectOutputSizeAttr(op_dest, {});
     }
     {
-        ge::Operator op_src =
-            CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[1,2,3,4]}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"output_size","type":7,"ints":[1,2,3,4]}]})");
         ge::Operator op_dest = CreateOperator("adaptive_max_pool2d");
         EXPECT_EQ(domi::ParseParamsAdaptiveMaxPool2d(op_src, op_dest), domi::SUCCESS);
         ExpectOutputSizeAttr(op_dest, {});
@@ -181,9 +182,8 @@ TEST(OnnxAdaptiveMaxPool2dPluginTest, IgnoreOutputSizeWithMismatchedType)
 // 场景4：同名属性重复出现——追加而非覆盖，两个合法属性累加为 4 元素
 TEST(OnnxAdaptiveMaxPool2dPluginTest, AccumulateDuplicateOutputSizeAttrs)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"output_size","type":7,"ints":[1,1]},)"
-        R"({"name":"output_size","type":7,"ints":[9,9]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[1,1]},)"
+                                               R"({"name":"output_size","type":7,"ints":[9,9]}]})");
     ge::Operator op_dest = CreateOperator("adaptive_max_pool2d");
 
     EXPECT_EQ(domi::ParseParamsAdaptiveMaxPool2d(op_src, op_dest), domi::SUCCESS);
@@ -216,8 +216,8 @@ TEST(OnnxAdaptiveMaxPool2dPluginTest, ReturnFailedWhenAttributeJsonInvalid)
         EXPECT_EQ(domi::ParseParamsAdaptiveMaxPool2d(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src =
-            CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":["3","3"]}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"output_size","type":7,"ints":["3","3"]}]})");
         ge::Operator op_dest = CreateOperator("adaptive_max_pool2d");
         EXPECT_EQ(domi::ParseParamsAdaptiveMaxPool2d(op_src, op_dest), domi::FAILED);
     }

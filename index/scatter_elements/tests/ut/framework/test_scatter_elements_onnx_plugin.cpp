@@ -68,9 +68,8 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // 场景1：正常解析——axis（INT）与 reduction（STRING，opset16+）同时生效
 TEST(OnnxScatterElementsPluginTest, ParseAxisAndReduction)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":1},)"
-        R"({"name":"reduction","type":3,"s":"add"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},)"
+                                               R"({"name":"reduction","type":3,"s":"add"}]})");
     ge::Operator op_dest = CreateOperator("scatterelements");
 
     EXPECT_EQ(domi::ParseParamsScatterElements(op_src, op_dest), domi::SUCCESS);
@@ -138,9 +137,8 @@ TEST(OnnxScatterElementsPluginTest, ParseZeroAxisWhenIKeyMissing)
 // 场景4：同名 axis 重复——迁移前无 break，后出现者覆盖前者（2，不是 1）
 TEST(OnnxScatterElementsPluginTest, LastAxisWinsWithoutBreak)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":1},)"
-        R"({"name":"axis","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},)"
+                                               R"({"name":"axis","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("scatterelements");
 
     EXPECT_EQ(domi::ParseParamsScatterElements(op_src, op_dest), domi::SUCCESS);
@@ -150,9 +148,8 @@ TEST(OnnxScatterElementsPluginTest, LastAxisWinsWithoutBreak)
 // 场景4：同名 reduction 重复——迁移前有 break，先出现者生效（"add"，不是 "mul"）
 TEST(OnnxScatterElementsPluginTest, FirstReductionStringWinsWithBreak)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"reduction","type":3,"s":"add"},)"
-        R"({"name":"reduction","type":3,"s":"mul"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"reduction","type":3,"s":"add"},)"
+                                               R"({"name":"reduction","type":3,"s":"mul"}]})");
     ge::Operator op_dest = CreateOperator("scatterelements");
 
     EXPECT_EQ(domi::ParseParamsScatterElements(op_src, op_dest), domi::SUCCESS);
@@ -164,9 +161,8 @@ TEST(OnnxScatterElementsPluginTest, FirstReductionStringWinsWithBreak)
 TEST(OnnxScatterElementsPluginTest, SkipReductionWithMismatchedType)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"reduction","type":1,"f":"0.5"},)"
-            R"({"name":"reduction","type":3,"s":"add"}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"reduction","type":1,"f":"0.5"},)"
+                                                   R"({"name":"reduction","type":3,"s":"add"}]})");
         ge::Operator op_dest = CreateOperator("scatterelements");
         EXPECT_EQ(domi::ParseParamsScatterElements(op_src, op_dest), domi::SUCCESS);
         ExpectStringAttr(op_dest, "reduction", "add");

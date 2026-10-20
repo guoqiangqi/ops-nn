@@ -31,7 +31,8 @@ struct BasicGRUInplaceFillWindowCacheAttr {
     std::string direction = "forward";
 };
 
-static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const ge::Operator& op_src, BasicGRUInplaceFillWindowCacheAttr& nodeAttr,
+static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const ge::Operator& op_src,
+                                                         BasicGRUInplaceFillWindowCacheAttr& nodeAttr,
                                                          ge::Operator& op_dest)
 {
     ge::AscendString attrs_string;
@@ -44,8 +45,11 @@ static Status BasicGRUInplaceFillWindowCacheAttrFromOnnx(const ge::Operator& op_
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json floats_list = (attr.contains("floats") && attr["floats"].is_array()) ? attr["floats"] : json::array();
-                    const json strings_list = (attr.contains("strings") && attr["strings"].is_array()) ? attr["strings"] : json::array();
+                    const json floats_list = (attr.contains("floats") && attr["floats"].is_array()) ? attr["floats"] :
+                                                                                                      json::array();
+                    const json strings_list = (attr.contains("strings") && attr["strings"].is_array()) ?
+                                                  attr["strings"] :
+                                                  json::array();
                     if (attr_name == "hidden_size" && attr.value("type", 0) == 2) {
                         op_dest.SetAttr("hidden_size", attr.value("i", static_cast<int64_t>(0)));
                     } else if (attr_name == "activation_alpha" && attr.value("type", 0) == 6) {
@@ -174,7 +178,6 @@ static Status QuantUpdateAttrFromOnnx(const ge::Operator& op_src, BasicGRUInplac
 
 static Status ParseParamBasicGRUInplaceFillWindowCache(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-
     BasicGRUInplaceFillWindowCacheAttr nodeAttr;
     if (BasicGRUInplaceFillWindowCacheAttrFromOnnx(op_src, nodeAttr, op_dest) != SUCCESS) {
         return FAILED;

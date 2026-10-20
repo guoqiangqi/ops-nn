@@ -95,9 +95,8 @@ TEST(OnnxSeluPluginTest, KeepDefaultsWhenAttributeKeyNotArray)
 // 与插件内置常量在 float 精度下相等，返回 SUCCESS
 TEST(OnnxSeluPluginTest, AcceptExplicitDefaultAlphaGamma)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.67326324235"},)"
-        R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.67326324235"},)"
+                                               R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
     ge::Operator op_dest = CreateOperator("selu");
 
     EXPECT_EQ(domi::ParseParamsSelu(op_src, op_dest), domi::SUCCESS);
@@ -107,9 +106,8 @@ TEST(OnnxSeluPluginTest, AcceptExplicitDefaultAlphaGamma)
 // 迁移前判据是 fabs(alpha - ALPHA_DEFAULT) > 1e-5 而非精确相等，改成 == 比较即会被本用例抓住
 TEST(OnnxSeluPluginTest, AcceptAlphaGammaWithinTolerance)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.6732652"},)"
-        R"({"name":"gamma","type":1,"f":"1.050703"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.6732652"},)"
+                                               R"({"name":"gamma","type":1,"f":"1.050703"}]})");
     ge::Operator op_dest = CreateOperator("selu");
 
     EXPECT_EQ(domi::ParseParamsSelu(op_src, op_dest), domi::SUCCESS);
@@ -118,9 +116,8 @@ TEST(OnnxSeluPluginTest, AcceptAlphaGammaWithinTolerance)
 // 场景3：alpha 显式非默认（1.7）——迁移前校验不通过，返回 FAILED（gamma 显式默认，排除干扰）
 TEST(OnnxSeluPluginTest, RejectNonDefaultAlpha)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.7"},)"
-        R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.7"},)"
+                                               R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
     ge::Operator op_dest = CreateOperator("selu");
 
     EXPECT_EQ(domi::ParseParamsSelu(op_src, op_dest), domi::FAILED);
@@ -129,9 +126,8 @@ TEST(OnnxSeluPluginTest, RejectNonDefaultAlpha)
 // 场景3：gamma 显式非默认（1.2）——返回 FAILED（alpha 显式默认，排除干扰；两侧判据相互独立）
 TEST(OnnxSeluPluginTest, RejectNonDefaultGamma)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.67326324235"},)"
-        R"({"name":"gamma","type":1,"f":"1.2"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.67326324235"},)"
+                                               R"({"name":"gamma","type":1,"f":"1.2"}]})");
     ge::Operator op_dest = CreateOperator("selu");
 
     EXPECT_EQ(domi::ParseParamsSelu(op_src, op_dest), domi::FAILED);
@@ -141,9 +137,8 @@ TEST(OnnxSeluPluginTest, RejectNonDefaultGamma)
 // 返回 FAILED；容差被放大（如按 1e-3 判）或判据写反都会被本用例抓住
 TEST(OnnxSeluPluginTest, RejectAlphaDiffBeyondTolerance)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"1.67328"},)"
-        R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"1.67328"},)"
+                                               R"({"name":"gamma","type":1,"f":"1.05070098736"}]})");
     ge::Operator op_dest = CreateOperator("selu");
 
     EXPECT_EQ(domi::ParseParamsSelu(op_src, op_dest), domi::FAILED);
@@ -160,7 +155,7 @@ TEST(OnnxSeluPluginTest, RejectZeroAlphaWhenFFieldOmitted)
 }
 
 // 场景4：proto3 零值缺键——gamma 属性存在但省略 "f" 字段，按 0.0 取值，返回 FAILED
-//（alpha 显式默认，排除干扰；"属性存在但 f 缺省"不等于"属性缺失"）
+// （alpha 显式默认，排除干扰；"属性存在但 f 缺省"不等于"属性缺失"）
 TEST(OnnxSeluPluginTest, RejectZeroGammaWhenFFieldOmitted)
 {
     ge::Operator op_src = CreateSourceOperator(
@@ -172,7 +167,7 @@ TEST(OnnxSeluPluginTest, RejectZeroGammaWhenFFieldOmitted)
 
 // 场景4：type 与声明不符按缺失处理——alpha 误标为 INT（type=2，i=0）、gamma 缺省 type 键（=0）
 // 但带 f 值：两条都不满足 type==FLOAT，均按缺失处理保持默认值，返回 SUCCESS
-//（若实现漏掉 type 校验，alpha 会被置 0、gamma 会被置 5.0，均超出容差返回 FAILED，本用例即失败）
+// （若实现漏掉 type 校验，alpha 会被置 0、gamma 会被置 5.0，均超出容差返回 FAILED，本用例即失败）
 TEST(OnnxSeluPluginTest, IgnoreAttributesWithMismatchedType)
 {
     ge::Operator op_src = CreateSourceOperator(

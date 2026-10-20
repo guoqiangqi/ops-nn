@@ -19,7 +19,7 @@ static Status ParseParamsBoundingBoxEncode(const ge::Operator& op_src, ge::Opera
     std::vector<float> means;
     std::vector<float> stds;
     std::map<std::string, float> attr_map = {{"means0", 0.0f}, {"means1", 0.0f}, {"means2", 0.0f}, {"means3", 0.0f},
-                                              {"stds0", 1.0f},  {"stds1", 1.0f},  {"stds2", 1.0f},  {"stds3", 1.0f}};
+                                             {"stds0", 1.0f},  {"stds1", 1.0f},  {"stds2", 1.0f},  {"stds3", 1.0f}};
     ge::AscendString attrs_string;
     if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
         try {

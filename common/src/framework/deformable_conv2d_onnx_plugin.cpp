@@ -17,7 +17,6 @@ using namespace ge;
 namespace domi {
 static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-
     std::vector<int> strides = {};
     std::vector<int> pads = {};
     std::vector<int> dilations = {1, 1, 1, 1};
@@ -37,7 +36,8 @@ static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operat
                     if (!attr.is_object()) {
                         continue;
                     }
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr.value("name", "") == "strides" && attr.value("type", 0) == 7) {
                         if (ints_arr.size() == 1) {
                             strides.push_back(1);

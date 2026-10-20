@@ -57,7 +57,8 @@ static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "strides" && attr.value("type", 0) == 7) {
                         if (ints_arr.size() == ONNX_1D_ATTR_LEN) {
                             strides_list.push_back(1);

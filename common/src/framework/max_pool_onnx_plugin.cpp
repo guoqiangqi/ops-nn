@@ -57,7 +57,8 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "kernel_shape" && attr.value("type", 0) == 7) {
                         for (const auto& v : ints_arr) {
                             onnx_attr.kernel_shape.push_back(v.get<int64_t>());
@@ -78,8 +79,9 @@ static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_
                     } else if (attr_name == "pads" && attr.value("type", 0) == 7) {
                         unsigned int len = ints_arr.size();
                         if (len & 1) {
-                            OP_LOGE("MaxPool",
-                                    "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                            OP_LOGE(
+                                "MaxPool",
+                                "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                             return FAILED;
                         }
                         for (unsigned int i = 0; i < len / 2; i++) {

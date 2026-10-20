@@ -75,9 +75,8 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // 场景1：正常解析——epsilon（f 字符串形态）与 training_mode 同时生效，恒定属性写出
 TEST(OnnxBatchNormalizationPluginTest, ParseEpsilonAndTrainingMode)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"epsilon","type":1,"f":"0.25"},)"
-        R"({"name":"training_mode","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":1,"f":"0.25"},)"
+                                               R"({"name":"training_mode","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("batchnorm");
 
     EXPECT_EQ(domi::ParseParamsBatchNorm(op_src, op_dest), domi::SUCCESS);
@@ -146,9 +145,8 @@ TEST(OnnxBatchNormalizationPluginTest, ReturnFailedWhenEpsilonFFieldInvalid)
 // 场景4：同名 epsilon 重复且均合法——迁移前"命中即 break"，先出现者生效（2.0，不是 3.0）
 TEST(OnnxBatchNormalizationPluginTest, FirstValidEpsilonWinsWithBreak)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"epsilon","type":1,"f":"2.0"},)"
-        R"({"name":"epsilon","type":1,"f":"3.0"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":1,"f":"2.0"},)"
+                                               R"({"name":"epsilon","type":1,"f":"3.0"}]})");
     ge::Operator op_dest = CreateOperator("batchnorm");
 
     EXPECT_EQ(domi::ParseParamsBatchNorm(op_src, op_dest), domi::SUCCESS);
@@ -160,16 +158,14 @@ TEST(OnnxBatchNormalizationPluginTest, FirstValidEpsilonWinsWithBreak)
 TEST(OnnxBatchNormalizationPluginTest, SkipEpsilonWithMismatchedType)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"epsilon","type":2,"i":5},)"
-            R"({"name":"epsilon","type":1,"f":"0.5"}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":2,"i":5},)"
+                                                   R"({"name":"epsilon","type":1,"f":"0.5"}]})");
         ge::Operator op_dest = CreateOperator("batchnorm");
         EXPECT_EQ(domi::ParseParamsBatchNorm(op_src, op_dest), domi::SUCCESS);
         ExpectFloatAttr(op_dest, "epsilon", 0.5f);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"epsilon","type":7,"ints":[1]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":7,"ints":[1]}]})");
         ge::Operator op_dest = CreateOperator("batchnorm");
         EXPECT_EQ(domi::ParseParamsBatchNorm(op_src, op_dest), domi::SUCCESS);
         ExpectFloatAttr(op_dest, "epsilon", 0.00001f);
@@ -204,9 +200,8 @@ TEST(OnnxBatchNormalizationPluginTest, ParseTrainingModeIsTrainingOnlyWhenOne)
 // 继续向后扫到合法的 type=2、i=1 → true
 TEST(OnnxBatchNormalizationPluginTest, SkipTrainingModeWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"training_mode","type":7,"ints":[1]},)"
-        R"({"name":"training_mode","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"training_mode","type":7,"ints":[1]},)"
+                                               R"({"name":"training_mode","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("batchnorm");
 
     EXPECT_EQ(domi::ParseParamsBatchNorm(op_src, op_dest), domi::SUCCESS);

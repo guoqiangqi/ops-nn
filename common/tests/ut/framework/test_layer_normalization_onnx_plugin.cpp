@@ -96,10 +96,9 @@ void ExpectBoolAttr(const ge::Operator& op_dest, const char* name, bool expect)
 // epsilon 为 float，name 取自 op_src，no_beta=false（op_src 未挂载输入）
 TEST(OnnxLayerNormalizationPluginTest, ParseAllAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":1},)"
-        R"({"name":"epsilon","type":1,"f":"0.25"},)"
-        R"({"name":"stash_type","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},)"
+                                               R"({"name":"epsilon","type":1,"f":"0.25"},)"
+                                               R"({"name":"stash_type","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("layernorm");
     int32_t axis_alias = 0;
 
@@ -218,10 +217,9 @@ TEST(OnnxLayerNormalizationPluginTest, ReturnFailedWhenEpsilonFFieldInvalid)
 // 均不参与解析（保留默认值 -1 / 1e-5 / 1）
 TEST(OnnxLayerNormalizationPluginTest, IgnoreAttributesWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":1,"f":"1"},)"
-        R"({"name":"epsilon","type":2,"i":1},)"
-        R"({"name":"stash_type","type":7,"ints":[0]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":1,"f":"1"},)"
+                                               R"({"name":"epsilon","type":2,"i":1},)"
+                                               R"({"name":"stash_type","type":7,"ints":[0]}]})");
     ge::Operator op_dest = CreateOperator("layernorm");
 
     EXPECT_EQ(domi::ParseParamsLayerNormalization(op_src, op_dest), domi::SUCCESS);
@@ -233,10 +231,9 @@ TEST(OnnxLayerNormalizationPluginTest, IgnoreAttributesWithMismatchedType)
 // 场景4：负值/非默认值原样透传——axis=-3 不归一化，stash_type=2 原样写出，epsilon 为显式 0
 TEST(OnnxLayerNormalizationPluginTest, ParseNegativeAxisAndExplicitValues)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"axis","type":2,"i":-3},)"
-        R"({"name":"epsilon","type":1,"f":"0"},)"
-        R"({"name":"stash_type","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":-3},)"
+                                               R"({"name":"epsilon","type":1,"f":"0"},)"
+                                               R"({"name":"stash_type","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("layernorm");
 
     EXPECT_EQ(domi::ParseParamsLayerNormalization(op_src, op_dest), domi::SUCCESS);
@@ -248,10 +245,9 @@ TEST(OnnxLayerNormalizationPluginTest, ParseNegativeAxisAndExplicitValues)
 // 场景1/4：同名属性重复出现——顺序遍历、直接覆盖，后出现者生效（epsilon 0.5 → 0.25）
 TEST(OnnxLayerNormalizationPluginTest, LastDuplicateWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"epsilon","type":1,"f":"0.5"},)"
-        R"({"name":"epsilon","type":1,"f":"0.25"},)"
-        R"({"name":"axis","type":2,"i":1},{"name":"axis","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"epsilon","type":1,"f":"0.5"},)"
+                                               R"({"name":"epsilon","type":1,"f":"0.25"},)"
+                                               R"({"name":"axis","type":2,"i":1},{"name":"axis","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("layernorm");
 
     EXPECT_EQ(domi::ParseParamsLayerNormalization(op_src, op_dest), domi::SUCCESS);

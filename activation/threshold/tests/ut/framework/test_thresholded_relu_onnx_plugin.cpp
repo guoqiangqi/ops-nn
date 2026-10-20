@@ -125,9 +125,8 @@ TEST(OnnxThresholdedReluPluginTest, ReturnFailedWhenAlphaFFieldInvalid)
 // 场景4：非 alpha 属性不参与解析（beta 即使是 FLOAT 也不影响 alpha，保持默认 1.0）
 TEST(OnnxThresholdedReluPluginTest, IgnoreNonAlphaAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"beta","type":1,"f":"0.5"},)"
-        R"({"name":"axis","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"beta","type":1,"f":"0.5"},)"
+                                               R"({"name":"axis","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("thresholdedrelu");
 
     EXPECT_EQ(domi::ParseParamsThresholdedRelu(op_src, op_dest), domi::SUCCESS);
@@ -137,9 +136,8 @@ TEST(OnnxThresholdedReluPluginTest, IgnoreNonAlphaAttributes)
 // 场景4：同名 alpha 重复——迁移前无 break，后出现者覆盖前者（3.5，不是 2.5）
 TEST(OnnxThresholdedReluPluginTest, LastAlphaWinsWithoutBreak)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"alpha","type":1,"f":"2.5"},)"
-        R"({"name":"alpha","type":1,"f":"3.5"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"alpha","type":1,"f":"2.5"},)"
+                                               R"({"name":"alpha","type":1,"f":"3.5"}]})");
     ge::Operator op_dest = CreateOperator("thresholdedrelu");
 
     EXPECT_EQ(domi::ParseParamsThresholdedRelu(op_src, op_dest), domi::SUCCESS);

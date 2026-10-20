@@ -140,8 +140,7 @@ TEST(OnnxAscendQuantPluginTest, ParseDstTypeInt4)
 // 场景4：dst_type 尾部空格被裁剪（迁移前的 find_last_not_of/erase 行为）
 TEST(OnnxAscendQuantPluginTest, TrimTrailingSpacesOfDstType)
 {
-    ge::Operator op_src_int16 =
-        CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT16   "}]})");
+    ge::Operator op_src_int16 = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":3,"s":"INT16   "}]})");
     ge::Operator op_dest1 = CreateOperator("ascend_quant");
     int dst_type1 = -1;
     EXPECT_EQ(domi::ParseParamsAscendQuant(op_src_int16, op_dest1), domi::SUCCESS);

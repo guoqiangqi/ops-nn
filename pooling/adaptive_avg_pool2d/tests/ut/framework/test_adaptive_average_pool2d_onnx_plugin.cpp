@@ -83,7 +83,8 @@ TEST(OnnxAdaptiveAvgPool2dPluginTest, ParseNegativeAndZeroValues)
 // 场景4：proto3 零值/截断边界——ints 元素按 int64 读出后截断为 int（4294967296 → 0）
 TEST(OnnxAdaptiveAvgPool2dPluginTest, ParseValuesTruncatedToInt32)
 {
-    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[4294967296,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"output_size","type":7,"ints":[4294967296,2]}]})");
     ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
 
     EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::SUCCESS);
@@ -100,8 +101,7 @@ TEST(OnnxAdaptiveAvgPool2dPluginTest, ParseOutputSizeWithInvalidLengthWritesEmpt
         ExpectOutputSizeAttr(op_dest, {});
     }
     {
-        ge::Operator op_src =
-            CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[1,2,3]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[1,2,3]}]})");
         ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
         EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::SUCCESS);
         ExpectOutputSizeAttr(op_dest, {});
@@ -171,9 +171,8 @@ TEST(OnnxAdaptiveAvgPool2dPluginTest, IgnoreOutputSizeWithMismatchedType)
 // 场景4：同名属性重复出现——迁移前为 push_back **追加**（不是覆盖），两个合法属性累加为 4 元素
 TEST(OnnxAdaptiveAvgPool2dPluginTest, AccumulateDuplicateOutputSizeAttrs)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"output_size","type":7,"ints":[2,3]},)"
-        R"({"name":"output_size","type":7,"ints":[4,5]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[2,3]},)"
+                                               R"({"name":"output_size","type":7,"ints":[4,5]}]})");
     ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
 
     EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::SUCCESS);
@@ -183,9 +182,8 @@ TEST(OnnxAdaptiveAvgPool2dPluginTest, AccumulateDuplicateOutputSizeAttrs)
 // 场景4：先非法长度后合法长度——追加而非覆盖，最终只含合法长度的元素
 TEST(OnnxAdaptiveAvgPool2dPluginTest, InvalidLengthThenValidAppendsOnlyValid)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"output_size","type":7,"ints":[7]},)"
-        R"({"name":"output_size","type":7,"ints":[8,9]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[7]},)"
+                                               R"({"name":"output_size","type":7,"ints":[8,9]}]})");
     ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
 
     EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::SUCCESS);
@@ -213,14 +211,13 @@ TEST(OnnxAdaptiveAvgPool2dPluginTest, ReturnFailedWhenAttributeJsonInvalid)
         EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src =
-            CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[2,3})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":[2,3})");
         ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
         EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src =
-            CreateSourceOperator(R"({"attribute":[{"name":"output_size","type":7,"ints":["2","3"]}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"output_size","type":7,"ints":["2","3"]}]})");
         ge::Operator op_dest = CreateOperator("adaptive_avg_pool2d");
         EXPECT_EQ(domi::ParseParamsAdaptiveAvgPool2d(op_src, op_dest), domi::FAILED);
     }

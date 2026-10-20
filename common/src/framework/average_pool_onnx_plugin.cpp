@@ -18,7 +18,6 @@ using namespace std;
 using namespace ge;
 using ge::Operator;
 
-
 namespace domi {
 struct AvgPoolAttr {
     std::string auto_pad = "NOTSET";
@@ -68,7 +67,8 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgPoolAttr& nod
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "auto_pad" && attr.value("type", 0) == 3) {
                         node_attr.auto_pad = attr.value("s", std::string(""));
                         if (node_attr.auto_pad == "SAME_LOWER") {
@@ -94,8 +94,9 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgPoolAttr& nod
                     if (attr_name == "pads" && attr.value("type", 0) == 7) {
                         unsigned int len = ints_arr.size();
                         if (len & 1) {
-                            OP_LOGE("AveragePool",
-                                    "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                            OP_LOGE(
+                                "AveragePool",
+                                "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                             return FAILED;
                         }
                         for (unsigned int i = 0; i < len / 2; i++) {
@@ -118,7 +119,6 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgPoolAttr& nod
 
 static Status ParseParamsAveragePool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::AveragePool");

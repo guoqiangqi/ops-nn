@@ -80,10 +80,9 @@ void ExpectStringAttr(const ge::Operator& op_dest, const char* name, const std::
 // num 取自输入个数，name 取自 op_src 名字
 TEST(OnnxMaxUnpoolPluginTest, ParseAllAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
-        R"({"name":"strides","type":7,"ints":[2,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]},)"
+                                               R"({"name":"strides","type":7,"ints":[2,3]}]})");
     op_src.DynamicInputRegister("x", 2);
     ge::Operator op_dest = CreateOperator("maxunpool");
 
@@ -127,10 +126,9 @@ TEST(OnnxMaxUnpoolPluginTest, DefaultsFollowKernelShapeLength)
 // 场景4：空 pads/strides 列表（proto3 空列表）与缺失等价——走补默认分支
 TEST(OnnxMaxUnpoolPluginTest, EmptyListsFallBackToDefaults)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[4,4]},)"
-        R"({"name":"pads","type":7,"ints":[]},)"
-        R"({"name":"strides","type":7}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[4,4]},)"
+                                               R"({"name":"pads","type":7,"ints":[]},)"
+                                               R"({"name":"strides","type":7}]})");
     ge::Operator op_dest = CreateOperator("maxunpool");
 
     EXPECT_EQ(domi::ParseParamsMaxUnpool(op_src, op_dest), domi::SUCCESS);
@@ -200,9 +198,8 @@ TEST(OnnxMaxUnpoolPluginTest, ReturnFailedWhenKernelShapeMissing)
 // 默认 pads/strides 的长度也随之翻倍（长度联动可观测）
 TEST(OnnxMaxUnpoolPluginTest, AccumulateDuplicateAttrsAndDefaultsFollowLength)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"kernel_shape","type":7,"ints":[3,3]}]})");
     ge::Operator op_dest = CreateOperator("maxunpool");
 
     EXPECT_EQ(domi::ParseParamsMaxUnpool(op_src, op_dest), domi::SUCCESS);
@@ -214,10 +211,9 @@ TEST(OnnxMaxUnpoolPluginTest, AccumulateDuplicateAttrsAndDefaultsFollowLength)
 // 场景1/4：pads/strides 显式值原样透传（无交错重排、无取反），负数/零也透传
 TEST(OnnxMaxUnpoolPluginTest, PadsAndStridesPassthroughWithoutReorder)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]},)"
-        R"({"name":"strides","type":7,"ints":[0,2]}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4,5,6]},)"
+                                               R"({"name":"strides","type":7,"ints":[0,2]}]})");
     ge::Operator op_dest = CreateOperator("maxunpool");
 
     EXPECT_EQ(domi::ParseParamsMaxUnpool(op_src, op_dest), domi::SUCCESS);
@@ -229,9 +225,8 @@ TEST(OnnxMaxUnpoolPluginTest, PadsAndStridesPassthroughWithoutReorder)
 // 场景1/4：无关属性被忽略——auto_pad 等不写出；attribute 本身也不写出
 TEST(OnnxMaxUnpoolPluginTest, IgnoreUnknownAttributes)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
-        R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":[2,2]},)"
+                                               R"({"name":"auto_pad","type":3,"s":"SAME_UPPER"}]})");
     ge::Operator op_dest = CreateOperator("maxunpool");
     std::string str_value;
 
@@ -250,7 +245,8 @@ TEST(OnnxMaxUnpoolPluginTest, ReturnFailedWhenAttributeJsonInvalid)
         EXPECT_EQ(domi::ParseParamsMaxUnpool(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"kernel_shape","type":7,"ints":["2","2"]}]})");
+        ge::Operator op_src = CreateSourceOperator(
+            R"({"attribute":[{"name":"kernel_shape","type":7,"ints":["2","2"]}]})");
         ge::Operator op_dest = CreateOperator("maxunpool");
         EXPECT_EQ(domi::ParseParamsMaxUnpool(op_src, op_dest), domi::FAILED);
     }

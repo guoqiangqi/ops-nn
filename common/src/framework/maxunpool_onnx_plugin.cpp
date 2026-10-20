@@ -41,7 +41,8 @@ static Status ParseParamsMaxUnpool(const ge::Operator& op_src, ge::Operator& op_
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "kernel_shape" && attr.value("type", 0) == 7) {
                         for (const auto& v : ints_arr) {
                             kernel_shape.push_back(static_cast<int>(v.get<int64_t>()));

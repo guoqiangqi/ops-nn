@@ -50,15 +50,14 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——means0..3 / stds0..3 逐个取值后按固定顺序写成 4 元 vector<float>
 TEST(OnnxNpuBoundingBoxEncodePluginTest, ParseMeansAndStds)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"means0","type":1,"f":"-1.5"},)"
-        R"({"name":"means1","type":1,"f":"2.5"},)"
-        R"({"name":"means2","type":1,"f":"0"},)"
-        R"({"name":"means3","type":1,"f":"4"},)"
-        R"({"name":"stds0","type":1,"f":"0.5"},)"
-        R"({"name":"stds1","type":1,"f":"1.5"},)"
-        R"({"name":"stds2","type":1,"f":"2"},)"
-        R"({"name":"stds3","type":1,"f":"3"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means0","type":1,"f":"-1.5"},)"
+                                               R"({"name":"means1","type":1,"f":"2.5"},)"
+                                               R"({"name":"means2","type":1,"f":"0"},)"
+                                               R"({"name":"means3","type":1,"f":"4"},)"
+                                               R"({"name":"stds0","type":1,"f":"0.5"},)"
+                                               R"({"name":"stds1","type":1,"f":"1.5"},)"
+                                               R"({"name":"stds2","type":1,"f":"2"},)"
+                                               R"({"name":"stds3","type":1,"f":"3"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
     std::vector<float> means;
     std::vector<float> stds;
@@ -127,10 +126,9 @@ TEST(OnnxNpuBoundingBoxEncodePluginTest, AttributeWithoutFKeyIsZero)
 // 场景4：type 不符——means0 误标 INT、stds0 误标 FLOATS：迁移前均按缺失处理（保持初值）
 TEST(OnnxNpuBoundingBoxEncodePluginTest, IgnoreAttrsWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"means0","type":2,"i":5},)"
-        R"({"name":"stds0","type":6,"floats":[9,9]},)"
-        R"({"name":"stds3","type":1,"f":"2.0"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means0","type":2,"i":5},)"
+                                               R"({"name":"stds0","type":6,"floats":[9,9]},)"
+                                               R"({"name":"stds3","type":1,"f":"2.0"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
     std::vector<float> means;
     std::vector<float> stds;
@@ -145,10 +143,9 @@ TEST(OnnxNpuBoundingBoxEncodePluginTest, IgnoreAttrsWithMismatchedType)
 // 场景4：attr_map 之外的属性名（means4 / bias）被忽略，不影响解析结果
 TEST(OnnxNpuBoundingBoxEncodePluginTest, UnknownAttrNameIsIgnored)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"means4","type":1,"f":"9"},)"
-        R"({"name":"bias","type":1,"f":"8"},)"
-        R"({"name":"means1","type":1,"f":"1.25"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means4","type":1,"f":"9"},)"
+                                               R"({"name":"bias","type":1,"f":"8"},)"
+                                               R"({"name":"means1","type":1,"f":"1.25"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
     std::vector<float> means;
     std::vector<float> stds;
@@ -163,10 +160,9 @@ TEST(OnnxNpuBoundingBoxEncodePluginTest, UnknownAttrNameIsIgnored)
 // 场景1：负值 / 科学计数法 / 大值原样透传（迁移前不做范围校验）
 TEST(OnnxNpuBoundingBoxEncodePluginTest, ParseNegativeAndLargeValues)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"means1","type":1,"f":"-2.25"},)"
-        R"({"name":"stds0","type":1,"f":"1e-3"},)"
-        R"({"name":"stds3","type":1,"f":"100"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means1","type":1,"f":"-2.25"},)"
+                                               R"({"name":"stds0","type":1,"f":"1e-3"},)"
+                                               R"({"name":"stds3","type":1,"f":"100"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
     std::vector<float> means;
     std::vector<float> stds;
@@ -181,11 +177,10 @@ TEST(OnnxNpuBoundingBoxEncodePluginTest, ParseNegativeAndLargeValues)
 // 场景4：同名属性重复出现——后者生效
 TEST(OnnxNpuBoundingBoxEncodePluginTest, DuplicateAttrLastOneWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"means0","type":1,"f":"1"},)"
-        R"({"name":"means0","type":1,"f":"2"},)"
-        R"({"name":"stds2","type":1,"f":"0.5"},)"
-        R"({"name":"stds2","type":1,"f":"0.25"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"means0","type":1,"f":"1"},)"
+                                               R"({"name":"means0","type":1,"f":"2"},)"
+                                               R"({"name":"stds2","type":1,"f":"0.5"},)"
+                                               R"({"name":"stds2","type":1,"f":"0.25"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
     std::vector<float> means;
     std::vector<float> stds;
@@ -209,8 +204,7 @@ TEST(OnnxNpuBoundingBoxEncodePluginTest, ReturnFailedWhenAttributeJsonInvalid)
 // 场景3：f 为非数字字符串——StrToFloat 解析失败返回 FAILED（解耦后新增失败分支）
 TEST(OnnxNpuBoundingBoxEncodePluginTest, ReturnFailedWhenFloatStringInvalid)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"stds1","type":1,"f":"abc"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"stds1","type":1,"f":"abc"}]})");
     ge::Operator op_dest = CreateOperator("bounding_box_encode");
 
     EXPECT_EQ(domi::ParseParamsBoundingBoxEncode(op_src, op_dest), domi::FAILED);

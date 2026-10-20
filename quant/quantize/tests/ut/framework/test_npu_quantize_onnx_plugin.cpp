@@ -43,8 +43,8 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——axis 透传，dtype=2 映射为 "torch.qint8"
 TEST(OnnxNpuQuantizePluginTest, ParseAxisAndDtypeQint8)
 {
-    ge::Operator op_src =
-        CreateSourceOperator(R"({"attribute":[{"name":"axis","type":2,"i":1},{"name":"dtype","type":2,"i":2}]})");
+    ge::Operator op_src = CreateSourceOperator(
+        R"({"attribute":[{"name":"axis","type":2,"i":1},{"name":"dtype","type":2,"i":2}]})");
     ge::Operator op_dest = CreateOperator("npu_quantize");
     int32_t axis = -100;
     std::string dtype;

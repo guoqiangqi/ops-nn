@@ -16,10 +16,7 @@ using namespace ge;
 
 namespace domi {
 
-static Status ParseParamsNpuDynamicQuant(const ge::Operator& op_src, ge::Operator& op_dest)
-{
-    return SUCCESS;
-}
+static Status ParseParamsNpuDynamicQuant(const ge::Operator& op_src, ge::Operator& op_dest) { return SUCCESS; }
 
 // register npu_dynamic_quant op info to GE
 REGISTER_CUSTOM_OP("DynamicQuant")

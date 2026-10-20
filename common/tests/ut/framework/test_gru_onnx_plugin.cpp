@@ -45,9 +45,8 @@ ge::Operator CreateSourceOperator(const std::string& attrs)
 // 场景1：正常解析——hidden_size 与 direction 同时生效
 TEST(OnnxGRUPluginTest, ParseHiddenSizeAndDirection)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":2,"i":32},)"
-        R"({"name":"direction","type":3,"s":"bidirectional"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":2,"i":32},)"
+                                               R"({"name":"direction","type":3,"s":"bidirectional"}]})");
     ge::Operator op_dest = CreateOperator("gru");
     int32_t hidden_size = -1;
     std::string direction;
@@ -129,8 +128,7 @@ TEST(OnnxGRUPluginTest, UseDefaultsWhenNoAttributeKey)
 // 场景4：hidden_size 的 type 不是 INT（误标为 STRING）——按缺失处理，保持默认 0
 TEST(OnnxGRUPluginTest, IgnoreHiddenSizeWithMismatchedType)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":3,"s":"16"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":3,"s":"16"}]})");
     ge::Operator op_dest = CreateOperator("gru");
     int32_t hidden_size = 9;
 
@@ -170,11 +168,10 @@ TEST(OnnxGRUPluginTest, ParseEmptyDirectionWhenSFieldOmitted)
 // 场景4：同名属性重复出现——迁移前逐条覆盖，后出现者生效（hidden_size 与 direction 各自独立）
 TEST(OnnxGRUPluginTest, LaterDuplicateAttributeWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"hidden_size","type":2,"i":4},)"
-        R"({"name":"direction","type":3,"s":"forward"},)"
-        R"({"name":"hidden_size","type":2,"i":128},)"
-        R"({"name":"direction","type":3,"s":"bidirectional"}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"hidden_size","type":2,"i":4},)"
+                                               R"({"name":"direction","type":3,"s":"forward"},)"
+                                               R"({"name":"hidden_size","type":2,"i":128},)"
+                                               R"({"name":"direction","type":3,"s":"bidirectional"}]})");
     ge::Operator op_dest = CreateOperator("gru");
     int32_t hidden_size = 0;
     std::string direction;

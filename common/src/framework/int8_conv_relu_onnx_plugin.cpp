@@ -65,7 +65,8 @@ static Status SetAttrToInt8Op(const ge::Operator& op_src, ge::Operator& op)
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "strides" && attr.value("type", 0) == 7) {
                         for (const auto& v : ints_arr) {
                             strides_list.push_back(static_cast<int32_t>(v.get<int64_t>()));
@@ -115,7 +116,7 @@ static Status SetAttrToInt8Op(const ge::Operator& op_src, ge::Operator& op)
             return FAILED;
         }
     }
-if (scale_map.size() < 4) {
+    if (scale_map.size() < 4) {
         OP_LOGW("Int8ConvRelu", "The number of scales is less then 4.");
     }
     unsigned int s_conter = 0;
@@ -174,7 +175,6 @@ static Status ChangeInt8Format(ge::Operator& op, const size_t idx, ge::Format& f
 
 static Status ParseParamsInt8ConvRelu(const ge::Operator& op_src, ge::Operator& op)
 {
-
     op.SetAttr("name", GetOpName(op_src));
     int n = GetOnnxNodeInputSize(op_src);
     op.SetAttr("input_num", n);
@@ -187,9 +187,8 @@ static Status ParseParamsInt8ConvRelu(const ge::Operator& op_src, ge::Operator& 
         return FAILED;
     }
 
-        return SUCCESS;
+    return SUCCESS;
 }
-
 
 static Status SetInt8Format(ge::Operator& op, const int& dims, ge::Format& format)
 {

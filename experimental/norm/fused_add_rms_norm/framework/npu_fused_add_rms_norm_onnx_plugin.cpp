@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -22,9 +22,9 @@ constexpr float kDefaultEpsilon = 1e-6F;
 constexpr float kDefaultScale = 1.0F;
 
 // 返回 false 表示取值非法；未命中或类型不符时保持 defaultValue（found 置 false）
-bool GetOptionalFloatAttr(const json& attrs, const char *attrName, float defaultValue, float& out)
+bool GetOptionalFloatAttr(const json& attrs, const char* attrName, float defaultValue, float& out)
 {
-    for (const auto &attr : attrs) {
+    for (const auto& attr : attrs) {
         if (!attr.is_object()) {
             continue;
         }
@@ -44,9 +44,9 @@ bool GetOptionalFloatAttr(const json& attrs, const char *attrName, float default
     out = defaultValue;
     return true;
 }
-}  // namespace
+} // namespace
 
-static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Operator &opDest)
+static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator& opSrc, ge::Operator& opDest)
 {
     float epsilon = kDefaultEpsilon;
     float scale = kDefaultScale;
@@ -84,15 +84,12 @@ static Status ParseParamsNpuFusedAddRmsNorm(const ge::Operator &opSrc, ge::Opera
 // register npu_fused_add_rms_norm op info to GE
 REGISTER_CUSTOM_OP("FusedAddRmsNorm")
     .FrameworkType(ONNX)
-    .OriginOpType({ge::AscendString("npu::1::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
-        ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
+    .OriginOpType(
+        {ge::AscendString("npu::1::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"), ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
+         ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
     .ParseParamsByOperatorFn(ParseParamsNpuFusedAddRmsNorm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

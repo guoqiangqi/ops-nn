@@ -109,8 +109,7 @@ TEST(OnnxNpuGroupQuantPluginTest, NoTypeCheckReadsIWhenTypeMismatched)
     EXPECT_EQ(op_dest.GetAttr("dst_type", dst_type), ge::GRAPH_SUCCESS);
     EXPECT_EQ(dst_type, ge::DT_INT8);
 
-    ge::Operator op_src_f_omitted =
-        CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":1,"f":"2"},
+    ge::Operator op_src_f_omitted = CreateSourceOperator(R"({"attribute":[{"name":"dst_type","type":1,"f":"2"},
              {"name":"dst_type","type":2,"i":2}]})");
     EXPECT_EQ(domi::ParseParamsNpuGroupQuant(op_src_f_omitted, op_dest), domi::FAILED);
 }

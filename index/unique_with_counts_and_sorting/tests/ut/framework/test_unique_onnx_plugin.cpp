@@ -136,10 +136,9 @@ TEST(OnnxUniquePluginTest, IgnoreSortedWithMismatchedType)
 // true（迁移前循环为单向 if 赋值），最终为 false
 TEST(OnnxUniquePluginTest, SortedStaysFalseWhenZeroSeenFirst)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"sorted","type":2,"i":0},)"
-        R"({"name":"axis","type":2,"i":3},)"
-        R"({"name":"sorted","type":2,"i":1}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"sorted","type":2,"i":0},)"
+                                               R"({"name":"axis","type":2,"i":3},)"
+                                               R"({"name":"sorted","type":2,"i":1}]})");
     ge::Operator op_dest = CreateOperator("unique");
 
     EXPECT_EQ(domi::ParseParamsUnique(op_src, op_dest), domi::SUCCESS);

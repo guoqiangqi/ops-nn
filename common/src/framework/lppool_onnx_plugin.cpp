@@ -119,7 +119,8 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgLpPoolAttr& n
                         continue;
                     }
                     std::string attr_name = attr.value("name", "");
-                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
                     if (attr_name == "auto_pad") {
                         node_attr.auto_pad = attr.value("s", std::string(""));
                     } else if (attr_name == "ceil_mode") {
@@ -137,8 +138,9 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgLpPoolAttr& n
                     } else if (attr_name == "pads") {
                         unsigned int len = ints_arr.size();
                         if (len & 1) {
-                            OP_LOGE("AveragePool",
-                                    "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
+                            OP_LOGE(
+                                "AveragePool",
+                                "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
                             return FAILED;
                         }
                         const int num = 2;
@@ -164,7 +166,6 @@ static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgLpPoolAttr& n
 
 static Status ParseParamsLpPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::LpPool");

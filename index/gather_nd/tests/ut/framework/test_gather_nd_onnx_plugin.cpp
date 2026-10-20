@@ -136,21 +136,18 @@ TEST(OnnxGatherNdPluginTest, ParseZeroWhenIntKeyOmitted)
 TEST(OnnxGatherNdPluginTest, ParseAttributesWithoutTypeCheck)
 {
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"batch_dims","type":3,"s":"1","i":2}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"batch_dims","type":3,"s":"1","i":2}]})");
         ge::Operator op_dest = CreateOperator("gathernd");
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"batch_dims","type":7,"ints":[1]}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"batch_dims","type":7,"ints":[1]}]})");
         ge::Operator op_dest = CreateOperator("gathernd");
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::SUCCESS);
         ExpectInt32Attr(op_dest, "batch_dims", 0);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"batch_dims","type":1,"f":"3.0"}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"batch_dims","type":1,"f":"3.0"}]})");
         ge::Operator op_dest = CreateOperator("gathernd");
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::SUCCESS);
         ExpectInt32Attr(op_dest, "batch_dims", 0);
@@ -188,8 +185,7 @@ TEST(OnnxGatherNdPluginTest, ReturnFailedWhenAttributeJsonInvalid)
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::FAILED);
     }
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"batch_dims","type":2,"i":"0"}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"batch_dims","type":2,"i":"0"}]})");
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::FAILED);
     }
 }
@@ -213,8 +209,7 @@ TEST(OnnxGatherNdPluginTest, ParseInt64LargeValuesJudgedNonZero)
     ge::Operator op_dest = CreateOperator("gathernd");
 
     {
-        ge::Operator op_src = CreateSourceOperator(
-            R"({"attribute":[{"name":"batch_dims","type":2,"i":4294967296}]})");
+        ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"batch_dims","type":2,"i":4294967296}]})");
         EXPECT_EQ(domi::ParseParamsGatherNd(op_src, op_dest), domi::FAILED);
     }
     {

@@ -34,7 +34,8 @@ static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator&
                         continue;
                     }
                     if (attr.value("name", "") == "axes" && attr.value("type", 0) == 7) {
-                        const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                        const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                                   json::array();
                         for (const auto& v : ints_arr) {
                             axes.push_back(v.get<int64_t>());
                         }

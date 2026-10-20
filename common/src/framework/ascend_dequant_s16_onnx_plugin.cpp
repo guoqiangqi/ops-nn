@@ -28,7 +28,7 @@ static Status ParseParamsAscendDequantS16(const ge::Operator& op_src, ge::Operat
                         continue;
                     }
                     if (!found && attr.value("name", "") == "relu_flag" &&
-                               attr.value("i", static_cast<int64_t>(0)) != 0) {
+                        attr.value("i", static_cast<int64_t>(0)) != 0) {
                         relu_flag = true;
                         found = true;
                     }

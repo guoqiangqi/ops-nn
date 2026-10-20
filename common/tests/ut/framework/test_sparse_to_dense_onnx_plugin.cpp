@@ -138,9 +138,8 @@ TEST(OnnxSparseToDensePluginTest, ParseNegativeValueAsTrue)
 // 场景1/4：同名属性重复出现——顺序遍历、直接覆盖，后出现者生效（1 → 0）
 TEST(OnnxSparseToDensePluginTest, LastDuplicateWins)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        R"({"attribute":[{"name":"validate_indices","type":2,"i":1},)"
-        R"({"name":"validate_indices","type":2,"i":0}]})");
+    ge::Operator op_src = CreateSourceOperator(R"({"attribute":[{"name":"validate_indices","type":2,"i":1},)"
+                                               R"({"name":"validate_indices","type":2,"i":0}]})");
     ge::Operator op_dest = CreateOperator("sparse_to_dense");
 
     EXPECT_EQ(domi::ParseParamsSparseToDense(op_src, op_dest), domi::SUCCESS);

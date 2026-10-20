@@ -33,7 +33,8 @@ static Status ParseParamsAdaptiveMaxPool2d(const ge::Operator& op_src, ge::Opera
                         continue;
                     }
                     if (attr.value("name", "") == "output_size" && attr.value("type", 0) == 7) {
-                        const json& ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] : json::array();
+                        const json& ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                                    json::array();
                         if (ints_arr.size() == ATTR_LOOP_SIZE) {
                             for (const auto& v : ints_arr) {
                                 v_output_size.push_back(static_cast<int>(v.get<int64_t>()));

@@ -60,9 +60,9 @@ void ExpectIntList(ge::Operator& op, const std::string& key, const std::vector<i
 
 // 4 个含 "scale" 的 FLOAT 属性：字典序 ascend_quant_scale < b_scale < c_scale < dequant_scale，
 // 故排序第 1（ascend_quant_scale）→ ascend_quant_scale，第 4（dequant_scale）→ ascend_dequant_scale
-const char* const kFourScales =
-    R"({"name":"ascend_quant_scale","type":1,"f":"0.5"},{"name":"b_scale","type":1,"f":"1.0"},)"
-    R"({"name":"c_scale","type":1,"f":"2.0"},{"name":"dequant_scale","type":1,"f":"0.125"},)";
+const char* const
+    kFourScales = R"({"name":"ascend_quant_scale","type":1,"f":"0.5"},{"name":"b_scale","type":1,"f":"1.0"},)"
+                  R"({"name":"c_scale","type":1,"f":"2.0"},{"name":"dequant_scale","type":1,"f":"0.125"},)";
 } // namespace
 
 // 场景1：正常解析——全属性（4 scale + 1 zero_point + group/order/strides/pads/dilations/kernels）
@@ -70,10 +70,10 @@ TEST(OnnxInt8ConvReluPluginTest, ParseAllAttributes)
 {
     ge::Operator op_src = CreateSourceOperator(
         std::string(R"({"attribute":[)") + kFourScales +
-        R"({"name":"y_zero_point","type":2,"i":3},{"name":"strides","type":7,"ints":[1,1]},)"
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]},{"name":"dilations","type":7,"ints":[2,2]},)"
-        R"({"name":"kernels","type":7,"ints":[5,5]},{"name":"group","type":2,"i":2},)"
-        R"({"name":"order","type":3,"s":"NCHW"}]})",
+            R"({"name":"y_zero_point","type":2,"i":3},{"name":"strides","type":7,"ints":[1,1]},)"
+            R"({"name":"pads","type":7,"ints":[1,2,3,4]},{"name":"dilations","type":7,"ints":[2,2]},)"
+            R"({"name":"kernels","type":7,"ints":[5,5]},{"name":"group","type":2,"i":2},)"
+            R"({"name":"order","type":3,"s":"NCHW"}]})",
         3);
     ge::Operator op_dest = CreateOperator("int8_conv_relu");
     std::string name;
@@ -139,9 +139,8 @@ TEST(OnnxInt8ConvReluPluginTest, SortOrderDeterminesQuantAndDequantScale)
 // 场景1：pads 偶数长度交错重排 [1,2,3,4] → [1,3,2,4]
 TEST(OnnxInt8ConvReluPluginTest, PadsReorderedToInterleavedForm)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        std::string(R"({"attribute":[)") + kFourScales +
-        R"({"name":"pads","type":7,"ints":[1,2,3,4]}]})");
+    ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kFourScales +
+                                               R"({"name":"pads","type":7,"ints":[1,2,3,4]}]})");
     ge::Operator op_dest = CreateOperator("int8_conv_relu");
 
     EXPECT_EQ(domi::ParseParamsInt8ConvRelu(op_src, op_dest), domi::SUCCESS);
@@ -248,8 +247,8 @@ TEST(OnnxInt8ConvReluPluginTest, DuplicateListAttributesAppend)
 // 场景4：label 属性缺 "i" 键（proto3 省略 0）→ quant offset 写出 0.0f
 TEST(OnnxInt8ConvReluPluginTest, ParseZeroQuantOffsetWhenIKeyOmitted)
 {
-    ge::Operator op_src = CreateSourceOperator(
-        std::string(R"({"attribute":[)") + kFourScales + R"({"name":"y_zero_point","type":2}]})");
+    ge::Operator op_src = CreateSourceOperator(std::string(R"({"attribute":[)") + kFourScales +
+                                               R"({"name":"y_zero_point","type":2}]})");
     ge::Operator op_dest = CreateOperator("int8_conv_relu");
     float quant_offset = 9.0f;
 
