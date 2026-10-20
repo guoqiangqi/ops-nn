@@ -30,6 +30,10 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+
 using namespace op;
 
 #ifdef __cplusplus
@@ -91,7 +95,8 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* index, c
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto ver = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(ver)) {
+    if (Ops::NN::AclnnUtil::IsRegbase(ver) || ver == NPU_ARCH_DAV_5162) {
+        // ascend5162a 对应 NpuArch DAV_5162，公共 IsRegbase 集合未覆盖，与 RegBase 芯片共用同一套实现
         return DTYPE_SUPPORT_LIST_950;
     } else if (ver == NpuArch::DAV_2201) {
         return DTYPE_SUPPORT_LIST_2201;
@@ -228,7 +233,7 @@ aclnnStatus aclnnIndexSelectGetWorkspaceSize(const aclTensor* self, int64_t dim,
 
     // 调用l0算子IndexSelect进行计算
     const aclTensor* selectResult = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162) {
         selectResult = l0op::GatherV2(selfContiguous, dim, indexParam, uniqueExecutor.get());
     } else {
         selectResult = l0op::GatherV3(selfContiguous, dim, indexParam, uniqueExecutor.get());
