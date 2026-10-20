@@ -26,6 +26,8 @@
 
 - 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为GELU（tanh/erf）、SwiGLU及SiLU，量化模式为MX [量化模式](../../../docs/zh/context/quant_mode_introduction.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），本接口在其他接口的基础上融合了激活及动态MX量化，提高硬件计算效率。
 
+激活类型、FP8/FP4、ND/WeightNZ及转置组合的支持范围见[激活能力对照表](../README.md#激活能力对照表)，本接口对应其中的WeightNZ行。
+
 - 计算公式：
 
   <!-- npu="950" id7 -->
@@ -605,10 +607,11 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
 
     - 注：上表中gsM、gsK和gsN分别表示groupSizeM、groupSizeK和groupSizeN。
     - MX量化场景下，x1和x1Scale的转置属性需要保持一致，x2和x2Scale的转置属性需要保持一致。
-    - SwiGLU场景约束：
+    - SwiGLU和SiLU场景约束：
       - 仅支持MXFP8，x1和y支持FLOAT8_E4M3FN/FLOAT8_E5M2，WeightNZ x2仅支持FLOAT8_E4M3FN。
       - x1不支持转置，即transposeX1必须为false；x2支持转置和不转置。
-      - 原始N必须为正数且是64的倍数；bias按原始N传入，y的N维度为原始N/2。
+      - SwiGLU的原始N必须为正数且是64的倍数；bias按原始N传入，y的N维度为原始N/2。
+      - SiLU的原始N须大于1，无额外对齐要求；bias按原始N传入，y保留完整N列，不做N/2 split。
       - scaleAlg仅支持取值0和1，roundMode仅支持{"rint"}。
     - MXFP4场景约束（x1、x2、y数据类型均为FLOAT4_E2M1）：
       - x1不支持转置，即transposeX1不能为true。

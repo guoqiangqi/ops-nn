@@ -8,7 +8,7 @@
 | `ut/op_host` | InferShape和Host tiling回归 |
 | `ut/op_kernel` | CSV保存用例、tiling参数和期望输出，公共工具头负责加载、校验及执行；`arch35/test_quant_matmul_activation_quant.cpp`统一四组dtype/layout测试 |
 | `assets/spec.py` | 自包含的NumPy golden、FP8/FP4/E8M0编解码、比较器及TTK kernel/ACLNN/PyTorch E2E适配 |
-| `st/arch35` | 75条kernel、143条ACLNN回归（36条ND、107条WeightNZ）、17条E2E配置；SwiGLU和SiLU覆盖FP8 ND与WeightNZ |
+| `st/arch35` | 119条kernel（含18条Inf/NaN）、143条ACLNN回归（36条ND、107条WeightNZ）、17条E2E配置；SwiGLU和SiLU覆盖FP8 ND与WeightNZ |
 
 ## Kernel UT接入
 
@@ -42,6 +42,8 @@ bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 Kernel UT保留GELU基础回归，以及SwiGLU的N=128、WeightNZ FF/FT和subnormal gate覆盖；新增12条SiLU用例覆盖M=1/N=1、负值与零值、N/K尾块、OCP/BLAS、全载/非全载、多tile、batch/bias、ND转置和WeightNZ非对齐存储。原始N不满足64对齐的SwiGLU直调用例已移除；接口、图推导和tiling CSV将这些尺寸作为拒绝用例。设备ST继续覆盖输出32列尾块、五/六维广播、K尾块、WeightNZ、bias、两种FP8输出和全载/非全载路径。
 
 ## TTK ST
+
+`ttk_kernel_quant_matmul_activation_quant_st.csv`包含18条名称以`swiglu_nonfinite_`开头的SwiGLU特殊值回归：E5M2输入或FP32 bias为`+Inf`、`-Inf`、`NaN`，两种scale算法，E4M3FN/E5M2输出，组内混合有限值与特殊值，以及输出32列时的scale padding。混合用例通过CSV的`attributes['bias']`指定数据，零矩阵乘隔离激活与量化；相邻的有限值组必须保持正常输出。E4M3FN没有Inf编码，因此Inf由E5M2输入或FP32 bias构造。
 
 SiLU的kernel ST包含32条ND组合（4种输入dtype组合 × FF/FT/TF/TT × OCP/BLAS）、8条WeightNZ组合（2种x1 dtype × FF/FT × OCP/BLAS），以及ND batch、NZ batch/bias和多N tile共3条边界用例。ACLNN和E2E另行覆盖接口装配及输出形状，避免在C++中按业务shape重复添加独立测试。InferShape CSV覆盖动态N、batch输出及属性/dtype拒绝路径；Host/API CSV检查输出保持完整N及scale形状。
 
@@ -103,6 +105,8 @@ python3 -m ttk e2e -i "$OP_TESTS/st/arch35/ttk_e2e_quant_matmul_activation_quant
 golden按K的32元素组反量化，使用FP64保存参考操作数和MatMul中间值，在MatMul输出处转回FP32后加bias，再执行激活和输出MX量化。这样可避免合法FP8/FP4 × E8M0在反量化时提前溢出；它是数值参考，不模拟Cube的逐块累加舍入。kernel在Cube首次K块的MMAD中用bias初始化累加结果，后续K块继续累加。SwiGLU、SiLU和两种GELU均保留原epilogue的BF16中间结果；SwiGLU与SiLU的舍入位置在激活完成后、MX scale选择之前。FP8使用RNE，OCP和BLAS独立生成scale。FP4支持`rint`、`floor`、`round`，并分别建模OCP与`scaleAlg=2`的动态dtype range/cuBLAS分支。全零组及全padding半组的E8M0字节为0（数值`2^-127`）。SwiGLU与SiLU激活链按950 VF默认`--cce-ftz=true`建模：Exp/Div深刷subnormal，最终Mul与BF16舍入保留subnormal。
 
 `reference`返回MX数据码和E8M0 scale原始字节。kernel/ACLNN的FP4结果使用原生`float4_e2m1`数组，PyTorch E2E的FP4结果按低nibble在前打包为`uint8`；FP8结果保持相应FP8 dtype。NumPy输入返回NumPy数组，Torch输入返回CPU Torch张量，避免golden依赖TTK内部模块或CPU E8M0张量支持。
+
+FP8输出量化按kernel的特殊值链路处理：激活后的某个32元素组含有Inf或NaN时，该组的E8M0 scale为`0xFF`，内部倒数为NaN；组内所有元素乘该倒数后均为NaN，最终FP8 `SAT` Cast在默认`CTRL[50]=0`下写为`0x00`。因此，不能将该组的量化数据写成`0x7F`，也不能仅将原来为Inf/NaN的位置清零。邻接的有限值组不受影响，未使用的scale padding仍为`0x00`。这一规则以激活后的分组值为准，不以输入张量是否含特殊值直接判定。
 
 ST通过`assets/spec.py`的自定义`compare`统一检查GELU、SwiGLU和SiLU：`y`（FP8或FP4）与`y_scale`（E8M0）分别要求单点误差不超过1 ULP，超过1 ULP的元素数量各自不超过该输出元素总数的千分之一。ULP按对应dtype相邻可表示数值的间隔计数，FP4打包输出按解包后的元素计数。Kernel、ACLNN和E2E使用同一标准。
 

@@ -344,8 +344,12 @@ def quantize_mx(
             )
         else:
             normalized = np.where(zero_reciprocal[..., None], 0.0, normalized)
+        # GenScale emits a NaN reciprocal for any group containing Inf/NaN.
+        # E8M0 code 0xFF is NaN, not the finite exponent used by ldexp above:
+        # all members of that group become NaN before the FP8 SAT cast, which
+        # converts NaN to zero under the kernel's default CTRL[50] setting.
+        normalized[~finite] = np.nan
         encoded = encode_fp8(normalized, output_dtype)
-        encoded[~finite] = np.uint8(0x7F)
         quantized[row_start:row_end] = encoded.reshape(chunk_rows, padded_width)[
             :, :width
         ]

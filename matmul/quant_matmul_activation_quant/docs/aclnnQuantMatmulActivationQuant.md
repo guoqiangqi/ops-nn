@@ -26,6 +26,8 @@
 
 - 接口功能：融合量化的矩阵乘、激活以及动态量化计算。当前支持激活为GELU（tanh/erf）、SwiGLU及SiLU，量化模式为MX [量化模式](../../../docs/zh/context/quant_mode_introduction.md)。最小支持输入维度为2维，最大支持输入维度为6维。相似接口有aclnnMm（仅支持2维Tensor作为输入的矩阵乘）和aclnnBatchMatMul（仅支持三维的矩阵乘，其中第一维是Batch维度），本接口在其他接口的基础上融合了激活及动态MX量化，提高硬件计算效率。
 
+激活类型、FP8/FP4、ND/WeightNZ及转置组合的支持范围见[激活能力对照表](../README.md#激活能力对照表)，本接口对应其中的ND行。
+
 - 计算公式：
 
   <!-- npu="950" id7 -->
@@ -821,7 +823,7 @@ x1为FLOAT8_E4M3FN，x2为FLOAT8_E4M3FN（ND格式），x1Scale为FLOAT8_E8M0，
 
 - 原始`N`必须为正数且是64的倍数；输出宽度`N/2`可有32列尾块。
 - `x1`、`x2`为E4M3FN或E5M2，`yOut`的数据类型必须与`x1`一致；输入和输出scale为E8M0。
-- 本接口的`x2`仅支持ND；WeightNZ输入请调用[aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz.md)。ND格式支持`transposeX1`为false或true，WeightNZ格式要求`transposeX1=false`，`transposeX2`支持false或true，且不支持MXFP4。
+- 本接口的`x2`仅支持ND，`transposeX1`和`transposeX2`均支持false或true。WeightNZ输入请调用[aclnnQuantMatmulActivationQuantWeightNz](aclnnQuantMatmulActivationQuantWeightNz.md)，对应限制见[激活能力对照表](../README.md#激活能力对照表)。
 - `bias`可为空；非空时为FP32`[N]`，三维输出场景还支持`[B,1,N]`。bias在split之前作用于完整原始N宽度，不接受`[N/2]`。
 - 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
 - `quantMode="mx"`、`roundMode="rint"`、`scaleAlg=0/1`；groupSize为默认值或`[1,1,32]`。
