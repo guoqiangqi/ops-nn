@@ -33,9 +33,9 @@
 
 - `base_addr`和`x`的数据类型必须一致。
 - `base_addr`和`x`必须是一维且元素个数为2的张量。
-- `ori_shape`和`block_size`必须是长度为2的ListInt。
+- `ori_shape`和`block_size`必须是长度为2的ListInt，且各维度均为正数。
 - `ori_storage_mode`和`block_storage_mode`当前仅支持`Matrix`。
-- `x[0] * block_size[0]`必须小于`ori_shape[0]`，`x[1] * block_size[1]`必须小于`ori_shape[1]`。
+- `x[0]`和`x[1]`必须为非负值，且`x[0] * block_size[0]`必须小于`ori_shape[0]`，`x[1] * block_size[1]`必须小于`ori_shape[1]`。
 - 输出张量元素个数必须不小于`block_size[0] * 4`。
 
 ## 调用说明
