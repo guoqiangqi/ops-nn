@@ -304,8 +304,7 @@ void ProcessIOData(std::vector<ge::Tensor>& input, std::vector<ge::Tensor>& outp
     }
 
     // 数值校验：clamp_max_grad = sum(y_grad * (x_clamped_loss + |clamp_max_mask|))
-    if (input.size() >= 3 && !output.empty() &&
-        input[0].GetTensorDesc().GetDataType() == ge::DT_FLOAT &&
+    if (input.size() >= 3 && !output.empty() && input[0].GetTensorDesc().GetDataType() == ge::DT_FLOAT &&
         output[0].GetTensorDesc().GetDataType() == ge::DT_FLOAT) {
         const float* yGrad = reinterpret_cast<const float*>(input[0].GetData());
         const float* mask = reinterpret_cast<const float*>(input[1].GetData());
@@ -320,8 +319,8 @@ void ProcessIOData(std::vector<ge::Tensor>& input, std::vector<ge::Tensor>& outp
         double absErr = std::fabs(got - golden);
         double relErr = absErr / std::max(1.0, std::fabs(golden));
         g_precision_failed = (relErr > 1e-5);
-        printf("[CHECK] clamp_max_grad golden=%.6f device=%.6f abs_err=%.6g rel_err=%.6g -> %s\n",
-               golden, got, absErr, relErr, g_precision_failed ? "FAIL" : "PASS");
+        printf("[CHECK] clamp_max_grad golden=%.6f device=%.6f abs_err=%.6g rel_err=%.6g -> %s\n", golden, got, absErr,
+               relErr, g_precision_failed ? "FAIL" : "PASS");
     } else {
         printf("[CHECK] numeric validation skipped (requires 3 float inputs and float output)\n");
     }
