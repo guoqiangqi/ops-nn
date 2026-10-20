@@ -483,9 +483,6 @@ ge::graphStatus X2PerGroupTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
-    OP_LOGI(inputParams_.opName,
-            "X2PerGroup core info: deviceAicNum=%u, deviceAivNum=%u, launchBlockDim=%u.",
-            compileInfo_.aicNum, compileInfo_.aivNum, basicTiling_.usedCoreNum);
     // 1 = batchmode, which SetScheduleMode() requires for any cross-core-sync operator. Without it,
     // multi-stream runs may preempt part of the cores and the CrossCoreFlag wait deadlocks.
     context_->SetScheduleMode(1);

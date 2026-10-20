@@ -105,18 +105,6 @@ public:
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-#if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
-        // Deliberately omit Cast/Add while retaining the mandatory event
-        // chain for the selected profiling mode.
-        (void)group;
-        (void)actualM;
-        (void)actualN;
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        ReleaseRingAfterRead(slot);
-#else
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-#endif
-#else
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
 #else
@@ -124,7 +112,6 @@ public:
         // Publish Vector completion here. EndConsumeGroup delays the matching
         // wait/credit relay until after the next group has been produced.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-#endif
 #endif
     }
 
@@ -150,15 +137,10 @@ public:
         // output buffer makes that overlap safe.
         WaitPreviousStore();
 #endif
-#if !QBMM_X2_PERGROUP_PROFILE_AIV_WORK
-        (void)tile;
-        SignalOnlyStoreTile();
-#else
         if (hasBias_) {
             CopyBiasToUb(tile);
         }
         CopyOut(tile);
-#endif
     }
 
     __aicore__ inline void EndProcess()
@@ -175,27 +157,6 @@ public:
     }
 
 private:
-    __aicore__ inline void SignalOnlyStoreTile()
-    {
-        if (hasBias_) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
-        }
-
-        // One output event sequence for the complete M tile.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
-#if QBMM_X2_PERGROUP_ASYNC_STORE
-        outputInFlight_ = true;
-#else
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
-
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
-#endif
-    }
-
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)
     {
         constexpr uint32_t halfPerBlock = 32U / sizeof(half);
