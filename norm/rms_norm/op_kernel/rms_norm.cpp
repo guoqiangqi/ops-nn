@@ -50,9 +50,9 @@ extern "C" __global__ __aicore__ void rms_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR
                                                GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 #if ((defined(__CCE_AICORE__) && __CCE_AICORE__ != 310) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3113)) && \
     (defined(__NPU_ARCH__) && __NPU_ARCH__ != 5102)
+    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     if (TILING_KEY_IS(RMSNORM_TILING_NORMAL)) {
         KernelRmsNorm<DTYPE_X, DTYPE_GAMMA> rms_norm_normal;
         rms_norm_normal.Init(x, gamma, y, rstd, &tilingData, usrWorkspace);
@@ -92,7 +92,7 @@ extern "C" __global__ __aicore__ void rms_norm(GM_ADDR x, GM_ADDR gamma, GM_ADDR
         KERNEL_TASK_TYPE(3000, KERNEL_TYPE_MIX_AIV_1_0);
         TPipe pipe;
         RmsNorm::KernelRmsNormRegBaseSplitAR<DTYPE_X, DTYPE_GAMMA> op(&pipe);
-        op.Init(x, gamma, y, rstd, usrWorkspace, &tilingData);
+        op.Init(x, gamma, y, rstd, AscendC::GetUserWorkspace(workspace), &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(4000)) {
         TPipe pipe;

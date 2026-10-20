@@ -18,7 +18,7 @@
 
 namespace optiling {
 namespace {
-// Start from the admission thresholds in AddRmsNorm PR #9234.
+// 每核保留足够的向量工作量，摊薄转置和跨核归约开销。
 constexpr uint64_t TRANS_PHYSICAL_LARGE_MIN_VL_PER_CORE = 8;
 constexpr uint64_t SPLIT_AR_MIN_PARALLEL_R_BLOCKS = 2;
 constexpr uint64_t SPLIT_AR_MIN_DB_TILES_PER_CORE = 8;
@@ -139,7 +139,7 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     }
     uint64_t rAligned = RegbaseCeilDiv(numCol, rTileBase) * rTileBase;
     // 按 Kernel buffer 清单反推单个 A tile 上限。
-    uint64_t fixedBufSize = rAligned * (gammaElementByte + FLOAT_BYTE_SIZE); // gammaQueue + gamma fp32
+    uint64_t fixedBufSize = rAligned * gammaElementByte; // gammaQueue，类型转换在计算 VF 内完成。
     uint64_t perARowBufSize = rAligned * (curElementByte * DOUBLE_BUFFER_NUM * MULTI_FACTOR_2 + FLOAT_BYTE_SIZE) +
                               FLOAT_BYTE_SIZE * DOUBLE_BUFFER_NUM;
     if (ubSize <= fixedBufSize) {
@@ -174,8 +174,8 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     uint64_t tileATail = numRow - tileALen * (aOuter - 1);
     uint64_t tilesPerCore = RegbaseCeilDiv(rowsPerCoreMax, tileALen);
 
-    SaveTransTilingData(context, numCore, usedCoreNum, targetRowsPerCore, numRow, numCol, rAligned, rTileBase,
-                        tileALen, tileATail, aOuter, tilesPerCore, epsilon, avgFactor);
+    SaveTransTilingData(context, numCore, usedCoreNum, targetRowsPerCore, numRow, numCol, rAligned, rTileBase, tileALen,
+                        tileATail, aOuter, tilesPerCore, epsilon, avgFactor);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -184,8 +184,7 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
                               uint64_t vectorLength, float epsilon)
 {
     const uint64_t maxRBlockNum = std::min(static_cast<uint64_t>(numCore), vectorLength);
-    // Align x/y chunk boundaries just as AddRmsNorm does. A wider FP32 gamma
-    // is also block-aligned when the FP16/BF16 input is block-aligned.
+    // x/y 的核间分块按 UB block 对齐；FP16/BF16 输入对齐时，FP32 gamma 也满足该对齐。
     const uint64_t dataPerBlock = blockSize / xBytes;
     const uint64_t numRowAlign = Ops::Base::CeilAlign(numRow, blockSize / sizeof(float));
     const uint64_t combElements = Ops::Base::CeilAlign(maxRBlockNum * numRowAlign, vectorLength);
@@ -214,6 +213,12 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
         rBlockNum = rBlocksPerRowByWork * numRow;
     }
     uint64_t rBlockFactor = Ops::Base::CeilAlign(RegbaseCeilDiv(numCol, rBlockNum), dataPerBlock);
+    // 多行场景按完整 UB tile 切 R，避免各行重复处理极短的尾 tile。
+    // 单行保留原切分，避免新增尾核的同步开销超过减少尾 tile 的收益。
+    const uint64_t tileAlignedFactor = rBlockFactor / ubFactor * ubFactor;
+    if (numRow > 1 && tileAlignedFactor != 0 && RegbaseCeilDiv(numCol, tileAlignedFactor) <= maxRBlockNum) {
+        rBlockFactor = tileAlignedFactor;
+    }
     rBlockNum = RegbaseCeilDiv(numCol, rBlockFactor);
     if (rBlockNum < SPLIT_AR_MIN_PARALLEL_R_BLOCKS || rBlockNum > maxRBlockNum) {
         return ge::GRAPH_FAILED;
@@ -222,8 +227,8 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     const uint64_t userWorkspaceSize = rBlockNum * numRowAlign * sizeof(float);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    const uint64_t systemWorkspaceSize =
-        static_cast<uint64_t>(platform_ascendc::PlatformAscendC(platformInfo).GetLibApiWorkSpaceSize());
+    const uint64_t systemWorkspaceSize = static_cast<uint64_t>(
+        platform_ascendc::PlatformAscendC(platformInfo).GetLibApiWorkSpaceSize());
     OP_CHECK_IF(userWorkspaceSize > std::numeric_limits<size_t>::max() - systemWorkspaceSize,
                 OP_LOGE(context, "The SplitAR workspace size overflows size_t."), return ge::GRAPH_FAILED);
     size_t* workspace = context->GetWorkspaceSizes(1);
@@ -266,6 +271,12 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
     OP_CHECK_IF(blockSize < sizeof(float) || vectorLength < MULTI_FACTOR_2,
                 OP_LOGE(context, "Invalid UB block size or vector length."), return ge::GRAPH_FAILED);
     const bool isRmsNorm = std::string(context->GetNodeType()) == "RmsNorm";
+    if (isRmsNorm) {
+        // 仅 SplitAR 使用用户工作区，并在该分支申请系统预留及 partial sum 空间。
+        size_t* workspace = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
+        workspace[0] = 0;
+    }
     if (isRmsNorm && (numRow == 0 || numCol == 0)) {
         return TilingReduceEmpty(context, numRow, numCore, ubSize, blockSize, epsilon);
     }
@@ -337,7 +348,7 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
                                              context->GetRawTilingData()->GetCapacity());
         context->GetRawTilingData()->SetDataSize(rmsNormArch35TilingData.GetDataSize());
     } else {
-        // Retain AddRmsNorm's R work threshold and limit A to eight rows.
+        // 限制 A 的行数，保证每行有足够的 R 向并行工作量。
         const uint64_t maxSplitARRows = std::min(SPLIT_AR_MAX_A_ROWS,
                                                  static_cast<uint64_t>(numCore) / SPLIT_AR_MIN_PARALLEL_R_BLOCKS);
         if (enableNewTemplates && numRow > 0 && numRow <= maxSplitARRows &&

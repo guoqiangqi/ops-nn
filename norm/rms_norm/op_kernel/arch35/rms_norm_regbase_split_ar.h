@@ -23,8 +23,6 @@ using namespace AscendC;
 constexpr int64_t AR_RECOMPUTE_SUM_LEN = platform::GetUbBlockSize() / sizeof(float);
 constexpr int64_t AR_VECTOR_LEN = platform::GetVRegSize() / sizeof(float);
 constexpr uint16_t AR_CACHE_LEVEL_COUNT = static_cast<uint16_t>(std::numeric_limits<uint64_t>::digits);
-// 保证 workspace 的 MTE3 写在屏障后的 MTE2 读之前完成。
-constexpr SyncAllConfig SPLIT_AR_SYNC_CONFIG = {PIPE_MTE3, PIPE_MTE2};
 // 非 2 次幂 tile 数补齐到下一个 2 次幂的倍增因子。
 constexpr uint64_t SPLIT_AR_NEXT_POW2_FACTOR = 2;
 
@@ -120,7 +118,7 @@ class KernelRmsNormRegBaseSplitAR {
 public:
     __aicore__ inline explicit KernelRmsNormRegBaseSplitAR(TPipe* pipe) { pPipe = pipe; }
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR workspace,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR userWorkspace,
                                 const RMSNormRegbaseSplitARTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
@@ -141,9 +139,9 @@ public:
         yGm.SetGlobalBuffer((__gm__ T*)y);
         gammaGm.SetGlobalBuffer((__gm__ G*)gamma + curRStart, curRLen);
         rstdGm.SetGlobalBuffer((__gm__ float*)rstd, numRow);
-        wsGm.SetGlobalBuffer((__gm__ float*)workspace);
+        wsGm.SetGlobalBuffer((__gm__ float*)userWorkspace);
 
-        // 沿用 AddRmsNorm 的工作量准入，输入、gamma 和输出使用双缓冲。
+        // 输入、gamma 和输出使用双缓冲，重叠相邻 tile 的搬运与计算。
         pPipe->InitBuffer(xQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
         pPipe->InitBuffer(gammaQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(G));
         pPipe->InitBuffer(yQueue, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
@@ -163,7 +161,7 @@ public:
         LocalTensor<float> part = partQueue.DeQue<float>();
         WritePartial(part);
         // 跨核 workspace 写后读同步。
-        SyncAll<true, SPLIT_AR_SYNC_CONFIG>();
+        SyncAll<true>();
         ComputeCrossCoreRstd(part);
         LocalTensor<float> rstdLocal = rstdQueue.DeQue<float>();
         if (rBlockIdx == 0) {
@@ -346,15 +344,36 @@ private:
             RegTensor<float> yReg;
             RegTensor<float> rstdReg;
             MaskReg pregLoop;
+            AddrReg xAddr;
+            AddrReg gammaAddr;
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
             for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_FP32;
+                xAddr = CreateAddrReg<T>(i, VL_FP32);
+                gammaAddr = CreateAddrReg<G>(i, VL_FP32);
                 pregLoop = UpdateMask<float>(maskCount);
-                LoadRegForDtype<T>(xPtr, xReg, pregLoop, offset);
-                LoadRegForDtype<G>(gammaPtr, gammaReg, pregLoop, offset);
+                if constexpr (IsSameType<T, float>::value) {
+                    LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr, xAddr);
+                } else {
+                    RegTensor<T> xIn;
+                    LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xIn, xPtr, xAddr);
+                    Cast<float, T, castTraitB162B32>(xReg, xIn, pregLoop);
+                }
+                if constexpr (IsSameType<G, float>::value) {
+                    LoadAlign<float, LoadDist::DIST_NORM>(gammaReg, gammaPtr, gammaAddr);
+                } else {
+                    RegTensor<G> gammaIn;
+                    LoadAlign<G, LoadDist::DIST_UNPACK_B16>(gammaIn, gammaPtr, gammaAddr);
+                    Cast<float, G, castTraitB162B32>(gammaReg, gammaIn, pregLoop);
+                }
                 Mul(yReg, xReg, rstdReg, pregLoop);
                 Mul(yReg, yReg, gammaReg, pregLoop);
-                StoreRegForDtype<T>(yPtr, yReg, pregLoop, offset);
+                if constexpr (IsSameType<T, float>::value) {
+                    StoreAlign<float, StoreDist::DIST_NORM>(yPtr, yReg, xAddr, pregLoop);
+                } else {
+                    RegTensor<T> yOut;
+                    Cast<T, float, castTraitB322B16>(yOut, yReg, pregLoop);
+                    StoreAlign<T, StoreDist::DIST_PACK_B32>(yPtr, yOut, xAddr, pregLoop);
+                }
             }
         }
     }

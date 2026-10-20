@@ -128,7 +128,7 @@ TEST(RmsNormTemplatesTiling, TransposeAdmissionAndBufferBudget)
             auto data = Decode<TransPacket>(result);
             EXPECT_LE(r * xBytes, 32);
             EXPECT_LT(r * xBytes, 128);
-            const uint64_t ubBytes = data.rAligned * (gBytes + sizeof(float)) +
+            const uint64_t ubBytes = data.rAligned * gBytes +
                                      data.tileALen * (data.rAligned * (xBytes * 4 + sizeof(float)) + sizeof(float) * 2);
             EXPECT_LE(ubBytes, 253952 - 1024);
             EXPECT_EQ(data.tileALen % 16, 0);
@@ -199,6 +199,61 @@ TEST(RmsNormTemplatesTiling, SplitReduceAdmissionWorkspaceAndTails)
     EXPECT_EQ(RunTiling(1, (1LL << 32) + 1, ge::DT_FLOAT, ge::DT_FLOAT).key, optiling::RMSNORM_REGBASE_SPLIT_AR);
 }
 
+TEST(RmsNormTemplatesTiling, SplitReduceAvoidsRepeatedTinyTiles)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        if (dx == ge::DT_FLOAT) {
+            continue;
+        }
+        auto result = RunTiling(8, 262147, dx, dg, 0, "RmsNorm", 56);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        auto data = Decode<SplitARPacket>(result);
+        // 32 个完整 tile 和一个三元素尾块，避免 31 个核各有一个 16 元素尾 tile。
+        EXPECT_EQ(data.ubFactor, 8192);
+        EXPECT_EQ(data.rBlockFactor, 8192);
+        EXPECT_EQ(data.rBlockNum, 33);
+        EXPECT_EQ(data.tailR, 3);
+        EXPECT_EQ(result.blockDim, 33);
+        EXPECT_EQ(result.workspace - result.systemWorkspace, 33 * data.numRowAlign * sizeof(float));
+    }
+}
+
+TEST(RmsNormTemplatesTiling, SplitReduceTileAlignmentRespectsCoreLimit)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        auto result = RunTiling(8, 1048576, dx, dg, 0, "RmsNorm", 56);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        auto data = Decode<SplitARPacket>(result);
+        // 向下对齐需要 64 核，超过实际 56 核时必须保留原分块。
+        EXPECT_EQ(data.rBlockFactor, dx == ge::DT_FLOAT ? 18728 : 18736);
+        EXPECT_EQ(data.rBlockNum, 56);
+        EXPECT_EQ((data.rBlockNum - 1) * data.rBlockFactor + data.tailR, 1048576);
+        auto aligned = RunTiling(8, 1048576, dx, dg, 0, "RmsNorm", 64);
+        ASSERT_EQ(aligned.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        auto alignedData = Decode<SplitARPacket>(aligned);
+        EXPECT_EQ(alignedData.rBlockFactor, 16384);
+        EXPECT_EQ(alignedData.rBlockNum, 64);
+        EXPECT_EQ(alignedData.tailR, 16384);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, SplitReduceSingleRowKeepsBalancedPartitions)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        const bool isFp32 = dx == ge::DT_FLOAT;
+        const int64_t r = isFp32 ? 65537 : 131073;
+        auto result = RunTiling(1, r, dx, dg, 0, "RmsNorm", 56);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        auto data = Decode<SplitARPacket>(result);
+        EXPECT_EQ(data.rBlockNum, 2);
+        EXPECT_EQ(data.rBlockFactor, isFp32 ? 32776 : 65552);
+        EXPECT_EQ(data.tailR, isFp32 ? 32761 : 65521);
+    }
+}
+
 TEST(RmsNormTemplatesTiling, EmptyReduceAndEmptyOuterDimension)
 {
     for (const auto& [dx, dg] : DTYPES) {
@@ -217,6 +272,41 @@ TEST(RmsNormTemplatesTiling, EmptyReduceAndEmptyOuterDimension)
         }
         EXPECT_EQ(RunTiling(0, 64, dx, dg).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
         EXPECT_EQ(RunTiling(7, 0, dx, dg, 3).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, WorkspaceOnlyForSplitAR)
+{
+    const std::array<std::pair<int64_t, int64_t>, 5> shapes = {{{0, 64}, {7, 0}, {32769, 3}, {64, 256}, {16, 1048579}}};
+    const std::array<uint64_t, 5> keys = {{optiling::RMSNORM_REGBASE_REDUCE_EMPTY,
+                                           optiling::RMSNORM_REGBASE_REDUCE_EMPTY, optiling::RMSNORM_REGBASE_TRANSPOSE,
+                                           optiling::RMSNORM_REGBASE_NORMAL, optiling::RMSNORM_REGBASE_SPLIT}};
+    for (const auto& [dx, dg] : DTYPES) {
+        for (size_t i = 0; i < shapes.size(); ++i) {
+            auto result = RunTiling(shapes[i].first, shapes[i].second, dx, dg);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, keys[i]);
+            EXPECT_EQ(result.workspace, 0);
+        }
+        auto split = RunTiling(3, 1048579, dx, dg);
+        ASSERT_EQ(split.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(split.key, optiling::RMSNORM_REGBASE_SPLIT_AR);
+        auto data = Decode<SplitARPacket>(split);
+        EXPECT_EQ(split.workspace, split.systemWorkspace + data.rBlockNum * data.numRowAlign * sizeof(float));
+        auto deterministic = RunTiling(3, 1048579, dx, dg, 3);
+        ASSERT_EQ(deterministic.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(deterministic.key, optiling::RMSNORM_REGBASE_SPLIT);
+        EXPECT_EQ(deterministic.workspace, 0);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, GemmaWorkspaceRemainsUnchanged)
+{
+    for (const auto& [a, r] : {std::pair<int64_t, int64_t>{32769, 8}, {1, 1048579}}) {
+        auto result = RunTiling(a, r, ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "GemmaRmsNorm");
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        // Gemma 的 arch35 入口原本不申请 workspace。
+        EXPECT_EQ(result.workspace, 0);
     }
 }
 

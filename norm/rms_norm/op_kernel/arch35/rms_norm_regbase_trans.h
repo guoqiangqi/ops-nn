@@ -61,11 +61,10 @@ public:
         uint64_t xShapeLen = tileALen * rAligned;
         pPipe->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
-        // gamma 每核只搬入并转 FP32 一次。
+        // gamma 每核只搬入一次，在输出计算 VF 内转换为 FP32。
         pPipe->InitBuffer(gammaQueue_, 1, rAligned * sizeof(G));
         // 保留第一遍转换后的 FP32 x，第二遍直接复用。
         pPipe->InitBuffer(xFp32Buf_, xShapeLen * sizeof(float));
-        pPipe->InitBuffer(tmpBuf_, rAligned * sizeof(float));
         // rstdQueue_ 管理跨 tile 的 V→MTE3 生命周期。
         pPipe->InitBuffer(rstdQueue_, BUFFER_NUM, tileALen * sizeof(float));
     }
@@ -84,18 +83,6 @@ public:
         // gamma 在本核所有 A tile 间复用。
         CopyInGamma();
         LocalTensor<G> gammaLocal = gammaQueue_.DeQue<G>();
-
-        LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
-        __ubuf__ G* gammaInUb = (__ubuf__ G*)gammaLocal.GetPhyAddr();
-        __ubuf__ float* gammaFp32InUb = (__ubuf__ float*)gammaFp32.GetPhyAddr();
-        uint32_t gammaMaskCount = static_cast<uint32_t>(numCol);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> gammaReg;
-            MaskReg gammaMask = UpdateMask<float>(gammaMaskCount);
-            LoadRegForDtype<G>(gammaInUb, gammaReg, gammaMask, 0);
-            StoreAlign<float, StoreDist::DIST_NORM_B32>(gammaFp32InUb, gammaReg, gammaMask);
-        }
 
         // 首 tile 预取，后续迭代复用双缓冲队列。
         uint32_t firstTileALen = static_cast<uint32_t>(
@@ -118,7 +105,7 @@ public:
                 nextRowNum < static_cast<int64_t>(tileALen) ? nextRowNum : static_cast<int64_t>(tileALen));
             int64_t nextXOffset = nextRow * numCol;
             int64_t xOffset = curRow * numCol;
-            Compute(curTileALen, hasNextTile, nextXOffset, nextTileALen);
+            Compute(gammaLocal, curTileALen, hasNextTile, nextXOffset, nextTileALen);
             CopyOutY(xOffset, curTileALen);
             CopyOutRstd(curRow, curTileALen);
         }
@@ -157,20 +144,20 @@ private:
         xQueue_.EnQue(xLocal);
     }
 
-    __aicore__ inline void Compute(uint32_t curTileALen, bool hasNextTile, int64_t nextXOffset, uint32_t nextTileALen)
+    __aicore__ inline void Compute(const LocalTensor<G>& gammaLocal, uint32_t curTileALen, bool hasNextTile,
+                                   int64_t nextXOffset, uint32_t nextTileALen)
     {
         // 第一遍保存 FP32 x 并计算 rstd，第二遍复用该中间结果生成 y。
         LocalTensor<T> xLocal = xQueue_.DeQue<T>();
         LocalTensor<float> xFp32Local = xFp32Buf_.Get<float>();
         LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
         LocalTensor<float> rstdLocal = rstdQueue_.AllocTensor<float>();
-        LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
 
         __ubuf__ T* xInUb = (__ubuf__ T*)xLocal.GetPhyAddr();
         __ubuf__ float* xFp32InUb = (__ubuf__ float*)xFp32Local.GetPhyAddr();
         __ubuf__ T* yInUb = (__ubuf__ T*)yLocal.GetPhyAddr();
         __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)gammaFp32.GetPhyAddr();
+        __ubuf__ G* gammaInUb = (__ubuf__ G*)gammaLocal.GetPhyAddr();
 
         uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -223,7 +210,8 @@ private:
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
                     LoadAlign(xReg, xFp32InUb + rowOff);
-                    LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
+                    LoadRegForDtype<G, LoadDist::DIST_BRC_B32, LoadDist::DIST_BRC_B16>(gammaInUb, gammaReg, pregLoop,
+                                                                                       r);
                     Mul(yReg, xReg, rstdReg, pregLoop);
                     Mul(yReg, yReg, gammaReg, pregLoop);
                     StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
@@ -327,12 +315,11 @@ private:
 private:
     TPipe* pPipe;
 
-    TQue<QuePosition::VECIN, BUFFER_NUM> xQueue_;
+    TQue<QuePosition::VECIN, 1> xQueue_;
     TQue<QuePosition::VECIN, 1> gammaQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> rstdQueue_;
+    TQue<QuePosition::VECOUT, 1> yQueue_;
+    TQue<QuePosition::VECOUT, 1> rstdQueue_;
     TBuf<TPosition::VECCALC> xFp32Buf_;
-    TBuf<TPosition::VECCALC> tmpBuf_;
 
     GlobalTensor<T> xGm;
     GlobalTensor<G> gammaGm;
