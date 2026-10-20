@@ -826,6 +826,52 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, outputTransposeFusionSuccess)
     EXPECT_EQ(squeezeOutDesc.GetDataType(), DT_FLOAT16);
 }
 
+// Keep the Transpose output's FP32 boundary desc, but use the normalized FP16 dtype on
+// the internal ExtendConvTranspose output, which has no FP32 kernel in this scenario.
+TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32OutputTransposeUsesFp16ExtendOutput)
+{
+    TestGraph builder("fp32OutputTransposeUsesFp16ExtendOutput");
+    auto graph = builder.SetSocAscend950()
+                     .AddNode(Conv2DTransposeConfig::Basic("Conv2DTranspose", DT_FLOAT, DT_FLOAT, DT_FLOAT), {0, 1, 2})
+                     .AddNode(
+                         TransposeConfig::Basic("Transpose", DT_FLOAT, FORMAT_NHWC, {1, 32, 32, 32}, {1, 32, 32, 32}))
+                     .Connect("Conv2DTranspose", 0, "Transpose", 0)
+                     .SetOutput("Transpose")
+                     .Build();
+    RunPassAndCheck(graph, SUCCESS, true);
+    EXPECT_FALSE(GraphChecker::HasNode(graph, "Transpose"));
+
+    GNode extendNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConvTranspose", extendNode));
+    TensorDesc extendOutDesc;
+    ASSERT_EQ(extendNode.GetOutputDesc(0, extendOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(extendOutDesc.GetFormat(), FORMAT_NDHWC);
+    EXPECT_EQ(extendOutDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(extendOutDesc.GetOriginDataType(), DT_FLOAT16);
+
+    GNode squeezeNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Squeeze", squeezeNode));
+    TensorDesc squeezeOutDesc;
+    ASSERT_EQ(squeezeNode.GetOutputDesc(0, squeezeOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(squeezeOutDesc.GetFormat(), FORMAT_NHWC);
+    EXPECT_EQ(squeezeOutDesc.GetDataType(), DT_FLOAT16);
+
+    GNode castNode;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Cast", castNode));
+    TensorDesc castInDesc;
+    TensorDesc castOutDesc;
+    ASSERT_EQ(castNode.GetInputDesc(0, castInDesc), GRAPH_SUCCESS);
+    ASSERT_EQ(castNode.GetOutputDesc(0, castOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(castInDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(castOutDesc.GetDataType(), DT_FLOAT);
+    EXPECT_EQ(castOutDesc.GetFormat(), FORMAT_NHWC);
+    auto castInput = castNode.GetInDataNodesAndPortIndexs(0);
+    ASSERT_NE(castInput.first, nullptr);
+    AscendString castInputType;
+    ASSERT_EQ(castInput.first->GetType(castInputType), GRAPH_SUCCESS);
+    EXPECT_EQ(castInputType, AscendString("Squeeze"));
+}
+
 // Test 32: dualFixpipeFusionSuccess - the cube vector fuse soc with two FixPipe branches
 // creates ExtendConvTransposeV2 with the dual output (migrated from the updated fixpipe pass)
 TEST_F(Conv2DTransposeFixpipeFusionPassTest, dualFixpipeFusionSuccess)

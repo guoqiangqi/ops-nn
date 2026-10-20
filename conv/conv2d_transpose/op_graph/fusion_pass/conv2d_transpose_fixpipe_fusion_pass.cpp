@@ -1109,14 +1109,19 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     }
     auto filterArg = hasRearrangeWeight ? rearrangeWeightOutput : filterInput;
 
-    // output side: 2D output desc expands to the 3D desc of ExtendConvTranspose, which is NCDHW
-    // because only NCHW input is supported by ExtendConvTranspose. When the output transpose
-    // fusion happens, the 3D desc is derived from the removed Transpose 4D NHWC desc instead
-    // (NDHWC with the D dim inserted, migrated from the original fixpipe pass); the y1 path of
-    // the dual output expands its own 2D desc (the transpose fusion only happens on the y0 path)
+    // The removed Transpose supplies the final 4D shape and NHWC format. Its original dtype
+    // belongs to the graph boundary; the ExtendConvTranspose kernel must use the normalized
+    // dtype from outputDesc (FP16 for an FP32 Conv2DTranspose output).
     TensorDesc output2DTensor = hasFusedTranspose ? transposeOutputDesc : outputDesc;
+    TensorDesc extendOutput2DTensor = output2DTensor;
+    if (hasFusedTranspose) {
+        extendOutput2DTensor.SetDataType(outputDesc.GetDataType());
+    }
     TensorDesc output3DTensor;
-    ConvBackpropFusionUtilsPass::ExpandOutputDesc(output2DTensor, output3DTensor);
+    ConvBackpropFusionUtilsPass::ExpandOutputDesc(extendOutput2DTensor, output3DTensor);
+    if (hasFusedTranspose) {
+        output3DTensor.SetOriginDataType(outputDesc.GetDataType());
+    }
     TensorDesc output3DTensor1;
     if (isDualOutput) {
         ConvBackpropFusionUtilsPass::ExpandOutputDesc(outputDesc1, output3DTensor1);
@@ -1245,16 +1250,41 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                                                output3DTensor, output3DTensor1),
                 OP_LOGE(GetNodeType().GetString(), "Update ExtendConvTranspose desc failed."), return nullptr);
 
-    // squeeze the 3D output back to 2D, the 2D output desc comes from the removed Transpose
-    // when the transpose fusion happens (4D NHWC), otherwise from the original output desc
+    // Squeeze only changes rank. When the removed Transpose exposed FP32 but the Extend
+    // kernel produces FP16, preserve the output contract with an explicit Cast afterwards.
+    TensorDesc squeeze2DTensor = output2DTensor;
+    if (hasFusedTranspose) {
+        squeeze2DTensor.SetDataType(outputDesc.GetDataType());
+        squeeze2DTensor.SetOriginDataType(outputDesc.GetDataType());
+    }
     GNode squeezeNode;
     OP_CHECK_IF(
-        !ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, extendConvTransposeNode, output3DTensor, output2DTensor,
-                                                       nodeNamePrefix, squeezeNode, GetNodeType()),
+        !ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, extendConvTransposeNode, output3DTensor,
+                                                       squeeze2DTensor, nodeNamePrefix, squeezeNode, GetNodeType()),
         OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
     auto squeezeOutput = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(squeezeNode, OUTPUT_INDEX));
-    std::vector<EsTensorHolder> outputs = {squeezeOutput};
+    EsTensorHolder y0Output = squeezeOutput;
+    if (squeeze2DTensor.GetDataType() != output2DTensor.GetDataType()) {
+        auto* castGraph = builder.GetCGraphBuilder()->GetGraph();
+        OP_CHECK_IF(castGraph == nullptr, OP_LOGE(GetNodeType().GetString(), "Get graph for Cast failed."),
+                    return nullptr);
+        GNode castNode = ge::es::CompliantNodeBuilder(castGraph)
+                             .OpType("Cast")
+                             .Name((nodeNamePrefix + "_Cast_0").c_str())
+                             .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
+        OP_CHECK_IF(
+            ge::es::AddEdgeAndUpdatePeerDesc(*castGraph, squeezeNode, OUTPUT_INDEX, castNode, OUTPUT_INDEX) !=
+                    GRAPH_SUCCESS ||
+                castNode.UpdateInputDesc(OUTPUT_INDEX, squeeze2DTensor) != GRAPH_SUCCESS ||
+                castNode.UpdateOutputDesc(OUTPUT_INDEX, output2DTensor) != GRAPH_SUCCESS ||
+                castNode.SetAttr("dst_type", static_cast<int64_t>(output2DTensor.GetDataType())) != GRAPH_SUCCESS,
+            OP_LOGE(GetNodeType().GetString(), "Build output Cast failed."), return nullptr);
+        y0Output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(castNode, OUTPUT_INDEX));
+    }
+    std::vector<EsTensorHolder> outputs = {y0Output};
 
     // the y1 path of the dual output squeezes the 3D output back to its own 2D desc, the node
     // is built manually because the util builder hardcodes the _Squeeze_0 name suffix
