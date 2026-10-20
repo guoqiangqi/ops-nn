@@ -25,7 +25,9 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#if (__NPU_ARCH__ != 5162)
 #include "simt_api/asc_simt.h"
+#endif
 
 namespace BucketizeV2 {
 using namespace AscendC;
@@ -33,6 +35,7 @@ using namespace AscendC;
 constexpr int32_t CASCADE_BUFFER_NUM = 2;
 constexpr uint32_t QUERY_THREAD_DIM = 1024;
 
+#if (__NPU_ARCH__ != 5162)
 template <typename T, uint32_t THREAD_NUM_LAUNCH_BOUND = 2048>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void SampleGmToUb(__gm__ T* x, __ubuf__ T* y,
                                                                                            int64_t totalSize,
@@ -48,7 +51,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Sa
         y[index] = x[gmIdx];
     }
 }
+#endif
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT = false, uint32_t THREAD_NUM_LAUNCH_BOUND = 1024>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void CascadeQuery(
     __ubuf__ Y_T* midOut, __ubuf__ X_T* value, __gm__ B_T* bound, __ubuf__ Y_T* out, int32_t dataLen,
@@ -68,6 +73,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Ca
         out[idx] = InnerBinaryQuery<X_T, B_T, Y_T, Y_T, RIGHT>(value[idx], start, end, bound, innerMaxIter);
     }
 }
+#endif
 
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT = false>
 class BucketizeV2Cascade {
@@ -98,6 +104,7 @@ private:
     int32_t blockIdx_ = 0;
 };
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT>
 __aicore__ inline void BucketizeV2Cascade<X_T, B_T, Y_T, RIGHT>::Init(GM_ADDR x, GM_ADDR boundaries, GM_ADDR y,
                                                                       const BucketizeV2CascadeTilingData* tilingData)
@@ -188,5 +195,6 @@ __aicore__ inline void BucketizeV2Cascade<X_T, B_T, Y_T, RIGHT>::Process()
     }
     boundQueue_.FreeTensor(boundLocal);
 }
+#endif
 } // namespace BucketizeV2
 #endif // BUCKETIZE_V2_CASCADE_H

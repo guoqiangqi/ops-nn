@@ -20,11 +20,14 @@
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
+#if (__NPU_ARCH__ != 5162)
 #include "simt_api/asc_simt.h"
+#endif
 
 namespace BucketizeV2 {
 using namespace AscendC;
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false,
           uint32_t THREAD_NUM_LAUNCH_BOUND = 1024>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void BucketizeSimtImpl(
@@ -34,7 +37,9 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void Bu
         out[idx] = InnerBinaryQuery<X_T, B_T, Y_T, INDICES_T, RIGHT>(value[idx], 0, boundSize, bound, maxIter);
     }
 }
+#endif
 
+#if (__NPU_ARCH__ != 5162)
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false>
 __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm__ Y_T* out, int64_t dataLen,
                                      int64_t maxIter, int64_t boundSize)
@@ -43,6 +48,12 @@ __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm_
         dim3{THREAD_DIM_2048}, (__gm__ X_T*)(value), (__gm__ B_T*)(bound), (__gm__ Y_T*)(out), dataLen, maxIter,
         boundSize);
 }
-
+#else
+// dav_5162: simt-vf 模型不支持，仅保留声明保证模板分支可解析，实例化被 apt.cpp 中的
+// BUCKETIZE_V2_SIMT_VF_SUPPORTED 条件丢弃
+template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false>
+__aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm__ Y_T* out, int64_t dataLen,
+                                     int64_t maxIter, int64_t boundSize);
+#endif
 } // namespace BucketizeV2
 #endif // BUCKETIZE_V2_SIMT_H

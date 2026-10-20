@@ -18,6 +18,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "opdev/framework_op.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/tensor_view_utils.h"
@@ -25,6 +26,10 @@
 #include "bucketize_v2.h"
 #include "level0/fill.h"
 #include "aclnn_bucketize.h"
+
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
 
 using namespace op;
 #ifdef __cplusplus
@@ -47,6 +52,11 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* boundaries, con
     OP_CHECK_NULL(boundaries, return false);
     OP_CHECK_NULL(out, return false);
     return true;
+}
+
+static bool IsSocVersionSupported()
+{
+    return Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162;
 }
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* boundaries, const aclTensor* out,
@@ -116,7 +126,7 @@ aclnnStatus aclnnBucketizeGetWorkspaceSize(const aclTensor* self, const aclTenso
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    if (!IsSocVersionSupported()) {
         OP_LOGE(ACLNN_ERR_INNER, "BucketizeV2 Op not support this Soc Version!");
         return ACLNN_ERR_INNER;
     }
