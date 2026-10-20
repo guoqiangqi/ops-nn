@@ -27,6 +27,8 @@
 
   融合量化的矩阵乘、激活以及动态量化，按x2格式封装ND或WeightNZ接口。当前支持激活为GELU、SwiGLU和SiLU、MX量化模式。输入`x1`、`x2`为FP8或FP4量化矩阵，必选输入`x2_scale`、`x1_scale`为MX量化缩放因子，`bias`为偏置项；矩阵乘结果经激活函数后做动态量化，输出量化结果`y`和量化尺度`y_scale`。Torch的逻辑视图固定按`(..., M, K)`和`(..., K, N)`传入；FP4在PyTorch侧以uint8双元素打包，连续非转置布局的被打包轴物理长度减半，转置布局则由stride决定被打包轴，由C++桥接层恢复逻辑维度。M/N/K不通过相等维度猜测转置，ACLNN根据最后两维stride处理转置视图。
 
+各激活的FP8/FP4、ND/WeightNZ、转置及输出宽度限制见[激活能力对照表](../README.md#激活能力对照表)。表中的`transposeX1/X2`在本接口中通过Tensor及对应scale的转置视图表达。
+
 - 计算公式：
 
   - QuantMatmul MX量化模式：
@@ -274,6 +276,36 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
     print("y_scale: ", y_scale.cpu())
     ```
 
+  - SiLU FP8场景示例（ND，N=65）：
+
+    SiLU输出为`y=[..., M, N]`、`y_scale=[..., M, ceil(N/64), 2]`。本例取N=65，展示输出保留全部65列，无需满足SwiGLU的64倍数限制。
+
+    ```python
+    import torch
+    import torch_npu
+    import cann_ops_nn
+
+    m, k, n = 5, 64, 65
+    x1 = torch.randn(m, k, dtype=torch.float32).to(torch.float8_e4m3fn).npu()
+    x2 = torch.randn(k, n, dtype=torch.float32).to(torch.float8_e4m3fn).npu()  # 保持ND格式
+
+    scale_k = (k + 63) // 64
+    # E8M0的字节编码127表示1.0；分别构造x1、x2的单位scale。
+    x1_scale = torch.full((m, scale_k, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+    x2_scale = torch.full((scale_k, n, 2), 127, dtype=torch.uint8).view(torch.float8_e8m0fnu).npu()
+
+    y, y_scale = torch.ops.cann_ops_nn.quant_matmul_activation_quant(
+        x1, x2, x2_scale, x1_scale=x1_scale, bias=None,
+        activation_type="silu", quant_mode="mx", round_mode="rint",
+        scale_alg=1, dst_type_max=0.0)
+
+    # SiLU不做N/2 split：y为(5, 65)，y_scale为(5, 2, 2)。
+    assert tuple(y.shape) == (m, n)
+    assert tuple(y_scale.shape) == (m, (n + 63) // 64, 2)
+    print("y shape:", tuple(y.shape))
+    print("y_scale shape:", tuple(y_scale.shape))
+    ```
+
   - FP4场景示例：
 
     ```python
@@ -309,7 +341,7 @@ cann_ops_nn.quant_matmul_activation_quant(x1, x2, x2_scale, *, x1_scale=None, bi
 
 - 原始`N`必须为正数且是64的倍数；输出宽度`N/2`可有32列尾块。
 - `x1`、`x2`为E4M3FN或E5M2，`y`的数据类型必须与`x1`一致；输入和输出scale为E8M0。
-- `x2`支持ND或WeightNZ；WeightNZ场景`x2`仅支持E4M3FN。不支持MXFP4。
+- `x2`支持ND或WeightNZ，具体数据类型和转置组合见[激活能力对照表](../README.md#激活能力对照表)。
 - `bias`可为空；非空时为FP32`[N]`，三维输出场景还支持`[B,1,N]`。bias在split之前作用于完整原始N宽度，不接受`[N/2]`。
 - 输入rank为2～6，batch轴右对齐广播；scale的batch维必须与对应输入一致。
 - `quant_mode="mx"`、`round_mode="rint"`、`scale_alg=0/1`；group size为默认值或`[1,1,32]`。
