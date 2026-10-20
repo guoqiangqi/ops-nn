@@ -509,7 +509,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     auto yDtype = outDesc->GetDataType();
     auto yScaleDtype = outScaleDesc->GetDataType();
 
-    bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    bool isMxFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
     bool isFp4 = IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype);
     OP_CHECK_IF(
         this->context_->GetOptionalInputShape(BIAS_INDEX) != nullptr && this->inputParams_.biasDtype != ge::DT_FLOAT,
@@ -542,7 +542,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
     }
 
     OP_CHECK_IF(
-        (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU) && !isFp8,
+        (activationType_ == QMMAQ::ActivationAlg::SWIGLU || activationType_ == QMMAQ::ActivationAlg::SILU) && !isMxFp8,
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(this->inputParams_.opName, "x1, x2", "non-FP8",
                                                "SwiGLU and SiLU MX only support MXFP8 inputs"),
         return false);
@@ -557,7 +557,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
                 return false);
 
     // 校验y的Dtype
-    if (isFp8) {
+    if (isMxFp8) {
         OP_CHECK_IF(yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(this->inputParams_.opName, "y",
                                                           ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
@@ -603,12 +603,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "attrs", "null", "attrs cannot be null"),
         return false);
     const char* roundModePtr = attrs->template GetAttrPointer<char>(ATTR_INDEX_ROUND_MODE);
-    OP_CHECK_IF(isFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
+    OP_CHECK_IF(isMxFp8 && roundMode_ != QMMAQ::MX_QUANT_ROUND_MODE::RINT,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "roundMode",
                                                       roundModePtr != nullptr ? roundModePtr : "null",
                                                       "roundMode must be rint for FP8 MX quantization."),
                 return false);
-    OP_CHECK_IF(scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isFp8,
+    OP_CHECK_IF(scaleAlg_ == QMMAQ::QuantAlg::BLAS && !isMxFp8,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(this->inputParams_.opName, "scaleAlg", "1",
                                                       "Output y must have an FP8 dtype for MX quantization when "
                                                       "scaleAlg is 1."),
