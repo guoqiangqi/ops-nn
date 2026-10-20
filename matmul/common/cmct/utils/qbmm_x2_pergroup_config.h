@@ -14,6 +14,15 @@
  */
 #pragma once
 
+// Full-K only: prefetch the next output tile into the opposite L1 window
+// once all current K segments are ready. Kernel-only experiment.
+#ifndef QBMM_X2_PERGROUP_NEXT_TILE_PREFETCH
+#define QBMM_X2_PERGROUP_NEXT_TILE_PREFETCH 1
+#endif
+#if (QBMM_X2_PERGROUP_NEXT_TILE_PREFETCH != 0) && (QBMM_X2_PERGROUP_NEXT_TILE_PREFETCH != 1)
+#error "QBMM_X2_PERGROUP_NEXT_TILE_PREFETCH must be 0 or 1"
+#endif
+
 // 0: original per-output-tile A loading and N-fast linear scheduling.
 // 1: select A8W4/A8W8 A-full-load reuse when batch/layout/L1 permit;
 //    otherwise retain the original full-K or group-streaming path.
