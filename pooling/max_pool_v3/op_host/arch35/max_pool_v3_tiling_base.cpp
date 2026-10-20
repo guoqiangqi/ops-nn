@@ -15,6 +15,7 @@
 
 #include "exe_graph/runtime/shape.h"
 #include "op_host/tiling_util.h"
+#include "pooling/pool_utils/op_host/dav3510_util.h"
 #include "max_pool_v3_tiling.h"
 
 using namespace ge;
@@ -541,7 +542,9 @@ ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = Ops::NN::OpTiling::IsDav3510SocVersion(ascendcPlatform) ?
+                              0U :
+                              ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }

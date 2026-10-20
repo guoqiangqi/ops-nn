@@ -15,6 +15,7 @@
 
 #include "error_util.h"
 #include "op_host/tiling_util.h"
+#include "pooling/pool_utils/op_host/dav3510_util.h"
 #include "max_pool3d_grad_with_argmax_tiling_arch35.h"
 
 namespace optiling {
@@ -440,10 +441,9 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetPlatformInfo()
 
 ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = Ops::NN::OpTiling::IsDav3510SocVersion(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
     return ge::GRAPH_SUCCESS;
 }
 
