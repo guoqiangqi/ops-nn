@@ -124,6 +124,11 @@ done
 
 supportedSocVersion=("ascend910b" "ascend310p" "ascend950")
 
+if [[ ${#ops_name[@]} -eq 0 && ${#experimental_ops_name[@]} -eq 0 && "$found_mirror_update" == "false" ]]; then
+    echo "No applicable kernel UT targets selected"
+    exit 200
+fi
+
 for name in "${ops_name[@]}"
 do
     for soc_version in "${supportedSocVersion[@]}"
