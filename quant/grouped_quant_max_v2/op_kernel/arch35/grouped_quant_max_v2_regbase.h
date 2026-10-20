@@ -410,7 +410,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     __local_mem__ float* groupMaxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr() + groupIndex;
-uint32_t one = 1;
+    uint32_t count = static_cast<uint32_t>(tileMaxCount_);
+    uint32_t one = 1;
 
     // The scalar wait drains all per-tile stores before the final vector reduction reads the UB scratch.
     int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
@@ -427,7 +428,16 @@ uint32_t one = 1;
         AscendC::Reg::MaskReg tileMask = AscendC::Reg::CreateMask<uint16_t>();
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
         const uint32_t vlB16 = VF_BYTES / sizeof(uint16_t);
-        AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregTileMax, tileMaxAddr);
+        const uint16_t loopNum = static_cast<uint16_t>((count + vlB16 - 1) / vlB16);
+        AscendC::Reg::Duplicate<uint16_t>(vregTileMax, 0, maskAll);
+        for (uint16_t i = 0; i < loopNum; ++i) {
+            uint32_t remaining = count - i * vlB16;
+            tileMask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
+                vregInput, tileMaxAddr + i * vlB16);
+            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(
+                vregTileMax, vregTileMax, vregInput, tileMask);
+        }
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax, vregTileMax, maskAll);
         vregTileMaxBf16 = (AscendC::Reg::RegTensor<bfloat16_t>&)vregTileMax;
         AscendC::Reg::Cast<float, bfloat16_t,
@@ -521,15 +531,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
                                                                            maskAll);
         AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregTileMax2,
                                                                            maskAll);
-        if (tileMaxCount_ == 0) {
-            AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(tileMaxAddr, vregTileMax0, maskAll);
-        } else {
-            AscendC::Reg::RegTensor<uint16_t> vregGroupMax;
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregGroupMax, tileMaxAddr);
-            AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(
-                vregGroupMax, vregGroupMax, vregTileMax0, maskAll);
-            AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(tileMaxAddr, vregGroupMax, maskAll);
-        }
+        AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax0, vregTileMax0, maskAll);
+        AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
+            tileMaxAddr + tileMaxCount_, vregTileMax0, maskOne);
     }
 
     ++tileMaxCount_;
