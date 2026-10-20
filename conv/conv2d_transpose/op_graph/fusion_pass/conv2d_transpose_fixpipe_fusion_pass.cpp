@@ -1275,13 +1275,13 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
                              .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                              .Build();
-        OP_CHECK_IF(
-            ge::es::AddEdgeAndUpdatePeerDesc(*castGraph, squeezeNode, OUTPUT_INDEX, castNode, OUTPUT_INDEX) !=
-                    GRAPH_SUCCESS ||
-                castNode.UpdateInputDesc(OUTPUT_INDEX, squeeze2DTensor) != GRAPH_SUCCESS ||
-                castNode.UpdateOutputDesc(OUTPUT_INDEX, output2DTensor) != GRAPH_SUCCESS ||
-                castNode.SetAttr("dst_type", static_cast<int64_t>(output2DTensor.GetDataType())) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Build output Cast failed."), return nullptr);
+        int64_t castDstType = static_cast<int64_t>(output2DTensor.GetDataType());
+        OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*castGraph, squeezeNode, OUTPUT_INDEX, castNode, OUTPUT_INDEX) !=
+                            GRAPH_SUCCESS ||
+                        castNode.UpdateInputDesc(OUTPUT_INDEX, squeeze2DTensor) != GRAPH_SUCCESS ||
+                        castNode.UpdateOutputDesc(OUTPUT_INDEX, output2DTensor) != GRAPH_SUCCESS ||
+                        castNode.SetAttr("dst_type", castDstType) != GRAPH_SUCCESS,
+                    OP_LOGE(GetNodeType().GetString(), "Build output Cast failed."), return nullptr);
         y0Output = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(castNode, OUTPUT_INDEX));
     }
     std::vector<EsTensorHolder> outputs = {y0Output};
