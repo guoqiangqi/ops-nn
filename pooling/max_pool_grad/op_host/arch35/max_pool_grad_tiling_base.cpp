@@ -16,6 +16,7 @@
 #include "error_util.h"
 #include "max_pool_grad_tiling.h"
 #include "op_host/tiling_util.h"
+#include "pooling/pool_utils/op_host/dav3510_util.h"
 
 namespace optiling {
 
@@ -422,6 +423,18 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
                 return ge::GRAPH_FAILED);
     SetOtherInputParams();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolGradTilingBase::GetWorkspaceSize()
+{
+    // DAV_3510 的 NCHW 大/小核模板不消费 workspace；其他架构委托基类原实现。
+    if (!Ops::NN::OpTiling::IsDav3510SocVersion(context_)) {
+        return MaxPoolGradWithArgmaxTilingCommon::GetWorkspaceSize();
+    }
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 } // namespace optiling
