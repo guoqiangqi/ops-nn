@@ -246,7 +246,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
                 CopyInX((loopTail != 0) ? loopTail : ubFactor, segStart + lastTile * ubFactor);
-                for (int64_t i = lastTile; i >= 0; --i) {
+                for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
+                    const int64_t i = lastTile - revStep;
                     if (i > 0) { CopyInX(ubFactor, segStart + (i - 1) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     Compute<WriteY, ComputeMax>(tileLen, g);
