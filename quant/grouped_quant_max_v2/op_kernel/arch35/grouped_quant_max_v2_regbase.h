@@ -32,7 +32,7 @@ public:
     __aicore__ inline GroupedQuantMaxV2Regbase(const GroupedQuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                 GM_ADDR workspace);
-    template <bool WriteY, bool ComputeMax, bool Reverse = false>
+    template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
@@ -170,7 +170,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax, bool Reverse>
+template <bool WriteY, bool ComputeMax>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 {
     if (coreIdx_ >= actualCoreNum_) {
@@ -221,8 +221,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
     firstGroupForCore_ = firstGroup;
     lastGroupForCore_ = lastGroup;
-    for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
-        int64_t g = Reverse ? firstGroup + lastGroup - groupStep : groupStep;
+    for (int64_t g = firstGroup; g <= lastGroup; ++g) {
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
         int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
         int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
@@ -240,59 +239,39 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
-        if constexpr (Reverse) {
-            static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
-            const int64_t tileCount = loopNum + (loopTail != 0);
-            if (tileCount != 0) {
-                const int64_t lastTile = tileCount - 1;
-                CopyInX((loopTail != 0) ? loopTail : ubFactor, segStart + lastTile * ubFactor);
-                for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
-                    const int64_t i = lastTile - revStep;
-                    if (i > 0) { CopyInX(ubFactor, segStart + (i - 1) * ubFactor); }
-                    const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                    Compute<WriteY, ComputeMax>(tileLen, g);
-                    if (i < lastTile) {
-                        const int64_t previousLen = (i + 1 == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                        CopyOutY(previousLen, segStart + (i + 1) * ubFactor);
-                    }
-                }
-                CopyOutY((loopNum == 0) ? loopTail : ubFactor, segStart);
+        // Seed one tile ahead to overlap MTE2 copies with vector work.
+        if (loopNum != 0) { CopyInX(ubFactor, segStart); }
+        for (int64_t i = 0; i < loopNum; ++i) {
+            if (i == 0 && (loopNum > 1 || loopTail != 0)) {
+                int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
+                CopyInX(nextLen, segStart + ubFactor);
+            } else if (i > 0 && i + 1 < loopNum) {
+                CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
+            } else if (i + 1 == loopNum && loopTail != 0) {
+                CopyInX(loopTail, segStart + loopNum * ubFactor);
             }
-        } else {
-            // Seed one tile ahead to overlap MTE2 copies with vector work.
-            if (loopNum != 0) { CopyInX(ubFactor, segStart); }
-            for (int64_t i = 0; i < loopNum; ++i) {
-                if (i == 0 && (loopNum > 1 || loopTail != 0)) {
-                    int64_t nextLen = (loopNum > 1) ? ubFactor : loopTail;
-                    CopyInX(nextLen, segStart + ubFactor);
-                } else if (i > 0 && i + 1 < loopNum) {
-                    CopyInX(ubFactor, segStart + (i + 1) * ubFactor);
-                } else if (i + 1 == loopNum && loopTail != 0) {
-                    CopyInX(loopTail, segStart + loopNum * ubFactor);
-                }
-                Compute<WriteY, ComputeMax>(ubFactor, g);
-                if constexpr (WriteY) {
-                    if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
-                }
+            Compute<WriteY, ComputeMax>(ubFactor, g);
+            if constexpr (WriteY) {
+                if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
             }
-            if (loopTail != 0) {
+        }
+        if (loopTail != 0) {
+            if (loopNum == 0) {
+                CopyInX(loopTail, segStart);
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            } else {
+                Compute<WriteY, ComputeMax>(loopTail, g);
+            }
+            if constexpr (WriteY) {
                 if (loopNum == 0) {
-                    CopyInX(loopTail, segStart);
-                    Compute<WriteY, ComputeMax>(loopTail, g);
+                    CopyOutY(loopTail, segStart);
                 } else {
-                    Compute<WriteY, ComputeMax>(loopTail, g);
+                    CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+                    CopyOutY(loopTail, segStart + loopNum * ubFactor);
                 }
-                if constexpr (WriteY) {
-                    if (loopNum == 0) {
-                        CopyOutY(loopTail, segStart);
-                    } else {
-                        CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
-                        CopyOutY(loopTail, segStart + loopNum * ubFactor);
-                    }
-                }
-            } else if constexpr (WriteY) {
-                if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
             }
+        } else if constexpr (WriteY) {
+            if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
         }
 
         if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
