@@ -35,6 +35,15 @@
 #define QBMM_X2_PERGROUP_EARLY_RING_RELEASE 1
 #endif
 
+// 0: wait for every FP32 group Add before returning to the producer.
+// 1: after Cast returns the FP16 ring slot, leave Add in flight while the
+//    next group's MTE2/MMAD/FixPipe work is issued. Drain Add after that
+//    group becomes ready and before the next MTE2 -> Vector ready relay.
+// This switch is independent from the AIC MTE2 segmentation experiments.
+#ifndef QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+#define QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT 1
+#endif
+
 // 0: reuse ring slot 0 for output and wait for every MTE3 store in StoreTile.
 // 1: reserve one independent FP16 output tile and defer the MTE3 completion
 //    wait until that output tile is reused, overlapping store(i) with tile(i+1).
@@ -121,6 +130,10 @@
 
 #if (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 0) && (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 1)
 #error "QBMM_X2_PERGROUP_EARLY_RING_RELEASE must be 0 or 1"
+#endif
+
+#if (QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT != 0) && (QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT != 1)
+#error "QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT must be 0 or 1"
 #endif
 
 #if (QBMM_X2_PERGROUP_ASYNC_STORE != 0) && (QBMM_X2_PERGROUP_ASYNC_STORE != 1)
