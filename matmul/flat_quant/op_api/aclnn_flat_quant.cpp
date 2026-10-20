@@ -27,6 +27,7 @@
 #include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -72,16 +73,16 @@ static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_REGBAS
                                                                                      op::DataType::DT_FLOAT8_E8M0};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
+    {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_GROUP_LIST_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &GROUP_LIST_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &GROUP_LIST_DTYPE_SUPPORT_LIST}};
+    {NpuArch::DAV_2201, &GROUP_LIST_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &GROUP_LIST_DTYPE_SUPPORT_LIST}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_REGBASE}};
+    {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_REGBASE}};
 
 static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
-    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_REGBASE}};
+    {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST}, {Ops::Base::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_REGBASE}};
 
 static bool IsDoubleEqual(double a, double b) { return std::abs(a - b) <= std::numeric_limits<double>::epsilon(); }
 
@@ -306,7 +307,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* kroneckerP1,
 static bool CheckGroupList(const aclTensor* groupListOptional, int64_t groupListType)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_3510) {
+    if (curArch == Ops::Base::DAV_3510) {
         OP_CHECK(groupListOptional == nullptr,
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For ascend950, groupListOptional only support nullptr."),
                  return false);

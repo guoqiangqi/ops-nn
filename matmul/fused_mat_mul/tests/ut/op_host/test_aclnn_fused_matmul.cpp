@@ -28,7 +28,7 @@ protected:
     static void TearDownTestCase() { cout << "l2_fusedmatmul_test TearDown" << endl; }
 };
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16)
+TEST_F(l2_fusedmatmul_test, dav3510_test_middle_shape_fp16)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -42,7 +42,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_scale_add_mixed_scalar_dtype)
+TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_mixed_scalar_dtype)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 3, 10}, ACL_BF16, ACL_FORMAT_ND);
@@ -60,7 +60,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_scale_add_mixed_scalar_dtype)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_hf32_bias)
+TEST_F(l2_fusedmatmul_test, dav3510_test_hf32_bias)
 {
     TensorDesc x1_desc = TensorDesc({128, 512}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({512, 512}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -74,7 +74,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_hf32_bias)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_hf32_relu)
+TEST_F(l2_fusedmatmul_test, dav3510_test_hf32_relu)
 {
     TensorDesc x1_desc = TensorDesc({128, 512}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({512, 512}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -88,7 +88,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_hf32_relu)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_f32_relu)
+TEST_F(l2_fusedmatmul_test, dav3510_test_f32_relu)
 {
     TensorDesc x1_desc = TensorDesc({128, 512}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({512, 512}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -102,7 +102,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_f32_relu)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_bias_f16_f32)
+TEST_F(l2_fusedmatmul_test, dav3510_test_bias_f16_f32)
 {
     TensorDesc x1_desc = TensorDesc({128, 512}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({512, 512}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -116,7 +116,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_bias_f16_f32)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_bias_3d_failed_before_split)
+TEST_F(l2_fusedmatmul_test, dav3510_test_bmm_bias_3d_failed_before_split)
 {
     TensorDesc x1_desc = TensorDesc({1, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -131,7 +131,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_bias_3d_failed_before_split)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_mm_k_zero_add_bias_failed_before_split)
+TEST_F(l2_fusedmatmul_test, dav3510_test_mm_k_zero_add_bias_failed_before_split)
 {
     TensorDesc x1_desc = TensorDesc({8, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -145,7 +145,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_mm_k_zero_add_bias_failed_before_spli
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_k_zero_mul_bias_failed_before_split)
+TEST_F(l2_fusedmatmul_test, dav3510_test_bmm_k_zero_mul_bias_failed_before_split)
 {
     TensorDesc x1_desc = TensorDesc({3, 8, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({3, 0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -159,7 +159,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_k_zero_mul_bias_failed_before_spl
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_k_zero_add_without_bias_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_bmm_k_zero_add_without_bias_success)
 {
     TensorDesc x1_desc = TensorDesc({3, 8, 0}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({3, 0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -171,7 +171,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_bmm_k_zero_add_without_bias_success)
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
-TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16_failed_1)
+TEST_F(l2_fusedmatmul_test, dav3510_test_middle_shape_fp16_failed_1)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -200,7 +200,7 @@ TEST_F(l2_fusedmatmul_test, ascend910_95_test_not_support_bias)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16_failed_3)
+TEST_F(l2_fusedmatmul_test, dav3510_test_middle_shape_fp16_failed_3)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -215,7 +215,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_middle_shape_fp16_failed_3)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_mul_x1_x2_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_mul_x1_x2_broadcast_failed)
 {
     TensorDesc x1_desc = TensorDesc({1, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -232,7 +232,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_mul_x1_x2_broadcast_failed)
     }
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_16cast32_x1_x2_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_16cast32_x1_x2_broadcast_failed)
 {
     TensorDesc x1_desc = TensorDesc({1, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -246,7 +246,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_16cast32_x1_x2_broadcast_failed
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_y_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_y_broadcast_failed)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -260,7 +260,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_y_broadcast_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_batch_broadcast_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_x3_batch_broadcast_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -274,7 +274,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_batch_broadcast_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_mul_x3_matrix_broadcast_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_mul_x3_matrix_broadcast_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -288,7 +288,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_mul_x3_matrix_broadcast_success
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_partial_batch_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_x3_partial_batch_failed)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -302,7 +302,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_partial_batch_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_m_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_x3_m_broadcast_failed)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -316,7 +316,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_m_broadcast_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_n_broadcast_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_batch_add_x3_n_broadcast_failed)
 {
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -329,7 +329,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_batch_add_x3_n_broadcast_failed)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_batch_shape_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_batch_shape_failed)
 {
     TensorDesc x1_desc = TensorDesc({1, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -343,7 +343,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_batch_shape_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -357,7 +357,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_fp16_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_fp16_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -371,7 +371,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_fp16_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_bias_fp16_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_bias_fp16_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -386,7 +386,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_bias_fp16_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bias_bf16_fp32_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bias_bf16_fp32_success)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -401,7 +401,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bias_bf16_fp32_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_bias_bf16_2d_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_bf16_2d_failed)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -417,7 +417,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_bias_bf16_2d_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_bias_fp32_2d_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_fp32_2d_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -433,7 +433,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_erf_fp16_bias_fp32_2d_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bf16_bias_bf16_2d_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bf16_bias_bf16_2d_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
@@ -449,7 +449,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bf16_bias_bf16_2d_success)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bf16_bias_fp32_2d_v2_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bf16_bias_fp32_2d_v2_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
@@ -466,7 +466,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_tanh_bf16_bias_fp32_2d_v2_succes
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_fp32_failed)
+TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_fp32_failed)
 {
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -480,7 +480,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_gelu_fp32_failed)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_fused_op_type_nullptr)
+TEST_F(l2_fusedmatmul_test, dav3510_test_fused_op_type_nullptr)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -493,7 +493,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_fused_op_type_nullptr)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_add_x3_nullptr)
+TEST_F(l2_fusedmatmul_test, dav3510_test_add_x3_nullptr)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -505,7 +505,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_add_x3_nullptr)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_dtype_mismatch_x1_x2)
+TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_x1_x2)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -517,7 +517,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_dtype_mismatch_x1_x2)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_dtype_mismatch_y)
+TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_y)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -529,7 +529,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_dtype_mismatch_y)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_nz_format_invalid)
+TEST_F(l2_fusedmatmul_test, dav3510_test_nz_format_invalid)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -541,7 +541,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_nz_format_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_3d_2d_fp16_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_relu_3d_2d_fp16_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -553,7 +553,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_relu_3d_2d_fp16_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x_y)
+TEST_F(l2_fusedmatmul_test, dav3510_test_dim_mismatch_x_y)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -565,7 +565,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_dim_mismatch_x_y)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_shared_x2_batch_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_batch_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -577,7 +577,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_relu_shared_x2_batch_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_3d_2d_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_relu_3d_2d_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({50, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -602,7 +602,7 @@ TEST_F(l2_fusedmatmul_test, ascend910b_test_relu_3d_2d_failed)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_4d_2d_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_relu_4d_2d_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 25, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -615,7 +615,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_relu_4d_2d_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_relu_shared_x2_4d_5d_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_4d_5d_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({2, 25, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -628,7 +628,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_relu_shared_x2_4d_5d_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_x3_mm_shape_mismatch)
+TEST_F(l2_fusedmatmul_test, dav3510_test_x3_mm_shape_mismatch)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -641,7 +641,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_x3_mm_shape_mismatch)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_16cast32_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -654,7 +654,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_16cast32_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_16cast32_y_dtype_invalid)
+TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_y_dtype_invalid)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -667,7 +667,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_16cast32_y_dtype_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_empty_op_type_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_empty_op_type_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -679,7 +679,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_empty_op_type_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_bias_nz_format_invalid)
+TEST_F(l2_fusedmatmul_test, dav3510_test_bias_nz_format_invalid)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -692,7 +692,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_bias_nz_format_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_x3_nz_format_invalid)
+TEST_F(l2_fusedmatmul_test, dav3510_test_x3_nz_format_invalid)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -705,7 +705,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_x3_nz_format_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_inner_precise_high_precision)
+TEST_F(l2_fusedmatmul_test, dav3510_test_inner_precise_high_precision)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -719,7 +719,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_inner_precise_high_precision)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_small_n_add)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_n_add)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -733,7 +733,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_small_n_add)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_small_m_mul)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_m_mul)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({8, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -747,7 +747,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_small_m_mul)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_k_equal_1)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_k_equal_1)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -761,7 +761,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_k_equal_1)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_x3_no_batch_2d)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_2d)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -775,7 +775,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_x3_no_batch_2d)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_x3_no_batch_3d_batch1)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_3d_batch1)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -789,7 +789,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_x3_no_batch_3d_batch1)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_split_bmm_2d_add)
+TEST_F(l2_fusedmatmul_test, dav3510_test_split_bmm_2d_add)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({4, 16, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -803,7 +803,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_split_bmm_2d_add)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_empty_tensor_16cast32)
+TEST_F(l2_fusedmatmul_test, dav3510_test_empty_tensor_16cast32)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -817,7 +817,7 @@ TEST_F(l2_fusedmatmul_test, ascend950_test_empty_tensor_16cast32)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_INNER_NULLPTR);
 }
 
-TEST_F(l2_fusedmatmul_test, ascend950_test_empty_output_success)
+TEST_F(l2_fusedmatmul_test, dav3510_test_empty_output_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);

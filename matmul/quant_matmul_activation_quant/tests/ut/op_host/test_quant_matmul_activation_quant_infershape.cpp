@@ -229,7 +229,7 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
     }
 }
 
-static const std::vector<QuantMatmulActivationQuantInferShapeParam> kCasesParams950 = LoadParams("Ascend950");
+static const std::vector<QuantMatmulActivationQuantInferShapeParam> kCasesParamsDav3510 = LoadParams("Ascend950");
 
 TEST(QuantMatmulActivationQuantInferDataType, SwiGluOutputMatchesX1)
 {
@@ -301,10 +301,10 @@ TEST(QuantMatmulActivationQuantInferShapeCsv, ShouldLoadValidCases)
     for (const auto& error : g_csvLoadErrors) {
         ADD_FAILURE() << error;
     }
-    EXPECT_FALSE(kCasesParams950.empty());
+    EXPECT_FALSE(kCasesParamsDav3510.empty());
 }
 
 INSTANTIATE_TEST_CASE_P(QuantMatmulActivationQuantInferShapeCsv, TestQuantMatmulActivationQuantInferShape,
-                        testing::ValuesIn(kCasesParams950));
+                        testing::ValuesIn(kCasesParamsDav3510));
 
 } // namespace

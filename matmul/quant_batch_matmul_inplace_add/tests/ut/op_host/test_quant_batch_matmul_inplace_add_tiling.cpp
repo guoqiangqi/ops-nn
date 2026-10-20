@@ -341,7 +341,7 @@ static void TestOneParamCase(const QuantBatchMatmulInplaceAddTilingTestParam& pa
 
 TEST_P(QuantBatchMatmulInplaceAddTiling, generalTest) { TestOneParamCase(GetParam()); }
 
-INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulInplaceAdd950, QuantBatchMatmulInplaceAddTiling,
+INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulInplaceAddDav3510, QuantBatchMatmulInplaceAddTiling,
                          testing::ValuesIn(GetParams()), SanitizeCaseName);
 
 } // namespace

@@ -45,14 +45,15 @@ constexpr int64_t ALPHA_DIM_SIZE = 1;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
-static std::set<std::string> RotateQuant950SupportSoc = {"Ascend950", "Ascend350"};
+static std::set<std::string> RotateQuantDav3510SupportSoc = {"Ascend950", "Ascend350"};
 
-static bool IsRotateQuant950Support()
+static bool IsRotateQuantDav3510Support()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == ge::GRAPH_SUCCESS && RotateQuant950SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == ge::GRAPH_SUCCESS &&
+            RotateQuantDav3510SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -258,7 +259,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         }
     }
 
-    if (IsRotateQuant950Support()) {
+    if (IsRotateQuantDav3510Support()) {
         if (yDtype == ge::DT_FLOAT4_E2M1 || yDtype == ge::DT_FLOAT8_E4M3FN || yDtype == ge::DT_FLOAT8_E5M2) {
             OP_CHECK_IF(CheckInputShape4Mx(context) == ge::GRAPH_FAILED,
                         OP_LOGE(context, "Invalid input shape for mxfp8"), return ge::GRAPH_FAILED);
@@ -294,7 +295,7 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
         }
     }
 
-    if (IsRotateQuant950Support()) {
+    if (IsRotateQuantDav3510Support()) {
         if (yDtype == ge::DT_FLOAT4_E2M1) {
             context->SetOutputDataType(Y_INDEX, ge::DT_FLOAT4_E2M1);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);

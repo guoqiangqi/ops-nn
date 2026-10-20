@@ -19,6 +19,7 @@
 #include "platform/platform_infos_def.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "error_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
@@ -43,7 +44,7 @@ static ge::graphStatus DualLevelQuantBatchMatmulTilingFunc(gert::TilingContext* 
     auto* compileInfoPtr = reinterpret_cast<const DualLevelQuantBatchMatmulCompileInfo*>(context->GetCompileInfo());
     OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     NpuArch npuArch = compileInfoPtr->npuArch;
-    if (npuArch != NpuArch::DAV_3510) {
+    if (npuArch != Ops::Base::DAV_3510) {
         OP_LOGE(context->GetNodeName(), "Platform not supported, only supports dav3510 platform");
         return ge::GRAPH_FAILED;
     }

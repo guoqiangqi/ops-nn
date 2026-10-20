@@ -318,8 +318,8 @@ static TilingTestParam ascend910B_cases_params[] = {
      {1, 0, 2},
      1}};
 
-static TilingTestParam ascend950_cases_params[] = {
-    {"TransposeBatchMatMul_950_test_iterbatch_1",
+static TilingTestParam dav3510_cases_params[] = {
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_1",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -351,7 +351,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 1, 2},
      {1, 0, 2},
      1},
-    {"TransposeBatchMatMul_950_test_iterbatch_2",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_2",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -383,7 +383,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 2, 1},
      {1, 0, 2},
      1},
-    {"TransposeBatchMatMul_950_test_iterbatch_3",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_3",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -415,7 +415,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 1, 2},
      {1, 0, 2},
      4},
-    {"TransposeBatchMatMul_950_test_iterbatch_4",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_4",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -447,7 +447,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 2, 1},
      {1, 0, 2},
      4},
-    {"TransposeBatchMatMul_950_test_iterbatch_5",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_5",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -479,7 +479,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 1, 2},
      {1, 0, 2},
      1},
-    {"TransposeBatchMatMul_950_test_iterbatch_6",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_6",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -511,7 +511,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 2, 1},
      {1, 0, 2},
      1},
-    {"TransposeBatchMatMul_950_test_iterbatch_7",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_7",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -543,7 +543,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 1, 2},
      {1, 0, 2},
      4},
-    {"TransposeBatchMatMul_950_test_iterbatch_8",
+    {"TransposeBatchMatMul_dav3510_test_iterbatch_8",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -575,7 +575,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {0, 2, 1},
      {1, 0, 2},
      4},
-    {"TransposeBatchMatMul_950_base_load_balance_1",
+    {"TransposeBatchMatMul_dav3510_base_load_balance_1",
      "TransposeBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -609,8 +609,8 @@ static TilingTestParam ascend950_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(TransposeBatchMatMul910B, TransposeBatchMatMulTilingRuntime,
                         testing::ValuesIn(ascend910B_cases_params));
-INSTANTIATE_TEST_CASE_P(TransposeBatchMatMul950, TransposeBatchMatMulTilingRuntime,
-                        testing::ValuesIn(ascend950_cases_params));
+INSTANTIATE_TEST_CASE_P(TransposeBatchMatMulDav3510, TransposeBatchMatMulTilingRuntime,
+                        testing::ValuesIn(dav3510_cases_params));
 
 // ================== CheckScale unit tests ==================
 // CheckScale is a protected method of TransposeBatchMatMulTiling, made accessible

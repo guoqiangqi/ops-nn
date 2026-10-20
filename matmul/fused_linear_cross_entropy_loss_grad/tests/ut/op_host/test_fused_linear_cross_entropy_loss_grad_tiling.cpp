@@ -41,7 +41,7 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     std::string op_type(opName);
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    // coreNum: 24=910B1(A2), 28=ascend950(满核)
+    // coreNum: 24=910B1(A2), 28=DAV_3510(满核)
     string compile_info_string = string(R"({
     "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true,
     "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
@@ -52,7 +52,7 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    // soc 版本: 950 用例经该 mock 命中 tiling 内 SocVersion::ASCEND950 分支(覆盖 SetScheduleMode 声明)
+    // soc 版本: dav_3510 用例经该 mock 命中 tiling 内 SocVersion::ASCEND950 分支(覆盖 SetScheduleMode 声明)
     map<string, string> soc_version = {{"Short_SoC_version", shortSocVersion}, {"NpuArch", npuArch}};
     // platform info
     fe::PlatFormInfos platform_info;
@@ -429,8 +429,8 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling,
                logits_max, sum_exp_logits, grad_input, grad_weight, ge::DT_BF16, ge::DT_INT64, ge::DT_UINT8, status);
 }
 
-// ===== ascend950 平台: 满核 28 核, 覆盖 SetScheduleMode(1) batch 调度声明分支 =====
-TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_grad_tiling_950_aicore28_success)
+// ===== DAV_3510 平台: 满核 28 核, 覆盖 SetScheduleMode(1) batch 调度声明分支 =====
+TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_grad_tiling_dav3510_aicore28_success)
 {
     int64_t bt = 8192;
     int64_t h = 4096;
@@ -454,7 +454,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
 }
 
 TEST_F(FusedLinearCrossEntropyLossGradTiling,
-       fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_950_aicore28_success)
+       fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_dav3510_aicore28_success)
 {
     int64_t bt = 8192;
     int64_t h = 4096;

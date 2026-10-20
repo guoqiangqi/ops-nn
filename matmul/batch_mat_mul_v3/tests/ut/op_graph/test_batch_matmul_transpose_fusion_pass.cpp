@@ -41,7 +41,7 @@ constexpr int64_t DIM_64 = 64;
 constexpr int64_t DIM_128 = 128;
 constexpr int64_t DIM_256 = 256;
 
-void SetPlatformInfo950()
+void SetPlatformInfoDav3510()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -260,7 +260,7 @@ std::shared_ptr<Graph> BuildGraph(const std::string& name, const GraphConfig& cf
 
 class BatchMatMulTransposeFusionPassTest : public testing::Test {
 protected:
-    void SetUp() override { SetPlatformInfo950(); }
+    void SetUp() override { SetPlatformInfoDav3510(); }
     class TestablePass : public ops::BatchMatMulTransposeFusionPass {};
 };
 

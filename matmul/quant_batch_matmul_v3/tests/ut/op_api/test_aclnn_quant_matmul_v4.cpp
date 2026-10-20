@@ -23,6 +23,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace ut_str;
 
 using namespace std;
@@ -209,7 +210,7 @@ static vector<QuantBatchMatmulV4TestParam> GetParams(const string& socVersion)
     return params;
 }
 
-static const vector<QuantBatchMatmulV4TestParam>& GetParams950Cache()
+static const vector<QuantBatchMatmulV4TestParam>& GetParamsDav3510Cache()
 {
     static const vector<QuantBatchMatmulV4TestParam> params = GetParams("Ascend950");
     return params;
@@ -273,7 +274,7 @@ protected:
     static void TearDownTestCase() {}
 };
 
-class l2_QuantBatchMatmulV4_test_950 : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
+class l2_QuantBatchMatmulV4_test_dav3510 : public testing::TestWithParam<QuantBatchMatmulV4TestParam> {
 protected:
     static void SetUpTestCase() {}
 
@@ -342,7 +343,7 @@ TEST_P(l2_QuantBatchMatmulV4_test_310P, ascend310P_generalTest)
     QuantBatchMatmulV4TestParam param = GetParam();
     TestOneParamCase(param);
 }
-TEST_P(l2_QuantBatchMatmulV4_test_950, ascend950_generalTest)
+TEST_P(l2_QuantBatchMatmulV4_test_dav3510, dav3510_generalTest)
 {
     QuantBatchMatmulV4TestParam param = GetParam();
     TestOneParamCase(param);
@@ -432,7 +433,7 @@ TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test, testing::ValuesIn(GetParams("Ascend910B2")));
 INSTANTIATE_TEST_SUITE_P(Ascend310P_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_310P,
                          testing::ValuesIn(GetParams("Ascend310P3")));
-INSTANTIATE_TEST_SUITE_P(Ascend950_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_950,
+INSTANTIATE_TEST_SUITE_P(Dav3510_QuantBatchMatmulV4, l2_QuantBatchMatmulV4_test_dav3510,
                          testing::ValuesIn(GetParams("Ascend950")));
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulV4Special, l2_QuantBatchMatmulV4_special_test,
                          testing::ValuesIn(GetSpecialParams()));
@@ -457,10 +458,10 @@ static void TestMultiThread(const QuantBatchMatmulV4TestParam* params, size_t te
     }
 }
 
-TEST_F(l2_QuantBatchMatmulV4_test_950, ascend950_multi_thread)
+TEST_F(l2_QuantBatchMatmulV4_test_dav3510, dav3510_multi_thread)
 {
-    const auto& params950 = GetParams950Cache();
-    TestMultiThread(params950.data(), params950.size(), 3);
+    const auto& paramsDav3510 = GetParamsDav3510Cache();
+    TestMultiThread(paramsDav3510.data(), paramsDav3510.size(), 3);
 }
 
 static aclnnStatus Run310PPertokenBiasCase(aclDataType biasType)
@@ -480,7 +481,7 @@ static aclnnStatus Run310PPertokenBiasCase(aclDataType biasType)
 
 TEST(QuantBatchMatmulV4EmptyTensor, NzZeroNReturnsEmptyOutputWithoutWorkspace)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     for (bool transposeX2 : {false, true}) {
         SCOPED_TRACE(testing::Message() << "transposeX2=" << transposeX2);
         std::vector<int64_t> x2Shape = transposeX2 ? std::vector<int64_t>{0, 32} : std::vector<int64_t>{32, 0};

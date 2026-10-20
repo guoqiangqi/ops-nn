@@ -464,7 +464,7 @@ def validate_wqbmmv2_constraints(
     """Validate WQBMMV2 950 (DAV_3510) parameter constraints and emit warnings.
 
     Does not modify any tensors. Only warns about configurations that would
-    cause NPU parameter validation failures on Ascend 950.
+    cause NPU parameter validation failures on DAV_3510.
 
     Supports both kernel (input_formats) and aclnn (tensor_formats) kwargs.
     """
@@ -484,43 +484,43 @@ def validate_wqbmmv2_constraints(
 
     if quant_scale is not None:
         warnings.warn(
-            f"[{testcase_name}] 950 does not support quantScale, must be null. "
+            f"[{testcase_name}] dav_3510 does not support quantScale, must be null. "
             f"Got dtype={get_dtype_name(quant_scale)}"
         )
     if quant_offset is not None:
         warnings.warn(
-            f"[{testcase_name}] 950 does not support quantOffset, must be null. "
+            f"[{testcase_name}] dav_3510 does not support quantOffset, must be null. "
             f"Got dtype={get_dtype_name(quant_offset)}"
         )
 
     if (is_fp4_weight or is_fp8_weight) and antiquant_offset is not None:
         warnings.warn(
-            f"[{testcase_name}] 950 requires antiquantOffset=null when weight is "
+            f"[{testcase_name}] dav_3510 requires antiquantOffset=null when weight is "
             f"{weight_dtype}, got dtype={offset_dtype}"
         )
 
     if antiquant_scale is not None and scale_dtype != "float8_e8m0":
         if x_dtype is not None and scale_dtype != x_dtype:
             warnings.warn(
-                f"[{testcase_name}] 950 requires antiquantScale dtype ({scale_dtype}) "
+                f"[{testcase_name}] dav_3510 requires antiquantScale dtype ({scale_dtype}) "
                 f"to match x dtype ({x_dtype}) when not float8_e8m0"
             )
 
     if antiquant_offset is not None and x_dtype is not None:
         if offset_dtype != x_dtype:
             warnings.warn(
-                f"[{testcase_name}] 950 requires antiquantOffset dtype ({offset_dtype}) "
+                f"[{testcase_name}] dav_3510 requires antiquantOffset dtype ({offset_dtype}) "
                 f"to match x dtype ({x_dtype})"
             )
 
     if bias is not None and x_dtype == "bfloat16":
         if (is_fp4_weight or is_fp8_weight) and bias_dtype != "bfloat16":
             warnings.warn(
-                f"[{testcase_name}] 950 requires bias dtype=bfloat16 when weight is "
+                f"[{testcase_name}] dav_3510 requires bias dtype=bfloat16 when weight is "
                 f"{weight_dtype} and x=bfloat16, got bias dtype={bias_dtype}"
             )
         if is_int8_weight and weight_format == "FRACTAL_NZ" and bias_dtype != "float32":
             warnings.warn(
-                f"[{testcase_name}] 950 requires bias dtype=float32 when weight is "
+                f"[{testcase_name}] dav_3510 requires bias dtype=float32 when weight is "
                 f"int8+FRACTAL_NZ and x=bfloat16, got bias dtype={bias_dtype}"
             )

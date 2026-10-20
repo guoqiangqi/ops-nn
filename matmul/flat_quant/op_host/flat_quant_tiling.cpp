@@ -21,6 +21,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "flat_quant_tiling.h"
 #include "platform/soc_spec.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -267,7 +268,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     }
 
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo != nullptr && compileInfo->npuArch == Ops::Base::DAV_3510) {
         return MM_HIGH_MODE;
     }
 
@@ -297,7 +298,7 @@ ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-        if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+        if (compileInfo != nullptr && compileInfo->npuArch == Ops::Base::DAV_3510) {
             int64_t useAivNum = CeilA2B(k, K_PER_VEC) <= aivNum ? CeilA2B(k, K_PER_VEC) : aivNum;
             workspaces[0] = useAivNum *
                                 (K_PER_VEC * m * n * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * n * BYTE_LEN_4) +
@@ -414,7 +415,7 @@ bool FlatQuantTiling::CheckGroupList()
 {
     groupNum_ = 0;
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo != nullptr && compileInfo->npuArch == Ops::Base::DAV_3510) {
         OP_CHECK_IF(hasGroupList_ == true,
                     OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr.."),
                     return false);
@@ -548,7 +549,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
             static_cast<int>(ascendcPlatform.GetSocVersion()), compileInfo->aicNum, compileInfo->aivNum);
     OP_CHECK_IF(compileInfo->aicNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
                 return ge::GRAPH_FAILED);
-    if (compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo->npuArch == Ops::Base::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
                     OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
                     return ge::GRAPH_FAILED);

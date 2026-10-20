@@ -131,8 +131,8 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     EXPECT_EQ(actual_status, test_params.expect_status) << test_params.case_name;
 }
 
-// Ascend950 platform: 32 AIC + 64 AIV (aicNum:aivNum = 1:2)
-static const string COMPILE_INFO_950 = R"({
+// DAV_3510 platform: 32 AIC + 64 AIV (aicNum:aivNum = 1:2)
+static const string COMPILE_INFO_DAV_3510 = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -143,8 +143,8 @@ static const string COMPILE_INFO_950 = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 64}
 })";
 
-// Ascend950 with non-1:2 aic:aiv ratio (cube=32, vector=48)
-static const string COMPILE_INFO_950_BAD_RATIO = R"({
+// DAV_3510 with non-1:2 aic:aiv ratio (cube=32, vector=48)
+static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
@@ -156,10 +156,10 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
 })";
 
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
-    // 0: BF16 + FLOAT8_E4M3FN, 950 with 1:2 core ratio -> 控核通过, tiling成功
+    // 0: BF16 + FLOAT8_E4M3FN, dav_3510 with 1:2 core ratio -> 控核通过, tiling成功
     // scale shape按契约推导: x=[128,128] -> [128, CeilDiv(128,64)=2, 2]
-    {"bf16_fp8e4m3_950_ratio_1to2",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_ratio_1to2",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -175,8 +175,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      ge::GRAPH_SUCCESS},
     // 1: same shape/dtype but aic:aiv not 1:2 (cube=32, vector=48) -> 控核校验失败 (IsCapable false,
     // arch注册表最终返回GRAPH_FAILED)
-    {"bf16_fp8e4m3_950_ratio_not_1to2_fail",
-     COMPILE_INFO_950_BAD_RATIO,
+    {"bf16_fp8e4m3_dav3510_ratio_not_1to2_fail",
+     COMPILE_INFO_DAV_3510_BAD_RATIO,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -191,8 +191,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_FAILED},
     // 2: 扁平一维scale（总元素数128*2*2=512与推导一致）-> 放行, tiling成功
-    {"bf16_fp8e4m3_950_flat_scale_ok",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_flat_scale_ok",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},
@@ -207,8 +207,8 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
      false,
      ge::GRAPH_SUCCESS},
     // 3: 扁平一维scale但总元素数(500)与推导(512)不符 -> 校验失败
-    {"bf16_fp8e4m3_950_flat_scale_wrong_num_fail",
-     COMPILE_INFO_950,
+    {"bf16_fp8e4m3_dav3510_flat_scale_wrong_num_fail",
+     COMPILE_INFO_DAV_3510,
      {{128, 128}, {128, 128}},
      {{64, 64}, {64, 64}},
      {{128, 128}, {128, 128}},

@@ -23,6 +23,7 @@
 
 #include "log/log.h"
 #include "nlohmann/json.hpp"
+#include "op_common/op_host/util/op_const_def.h"
 
 #define protected public
 #define private public
@@ -304,7 +305,7 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B2 = LoadParams("Ascend910B2");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B4 = LoadParams("Ascend910B4");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams310P3 = LoadParams("Ascend310P3");
-    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams950 = LoadParams("Ascend950");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsDav3510 = LoadParams("Ascend950");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsMC62CM12AA = LoadParams("MC62CM12AA");
     if (socVersion == "Ascend910B2") {
         return kCasesParams910B2;
@@ -316,7 +317,7 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
         return kCasesParams310P3;
     }
     if (socVersion == "Ascend950") {
-        return kCasesParams950;
+        return kCasesParamsDav3510;
     }
     return kCasesParamsMC62CM12AA;
 }
@@ -742,17 +743,17 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) &&
                        (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
         bool isMxfp4 = quantMode == 2 && x1Dtype == ge::DT_FLOAT4_E2M1 && x2Dtype == ge::DT_FLOAT4_E2M1;
-        bool isAscend950 = socVersion == "Ascend950";
-        bool tensorApiCapable = IsTensorapiCapable() && isAscend950;
-        //  非 Blaze 不支持 weightNz BasicAPI 路径；950 非 TensorAPI 场景跳过 MX 出参校验
-        bool skipMxCheckWithoutTensorApi = isAscend950 && !tensorApiCapable && (isMxfp8 || isMxfp4);
+        bool isDav3510 = socVersion == "Ascend950";
+        bool tensorApiCapable = IsTensorapiCapable() && isDav3510;
+        //  非 Blaze 不支持 weightNz BasicAPI 路径；dav_3510 非 TensorAPI 场景跳过 MX 出参校验
+        bool skipMxCheckWithoutTensorApi = isDav3510 && !tensorApiCapable && (isMxfp8 || isMxfp4);
         // tilingKey布局: ATRANS[0:1] BTRANS[2:3] BATCHMODE[4:7] KERNELTYPE[8:15] APILEVEL[16:17]
         // CSV用例基于TensorAPI(Blaze)运行环境生成，950非TensorAPI场景tiling走非Blaze路径，出参与预期不一致，跳过校验
         constexpr uint64_t apiLevelShift = 16UL;
         constexpr uint64_t apiLevelMask = 0x3UL << apiLevelShift;
         bool expectBlazeApiLevel = (tilingKey & apiLevelMask) ==
                                    (static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) << apiLevelShift);
-        bool skipBlazeCheckWithoutTensorApi = isAscend950 && !tensorApiCapable && expectBlazeApiLevel;
+        bool skipBlazeCheckWithoutTensorApi = isDav3510 && !tensorApiCapable && expectBlazeApiLevel;
         if (tilingStub || (weightNz && !tensorApiCapable) || skipMxCheckWithoutTensorApi ||
             skipBlazeCheckWithoutTensorApi) {
             return;
@@ -989,7 +990,7 @@ static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool
     compileInfo.aicNum = 24U;
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::STREAMK));
@@ -1014,7 +1015,7 @@ static BaseBlockRes ComputeCubeBasicBaseBlock(bool transA, bool transB, uint64_t
     compileInfo.aicNum = 32U;
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::CUBE_BASIC));
@@ -1039,7 +1040,7 @@ static BaseBlockRes ComputeMxBaseBlock(bool transA, bool transB, uint64_t mSize,
     compileInfo.aicNum = 32U;
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_TRUE(calculator.Compute(BaseBlockMode::DEFAULT));
@@ -1061,7 +1062,7 @@ TEST(QuantBatchMatmulV3CubeBasicBaseBlock, RejectsZeroShapeBeforeBaseBlockScorin
     compileInfo.aicNum = 32U;
     compileInfo.l0aSize = 65536UL;
     compileInfo.l0bSize = 65536UL;
-    compileInfo.npuArch = NpuArch::DAV_3510;
+    compileInfo.npuArch = Ops::Base::DAV_3510;
 
     BaseBlockCalculator calculator(inputParams, compileInfo);
     EXPECT_FALSE(calculator.Compute(BaseBlockMode::CUBE_BASIC));

@@ -33,7 +33,7 @@ namespace {
 
 constexpr char kPassName[] = "GemmToMatmulFusionPass";
 
-void SetPlatformInfo950()
+void SetPlatformInfoDav3510()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -186,11 +186,11 @@ void CheckMatMulV2Attrs(const std::shared_ptr<Graph>& graph, bool expectedTransX
 
 class GemmToMatmulFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { SetPlatformInfo950(); }
+    static void SetUpTestCase() { SetPlatformInfoDav3510(); }
 
     static void TearDownTestCase() {}
 
-    void SetUp() override { SetPlatformInfo950(); }
+    void SetUp() override { SetPlatformInfoDav3510(); }
 
     void TearDown() override {}
 };
@@ -412,7 +412,7 @@ TEST_F(GemmToMatmulFusionPassTest, gemm910BFp32FusionSuccess)
 
     CheckMatMulV2Attrs(graph, false, false);
 
-    SetPlatformInfo950();
+    SetPlatformInfoDav3510();
 }
 
 TEST_F(GemmToMatmulFusionPassTest, gemm910BInt8CastFp16FusionSuccess)
@@ -442,7 +442,7 @@ TEST_F(GemmToMatmulFusionPassTest, gemm910BInt8CastFp16FusionSuccess)
     ASSERT_EQ(matmulNode.GetInputDesc(1, x2Desc), GRAPH_SUCCESS);
     EXPECT_EQ(x2Desc.GetDataType(), DT_FLOAT16);
 
-    SetPlatformInfo950();
+    SetPlatformInfoDav3510();
 }
 
 TEST_F(GemmToMatmulFusionPassTest, gemmSmallShapeFp16FusionSuccess)

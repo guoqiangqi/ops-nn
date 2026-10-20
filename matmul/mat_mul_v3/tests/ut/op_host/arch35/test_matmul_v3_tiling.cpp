@@ -23,6 +23,7 @@
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_tiling_advanced.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_basic_streamk_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_k_equal_zero_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace std;
 using namespace ge;
@@ -49,8 +50,8 @@ bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingK
         (index >= 48UL && index <= 57UL)) {
         return true;
     }
-    // 非950tiling要检查57位以后的tilingdata
-    if (case_name.find("MatMulV3_950") == string::npos && index > 57UL) {
+    // 非dav_3510 tiling要检查57位以后的tilingdata
+    if (case_name.find("MatMulV3_dav3510") == string::npos && index > 57UL) {
         return true;
     }
     // 基础API校验全部的tilingdata
@@ -382,8 +383,8 @@ static void TestOneParamCase(const TilingTestParam& param)
 
 TEST_P(MatMulV3TilingRuntime, general_cases) { TestOneParamCase(GetParam()); }
 
-static TilingTestParam ascend950_cases_params[] = {
-    {"MatMulV3_950_basic_testNZ_streamk",
+static TilingTestParam dav3510_cases_params[] = {
+    {"MatMulV3_dav3510_basic_testNZ_streamk",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -412,7 +413,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      4162UL,
      "32 4096 1280 8192 256 256 256 256 256 64 4096 1 1 1 1 0 0 16843264 0 256 1 0 "},
-    {"MatMulV3_950_perf_tmp_1280_16384_x_16384_32_fp32",
+    {"MatMulV3_dav3510_perf_tmp_1280_16384_x_16384_32_fp32",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -443,7 +444,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "27 1280 32 16384 48 32 256 48 32 128 16384 1 1 1 1 0 0 33686016 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_basic_testNZ_streamk_fp32",
+    {"MatMulV3_dav3510_basic_testNZ_streamk_fp32",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -474,7 +475,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 248 39 10448 256 48 128 256 48 32 328 1 1 1 1 0 0 16843264 0 256 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_basic_testNZ_bFullLoad",
+    {"MatMulV3_dav3510_basic_testNZ_bFullLoad",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -503,7 +504,7 @@ static TilingTestParam ascend950_cases_params[] = {
      31,
      18UL,
      "31 11665 47 89 384 48 128 384 48 32 89 1 1 1 1 0 0 33686016 "},
-    {"MatMulV3_950_basic_testNZ_aFullLoad",
+    {"MatMulV3_dav3510_basic_testNZ_aFullLoad",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -532,7 +533,7 @@ static TilingTestParam ascend950_cases_params[] = {
      31,
      82UL,
      "31 32 8400 16 32 272 16 32 272 16 16 1 1 1 1 0 0 33686016 0 32 1 0 "},
-    {"MatMulV3_950_basic_testNZ_aswt",
+    {"MatMulV3_dav3510_basic_testNZ_aswt",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -561,7 +562,7 @@ static TilingTestParam ascend950_cases_params[] = {
      28,
      18UL,
      "28 8906 2 15083 320 16 192 320 16 48 15083 1 1 1 1 0 0 33686016 "},
-    {"MatMulV3_950_basic_test15",
+    {"MatMulV3_dav3510_basic_test15",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -590,7 +591,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      4162UL,
      "32 4096 1280 8192 256 256 256 256 256 64 4096 1 1 1 1 0 0 16843264 0 256 1 0 "},
-    {"MatMulV3_950_basic_test16",
+    {"MatMulV3_dav3510_basic_test16",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -619,7 +620,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      4162UL,
      "32 4096 128 8192 256 128 256 256 128 64 4096 1 1 1 1 0 0 16843264 0 256 1 0 "},
-    {"MatMulV3_950_streamK_fp16_test17",
+    {"MatMulV3_dav3510_streamK_fp16_test17",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -648,7 +649,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      4162UL,
      "32 4 1280 8192 16 256 256 16 256 64 1366 1 1 1 1 0 0 16843264 0 16 1 0 "},
-    {"MatMulV3_950_streamK2aswt_fp16_test18",
+    {"MatMulV3_dav3510_streamK2aswt_fp16_test18",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -677,7 +678,7 @@ static TilingTestParam ascend950_cases_params[] = {
      27,
      66UL,
      "27 4 1280 8192 16 48 512 16 48 256 8192 1 1 1 1 0 0 33686016 "},
-    {"MatMulV3_950_basic_test20",
+    {"MatMulV3_dav3510_basic_test20",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":true, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -706,7 +707,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      4178UL,
      "32 224 192 3952 112 192 256 112 192 64 247 1 1 1 1 0 0 16843264 0 112 1 0 "},
-    {"MatMulV3_950_streamK_fp16_test21",
+    {"MatMulV3_dav3510_streamK_fp16_test21",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -735,7 +736,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      2101250UL,
      "32 523 246 10866 176 256 256 176 256 64 1087 1 1 1 1 0 0 16843264 0 176 1 0 "},
-    {"MatMulV3_950_al1_full_load_22",
+    {"MatMulV3_dav3510_al1_full_load_22",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -765,7 +766,7 @@ static TilingTestParam ascend950_cases_params[] = {
      66UL,
      "30 48 3306 953 48 112 256 48 112 128 953 1 1 1 1 0 0 33686016 0 48 1 0 "},
     // {
-    //   "MatMulV3_950_al1_full_load_23", "MatMulV3", R"({"_pattern": "MatMul",
+    //   "MatMulV3_dav3510_al1_full_load_23", "MatMulV3", R"({"_pattern": "MatMul",
     //   "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
     //     "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz":
     //     false, "l2_size":134217728},"binary_mode_flag":true, "block_dim":{"CORE_NUM":32, "vector_core_cnt":
@@ -774,13 +775,13 @@ static TilingTestParam ascend950_cases_params[] = {
     //     "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true,
     //     "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     //     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64,
-    //     "socVersion": "Ascend950" }, "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+    //     "socVersion": "DAV_3510" }, "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
     //   ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, true, false, 0, 0,
     //   {1166, 48}, {1166, 673}, {48, 673}, {1166, 48}, {1166, 673}, {48, 673}, false, 0, 0, 32,
     //   10000900009001090001UL, "32 48 673 1166 1166 48 32 1166 48 32 160 8 2 1 1 0 0 0 0 409600 6144 0 1 1 1 1 8 1 0 0
     //   2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 ", ge::DT_FLOAT, ge::DT_FLOAT
     // },
-    {"MatMulV3_950_abl1_full_load_03",
+    {"MatMulV3_dav3510_abl1_full_load_03",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -809,7 +810,7 @@ static TilingTestParam ascend950_cases_params[] = {
      27,
      66UL,
      "27 190 2130 16 64 256 16 64 256 16 16 1 1 1 1 0 0 33686016 "},
-    {"MatMulV3_950_abl1_full_load_04",
+    {"MatMulV3_dav3510_abl1_full_load_04",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -838,7 +839,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      66UL,
      "32 304 3152 112 160 208 128 160 208 64 112 1 1 1 1 0 0 33620480 0 160 1 0 "},
-    {"MatMulV3_950_al1_full_load_05",
+    {"MatMulV3_dav3510_al1_full_load_05",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -867,7 +868,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      65602UL,
      "32 4 32000 8192 16 336 128 16 336 32 8192 1 1 1 1 0 0 33686016 2 16 1 0 "},
-    {"MatMulV3_950_stream_k_black_24",
+    {"MatMulV3_dav3510_stream_k_black_24",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -898,7 +899,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 1024 2048 8192 256 256 128 256 256 32 8192 1 1 1 1 0 0 16843264 0 256 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_stream_k_fp16_black_25",
+    {"MatMulV3_dav3510_stream_k_fp16_black_25",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -929,7 +930,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 821 32 5120 208 32 128 208 32 64 640 1 1 1 1 0 0 16843264 0 208 1 0 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16},
-    {"MatMulV3_950_stream_k_fp32_white_26",
+    {"MatMulV3_dav3510_stream_k_fp32_white_26",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -960,7 +961,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 32 64 8192 32 64 256 32 64 128 256 1 1 1 1 0 0 16843264 0 32 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_stream_k_dpsk_tf32_white_27",
+    {"MatMulV3_dav3510_stream_k_dpsk_tf32_white_27",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -991,7 +992,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 1024 2304 8192 256 256 256 256 256 64 1024 1 1 1 1 0 0 16843264 0 256 1 0 ",
      ge::DT_FLOAT16,
      ge::DT_FLOAT16},
-    {"MatMulV3_950_stream_k_dpsk_fp16_black_28",
+    {"MatMulV3_dav3510_stream_k_dpsk_fp16_black_28",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1023,7 +1024,7 @@ static TilingTestParam ascend950_cases_params[] = {
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     // ASWT大于一轮切换基础API
-    {"MatMulV3_950_stream_k_dpsk_fp16_black_29",
+    {"MatMulV3_dav3510_stream_k_dpsk_fp16_black_29",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1054,7 +1055,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 1024 2303 8192 256 256 128 256 256 32 8192 4 2 1 1 0 0 16843264 0 256 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_bl1_full_load_26",
+    {"MatMulV3_dav3510_bl1_full_load_26",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1083,7 +1084,7 @@ static TilingTestParam ascend950_cases_params[] = {
      27,
      66UL,
      "27 560 80 953 64 32 512 64 32 256 953 1 1 1 1 0 0 33686016 0 64 1 0 "},
-    {"MatMulV3_950_abl1_full_load_27",
+    {"MatMulV3_dav3510_abl1_full_load_27",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1112,7 +1113,7 @@ static TilingTestParam ascend950_cases_params[] = {
      20,
      18UL,
      "20 640 480 32 128 128 128 128 128 32 32 1 1 1 1 0 0 33686016 "},
-    {"MatMulV3_950_abl1_full_load_28",
+    {"MatMulV3_dav3510_abl1_full_load_28",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1143,7 +1144,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 512 16 1024 16 16 1024 16 16 512 1024 1 1 1 1 0 0 33686528 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_abl1_full_load_29",
+    {"MatMulV3_dav3510_abl1_full_load_29",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1174,7 +1175,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "24 560 20 300 48 16 640 48 16 160 300 1 1 1 1 0 0 33686016 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_abl1_full_load_31",
+    {"MatMulV3_dav3510_abl1_full_load_31",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1203,7 +1204,7 @@ static TilingTestParam ascend950_cases_params[] = {
      30,
      66UL,
      "30 944 80 48 32 80 48 32 80 48 48 1 1 1 1 0 0 33686016 0 32 1 0 "},
-    {"MatMulV3_950_bl1_full_load_32",
+    {"MatMulV3_dav3510_bl1_full_load_32",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1234,7 +1235,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 1022 25 1024 32 32 1024 32 32 256 1024 1 1 1 1 0 0 33686016 0 32 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_fixpipe_opti_01",
+    {"MatMulV3_dav3510_fixpipe_opti_01",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1263,7 +1264,7 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      1048642UL,
      "32 1024 4090 128 256 256 128 256 256 64 128 1 1 1 1 0 0 16843264 0 256 1 0 "},
-    {"MatMulV3_950_fixpipe_opti_02",
+    {"MatMulV3_dav3510_fixpipe_opti_02",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1294,7 +1295,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 10256 720 32 224 256 32 224 256 32 32 3 1 1 1 0 0 33620480 0 224 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_asw_big_k_01",
+    {"MatMulV3_dav3510_asw_big_k_01",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1326,7 +1327,7 @@ static TilingTestParam ascend950_cases_params[] = {
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     // ASWT大于一轮切换基础API
-    {"MatMulV3_950_asw_load_balance_m",
+    {"MatMulV3_dav3510_asw_load_balance_m",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1357,7 +1358,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "32 1188 2524 64 208 256 64 208 256 32 64 1 1 1 1 0 0 33620480 0 208 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_matmul_to_mul",
+    {"MatMulV3_dav3510_matmul_to_mul",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1388,7 +1389,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "64 64 1 4096 4096 64 0 198 136 21 1 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_bias",
+    {"MatMulV3_dav3510_bias",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1428,7 +1429,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {1024},
      {1024},
      DT_FLOAT16},
-    {"MatMulV3_950_AFullLoad_bias",
+    {"MatMulV3_dav3510_AFullLoad_bias",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "opImplMode":0},
       "binary_attrs":{"bias_flag":true, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1468,7 +1469,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {135021},
      {135021},
      DT_FLOAT16},
-    {"MatMulV3_950_matmul_to_multi_mul",
+    {"MatMulV3_dav3510_matmul_to_multi_mul",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1499,7 +1500,7 @@ static TilingTestParam ascend950_cases_params[] = {
      "64 10 192 4096 5 6 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
-    {"MatMulV3_950_4buffer_bias",
+    {"MatMulV3_dav3510_4buffer_bias",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -1539,7 +1540,7 @@ static TilingTestParam ascend950_cases_params[] = {
      {229678},
      {229678},
      DT_FLOAT}};
-INSTANTIATE_TEST_CASE_P(MatMulV3Ascend950, MatMulV3TilingRuntime, testing::ValuesIn(ascend950_cases_params));
+INSTANTIATE_TEST_CASE_P(MatMulV3Dav3510, MatMulV3TilingRuntime, testing::ValuesIn(dav3510_cases_params));
 
 static std::string GetPlatformConfigKey(const std::string& compile_info)
 {
@@ -1585,9 +1586,9 @@ static void TestMultiThread(const TilingTestParam* params, size_t testcase_num, 
     }
 }
 
-TEST_F(MatMulV3TilingRuntime, ascend950_thread_cases)
+TEST_F(MatMulV3TilingRuntime, dav3510_thread_cases)
 {
-    TestMultiThread(ascend950_cases_params, sizeof(ascend950_cases_params) / sizeof(TilingTestParam), 3);
+    TestMultiThread(dav3510_cases_params, sizeof(dav3510_cases_params) / sizeof(TilingTestParam), 3);
 }
 
 class MatMulV3BiasTilingRuntime : public testing::Test {
@@ -3139,7 +3140,7 @@ TEST_F(MatMulV3TilingRuntime, splitK_shift_nkm_targetShape)
     ASSERT_EQ(tiling_key, 65616);
 }
 
-TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case)
+TEST_F(MatMulV3TilingRuntime, dav3510_slice_non_contiguous_case)
 {
     gert::StorageShape x1_shape = {{5, 2, 7}, {70}};
     gert::StorageShape x2_shape = {{7, 4}, {7, 4}};
@@ -3224,11 +3225,11 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case)
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
-    string case_name = "950_slice_non_contiguous_case";
+    string case_name = "dav3510_slice_non_contiguous_case";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("1 10 4 7 16 16 16 16 16 16 7 1 1 1 1 0 0 33686016 0 2 0 0",
                                                   case_name, tiling_key);
-    cout << "===== 950_slice_non_contiguous_case:" << tiling_key << " === \n" << tiling_data_result << std::endl;
+    cout << "===== dav3510_slice_non_contiguous_case:" << tiling_key << " === \n" << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 20482);
     ASSERT_EQ(block_dim, 1);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
@@ -3237,7 +3238,7 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case)
 // ========== rowStride 验证测试用例 ==========
 
 // Case 1: 连续 + 转置 (rowStride应该等于1)
-TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_transpose)
+TEST_F(MatMulV3TilingRuntime, dav3510_rowstride_continuous_transpose)
 {
     gert::StorageShape x1_shape = {{128, 256}, {128, 256}};
     gert::StorageShape x2_shape = {{128, 64}, {128, 64}};
@@ -3321,7 +3322,7 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_transpose)
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
-    string case_name = "950_rowstride_continuous_transpose";
+    string case_name = "dav3510_rowstride_continuous_transpose";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("4 256 64 128 64 64 512 64 64 128 128 1 1 1 1 0 0 33686016",
                                                   case_name, tiling_key);
@@ -3332,7 +3333,7 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_transpose)
 }
 
 // Case 2: 连续 + 不转置 (rowStride应该等于k=256)
-TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_no_transpose)
+TEST_F(MatMulV3TilingRuntime, dav3510_rowstride_continuous_no_transpose)
 {
     gert::StorageShape x1_shape = {{128, 256}, {128, 256}};
     gert::StorageShape x2_shape = {{256, 64}, {256, 64}};
@@ -3416,7 +3417,7 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_no_transpose)
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
-    string case_name = "950_rowstride_continuous_no_transpose";
+    string case_name = "dav3510_rowstride_continuous_no_transpose";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("8 128 64 256 16 64 256 16 64 256 256 1 1 1 1 0 0 33686016",
                                                   case_name, tiling_key);
@@ -3427,7 +3428,7 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_no_transpose)
 }
 
 // Case 3: 非连续 2D slice (rowStride应该等于stride[0]=66)
-TEST_F(MatMulV3TilingRuntime, 950_rowstride_noncontiguous_2d_slice)
+TEST_F(MatMulV3TilingRuntime, dav3510_rowstride_noncontiguous_2d_slice)
 {
     // view shape: [128, 64], storage shape: [128, 66]
     // stride: [66, 1]
@@ -3513,7 +3514,7 @@ TEST_F(MatMulV3TilingRuntime, 950_rowstride_noncontiguous_2d_slice)
     ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
-    string case_name = "950_rowstride_noncontiguous_2d_slice";
+    string case_name = "dav3510_rowstride_noncontiguous_2d_slice";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
     auto golden_tiling_data = GenGoldenTilingData("8 128 32 64 16 32 64 16 32 64 64 1 1 1 1 0 0 33686016", case_name,
                                                   tiling_key);
@@ -3663,7 +3664,7 @@ TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Non3510Arch_FallsBackToDefault
 // 证明上一用例的false确由非3510回落Default导致，而非IsCapable前置守卫拦截
 TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_SktEnablePositiveControl)
 {
-    compileInfo_.npuArch = NpuArch::DAV_3510;
+    compileInfo_.npuArch = Ops::Base::DAV_3510;
     auto tiling = CreateTiling();
     EXPECT_TRUE(tiling->IsCapablePublic());
 }
@@ -3790,7 +3791,7 @@ protected:
         compileInfo_.l2Size = 134217728UL;
         compileInfo_.ubSize = 253952UL;
         compileInfo_.btSize = 4096UL;
-        compileInfo_.npuArch = NpuArch::DAV_3510;
+        compileInfo_.npuArch = Ops::Base::DAV_3510;
         args_.opName = "MatMulV3KEqZeroDirectUT";
         args_.aType = ge::DT_FLOAT16;
         args_.bType = ge::DT_FLOAT16;
@@ -4031,7 +4032,7 @@ protected:
         compileInfo_.l2Size = 134217728UL;
         compileInfo_.ubSize = 253952UL;
         compileInfo_.btSize = 4096UL;
-        compileInfo_.npuArch = NpuArch::DAV_3510;
+        compileInfo_.npuArch = Ops::Base::DAV_3510;
     }
 
     void SetNpuArch(NpuArch arch) { compileInfo_.npuArch = arch; }

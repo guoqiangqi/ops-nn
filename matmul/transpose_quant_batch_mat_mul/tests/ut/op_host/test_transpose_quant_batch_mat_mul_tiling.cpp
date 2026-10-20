@@ -308,8 +308,8 @@ TEST_P(TransposeQuantBatchMatMulTilingRuntime, general_cases)
     ASSERT_EQ(tiling_data_result, param.tiling_data);
 }
 
-static TilingTestParam ascend950_cases_params[] = {
-    {"TransposeQuantBatchMatMul_950_test_1",
+static TilingTestParam dav3510_cases_params[] = {
+    {"TransposeQuantBatchMatMul_dav3510_test_1",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -344,7 +344,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_FLOAT8_E5M2,
      DT_FLOAT,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_950_test_2",
+    {"TransposeQuantBatchMatMul_dav3510_test_2",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -379,7 +379,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_950_test_3",
+    {"TransposeQuantBatchMatMul_dav3510_test_3",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -414,7 +414,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_950_test_4",
+    {"TransposeQuantBatchMatMul_dav3510_test_4",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -449,7 +449,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_FLOAT8_E4M3FN,
      DT_FLOAT8_E8M0,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_950_test_5_hifp8_fp16",
+    {"TransposeQuantBatchMatMul_dav3510_test_5_hifp8_fp16",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -484,7 +484,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_HIFLOAT8,
      DT_UINT64,
      DT_FLOAT16},
-    {"TransposeQuantBatchMatMul_950_test_6_hifp8_hifp8",
+    {"TransposeQuantBatchMatMul_dav3510_test_6_hifp8_hifp8",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -519,7 +519,7 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_HIFLOAT8,
      DT_UINT64,
      DT_HIFLOAT8},
-    {"TransposeQuantBatchMatMul_950_test_7_mxfp4_fp16",
+    {"TransposeQuantBatchMatMul_dav3510_test_7_mxfp4_fp16",
      "TransposeQuantBatchMatMul",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
       "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
@@ -555,8 +555,8 @@ static TilingTestParam ascend950_cases_params[] = {
      DT_FLOAT8_E8M0,
      DT_FLOAT16}};
 
-INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend950, TransposeQuantBatchMatMulTilingRuntime,
-                        testing::ValuesIn(ascend950_cases_params));
+INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMuldav3510, TransposeQuantBatchMatMulTilingRuntime,
+                        testing::ValuesIn(dav3510_cases_params));
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
 {

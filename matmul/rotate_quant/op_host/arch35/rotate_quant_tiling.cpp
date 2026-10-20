@@ -22,6 +22,7 @@
 #include "register/op_def_registry.h"
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint32_t X_INDEX = 0;
@@ -560,7 +561,7 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
 }
 
 // 注册tiling类（使用arch特定的注册宏）
-REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, static_cast<int32_t>(NpuArch::DAV_3510),
+REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, static_cast<int32_t>(Ops::Base::DAV_3510),
                                    TEMPLATE_PRIORITY);
 
 static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)

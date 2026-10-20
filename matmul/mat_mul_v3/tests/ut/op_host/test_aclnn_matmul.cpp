@@ -760,7 +760,7 @@ TEST_F(l2_matmul_test, cubeMathType_4_fp32_fp32)
 //     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 // }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_invalid)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_invalid)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({5, 2, 7}, ACL_FLOAT, ACL_FORMAT_ND, {42, 7, 1}, 21, {210}).ValueRange(-2, 2);
@@ -774,7 +774,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_invalid)
     EXPECT_EQ(aclRet, ACLNN_ERR_INNER_NULLPTR);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_valid)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -789,7 +789,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_valid)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_slice_k_large)
+TEST_F(l2_matmul_test, dav3510_test_mm_slice_k_large)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -805,7 +805,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_slice_k_large)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_2d_slice_k_small)
+TEST_F(l2_matmul_test, dav3510_test_mm_2d_slice_k_small)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -821,7 +821,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_2d_slice_k_small)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_large)
+TEST_F(l2_matmul_test, dav3510_test_mm_3d_slice_k_large)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -837,7 +837,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_large)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_small)
+TEST_F(l2_matmul_test, dav3510_test_mm_3d_slice_k_small)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -853,7 +853,7 @@ TEST_F(l2_matmul_test, ascend950_test_mm_3d_slice_k_small)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
+TEST_F(l2_matmul_test, dav3510_test_bmm_transpose_scene1)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -874,7 +874,7 @@ TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene1)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene2)
+TEST_F(l2_matmul_test, dav3510_test_bmm_transpose_scene2)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     op::SetCubeCoreNum(32U);
@@ -895,7 +895,7 @@ TEST_F(l2_matmul_test, ascend950_test_bmm_transpose_scene2)
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-TEST_F(l2_matmul_test, ascend950_fp16_fp16_fp32_output)
+TEST_F(l2_matmul_test, dav3510_fp16_fp16_fp32_output)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -904,7 +904,7 @@ TEST_F(l2_matmul_test, ascend950_fp16_fp16_fp32_output)
     MatMulCommonTest(a_desc, b_desc, out_desc, ACL_SUCCESS, KEEP_DTYPE);
 }
 
-TEST_F(l2_matmul_test, ascend950_bf16_bf16_fp32_output)
+TEST_F(l2_matmul_test, dav3510_bf16_bf16_fp32_output)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc a_desc = TensorDesc({128, 4096}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -914,8 +914,8 @@ TEST_F(l2_matmul_test, ascend950_bf16_bf16_fp32_output)
 }
 // }
 
-// 接口整改异常用例 - 950
-TEST_F(l2_matmul_test, matmul_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
+// 接口整改异常用例 - dav_3510
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -929,7 +929,7 @@ TEST_F(l2_matmul_test, matmul_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -943,7 +943,7 @@ TEST_F(l2_matmul_test, matmul_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -957,7 +957,7 @@ TEST_F(l2_matmul_test, matmul_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -971,7 +971,7 @@ TEST_F(l2_matmul_test, matmul_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -985,7 +985,7 @@ TEST_F(l2_matmul_test, matmul_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_matmul_test, matmul_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
+TEST_F(l2_matmul_test, matmul_dav3510_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto tensor_1_desc = TensorDesc({2, 3}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-2, 2);

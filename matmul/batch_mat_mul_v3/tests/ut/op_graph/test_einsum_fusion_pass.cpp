@@ -31,7 +31,7 @@ namespace {
 
 constexpr char kPassName[] = "EinsumPass";
 
-void SetPlatformInfo950()
+void SetPlatformInfoDav3510()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -262,9 +262,9 @@ std::shared_ptr<Graph> BuildEinsumGraphDynamic(const std::string& name, const st
 
 class EinsumPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { SetPlatformInfo950(); }
+    static void SetUpTestCase() { SetPlatformInfoDav3510(); }
     static void TearDownTestCase() {}
-    void SetUp() override { SetPlatformInfo950(); }
+    void SetUp() override { SetPlatformInfoDav3510(); }
     void TearDown() override {}
 };
 

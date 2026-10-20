@@ -64,7 +64,7 @@ static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
 
-    if (IsFlatQuantMxFp4DavidSupport()) { // Only for 950
+    if (IsFlatQuantMxFp4DavidSupport()) { // Only for dav_3510
         // Validate dst_type_max parameter if provided
         const float* dstTypeMax = nullptr;
         if (attrs->GetAttrNum() >= FLATQUANT_ATTRS_NUM_THREE) {
@@ -148,7 +148,7 @@ static ge::graphStatus InferDataType4FlatQuant(gert::InferDataTypeContext* conte
         return GRAPH_FAILED;
     }
 
-    if (IsFlatQuantMxFp4DavidSupport()) { // For 950
+    if (IsFlatQuantMxFp4DavidSupport()) { // For dav_3510
         const int32_t* outxDtype = nullptr;
         if (attrs->GetAttrNum() >= FLATQUANT_ATTRS_NUM_TWO) {
             outxDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_DTYPE);

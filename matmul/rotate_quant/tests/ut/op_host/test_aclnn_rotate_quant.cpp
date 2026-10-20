@@ -519,7 +519,7 @@ TEST_F(l2_rotate_quant_test, ascend910B_rotate_quant_int32_out_shape_invalid)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp8_success)
+TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -534,7 +534,7 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp8_success)
 }
 
 // MX路径空Tensor（M=0）: 维度非负即可，走IsEmpty早退返回成功，不应被dim>0校验拦截
-TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp8_empty_tensor_success)
+TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_empty_tensor_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -548,7 +548,7 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp8_empty_tensor_success)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_rot_k)
+TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_rot_k)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -562,7 +562,7 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_rot_k)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_round_mode)
+TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_round_mode)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -576,7 +576,7 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_round_mode)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_fp4_invalid_dst_type_max)
+TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp4_invalid_dst_type_max)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);

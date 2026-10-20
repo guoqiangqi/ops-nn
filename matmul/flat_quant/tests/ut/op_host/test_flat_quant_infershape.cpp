@@ -67,9 +67,9 @@ TEST_F(FlatQuantProto, inferDtype_case_1)
     }
 }
 
-TEST_F(FlatQuantProto, inferDtype_950_case_1)
+TEST_F(FlatQuantProto, inferDtype_dav3510_case_1)
 {
-    // mock Ascend950
+    // mock DAV_3510
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
@@ -111,7 +111,7 @@ TEST_F(FlatQuantProto, inferDtype_950_case_1)
     }
 }
 
-TEST_F(FlatQuantProto, inferDtype_950_case_2)
+TEST_F(FlatQuantProto, inferDtype_dav3510_case_2)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -196,9 +196,9 @@ TEST_F(FlatQuantProto, infershape_case_1)
     ASSERT_EQ(Ops::Base::ToString(*quantScale), "[16]");
 }
 
-TEST_F(FlatQuantProto, infershape_950_case_1)
+TEST_F(FlatQuantProto, infershape_dav3510_case_1)
 {
-    // mock Ascend950
+    // mock DAV_3510
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
@@ -241,9 +241,9 @@ TEST_F(FlatQuantProto, infershape_950_case_1)
     ASSERT_EQ(Ops::Base::ToString(*quantScale), "[16, 64, 2]");
 }
 
-TEST_F(FlatQuantProto, infershape_950_case_2)
+TEST_F(FlatQuantProto, infershape_dav3510_case_2)
 {
-    // mock Ascend950
+    // mock DAV_3510
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;

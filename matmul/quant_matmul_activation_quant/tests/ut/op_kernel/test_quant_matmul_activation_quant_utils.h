@@ -473,7 +473,7 @@ private:
     }
 
 public:
-    static void TestOneParamCase950(const QuantMatmulActivationQuantKernelTestParam& item)
+    static void TestOneParamCaseDav3510(const QuantMatmulActivationQuantKernelTestParam& item)
     {
         ValidateParam(item);
         const auto data = MakeTiling(item);

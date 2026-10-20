@@ -69,7 +69,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
     }
 }
 
-TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_ascend950_success)
+TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_dav3510_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
     int64_t BT = 8192;

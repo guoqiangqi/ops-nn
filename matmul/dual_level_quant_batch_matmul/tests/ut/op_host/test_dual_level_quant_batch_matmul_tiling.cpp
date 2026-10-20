@@ -19,6 +19,7 @@
 
 #include "log/log.h"
 #include "nlohmann/json.hpp"
+#include "op_common/op_host/util/op_const_def.h"
 
 #define protected public
 #define private public
@@ -182,7 +183,7 @@ static gert::Shape TransNd2Nz(const gert::Shape& inShape)
 
 static void SetNpuArch(DualLevelQuantBatchMatmulCompileInfo& compileInfo, const std::string& npuArch)
 {
-    static std::unordered_map<std::string, NpuArch> npuArchMap{{"DAV_3510", NpuArch::DAV_3510},
+    static std::unordered_map<std::string, NpuArch> npuArchMap{{"DAV_3510", Ops::Base::DAV_3510},
                                                                {"UnknowNpuArch", NpuArch::DAV_RESV}};
     compileInfo.npuArch = npuArchMap.count(npuArch) > 0 ? npuArchMap[npuArch] : NpuArch::DAV_RESV;
 }
