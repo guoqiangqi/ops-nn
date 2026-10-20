@@ -34,6 +34,7 @@
 #include <string>
 #include <map>
 #include "assert.h"
+#include <functional>
 #include "graph.h"
 #include "types.h"
 #include "tensor.h"
@@ -51,9 +52,13 @@ using namespace ge;
 using std::map;
 using std::string;
 using std::vector;
+// 节点名必须用真正的字符串拼接：字符串字面量 + 整数在 C++ 中按指针算术前移，
+// 会得到 "laceholder" 这类截断名（不破坏构图，但污染图 dump 与 GE 日志的可读性）。
+#define INPUT_NODE_NAME(intputIndex) (std::string("placeholder") + std::to_string(intputIndex))
+
 #define ADD_INPUT(intputIndex, intputName, intputDtype, inputShape, inputValue)                                     \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
-    auto placeholder##intputIndex = op::Data("placeholder" + intputIndex).set_attr_index(0);                        \
+    auto placeholder##intputIndex = op::Data(INPUT_NODE_NAME(intputIndex)).set_attr_index(0);                        \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
                                                             intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
@@ -76,7 +81,7 @@ using std::vector;
 
 #define ADD_CONST_INPUT(intputIndex, intputName, intputDtype, inputShape)                                           \
     vector<int64_t> placeholder##intputIndex##_shape = inputShape;                                                  \
-    auto placeholder##intputIndex = op::Const("placeholder" + intputIndex);                                         \
+    auto placeholder##intputIndex = op::Const(INPUT_NODE_NAME(intputIndex));                                         \
     TensorDesc placeholder##intputIndex##_desc = TensorDesc(ge::Shape(placeholder##intputIndex##_shape), FORMAT_ND, \
                                                             intputDtype);                                           \
     placeholder##intputIndex##_desc.SetPlacement(ge::kPlacementHost);                                               \
@@ -145,6 +150,17 @@ uint32_t GetDataTypeSize(DataType dt)
     return dilation;
 }
 
+// GE Tensor(desc, data, len) 的数据所有权语义未在交付资料中声明，样例自行登记
+// 分配的 host 缓冲并在 RunGraph 与结果落盘完成之后统一释放：拷贝语义下释放自有
+// 内存同样正确，非拥有语义下则必须存活到最后一次读取（输出/落盘循环）为止。
+static std::vector<std::function<void()>> g_hostBufferReleases;
+
+template <typename T>
+void RegisterHostBuffer(T* buffer)
+{
+    g_hostBufferReleases.push_back([buffer] { delete[] buffer; });
+}
+
 int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, float value)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
@@ -155,7 +171,11 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     uint32_t byteSizeFloat32 = 4;
     uint32_t data_len = size * byteSizeFloat32;
     float* pData = new (std::nothrow) float[size];
-
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: Allocate host buffer (%zu floats) failed\n", GetTime().c_str(), size);
+        return FAILED;
+    }
+    RegisterHostBuffer(pData);
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
@@ -172,7 +192,12 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    int32_t* pData = new (std::nothrow) int32_t[data_len];
+    int32_t* pData = new (std::nothrow) int32_t[size];
+    if (pData == nullptr) {
+        printf("%s - ERROR - [XIR]: Allocate host buffer (%zu ints) failed\n", GetTime().c_str(), size);
+        return FAILED;
+    }
+    RegisterHostBuffer(pData);
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
@@ -182,9 +207,18 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
 {
-    FILE* fp = fopen(bin_file.c_str(), "w");
-    fwrite(inputData, sizeof(uint8_t), data_size, fp);
+    FILE* fp = fopen(bin_file.c_str(), "wb");
+    if (fp == nullptr) {
+        printf("%s - ERROR - [XIR]: Open file %s failed\n", GetTime().c_str(), bin_file.c_str());
+        return FAILED;
+    }
+    size_t written = fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
+    if (written != data_size) {
+        printf("%s - ERROR - [XIR]: Write file %s incomplete (%zu/%llu bytes)\n", GetTime().c_str(),
+               bin_file.c_str(), written, static_cast<unsigned long long>(data_size));
+        return FAILED;
+    }
     return SUCCESS;
 }
 
@@ -271,7 +305,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
-
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Session add ir compute graph to ir session failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
     std::string file_path = "./dump";
@@ -295,7 +334,9 @@ int main(int argc, char* argv[])
         int64_t input_shape = input[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th input, input shape size =" << input_shape << std::endl;
         uint32_t data_size = input_shape * GetDataTypeSize(input[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i);
+        if (WriteDataToFile((const char*)input_file.c_str(), data_size, input_data_i) != SUCCESS) {
+            printf("%s - WARN - [XIR]: Dump input %d to file failed, keep running\n", GetTime().c_str(), i);
+        }
     }
 
     int output_num = output.size();
@@ -306,12 +347,20 @@ int main(int argc, char* argv[])
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         std::cout << "this is " << i << "th output, output shape size =" << output_shape << std::endl;
         uint32_t data_size = output_shape * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i);
+        if (WriteDataToFile((const char*)output_file.c_str(), data_size, output_data_i) != SUCCESS) {
+            printf("%s - WARN - [XIR]: Dump output %d to file failed, keep running\n", GetTime().c_str(), i);
+        }
         float* resultData = (float*)output_data_i;
         for (int64_t j = 0; j < output_shape; j++) {
             LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
         }
     }
+
+    // 输入缓冲可能仍被 input[i].GetData() 引用（所有权语义未声明），落盘完成后再释放。
+    for (auto& release : g_hostBufferReleases) {
+        release();
+    }
+    g_hostBufferReleases.clear();
 
     ge::AscendString error_msg = ge::GEGetErrorMsgV2();
     std::string error_str(error_msg.GetString());
