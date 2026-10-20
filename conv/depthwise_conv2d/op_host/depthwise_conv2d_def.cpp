@@ -75,12 +75,7 @@ public:
         aicore_config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .DynamicFormatFlag(true)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("heavyOp.flag", "true")
-            .ExtendCfgInfo("rangeLimit.value", "limited")
-            .ExtendCfgInfo("sgatKeyAttr.list", "strides,dilations,pads,offset_x")
-            .ExtendCfgInfo("prebuildPattern.value", "Convolution");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
