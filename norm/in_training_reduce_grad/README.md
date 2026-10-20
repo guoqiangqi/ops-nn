@@ -5,11 +5,11 @@
 | 产品 | 是否支持 |
 |:-----|:-------:|
 | <term>Ascend 950PR&950DT系列产品</term> | √ |
-| <term>Atlas A3系列产品</term> | √ |
-| <term>Atlas A2系列产品</term> | √ |
-| <term>Atlas 200I/500 A2推理产品</term> | √ |
-| <term>Atlas推理系列产品</term> | √ |
-| <term>Atlas训练系列产品</term> | √ |
+| <term>Atlas A3系列产品</term> | × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -60,12 +60,14 @@
 - dy 和 x 的 shape 和数据类型必须完全一致。
 - variance、mean、res_gamma、res_beta、gamma 的 shape 必须一致，且为通道维度张量：NCHW 格式下 shape 为 [N, C, 1, 1]，NHWC 格式下 shape 为 [N, 1, 1, C]。
 - 输入 rank 必须为 4（仅支持 4D NCHW/NHWC）。
+- 全部输入与输出必须使用同一数据格式（同为 NCHW 或同为 NHWC），混合格式会被拒绝。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
-- 不支持空 Tensor（H×W=0，即 num=0），此时 Tiling 阶段报错并返回 GRAPH_FAILED。
+- 不支持空 Tensor（任一维度为 0），Host 推理与 Tiling 阶段均报错并返回 GRAPH_FAILED。
+- 输入违反上述约束（dtype/format 域外、rank 非 4、shape 不一致、通道张量不符合 [N, C, 1, 1]/[N, 1, 1, C] 等）时算子受控拒绝：Host 推理（InferShape/InferDataType）与 Tiling 阶段独立校验并返回 GRAPH_FAILED，Tiling 侧错误码链为 EZ9999 → E19999 → E90003；必选输入缺失在编译参数绑定期以 E80001 拒绝。
 - 算子默认确定性实现，相同输入产生相同输出。
 
 ## 调用说明
 
-| 调用方式 | 调用样例 | 说明 |
+| 调用方式 | 样例代码 | 说明 |
 |:--------|:--------|:-----|
-| 图模式调用 | [test_geir_in_training_reduce_grad](examples/test_geir_in_training_reduce_grad.cpp) | 通过[算子IR](op_graph/in_training_reduce_grad_proto.h)构图方式调用INTrainingReduceGrad算子。 |
+| GE图模式 | [test_geir_in_training_reduce_grad](examples/test_geir_in_training_reduce_grad.cpp) | 通过[算子IR](op_graph/in_training_reduce_grad_proto.h)构图方式调用INTrainingReduceGrad算子。 |
