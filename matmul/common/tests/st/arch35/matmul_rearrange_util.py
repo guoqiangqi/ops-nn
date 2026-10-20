@@ -59,7 +59,7 @@ def detect_transpose_from_strides(tensor):
 # ============================================================================
 
 
-def nz_to_nd(data, target_shape=None):
+def nz_to_nd(nz, ori_shape=None):
     """Convert FRACTAL_NZ format to ND format.
 
     NZ layout: (A0, A1, ..., An, N1, M1, M0, N0)
@@ -67,53 +67,45 @@ def nz_to_nd(data, target_shape=None):
 
     where M = (M1-1)*M0 + pad_m, N = (N1-1)*N0 + pad_n
 
-    target_shape 为 None 时按对齐假设返回未裁剪的 padded 形状
-    （A... + (M1*M0, N1*N0)）；非对齐场景由调用方传入真实目标 ND 形状，
-    据此裁剪 padding。
+    ori_shape 为 NZ 派生前的原始 ND 形状：非对齐场景由调用方传入，据此裁剪
+    padding（须落在末块范围 (M1-1)*M0 < M <= M1*M0，N 同理，与框架一致）；
+    为 None 时按对齐假设返回完整还原（A... + (M1*M0, N1*N0)，含 padding 区
+    原始数据，仅对齐场景有意义）。
     """
-    if target_shape is None:
-        shape = data.shape
-        target_shape = shape[:-4] + (
-            shape[-3] * shape[-2],
-            shape[-4] * shape[-1],
+    if nz.ndim < 4:
+        raise ValueError(f"NZ input must be >= 4D, got {nz.ndim}D")
+    batch = nz.shape[:-4]
+    n1, m1, m0, n0 = nz.shape[-4:]
+    offset = len(batch)
+    # (A.., N1, M1, M0, N0) -> (A.., M1, M0, N1, N0) -> (A.., M1*M0, N1*N0)
+    axes = list(range(offset)) + [offset + 1, offset + 2, offset, offset + 3]
+    padded = nz.transpose(axes).reshape(batch + (m1 * m0, n1 * n0))
+    if ori_shape is None:
+        return np.ascontiguousarray(padded)
+    ori_shape = tuple(ori_shape)
+    m, n = ori_shape[-2:]
+    if m > m1 * m0 or n > n1 * n0:
+        raise ValueError(f"ori_shape M/N {m}/{n} 超出 NZ 容量 {m1 * m0}/{n1 * n0}")
+    if m <= (m1 - 1) * m0 or n <= (n1 - 1) * n0:
+        raise ValueError(
+            f"ori_shape M/N {m}/{n} 与 NZ 块结构不一致"
+            f"（须落在末块 ({(m1 - 1) * m0}, {m1 * m0}] x ({(n1 - 1) * n0}, {n1 * n0}]）"
         )
-    else:
-        target_shape = tuple(target_shape)
-    if len(data.shape) == 4:
-        data = np.reshape(data, (1,) + data.shape)
-    nd_shape = (1,) + tuple(target_shape)
-    data_shape = data.shape
-    m, n = nd_shape[-2:]
-    N1, M1 = data_shape[-4:-2]
-    M0, N0 = data_shape[-2:]
-    pad_m = 1 + (m - 1) % M0
-    pad_n = 1 + (n - 1) % N0
-    # (A, N1, M1, M0, N0) -> (A, M1, M0, N1, N0)
-    data = np.reshape(data, (np.prod(data_shape[:-4]),) + data_shape[-4:]).transpose(
-        (0, 2, 3, 1, 4)
-    )
-    main_block = data[:, : M1 - 1, :, : N1 - 1, :]
-    part_1 = data[:, M1 - 1, :pad_m, : N1 - 1, :]
-    part_2 = data[:, : M1 - 1, :, N1 - 1, :pad_n]
-    tail_block = data[:, M1 - 1, :pad_m, N1 - 1, :pad_n]
-    # Reshape
-    A = data.shape[0]
-    main_block = np.reshape(main_block, (A, (M1 - 1) * M0, (N1 - 1) * N0))
-    part_1 = np.reshape(part_1, (A, pad_m, (N1 - 1) * N0))
-    part_2 = np.reshape(part_2, (A, (M1 - 1) * M0, pad_n))
-    tail_block = np.reshape(tail_block, (A, pad_m, pad_n))
-    # Concatenate
-    main_concat_part1 = np.concatenate((main_block, part_1), axis=1)
-    part_2_concat_tail = np.concatenate((part_2, tail_block), axis=1)
-    nd = np.concatenate((main_concat_part1, part_2_concat_tail), axis=-1)
-    # Reshape
-    nd = np.reshape(nd, data_shape[:-4] + (m, n))
-    nd = np.reshape(nd, target_shape)
-    return nd
+    out = padded[..., :m, :n]
+    if out.shape != ori_shape:
+        raise ValueError(
+            f"ori_shape {ori_shape} 与输入 batch 维度不匹配（解码形状 {out.shape}）"
+        )
+    return np.ascontiguousarray(out)
 
 
 def get_nz_n0(dtype_str):
-    """根据 dtype 字符串返回 NZ 格式的 n0 (C0) 值。"""
+    """根据 dtype 字符串返回 NZ 格式的 n0 (C0) 值。
+
+    本表为 A5 packed-quant 约定（int32/float32 作为 4bit 打包载体时 n0=2；
+    int8/uint8→32；其余→16）；经典 NZ 约定参考框架 PAD_C0_MAPPING
+    （int32/float32→16、int64→4、bool→32 等）。
+    """
     if dtype_str in ("int8", "uint8"):
         return 32
     elif dtype_str in ("float32", "int32"):
@@ -129,9 +121,11 @@ def nd_to_nz(nd, n0=None):
     NZ:  (A0, .., An, N1, M1, 16, N0)
     映射: nz[..., j//N0, i//16, i%16, j%N0] = nd[..., i, j]
 
-    M/N 方向不足分块宽度时补 0；n0 缺省按 dtype 推导（get_nz_n0）。
+    M/N 方向不足分块宽度时补 0；返回 C-contiguous 数组。n0 缺省按 dtype
+    推导（get_nz_n0，A5 packed 约定）；经典 NZ 场景请显式传入 n0。
     """
-    nd = np.ascontiguousarray(nd)
+    if nd.ndim < 2:
+        raise ValueError(f"ND input must be >= 2D, got {nd.ndim}D")
     if n0 is None:
         n0 = get_nz_n0(np.dtype(nd.dtype).name)
     batch = nd.shape[:-2]
