@@ -121,7 +121,6 @@ __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ flo
         RegTensor<float> scalarZero;
         RegTensor<float> t1;
         RegTensor<float> t3;
-        RegTensor<float> t4;
         RegTensor<float> rstd;
 
         MaskReg cmpRegZero;
@@ -140,17 +139,21 @@ __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ flo
 
             DataCopy(var, varUb + a * VL_FP32);
             Adds(var, var, eps, pregLoop);
-            Div(r, one, var, pregLoop);
-            Sqrt(y, r, pregLoop);
+            // Seed y = 1/sqrt(var) via sqrt-first: 1/var is fp32 subnormal for var near FLT_MAX
+            // (2.9e-39 < 1.18e-38) and flushes to zero, and overflows to inf for var near the
+            // subnormal range; sqrt(var) and its reciprocal stay normal across [eps, FLT_MAX].
+            Sqrt(t, var, pregLoop);
+            Div(y, one, t, pregLoop);
             Muls(t, var, float(-0.5), pregLoop);
             Mul(t, t, y, pregLoop);
             Mula(t1, t, y, pregLoop);
             Mul(rstd, y, t1, pregLoop);
+            // Second refinement with the residual computed directly as 1 - var*rstd^2: the
+            // historical form var*(1/var - rstd^2) reuses the 1/var quantity and inherits the
+            // same subnormal flush (which halves rstd for huge var).
             Muls(t3, var, float(-1.0), pregLoop);
+            Mul(r, rstd, rstd, pregLoop);
             Mula(s, t3, r, pregLoop);
-            Muls(t4, rstd, float(-1.0), pregLoop);
-            Mula(r, t4, rstd, pregLoop);
-            Mula(s, var, r, pregLoop);
             Mul(s, s, rstd, pregLoop);
             Mula(rstd, s, scalar1, pregLoop);
             CompareScalar(cmpRegZero, var, RSTD_POS_INF, pregLoop);
@@ -212,11 +215,14 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
         RegTensor<float> yReg;
         RegTensor<float> tReg;
         RegTensor<float> dReg;
-        // nan-guard: on inf/nan input the running sum overflows to inf (matches ascend910b), but the
-        // Kahan compensation (t-sum)-y = inf-inf = nan then poisons the next row's sum -> nan.
-        // Zero the compensation whenever it is nan so the sum stays inf, aligned with ascend910b/golden.
+        // nan/inf-guard: on inf/nan input the running sum overflows to ±inf (matching the golden's
+        // fp32 rounding of an out-of-range true value), but the Kahan compensation (t-sum)-y then
+        // becomes nan or ±inf; a ±inf compensation poisons the next row through y = term-(±inf) =
+        // ∓inf and t = sum+y = nan. Zero the compensation whenever it is non-finite (nan or ±inf)
+        // so the sum stays ±inf. Finiteness test: (c-c)==0 holds only for finite c (inf-inf and
+        // nan-nan both produce nan).
         RegTensor<float> zeroReg;
-        MaskReg nanMask;
+        MaskReg finiteMask;
 
         uint32_t sregC0 = c0;
         MaskReg preg = UpdateMask<float>(sregC0); // C0 (=16) active lanes
@@ -249,16 +255,18 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
             Add(tReg, accGamma, yReg, preg);
             Sub(dReg, tReg, accGamma, preg);
             Sub(cGamma, dReg, yReg, preg);
-            Compare<float, CMPMODE::EQ>(nanMask, cGamma, cGamma, preg); // false only where cGamma is nan
-            Select(cGamma, cGamma, zeroReg, nanMask);                   // nan -> 0, keep sum at inf
+            Sub(dReg, cGamma, cGamma, preg);                     // finite -> 0; nan/±inf -> nan
+            CompareScalar(finiteMask, dReg, RSTD_ZERO, preg);    // true only where cGamma is finite
+            Select(cGamma, cGamma, zeroReg, finiteMask);         // non-finite -> 0, keep sum at ±inf
             Move(accGamma, tReg, preg);
             // Kahan accBeta += dy
             Sub(yReg, dyReg, cBeta, preg);
             Add(tReg, accBeta, yReg, preg);
             Sub(dReg, tReg, accBeta, preg);
             Sub(cBeta, dReg, yReg, preg);
-            Compare<float, CMPMODE::EQ>(nanMask, cBeta, cBeta, preg);
-            Select(cBeta, cBeta, zeroReg, nanMask);
+            Sub(dReg, cBeta, cBeta, preg);
+            CompareScalar(finiteMask, dReg, RSTD_ZERO, preg);
+            Select(cBeta, cBeta, zeroReg, finiteMask);
             Move(accBeta, tReg, preg);
         }
         DataCopy(accGammaUb, accGamma, preg);
