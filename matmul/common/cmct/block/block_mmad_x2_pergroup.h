@@ -462,6 +462,15 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[phase]);
         fullKReadyK_ = currentEnd;
         ++fullKSegmentIndex_;
+#if QBMM_X2_PERGROUP_A_FULL_LOAD && QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
+        // The resident A window may be reused by following N tiles only after
+        // every segmented GM->L1 copy has completed.  Marking it ready here,
+        // after consuming the final MTE2_MTE1 event, keeps aFullLoaded_ from
+        // describing an enqueued-but-not-yet-complete DMA.
+        if (aFullLoad_ && fullKReadyK_ == k) {
+            aFullLoaded_ = true;
+        }
+#endif
         // G is a multiple of baseK; therefore one MMAD cannot straddle two
         // segments. A segment may span groups, and remains ready across them.
     }
@@ -528,11 +537,19 @@ private:
 #if QBMM_X2_PERGROUP_A_FULL_LOAD
         if (aFullLoad_) {
             if (!aFullLoaded_) {
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
+                // L1 reserves the complete A window, but the first N tile
+                // fills it one K segment at a time.  Each segment is written
+                // to its permanent full-K offset and remains resident for all
+                // following N tiles handled by this core.
+                CopyX1NdToNz(tile, kOffset, currentK, 0U, l1KOffset);
+#else
                 // First input-ready marker also covers this entire A copy.
                 // Scheduler pins batchA/mOffset for this core, so A remains
                 // read-only until End; no extra/reused event ID is needed.
                 CopyX1NdToNz(tile, 0UL, tilingData_->matmulTiling.k, 0U);
                 aFullLoaded_ = true;
+#endif
             }
             return;
         }
