@@ -8,15 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 #include "op_nn_proto_extend.h"
 #include "conv/conv3d/op_graph/conv3d_proto.h"
 #include "conv/conv2d/op_graph/conv2d_proto.h"
+using namespace ge;
 
 namespace domi {
 
-using OpDesc = std::shared_ptr<ge::OpDesc>;
-using namespace ge;
 static const int INPUT_4D = 4;
 static const int INPUT_5D = 5;
 static const int INPUT_NUM_2 = 2;
@@ -38,7 +39,7 @@ struct ConvAttr {
     int64_t fixed_shift_value = FIXED_SHIFT_VALUE_DEFAULT;
 };
 
-static Status SetAttrToOp(const ge::onnx::NodeProto* node, ge::Operator& op)
+static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
 {
     std::vector<int32_t> strides_list = {1, 1};
     std::vector<int32_t> dilations_list = {1, 1};
@@ -46,54 +47,73 @@ static Status SetAttrToOp(const ge::onnx::NodeProto* node, ge::Operator& op)
     bool is_trans_2d = false;
     bool is_have_kernel_shape = false;
     int dim_size = INPUT_4D;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ONNX_1D_ATTR_LEN) {
-                strides_list.push_back(1);
-                is_trans_2d = true;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                               json::array();
+                    if (attr_name == "strides" && attr.value("type", 0) == 7) {
+                        if (ints_arr.size() == ONNX_1D_ATTR_LEN) {
+                            strides_list.push_back(1);
+                            is_trans_2d = true;
+                        }
+                        for (const auto& v : ints_arr) {
+                            strides_list.push_back(static_cast<int32_t>(v.get<int64_t>()));
+                        }
+                        op.SetAttr("strides", strides_list);
+                    } else if (attr_name == "dilations" && attr.value("type", 0) == 7) {
+                        if (ints_arr.size() == ONNX_1D_ATTR_LEN) {
+                            dilations_list.push_back(1);
+                            is_trans_2d = true;
+                        }
+                        for (const auto& v : ints_arr) {
+                            dilations_list.push_back(static_cast<int32_t>(v.get<int64_t>()));
+                        }
+                        op.SetAttr("dilations", dilations_list);
+                    } else if (attr_name == "pads" && attr.value("type", 0) == 7) {
+                        unsigned int len = ints_arr.size();
+                        if (len & 1) {
+                            OP_LOGE("Conv", "The value lenth of pads is odd, transform failed.");
+                            return FAILED;
+                        }
+                        if (len == ONNX_1D_ATTR_PAD_LEN) {
+                            pad_list.push_back(0);
+                            pad_list.push_back(0);
+                            is_trans_2d = true;
+                        }
+                        for (unsigned int i = 0; i < len / 2; i++) {
+                            pad_list.push_back(static_cast<int32_t>(ints_arr[i].get<int64_t>()));
+                            pad_list.push_back(static_cast<int32_t>(ints_arr[i + len / 2].get<int64_t>()));
+                        }
+                        op.SetAttr("pads", pad_list);
+                    } else if (attr_name == "group" && attr.value("type", 0) == 2) {
+                        op.SetAttr("groups", attr.value("i", static_cast<int64_t>(0)));
+                    } else if (attr_name == "auto_pad" && attr.value("type", 0) == 3) {
+                        op.SetAttr("auto_pad", attr.value("s", std::string("")));
+                    } else if (attr_name == "kernel_shape" && attr.value("type", 0) == 7) {
+                        is_have_kernel_shape = true;
+                        is_trans_2d = ints_arr.size() >= 2 ? false : true;
+                        dim_size = ints_arr.size() > 2 ? INPUT_5D : INPUT_4D;
+                    } else if (attr_name == "fixed_shift_value" && attr.value("type", 0) == 2) {
+                        op.SetAttr("fixed_shift_value", attr.value("i", static_cast<int64_t>(0)));
+                    }
+                }
             }
-            for (auto i = 0; i < attr.ints_size(); ++i) {
-                strides_list.push_back(attr.ints(i));
-            }
-            op.SetAttr("strides", strides_list);
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ONNX_1D_ATTR_LEN) {
-                dilations_list.push_back(1);
-                is_trans_2d = true;
-            }
-            for (auto i = 0; i < attr.ints_size(); ++i) {
-                dilations_list.push_back(attr.ints(i));
-            }
-            op.SetAttr("dilations", dilations_list);
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            unsigned int len = attr.ints_size();
-            if (len & 1) {
-                OP_LOGE("Conv", "The value lenth of pads is odd, transform failed.");
-                return FAILED;
-            }
-            if (attr.ints_size() == ONNX_1D_ATTR_PAD_LEN) {
-                pad_list.push_back(0);
-                pad_list.push_back(0);
-                is_trans_2d = true;
-            }
-            for (unsigned int i = 0; i < len / 2; i++) {
-                pad_list.push_back(attr.ints(i));
-                pad_list.push_back(attr.ints(i + len / 2));
-            }
-            op.SetAttr("pads", pad_list);
-        } else if (attr.name() == "group" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op.SetAttr("groups", attr.i());
-        } else if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op.SetAttr("auto_pad", attr.s());
-        } else if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            is_have_kernel_shape = true;
-            is_trans_2d = attr.ints_size() >= 2 ? false : true;
-            dim_size = attr.ints_size() > 2 ? INPUT_5D : INPUT_4D;
-        } else if (attr.name() == "fixed_shift_value" && attr.type() == ge::onnx::AttributeProto::INT) {
-            op.SetAttr("fixed_shift_value", attr.i());
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("Conv", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("Conv", "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     if (!is_have_kernel_shape) {
         if (strides_list.size() == 2 && dilations_list.size() == 2 && pad_list.empty()) {
             OP_LOGE(GetOpName(op).c_str(), "node must have attr (kernel_shape,pads,strides,dilations) at least one");
@@ -101,29 +121,21 @@ static Status SetAttrToOp(const ge::onnx::NodeProto* node, ge::Operator& op)
         }
         dim_size = (strides_list.size() == 5 || pad_list.size() == 6 || dilations_list.size() == 5) ? 5 : 4;
     }
-
     op.SetAttr("dim_size", dim_size);
     op.SetAttr("trans_2d", is_trans_2d);
-
     return SUCCESS;
 }
 
-static Status ParseParamsConv(const Message* op_src, ge::Operator& op)
+static Status ParseParamsConv(const ge::Operator& op_src, ge::Operator& op)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("Conv", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    int n = node->input_size();
+    int n = GetOnnxNodeInputSize(op_src);
     op.SetAttr("input_num", n);
-    op.SetAttr("name", node->name());
+    op.SetAttr("name", GetOpName(op_src));
     op.DynamicInputRegister("args", n);
     op.DynamicOutputRegister("output", 1);
     op.SetAttr("original_type", "ai.onnx::11::Conv");
 
-    if (SetAttrToOp(node, op) != SUCCESS) {
+    if (SetAttrToOp(op_src, op) != SUCCESS) {
         OP_LOGE("Conv", "set attr to operator failed");
         return FAILED;
     }
@@ -355,7 +367,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Conv", "ai.onnx::9::Conv", "ai.onnx::10::Conv", "ai.onnx::11::Conv",
                    "ai.onnx::12::Conv", "ai.onnx::13::Conv", "ai.onnx::14::Conv", "ai.onnx::15::Conv",
                    "ai.onnx::16::Conv", "ai.onnx::17::Conv", "ai.onnx::18::Conv"})
-    .ParseParamsFn(ParseParamsConv)
+    .ParseParamsByOperatorFn(ParseParamsConv)
     .ParseOpToGraphFn(ParseOpToGraphConv)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

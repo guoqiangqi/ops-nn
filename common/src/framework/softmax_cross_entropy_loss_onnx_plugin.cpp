@@ -12,29 +12,41 @@
  * \file softmax_cross_entropy_loss.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsSoftmaxCrossEntropyLoss(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsSoftmaxCrossEntropyLoss(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "ignore_index" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int64_t ignore_index = attr.i();
-            op_dest.SetAttr("ignore_index", ignore_index);
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "ignore_index" && attr.value("type", 0) == 2) {
+                        int64_t ignore_index = attr.value("i", static_cast<int64_t>(0));
+                        op_dest.SetAttr("ignore_index", ignore_index);
+                    }
+                    if (attr_name == "reduction" && attr.value("type", 0) == 3) {
+                        std::string reduction = attr.value("s", std::string(""));
+                        op_dest.SetAttr("reduction", reduction);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            std::string reduction = attr.s();
-            op_dest.SetAttr("reduction", reduction);
-        }
     }
-
     return SUCCESS;
 }
 // register SoftmaxCrossEntropyLoss op info to GE
@@ -47,6 +59,6 @@ REGISTER_CUSTOM_OP("SoftmaxCrossEntropyLoss")
                    ge::AscendString("ai.onnx::16::SoftmaxCrossEntropyLoss"),
                    ge::AscendString("ai.onnx::17::SoftmaxCrossEntropyLoss"),
                    ge::AscendString("ai.onnx::18::SoftmaxCrossEntropyLoss")})
-    .ParseParamsFn(ParseParamsSoftmaxCrossEntropyLoss)
+    .ParseParamsByOperatorFn(ParseParamsSoftmaxCrossEntropyLoss)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

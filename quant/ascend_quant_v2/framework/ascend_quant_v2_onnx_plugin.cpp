@@ -8,29 +8,41 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsNPUAscendQuantV2(const Message* opSrc, ge::Operator& opDest)
+static Status ParseParamsNPUAscendQuantV2(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int axis = attr.i();
-            opDest.SetAttr("axis", axis);
-        } else if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dtype = attr.i();
-            opDest.SetAttr("dtype", dtype);
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "axis" && attr.value("type", 0) == 2) {
+                        int axis = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                        op_dest.SetAttr("axis", axis);
+                    } else if (attr_name == "dtype" && attr.value("type", 0) == 2) {
+                        int dtype = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                        op_dest.SetAttr("dtype", dtype);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     return SUCCESS;
 }
 
@@ -41,6 +53,6 @@ REGISTER_CUSTOM_OP("AscendQuantV2")
                    ge::AscendString("ai.onnx::14::NPUAscendQuantV2"), ge::AscendString("ai.onnx::15::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::16::NPUAscendQuantV2"), ge::AscendString("ai.onnx::17::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::18::NPUAscendQuantV2")})
-    .ParseParamsFn(ParseParamsNPUAscendQuantV2)
+    .ParseParamsByOperatorFn(ParseParamsNPUAscendQuantV2)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

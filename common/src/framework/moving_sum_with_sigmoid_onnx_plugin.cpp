@@ -12,25 +12,36 @@
  * \file moving_sum_with_sigmoid.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsMovingSumWithSigmoid(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMovingSumWithSigmoid(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "ksize") {
-            op_dest.SetAttr("ksize", attr.i());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "ksize") {
+                        op_dest.SetAttr("ksize", attr.value("i", static_cast<int64_t>(0)));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     return SUCCESS;
 }
 
@@ -42,6 +53,6 @@ REGISTER_CUSTOM_OP("MovingSumWithSigmoid")
          ge::AscendString("ai.onnx::12::MovingSumWithSigmoid"), ge::AscendString("ai.onnx::13::MovingSumWithSigmoid"),
          ge::AscendString("ai.onnx::14::MovingSumWithSigmoid"), ge::AscendString("ai.onnx::15::MovingSumWithSigmoid"),
          ge::AscendString("ai.onnx::16::MovingSumWithSigmoid")})
-    .ParseParamsFn(ParseParamsMovingSumWithSigmoid)
+    .ParseParamsByOperatorFn(ParseParamsMovingSumWithSigmoid)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

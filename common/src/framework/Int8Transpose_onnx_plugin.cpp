@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 #include "op_nn_proto_extend.h"
 
 using namespace ge;
@@ -16,33 +18,43 @@ namespace domi {
 static const uint32_t INPUT_NUM = 2;
 static const uint32_t OUTPUT_NUM = 1;
 
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsInt8Transpose(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8Transpose(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Transpose", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", INPUT_NUM);
     op_dest.DynamicOutputRegister("y", OUTPUT_NUM);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Transpose");
-
     std::vector<int64_t> axes = {};
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axes" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                axes.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "axes" && attr.value("type", 0) == 7) {
+                        const json ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                                   json::array();
+                        for (const auto& v : ints_arr) {
+                            axes.push_back(v.get<int64_t>());
+                        }
+                    }
+                }
             }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE("Int8Transpose", "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE("Int8Transpose", "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     int num = axes.size();
     std::vector<int64_t> dims = {num};
     ge::Tensor tensor = Vec2Tensor(axes, dims, ge::DT_INT64);
     op_dest.SetAttr("axes", tensor);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -80,7 +92,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::12::Int8Transpose"), ge::AscendString("ai.onnx::13::Int8Transpose"),
                    ge::AscendString("ai.onnx::14::Int8Transpose"), ge::AscendString("ai.onnx::15::Int8Transpose"),
                    ge::AscendString("ai.onnx::16::Int8Transpose")})
-    .ParseParamsFn(ParseParamsInt8Transpose)
+    .ParseParamsByOperatorFn(ParseParamsInt8Transpose)
     .ParseOpToGraphFn(ParseOpToGraphInt8Transpose)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

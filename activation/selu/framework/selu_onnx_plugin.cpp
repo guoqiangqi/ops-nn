@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -14,26 +14,57 @@
  */
 
 #include <cmath>
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 static const float ALPHA_DEFAULT = 1.67326324235;
 static const float GAMMA_DEFAULT = 1.05070098736;
 static const float DIFF_ABS = 0.00001;
-static Status ParseParamsSelu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsSelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     float alpha = ALPHA_DEFAULT;
     float gamma = GAMMA_DEFAULT;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT)
-            alpha = attr.f();
-        if (attr.name() == "gamma" && attr.type() == ge::onnx::AttributeProto::FLOAT)
-            gamma = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "alpha" && attr.value("type", 0) == 1) {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value");
+                                return FAILED;
+                            }
+                        } else {
+                            alpha = 0.0f;
+                        }
+                    }
+                    if (attr_name == "gamma" && attr.value("type", 0) == 1) {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], gamma)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid gamma value");
+                                return FAILED;
+                            }
+                        } else {
+                            gamma = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
+        }
     }
     if (fabs(alpha - ALPHA_DEFAULT) > DIFF_ABS || fabs(gamma - GAMMA_DEFAULT) > DIFF_ABS) {
         OP_LOGE(GetOpName(op_dest).c_str(), "the attr of alpha or gamma is not default. transform failed.");
@@ -52,6 +83,6 @@ REGISTER_CUSTOM_OP("Selu")
                    ge::AscendString("ai.onnx::14::Selu"), ge::AscendString("ai.onnx::15::Selu"),
                    ge::AscendString("ai.onnx::16::Selu"), ge::AscendString("ai.onnx::17::Selu"),
                    ge::AscendString("ai.onnx::18::Selu")})
-    .ParseParamsFn(ParseParamsSelu)
+    .ParseParamsByOperatorFn(ParseParamsSelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

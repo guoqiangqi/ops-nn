@@ -4,36 +4,50 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file npu_group_norm_silu_plugin.cc
- * \brief
- */
-
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuGroupNormSilu(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuGroupNormSilu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int group = 0;
     float eps = 0.00001;
 
-    for (auto attr : node->attribute()) {
-        if ((attr.name() == "group" || attr.name() == "num_groups") && attr.type() == ge::onnx::AttributeProto::INT) {
-            group = attr.i();
-        } else if (attr.name() == "eps" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            eps = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if ((attr_name == "group" || attr_name == "num_groups") && attr.value("type", 0) == 2) {
+                        group = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                    } else if (attr_name == "eps" && attr.value("type", 0) == 1) {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], eps)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid eps value");
+                                return FAILED;
+                            }
+                        } else {
+                            eps = 0.0f;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("num_groups", group);
@@ -48,6 +62,6 @@ REGISTER_CUSTOM_OP("GroupNormSilu")
                    ge::AscendString("ai.onnx::14::NPUGroupNormSilu"), ge::AscendString("ai.onnx::15::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::16::NPUGroupNormSilu"), ge::AscendString("ai.onnx::17::NPUGroupNormSilu"),
                    ge::AscendString("ai.onnx::18::NPUGroupNormSilu")})
-    .ParseParamsFn(ParseParamsNpuGroupNormSilu)
+    .ParseParamsByOperatorFn(ParseParamsNpuGroupNormSilu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

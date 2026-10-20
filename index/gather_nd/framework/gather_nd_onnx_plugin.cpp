@@ -12,26 +12,40 @@
  * \file gather_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 
-static Status ParseParamsGatherNd(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGatherNd(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int batch_dims = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "batch_dims") {
-            if (attr.i() != 0) {
-                OP_LOGE(GetOpName(op_dest).c_str(), "only support batch_dims=0");
-                return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "batch_dims") {
+                        int64_t batch_dims_i = attr.value("i", static_cast<int64_t>(0));
+                        if (batch_dims_i != 0) {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "only support batch_dims=0");
+                            return FAILED;
+                        }
+                        batch_dims = static_cast<int>(batch_dims_i);
+                    }
+                }
             }
-            batch_dims = attr.i();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("batch_dims", batch_dims);
@@ -46,6 +60,6 @@ REGISTER_CUSTOM_OP("GatherNd")
                    ge::AscendString("ai.onnx::14::GatherND"), ge::AscendString("ai.onnx::15::GatherND"),
                    ge::AscendString("ai.onnx::16::GatherND"), ge::AscendString("ai.onnx::17::GatherND"),
                    ge::AscendString("ai.onnx::18::GatherND")})
-    .ParseParamsFn(ParseParamsGatherNd)
+    .ParseParamsByOperatorFn(ParseParamsGatherNd)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

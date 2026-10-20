@@ -8,43 +8,75 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 static const uint32_t DIVID_SIZE = 2;
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsLRN(const Message* op_src, ge::Operator& op_dst)
+static Status ParseParamsLRN(const ge::Operator& op_src, ge::Operator& op_dst)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dst).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     float alpha = 0.0001;
     float beta = 0.75;
     float bias = 1.0;
     int32_t size = -1;
     int32_t depth_radius = -1;
     bool bfind_size = false;
-
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
-        } else if (attr.name() == "beta") {
-            beta = attr.f();
-        } else if (attr.name() == "bias") {
-            bias = attr.f();
-        } else if (attr.name() == "size") {
-            bfind_size = true;
-            size = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "alpha") {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], alpha)) {
+                                OP_LOGE(GetOpName(op_dst).c_str(), "invalid alpha value");
+                                return FAILED;
+                            }
+                        } else {
+                            alpha = 0.0f;
+                        }
+                    } else if (attr_name == "beta") {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], beta)) {
+                                OP_LOGE(GetOpName(op_dst).c_str(), "invalid beta value");
+                                return FAILED;
+                            }
+                        } else {
+                            beta = 0.0f;
+                        }
+                    } else if (attr_name == "bias") {
+                        if (attr.contains("f")) {
+                            if (!JsonValToFloat(attr["f"], bias)) {
+                                OP_LOGE(GetOpName(op_dst).c_str(), "invalid bias value");
+                                return FAILED;
+                            }
+                        } else {
+                            bias = 0.0f;
+                        }
+                    } else if (attr_name == "size") {
+                        bfind_size = true;
+                        size = static_cast<int32_t>(attr.value("i", static_cast<int64_t>(0)));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dst).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     if (!bfind_size) {
         OP_LOGE(GetOpName(op_dst).c_str(), "Message do not have attr size");
         return FAILED;
     }
-
     if (size == 0) {
         OP_LOGE(GetOpName(op_dst).c_str(), "Attr size must be odd num");
         return FAILED;
@@ -67,6 +99,6 @@ REGISTER_CUSTOM_OP("LRN")
                    ge::AscendString("ai.onnx::14::LRN"), ge::AscendString("ai.onnx::15::LRN"),
                    ge::AscendString("ai.onnx::16::LRN"), ge::AscendString("ai.onnx::17::LRN"),
                    ge::AscendString("ai.onnx::18::LRN")})
-    .ParseParamsFn(ParseParamsLRN)
+    .ParseParamsByOperatorFn(ParseParamsLRN)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

@@ -12,34 +12,48 @@
  * \file adaptive_average_pool2d_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 static const uint32_t ATTR_LOOP_SIZE = 2;
 
-static Status ParseParamsAdaptiveAvgPool2d(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAdaptiveAvgPool2d(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     std::vector<int> v_output_size = {};
     bool set_output_size_flag = false;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "output_size" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ATTR_LOOP_SIZE) {
-                for (int i = 0; i < attr.ints_size(); i++) {
-                    v_output_size.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    if (attr.value("name", "") == "output_size" && attr.value("type", 0) == 7) {
+                        const json& ints_arr = (attr.contains("ints") && attr["ints"].is_array()) ? attr["ints"] :
+                                                                                                    json::array();
+                        if (ints_arr.size() == ATTR_LOOP_SIZE) {
+                            for (const auto& v : ints_arr) {
+                                v_output_size.push_back(static_cast<int>(v.get<int64_t>()));
+                            }
+                        } else {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
+                        }
+                        set_output_size_flag = true;
+                    }
                 }
-            } else {
-                OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
             }
-            set_output_size_flag = true;
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
-
     if (set_output_size_flag) {
         op_dest.SetAttr("output_size", v_output_size);
     } else {
@@ -57,6 +71,6 @@ REGISTER_CUSTOM_OP("AdaptiveAvgPool2d")
          ge::AscendString("ai.onnx::12::AdaptiveAvgPool2d"), ge::AscendString("ai.onnx::13::AdaptiveAvgPool2d"),
          ge::AscendString("ai.onnx::14::AdaptiveAvgPool2d"), ge::AscendString("ai.onnx::15::AdaptiveAvgPool2d"),
          ge::AscendString("ai.onnx::16::AdaptiveAvgPool2d")})
-    .ParseParamsFn(ParseParamsAdaptiveAvgPool2d)
+    .ParseParamsByOperatorFn(ParseParamsAdaptiveAvgPool2d)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

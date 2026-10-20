@@ -12,30 +12,42 @@
  * \file gru_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "graph/operator.h"
+#include "nn_plugin_json.h"
+#include "register/register.h"
 
 namespace domi {
 
-static Status ParseParamsCommonGRU(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsCommonGRU(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int hidden_size = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "hidden_size" && attr.type() == ge::onnx::AttributeProto::INT) {
-            hidden_size = attr.i();
-        }
-        if (attr.name() == "direction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            op_dest.SetAttr("direction", attr.s());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.is_object() && attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (json& attr : attrs["attribute"]) {
+                    if (!attr.is_object()) {
+                        continue;
+                    }
+                    std::string attr_name = attr.value("name", "");
+                    if (attr_name == "hidden_size" && attr.value("type", 0) == 2) {
+                        hidden_size = static_cast<int>(attr.value("i", static_cast<int64_t>(0)));
+                    }
+                    if (attr_name == "direction" && attr.value("type", 0) == 3) {
+                        op_dest.SetAttr("direction", attr.value("s", std::string("")));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check attribute json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("hidden_size", hidden_size);
-
     return SUCCESS;
 }
 
@@ -47,7 +59,7 @@ REGISTER_CUSTOM_OP("CommonGRU")
                    ge::AscendString("ai.onnx::14::GRU"), ge::AscendString("ai.onnx::15::GRU"),
                    ge::AscendString("ai.onnx::16::GRU"), ge::AscendString("ai.onnx::17::GRU"),
                    ge::AscendString("ai.onnx::18::GRU")})
-    .ParseParamsFn(ParseParamsCommonGRU)
+    .ParseParamsByOperatorFn(ParseParamsCommonGRU)
     .ImplyType(ImplyType::TVM);
 
 } // namespace domi

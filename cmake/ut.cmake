@@ -158,6 +158,9 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
         metadef
         graph
         gtest
+        -Wl,--no-as-needed
+        runtime
+        -Wl,--as-needed
     )
 
     target_compile_options(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
