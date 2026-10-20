@@ -27,10 +27,12 @@
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
+#include "log/log.h"
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
+
+// 说明：extern "C" 块需放在本文件的匿名命名空间之后，否则匿名命名空间内的
+// helper 会因 C 语言链接而获得外部链接，与本仓其他 op_api 编译单元（如
+// aclnn_thnn_fused_lstm_cell.cpp）的同名 helper 产生重复定义。
 
 namespace {
 constexpr int64_t DIM_TWO = 2;
@@ -45,18 +47,126 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataT
                                                                        op::DataType::DT_FLOAT16};
 } // namespace
 
+namespace {
+// 公开接口名，作为正式错误码的 entityName 字段
+constexpr const char* THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME = "aclnnThnnFusedLstmCellBackward";
+
+// EZ1011 自建入口：op_api 编译单元定义了 OP_LOG_LIBOPAPI_ONLY，op_common 版的
+// OP_LOGE_WITHOUT_REPORT 不可见，故 PLOG 使用始终可见的 OP_LOGE_LIBOPAPI_REPORT，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1011 的 Arglist 保持一致。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+
+// 期望维度列表转字符串，用于错误消息中的 reason 字段
+std::string DimsToString(const std::vector<int64_t>& dims)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < dims.size(); ++i) {
+        result += (i == 0U ? "" : ", ") + std::to_string(dims[i]);
+    }
+    result += "]";
+    return result;
+}
+
+// 空指针参数检查：命中时上报 EZ1011 并返回 false
+bool CheckOneNotNull(const aclTensor* tensor, const char* paramName)
+{
+    if (tensor == nullptr) {
+        ReportNullPointerError(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName);
+        return false;
+    }
+    return true;
+}
+
+// 格式校验：命中时上报 EZ0035 并返回 false
+bool CheckFormatND(const aclTensor* tensor, const char* paramName)
+{
+    if (tensor->GetStorageFormat() != op::Format::FORMAT_ND) {
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName,
+                                               op::ToString(tensor->GetStorageFormat()).GetString(),
+                                               "only support ND format");
+        return false;
+    }
+    return true;
+}
+
+// dtype 支持性校验：命中时上报 EZ0019 并返回 false
+bool CheckDtypeSupport(const aclTensor* tensor, const char* paramName)
+{
+    auto dtype = tensor->GetDataType();
+    bool supported = false;
+    for (auto supportedDtype : DTYPE_SUPPORT_LIST) {
+        if (supportedDtype == dtype) {
+            supported = true;
+            break;
+        }
+    }
+    if (!supported) {
+        OP_LOGE_FOR_INVALID_DTYPE(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName, op::ToString(dtype).GetString(),
+                                  "FLOAT, FLOAT16");
+        return false;
+    }
+    return true;
+}
+
+// dtype 一致性校验：命中时上报 EZ0020 并返回 false
+bool CheckDtypeMatch(const aclTensor* tensor, const char* paramName, op::DataType expectedDtype)
+{
+    auto dtype = tensor->GetDataType();
+    if (dtype != expectedDtype) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName,
+                                              op::ToString(dtype).GetString(), "the dtype must be the same as gradHy");
+        return false;
+    }
+    return true;
+}
+
+// 维度数校验：命中时上报 EZ0011 并返回 false
+bool CheckDimNumEquals(const aclTensor* tensor, const char* paramName, size_t expectedDimNum)
+{
+    auto dimNum = tensor->GetViewShape().GetDimNum();
+    if (dimNum != expectedDimNum) {
+        std::string actualDim = std::to_string(dimNum) + "D";
+        std::string expectedDimStr = std::to_string(expectedDimNum) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName, actualDim.c_str(),
+                                     expectedDimStr.c_str());
+        return false;
+    }
+    return true;
+}
+
+// shape 校验：命中时上报 EZ0009 并返回 false
+bool CheckShapeMatches(const aclTensor* tensor, const char* paramName, const std::vector<int64_t>& expectedDims)
+{
+    std::string reason = "the expected shape is " + DimsToString(expectedDims);
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, paramName,
+                                          op::ToString(tensor->GetViewShape()).GetString(), reason.c_str());
+    return false;
+}
+} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 static bool CheckNotNull(const aclTensor* gradHyOptional, const aclTensor* gradCOptional, const aclTensor* cx,
                          const aclTensor* cy, const aclTensor* storage, const aclTensor* gradGates,
                          const aclTensor* gradCx, const aclTensor* gradBias)
 {
-    OP_CHECK_NULL(gradHyOptional, return false);
-    OP_CHECK_NULL(gradCOptional, return false);
-    OP_CHECK_NULL(cx, return false);
-    OP_CHECK_NULL(cy, return false);
-    OP_CHECK_NULL(storage, return false);
-    OP_CHECK_NULL(gradGates, return false);
-    OP_CHECK_NULL(gradCx, return false);
-    OP_CHECK_NULL(gradBias, return false);
+    if (!CheckOneNotNull(gradHyOptional, "gradHyOptional") || !CheckOneNotNull(gradCOptional, "gradCOptional") ||
+        !CheckOneNotNull(cx, "cx") || !CheckOneNotNull(cy, "cy") || !CheckOneNotNull(storage, "storage") ||
+        !CheckOneNotNull(gradGates, "gradGatesOut") || !CheckOneNotNull(gradCx, "gradCxOut") ||
+        !CheckOneNotNull(gradBias, "gradBiasOut")) {
+        return false;
+    }
     return true;
 }
 
@@ -64,36 +174,10 @@ static bool CheckFormatValid(const aclTensor* gradHyOptional, const aclTensor* g
                              const aclTensor* cy, const aclTensor* storage, const aclTensor* gradGates,
                              const aclTensor* gradCx, const aclTensor* gradBias)
 {
-    if (gradHyOptional->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradHyOptional format only support ND");
-        return false;
-    }
-    if (gradCOptional->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradCOptional format only support ND");
-        return false;
-    }
-    if (cx->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cx format only support ND");
-        return false;
-    }
-    if (cy->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cy format only support ND");
-        return false;
-    }
-    if (storage->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "storage format only support ND");
-        return false;
-    }
-    if (gradGates->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradGates format only support ND");
-        return false;
-    }
-    if (gradBias->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradBias format only support ND");
-        return false;
-    }
-    if (gradCx->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradCx format only support ND");
+    if (!CheckFormatND(gradHyOptional, "gradHyOptional") || !CheckFormatND(gradCOptional, "gradCOptional") ||
+        !CheckFormatND(cx, "cx") || !CheckFormatND(cy, "cy") || !CheckFormatND(storage, "storage") ||
+        !CheckFormatND(gradGates, "gradGatesOut") || !CheckFormatND(gradCx, "gradCxOut") ||
+        !CheckFormatND(gradBias, "gradBiasOut")) {
         return false;
     }
     return true;
@@ -103,14 +187,13 @@ static bool CheckFormatValid(const aclTensor* gradHyOptional, const aclTensor* g
 static bool CheckSingleTensorDtype(const aclTensor* tensor, const char* tensorName, ge::DataType baseDtype)
 {
     // 检查是否在支持的数据类型列表中
-    OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
-    // 检查数据类型一致性
-    if (tensor->GetDataType() != baseDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s tensor dtype inconsistent, expected: %s, actual: %s.", tensorName,
-                op::ToString(baseDtype).GetString(), op::ToString(tensor->GetDataType()).GetString());
+    if (!CheckDtypeSupport(tensor, tensorName)) {
         return false;
     }
-
+    // 检查数据类型一致性
+    if (!CheckDtypeMatch(tensor, tensorName, baseDtype)) {
+        return false;
+    }
     return true;
 }
 
@@ -137,19 +220,15 @@ static bool CheckDtypeValid(const aclTensor* gradHyOptional, const aclTensor* gr
     return true;
 }
 
-static bool ValidateInputShape(const aclTensor* input, const std::vector<int64_t>& expected_dims,
-                               const char* tensorName)
+static bool ValidateInputShape(const aclTensor* input, const std::vector<int64_t>& expectedDims, const char* tensorName)
 {
-    auto shape = input->GetViewShape();
-    if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s has wrong dimension count.", tensorName);
+    if (!CheckDimNumEquals(input, tensorName, expectedDims.size())) {
         return false;
     }
-
-    for (size_t i = 0; i < expected_dims.size(); ++i) {
-        if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s dim %zu mismatch.", tensorName, i);
-            return false;
+    auto shape = input->GetViewShape();
+    for (size_t i = 0; i < expectedDims.size(); ++i) {
+        if (expectedDims[i] != shape.GetDim(i)) {
+            return CheckShapeMatches(input, tensorName, expectedDims);
         }
     }
     return true;
@@ -159,11 +238,19 @@ static bool CheckShapeValid(const aclTensor* gradHyOptional, const aclTensor* gr
                             const aclTensor* cy, const aclTensor* storage, bool hasBias, const aclTensor* gradGates,
                             const aclTensor* gradCx, const aclTensor* gradBias)
 {
-    OP_CHECK_WRONG_DIMENSION(gradHyOptional, DIM_TWO, return false);
+    if (!CheckDimNumEquals(gradHyOptional, "gradHyOptional", static_cast<size_t>(DIM_TWO))) {
+        return false;
+    }
     auto dhyShape = gradHyOptional->GetViewShape();
     int64_t hiddenSize = dhyShape[HIDDEN_DIM];
     int64_t batch = dhyShape[BATCH_DIM];
-    CHECK_RET(hiddenSize > 0 && batch > 0, false);
+    if (hiddenSize <= 0 || batch <= 0) {
+        std::string reason = "batch and hiddenSize of gradHyOptional must be positive, but got [" +
+                             std::to_string(batch) + ", " + std::to_string(hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(THNN_FUSED_LSTM_CELL_BACKWARD_API_NAME, "gradHyOptional",
+                                              op::ToString(dhyShape).GetString(), reason.c_str());
+        return false;
+    }
     std::vector<int64_t> biasDim = {GATE_COUNT * hiddenSize};
     std::vector<int64_t> storageDim = {batch, GATE_COUNT * hiddenSize};
     std::vector<int64_t> hiddenDim = {batch, hiddenSize};
@@ -219,7 +306,6 @@ aclnnStatus aclnnThnnFusedLstmCellBackwardGetWorkspaceSize(const aclTensor* grad
     L2_DFX_PHASE_1(aclnnThnnFusedLstmCellBackward, DFX_IN(gradHyOptional, gradCOptional, cx, cy, storage, hasBias),
                    DFX_OUT(gradGatesOut, gradCxOut, gradBiasOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = CheckParams(gradHyOptional, gradCOptional, cx, cy, storage, hasBias, gradGatesOut, gradCxOut,
                            gradBiasOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

@@ -39,10 +39,8 @@
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
 #include "level0/zero_op.h"
+#include "log/log.h"
 using namespace op;
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 namespace {
 // 通用维度常量
@@ -124,6 +122,71 @@ static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataT
 } // namespace
 
 static const std::initializer_list<op::DataType> BATCH_SIZES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT64};
+
+// 公开接口名，作为正式错误码的 entityName 字段
+constexpr const char* LSTM_BACKWARD_API_NAME = "aclnnLstmBackward";
+
+namespace {
+// EZ1011 自建入口：op_api 编译单元定义了 OP_LOG_LIBOPAPI_ONLY，op_common 版的
+// OP_LOGE_WITHOUT_REPORT 不可见，故 PLOG 使用始终可见的 OP_LOGE_LIBOPAPI_REPORT，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1011 的 Arglist 保持一致。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+
+std::string DimsToString(const std::vector<int64_t>& dims)
+{
+    std::string res = "[";
+    for (size_t i = 0; i < dims.size(); ++i) {
+        if (i != 0) {
+            res += ", ";
+        }
+        res += std::to_string(dims[i]);
+    }
+    res += "]";
+    return res;
+}
+
+// 空指针参数检查：命中时上报 EZ1011 并返回 false，供 && 链式短路使用
+bool CheckOneNotNull(const void* tensor, const char* paramName)
+{
+    if (tensor == nullptr) {
+        ReportNullPointerError(LSTM_BACKWARD_API_NAME, paramName);
+        return false;
+    }
+    return true;
+}
+
+// EZ0038 自建入口：仓内 opbase 的 log.h 中 OP_LOGE_FOR_INVALID_LISTSIZE_WITH_REASON
+// 宏体引用了不存在的形参标识符（paramNames），直接使用会导致编译失败，
+// 故按码表 Arglist {paramName, op_name, incorrect_size, reason} 显式复刻。
+void ReportListSizeWithReasonError(const char* opName, const char* paramName, const char* incorrectSize,
+                                   const char* reason)
+{
+    std::string entityName = opName;
+    std::string paramNameStr = paramName;
+    std::string incorrectSizeStr = incorrectSize;
+    std::string reasonStr = reason;
+    std::string msg = "Parameter " + paramNameStr + " of " + entityName + " has incorrect element nums " +
+                      incorrectSizeStr + ". Reason: " + reasonStr;
+    OP_LOGE_LIBOPAPI_REPORT(entityName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"paramName", "op_name", "incorrect_size", "reason"};
+    const std::vector<const char*> msgValue = {paramNameStr.c_str(), entityName.c_str(), incorrectSizeStr.c_str(),
+                                               reasonStr.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ0038", msgKey, msgValue);
+}
+} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 struct LSTMContinuousTensors {
     const aclTensor* inputContiguous = nullptr;
@@ -771,10 +834,14 @@ LstmBackwardMultiLayerBidirec(const aclTensor* input, const aclTensor* initHMult
     return mergedResult;
 }
 
-static bool CheckTensorListNotNull(const aclTensorList* tensorList)
+static bool CheckTensorListNotNull(const aclTensorList* tensorList, const char* listName)
 {
     for (uint64_t index = 0; index < tensorList->Size(); index++) {
-        OP_CHECK_NULL((*tensorList)[index], return false);
+        if ((*tensorList)[index] == nullptr) {
+            std::string paramName = std::string(listName) + "[" + std::to_string(index) + "]";
+            ReportNullPointerError(LSTM_BACKWARD_API_NAME, paramName.c_str());
+            return false;
+        }
     }
     return true;
 }
@@ -802,48 +869,55 @@ static bool CheckNotNull(const aclTensor* input, const aclTensorList* hc, const 
                          const aclTensor* dx, const aclTensor* dhPrev, const aclTensor* dcPrev,
                          const aclTensorList* dparams, bool hasBias, int64_t numLayers, bool bidirectional)
 {
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(hc, return false);
-    OP_CHECK_NULL(params, return false);
-    OP_CHECK_NULL(i, return false);
-    OP_CHECK_NULL(j, return false);
-    OP_CHECK_NULL(f, return false);
-    OP_CHECK_NULL(o, return false);
-    OP_CHECK_NULL(h, return false);
-    OP_CHECK_NULL(c, return false);
-    OP_CHECK_NULL(tanhc, return false);
-    OP_CHECK_NULL(dx, return false);
-    OP_CHECK_NULL(dhPrev, return false);
-    OP_CHECK_NULL(dcPrev, return false);
-    OP_CHECK_NULL(dparams, return false);
+    const bool allNotNull = CheckOneNotNull(input, "input") && CheckOneNotNull(hc, "hx") &&
+                            CheckOneNotNull(params, "params") && CheckOneNotNull(i, "i") && CheckOneNotNull(j, "j") &&
+                            CheckOneNotNull(f, "f") && CheckOneNotNull(o, "o") && CheckOneNotNull(h, "h") &&
+                            CheckOneNotNull(c, "c") && CheckOneNotNull(tanhc, "tanhc") && CheckOneNotNull(dx, "dx") &&
+                            CheckOneNotNull(dhPrev, "dhPrev") && CheckOneNotNull(dcPrev, "dcPrev") &&
+                            CheckOneNotNull(dparams, "dparams");
+    if (!allNotNull) {
+        return false;
+    }
     uint64_t gateLength = bidirectional ? numLayers * BI_DIRECTION : numLayers;
     bool tensorLengthCheck = CheckGateListLengths(gateLength, i, j, f, o, h, c, tanhc);
     if (hc->Size() != HC_TENSOR_COUNT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For inithc tensorlist, the tensor quantities %ld should be %d.", hc->Size(),
-                HC_TENSOR_COUNT);
+        OP_LOGE_FOR_INVALID_LISTSIZE(LSTM_BACKWARD_API_NAME, "hx", std::to_string(hc->Size()).c_str(),
+                                     std::to_string(HC_TENSOR_COUNT).c_str());
         return false;
     }
     if (!tensorLengthCheck) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "For tensor lists such as the 4 gates, the tensor quantities should follow consistent patterns.");
+        std::string incorrectSizes = std::to_string(i->Size()) + ", " + std::to_string(j->Size()) + ", " +
+                                     std::to_string(f->Size()) + ", " + std::to_string(o->Size()) + ", " +
+                                     std::to_string(h->Size()) + ", " + std::to_string(c->Size()) + ", " +
+                                     std::to_string(tanhc->Size());
+        ReportListSizeWithReasonError(LSTM_BACKWARD_API_NAME, "i,j,f,o,h,c,tanhc", incorrectSizes.c_str(),
+                                      "the tensor quantities of the 4 gates and h/c/tanhc must be "
+                                      "consistent with each other");
         return false;
     }
     if (!CheckParamsListLength(params, dparams, hasBias, bidirectional, numLayers)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For tensor lists include params and dparams, the tensor quantities should "
-                                         "follow the pattern related to the weigths.");
+        std::string incorrectSizes = std::to_string(params->Size()) + ", " + std::to_string(dparams->Size());
+        ReportListSizeWithReasonError(LSTM_BACKWARD_API_NAME, "params,dparams", incorrectSizes.c_str(),
+                                      "the tensor quantities of params and dparams must follow the pattern "
+                                      "related to the weights");
         return false;
     }
 
-    return CheckTensorListNotNull(hc) && CheckTensorListNotNull(i) && CheckTensorListNotNull(j) &&
-           CheckTensorListNotNull(f) && CheckTensorListNotNull(o) && CheckTensorListNotNull(h) &&
-           CheckTensorListNotNull(c) && CheckTensorListNotNull(tanhc) && CheckTensorListNotNull(dparams);
+    return CheckTensorListNotNull(hc, "hx") && CheckTensorListNotNull(i, "i") && CheckTensorListNotNull(j, "j") &&
+           CheckTensorListNotNull(f, "f") && CheckTensorListNotNull(o, "o") && CheckTensorListNotNull(h, "h") &&
+           CheckTensorListNotNull(c, "c") && CheckTensorListNotNull(tanhc, "tanhc") &&
+           CheckTensorListNotNull(dparams, "dparams");
 }
 
 static bool CheckTensorListFormat(const aclTensorList* tensors, const char* listName, const ge::Format format)
 {
     for (uint64_t idx = 0; idx < tensors->Size(); idx++) {
         if ((*tensors)[idx]->GetStorageFormat() != format) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s tensor %lu format only support ND", listName, idx);
+            std::string paramName = std::string(listName) + "[" + std::to_string(idx) + "]";
+            std::string reason = "the format of " + paramName + " must be " + op::ToString(format).GetString();
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, paramName.c_str(),
+                                                   op::ToString((*tensors)[idx]->GetStorageFormat()).GetString(),
+                                                   reason.c_str());
             return false;
         }
     }
@@ -886,36 +960,54 @@ static bool CheckFormatValid(const aclTensor* input, const aclTensorList* hc, co
                              const aclTensorList* dparams, const aclTensor* batchSizes = nullptr)
 {
     auto inputFormat = batchSizes == nullptr ? Format::FORMAT_NCL : Format::FORMAT_ND;
+    std::string inputFormatName = op::ToString(inputFormat).GetString();
     if (input->GetStorageFormat() != inputFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input format only support ND/NCL");
+        std::string reason = "the format of input must be " + inputFormatName;
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "input",
+                                               op::ToString(input->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dy != nullptr && dy->GetStorageFormat() != inputFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dy format only support ND/NCL");
+        std::string reason = "the format of dy must be " + inputFormatName;
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dy",
+                                               op::ToString(dy->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dh != nullptr && dh->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dh format only support NCL");
+        std::string reason = "the format of dh must be NCL";
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dh",
+                                               op::ToString(dh->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dc != nullptr && dc->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dc format only support NCL");
+        std::string reason = "the format of dc must be NCL";
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dc",
+                                               op::ToString(dc->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dx->GetStorageFormat() != inputFormat) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dx format only support ND/NCL");
+        std::string reason = "the format of dx must be " + inputFormatName;
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dx",
+                                               op::ToString(dx->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dhPrev->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dhPrev format only support NCL");
+        std::string reason = "the format of dhPrev must be NCL";
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dhPrev",
+                                               op::ToString(dhPrev->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (dcPrev->GetStorageFormat() != Format::FORMAT_NCL) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dcPrev format only support NCL");
+        std::string reason = "the format of dcPrev must be NCL";
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "dcPrev",
+                                               op::ToString(dcPrev->GetStorageFormat()).GetString(), reason.c_str());
         return false;
     }
     if (batchSizes != nullptr && batchSizes->GetStorageFormat() != Format::FORMAT_ND) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes only support ND");
+        std::string reason = "the format of batchSizes must be ND";
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(LSTM_BACKWARD_API_NAME, "batchSizes",
+                                               op::ToString(batchSizes->GetStorageFormat()).GetString(),
+                                               reason.c_str());
         return false;
     }
     if (!CheckTensorListsFormat(hc, params, i, j, f, o, h, c, tanhc, dparams)) {
@@ -930,13 +1022,20 @@ static bool CheckSingleTensorDtype(const aclTensor* tensor, const char* tensorNa
     // 检查是否在支持的数据类型列表中
     if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
           tensor->GetDataType() == DataType::DT_BF16)) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+        if (!CheckType(tensor->GetDataType(), DTYPE_SUPPORT_LIST)) {
+            std::string reason = std::string("the dtype of ") + tensorName + " only supports float32 and float16";
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(LSTM_BACKWARD_API_NAME, tensorName,
+                                                  op::ToString(tensor->GetDataType()).GetString(), reason.c_str());
+            return false;
+        }
     }
 
     // 检查数据类型一致性
     if (tensor->GetDataType() != baseDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s tensor dtype inconsistent, expected: %s, actual: %s.", tensorName,
-                op::ToString(baseDtype).GetString(), op::ToString(tensor->GetDataType()).GetString());
+        std::string reason = std::string("the dtype of ") + tensorName +
+                             " must be the same as input, expected: " + op::ToString(baseDtype).GetString();
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(LSTM_BACKWARD_API_NAME, tensorName,
+                                              op::ToString(tensor->GetDataType()).GetString(), reason.c_str());
         return false;
     }
 
@@ -948,16 +1047,24 @@ static bool CheckTensorListDtype(const aclTensorList* tensors, const char* listN
 {
     for (uint64_t idx = 0; idx < tensors->Size(); idx++) {
         const aclTensor* tensor = (*tensors)[idx];
+        std::string paramName = std::string(listName) + "[" + std::to_string(idx) + "]";
         // 检查是否在支持的数据类型列表中
         if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
               tensor->GetDataType() == DataType::DT_BF16)) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+            if (!CheckType(tensor->GetDataType(), DTYPE_SUPPORT_LIST)) {
+                std::string reason = "the dtype of " + paramName + " only supports float32 and float16";
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(LSTM_BACKWARD_API_NAME, paramName.c_str(),
+                                                      op::ToString(tensor->GetDataType()).GetString(), reason.c_str());
+                return false;
+            }
         }
 
         // 检查数据类型一致性
         if (tensor->GetDataType() != baseDtype) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s tensor %lu dtype inconsistent, expected: %s, actual: %s.", listName,
-                    idx, op::ToString(baseDtype).GetString(), op::ToString(tensor->GetDataType()).GetString());
+            std::string reason = "the dtype of " + paramName +
+                                 " must be the same as input, expected: " + op::ToString(baseDtype).GetString();
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(LSTM_BACKWARD_API_NAME, paramName.c_str(),
+                                                  op::ToString(tensor->GetDataType()).GetString(), reason.c_str());
             return false;
         }
     }
@@ -981,8 +1088,9 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensorList* hc, con
         }
     }
     if (batchSizes != nullptr && batchSizes->GetDataType() != op::DataType::DT_INT64) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes tensor dtype inconsistent, expected: %s, actual: %s.",
-                op::ToString(op::DataType::DT_INT64).GetString(), op::ToString(batchSizes->GetDataType()).GetString());
+        std::string reason = "the dtype of batchSizes must be int64";
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(LSTM_BACKWARD_API_NAME, "batchSizes",
+                                              op::ToString(batchSizes->GetDataType()).GetString(), reason.c_str());
         return false;
     }
     for (const auto& item : listTensors) {
@@ -1004,13 +1112,17 @@ static bool ValidateInputShape(const aclTensor* input, const std::vector<int64_t
 {
     auto shape = input->GetViewShape();
     if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s has wrong dimension count", tensorName);
+        std::string actualDim = std::to_string(shape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(expected_dims.size()) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(LSTM_BACKWARD_API_NAME, tensorName, actualDim.c_str(), expectedDim.c_str());
         return false;
     }
 
     for (size_t i = 0; i < expected_dims.size(); ++i) {
         if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Input tensor %s dim %zu mismatch", tensorName, i);
+            std::string reason = "the expected shape is " + DimsToString(expected_dims);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(LSTM_BACKWARD_API_NAME, tensorName, op::ToString(shape).GetString(),
+                                                  reason.c_str());
             return false;
         }
     }
@@ -1114,8 +1226,11 @@ static bool ValidateCoreShapes(int64_t numLayers, const aclTensor* input, const 
                                const aclTensor* dhPrev, const aclTensor* dcPrev, const aclTensor* dy,
                                const std::vector<int64_t>& outHiddenDim, const aclTensor* dh, const aclTensor* dc)
 {
-    if (numLayers <= 0)
+    if (numLayers <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(LSTM_BACKWARD_API_NAME, "numLayers", std::to_string(numLayers).c_str(),
+                                              "numLayers must be greater than 0");
         return false;
+    }
     if (!ValidateInputShape(input, inputDim, "input") || !ValidateInputShape((*hc)[0], inithDim, "inith") ||
         !ValidateInputShape((*hc)[1], inithDim, "initc") || !ValidateInputShape(dx, inputDim, "dx") ||
         !ValidateInputShape(dhPrev, inithDim, "dhPrev") || !ValidateInputShape(dcPrev, inithDim, "dcPrev")) {
@@ -1182,15 +1297,31 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensorList* hc, con
                             const aclTensorList* dparams, bool hasBias, int64_t numLayers, bool bidirectional,
                             bool batchFirst, const aclTensor* batchSizes = nullptr)
 {
-    OP_CHECK_WRONG_DIMENSION((*i)[0], DIM_THREE, return false);
+    auto iShape = (*i)[0]->GetViewShape();
+    if (iShape.GetDimNum() != static_cast<size_t>(DIM_THREE)) {
+        std::string actualDim = std::to_string(iShape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(DIM_THREE) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(LSTM_BACKWARD_API_NAME, "i", actualDim.c_str(), expectedDim.c_str());
+        return false;
+    }
     bool hasSeqlength = batchSizes != nullptr;
     size_t inputDimsNum = hasSeqlength ? DIM_TWO : DIM_THREE;
-    OP_CHECK_WRONG_DIMENSION(input, inputDimsNum, return false);
-    if (hasSeqlength) {
-        OP_CHECK_WRONG_DIMENSION(batchSizes, DIM_ONE, return false);
-    }
-    auto iShape = (*i)[0]->GetViewShape();
     auto inputShape = input->GetViewShape();
+    if (inputShape.GetDimNum() != inputDimsNum) {
+        std::string actualDim = std::to_string(inputShape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(inputDimsNum) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(LSTM_BACKWARD_API_NAME, "input", actualDim.c_str(), expectedDim.c_str());
+        return false;
+    }
+    if (hasSeqlength) {
+        auto batchSizesShape = batchSizes->GetViewShape();
+        if (batchSizesShape.GetDimNum() != static_cast<size_t>(DIM_ONE)) {
+            std::string actualDim = std::to_string(batchSizesShape.GetDimNum()) + "D";
+            std::string expectedDim = std::to_string(DIM_ONE) + "D";
+            OP_LOGE_FOR_INVALID_SHAPEDIM(LSTM_BACKWARD_API_NAME, "batchSizes", actualDim.c_str(), expectedDim.c_str());
+            return false;
+        }
+    }
     int64_t inputSize = inputShape[inputDimsNum - 1];
     int64_t hiddenSize = iShape[HIDDEN_DIM];
     int64_t batch = iShape[BATCH_DIM];
@@ -1654,11 +1785,20 @@ const aclTensor* ResetAndReshapeTensor(const aclTensor* srcTensor, const FVector
                                        aclOpExecutor* executor)
 {
     const aclTensor* zeroTensor = l0op::ZerosLike(srcTensor, executor);
-    OP_CHECK_NULL(zeroTensor, return nullptr);
+    if (zeroTensor == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "l0op::ZerosLike returns nullptr.");
+        return nullptr;
+    }
     aclIntArray* reshapeArray = executor->AllocIntArray(shape.data(), shape.size());
-    OP_CHECK_NULL(reshapeArray, return nullptr);
+    if (reshapeArray == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "executor->AllocIntArray for reshape returns nullptr.");
+        return nullptr;
+    }
     const aclTensor* reshapedTensor = l0op::Reshape(zeroTensor, reshapeArray, executor);
-    OP_CHECK_NULL(reshapedTensor, return nullptr);
+    if (reshapedTensor == nullptr) {
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "l0op::Reshape returns nullptr.");
+        return nullptr;
+    }
     return reshapedTensor;
 }
 
@@ -1672,8 +1812,10 @@ aclnnStatus PrepareLSTMBackwardNoneInputs(const aclTensor* input, const aclTenso
     dyOut = dy;
 
     auto dhShape = (*hx)[0]->GetViewShape();
-    if (dhShape.GetDimNum() != DIM_THREE) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hx[0] shape dim num %zu must be %ld.", dhShape.GetDimNum(), DIM_THREE);
+    if (dhShape.GetDimNum() != static_cast<size_t>(DIM_THREE)) {
+        std::string actualDim = std::to_string(dhShape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(DIM_THREE) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(LSTM_BACKWARD_API_NAME, "hx[0]", actualDim.c_str(), expectedDim.c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (dh == nullptr) {
@@ -1715,7 +1857,6 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
                           numLayers, dropout, train, bidirectional, batchFirst, outputMask),
                    DFX_OUT(dxOut, dhPrevOut, dcPrevOut, dparamsOut));
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = CheckParams(input, hx, params, dy, dh, dc, i, g, f, o, h, c, tanhc, dxOut, dhPrevOut, dcPrevOut,
                            dparamsOut, hasBias, numLayers, bidirectional, batchFirst, batchSizesOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

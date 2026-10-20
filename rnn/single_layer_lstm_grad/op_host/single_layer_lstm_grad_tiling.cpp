@@ -94,6 +94,61 @@ constexpr int64_t ORIGINAL_BIAS_COMPONENTS = 2;
 constexpr int32_t MATMUL_TILING_FAILURE = -1;
 const std::vector<std::string> SUPPORT_DIRECTION = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
 
+// 算子原型参数名（见 single_layer_lstm_grad_def.cpp），用于正式错误码的 paramName 字段
+const char* const INPUT_PARAM_NAMES[INPUT_NUM] = {"x",  "w",  "b", "y", "init_h", "init_c", "h",      "c",         "dy",
+                                                  "dh", "dc", "i", "j", "f",      "o",      "tanhct", "seq_length"};
+const char* const OUTPUT_PARAM_NAMES[OUTPUT_NUM] = {"dw", "db", "dx", "dh_prev", "dc_prev"};
+
+namespace {
+// EZ1008/EZ1009/EZ1011 自建入口：op_host 侧无 opApiInfo（GetLogApiInfo 仅 op_api 可用），
+// 故按 nnopbase_error_msg.h 的码表 Arglist 用显式参数复刻。
+void ReportTilingExecutionError(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT(name.c_str(), "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
+void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT(name.c_str(), "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
+
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    OP_LOGE_WITHOUT_REPORT(funcName.c_str(), "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+
+std::string DimsToString(const std::vector<int64_t>& dims)
+{
+    std::string res = "[";
+    for (size_t i = 0; i < dims.size(); ++i) {
+        if (i != 0) {
+            res += ", ";
+        }
+        res += std::to_string(dims[i]);
+    }
+    res += "]";
+    return res;
+}
+} // namespace
+
 class SingleLayerLstmGradTiling {
 public:
     explicit SingleLayerLstmGradTiling(gert::TilingContext* context) : context_(context) {};
@@ -156,35 +211,37 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMDgateTiling()
     rnnParams_.usedCoreNum = rnnParams_.sysAivCoreNum;
     auto ret = rnnMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                                    matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetAType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetAType fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetBType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetBType fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetCType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetCType fail, ret=-1."), return ge::GRAPH_FAILED);
 
     ret = rnnMatmul1.SetDim(rnnParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetDim fail."),
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, ReportTilingExecutionError(nodeName_, "matmul1 SetDim fail, ret=-1."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetOrgShape(rnnParams_.batch, rnnParams_.inputSize + rnnParams_.hiddenSize,
                                  rnnParams_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetOrgShape fail, ret=-1."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetShape(rnnParams_.batch, rnnParams_.inputSize + rnnParams_.hiddenSize,
                               rnnParams_.hiddenSize * GATES_NUM);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 Set single shape fail."), return ge::GRAPH_FAILED);
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetShape fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 SetBufferSpace fail."), return ge::GRAPH_FAILED);
+                    ReportTilingExecutionError(nodeName_, "matmul1 SetBufferSpace fail, ret=-1."),
+                    return ge::GRAPH_FAILED);
 
     ret = rnnMatmul1.GetTiling(tilingData_.dgateMMParam);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 GetTiling fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul1 GetTiling fail, ret=-1."), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -194,34 +251,36 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMDwTiling()
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul2;
     auto ret = rnnMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                                    matmul_tiling::DataType::DT_FLOAT, true);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetAType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetAType fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetBType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetBType fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetCType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetCType fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetDim(rnnParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetDim fail."),
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, ReportTilingExecutionError(nodeName_, "matmul2 SetDim fail, ret=-1."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetOrgShape(rnnParams_.hiddenSize * GATES_NUM, rnnParams_.hiddenSize + rnnParams_.inputSize,
                                  rnnParams_.batch * rnnParams_.timeStep);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetOrgShape fail, ret=-1."),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetShape(rnnParams_.hiddenSize * GATES_NUM, rnnParams_.hiddenSize + rnnParams_.inputSize,
                               rnnParams_.batch * rnnParams_.timeStep);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 Set single shape fail."), return ge::GRAPH_FAILED);
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetShape fail, ret=-1."), return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
     OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 SetBufferSpace fail."), return ge::GRAPH_FAILED);
+                    ReportTilingExecutionError(nodeName_, "matmul2 SetBufferSpace fail, ret=-1."),
+                    return ge::GRAPH_FAILED);
 
     ret = rnnMatmul2.GetTiling(tilingData_.dwMMParam);
-    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 GetTiling fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(ret == MATMUL_TILING_FAILURE,
+                    ReportTilingExecutionError(nodeName_, "matmul2 GetTiling fail, ret=-1."), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -229,9 +288,11 @@ ge::graphStatus SingleLayerLstmGradTiling::GetMMDwTiling()
 ge::graphStatus SingleLayerLstmGradTiling::GetMMTilingDataSplit()
 {
     OP_TILING_CHECK(GetMMDgateTiling() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm1 get tiling fail."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "mm1 get tiling fail, propagate lower-layer first error."),
+                    return ge::GRAPH_FAILED);
     OP_TILING_CHECK(GetMMDwTiling() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "mm2 get tiling fail."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "mm2 get tiling fail, propagate lower-layer first error."),
+                    return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -254,11 +315,17 @@ bool SingleLayerLstmGradTiling::CheckParamsDtype()
         }
         auto dtype = context_->GetInputDesc(inputIdx)->GetDataType();
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Input dtype not supported at index %ld.", inputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_, INPUT_PARAM_NAMES[inputIdx],
+                                                  Ops::Base::ToString(dtype).c_str(),
+                                                  "only support float32 and float16");
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Input dtype inconsistent at index %ld.", inputIdx);
+            std::string inconsistentInputs = std::string(INPUT_PARAM_NAMES[INPUT_X_INDEX]) + "," +
+                                             INPUT_PARAM_NAMES[inputIdx];
+            std::string inconsistentDtypes = Ops::Base::ToString(baseDtype) + ", " + Ops::Base::ToString(dtype);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_, inconsistentInputs.c_str(), inconsistentDtypes.c_str(),
+                                                   "the dtypes of all inputs must be the same as input x");
             return false;
         }
     }
@@ -271,11 +338,17 @@ bool SingleLayerLstmGradTiling::CheckParamsDtype()
         }
         auto dtype = context_->GetOutputDesc(outputIdx)->GetDataType();
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Output dtype not supported at index %ld.", outputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_, OUTPUT_PARAM_NAMES[outputIdx],
+                                                  Ops::Base::ToString(dtype).c_str(),
+                                                  "only support float32 and float16");
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Output dtype inconsistent at index %ld \n", outputIdx);
+            std::string inconsistentOutputs = std::string(INPUT_PARAM_NAMES[INPUT_X_INDEX]) + "," +
+                                              OUTPUT_PARAM_NAMES[outputIdx];
+            std::string inconsistentDtypes = Ops::Base::ToString(baseDtype) + ", " + Ops::Base::ToString(dtype);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(nodeName_, inconsistentOutputs.c_str(), inconsistentDtypes.c_str(),
+                                                   "the dtypes of all outputs must be the same as input x");
             return false;
         }
     }
@@ -286,16 +359,20 @@ bool SingleLayerLstmGradTiling::CheckParamsDtype()
 bool SingleLayerLstmGradTiling::ValidateInputShape(int index, const std::vector<int64_t>& expected_dims)
 {
     auto input = context_->GetInputShape(index);
-    OP_CHECK_IF(input == nullptr, OP_LOGE(nodeName_, "input %d is nullptr", index), return false);
+    OP_CHECK_IF(input == nullptr, ReportNullPointerError(nodeName_, INPUT_PARAM_NAMES[index]), return false);
     auto shape = input->GetStorageShape();
     if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(nodeName_, "Input %d has wrong dimension count", index);
+        std::string actualDim = std::to_string(shape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(expected_dims.size()) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, INPUT_PARAM_NAMES[index], actualDim.c_str(), expectedDim.c_str());
         return false;
     }
 
     for (size_t i = 0; i < expected_dims.size(); ++i) {
         if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(nodeName_, "Input %d dim %zu mismatch", index, i);
+            std::string reason = "the expected shape is " + DimsToString(expected_dims);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, INPUT_PARAM_NAMES[index],
+                                                  Ops::Base::ToString(shape).c_str(), reason.c_str());
             return false;
         }
     }
@@ -305,16 +382,20 @@ bool SingleLayerLstmGradTiling::ValidateInputShape(int index, const std::vector<
 bool SingleLayerLstmGradTiling::ValidateOutputShape(int index, const std::vector<int64_t>& expected_dims)
 {
     auto output = context_->GetOutputShape(index);
-    OP_CHECK_IF(output == nullptr, OP_LOGE(nodeName_, "output %d is nullptr", index), return false);
+    OP_CHECK_IF(output == nullptr, ReportNullPointerError(nodeName_, OUTPUT_PARAM_NAMES[index]), return false);
     auto shape = output->GetStorageShape();
     if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(nodeName_, "Output %d has wrong dimension count", index);
+        std::string actualDim = std::to_string(shape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(expected_dims.size()) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, OUTPUT_PARAM_NAMES[index], actualDim.c_str(), expectedDim.c_str());
         return false;
     }
 
     for (size_t i = 0; i < expected_dims.size(); ++i) {
         if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(nodeName_, "Output %d dim %zu mismatch", index, i);
+            std::string reason = "the expected shape is " + DimsToString(expected_dims);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, OUTPUT_PARAM_NAMES[index],
+                                                  Ops::Base::ToString(shape).c_str(), reason.c_str());
             return false;
         }
     }
@@ -325,18 +406,25 @@ bool SingleLayerLstmGradTiling::CheckXAndInitHShape()
 {
     // get input shape
     auto xInput = context_->GetInputShape(INPUT_X_INDEX);
-    OP_CHECK_IF(xInput == nullptr, OP_LOGE(nodeName_, "input 0 is nullptr"), return false);
+    OP_CHECK_IF(xInput == nullptr, ReportNullPointerError(nodeName_, INPUT_PARAM_NAMES[INPUT_X_INDEX]), return false);
     auto xShape = xInput->GetStorageShape();
     if (xShape.GetDimNum() != INPUT_DIM_NUM) {
-        OP_LOGE(nodeName_, "Input x must be 3D tensor");
+        std::string actualDim = std::to_string(xShape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(INPUT_DIM_NUM) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, INPUT_PARAM_NAMES[INPUT_X_INDEX], actualDim.c_str(),
+                                     expectedDim.c_str());
         return false;
     }
     // get wight shape
     auto initHInput = context_->GetInputShape(INPUT_INIT_H_INDEX);
-    OP_CHECK_IF(initHInput == nullptr, OP_LOGE(nodeName_, "input 4 is nullptr"), return false);
+    OP_CHECK_IF(initHInput == nullptr, ReportNullPointerError(nodeName_, INPUT_PARAM_NAMES[INPUT_INIT_H_INDEX]),
+                return false);
     auto initHShape = initHInput->GetStorageShape();
     if (initHShape.GetDimNum() != INPUT_DIM_NUM) {
-        OP_LOGE(nodeName_, "Input initH must be 3D tensor");
+        std::string actualDim = std::to_string(initHShape.GetDimNum()) + "D";
+        std::string expectedDim = std::to_string(INPUT_DIM_NUM) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, INPUT_PARAM_NAMES[INPUT_INIT_H_INDEX], actualDim.c_str(),
+                                     expectedDim.c_str());
         return false;
     }
 
@@ -344,11 +432,14 @@ bool SingleLayerLstmGradTiling::CheckXAndInitHShape()
     rnnParams_.batch = xShape.GetDim(B_INDEX);
     rnnParams_.inputSize = xShape.GetDim(SIZE_INDEX);
     rnnParams_.hiddenSize = initHShape.GetDim(SIZE_INDEX);
-    OP_TILING_CHECK(
-        rnnParams_.inputSize <= 0 || rnnParams_.hiddenSize <= 0 || rnnParams_.timeStep <= 0 || rnnParams_.batch <= 0,
-        VECTOR_INNER_ERR_REPORT_TILIING(nodeName_,
-                                        "SingleLayerLstmGrad tensor shape not support 0 or negtive, please check."),
-        return false);
+    if (rnnParams_.inputSize <= 0 || rnnParams_.hiddenSize <= 0 || rnnParams_.timeStep <= 0 || rnnParams_.batch <= 0) {
+        std::string paramNames = std::string(INPUT_PARAM_NAMES[INPUT_X_INDEX]) + "," +
+                                 INPUT_PARAM_NAMES[INPUT_INIT_H_INDEX];
+        std::string incorrectShapes = Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(initHShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName_, paramNames.c_str(), incorrectShapes.c_str(),
+                                               "the shape dims of x and init_h must be positive");
+        return false;
+    }
     return true;
 }
 
@@ -432,11 +523,18 @@ ge::graphStatus SingleLayerLstmGradTiling::CheckAttrTiling()
 {
     // get attr
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        ReportNullPointerError(nodeName_, "attrs");
+        return ge::GRAPH_FAILED;
+    }
     const char* gateOrder = attrs->GetAttrPointer<char>(ATTR_GATE_ORDER_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gateOrder);
+    if (gateOrder == nullptr) {
+        ReportNullPointerError(nodeName_, "gate_order");
+        return ge::GRAPH_FAILED;
+    }
     if (strcmp(gateOrder, "ifjo") != 0 && strcmp(gateOrder, "ijfo") != 0) {
-        OP_LOGE(nodeName_, "SingleLayerLstmGrad attr gate_order [%s] is not support, please check.", gateOrder);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "gate_order", gateOrder,
+                                              "the supported values are \"ijfo\" and \"ifjo\"");
         return ge::GRAPH_FAILED;
     }
     rnnParams_.gateOrder = strcmp(gateOrder, "ijfo") == 0 ? static_cast<int64_t>(GateOrder::IJFO) :
@@ -448,11 +546,20 @@ ge::graphStatus SingleLayerLstmGradTiling::CheckAttrOps()
 {
     // get attr
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        ReportNullPointerError(nodeName_, "attrs");
+        return ge::GRAPH_FAILED;
+    }
     const char* direction = attrs->GetAttrPointer<char>(ATTR_DIRECTION_INDEX);
-    OP_CHECK_IF(std::find(SUPPORT_DIRECTION.begin(), SUPPORT_DIRECTION.end(), direction) == SUPPORT_DIRECTION.end(),
-                OP_LOGE(nodeName_, "SingleLayerLstmGrad attr direction is not support, please check."),
-                return ge::GRAPH_FAILED);
+    if (direction == nullptr) {
+        ReportNullPointerError(nodeName_, "direction");
+        return ge::GRAPH_FAILED;
+    }
+    if (std::find(SUPPORT_DIRECTION.begin(), SUPPORT_DIRECTION.end(), direction) == SUPPORT_DIRECTION.end()) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "direction", direction,
+                                              "the supported values are UNIDIRECTIONAL and REDIRECTIONAL");
+        return ge::GRAPH_FAILED;
+    }
     rnnParams_.direction = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : 1;
     return ge::GRAPH_SUCCESS;
 }
@@ -591,27 +698,39 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isRegbase_ = Ops::NN::OpTiling::IsRegbaseSocVersion(context_);
     uint32_t aicCoreNum = ascendcPlatform.GetCoreNumAic();
-    OP_TILING_CHECK((aicCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
-                    return ge::GRAPH_FAILED);
+    if (aicCoreNum <= 0) {
+        ReportTilingExecutionError(nodeName_, "failed to get aic core num from platform");
+        return ge::GRAPH_FAILED;
+    }
     if (isRegbase_ && aicCoreNum > REGBASE_FALLBACK_AIC_NUM) {
         // batch-mode (SyncAll) launches asking for the full MIX core set fail to schedule on
         // Ascend950 with this runtime; a reduced block dim keeps the legacy pipeline usable
         aicCoreNum = REGBASE_FALLBACK_AIC_NUM;
     }
     uint32_t aivCoreNum = aicCoreNum * AIV_DOUBLE;
-    OP_TILING_CHECK((aivCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
-                    return ge::GRAPH_FAILED);
+    if (aivCoreNum <= 0) {
+        ReportTilingExecutionError(nodeName_, "failed to get aiv core num from platform");
+        return ge::GRAPH_FAILED;
+    }
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    OP_TILING_CHECK(isRegbase_ && ubSizePlatForm <= REGBASE_DCACHE_SIZE + DEFAULT_UB_RESERVE_SIZE,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Ascend950 UB size is insufficient."),
+    if (isRegbase_ && ubSizePlatForm <= REGBASE_DCACHE_SIZE + DEFAULT_UB_RESERVE_SIZE) {
+        std::string reason = "the UB size " + std::to_string(ubSizePlatForm) +
+                             " of the current SoC is insufficient, it must be greater than " +
+                             std::to_string(REGBASE_DCACHE_SIZE + DEFAULT_UB_RESERVE_SIZE) +
+                             " on the regbase (Ascend950) implementation";
+        ReportExecutionErrorWithoutSolution(nodeName_, reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
+    OP_TILING_CHECK(!CheckParamsShape(),
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "check shape fail, propagate lower-layer first error."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check shape fail."),
+    OP_TILING_CHECK(!CheckParamsDtype(),
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "check dtype fail, propagate lower-layer first error."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsDtype(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check dtype fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckAttr(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check attr fail."),
+    OP_TILING_CHECK(!CheckAttr(),
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "check attr fail, propagate lower-layer first error."),
                     return ge::GRAPH_FAILED);
 
     // get UB L1 size
@@ -630,9 +749,10 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
                     return ge::GRAPH_FAILED);
     inputDSize_ = dataType == ge::DT_FLOAT || privateReplay ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
     alignedPara_ = inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
-    OP_TILING_CHECK(ComputePlan() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "get matmul tiling data fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ComputePlan() != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(nodeName_, "get matmul tiling data fail, propagate lower-layer first error."),
+        return ge::GRAPH_FAILED);
 
     if (privateReplay) {
         workspaceSize_ = static_cast<int64_t>(replay.bytes);
@@ -883,7 +1003,7 @@ static ge::graphStatus TilingFunc4SingleLayerLstmGrad(gert::TilingContext* conte
     }
     SingleLayerLstmGradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Tiling Init failed!");
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Tiling Init failed, propagate lower-layer first error.");
         return ge::GRAPH_FAILED;
     }
 

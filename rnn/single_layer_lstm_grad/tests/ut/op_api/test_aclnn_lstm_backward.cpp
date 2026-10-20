@@ -333,3 +333,188 @@ TEST_F(l2_lstm_backward_test, ascend910B2_hx_dim_invalid)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// 负向用例:input 为空指针,由 EZ1011 入口上报,返回 ACLNN_ERR_PARAM_NULLPTR
+TEST_F(l2_lstm_backward_test, ascend910B2_input_nullptr)
+{
+    vector<int64_t> x_shape = {2, 1, 8};
+    vector<int64_t> y_shape = {2, 1, 8};
+    vector<int64_t> init_h_shape = {1, 1, 8};
+    vector<int64_t> w_ih_shape = {32, 8};
+    vector<int64_t> w_hh_shape = {32, 8};
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {2, 1, 8};
+    vector<bool> output_mask = {false, false, false, false};
+    auto output_mask_desc = BoolArrayDesc(output_mask);
+
+    auto init_h = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto init_c = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto hx_list = TensorListDesc({init_h, init_c});
+
+    auto w_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto w_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto params_list = TensorListDesc({w_ih, w_hh, b_ih, b_hh});
+
+    auto dy = TensorDesc(y_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+
+    auto i = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto i_list = TensorListDesc({i});
+    auto j = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto j_list = TensorListDesc({j});
+    auto f = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto f_list = TensorListDesc({f});
+    auto o = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto o_list = TensorListDesc({o});
+    auto h = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto h_list = TensorListDesc({h});
+    auto c = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto c_list = TensorListDesc({c});
+    auto tanhc = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto tanhc_list = TensorListDesc({tanhc});
+
+    auto dx_out = TensorDesc(x_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dw_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dw_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dparams_out = TensorListDesc({dw_ih, dw_hh, db_ih, db_hh});
+
+    auto ut = OP_API_UT(aclnnLstmBackward,
+                        INPUT(nullptr, hx_list, params_list, dy, dh, dc, i_list, j_list, f_list, o_list, h_list, c_list,
+                              tanhc_list, nullptr, true, 1, 0.0, true, false, false, output_mask_desc),
+                        OUTPUT(dx_out, dh_prev_out, dc_prev_out, dparams_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 负向用例:input dtype 不在支持列表内,由 EZ0020 入口上报,返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(l2_lstm_backward_test, ascend910B2_dtype_not_support)
+{
+    vector<int64_t> x_shape = {2, 1, 8};
+    vector<int64_t> y_shape = {2, 1, 8};
+    vector<int64_t> init_h_shape = {1, 1, 8};
+    vector<int64_t> w_ih_shape = {32, 8};
+    vector<int64_t> w_hh_shape = {32, 8};
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {2, 1, 8};
+    vector<bool> output_mask = {false, false, false, false};
+    auto output_mask_desc = BoolArrayDesc(output_mask);
+
+    auto input = TensorDesc(x_shape, ACL_INT32, ACL_FORMAT_NCL);
+    auto init_h = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto init_c = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto hx_list = TensorListDesc({init_h, init_c});
+
+    auto w_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto w_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto params_list = TensorListDesc({w_ih, w_hh, b_ih, b_hh});
+
+    auto dy = TensorDesc(y_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+
+    auto i = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto i_list = TensorListDesc({i});
+    auto j = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto j_list = TensorListDesc({j});
+    auto f = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto f_list = TensorListDesc({f});
+    auto o = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto o_list = TensorListDesc({o});
+    auto h = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto h_list = TensorListDesc({h});
+    auto c = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto c_list = TensorListDesc({c});
+    auto tanhc = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto tanhc_list = TensorListDesc({tanhc});
+
+    auto dx_out = TensorDesc(x_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dw_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dw_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dparams_out = TensorListDesc({dw_ih, dw_hh, db_ih, db_hh});
+
+    auto ut = OP_API_UT(aclnnLstmBackward,
+                        INPUT(input, hx_list, params_list, dy, dh, dc, i_list, j_list, f_list, o_list, h_list, c_list,
+                              tanhc_list, nullptr, true, 1, 0.0, true, false, false, output_mask_desc),
+                        OUTPUT(dx_out, dh_prev_out, dc_prev_out, dparams_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 负向用例:x 为 2 维,由 EZ0011 入口上报,返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(l2_lstm_backward_test, ascend910B2_input_rank_invalid)
+{
+    vector<int64_t> x_shape = {2, 8}; // 期望 3 维
+    vector<int64_t> y_shape = {2, 1, 8};
+    vector<int64_t> init_h_shape = {1, 1, 8};
+    vector<int64_t> w_ih_shape = {32, 8};
+    vector<int64_t> w_hh_shape = {32, 8};
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {2, 1, 8};
+    vector<bool> output_mask = {false, false, false, false};
+    auto output_mask_desc = BoolArrayDesc(output_mask);
+
+    auto input = TensorDesc(x_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto init_h = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto init_c = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto hx_list = TensorListDesc({init_h, init_c});
+
+    auto w_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto w_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto b_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto params_list = TensorListDesc({w_ih, w_hh, b_ih, b_hh});
+
+    auto dy = TensorDesc(y_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+
+    auto i = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto i_list = TensorListDesc({i});
+    auto j = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto j_list = TensorListDesc({j});
+    auto f = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto f_list = TensorListDesc({f});
+    auto o = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto o_list = TensorListDesc({o});
+    auto h = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto h_list = TensorListDesc({h});
+    auto c = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto c_list = TensorListDesc({c});
+    auto tanhc = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto tanhc_list = TensorListDesc({tanhc});
+
+    auto dx_out = TensorDesc(y_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dh_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dc_prev_out = TensorDesc(init_h_shape, ACL_FLOAT, ACL_FORMAT_NCL);
+    auto dw_ih = TensorDesc(w_ih_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dw_hh = TensorDesc(w_hh_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_ih = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_hh = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dparams_out = TensorListDesc({dw_ih, dw_hh, db_ih, db_hh});
+
+    auto ut = OP_API_UT(aclnnLstmBackward,
+                        INPUT(input, hx_list, params_list, dy, dh, dc, i_list, j_list, f_list, o_list, h_list, c_list,
+                              tanhc_list, nullptr, true, 1, 0.0, true, false, false, output_mask_desc),
+                        OUTPUT(dx_out, dh_prev_out, dc_prev_out, dparams_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

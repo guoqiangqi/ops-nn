@@ -29,11 +29,12 @@
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
+#include "log/log.h"
 using namespace op;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+// 说明：extern "C" 块需放在本文件的匿名命名空间之后，否则匿名命名空间内的
+// helper 会因 C 语言链接而获得外部链接，与本仓其他 op_api 编译单元（如
+// aclnn_thnn_fused_lstm_cell_backward.cpp）的同名 helper 产生重复定义。
 
 namespace {
 
@@ -80,39 +81,141 @@ const int64_t INDEX_4 = 4;
 
 } // namespace
 
+namespace {
+// 公开接口名，作为正式错误码的 entityName 字段
+constexpr const char* THNN_FUSED_LSTM_CELL_API_NAME = "aclnnThnnFusedLstmCell";
+
+// EZ1011 自建入口：op_api 编译单元定义了 OP_LOG_LIBOPAPI_ONLY，op_common 版的
+// OP_LOGE_WITHOUT_REPORT 不可见，故 PLOG 使用始终可见的 OP_LOGE_LIBOPAPI_REPORT，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1011 的 Arglist 保持一致。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+
+// 空指针参数检查：命中时上报 EZ1011 并返回 false，供 && 链式短路使用
+bool CheckOneNotNull(const void* tensor, const char* paramName)
+{
+    if (tensor == nullptr) {
+        ReportNullPointerError(THNN_FUSED_LSTM_CELL_API_NAME, paramName);
+        return false;
+    }
+    return true;
+}
+
+// 维度校验：命中时上报 EZ0011 并返回 ACLNN_ERR_PARAM_INVALID
+aclnnStatus CheckDimEquals(const aclTensor* tensor, const char* paramName, size_t expectedDim)
+{
+    auto dimNum = tensor->GetViewShape().GetDimNum();
+    if (dimNum != expectedDim) {
+        std::string actualDim = std::to_string(dimNum) + "D";
+        std::string expectedDimStr = std::to_string(expectedDim) + "D";
+        OP_LOGE_FOR_INVALID_SHAPEDIM(THNN_FUSED_LSTM_CELL_API_NAME, paramName, actualDim.c_str(),
+                                     expectedDimStr.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+// shape 校验：命中时上报 EZ0009 并返回 ACLNN_ERR_PARAM_INVALID
+aclnnStatus CheckShapeEquals(const aclTensor* tensor, const char* paramName, const op::Shape& expectedShape)
+{
+    auto actualShape = tensor->GetViewShape();
+    if (actualShape != expectedShape) {
+        std::string reason = "the expected shape is " + std::string(op::ToString(expectedShape).GetString());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(THNN_FUSED_LSTM_CELL_API_NAME, paramName,
+                                              op::ToString(actualShape).GetString(), reason.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+// dtype 支持性校验：命中时上报 EZ0019 并返回 ACLNN_ERR_PARAM_INVALID
+aclnnStatus CheckDtypeSupport(const aclTensor* tensor, const char* paramName)
+{
+    auto dtype = tensor->GetDataType();
+    bool supported = false;
+    std::string supportedList;
+    for (auto supportedDtype : GetDtypeSupportList()) {
+        if (supportedDtype == dtype) {
+            supported = true;
+        }
+        if (!supportedList.empty()) {
+            supportedList += ", ";
+        }
+        supportedList += op::ToString(supportedDtype).GetString();
+    }
+    if (!supported) {
+        OP_LOGE_FOR_INVALID_DTYPE(THNN_FUSED_LSTM_CELL_API_NAME, paramName, op::ToString(dtype).GetString(),
+                                  supportedList.c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+
+// dtype 一致性校验：命中时上报 EZ0020 并返回 ACLNN_ERR_PARAM_INVALID
+aclnnStatus CheckDtypeMatch(const aclTensor* tensor, const char* paramName, op::DataType expectedDtype)
+{
+    auto dtype = tensor->GetDataType();
+    if (dtype != expectedDtype) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(THNN_FUSED_LSTM_CELL_API_NAME, paramName, op::ToString(dtype).GetString(),
+                                              "the dtype must be the same as inputGates");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    return ACLNN_SUCCESS;
+}
+} // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 static aclnnStatus CheckParamsNullptr()
 {
-    OP_CHECK_NULL(aclnnParams.inputGates, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(aclnnParams.hiddenGates, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(aclnnParams.cx, return ACLNN_ERR_PARAM_NULLPTR);
-    if (aclnnParams.inputBiasOptional) {
-        OP_CHECK(aclnnParams.hiddenBiasOptional != nullptr,
-                 OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "hiddenBias should not be a nullptr when inputBias is set."),
-                 return ACLNN_ERR_PARAM_NULLPTR);
-    } else {
-        OP_CHECK(aclnnParams.hiddenBiasOptional == nullptr,
-                 OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "inputBias should not be a nullptr when hiddenBias is set."),
-                 return ACLNN_ERR_PARAM_NULLPTR);
+    if (!CheckOneNotNull(aclnnParams.inputGates, "inputGates") ||
+        !CheckOneNotNull(aclnnParams.hiddenGates, "hiddenGates") || !CheckOneNotNull(aclnnParams.cx, "cx")) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (aclnnParams.inputBiasOptional != nullptr && aclnnParams.hiddenBiasOptional == nullptr) {
+        ReportNullPointerError(THNN_FUSED_LSTM_CELL_API_NAME, "hiddenBias");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (aclnnParams.inputBiasOptional == nullptr && aclnnParams.hiddenBiasOptional != nullptr) {
+        ReportNullPointerError(THNN_FUSED_LSTM_CELL_API_NAME, "inputBias");
+        return ACLNN_ERR_PARAM_NULLPTR;
     }
 
-    OP_CHECK_NULL(aclnnParams.hyOut, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(aclnnParams.cyOut, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(aclnnParams.storageOut, return ACLNN_ERR_PARAM_NULLPTR);
+    if (!CheckOneNotNull(aclnnParams.hyOut, "hyOut") || !CheckOneNotNull(aclnnParams.cyOut, "cyOut") ||
+        !CheckOneNotNull(aclnnParams.storageOut, "storageOut")) {
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckDimsAndListLength()
 {
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.inputGates, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.hiddenGates, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.cx, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    if (aclnnParams.inputBiasOptional) {
-        OP_CHECK_WRONG_DIMENSION(aclnnParams.inputBiasOptional, 1, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_WRONG_DIMENSION(aclnnParams.hiddenBiasOptional, 1, return ACLNN_ERR_PARAM_INVALID);
+    if (CheckDimEquals(aclnnParams.inputGates, "inputGates", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS ||
+        CheckDimEquals(aclnnParams.hiddenGates, "hiddenGates", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS ||
+        CheckDimEquals(aclnnParams.cx, "cx", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
     }
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.hyOut, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.cyOut, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_WRONG_DIMENSION(aclnnParams.storageOut, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+    if (aclnnParams.inputBiasOptional != nullptr) {
+        if (CheckDimEquals(aclnnParams.inputBiasOptional, "inputBias", 1) != ACLNN_SUCCESS ||
+            CheckDimEquals(aclnnParams.hiddenBiasOptional, "hiddenBias", 1) != ACLNN_SUCCESS) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (CheckDimEquals(aclnnParams.hyOut, "hyOut", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS ||
+        CheckDimEquals(aclnnParams.cyOut, "cyOut", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS ||
+        CheckDimEquals(aclnnParams.storageOut, "storageOut", static_cast<size_t>(INDEX_2)) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -125,35 +228,46 @@ static aclnnStatus CheckShapes()
     op::Shape commonShape = {info.B, info.H};
     op::Shape biasShape = {info.H * INDEX_4};
 
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.inputGates, gatesShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.hiddenGates, gatesShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.cx, commonShape, return ACLNN_ERR_PARAM_INVALID);
-    if (aclnnParams.inputBiasOptional) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.inputBiasOptional, biasShape,
-                                                    return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.hiddenBiasOptional, biasShape,
-                                                    return ACLNN_ERR_PARAM_INVALID);
+    if (CheckShapeEquals(aclnnParams.inputGates, "inputGates", gatesShape) != ACLNN_SUCCESS ||
+        CheckShapeEquals(aclnnParams.hiddenGates, "hiddenGates", gatesShape) != ACLNN_SUCCESS ||
+        CheckShapeEquals(aclnnParams.cx, "cx", commonShape) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
     }
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.hyOut, commonShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.cyOut, commonShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(aclnnParams.storageOut, gatesShape, return ACLNN_ERR_PARAM_INVALID);
+    if (aclnnParams.inputBiasOptional != nullptr) {
+        if (CheckShapeEquals(aclnnParams.inputBiasOptional, "inputBias", biasShape) != ACLNN_SUCCESS ||
+            CheckShapeEquals(aclnnParams.hiddenBiasOptional, "hiddenBias", biasShape) != ACLNN_SUCCESS) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (CheckShapeEquals(aclnnParams.hyOut, "hyOut", commonShape) != ACLNN_SUCCESS ||
+        CheckShapeEquals(aclnnParams.cyOut, "cyOut", commonShape) != ACLNN_SUCCESS ||
+        CheckShapeEquals(aclnnParams.storageOut, "storageOut", gatesShape) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckDtypes()
 {
-    auto DTYPE_SUPPORT_LIST = GetDtypeSupportList();
-    OP_CHECK_DTYPE_NOT_SUPPORT(aclnnParams.inputGates, DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
-    info.dtype = aclnnParams.inputGates->GetDataType();
-    OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.hiddenGates, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.cx, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-    if (aclnnParams.inputBiasOptional) {
-        OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.inputBiasOptional, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.hiddenBiasOptional, info.dtype, return ACLNN_ERR_PARAM_INVALID);
+    if (CheckDtypeSupport(aclnnParams.inputGates, "inputGates") != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
     }
-    OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.hyOut, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.cyOut, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH(aclnnParams.storageOut, info.dtype, return ACLNN_ERR_PARAM_INVALID);
+    info.dtype = aclnnParams.inputGates->GetDataType();
+    if (CheckDtypeMatch(aclnnParams.hiddenGates, "hiddenGates", info.dtype) != ACLNN_SUCCESS ||
+        CheckDtypeMatch(aclnnParams.cx, "cx", info.dtype) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (aclnnParams.inputBiasOptional != nullptr) {
+        if (CheckDtypeMatch(aclnnParams.inputBiasOptional, "inputBias", info.dtype) != ACLNN_SUCCESS ||
+            CheckDtypeMatch(aclnnParams.hiddenBiasOptional, "hiddenBias", info.dtype) != ACLNN_SUCCESS) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    if (CheckDtypeMatch(aclnnParams.hyOut, "hyOut", info.dtype) != ACLNN_SUCCESS ||
+        CheckDtypeMatch(aclnnParams.cyOut, "cyOut", info.dtype) != ACLNN_SUCCESS ||
+        CheckDtypeMatch(aclnnParams.storageOut, "storageOut", info.dtype) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -163,8 +277,10 @@ static aclnnStatus CheckParamsValid()
 
     // 空指针校验
     ret = CheckParamsNullptr();
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "CheckParamsNullptr failed, certain incoming nullptrs may be invalid."),
-             return ret);
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(ret, "CheckParamsNullptr failed, propagate lower-layer first error.");
+        return ret;
+    }
 
     if (aclnnParams.inputGates->IsEmpty())
         return ACLNN_SUCCESS; // 跳至空Tensor处理流程
@@ -219,7 +335,10 @@ static aclnnStatus RunBaseOp()
     auto ret = l0op::ThnnFusedLstmCell(aclnnParams.inputGates, aclnnParams.hiddenGates, aclnnParams.cx,
                                        aclnnParams.inputBiasOptional, aclnnParams.hiddenBiasOptional, baseOuts.hy,
                                        baseOuts.cy, baseOuts.storage, info.executor);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "Run l0op::ThnnFusedLstmCell failed."), return ret);
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(ret, "Run l0op::ThnnFusedLstmCell failed, propagate lower-layer first error.");
+        return ret;
+    }
     return ACLNN_SUCCESS;
 }
 
@@ -249,7 +368,6 @@ aclnnStatus aclnnThnnFusedLstmCellGetWorkspaceSize(const aclTensor* inputGates, 
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     info.executor = uniqueExecutor.get();
 
     aclnnStatus ret;

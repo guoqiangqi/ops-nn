@@ -46,22 +46,28 @@ void LstmBaseTiling::GetAICoreIntrinsicDtype(fe::PlatFormInfos& platform_info, c
 
 ge::graphStatus LstmBaseTiling::TilingWithAscendC(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(!CheckParamsShape(context),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "check shape fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsDtype(context),
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "check dtype fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckAttr(context), VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "check attr fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !CheckParamsShape(context),
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check shape fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !CheckParamsDtype(context),
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check dtype fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        !CheckAttr(context),
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "check attr fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
 
     // get op info
-    OP_TILING_CHECK(GetOpInfo(context, rnnParams) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "get opinfo fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetOpInfo(context, rnnParams) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "get opinfo fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
     // get attr
     OP_TILING_CHECK(GetAttr(context, rnnParams) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "get attr fail."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "get attr fail; propagate lower-layer first error"),
+                    return ge::GRAPH_FAILED);
 
     // get UB L1 size
     auto platformInfo = context->GetPlatformInfo();
@@ -74,16 +80,14 @@ ge::graphStatus LstmBaseTiling::TilingWithAscendC(gert::TilingContext* context)
 
     // get matmul tiling data
     OP_TILING_CHECK(GetMMTilingData(context, tilingData, rnnParams) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "get matmul tiling data fail."),
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                           "get matmul tiling data fail; propagate lower-layer first error"),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(CalcTilingKey(rnnParams) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "get tiling key fail."),
-                    return ge::GRAPH_FAILED);
-
-    OP_TILING_CHECK(SetTilingData(context, tilingData, rnnParams) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "set tiling data fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        SetTilingData(context, tilingData, rnnParams) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "set tiling data fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
@@ -115,10 +119,14 @@ bool LstmBaseTiling::CheckParamsDtype(const gert::TilingContext* context)
         paramsDtype.push_back(context->GetInputDesc(inputShapeSize)->GetDataType());
     }
 
-    for (auto dtype : paramsDtype) {
-        OP_TILING_CHECK(std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end(),
-                        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "input dtype error, please check."),
-                        return false);
+    const char* dtypeParamNames[] = {"x", "w", "b", "init_h"};
+    for (size_t dtypeIdx = 0; dtypeIdx < paramsDtype.size(); ++dtypeIdx) {
+        OP_TILING_CHECK(
+            std::find(supportDtype.begin(), supportDtype.end(), paramsDtype[dtypeIdx]) == supportDtype.end(),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), dtypeParamNames[dtypeIdx],
+                                                  ge::TypeUtils::DataTypeToSerialString(paramsDtype[dtypeIdx]).c_str(),
+                                                  "only float16 and float are supported"),
+            return false);
     }
 
     return true;
@@ -256,12 +264,14 @@ ge::graphStatus LstmBaseTiling::GetMMTilingDataSplit(const gert::TilingContext* 
 {
     int64_t aivDouble = 2;
     dynamicRnnParams.usedCoreNum = context->GetPlatformInfo()->GetCoreNumByType("AiCore") * aivDouble;
-    OP_TILING_CHECK(GetMMInputTiling(context, dynamicTilingData, dynamicRnnParams, dataType) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 get tiling fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(GetMMHiddenTiling(context, dynamicTilingData, dynamicRnnParams, dataType) != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 get tiling fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetMMInputTiling(context, dynamicTilingData, dynamicRnnParams, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "mm1 get tiling fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        GetMMHiddenTiling(context, dynamicTilingData, dynamicRnnParams, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "mm2 get tiling fail; propagate lower-layer first error"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -312,11 +322,17 @@ ge::graphStatus LstmBaseTiling::SetTilingData(gert::TilingContext* context, Dyna
 
     gert::TilingData* rnnRawTilingData = context->GetRawTilingData();
     OP_LOGE_IF(rnnRawTilingData == nullptr, ge::GRAPH_FAILED, context->GetNodeType(), "GetRawTilingData failed.");
-    OP_TILING_CHECK(
-        dynamicTilingData.GetDataSize() > rnnRawTilingData->GetCapacity(),
-        VECTOR_INNER_ERR_REPORT_TILIING(context, "actual tiling data size %zu > context tiling data size %zu",
-                                        dynamicTilingData.GetDataSize(), rnnRawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
+    if (dynamicTilingData.GetDataSize() > rnnRawTilingData->GetCapacity()) {
+        std::string opName = context->GetNodeName();
+        std::string reason = "tiling data size " + std::to_string(dynamicTilingData.GetDataSize()) +
+                             " exceeds capacity " + std::to_string(rnnRawTilingData->GetCapacity()) + ".";
+        std::string msg = "Failed to execute operator " + opName + ". Reason: " + reason;
+        const std::vector<const char*> msgKey = {"opName", "reason"};
+        const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+        OP_LOGE_WITHOUT_REPORT("EZ1008", "%s", msg.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+        return ge::GRAPH_FAILED;
+    }
     dynamicTilingData.SaveToBuffer(rnnRawTilingData->GetData(), rnnRawTilingData->GetCapacity());
     rnnRawTilingData->SetDataSize(dynamicTilingData.GetDataSize());
 

@@ -25,6 +25,28 @@ bool AddWorkspace(gert::TilingContext* context, const size_t workspace)
     *workspace_size = workspace;
     return true;
 }
+
+static void ReportTilingExecutionError(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1008", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
+static void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1009", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
 } // namespace
 
 namespace optiling {
@@ -33,7 +55,9 @@ static int32_t GetRnnV2LibItem(const gert::TilingContext* context, const Dynamic
 {
     for (const auto& tuneShape : compileInfo->tuneShapeList) {
         OP_CHECK_IF(tuneShape.size() < DST_SHAPE_SIZE,
-                    OP_LOGE(context->GetNodeName(), "tuneShapeList's size is illegal. it's %lu.", tuneShape.size()),
+                    OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "tune_shape_list",
+                                                 std::to_string(tuneShape.size()).c_str(),
+                                                 std::to_string(DST_SHAPE_SIZE).c_str()),
                     return DEFAULT_RETURN);
 
         if ((tuneShape[0] == -1) && (tuneShape[1] == -1)) {
@@ -64,16 +88,23 @@ bool DynamicRNNV2Tiling::CheckInitParamsShape(gert::TilingContext* context)
     if (bInput != nullptr) {
         auto bShape = bInput->GetStorageShape();
         OP_CHECK_IF(bShape.GetDimNum() != 1,
-                    OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get bias shape dim is not 1, please check."),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "b",
+                                                             std::to_string(bShape.GetDimNum()).c_str(),
+                                                             "the rank of bias b must be 1"),
                     return false);
 
         OP_CHECK_IF(bShape.GetDim(0) != 4 * outputShape.GetDim(2),
-                    OP_LOGE(context->GetNodeName(), "DynamicrnnV2 bias and output is not equal, please check."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "b,y",
+                        (Ops::Base::ToString(bShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                        "the first dimension of bias b must equal four times the third dimension of output y"),
                     return false);
     }
 
     OP_CHECK_IF(seqInput != nullptr,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 do not support seqlength, please check."), return false);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "seq_length",
+                                                         "the operator does not support seq_length"),
+                return false);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context, inithInput);
     OPS_CHECK_NULL_WITH_CONTEXT(context, initcInput);
@@ -81,27 +112,43 @@ bool DynamicRNNV2Tiling::CheckInitParamsShape(gert::TilingContext* context)
     auto initcShape = initcInput->GetStorageShape();
 
     OP_CHECK_IF(inithShape.GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get init_h shape dim is not 3, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "init_h",
+                                                         std::to_string(inithShape.GetDimNum()).c_str(),
+                                                         "the rank of init_h must be 3"),
                 return false);
 
     OP_CHECK_IF(initcShape.GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get init_c shape dim is not 3, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "init_c",
+                                                         std::to_string(initcShape.GetDimNum()).c_str(),
+                                                         "the rank of init_c must be 3"),
                 return false);
 
     OP_CHECK_IF(inithShape.GetDim(1) != outputShape.GetDim(1),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 init_h and output batch is unequal, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "init_h,y",
+                    (Ops::Base::ToString(inithShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the second dimension of init_h must equal that of y"),
                 return false);
 
     OP_CHECK_IF(initcShape.GetDim(1) != outputShape.GetDim(1),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 init_c and output batch is unequal, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "init_c,y",
+                    (Ops::Base::ToString(initcShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the second dimension of init_c must equal that of y"),
                 return false);
 
     OP_CHECK_IF(inithShape.GetDim(2) != outputShape.GetDim(2),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 init_h and output hidden is unequal, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "init_h,y",
+                    (Ops::Base::ToString(inithShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the third dimension of init_h must equal that of y"),
                 return false);
 
     OP_CHECK_IF(initcShape.GetDim(2) != outputShape.GetDim(2),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 init_c and output hidden is unequal, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "init_c,y",
+                    (Ops::Base::ToString(initcShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the third dimension of init_c must equal that of y"),
                 return false);
 
     return true;
@@ -126,29 +173,35 @@ bool DynamicRNNV2Tiling::CheckAttrOps(gert::TilingContext* context)
     OP_CHECK_IF(cellType == nullptr, ReportNullPtrWithContext(context, "cellType"), return false);
 
     OP_CHECK_IF(*cellDepth != 1,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr cell_depth only support 1, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "cell_depth",
+                                                      std::to_string(*cellDepth).c_str(), "only 1 is supported"),
                 return false);
 
     OP_CHECK_IF(std::abs(*keepProb - 1) >= std::numeric_limits<float>::epsilon(),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr keep_prob only support 1.0, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "keep_prob",
+                                                      std::to_string(*keepProb).c_str(), "only 1.0 is supported"),
                 return false);
 
     OP_CHECK_IF(std::abs(*cellClip + 1) >= std::numeric_limits<float>::epsilon(),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr cell_clip only support -1.0, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "cell_clip",
+                                                      std::to_string(*cellClip).c_str(), "only -1.0 is supported"),
                 return false);
 
     OP_CHECK_IF(*usePeephole,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr use_peephole only support false, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "use_peephole",
+                                                      (*usePeephole ? "true" : "false"), "only false is supported"),
                 return false);
 
     std::vector<std::string> supportDirection = {"UNIDIRECTIONAL", "REDIRECTIONAL"};
     OP_CHECK_IF(std::find(supportDirection.begin(), supportDirection.end(), direction) == supportDirection.end(),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr direction is not support, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "direction", direction,
+                                                      "only UNIDIRECTIONAL and REDIRECTIONAL are supported"),
                 return false);
 
-    OP_CHECK_IF(strcmp(cellType, "LSTM") != 0,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr cell_type is not support, please check."),
-                return false);
+    OP_CHECK_IF(
+        strcmp(cellType, "LSTM") != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "cell_type", cellType, "only LSTM is supported"),
+        return false);
     return true;
 }
 
@@ -176,32 +229,39 @@ bool DynamicRNNV2Tiling::CheckAttrTiling(gert::TilingContext* context)
     OP_CHECK_IF(isTraining == nullptr, ReportNullPtrWithContext(context, "isTraining"), return false);
 
     OP_CHECK_IF(*numProj != 0,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr num_proj only support 0, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_proj",
+                                                      std::to_string(*numProj).c_str(), "only 0 is supported"),
                 return false);
     OP_CHECK_IF(!(*timeMajor),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr time_major only support true, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "time_major",
+                                                      (*timeMajor ? "true" : "false"), "only true is supported"),
                 return false);
 
     OP_CHECK_IF(*stateful,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr stateful only support false, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "stateful",
+                                                      (*stateful ? "true" : "false"), "only false is supported"),
                 return false);
 
     std::vector<std::string> supportGateOrder = {"ifco", "ijfo"};
     OP_CHECK_IF(std::find(supportGateOrder.begin(), supportGateOrder.end(), gateOrder) == supportGateOrder.end(),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr gate_order is not support, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "gate_order", gateOrder,
+                                                      "only ifco and ijfo are supported"),
                 return false);
 
     OP_CHECK_IF(strcmp(activation, "tanh") != 0,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr activation is not support, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "activation", activation,
+                                                      "only tanh is supported"),
                 return false);
 
     OP_CHECK_IF(strcmp(recurrentActivation, "sigmoid") != 0,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr recurrent_activation is not support, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "recurrent_activation",
+                                                      recurrentActivation, "only sigmoid is supported"),
                 return false);
 
     std::vector<std::string> supportMergeMode = {"concat", "add"};
     OP_CHECK_IF(std::find(supportMergeMode.begin(), supportMergeMode.end(), mergeMode) == supportMergeMode.end(),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 attr merge_mode is not support, please check."),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "merge_mode", mergeMode,
+                                                      "only concat and add are supported"),
                 return false);
     return true;
 }
@@ -232,11 +292,16 @@ ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context
     (inithShape != nullptr && initcShape != nullptr) ? dynamicRnnParams.isInithc = 1 : dynamicRnnParams.isInithc = 0;
 
     int32_t dim = 2;
-    OP_CHECK_IF(xShape.GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get x shape dim is not 3, please check."), return false);
+    OP_CHECK_IF(
+        xShape.GetDimNum() != 3,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()).c_str(), "the rank of input x must be 3"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(weightHiddenShape.GetDimNum() != 2,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get weight_hidden shape dim is not 2, please check."),
-                return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "weight_hidden",
+                                                         std::to_string(weightHiddenShape.GetDimNum()).c_str(),
+                                                         "the rank of weight_hidden must be 2"),
+                return ge::GRAPH_FAILED);
     dynamicRnnParams.timeStep = static_cast<int64_t>(xShape.GetDim(0));
     dynamicRnnParams.batch = static_cast<int64_t>(xShape.GetDim(1));
     dynamicRnnParams.inputSize = static_cast<int64_t>(xShape.GetDim(dim));
@@ -303,34 +368,54 @@ bool DynamicRNNV2Tiling::CheckParamsShape(gert::TilingContext* context)
     auto outputShape = outputY->GetStorageShape();
 
     // check dim num
-    OP_CHECK_IF(xShape.GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get x shape dim is not 3, please check."), return false);
+    OP_CHECK_IF(
+        xShape.GetDimNum() != 3,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()).c_str(), "the rank of input x must be 3"),
+        return false);
     OP_CHECK_IF(xShape.GetDim(CONST_TWO) == 0,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 input_size not support 0, please check."), return false);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                      "the input_size dimension of x must be greater than 0"),
+                return false);
     OP_CHECK_IF(wInputShape.GetDimNum() != 2,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get weight_input shape dim is not 2, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "weight_input",
+                                                         std::to_string(wInputShape.GetDimNum()).c_str(),
+                                                         "the rank of weight_input must be 2"),
                 return false);
 
     OP_CHECK_IF(wHiddenShape.GetDimNum() != 2,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get weight_hidden shape dim is not 2, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "weight_hidden",
+                                                         std::to_string(wHiddenShape.GetDimNum()).c_str(),
+                                                         "the rank of weight_hidden must be 2"),
                 return false);
     OP_CHECK_IF(outputShape.GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get output shape dim is not 3, please check."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y",
+                                                         std::to_string(outputShape.GetDimNum()).c_str(),
+                                                         "the rank of output y must be 3"),
                 return false);
 
     // check batch dim
     OP_CHECK_IF(xShape.GetDim(1) != outputShape.GetDim(1),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get x, output batch is not equal, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x,y",
+                    (Ops::Base::ToString(xShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the second dimension of x must equal that of y"),
                 return false);
 
     // check x/w input_size dim
     OP_CHECK_IF(wInputShape.GetDim(0) != xShape.GetDim(2),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get weight_input shape dim0 is wrong, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "weight_input,x",
+                    (Ops::Base::ToString(wInputShape) + ", " + Ops::Base::ToString(xShape)).c_str(),
+                    "the first dimension of weight_input must equal the third dimension of x"),
                 return false);
 
     // check hidden dim
     OP_CHECK_IF(wHiddenShape.GetDim(1) != 4 * outputShape.GetDim(2),
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get weight_hidden shape dim1 is wrong, please check."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "weight_hidden,y",
+                    (Ops::Base::ToString(wHiddenShape) + ", " + Ops::Base::ToString(outputShape)).c_str(),
+                    "the second dimension of weight_hidden must equal four times the third dimension of y"),
                 return false);
     bool ret = CheckInitParamsShape(context);
 
@@ -350,7 +435,9 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
     rnnv2Tiling.GetAICoreIntrinsicDtype(*platformInfo, "Intrinsic_fix_pipe_l0c2out", supportL0c2out);
     if (supportL0c2out) {
         OP_CHECK_IF(rnnv2Tiling.TilingWithAscendC(context) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "DynamicrnnV2 with ascendc have error."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(),
+                                           "DynamicrnnV2 with ascendc have error; propagate lower-layer first error"),
+                    return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -359,11 +446,14 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* xShape = context->GetInputShape(0);
-    OP_CHECK_IF(xShape == nullptr, OP_LOGE(context->GetNodeName(), "RNNV2 input_x is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "x"), return ge::GRAPH_FAILED);
 
     const gert::Shape& xStorageShape = optiling::EnsureNotScalar(xShape->GetStorageShape());
     OP_CHECK_IF(xStorageShape.GetDimNum() < DST_SHAPE_SIZE,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 xStorageShape error."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                                                         std::to_string(xStorageShape.GetDimNum()).c_str(),
+                                                         "the rank of input x must be at least 3"),
+                return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<DynamicRNNV2CompileInfo>();
     OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context->GetNodeName(), "DynamicrnnV2 compileInfo is null."),
@@ -375,10 +465,14 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
     runParams->sequenceLength = xStorageShape.GetDim(0);
     runParams->dynamicrnnBatch = xStorageShape.GetDim(DEFAULT_INDEX_TWO);
     runParams->chequeIndex = GetRnnV2LibItem(context, compileInfo, xStorageShape);
-    OP_CHECK_IF(runParams->chequeIndex == DEFAULT_RETURN,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 get index fail."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(context->SetTilingKey(runParams->chequeIndex) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 set tiling fail."), return ge::GRAPH_FAILED);
+    if (runParams->chequeIndex == DEFAULT_RETURN) {
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "DynamicRNNV2Tiling has no matched schedule");
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetTilingKey(runParams->chequeIndex) != ge::GRAPH_SUCCESS) {
+        ReportTilingExecutionError(context->GetNodeName(), "DynamicRNNV2Tiling set tiling fail");
+        return ge::GRAPH_FAILED;
+    }
 
     context->SetBlockDim(MAX_BLOCK_DIM);
     size_t* workspaceSize = context->GetWorkspaceSizes(WORKSPACE_SIZES.size());
@@ -417,7 +511,9 @@ ge::graphStatus TilingPrepare4DynamicRNNV2(gert::TilingParseContext* context)
                 OP_LOGE(context->GetNodeName(), "DynamicRNNV2, get tune_shape_list failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(compileInfo->tuneShapeList.empty(),
-                OP_LOGE(context->GetNodeName(), "DynamicRNNV2, tune_shape_list is empty."), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "tune_shape_list",
+                                             std::to_string(compileInfo->tuneShapeList.size()).c_str(), "> 0"),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
