@@ -111,6 +111,8 @@
 
 ## 约束说明
 
+- 对支持动态shape/rank的产品，图编译期用`-1`表示未知维度、`[-2]`表示未知rank；输出`y`继承`x`的shape。执行期应先解析为具体非负维度，再按对应产品的rank、空Tensor及规模限制校验。
+
 - `v.shape[0]`必须等于`indices.shape[0]`；`v.shape[1:]`必须等于`x.shape[1:]`。
 - `x`、`v`、`y`的数据类型必须一致，`indices`的数据类型必须为INT32。
 - 当多个索引对应同一目标行时，输出内容未定义，不保证累加顺序、确定性或具体数值。
@@ -122,3 +124,11 @@
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
 | GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph与数值校验；样例覆盖FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32。 |
+
+运行Ascend 950图模式样例前，请安装CANN Toolkit和包含本算子的算子包，加载目标CANN的`bin/setenv.bash`，并进入本仓库根目录。环境准备与安装步骤见[算子调用指导](../../docs/zh/invocation/quick_op_invocation.md)。
+
+```bash
+bash build.sh -j8 --run_example inplace_add graph --soc=ascend950
+```
+
+该命令编译并运行`build/test_geir_inplace_add`。算子实现来自已安装的算子包；修改算子源码后，应先按[构建指导](../../docs/zh/install/build.md)完成构建和安装，再执行样例。

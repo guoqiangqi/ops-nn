@@ -262,6 +262,7 @@ int main(int argc, char* argv[])
     ret = GenInputData(xShape, tensorX, xDesc, xDtype, actualFp32);
     if (ret != SUCCESS) {
         printf("GenInputData x failed\n");
+        ge::GEFinalize();
         return FAILED;
     }
     xData.update_input_desc_x(xDesc);
@@ -281,6 +282,7 @@ int main(int argc, char* argv[])
     ge::Session* session = new Session(buildOptions);
     if (session == nullptr) {
         printf("Create session failed\n");
+        ge::GEFinalize();
         return FAILED;
     }
 
