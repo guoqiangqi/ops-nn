@@ -351,7 +351,6 @@ private:
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
             fullKBufferId_ ^= 1U;
-            CopyAllScales(tile, fullKBufferId_);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             // The release credit protects the WHOLE resident window. Segment
             // readiness below is independent and alternates event phases 0/1.
@@ -360,10 +359,15 @@ private:
             fullKSegmentIndex_ = 0UL;
             const uint32_t firstK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 fullKSegmentK_, static_cast<uint64_t>(mm.k)));
+            // Publish the first A/B segment before issuing the batched scale
+            // load. MTE1/Cube may consume this segment while MTE2 continues
+            // with all scale rows and the following B segment.
             BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
+            CopyAllScales(tile, fullKBufferId_);
 #else
             // Bulk baseline: one complete-K copy per operand, using only the
             // resident-window event. No segment events/control are issued.
+            CopyAllScales(tile, fullKBufferId_);
             BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
 #endif
         }

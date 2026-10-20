@@ -29,7 +29,7 @@
 //   4 * baseK + continuous L0 phase:  (1, 1, 4)
 // BASEK_COUNT is ignored when SEGMENTED=0. Existing defaults are preserved.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
-#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 0
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
 #endif
 
 #ifndef QBMM_X2_PERGROUP_L0_CROSS_GROUP
@@ -50,7 +50,7 @@
 // MMAD's baseK, quant-group boundaries, or the batched scale load.
 // Override with -D or edit the default here; rebuild the kernel for each run.
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
-#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 1
+#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
 #endif
 
 #if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
