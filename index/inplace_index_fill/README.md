@@ -102,4 +102,5 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+| 图模式调用 | [test_geir_inplace_index_fill](./examples/test_geir_inplace_index_fill.cpp) | 通过[算子IR](./op_graph/inplace_index_fill_proto.h)构图方式调用InplaceIndexFill算子。 |
 | aclnn调用 | [test_aclnn_inplace_index_fill](../index_fill_d/examples/test_aclnn_inplace_index_fill.cpp) | 通过[aclnnInplaceIndexFill](../index_fill_d/docs/aclnnIndexFill&aclnnInplaceIndexFill.md)接口方式调用InplaceIndexFill算子。 |
