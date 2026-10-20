@@ -29,6 +29,27 @@ DEFAULT_SCALE_ALG = 0
 DEFAULT_DST_TYPE_MAX = 0.0
 
 
+# FP4 is physically packed in uint8, so Meta must account for which logical
+# axis is packed when it computes the output shape.  FP8 transpose handling is
+# intentionally left to ACLNN, which reads the input strides.
+def _is_transpose_last_two_dims(tensor: torch.Tensor) -> bool:
+    if tensor.dim() < 2 or tensor.dim() > 6:
+        return False
+    dim1 = tensor.dim() - 1
+    dim2 = tensor.dim() - 2
+    strides = tensor.stride()
+    sizes = tensor.size()
+    if strides[dim2] == 1 and strides[dim1] == sizes[dim2]:
+        tmp_nxd = sizes[dim1] * sizes[dim2]
+        for batch_dim in range(tensor.dim() - 3, -1, -1):
+            if strides[batch_dim] != tmp_nxd:
+                return False
+            tmp_nxd *= sizes[batch_dim]
+        if sizes[dim1] == 1 and sizes[dim2] == 1:
+            return False
+        return True
+    return False
+
 def _get_output_mn(x1: torch.Tensor, x2: torch.Tensor, is_mx_fp4: bool) -> Tuple[int, int]:
     """与 infershape 保持一致：M 取自 x1 倒数第二维，x2 逻辑内维为全宽 2N，输出逻辑 N 取其一半。
 
@@ -40,21 +61,34 @@ def _get_output_mn(x1: torch.Tensor, x2: torch.Tensor, is_mx_fp4: bool) -> Tuple
     """
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
-    m = x1.size(x1_dim_num - 2)
-    n_full = x2.size(x2_dim_num - 1)
+    x1_a = x1.size(x1_dim_num - 2)
+    x2_b = x2.size(x2_dim_num - 1)
+
     if is_mx_fp4:
-        n_full = n_full * FP4_IN_INT8
-        torch._check(
-            n_full % 4 == 0,
-            lambda: "fused x2 logical inner dim must be divisible by 4 when "
-            f"inputs are FLOAT4_E2M1, but got {n_full}",
-        )
+        trans_x1 = _is_transpose_last_two_dims(x1)
+        trans_x2 = _is_transpose_last_two_dims(x2)
+        m = x1_a if not trans_x1 else x1_a * FP4_IN_INT8
+        n = x2_b if trans_x2 else x2_b * FP4_IN_INT8
+        if trans_x2:
+            torch._check(
+                n % 2 == 0,
+                lambda: "fused x2 logical inner dim must be divisible by 2 when "
+                f"inputs are FLOAT4_E2M1, but got {n}",
+            )
+        else:
+            torch._check(
+                n % 4 == 0,
+                lambda: "fused x2 logical inner dim must be divisible by 4 when "
+                f"inputs are FLOAT4_E2M1, but got {n}",
+            )
     else:
+        m = x1_a
+        n = x2_b
         torch._check(
-            n_full % 2 == 0,
-            lambda: f"fused x2 inner dim must be even, but got {n_full}",
+            n % 2 == 0,
+            lambda: f"fused x2 inner dim must be even, but got {n}",
         )
-    return m, n_full // 2
+    return m, n // 2
 
 
 class QuantMatmulSituQuantOpBuilder(OpBuilder):

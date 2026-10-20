@@ -65,7 +65,6 @@ uint64_t QuantMatmulSituQuantHelper<BaseT>::GetFullWidth() const
 template <typename BaseT>
 bool QuantMatmulSituQuantHelper<BaseT>::CalcBasicBlock()
 {
-    SwitchToHalfWidthN();
     QuantBaseBlockCalculator calculator(this->inputParams_, this->compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
         return false;
@@ -75,13 +74,24 @@ bool QuantMatmulSituQuantHelper<BaseT>::CalcBasicBlock()
     this->adaptiveWin_.baseN = baseBlockRes.baseN;
     this->adaptiveWin_.baseK = baseBlockRes.baseK;
     this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+
+    const uint64_t outputBaseN = this->adaptiveWin_.baseN / SITU_CONCAT_N_FACTOR;
+    const uint64_t baseMAlign = this->inputParams_.transA ? GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE,
+                                                                                    this->inputParams_.aDtype) :
+                                                            CUBE_BLOCK;
+    const uint64_t maxBaseM = ops::FloorAlign(SITU_MAX_SINGLE_MN / outputBaseN, baseMAlign);
+    this->adaptiveWin_.baseM = std::min(this->adaptiveWin_.baseM, maxBaseM);
+    
+    this->adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
 }
 
 template <typename BaseT>
 uint64_t QuantMatmulSituQuantHelper<BaseT>::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
-    return this->inputParams_.transB ? MX_BASEN_ALIGN : GetShapeWithDataType(innerAlignSize, this->inputParams_.bDtype);
+    constexpr uint64_t SITU_BRANCH_COUNT = 2UL;
+    constexpr uint64_t SITU_N_ALIGN = 64UL;
+    return SITU_BRANCH_COUNT * SITU_N_ALIGN;
 }
 
 template <typename BaseT>

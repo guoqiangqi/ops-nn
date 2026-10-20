@@ -55,6 +55,29 @@ int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
     return groups;
 }
 
+static bool IsTransposeLastTwoDims(const at::Tensor& tensor)
+{
+    if (tensor.dim() < 2 || tensor.dim() > 6) {
+        return false;
+    }
+    int64_t dim1 = tensor.dim() - 1;
+    int64_t dim2 = tensor.dim() - 2;
+    if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2)) {
+        int64_t tmpNxD = tensor.size(dim1) * tensor.size(dim2);
+        for (int64_t batchDim = tensor.dim() - 3; batchDim >= 0; batchDim--) {
+            if (tensor.stride(batchDim) != tmpNxD) {
+                return false;
+            }
+            tmpNxD *= tensor.size(batchDim);
+        }
+        if (tensor.size(dim1) == 1 && tensor.size(dim2) == 1) {
+            return false;
+        }
+        return true;
+    }
+    return false;
+}
+
 // 当前算子通路只支持非转置形态：transpose 标志固定 false，M/N 与 aclnn 侧推导口径一致。
 constexpr bool TRANSPOSE_X1 = false;
 constexpr bool TRANSPOSE_X2 = false;
@@ -73,17 +96,30 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetOutputSize(const at::Tensor& x1, co
     auto x1_dim_num = x1.dim();
     auto x2_dim_num = x2.dim();
 
-    int64_t m = x1.size(x1_dim_num - 2);
-    int64_t n_full = x2.size(x2_dim_num - 1);
+    int64_t x1_a = x1.size(x1_dim_num - 2);
+    int64_t x2_b = x2.size(x2_dim_num - 1);
+
+    int64_t m = 0;
+    int64_t n = 0;
+
     if (isMXFP4) {
-        n_full *= FP4_IN_INT8;
-        TORCH_CHECK(n_full % 4 == 0,
-                    "fused x2 logical inner dim must be divisible by 4 when inputs are FLOAT4_E2M1, but got ", n_full);
+        bool transX1 = IsTransposeLastTwoDims(x1);
+        bool transX2 = IsTransposeLastTwoDims(x2);
+        m = !transX1 ? x1_a : x1_a * FP4_IN_INT8;
+        n = transX2 ? x2_b : x2_b * FP4_IN_INT8;
     } else {
-        TORCH_CHECK(n_full % 2 == 0, "fused x2 inner dim must be even, but got ", n_full);
+        m = x1_a;
+        n = x2_b;
+    }
+
+    if (isMXFP4) {
+        TORCH_CHECK(n % 4 == 0,
+                    "fused x2 logical inner dim must be divisible by 4 when inputs are FLOAT4_E2M1, but got ", n);
+    } else {
+        TORCH_CHECK(n % 2 == 0, "fused x2 inner dim must be even, but got ", n);
     }
     // situ 融合权重布局：逻辑 x2 = [k, 2n]，输出逻辑 N 为融合宽度的一半。
-    int64_t n = n_full / 2;
+    n = n / 2;
 
     c10::SmallVector<int64_t, op_infer::SIZE> output_size;
     auto x1_batch_num = x1_dim_num - 2;
