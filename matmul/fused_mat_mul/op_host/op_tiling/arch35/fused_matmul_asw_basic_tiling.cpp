@@ -277,20 +277,30 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
     if (opType == "gelu_erf" || opType == "gelu_tanh") {
         // GELU Basic fallback uses no full load and ON_THE_FLY.
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
             .SetModel(MatMulV3Model::BASIC)
             .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+            .SetApiLevel(apiLevel)
             .GetTilingKey();
     }
+    if ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV) {
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetFullLoad(fullLoad_)
+            .SetModel(MatMulV3Model::BASIC)
+            .SetL0C2Out(l0C2Out_)
+            .SetApiLevel(apiLevel)
+            .GetTilingKey();
+    }
+
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(l0C2Out_)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel)
         .GetTilingKey();
 }
 
