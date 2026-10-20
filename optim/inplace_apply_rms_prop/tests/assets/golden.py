@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import ml_dtypes
 import numpy as np
 import torch
 
@@ -32,8 +33,6 @@ def _dtype_name(value):
 
 def _numpy_dtype(dtype_name):
     if dtype_name == "bfloat16":
-        import ml_dtypes
-
         return ml_dtypes.bfloat16
     return np.dtype(dtype_name)
 
@@ -63,32 +62,60 @@ def _to_torch(value):
     return torch.from_numpy(np.ascontiguousarray(array))
 
 
-def inplace_apply_rms_prop_golden(var, ms, mom, lr, rho, momentum, epsilon, grad):
+def inplace_apply_rms_prop_golden(
+    var, ms, mom, lr, rho, momentum, epsilon, grad, output_dtype=None
+):
+    """PyTorch operator composition used by the NumPy-facing golden path."""
+    source_dtype = _dtype_name(var)
+    target_dtype_name = output_dtype or source_dtype
+    target_dtype = _numpy_dtype(target_dtype_name)
     if np.asarray(var).size == 0:
-        return [np.asarray(value).copy() for value in (var, ms, mom)]
+        return [
+            np.asarray(value).astype(target_dtype, copy=True)
+            for value in (var, ms, mom)
+        ]
 
-    target_dtype_name = _dtype_name(var)
     var_tensor, ms_tensor, mom_tensor, grad_tensor = map(
         _to_torch, (var, ms, mom, grad)
     )
-    scalar_tensors = tuple(
-        _to_torch(value).reshape(-1)[0] for value in (lr, rho, momentum, epsilon)
-    )
-    if target_dtype_name in ("float16", "bfloat16"):
+    if var_tensor.dtype in (torch.float16, torch.bfloat16):
         var_tensor = var_tensor.float()
         ms_tensor = ms_tensor.float()
         mom_tensor = mom_tensor.float()
         grad_tensor = grad_tensor.float()
-    outputs = _torch_rms_prop(
-        var_tensor, ms_tensor, mom_tensor, *scalar_tensors, grad_tensor
+
+    lr_value = _to_torch(lr).reshape(-1)[0].to(var_tensor.dtype)
+    rho_value = _to_torch(rho).reshape(-1)[0].to(var_tensor.dtype)
+    momentum_value = _to_torch(momentum).reshape(-1)[0].to(var_tensor.dtype)
+    epsilon_value = _to_torch(epsilon).reshape(-1)[0].to(var_tensor.dtype)
+    epsilon_floor = torch.tensor(
+        torch.finfo(torch.float32).tiny, dtype=var_tensor.dtype
     )
+    epsilon_value = torch.where(
+        epsilon_value > epsilon_floor, epsilon_value, epsilon_floor
+    )
+
+    # Keep the algebraic order used by the kernel. torch.lerp computes
+    # grad^2 + rho * (ms - grad^2), which is mathematically equivalent but
+    # can produce amplified var/mom differences after sqrt and division.
+    ms_out = torch.add(
+        torch.mul(ms_tensor, rho_value),
+        torch.mul(torch.square(grad_tensor), 1.0 - rho_value),
+    )
+    denominator = torch.sqrt(torch.add(ms_out, epsilon_value))
+    mom_out = torch.add(
+        torch.mul(mom_tensor, momentum_value),
+        torch.div(torch.mul(grad_tensor, lr_value), denominator),
+    )
+    var_out = torch.sub(var_tensor, mom_out)
     return [
-        np.asarray(value.detach().cpu().numpy(), dtype=_numpy_dtype(target_dtype_name))
-        for value in outputs
+        value.detach().cpu().numpy().astype(target_dtype, copy=False)
+        for value in (var_out, ms_out, mom_out)
     ]
 
 
 def _torch_rms_prop(var, ms, mom, lr, rho, momentum, epsilon, grad):
+    """Independent GPU composition used by the remote third-party provider."""
     target_dtype = var.dtype
     if target_dtype in (torch.float16, torch.bfloat16):
         var = var.float()
@@ -116,6 +143,8 @@ def _torch_rms_prop(var, ms, mom, lr, rho, momentum, epsilon, grad):
 
 
 class _TorchRMSPropCompose:
+    """Eager PyTorch composition used as the independent GPU baseline."""
+
     def __init__(self, use_locking=False, **kwargs):
         del use_locking, kwargs
 
@@ -125,6 +154,8 @@ class _TorchRMSPropCompose:
 
 
 class InplaceApplyRMSPropKernelSpec:
+    """Shared TestSpec for the kernel and GE IR invocation paths."""
+
     @staticmethod
     def golden(
         var,
@@ -138,9 +169,13 @@ class InplaceApplyRMSPropKernelSpec:
         use_locking=False,
         **kwargs,
     ):
+        output_dtypes = kwargs.get("output_dtypes") or []
+        output_dtype = None
+        if output_dtypes:
+            output_dtype = _normalize_dtype_name(output_dtypes[0])
         del use_locking
         return inplace_apply_rms_prop_golden(
-            var, ms, mom, lr, rho, momentum, epsilon, grad
+            var, ms, mom, lr, rho, momentum, epsilon, grad, output_dtype=output_dtype
         )
 
     third_party = {"torch": _TorchRMSPropCompose}

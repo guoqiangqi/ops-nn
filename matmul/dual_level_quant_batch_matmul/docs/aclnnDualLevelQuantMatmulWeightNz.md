@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：不支持
+- <term>Atlas 推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -116,7 +116,6 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
           <ul>
             <li>不支持空Tensor。</li>
             <li>仅支持转置。</li>
-            <li>要求使用INT8数据类型传入，一个int8数据包含2个float4_e2m1数据。</li>
           </ul>
         </td>
         <td>FLOAT4_E2M1</td>
@@ -140,6 +139,21 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
+        <td>x1Level1Scale(aclTensor*)</td>
+        <td>输入</td>
+        <td>x1的二级量化参数的缩放因子，对应公式的x1Level1Scale。</td>
+        <td>
+          <ul>
+            <li>不支持空Tensor。</li>
+            <li>仅支持非转置。</li>
+          </ul>
+        </td>
+        <td>FLOAT8_E8M0</td>
+        <td>ND</td>
+        <td>3</td>
+        <td>-</td>
+      </tr>
+      <tr>
         <td>x2Level0Scale(aclTensor*)</td>
         <td>输入</td>
         <td>x2的一级量化参数的缩放因子，对应公式的x2Level0Scale。</td>
@@ -155,21 +169,6 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
         <td>-</td>
       </tr>
       <tr>
-        <td>x1Level1Scale(aclTensor*)</td>
-        <td>输入</td>
-        <td>x1的二级量化参数的缩放因子，对应公式的x1Level1Scale。</td>
-        <td>
-          <ul>
-            <li>不支持空Tensor。</li>
-            <li>仅支持非转置。</li>
-          </ul>
-        </td>
-        <td>FLOAT8_E8M0</td>
-        <td>ND、NCL</td>
-        <td>3</td>
-        <td>-</td>
-      </tr>
-      <tr>
         <td>x2Level1Scale(aclTensor*)</td>
         <td>输入</td>
         <td>x2的二级量化参数的缩放因子，对应公式的x2Level1Scale。</td>
@@ -180,7 +179,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
          </ul>
         </td>
         <td>FLOAT8_E8M0</td>
-        <td>ND、NCL</td>
+        <td>ND</td>
         <td>3</td>
         <td>-</td>
       </tr>
@@ -249,7 +248,7 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td>out(aclTensor)</td>
         <td>输出</td>
-        <td>矩阵计算的输出out。</td>
+        <td>举证计算的输出out。</td>
         <td>
           <ul>
             <li>不支持空Tensor。</li>
@@ -308,13 +307,13 @@ aclnnStatus aclnnDualLevelQuantMatmulWeightNz(
       <tr>
         <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
         <td rowspan="5">161002</td>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale是空tensor。</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize是空tensor。</td>
       </tr>
       <tr>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out的数据类型和数据格式不在支持的范围之内。</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
-        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale或out的shape不满足校验条件。</td>
+        <td>x1、x2、x1Level0Scale、x1Level1Scale、x2Level0Scale、x2Level1Scale、level0GroupSize、level1GroupSize或out的shape不满足校验条件。</td>
       </tr>
       <tr>
         <td>传入的level0GroupSize或level1GroupSize不满足校验条件。</td>

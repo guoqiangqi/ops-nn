@@ -144,22 +144,21 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     }
     auto attrs = tilingContext->GetAttrs();
     if (attrs == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "attrs", "null", "non-empty value");
+        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "attrs", "null", "non_empty_value");
         return false;
     }
     const int64_t* vocabStartPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_START_INDEX);
     const int64_t* vocabEndPtr = attrs->GetAttrPointer<int64_t>(ATTR_VOCAB_END_INDEX);
     if (vocabStartPtr == nullptr || vocabEndPtr == nullptr) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(tilingContext->GetNodeName(), "vocab_start_index, vocab_end_index",
-                                               "nullptr", "vocab_start_index and vocab_end_index must not be nullptr");
+        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_start_index/vocab_end_index", "nullptr",
+                                  "not nullptr");
         return false;
     }
     vocabStart_ = *vocabStartPtr;
     vocabEnd_ = *vocabEndPtr;
     if (vocabEnd_ <= vocabStart_) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "vocab_end_index",
-                                              std::to_string(vocabEnd_).c_str(),
-                                              "it must be greater than vocab_start_index");
+        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_end_index", std::to_string(vocabEnd_).c_str(),
+                                  "larger than vocab_start_index");
         return false;
     }
 
@@ -177,7 +176,8 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
                                      std::to_string(logitsDim).c_str(), "2D or 3D");
         return false;
     }
-    // 空 tensor 校验：本算子不支持任一输入任一维为 0 的空 tensor
+    // 空 tensor 校验：本算子不支持任一输入任一维为 0 的空 tensor（现有 N/V_local 范围检查
+    //   虽会间接拦截，但此处显式校验并给出明确错误信息）
     auto CheckInputNotEmpty = [&](const auto& shape, const char* name) -> bool {
         for (size_t i = 0; i < shape.GetDimNum(); ++i) {
             if (shape.GetDim(i) <= NUM_ZERO) {
@@ -218,9 +218,8 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
         return false;
     }
     if (vocabEnd_ - vocabStart_ != vLocal) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "vocab_end_index",
-                                              std::to_string(vocabEnd_).c_str(),
-                                              "it must equal vocab_start_index + V_local");
+        OP_LOGE_WITH_INVALID_ATTR(tilingContext->GetNodeName(), "vocab_end_index", std::to_string(vocabEnd_).c_str(),
+                                  "vocab_start_index + V_local");
         return false;
     }
 

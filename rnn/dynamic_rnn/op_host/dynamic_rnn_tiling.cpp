@@ -129,21 +129,21 @@ bool DynamicRNNTiling::CheckParamsShape(gert::TilingContext* context)
 {
     // get input shape
     auto xInput = context->GetInputShape(0);
-    OP_CHECK_IF(xInput == nullptr, ReportNullPtrWithContext(context, "xInput"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, xInput, false);
     auto xShape = xInput->GetStorageShape();
     // get wight shape
     auto wInput = context->GetInputShape(1);
-    OP_CHECK_IF(wInput == nullptr, ReportNullPtrWithContext(context, "wInput"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, wInput, false);
     auto wShape = wInput->GetStorageShape();
 
     // get bias shape
     auto bInput = context->GetInputShape(2);
-    OP_CHECK_IF(bInput == nullptr, ReportNullPtrWithContext(context, "bInput"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, bInput, false);
     auto bShape = bInput->GetStorageShape();
 
     // get output y shape
     auto outputY = context->GetOutputShape(0);
-    OP_CHECK_IF(outputY == nullptr, ReportNullPtrWithContext(context, "outputY"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, outputY, false);
     auto outputShape = outputY->GetStorageShape();
 
     // check dim num
@@ -185,7 +185,7 @@ bool DynamicRNNTiling::CheckInitParamsShape(gert::TilingContext* context)
 
     // get output y shape
     auto outputY = context->GetOutputShape(0);
-    OP_CHECK_IF(outputY == nullptr, ReportNullPtrWithContext(context, "outputY"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, outputY, false);
     auto outputShape = outputY->GetStorageShape();
 
     OP_CHECK_IF(outputShape.GetDimNum() != 3,
@@ -238,19 +238,19 @@ bool DynamicRNNTiling::CheckAttrTiling(gert::TilingContext* context)
 {
     // get attr
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, ReportNullPtrWithContext(context, "attrs"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, attrs, false);
     const int* numProj = attrs->GetAttrPointer<int>(6);
-    OP_CHECK_IF(numProj == nullptr, ReportNullPtrWithContext(context, "numProj"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, numProj, false);
     const bool* timeMajor = attrs->GetAttrPointer<bool>(7);
-    OP_CHECK_IF(timeMajor == nullptr, ReportNullPtrWithContext(context, "timeMajor"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, timeMajor, false);
     const char* activation = attrs->GetAttrPointer<char>(8);
-    OP_CHECK_IF(activation == nullptr, ReportNullPtrWithContext(context, "activation"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, activation, false);
     const float* forgetBias = attrs->GetAttrPointer<float>(9);
-    OP_CHECK_IF(forgetBias == nullptr, ReportNullPtrWithContext(context, "forgetBias"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, forgetBias, false);
     const char* gateOrder = attrs->GetAttrPointer<char>(10);
-    OP_CHECK_IF(gateOrder == nullptr, ReportNullPtrWithContext(context, "gateOrder"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, gateOrder, false);
     const bool* isTraining = attrs->GetAttrPointer<bool>(11);
-    OP_CHECK_IF(isTraining == nullptr, ReportNullPtrWithContext(context, "isTraining"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, isTraining, false);
 
     OP_CHECK_IF(*numProj != 0,
                 OP_LOGE(context->GetNodeName(), "Dynamicrnn attr num_proj only support 0, please check."),
@@ -275,19 +275,19 @@ bool DynamicRNNTiling::CheckAttrOps(gert::TilingContext* context)
 {
     // get attr
     auto attrs = context->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, ReportNullPtrWithContext(context, "attrs"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, attrs, false);
     const char* cellType = attrs->GetAttrPointer<char>(0);
-    OP_CHECK_IF(cellType == nullptr, ReportNullPtrWithContext(context, "cellType"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, cellType, false);
     const char* direction = attrs->GetAttrPointer<char>(1);
-    OP_CHECK_IF(direction == nullptr, ReportNullPtrWithContext(context, "direction"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, direction, false);
     const int* cellDepth = attrs->GetAttrPointer<int>(2);
-    OP_CHECK_IF(cellDepth == nullptr, ReportNullPtrWithContext(context, "cellDepth"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, cellDepth, false);
     const bool* usePeephole = attrs->GetAttrPointer<bool>(3);
-    OP_CHECK_IF(usePeephole == nullptr, ReportNullPtrWithContext(context, "usePeephole"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, usePeephole, false);
     const float* keepProb = attrs->GetAttrPointer<float>(4);
-    OP_CHECK_IF(keepProb == nullptr, ReportNullPtrWithContext(context, "keepProb"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, keepProb, false);
     const float* cellClip = attrs->GetAttrPointer<float>(5);
-    OP_CHECK_IF(cellClip == nullptr, ReportNullPtrWithContext(context, "cellClip"), return false);
+    OPS_CHECK_NULL_WITH_CONTEXT_RET(context, cellClip, false);
 
     OP_CHECK_IF(*cellDepth != 1,
                 OP_LOGE(context->GetNodeName(), "Dynamicrnn attr cell_depth only support 1, please check."),

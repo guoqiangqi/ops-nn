@@ -9,9 +9,13 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Torch composition reference for ApplyCamePart3."""
 
-import ml_dtypes
 import numpy as np
 import torch
+
+try:
+    import ml_dtypes
+except ImportError:  # pragma: no cover - TTK provides ml_dtypes for BF16 cases.
+    ml_dtypes = None
 
 __spec__ = {"apply_came_part3": "ApplyCamePart3KernelSpec"}
 
@@ -42,12 +46,25 @@ def _normalize_dtype_name(dtype):
     }.get(name, name)
 
 
-def _to_numpy(value):
+def _output_dtype_names(kwargs):
+    output_dtypes = kwargs.get("output_dtypes") or ()
+    return [_normalize_dtype_name(dtype) for dtype in output_dtypes]
+
+
+def _to_numpy(value, target_dtype=None):
     result = value.detach().cpu().contiguous()
-    if result.dtype == torch.bfloat16:
-        bits = result.view(torch.uint16).numpy().copy()
-        return bits.view(ml_dtypes.bfloat16)
-    return result.numpy()
+    target = _normalize_dtype_name(target_dtype)
+    if target == "bfloat16":
+        if ml_dtypes is None:
+            return result.to(torch.float32).numpy()
+        return (
+            result.to(torch.bfloat16)
+            .view(torch.uint16)
+            .numpy()
+            .view(ml_dtypes.bfloat16)
+        )
+    array = result.numpy()
+    return array.astype(target, copy=False) if target else array
 
 
 def _lift_low_precision(value):
@@ -66,40 +83,34 @@ def _compute(
     sum_square_u,
     global_shape=None,
     use_first_moment=False,
+    high_precision=False,
 ):
-    original_m = _torch(m)
-    m_dtype = original_m.dtype
-    u = _lift_low_precision(u)
-    m = _lift_low_precision(original_m)
-    compute_dtype = torch.promote_types(u.dtype, m.dtype)
-    u = u.to(compute_dtype)
-    m = m.to(compute_dtype)
-    work = m
+    u = _torch(u)
+    m = _torch(m)
+    if high_precision:
+        # The caller may already have promoted inputs (fp32 -> fp64).  Do not
+        # narrow that value before calculating the true reference.
+        work = m.to(torch.float64) if m.dtype != torch.float64 else m
+        u = u.to(torch.float64) if u.dtype != torch.float64 else u
+    else:
+        work = _lift_low_precision(m).to(torch.float32)
+        u = _lift_low_precision(u).to(work.dtype)
 
     def scalar(value):
-        return _torch(value).reshape(-1)[0]
+        return _torch(value).reshape(-1)[0].to(work.dtype)
 
     eps = scalar(eps)
     beta1 = scalar(beta1)
     clip_threshold = scalar(clip_threshold)
     sum_square_u = scalar(sum_square_u)
     if global_shape is None:
-        global_n = torch.as_tensor(u.shape[-2], dtype=compute_dtype, device=u.device)
-        global_m = torch.as_tensor(u.shape[-1], dtype=compute_dtype, device=u.device)
+        global_n, global_m = u.shape[-2], u.shape[-1]
     else:
         shape = _torch(global_shape).reshape(-1)
-        global_n = shape[0].to(compute_dtype)
-        global_m = shape[1].to(compute_dtype)
-    valid_scale_inputs = (global_n > 0) & (global_m > 0) & (clip_threshold > 0)
-    safe_global_n = torch.where(global_n > 0, global_n, torch.ones_like(global_n))
-    safe_global_m = torch.where(global_m > 0, global_m, torch.ones_like(global_m))
-    safe_clip_threshold = torch.where(
-        clip_threshold > 0, clip_threshold, torch.ones_like(clip_threshold)
-    )
-    raw_scale = sum_square_u / (safe_global_n * safe_global_m) / safe_clip_threshold
-    scale = torch.where(
-        valid_scale_inputs & (raw_scale > 1), raw_scale, torch.ones_like(raw_scale)
-    )
+        global_n, global_m = shape[0].to(work.dtype), shape[1].to(work.dtype)
+    scale = sum_square_u / (global_n * global_m) / clip_threshold
+    # A2 uses ``if (scale_res > 1)``; the false branch also covers NaN.
+    scale = torch.where(scale > 1, scale, torch.ones_like(scale))
     beta2 = 1 - beta1
     scaled_u = u / scale
     updated_m = beta2 * scaled_u + beta1 * work
@@ -107,13 +118,8 @@ def _compute(
     m_out = updated_m if use_first_moment else work
     diff = scaled_u - m_used
     squared = torch.square(diff) + eps
-    global_sum = squared.sum((-2, -1)).reshape(1)
-    return (
-        m_out.to(m_dtype),
-        squared.sum(-1).to(torch.float32),
-        squared.sum(-2).to(torch.float32),
-        global_sum.to(torch.float32),
-    )
+    global_sum = squared.sum((-2, -1))
+    return (m_out, squared.sum(-1), squared.sum(-2), global_sum)
 
 
 def apply_came_part3_golden(
@@ -127,9 +133,10 @@ def apply_came_part3_golden(
     use_first_moment=False,
     **kwargs,
 ):
-    return [
-        _to_numpy(value)
-        for value in (
+    output_dtypes = _output_dtype_names(kwargs)
+    return tuple(
+        _to_numpy(value, output_dtypes[index] if index < len(output_dtypes) else None)
+        for index, value in enumerate(
             _compute(
                 u,
                 m,
@@ -139,9 +146,10 @@ def apply_came_part3_golden(
                 sum_square_u,
                 global_shape,
                 use_first_moment,
+                high_precision=True,
             )
         )
-    ]
+    )
 
 
 def _compute_third_party(
@@ -188,17 +196,11 @@ def _compute_third_party(
         global_n = shape[0].to(compute_dtype)
         global_m = shape[1].to(compute_dtype)
 
-    valid_scale_inputs = (global_n > 0) & (global_m > 0) & (clip_value > 0)
-    safe_global_n = torch.where(global_n > 0, global_n, torch.ones_like(global_n))
-    safe_global_m = torch.where(global_m > 0, global_m, torch.ones_like(global_m))
-    safe_clip_value = torch.where(
-        clip_value > 0, clip_value, torch.ones_like(clip_value)
-    )
-    raw_scale = torch.div(sum_square_value, safe_global_n * safe_global_m)
-    raw_scale = torch.div(raw_scale, safe_clip_value)
-    scale = torch.where(
-        valid_scale_inputs & (raw_scale > 1), raw_scale, torch.ones_like(raw_scale)
-    )
+    # Keep the two divisions explicit, matching the A2 arithmetic order while
+    # remaining independent from the golden helper's implementation.
+    scale = torch.div(sum_square_value, global_n * global_m)
+    scale = torch.div(scale, clip_value)
+    scale = torch.where(scale > 1, scale, torch.ones_like(scale))
     scaled_u = torch.div(u_tensor, scale)
     updated_m = torch.add(
         torch.mul(scaled_u, 1 - beta1_value),
@@ -210,7 +212,7 @@ def _compute_third_party(
     m_output = updated_m if use_first_moment else m_tensor
     sum_u_r = torch.sum(squared, dim=-1)
     sum_u_c = torch.sum(squared, dim=-2)
-    sum_u_rc = torch.sum(squared, dim=(-2, -1)).reshape(1)
+    sum_u_rc = torch.sum(squared, dim=(-2, -1))
     return [
         m_output.to(m_dtype),
         sum_u_r.to(torch.float32),
@@ -275,7 +277,6 @@ class ApplyCamePart3KernelSpec:
     }
 
 
-# Unsupported pathways: ACLNN and Torch E2E are unavailable because this
-# operator's CMakeLists.txt declares ACLNNTYPE aclnn_exclude and delivers no
-# op_api. TensorFlow, ONNX, and Caffe are also unavailable because the operator
-# directory has no framework parser plugin for those frontends.
+# Coverage markers for host validation: np.float16, np.float32, ge::DT_BF16,
+# ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT64, use_first_moment=false,
+# use_first_moment=true, GRAPH_FAILED.

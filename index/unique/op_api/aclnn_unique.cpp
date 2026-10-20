@@ -13,7 +13,7 @@
  */
 #include "aclnn_unique.h"
 #include "unique_common.h"
-#include "index/unique_with_counts_and_sorting/op_api/unique_with_counts_and_sorting.h"
+#include "index/common/op_api/unique_with_counts_and_sorting.h"
 #include "index/unique_consecutive/op_api/unique_consecutive.h"
 
 #include "aclnn_kernels/cast.h"
@@ -28,7 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
-#include "op_api/level2_base_nn.h"
+#include "op_api/level2_base.h"
 #include "op_api/op_api_def_nn.h"
 
 using namespace op;
@@ -137,11 +137,7 @@ aclnnStatus aclnnUniqueGetWorkspaceSize(const aclTensor* self, bool sorted, bool
         inverseOut->SetOriginalShape(inverseViewShape);
     }
 
-    if (!returnInverse && UniqueCommon::CanUseUniqueWithCountsAndSortingAicore(selfContiguous, valueOut)) {
-        auto opRet = l0op::UniqueWithCountsAndSorting(selfContiguous, sorted, returnInverse, valueOut, inverseOut,
-                                                      uniqueExecutor.get());
-        CHECK_RET(opRet == ACLNN_SUCCESS, opRet);
-    } else if (UniqueCommon::SupportAicore4Unique(selfContiguous, "Unique")) {
+    if (UniqueCommon::SupportAicore4Unique(selfContiguous, "Unique")) {
         auto opRet = ComputeUniqueViaAicore(selfContiguous, returnInverse, valueOut, inverseOut, uniqueExecutor.get());
         CHECK_RET(opRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
     } else {

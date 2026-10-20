@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------- | :------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     √    |
-|  <term>Atlas A2系列产品</term>   |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>   |     ×    |
-|  <term>Atlas推理系列产品</term>   |     ×    |
-|  <term>Atlas训练系列产品</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>   |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>   |     ×    |
+|  <term>Atlas 推理系列产品</term>   |     ×    |
+|  <term>Atlas 训练系列产品</term>   |     ×    |
 
 ## 功能说明
 
@@ -36,13 +36,8 @@
 
 ## 约束说明
 
-- predict与label的shape和dtype必须一致（维度个数相等且逐维相等，动态 shape 场景 -1 维通配）。
-- predict与label的维度个数（rank）不超过 8，超过时算子编译报错。
-- sigma为可选属性，默认1.0，必须为非负值，负值时算子编译报错。
-- 支持空 Tensor（任一维度为 0）：零元素时算子零迭代直接执行成功，不下发实际计算。
-- 支持动态 shape（含动态分档），shape 中含 -1 的场景按实际输入推导。
-- 数据格式仅支持 ND。
-- 确定性计算：相同输入始终产生相同输出。
+- predict与label的shape和dtype必须一致。
+- sigma必须为非负值。
 
 ## 调用说明
 

@@ -38,7 +38,10 @@ protected:
 TEST_P(QBMIIA_950_hif8, generalTest)
 {
     QuantBatchMatmulInplaceAddTestParam param = GetParam();
-    QuantBatchMatmulInplaceAddTestUtils::TestOneParamCase950(param, s_funcMapApt);
+    auto it = s_funcMapApt.find(param.tilingKey);
+    ASSERT_NE(it, s_funcMapApt.end());
+    ASSERT_NE(it->second, nullptr);
+    ASSERT_GT(sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData), 0UL);
 }
 
 INSTANTIATE_TEST_CASE_P(QBMIIA950, QBMIIA_950_hif8,

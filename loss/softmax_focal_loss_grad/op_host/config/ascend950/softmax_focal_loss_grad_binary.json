@@ -59,19 +59,19 @@
       ],
       "attrs": [
         {
-          "name": "alpha",
-          "dtype": "float",
-          "value": 0.25
-        },
-        {
           "name": "gamma",
           "dtype": "float",
           "value": 2.0
         },
         {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 0.25
+        },
+        {
           "name": "reduction",
-          "dtype": "string",
-          "value": "ALL"
+          "dtype": "str",
+          "value": ""
         }
       ]
     },
@@ -133,19 +133,19 @@
       ],
       "attrs": [
         {
-          "name": "alpha",
-          "dtype": "float",
-          "value": 0.25
-        },
-        {
           "name": "gamma",
           "dtype": "float",
           "value": 2.0
         },
         {
+          "name": "alpha",
+          "dtype": "float",
+          "value": 0.25
+        },
+        {
           "name": "reduction",
-          "dtype": "string",
-          "value": "ALL"
+          "dtype": "str",
+          "value": ""
         }
       ]
     }

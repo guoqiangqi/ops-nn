@@ -1,24 +1,26 @@
 # aclnnAddLayerNormGrad
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm_grad)
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
+- <term>Atlas 推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：不支持
+- <term>Atlas 训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -283,7 +285,7 @@ aclnnStatus aclnnAddLayerNormGrad(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas推理系列产品</term>：参数`dy`、`x1`、`x2`、`gamma`、`dsumOptional`、`dxOut`的数据类型不支持BFLOAT16。
+  - <term>Atlas 推理系列产品</term>：参数`dy`、`x1`、`x2`、`gamma`、`dsumOptional`、`dxOut`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
@@ -366,10 +368,10 @@ aclnnStatus aclnnAddLayerNormGrad(
   - 数据类型支持
 
     <!-- npu="310p" id8 -->
-    - <term>Atlas推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
+    - <term>Atlas 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16。
     <!-- end id8 -->
     <!-- npu="A3,910b" id9 -->
-    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：dy、x1、x2、gamma、dsumOptional、dxOut支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
     - rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
   - 数据格式支持：ND。
@@ -493,15 +495,15 @@ int main()
     aclTensor* outputpdgamma = nullptr;
     aclTensor* outputpdbeta = nullptr;
     std::vector<float> dyHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<float> x1HostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<float> x2HostData = {2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8, 8};
-    std::vector<float> rstdHostData = {0, 1, 2};
-    std::vector<float> meanHostData = {0, 1, 2};
-    std::vector<float> gammaHostData = {0, 1, 2, 3};
-    std::vector<float> dsumOptionalHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<float> outputpdxHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-    std::vector<float> outputpdgammaHostData = {0, 1, 2, 3};
-    std::vector<float> outputpdbetaHostData = {0, 1, 2, 3};
+    std::vector<int32_t> x1HostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int32_t> x2HostData = {2, 2, 2, 4, 4, 4, 6, 6, 6, 8, 8, 8};
+    std::vector<int32_t> rstdHostData = {0, 1, 2};
+    std::vector<int32_t> meanHostData = {0, 1, 2};
+    std::vector<int32_t> gammaHostData = {0, 1, 2, 3};
+    std::vector<int32_t> dsumOptionalHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int32_t> outputpdxHostData = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<int32_t> outputpdgammaHostData = {0, 1, 2, 3};
+    std::vector<int32_t> outputpdbetaHostData = {0, 1, 2, 3};
 
     // 创建self aclTensor
     ret = CreateAclTensor(dyHostData, dyShape, &dyDeviceAddr, aclDataType::ACL_FLOAT, &dy);

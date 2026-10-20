@@ -25,11 +25,11 @@
 
 1. 进入开源项目，单击“`CANNLab`”按钮，使用已认证过的华为云账号登录。若未注册或认证，请根据页面提示进行注册和认证。
 
-   <img src="../figures/cloud_ide.png" alt="云平台"  width="750px" height="85px">
+   <img src="../figures/cloudIDE.png" alt="云平台"  width="750px" height="85px">
 
 2. 根据页面提示创建NPU环境并配置规格，启动云开发环境后，单击“`连接 > WebIDE`”进入一站式开发平台。当前开源项目资源默认在`/mnt/workspace/gitCode`目录。
 
-   <img src="../figures/web_ide.png" alt="云平台"  width="1000px" height="150px">
+   <img src="../figures/webIDE.png" alt="云平台"  width="1000px" height="150px">
 
 ### 方式2：Docker部署
 
@@ -122,7 +122,7 @@
     下载与CANN版本配套的分支源码，命令如下，`${tag_version}`替换为分支标签名。
 
     ```bash
-    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git && cd ops-nn
+    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
     ```
 
 2. 安装依赖。
@@ -133,18 +133,10 @@
     bash install_deps.sh
     ```
 
-    再根据使用场景安装Python三方库依赖：
-
-    - 仅编译项目时，安装项目根目录`requirements.txt`中的依赖。
+    再通过项目根目录`requirements.txt`继续安装python三方库依赖，命令如下。
 
     ```bash
     pip3 install -r requirements.txt
-    ```
-
-    - 执行UT用例时，安装`tests/requirements.txt`中的依赖。该文件已包含项目根目录`requirements.txt`中的依赖约束，无需重复执行上述命令。
-
-    ```bash
-    pip3 install -r tests/requirements.txt
     ```
 
 ## 环境验证

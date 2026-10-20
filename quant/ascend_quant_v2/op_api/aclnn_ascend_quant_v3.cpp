@@ -99,15 +99,11 @@ static const std::initializer_list<DataType>& GetScaleOffsetDtypeSupportList()
     }
 }
 
-static inline bool CheckNotNull(const aclTensor* x, const aclTensor* scale, const char* roundMode, const aclTensor* y)
+static inline bool CheckNotNull(const aclTensor* x, const aclTensor* scale, const aclTensor* y)
 {
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(scale, return false);
     OP_CHECK_NULL(y, return false);
-    if (roundMode == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "roundMode cannot be nullptr");
-        return false;
-    }
     return true;
 }
 
@@ -202,7 +198,10 @@ static bool CheckDim(const aclTensor* x, const aclTensor* scale, const aclTensor
 static bool CheckInt32OutputShape(const aclTensor* x, const aclTensor* y)
 {
     int64_t dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
-    // dimNum 不可能小于 1：0 维 x 已在 CheckParams 的 CheckInputScalar 中先行拦截
+    if (dimNum == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x does not support scalar.");
+        return false;
+    }
     int64_t dimInput = x->GetViewShape().GetDim(dimNum - 1);
     int64_t dimOutput = y->GetViewShape().GetDim(dimNum - 1);
     // check last dim
@@ -230,7 +229,10 @@ static bool CheckInt32OutputShape(const aclTensor* x, const aclTensor* y)
 static bool CheckInt4LastDim(const aclTensor* x)
 {
     int64_t dimNum = static_cast<int64_t>(x->GetViewShape().GetDimNum());
-    // dimNum 不可能小于 1：0 维 x 已在 CheckParams 的 CheckInputScalar 中先行拦截
+    if (dimNum == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input x does not support scalar.");
+        return false;
+    }
     int64_t lastDimInput = x->GetViewShape().GetDim(dimNum - 1);
     if (lastDimInput % INT4_NUMS_IN_INT8_SPACE) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "if y dtype is int4, x last dim must be divisible by 2, last dim is (%ld).",
@@ -271,6 +273,10 @@ static bool CheckShape(const aclTensor* x, const aclTensor* y, const aclTensor* 
 
 static bool CheckRoundMode(const char* roundMode, int32_t dstType)
 {
+    if (roundMode == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundMode cannot be empty");
+        return false;
+    }
     const std::string mode = std::string(roundMode);
     if (dstType == op::DataType::DT_HIFLOAT8) {
         if (mode != "round" && mode != "hybrid") {
@@ -353,7 +359,7 @@ static aclnnStatus CheckInputScalar(const aclTensor* x)
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const aclTensor* offset,
                                const char* roundMode, int32_t dstType, int32_t axis, const aclTensor* y)
 {
-    CHECK_RET(CheckNotNull(x, scale, roundMode, y), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNotNull(x, scale, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckInputScalar(x), ACLNN_ERR_PARAM_INVALID);
 
     CHECK_RET(CheckDtypeValid(x, scale, offset, y, dstType), ACLNN_ERR_PARAM_INVALID);

@@ -36,9 +36,9 @@ protected:
 
 private:
     void Reset();
-    void UpdateTilingData();
 
-    QMMIA::QbmmiaWithoutBatchTilingData withoutBatchTilingData_;
+    QMMIA::QuantBatchMatmulInplaceAddTilingData tilingDataSelf_;
+    QMMIA::QuantBatchMatmulInplaceAddTilingData& tilingData_;
 };
 
 } // namespace optiling

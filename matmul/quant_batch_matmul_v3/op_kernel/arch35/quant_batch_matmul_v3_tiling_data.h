@@ -20,8 +20,6 @@
 
 namespace DequantBmm {
 
-constexpr uint32_t TILING_DATA_ALIGNMENT = 8U;
-
 enum class L2CacheMode : uint32_t {
     L2_CACHE_DEFAULT = 0x00,
     A_L2_CACHE_DISABLE = 0x01,
@@ -88,13 +86,6 @@ struct SlidingWindowParams {
     uint32_t nBaseTailSplitCnt = 1;
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
-    // ASW block scheduler window length (non-DAV_9201/9202: 4; DAV_9201/9202: derived from the AI core
-    // count), computed by tiling via GetAswWindowLen(npuArch, aicNum) and delivered to the kernel,
-    // replacing the kernel-side __NPU_ARCH__ based WINDOW_LEN derivation
-    // (qbmm_asw_block.h / cmct/block_scheduler_qbmm.h).
-    // Default 4 is the common-window fallback so hand-built tiling data stays valid.
-    uint32_t windowLen = 4;
-    uint32_t reserved = 0;
 };
 #pragma pack(pop)
 
@@ -185,7 +176,7 @@ static_assert(sizeof(QuantBatchMatmulV3StreamKBasicAPITilingData) % 8U == 0U,
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(TILING_DATA_ALIGNMENT) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
+struct QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;
@@ -211,6 +202,9 @@ struct alignas(TILING_DATA_ALIGNMENT) QuantBatchMatmulV3TensorAPIWithoutBatchTil
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
     uint8_t weightMustHitL2 = 1U;
+    uint8_t reserved0 = 0;
+    uint32_t reserved1 = 0;
+    uint32_t reserved2 = 0;
 };
 #pragma pack(pop)
 } // namespace DequantBmm

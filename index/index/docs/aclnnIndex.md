@@ -1,25 +1,26 @@
 # aclnnIndex
 
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/index)
 
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：支持
+- <term>Atlas 200I/500 A2 推理产品</term>：支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
+- <term>Atlas 推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：支持
+- <term>Atlas 训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -131,10 +132,10 @@ aclnnStatus aclnnIndex(
     </tbody></table>
 
   <!-- npu="910,310p" id7 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64。
+  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16、COMPLEX64。
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：不支持COMPLEX64。
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持COMPLEX64。
 
   <!-- end id8 -->
 
@@ -162,18 +163,12 @@ aclnnStatus aclnnIndex(
       <td>传入的self是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>self和out的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
       <td>self和out的数据类型不一致。</td>
-      </tr>
-      <tr>
-      <td>self为空且out非空。</td>
-      </tr>
-      <tr>
-      <td>indices中无tensor或所有tensor均为空时，out与self的shape不一致。</td>
       </tr>
     </tbody>
     </table>
@@ -226,15 +221,7 @@ aclnnStatus aclnnIndex(
 - 确定性计算：
   - aclnnIndex默认确定性实现。
 - self非0维Tensor时，indices中tensor的个数需要小于等于self的维度数，self为0维Tensor时，indices中只能有1个tensor。
-- self为空时，out必须为空，否则返回ACLNN_ERR_PARAM_INVALID。
-- indices中无tensor或所有tensor均为空时，输出为self的副本，out的shape必须与self一致，否则返回ACLNN_ERR_PARAM_INVALID。
-- indices中的各个tensor中的值不能超过self中对应维度的大小，否则会产生不可预知行为，如地址越界。
-<!-- npu="950" id9 -->
-- <term>Ascend 950PR&950DT系列产品</term>：indices各tensor之间shape需相同或满足broadcast关系。
-<!-- end id9 -->
-<!-- npu="A3,910b,310b,310p,910" id10 -->
-- 其他芯片：indices各tensor之间shape需完全相同。
-<!-- end id10 -->
+- indices中的各个tensor之间shape需相同或满足broadcast关系，且各个tensor中的值不能超过self中对应维度的大小，否则会产生不可预知行为，如地址越界。
 - indices为bool类型时，indices中各个tensor的形状必须和self对应维度的形状完全一样，并且各个tensor通过自身布尔索引过滤生成的新tensor之间shape需满足broadcast关系。
 
 ## 调用示例

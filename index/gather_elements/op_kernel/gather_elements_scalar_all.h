@@ -17,7 +17,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "gather_elements_kernel.h"
+#include "gather_elements.h"
 
 namespace AscendC {
 template <typename X_T, typename INDEX_T>

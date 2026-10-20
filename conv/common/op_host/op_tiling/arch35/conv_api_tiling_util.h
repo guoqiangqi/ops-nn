@@ -158,7 +158,7 @@ constexpr uint32_t LOAD3D_MAX_DDR2L1_SIZE = 65535;
 constexpr uint32_t LOAD3D_M_START_POS_LIMIT = 32767;
 constexpr uint32_t LOAD3D_HW_SIZE_LIMIT = 32767;
 constexpr uint32_t DATACOPYPARAMS_BURSTLEN_MAX = 65535;
-constexpr uint64_t LOAD3D_ALLPAD_VIRTUAL_LIMIT = 511;
+
 constexpr uint32_t M0 = 16;
 constexpr uint32_t N0 = 16;
 constexpr uint32_t B16_K0 = 16;
@@ -189,8 +189,6 @@ constexpr uint32_t POSTK_LIMIT = 65535;
 constexpr int8_t ROUND_MODE_RINT = 1;
 constexpr int8_t ROUND_MODE_ROUND = 2;
 constexpr int8_t ROUND_MODE_HYBRID = 3;
-
-constexpr uint32_t OPT_GROUP_ENLARGE_COEFF = 2;
 
 constexpr uint32_t FORMAT_FM_INDEX = 0;
 constexpr uint32_t FORMAT_WEIGHT_INDEX = 1;

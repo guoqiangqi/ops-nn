@@ -41,8 +41,7 @@ static inline const std::initializer_list<op::DataType>& GetAiCoreDtypeSupportLi
         case NpuArch::DAV_2201: {
             return ASCEND910B_AICORE_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201: {
+        case NpuArch::DAV_3510: {
             return ASCEND91095_AICORE_DTYPE_SUPPORT_LIST;
         }
         case NpuArch::DAV_1001: {

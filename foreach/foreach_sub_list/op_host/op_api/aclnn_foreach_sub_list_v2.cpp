@@ -15,7 +15,6 @@
 
 #include "aclnn_foreach_sub_list_v2.h"
 #include "foreach_sub_list_v2.h"
-#include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
 #include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
@@ -23,7 +22,6 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
-#include "../../foreach_utils/op_host/foreach_null_check_helper.h"
 
 using namespace op;
 
@@ -163,9 +161,24 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclTensor
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShape/CheckFormat.
-    CHECK_RET(CheckTensorListNotNull(self, "self"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(x2, "x2"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+    for (uint64_t i = 0; i < self->Size(); i++) {
+        if ((*self)[i] == nullptr) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "self[%lu] is null.", i);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    for (uint64_t i = 0; i < x2->Size(); i++) {
+        if ((*x2)[i] == nullptr) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2[%lu] is null.", i);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+    for (uint64_t i = 0; i < out->Size(); i++) {
+        if ((*out)[i] == nullptr) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out[%lu] is null.", i);
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, x2, scalar, out), ACLNN_ERR_PARAM_INVALID);
@@ -195,28 +208,33 @@ static aclnnStatus ExecForeachSubListV2GetWorkspaceSize(const aclTensorList* x1,
         return ACLNN_SUCCESS;
     }
 
-    // 输入如果非连续，需要转连续（空tensor直接用，保持索引一致）
-    auto contiguousTensorsX1 = ForeachMakeContiguousTensorList(x1, uniqueExecutor.get());
+    // self如果非连续，需要转连续
+    std::vector<const aclTensor*> tensorsVecX1;
+    for (size_t i = 0; i < x1->Size(); ++i) {
+        auto secondContiguous = l0op::Contiguous((*x1)[i], uniqueExecutor.get());
+        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        tensorsVecX1.push_back(secondContiguous);
+    }
+    auto contiguousTensorsX1 = uniqueExecutor.get()->AllocTensorList(tensorsVecX1.data(), tensorsVecX1.size());
     CHECK_RET(contiguousTensorsX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto contiguousTensorsX2 = ForeachMakeContiguousTensorList(x2, uniqueExecutor.get());
+    std::vector<const aclTensor*> tensorsVecX2;
+    for (size_t i = 0; i < x2->Size(); ++i) {
+        auto secondContiguous = l0op::Contiguous((*x2)[i], uniqueExecutor.get());
+        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        tensorsVecX2.push_back(secondContiguous);
+    }
+    auto contiguousTensorsX2 = uniqueExecutor.get()->AllocTensorList(tensorsVecX2.data(), tensorsVecX2.size());
     CHECK_RET(contiguousTensorsX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 输出如果非连续，需要转连续作为kernel输出buffer；连续/空则直接使用
-    auto contiguousOut = ForeachMakeContiguousTensorList(out, uniqueExecutor.get());
-    CHECK_RET(contiguousOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // sclar to tensor
     const aclTensor* otherTensor = uniqueExecutor.get()->ConvertToTensor(scalar,
                                                                          GetAlphaTensorDtype((*x1)[0]->GetDataType()));
 
-    // 调用l0算子ForeachSubListV2进行计算，输出到连续buffer
-    auto result = l0op::ForeachSubListV2(contiguousTensorsX1, contiguousTensorsX2, otherTensor, contiguousOut,
+    // 调用l0算子ForeachSubListV2进行计算
+    auto result = l0op::ForeachSubListV2(contiguousTensorsX1, contiguousTensorsX2, otherTensor, out,
                                          uniqueExecutor.get());
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 将连续计算结果拷贝到输出out上，out可能是非连续的tensor（空/连续跳过）
-    CHECK_RET(ForeachViewCopyToOutputTensorList(contiguousOut, out, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
