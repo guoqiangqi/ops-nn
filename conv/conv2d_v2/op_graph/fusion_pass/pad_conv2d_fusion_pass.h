@@ -39,6 +39,8 @@ const ge::AscendString INPUT_SIZE = "input_size";
 const ge::AscendString CONSTANT = "constant";
 const ge::AscendString EXPLICIT = "EXPLICIT";
 const ge::AscendString SAME = "SAME";
+const ge::AscendString SAME_UPPER = "SAME_UPPER";
+const ge::AscendString SAME_LOWER = "SAME_LOWER";
 const ge::AscendString NOTSET = "NOTSET";
 
 const std::string FUSION_NAME = "PadConv2dFusionPass";
@@ -82,6 +84,7 @@ private:
     bool CheckPadV3ConstantValue() const;
     bool ExtractPaddingsData(const ge::Tensor& padTensor, std::vector<int64_t>& padValue) const;
     bool ValidateAndComputePads(const ge::GNode& convNode);
+    bool CalcSamePaddingForConv(const ge::GNode& convNode, std::vector<int64_t>& convPads, bool sameLower) const;
     bool CheckFilterHeight() const;
     bool DiscoverAndCheckBackward();
     bool HandleBackwardPath(ge::Graph& graph);
