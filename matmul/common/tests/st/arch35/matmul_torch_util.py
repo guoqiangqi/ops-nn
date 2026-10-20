@@ -17,7 +17,6 @@ matmul golden 公共 util 的 torch 桥接叶子模块，包含：
     通道的 dtype 经关系表映射后按 uint8 字节视图降级）
   - to_numpy：多个输入批量转换（None 与 ndarray 原样返回）
   - write_back：customize_inputs 场景的 in-place 回写
-  - out_dtype_name：输出 dtype 名称解析（out 优先，fallback 兜底）
 
 本模块是叶子模块（只依赖 matmul_dtype_util 的名称转换），可被任意 util
 模块在模块级导入；torch 为模块级依赖（与 util 层现状一致）。
@@ -28,10 +27,7 @@ golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 import numpy as np
 import torch
 
-from matmul_dtype_util import (
-    dtype_to_np,
-    dtype_to_str,
-)
+from matmul_dtype_util import dtype_to_np
 
 
 # ============================================================================
@@ -91,18 +87,3 @@ def to_numpy(*tensors):
     等价于对每个元素调用 torch_to_numpy，便于一次转换多输入。
     """
     return tuple(torch_to_numpy(t) for t in tensors)
-
-
-def out_dtype_name(out, fallback):
-    """返回输出 dtype 名：优先取 out，其次按 fallback 类型解析。
-
-    out 可为 torch.Tensor / numpy.ndarray / None；fallback 为
-    numpy.ndarray 或 torch.Tensor。
-    """
-    if out is not None:
-        out_np = torch_to_numpy(out)
-        if out_np is not None:
-            return dtype_to_str(out_np.dtype)
-    if isinstance(fallback, np.ndarray):
-        return dtype_to_str(fallback.dtype)
-    return dtype_to_str(fallback.dtype)

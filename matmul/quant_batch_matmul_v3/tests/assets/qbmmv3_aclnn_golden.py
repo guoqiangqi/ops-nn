@@ -166,7 +166,7 @@ class AclnnQuantMatmulV3TestSpec:
             offset_np = u64_offset
 
         # 4) dtype + output shape 推断
-        out_dtype = _util.out_dtype_name(out, x1)
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
         out_shapes = _out_shape(out)
 
         # 5) 调 kernel golden
@@ -230,7 +230,7 @@ class AclnnQuantMatmulV4TestSpec:
         if u64_offset is not None and offset_np is None:
             offset_np = u64_offset
 
-        out_dtype = _util.out_dtype_name(out, x1)
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
         out_shapes = _out_shape(out)
 
         return _kernel_qbmm(
@@ -301,7 +301,7 @@ class AclnnQuantMatmulWeightNzTestSpec:
         if u64_offset is not None and x2Offset_np is None:
             x2Offset_np = u64_offset
 
-        out_dtype = _util.out_dtype_name(out, x1)
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
         out_shapes = _out_shape(out)
 
         return _kernel_qbmm(

@@ -57,7 +57,7 @@ class AclnnTransposeQuantBatchMatMulTestSpec:
         )
         x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs)
 
-        out_dtype = _util.out_dtype_name(out, None) if out is not None else None
+        out_dtype = _util.dtype_to_str(out)
 
         perm_x1 = tuple(permX1) if permX1 is not None else (1, 0, 2)
         perm_x2 = tuple(permX2) if permX2 is not None else (0, 1, 2)

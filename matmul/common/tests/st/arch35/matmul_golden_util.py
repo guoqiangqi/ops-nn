@@ -18,7 +18,7 @@ matmul 类算子的 golden 资产只需引用本模块，即可调用全部公�
   matmul_dtype_util      dtype 常量、名称解析与 cast、精度截断
   matmul_rearrange_util  ND/NZ 排布（transdata）、transpose 等结构变换
   matmul_torch_util      torch <-> numpy 桥接（torch_to_numpy / to_numpy /
-                         write_back / out_dtype_name）
+                         write_back）
   matmul_quant_util      量化参数编解码、scale 生成/规整、weight pack/unpack
   matmul_compare_util    isclose / numeric ULP 数据对比
 
@@ -59,7 +59,6 @@ from matmul_torch_util import (
     torch_to_numpy,
     to_numpy,
     write_back,
-    out_dtype_name,
 )
 from matmul_quant_util import (
     ceil_div,
@@ -140,5 +139,4 @@ __all__ = [
     "torch_to_numpy",
     "write_back",
     "to_numpy",
-    "out_dtype_name",
 ]
