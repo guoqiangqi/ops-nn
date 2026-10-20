@@ -54,8 +54,17 @@ private:
         aiv.BeginProcess();
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
         QbmmX2PerGroupTile tile{};
-        while (scheduler.GetTile(tile)) {
+        bool hasTile = scheduler.GetTile(tile);
+        while (hasTile) {
+            // Keep one scheduler item in hand so the inactive full-K L1
+            // window can be filled while this tile is still computing.
+            QbmmX2PerGroupTile nextTile{};
+            const bool hasNextTile = scheduler.GetTile(nextTile);
             if (groupCount_ == 0UL) {
+                if (hasNextTile) {
+                    tile = nextTile;
+                }
+                hasTile = hasNextTile;
                 continue;
             }
 
@@ -64,6 +73,12 @@ private:
                 groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k)));
             groupMmad_.ComputeGroup(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
             aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
+            if (hasNextTile) {
+                // Full-K A-full-load uses this call to issue next tile's B
+                // and Scale MTE2 into the opposite resident window. Other
+                // paths keep the original behavior through a no-op.
+                groupMmad_.PrefetchNextTile(nextTile);
+            }
 
             // Cube/FixPipe of group g overlaps Vector of group g-1. With
             // EARLY_RING_RELEASE the previous slot was already returned after
@@ -79,6 +94,10 @@ private:
             }
             aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) & 1UL));
             aiv.StoreTile(tile);
+            if (hasNextTile) {
+                tile = nextTile;
+            }
+            hasTile = hasNextTile;
         }
         DrainRingCredits();
         // Drain the final asynchronous MTE3 store and release dynamically
