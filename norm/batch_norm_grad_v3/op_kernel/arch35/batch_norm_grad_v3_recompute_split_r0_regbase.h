@@ -23,7 +23,6 @@ namespace BNGV3RARRecomputeSplitR0 {
 using namespace AscendC;
 using namespace BatchNormGradV3;
 
-template <typename WEIGHT_TYPE>
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
@@ -57,6 +56,8 @@ __simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float
 }
 
 } // namespace BatchNormGradV3
+
+template <typename WEIGHT_TYPE>
 
 __simd_vf__ inline void RecomputeSplitR0CastDbetaDgammaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
 {
