@@ -26,6 +26,23 @@ constexpr int RNN_OUTPUT_INDEX_J = 4;
 constexpr int RNN_OUTPUT_INDEX_I = 3;
 constexpr int RNN_OUTPUT_INDEX_C = 2;
 
+static void ReportNullPtrWithContext(const gert::InferShapeContext* context, const char* ptrName)
+{
+    const char* name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGE_WITH_INVALID_INPUT(name, ptrName);
+}
+
+static void ReportInferShapeError(const char* opName)
+{
+    std::string name = opName;
+    std::string reason = "Failed to execute inferShape.";
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reason;
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reason.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1014", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+
 static ge::graphStatus InferDataType4DynamicRNNV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferDataType4DynamicRNNV2 start");
@@ -41,21 +58,21 @@ static ge::graphStatus InferDataType4DynamicRNNV2(gert::InferDataTypeContext* co
     }
 
     OP_CHECK_IF(context->SetOutputDataType(0, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType y Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(1, input_x_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType output_h Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_C, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType output_c Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_I, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType i Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_J, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType j Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_F, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType f Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_O, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType o Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_TANHC, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType tanhc Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "InferDataType4DynamicRNNV2 end");
     return ge::GRAPH_SUCCESS;
@@ -65,36 +82,40 @@ static ge::graphStatus InferShape4DynamicRNNV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferShape4DynamicRNNV2 start");
     auto x_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
-
-    OP_CHECK_IF(x_shape->GetDimNum() != X_SHAPE_SIZE_LIMIT,
-                OP_LOGE(context->GetNodeName(), "The dimension count of x should be 3, please check!"),
-                return ge::GRAPH_FAILED);
-
-    auto weight_hidden_shape = context->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, weight_hidden_shape);
+    OP_CHECK_IF(x_shape == nullptr, ReportNullPtrWithContext(context, "x_shape"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
-        weight_hidden_shape->GetDimNum() != WEIGHT_INPUT_SIZE_LIMIT,
-        OP_LOGE(context->GetNodeName(), "The dimension count of weight hidden should be equal to 2, please check!"),
+        x_shape->GetDimNum() != X_SHAPE_SIZE_LIMIT,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "x", std::to_string(x_shape->GetDimNum()).c_str(), "the rank of input x must be 3"),
         return ge::GRAPH_FAILED);
 
+    auto weight_hidden_shape = context->GetInputShape(2);
+    OP_CHECK_IF(weight_hidden_shape == nullptr, ReportNullPtrWithContext(context, "weight_hidden_shape"),
+                return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(weight_hidden_shape->GetDimNum() != WEIGHT_INPUT_SIZE_LIMIT,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "weight_hidden",
+                                                         std::to_string(weight_hidden_shape->GetDimNum()).c_str(),
+                                                         "the rank of input weight_hidden must be 2"),
+                return ge::GRAPH_FAILED);
+
     auto y_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(y_shape == nullptr, ReportNullPtrWithContext(context, "y_shape"), return ge::GRAPH_FAILED);
     auto outputh_shape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputh_shape);
+    OP_CHECK_IF(outputh_shape == nullptr, ReportNullPtrWithContext(context, "outputh_shape"), return ge::GRAPH_FAILED);
     auto outputc_shape = context->GetOutputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputc_shape);
+    OP_CHECK_IF(outputc_shape == nullptr, ReportNullPtrWithContext(context, "outputc_shape"), return ge::GRAPH_FAILED);
     auto i_shape = context->GetOutputShape(3);
-    OP_CHECK_NULL_WITH_CONTEXT(context, i_shape);
+    OP_CHECK_IF(i_shape == nullptr, ReportNullPtrWithContext(context, "i_shape"), return ge::GRAPH_FAILED);
     auto j_shape = context->GetOutputShape(4);
-    OP_CHECK_NULL_WITH_CONTEXT(context, j_shape);
+    OP_CHECK_IF(j_shape == nullptr, ReportNullPtrWithContext(context, "j_shape"), return ge::GRAPH_FAILED);
     auto f_shape = context->GetOutputShape(5);
-    OP_CHECK_NULL_WITH_CONTEXT(context, f_shape);
+    OP_CHECK_IF(f_shape == nullptr, ReportNullPtrWithContext(context, "f_shape"), return ge::GRAPH_FAILED);
     auto o_shape = context->GetOutputShape(6);
-    OP_CHECK_NULL_WITH_CONTEXT(context, o_shape);
+    OP_CHECK_IF(o_shape == nullptr, ReportNullPtrWithContext(context, "o_shape"), return ge::GRAPH_FAILED);
     auto tanhc_shape = context->GetOutputShape(7);
-    OP_CHECK_NULL_WITH_CONTEXT(context, tanhc_shape);
+    OP_CHECK_IF(tanhc_shape == nullptr, ReportNullPtrWithContext(context, "tanhc_shape"), return ge::GRAPH_FAILED);
 
     int64_t num_step = x_shape->GetDim(0);
     int64_t batch_size = x_shape->GetDim(1);

@@ -69,3 +69,81 @@ TEST_F(GruGradTiling, gru_grad_tiling_unsupported_direction)
                                  8192U);
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
+
+// 校验: 固定长度模式下输入 x 的秩必须为 3, 传入 2D x 时 tiling 应返回 GRAPH_FAILED
+// 依据: gru_grad_tiling.cpp GetShapeAttrsInfo 固定模式分支
+//       xS.GetDimNum() != INPUT_DIM_NUM(3) -> OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON -> return ge::GRAPH_FAILED
+//       (gru_grad_tiling.cpp:128-132)
+// 注: batch_sizes 缺省 (kInputIr 末位为 0), 因此 isSeqLength=0, 走固定长度模式 (要求 x 秩==3)
+TEST_F(GruGradTiling, gru_grad_tiling_invalid_x_rank)
+{
+    int64_t T = 4;
+    int64_t B = 8;
+    int64_t I = 16;
+    int64_t H = 32;
+    int64_t threeH = GATE_NUM * H;
+    ge::DataType dtype = ge::DT_FLOAT;
+
+    std::vector<TensorDesc> inputs = {
+        {{{T, I}, {T, I}}, dtype, ge::FORMAT_ND}, // x 非法: 2D, 固定模式要求 3D
+        {{{threeH, I}, {threeH, I}}, dtype, ge::FORMAT_ND},
+        {{{threeH, H}, {threeH, H}}, dtype, ge::FORMAT_ND},
+        {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},
+        {{{}, {}}, dtype, ge::FORMAT_ND},
+    };
+    std::vector<TensorDesc> outputs = {
+        {{{T, B, I}, {T, B, I}}, dtype, ge::FORMAT_ND},     {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},
+        {{{threeH, I}, {threeH, I}}, dtype, ge::FORMAT_ND}, {{{threeH, H}, {threeH, H}}, dtype, ge::FORMAT_ND},
+        {{{threeH}, {threeH}}, dtype, ge::FORMAT_ND},       {{{threeH}, {threeH}}, dtype, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {
+        {"direction", Ops::NN::AnyValue::CreateFrom<std::string>("UNIDIRECTIONAL")},
+    };
+
+    optiling::GruGradCompileInfo compileInfo{};
+    gert::TilingContextPara para("GruGrad", inputs, outputs, attrs, kInputIr, kOutputIr, &compileInfo, 1U, 196608ULL,
+                                 8192U);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}
+
+// 校验: 缺失 direction 属性时 tiling 应返回 GRAPH_FAILED
+// 依据: gru_grad_tiling.cpp CheckAttr
+//       direction 指针为空 -> OP_LOGE_WITH_INVALID_INPUT(nodeName_, "direction") -> return false
+//       -> GetShapeAttrsInfo 中 CheckAttr() 失败 -> return ge::GRAPH_FAILED (gru_grad_tiling.cpp:347, 155-157)
+// 注: 形状使用合法模板, 保证 CheckParamsShape 通过后进入 CheckAttr 的 direction 空判分支
+TEST_F(GruGradTiling, gru_grad_tiling_missing_direction)
+{
+    int64_t T = 4;
+    int64_t B = 8;
+    int64_t I = 16;
+    int64_t H = 32;
+    int64_t threeH = GATE_NUM * H;
+    ge::DataType dtype = ge::DT_FLOAT;
+
+    std::vector<TensorDesc> inputs = {
+        {{{T, B, I}, {T, B, I}}, dtype, ge::FORMAT_ND},     {{{threeH, I}, {threeH, I}}, dtype, ge::FORMAT_ND},
+        {{{threeH, H}, {threeH, H}}, dtype, ge::FORMAT_ND}, {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},     {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},     {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},     {{{T, B, H}, {T, B, H}}, dtype, ge::FORMAT_ND},
+        {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},     {{{}, {}}, dtype, ge::FORMAT_ND},
+    };
+    std::vector<TensorDesc> outputs = {
+        {{{T, B, I}, {T, B, I}}, dtype, ge::FORMAT_ND},     {{{1, B, H}, {1, B, H}}, dtype, ge::FORMAT_ND},
+        {{{threeH, I}, {threeH, I}}, dtype, ge::FORMAT_ND}, {{{threeH, H}, {threeH, H}}, dtype, ge::FORMAT_ND},
+        {{{threeH}, {threeH}}, dtype, ge::FORMAT_ND},       {{{threeH}, {threeH}}, dtype, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {}; // 不提供 direction 属性
+
+    optiling::GruGradCompileInfo compileInfo{};
+    gert::TilingContextPara para("GruGrad", inputs, outputs, attrs, kInputIr, kOutputIr, &compileInfo, 1U, 196608ULL,
+                                 8192U);
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+}

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -30,6 +30,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -130,16 +131,16 @@ static inline bool CheckNotNull(const aclTensor* input, const aclTensorList* par
                                 aclTensorList* rOut, aclTensorList* zOut, aclTensorList* nOut, aclTensorList* hnOut,
                                 aclTensorList* hOut)
 {
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(params, return false);
-    OP_CHECK_NULL(output, return false);
-    OP_CHECK_NULL(hy, return false);
+    OP_CHECK(input != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "input"), return false);
+    OP_CHECK(params != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "params"), return false);
+    OP_CHECK(output != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "output"), return false);
+    OP_CHECK(hy != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "hy"), return false);
     if (train) {
-        OP_CHECK_NULL(rOut, return false);
-        OP_CHECK_NULL(zOut, return false);
-        OP_CHECK_NULL(nOut, return false);
-        OP_CHECK_NULL(hnOut, return false);
-        OP_CHECK_NULL(hOut, return false);
+        OP_CHECK(rOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "rOut"), return false);
+        OP_CHECK(zOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "zOut"), return false);
+        OP_CHECK(nOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "nOut"), return false);
+        OP_CHECK(hnOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "hnOut"), return false);
+        OP_CHECK(hOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "hOut"), return false);
     }
     return true;
 }
@@ -149,34 +150,71 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
                                    const aclTensorList* zOut, const aclTensorList* nOut, const aclTensorList* hnOut,
                                    const aclTensorList* hOut)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK(CheckType(input->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "input", op::ToString(input->GetDataType()).GetString(),
+                                                   "input dtype should be float32 or float16"),
+             return false);
     auto data_type = input->GetDataType();
 
     for (uint64_t i = 0; i < params->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*params)[i], data_type, return false);
+        OP_CHECK((*params)[i]->GetDataType() == data_type,
+                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "params",
+                                                       op::ToString((*params)[i]->GetDataType()).GetString(),
+                                                       "params dtype should match input dtype"),
+                 return false);
     }
 
     if (hx != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(hx, data_type, return false);
+        OP_CHECK(hx->GetDataType() == data_type,
+                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hx", op::ToString(hx->GetDataType()).GetString(),
+                                                       "hx dtype should match input dtype"),
+                 return false);
     }
-    OP_CHECK_DTYPE_NOT_MATCH(output, data_type, return false);
-    OP_CHECK_DTYPE_NOT_MATCH(hy, data_type, return false);
+    OP_CHECK(
+        output->GetDataType() == data_type,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "output", op::ToString(output->GetDataType()).GetString(),
+                                              "output dtype should match input dtype"),
+        return false);
+    OP_CHECK(hy->GetDataType() == data_type,
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hy", op::ToString(hy->GetDataType()).GetString(),
+                                                   "hy dtype should match input dtype"),
+             return false);
 
     if (train) {
         for (uint64_t i = 0; i < rOut->Size(); i++) {
-            OP_CHECK_DTYPE_NOT_MATCH((*rOut)[i], data_type, return false);
+            OP_CHECK((*rOut)[i]->GetDataType() == data_type,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "rOut",
+                                                           op::ToString((*rOut)[i]->GetDataType()).GetString(),
+                                                           "rOut dtype should match input dtype"),
+                     return false);
         }
         for (uint64_t i = 0; i < zOut->Size(); i++) {
-            OP_CHECK_DTYPE_NOT_MATCH((*zOut)[i], data_type, return false);
+            OP_CHECK((*zOut)[i]->GetDataType() == data_type,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "zOut",
+                                                           op::ToString((*zOut)[i]->GetDataType()).GetString(),
+                                                           "zOut dtype should match input dtype"),
+                     return false);
         }
         for (uint64_t i = 0; i < nOut->Size(); i++) {
-            OP_CHECK_DTYPE_NOT_MATCH((*nOut)[i], data_type, return false);
+            OP_CHECK((*nOut)[i]->GetDataType() == data_type,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "nOut",
+                                                           op::ToString((*nOut)[i]->GetDataType()).GetString(),
+                                                           "nOut dtype should match input dtype"),
+                     return false);
         }
         for (uint64_t i = 0; i < hnOut->Size(); i++) {
-            OP_CHECK_DTYPE_NOT_MATCH((*hnOut)[i], data_type, return false);
+            OP_CHECK((*hnOut)[i]->GetDataType() == data_type,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hnOut",
+                                                           op::ToString((*hnOut)[i]->GetDataType()).GetString(),
+                                                           "hnOut dtype should match input dtype"),
+                     return false);
         }
         for (uint64_t i = 0; i < hOut->Size(); i++) {
-            OP_CHECK_DTYPE_NOT_MATCH((*hOut)[i], data_type, return false);
+            OP_CHECK((*hOut)[i]->GetDataType() == data_type,
+                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hOut",
+                                                           op::ToString((*hOut)[i]->GetDataType()).GetString(),
+                                                           "hOut dtype should match input dtype"),
+                     return false);
         }
     }
     return true;
@@ -194,40 +232,34 @@ static bool CheckDimsSize(const aclTensorList* params, [[maybe_unused]] const ac
     uint64_t param_nums = 2 * bScale * dScale * numLayers;
 
     if (params->Size() != param_nums) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The number of tensors required for the params lists should be %lu, but %lu was obtained.", param_nums,
-                params->Size());
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "params", std::to_string(params->Size()).c_str(),
+                                     std::to_string(param_nums).c_str());
         return false;
     }
     if (train) {
         if (rOut->Size() != output_nums) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The number of tensors required for the rOut lists should be %lu, but %lu was obtained.",
-                    output_nums, rOut->Size());
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "rOut", std::to_string(rOut->Size()).c_str(),
+                                         std::to_string(output_nums).c_str());
             return false;
         }
         if (zOut->Size() != output_nums) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The number of tensors required for the zOut lists should be %lu, but %lu was obtained.",
-                    output_nums, zOut->Size());
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "zOut", std::to_string(zOut->Size()).c_str(),
+                                         std::to_string(output_nums).c_str());
             return false;
         }
         if (nOut->Size() != output_nums) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The number of tensors required for the nOut lists should be %lu, but %lu was obtained.",
-                    output_nums, nOut->Size());
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "nOut", std::to_string(nOut->Size()).c_str(),
+                                         std::to_string(output_nums).c_str());
             return false;
         }
         if (hnOut->Size() != output_nums) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The number of tensors required for the hnOut lists should be %lu, but %lu was obtained.",
-                    output_nums, hnOut->Size());
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "hnOut", std::to_string(hnOut->Size()).c_str(),
+                                         std::to_string(output_nums).c_str());
             return false;
         }
         if (hOut->Size() != output_nums) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The number of tensors required for the hOut lists should be %lu, but %lu was obtained.",
-                    output_nums, hOut->Size());
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", "hOut", std::to_string(hOut->Size()).c_str(),
+                                         std::to_string(output_nums).c_str());
             return false;
         }
     }
@@ -240,44 +272,97 @@ static bool CheckDims(const aclTensor* input, const aclTensorList* params, const
                       const aclTensorList* rOut, const aclTensorList* zOut, const aclTensorList* nOut,
                       const aclTensorList* hnOut, const aclTensorList* hOut)
 {
-    OP_CHECK_WRONG_DIMENSION(input, INPUT_DIMS, return false);
+    OP_CHECK(
+        input->GetViewShape().GetDimNum() == static_cast<size_t>(INPUT_DIMS),
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "input", std::to_string(input->GetViewShape().GetDimNum()).c_str(),
+                                     std::to_string(INPUT_DIMS).c_str()),
+        return false);
     uint64_t bScale = hasBias ? 2 : 1;
     uint64_t dScale = bidirection ? 2 : 1;
     uint64_t oneLayerParams = 2 * bScale * dScale;
     for (uint64_t i = 0; i < static_cast<uint64_t>(numLayers); i++) {
         for (uint64_t j = 0; j < dScale; j++) {
             uint64_t offsets = i * oneLayerParams + j * oneLayerParams / 2;
-            OP_CHECK_WRONG_DIMENSION((*params)[offsets], WEIGHT_DIMS, return false);
-            OP_CHECK_WRONG_DIMENSION((*params)[offsets + 1], WEIGHT_DIMS, return false);
+            OP_CHECK((*params)[offsets]->GetViewShape().GetDimNum() == static_cast<size_t>(WEIGHT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM(
+                         "aclnnGRU", "params", std::to_string((*params)[offsets]->GetViewShape().GetDimNum()).c_str(),
+                         std::to_string(WEIGHT_DIMS).c_str()),
+                     return false);
+            OP_CHECK(
+                (*params)[offsets + 1]->GetViewShape().GetDimNum() == static_cast<size_t>(WEIGHT_DIMS),
+                OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "params",
+                                             std::to_string((*params)[offsets + 1]->GetViewShape().GetDimNum()).c_str(),
+                                             std::to_string(WEIGHT_DIMS).c_str()),
+                return false);
             if (hasBias) {
-                OP_CHECK_WRONG_DIMENSION((*params)[offsets + 2], BIAS_DIMS, return false);
-                OP_CHECK_WRONG_DIMENSION((*params)[offsets + 3], BIAS_DIMS, return false);
+                OP_CHECK((*params)[offsets + 2]->GetViewShape().GetDimNum() == static_cast<size_t>(BIAS_DIMS),
+                         OP_LOGE_FOR_INVALID_SHAPEDIM(
+                             "aclnnGRU", "params",
+                             std::to_string((*params)[offsets + 2]->GetViewShape().GetDimNum()).c_str(),
+                             std::to_string(BIAS_DIMS).c_str()),
+                         return false);
+                OP_CHECK((*params)[offsets + 3]->GetViewShape().GetDimNum() == static_cast<size_t>(BIAS_DIMS),
+                         OP_LOGE_FOR_INVALID_SHAPEDIM(
+                             "aclnnGRU", "params",
+                             std::to_string((*params)[offsets + 3]->GetViewShape().GetDimNum()).c_str(),
+                             std::to_string(BIAS_DIMS).c_str()),
+                         return false);
             }
         }
     }
 
     if (hx != nullptr) {
-        OP_CHECK_WRONG_DIMENSION(hx, INIT_DIMS, return false);
+        OP_CHECK(hx->GetViewShape().GetDimNum() == static_cast<size_t>(INIT_DIMS),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "hx", std::to_string(hx->GetViewShape().GetDimNum()).c_str(),
+                                              std::to_string(INIT_DIMS).c_str()),
+                 return false);
     }
 
-    OP_CHECK_WRONG_DIMENSION(output, OUTPUT_DIMS, return false);
-    OP_CHECK_WRONG_DIMENSION(hy, OUTPUT_DIMS, return false);
+    OP_CHECK(
+        output->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "output", std::to_string(output->GetViewShape().GetDimNum()).c_str(),
+                                     std::to_string(OUTPUT_DIMS).c_str()),
+        return false);
+    OP_CHECK(hy->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+             OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "hy", std::to_string(hy->GetViewShape().GetDimNum()).c_str(),
+                                          std::to_string(OUTPUT_DIMS).c_str()),
+             return false);
 
     if (train) {
         for (uint64_t i = 0; i < rOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*rOut)[i], OUTPUT_DIMS, return false);
+            OP_CHECK((*rOut)[i]->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "rOut",
+                                                  std::to_string((*rOut)[i]->GetViewShape().GetDimNum()).c_str(),
+                                                  std::to_string(OUTPUT_DIMS).c_str()),
+                     return false);
         }
         for (uint64_t i = 0; i < zOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*zOut)[i], OUTPUT_DIMS, return false);
+            OP_CHECK((*zOut)[i]->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "zOut",
+                                                  std::to_string((*zOut)[i]->GetViewShape().GetDimNum()).c_str(),
+                                                  std::to_string(OUTPUT_DIMS).c_str()),
+                     return false);
         }
         for (uint64_t i = 0; i < nOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*nOut)[i], OUTPUT_DIMS, return false);
+            OP_CHECK((*nOut)[i]->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "nOut",
+                                                  std::to_string((*nOut)[i]->GetViewShape().GetDimNum()).c_str(),
+                                                  std::to_string(OUTPUT_DIMS).c_str()),
+                     return false);
         }
         for (uint64_t i = 0; i < hnOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*hnOut)[i], OUTPUT_DIMS, return false);
+            OP_CHECK((*hnOut)[i]->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "hnOut",
+                                                  std::to_string((*hnOut)[i]->GetViewShape().GetDimNum()).c_str(),
+                                                  std::to_string(OUTPUT_DIMS).c_str()),
+                     return false);
         }
         for (uint64_t i = 0; i < hOut->Size(); i++) {
-            OP_CHECK_WRONG_DIMENSION((*hOut)[i], OUTPUT_DIMS, return false);
+            OP_CHECK((*hOut)[i]->GetViewShape().GetDimNum() == static_cast<size_t>(OUTPUT_DIMS),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "hOut",
+                                                  std::to_string((*hOut)[i]->GetViewShape().GetDimNum()).c_str(),
+                                                  std::to_string(OUTPUT_DIMS).c_str()),
+                     return false);
         }
     }
     return true;
@@ -295,11 +380,27 @@ static bool CheckLayerParams(const aclTensorList* params, int64_t numLayers, boo
         op::Shape expBShape = {GRU_GATE_NUM * hiddenSize};
         for (uint64_t j = 0; j < dScale; j++) {
             uint64_t offsets = i * oneLayerParams + j * oneLayerParams / 2;
-            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*params)[offsets], expWiShape, return false);
-            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*params)[offsets + 1], expWhShape, return false);
+            OP_CHECK((*params)[offsets]->GetViewShape() == expWiShape,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                         "aclnnGRU", "params", op::ToString((*params)[offsets]->GetViewShape()).GetString(),
+                         "params weight_ih shape should be [3H, I] for the first layer"),
+                     return false);
+            OP_CHECK((*params)[offsets + 1]->GetViewShape() == expWhShape,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                         "aclnnGRU", "params", op::ToString((*params)[offsets + 1]->GetViewShape()).GetString(),
+                         "params weight_hh shape should be [3H, H]"),
+                     return false);
             if (hasBias) {
-                OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*params)[offsets + 2], expBShape, return false);
-                OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*params)[offsets + 3], expBShape, return false);
+                OP_CHECK((*params)[offsets + 2]->GetViewShape() == expBShape,
+                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                             "aclnnGRU", "params", op::ToString((*params)[offsets + 2]->GetViewShape()).GetString(),
+                             "params bias_ih shape should be [3H]"),
+                         return false);
+                OP_CHECK((*params)[offsets + 3]->GetViewShape() == expBShape,
+                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                             "aclnnGRU", "params", op::ToString((*params)[offsets + 3]->GetViewShape()).GetString(),
+                             "params bias_hh shape should be [3H]"),
+                         return false);
             }
         }
         //  第2层起，输入shape变成[3H, D*H]
@@ -315,11 +416,31 @@ static bool CheckTrainOutShape(const aclTensorList* rOut, const aclTensorList* z
 {
     for (uint64_t i = 0; i < rOut->Size(); i++) {
         op::Shape expShape = {timeStep, batchSize, hiddenSize};
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*rOut)[i], expShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*zOut)[i], expShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*nOut)[i], expShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*hnOut)[i], expShape, return false);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*hOut)[i], expShape, return false);
+        OP_CHECK((*rOut)[i]->GetViewShape() == expShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "rOut",
+                                                       op::ToString((*rOut)[i]->GetViewShape()).GetString(),
+                                                       "rOut shape should be [T, B, H]"),
+                 return false);
+        OP_CHECK((*zOut)[i]->GetViewShape() == expShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "zOut",
+                                                       op::ToString((*zOut)[i]->GetViewShape()).GetString(),
+                                                       "zOut shape should be [T, B, H]"),
+                 return false);
+        OP_CHECK((*nOut)[i]->GetViewShape() == expShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "nOut",
+                                                       op::ToString((*nOut)[i]->GetViewShape()).GetString(),
+                                                       "nOut shape should be [T, B, H]"),
+                 return false);
+        OP_CHECK((*hnOut)[i]->GetViewShape() == expShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hnOut",
+                                                       op::ToString((*hnOut)[i]->GetViewShape()).GetString(),
+                                                       "hnOut shape should be [T, B, H]"),
+                 return false);
+        OP_CHECK((*hOut)[i]->GetViewShape() == expShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hOut",
+                                                       op::ToString((*hOut)[i]->GetViewShape()).GetString(),
+                                                       "hOut shape should be [T, B, H]"),
+                 return false);
     }
     return true;
 }
@@ -335,8 +456,8 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto inputSize = input->GetViewShape().GetDim(2);
     //  序列长度（T）必须大于 0：T<=0 返回参数错误；B=0/I=0 为合法空输入，直接返回成功。
     if (timeStep <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "timeStep", std::to_string(timeStep).c_str(),
+                                              "the sequence length (timeStep) of input should be greater than 0");
         return false;
     }
     //  W_ih[0] = 3H
@@ -347,16 +468,26 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
 
     if (hx != nullptr) {
         op::Shape expHxShape = {numLayers * static_cast<int64_t>(dScale), batchSize, hiddenSize};
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(hx, expHxShape, return false);
+        OP_CHECK(hx->GetViewShape() == expHxShape,
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hx", op::ToString(hx->GetViewShape()).GetString(),
+                                                       "hx shape should be [L*D, B, H]"),
+                 return false);
     }
     op::Shape expOutputShape = {timeStep, batchSize, static_cast<int64_t>(dScale) * hiddenSize};
     if (batchFirst) {
         expOutputShape = {batchSize, timeStep, static_cast<int64_t>(dScale) * hiddenSize};
     }
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(output, expOutputShape, return false);
+    OP_CHECK(
+        output->GetViewShape() == expOutputShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "output", op::ToString(output->GetViewShape()).GetString(),
+                                              "output shape should be [T, B, D*H] or [B, T, D*H]"),
+        return false);
 
     op::Shape expHyShape = {numLayers * static_cast<int64_t>(dScale), batchSize, hiddenSize};
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(hy, expHyShape, return false);
+    OP_CHECK(hy->GetViewShape() == expHyShape,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hy", op::ToString(hy->GetViewShape()).GetString(),
+                                                   "hy shape should be [L*D, B, H]"),
+             return false);
 
     if (train) {
         CHECK_RET(CheckTrainOutShape(rOut, zOut, nOut, hnOut, hOut, timeStep, batchSize, hiddenSize), false);
@@ -439,17 +570,19 @@ static const aclTensor* SplitToConcat(std::vector<const aclTensor*> tensorListA,
 static aclnnStatus CheckTensorListLength(const aclTensorList* tensorList, int64_t length, const char* name)
 {
     OP_CHECK(int64_t(tensorList->Size()) == length,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "length of %s should be %lld, but %lld was obtained.", name, length,
-                     tensorList->Size()),
+             OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRU", name, std::to_string(tensorList->Size()).c_str(),
+                                          std::to_string(length).c_str()),
              return ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckTensorListNullptr(const aclTensorList* tensorList)
 {
-    OP_CHECK_NULL(tensorList, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK(tensorList != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "tensorList"),
+             return ACLNN_ERR_PARAM_NULLPTR);
     for (int64_t idx = INDEX_0; idx < int64_t(tensorList->Size()); idx++) {
-        OP_CHECK_NULL((*tensorList)[idx], return ACLNN_ERR_PARAM_NULLPTR);
+        OP_CHECK((*tensorList)[idx] != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "tensorList"),
+                 return ACLNN_ERR_PARAM_NULLPTR);
     }
     return ACLNN_SUCCESS;
 }
@@ -459,8 +592,8 @@ static aclnnStatus CheckTensorListShape(const aclTensorList* tensorList, op::Sha
     for (int64_t idx = INDEX_0; idx < int64_t(tensorList->Size()); idx++) {
         auto tensor = (*tensorList)[idx];
         if (tensor->GetViewShape() != shape) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected tensor in %s to have same size as %s, but got %s.", name,
-                    op::ToString(shape).GetString(), op::ToString(tensor->GetViewShape()).GetString());
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", name, op::ToString(tensor->GetViewShape()).GetString(),
+                                                  "tensor shape in list should match the expected shape");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -472,8 +605,8 @@ static aclnnStatus CheckTensorListDtype(const aclTensorList* tensorList, op::Dat
     for (int64_t idx = INDEX_0; idx < int64_t(tensorList->Size()); idx++) {
         auto tensor = (*tensorList)[idx];
         if (tensor->GetDataType() != dtype) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected tensor in %s to have dtype as %s, but got %s.", name,
-                    op::ToString(dtype).GetString(), op::ToString(tensor->GetDataType()).GetString());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", name, op::ToString(tensor->GetDataType()).GetString(),
+                                                  "tensor dtype in list should match the expected dtype");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -482,15 +615,16 @@ static aclnnStatus CheckTensorListDtype(const aclTensorList* tensorList, op::Dat
 
 static aclnnStatus CheckDataParamsNullptr(const GruDataParamsIn& inputs, const GruDataParamsOut& outputs)
 {
-    OP_CHECK_NULL(inputs.input, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK(inputs.input != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "input"), return ACLNN_ERR_PARAM_NULLPTR);
     auto ret = CheckTensorListNullptr(inputs.params);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (inputs.hx) {
-        OP_CHECK_NULL(inputs.hx, return ACLNN_ERR_PARAM_NULLPTR);
+        OP_CHECK(inputs.hx != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "hx"), return ACLNN_ERR_PARAM_NULLPTR);
     }
 
-    OP_CHECK_NULL(outputs.output, return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK_NULL(outputs.hy, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK(outputs.output != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "output"),
+             return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK(outputs.hy != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRU", "hy"), return ACLNN_ERR_PARAM_NULLPTR);
     if (inputs.train) {
         ret = CheckTensorListNullptr(outputs.rOut);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -512,22 +646,58 @@ static aclnnStatus CheckDataDimsAndListLength(const GruDataParamsIn& inputs, con
 {
     aclnnStatus ret;
 
-    OP_CHECK_WRONG_DIMENSION(inputs.input, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(inputs.input->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_2),
+             OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "input",
+                                          std::to_string(inputs.input->GetViewShape().GetDimNum()).c_str(),
+                                          std::to_string(INDEX_2).c_str()),
+             return ACLNN_ERR_PARAM_INVALID);
     ret = CheckTensorListLength(inputs.params, info.groupLen * info.LD, "params");
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     for (int64_t group = 0; group < info.LD; group++) {
         int64_t currOffset = group * info.groupLen;
-        OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_0], INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_1], INDEX_2, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK((*inputs.params)[currOffset + INDEX_0]->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_2),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM(
+                     "aclnnGRU", "params",
+                     std::to_string((*inputs.params)[currOffset + INDEX_0]->GetViewShape().GetDimNum()).c_str(),
+                     std::to_string(INDEX_2).c_str()),
+                 return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK((*inputs.params)[currOffset + INDEX_1]->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_2),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM(
+                     "aclnnGRU", "params",
+                     std::to_string((*inputs.params)[currOffset + INDEX_1]->GetViewShape().GetDimNum()).c_str(),
+                     std::to_string(INDEX_2).c_str()),
+                 return ACLNN_ERR_PARAM_INVALID);
         if (inputs.hasBias) {
-            OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_2], INDEX_1, return ACLNN_ERR_PARAM_INVALID);
-            OP_CHECK_WRONG_DIMENSION((*inputs.params)[currOffset + INDEX_3], INDEX_1, return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK((*inputs.params)[currOffset + INDEX_2]->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_1),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM(
+                         "aclnnGRU", "params",
+                         std::to_string((*inputs.params)[currOffset + INDEX_2]->GetViewShape().GetDimNum()).c_str(),
+                         std::to_string(INDEX_1).c_str()),
+                     return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK((*inputs.params)[currOffset + INDEX_3]->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_1),
+                     OP_LOGE_FOR_INVALID_SHAPEDIM(
+                         "aclnnGRU", "params",
+                         std::to_string((*inputs.params)[currOffset + INDEX_3]->GetViewShape().GetDimNum()).c_str(),
+                         std::to_string(INDEX_1).c_str()),
+                     return ACLNN_ERR_PARAM_INVALID);
         }
     }
-    OP_CHECK_WRONG_DIMENSION(inputs.batchSizes, INDEX_1, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(inputs.batchSizes->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_1),
+             OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "batchSizes",
+                                          std::to_string(inputs.batchSizes->GetViewShape().GetDimNum()).c_str(),
+                                          std::to_string(INDEX_1).c_str()),
+             return ACLNN_ERR_PARAM_INVALID);
 
-    OP_CHECK_WRONG_DIMENSION(outputs.output, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_WRONG_DIMENSION(outputs.hy, INDEX_3, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outputs.output->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_2),
+             OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "output",
+                                          std::to_string(outputs.output->GetViewShape().GetDimNum()).c_str(),
+                                          std::to_string(INDEX_2).c_str()),
+             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        outputs.hy->GetViewShape().GetDimNum() == static_cast<size_t>(INDEX_3),
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRU", "hy", std::to_string(outputs.hy->GetViewShape().GetDimNum()).c_str(),
+                                     std::to_string(INDEX_3).c_str()),
+        return ACLNN_ERR_PARAM_INVALID);
     if (inputs.train) {
         ret = CheckTensorListLength(outputs.rOut, info.LD, "rOut");
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -552,16 +722,32 @@ static aclnnStatus CheckGroupParamsShapes(const GruDataParamsIn& inputs, const G
     op::Shape biasShape = {GRU_GATE_NUM * info.H};
     for (int64_t group = INDEX_0; group < info.LD; group++) {
         int64_t currOffset = group * info.groupLen;
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_0],
-                                                    ((group < info.D) ? weightIhFirstLayerShape : weightIhShape),
-                                                    return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_1], weightHhShape,
-                                                    return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(
+            (*inputs.params)[currOffset + INDEX_0]->GetViewShape() ==
+                ((group < info.D) ? weightIhFirstLayerShape : weightIhShape),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                "aclnnGRU", "params", op::ToString((*inputs.params)[currOffset + INDEX_0]->GetViewShape()).GetString(),
+                "params weight_ih shape should match the expected shape"),
+            return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(
+            (*inputs.params)[currOffset + INDEX_1]->GetViewShape() == weightHhShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                "aclnnGRU", "params", op::ToString((*inputs.params)[currOffset + INDEX_1]->GetViewShape()).GetString(),
+                "params weight_hh shape should match the expected shape"),
+            return ACLNN_ERR_PARAM_INVALID);
         if (inputs.hasBias) {
-            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_2], biasShape,
-                                                        return ACLNN_ERR_PARAM_INVALID);
-            OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*inputs.params)[currOffset + INDEX_3], biasShape,
-                                                        return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK((*inputs.params)[currOffset + INDEX_2]->GetViewShape() == biasShape,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                         "aclnnGRU", "params",
+                         op::ToString((*inputs.params)[currOffset + INDEX_2]->GetViewShape()).GetString(),
+                         "params bias shape should match the expected shape"),
+                     return ACLNN_ERR_PARAM_INVALID);
+            OP_CHECK((*inputs.params)[currOffset + INDEX_3]->GetViewShape() == biasShape,
+                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                         "aclnnGRU", "params",
+                         op::ToString((*inputs.params)[currOffset + INDEX_3]->GetViewShape()).GetString(),
+                         "params bias shape should match the expected shape"),
+                     return ACLNN_ERR_PARAM_INVALID);
         }
     }
     return ACLNN_SUCCESS;
@@ -593,7 +779,8 @@ static aclnnStatus CheckDataShapes(const GruDataParamsIn& inputs, const GruDataP
     auto data2dShape = inputs.input->GetViewShape();
     info.T = inputs.batchSizes->Numel();
     OP_CHECK(info.T != INDEX_0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes should not be empty wen it is a non-null pointer."),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "batchSizes", std::to_string(info.T).c_str(),
+                                                   "batchSizes should not be empty when it is a non-null pointer"),
              return ACLNN_ERR_PARAM_INVALID);
 
     info.totalValidSteps = data2dShape.GetDim(INDEX_0);
@@ -602,17 +789,20 @@ static aclnnStatus CheckDataShapes(const GruDataParamsIn& inputs, const GruDataP
     info.B = outputs.hy->GetViewShape().GetDim(INDEX_1);
     info.H = outputShape.GetDim(INDEX_1);
     OP_CHECK(info.B > INDEX_0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batch size should be positive, but %lld wad obtained.", info.B),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "batch size", std::to_string(info.B).c_str(),
+                                                   "batch size should be positive"),
              return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK(info.totalValidSteps <= info.T * info.B,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input.shape[0]=%lld should not exceed T*B=%lld (T=%lld, B=%lld).",
-                     info.totalValidSteps, info.T * info.B, info.T, info.B),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "input.shape[0]",
+                                                   std::to_string(info.totalValidSteps).c_str(),
+                                                   "input.shape[0] should not exceed T*B"),
              return ACLNN_ERR_PARAM_INVALID);
 
     info.I = data2dShape.GetDim(INDEX_1);
     if (inputs.bidirection) {
         OP_CHECK(info.H % 2 == INDEX_0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output last dim should be even in bidirection scenarios."),
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "output last dim", std::to_string(info.H).c_str(),
+                                                       "output last dim should be even in bidirection scenarios"),
                  return ACLNN_ERR_PARAM_INVALID);
         info.H = info.H / INDEX_2;
     }
@@ -622,13 +812,26 @@ static aclnnStatus CheckDataShapes(const GruDataParamsIn& inputs, const GruDataP
 
     op::Shape hxShape = {info.D * info.L, info.B, info.H};
     op::Shape hyShape = {info.LD, info.B, info.H};
+
     if (inputs.hx) {
-        OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(inputs.hx, hxShape, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(
+            inputs.hx->GetViewShape() == hxShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hx", op::ToString(inputs.hx->GetViewShape()).GetString(),
+                                                  "hx shape should match the expected shape"),
+            return ACLNN_ERR_PARAM_INVALID);
     }
 
     op::Shape output2dShape = {info.totalValidSteps, info.H * info.D};
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputs.output, output2dShape, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(outputs.hy, hyShape, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outputs.output->GetViewShape() == output2dShape,
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "output",
+                                                   op::ToString(outputs.output->GetViewShape()).GetString(),
+                                                   "output shape should match the expected shape"),
+             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        outputs.hy->GetViewShape() == hyShape,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnGRU", "hy", op::ToString(outputs.hy->GetViewShape()).GetString(),
+                                              "hy shape should match the expected shape"),
+        return ACLNN_ERR_PARAM_INVALID);
 
     if (inputs.train) {
         ret = CheckTrainGateShapes(outputs, info);
@@ -642,17 +845,37 @@ static aclnnStatus CheckDataDtypes(const GruDataParamsIn& inputs, const GruDataP
 {
     aclnnStatus ret;
 
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputs.input, DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(CheckType(inputs.input->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "input",
+                                                   op::ToString(inputs.input->GetDataType()).GetString(),
+                                                   "input dtype should be float32 or float16"),
+             return ACLNN_ERR_PARAM_INVALID);
     info.dtype = inputs.input->GetDataType();
     ret = CheckTensorListDtype(inputs.params, info.dtype, "params");
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (inputs.hx) {
-        OP_CHECK_DTYPE_NOT_MATCH(inputs.hx, info.dtype, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK(
+            inputs.hx->GetDataType() == info.dtype,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hx", op::ToString(inputs.hx->GetDataType()).GetString(),
+                                                  "hx dtype should match input dtype"),
+            return ACLNN_ERR_PARAM_INVALID);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(inputs.batchSizes, INT_DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(CheckType(inputs.batchSizes->GetDataType(), INT_DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "batchSizes",
+                                                   op::ToString(inputs.batchSizes->GetDataType()).GetString(),
+                                                   "batchSizes dtype should be int64"),
+             return ACLNN_ERR_PARAM_INVALID);
 
-    OP_CHECK_DTYPE_NOT_MATCH(outputs.output, info.dtype, return ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK_DTYPE_NOT_MATCH(outputs.hy, info.dtype, return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(outputs.output->GetDataType() == info.dtype,
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "output",
+                                                   op::ToString(outputs.output->GetDataType()).GetString(),
+                                                   "output dtype should match input dtype"),
+             return ACLNN_ERR_PARAM_INVALID);
+    OP_CHECK(
+        outputs.hy->GetDataType() == info.dtype,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRU", "hy", op::ToString(outputs.hy->GetDataType()).GetString(),
+                                              "hy dtype should match input dtype"),
+        return ACLNN_ERR_PARAM_INVALID);
     if (inputs.train) {
         ret = CheckTensorListDtype(outputs.rOut, info.dtype, "rOut");
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
@@ -674,11 +897,14 @@ static aclnnStatus CheckDataParamsValid(const GruDataParamsIn& inputs, const Gru
 {
     aclnnStatus ret = CheckDataParamsNullptr(inputs, outputs);
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ret, "CheckDataParamsNullptr failed, certain incoming nullptrs may be invalid."), return ret);
+             OP_LOGE_WITHOUT_REPORT(ret, "CheckDataParamsNullptr failed, certain incoming nullptrs may be invalid; "
+                                         "propagate lower-layer first error"),
+             return ret);
 
     OP_CHECK(inputs.numLayers >= INDEX_1,
-             OP_LOGE(ret, "numLayers should be a positive integer, but %lld was obtained.", inputs.numLayers),
-             return ACLNN_ERR_PARAM_NULLPTR);
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "numLayers", std::to_string(inputs.numLayers).c_str(),
+                                                   "numLayers should be a positive integer"),
+             return ACLNN_ERR_PARAM_INVALID);
 
     if (inputs.input->IsEmpty())
         return ACLNN_SUCCESS;
@@ -874,7 +1100,6 @@ static aclnnStatus GruDataRun(const GruDataParamsIn& inputs, GruDataInfo& info, 
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     aclnnStatus ret;
     GruDataInfo info;
@@ -982,12 +1207,18 @@ GruSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const a
     //  weight[3H,I] -> [I,3H]  [3H,H]->[H,3H]
     const int64_t permData[] = {INDEX_1, INDEX_0};
     aclIntArray* perm = executor->AllocIntArray(permData, INDEX_2);
-    OP_CHECK_NULL(perm, return gruNullptrInner);
+    OP_CHECK(perm != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: AllocIntArray returned nullptr"),
+             return gruNullptrInner);
 
     const aclTensor* weightInput = l0op::Transpose((*params)[paramsOffsets], perm, executor);
-    OP_CHECK_NULL(weightInput, return gruNullptrInner);
+    OP_CHECK(weightInput != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Transpose returned nullptr"),
+             return gruNullptrInner);
     const aclTensor* weightHidden = l0op::Transpose((*params)[paramsOffsets + 1], perm, executor);
-    OP_CHECK_NULL(weightHidden, return gruNullptrInner);
+    OP_CHECK(weightHidden != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Transpose returned nullptr"),
+             return gruNullptrInner);
 
     const aclTensor* biasInput = nullptr;
     const aclTensor* biasHidden = nullptr;
@@ -1007,15 +1238,23 @@ GruSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const a
 
         const int64_t offsetData[] = {oneLayerInit * num_layers + initStart, 0, 0};
         aclIntArray* offsets = executor->AllocIntArray(offsetData, INDEX_3);
-        OP_CHECK_NULL(offsets, return gruNullptrInner);
+        OP_CHECK(offsets != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: AllocIntArray returned nullptr"),
+                 return gruNullptrInner);
         const int64_t sizeData[] = {1, batch, hidden};
         aclIntArray* size = executor->AllocIntArray(sizeData, INDEX_3);
-        OP_CHECK_NULL(size, return gruNullptrInner);
+        OP_CHECK(size != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: AllocIntArray returned nullptr"),
+                 return gruNullptrInner);
         const aclTensor* initH3d = l0op::Slice(hx, offsets, size, executor);
-        OP_CHECK_NULL(initH3d, return gruNullptrInner);
+        OP_CHECK(initH3d != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Slice returned nullptr"),
+                 return gruNullptrInner);
         op::Shape initH2dShape = {batch, hidden};
         initH = l0op::Reshape(initH3d, initH2dShape, executor);
-        OP_CHECK_NULL(initH, return gruNullptrInner);
+        OP_CHECK(initH != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Reshape returned nullptr"),
+                 return gruNullptrInner);
     }
 
     //  无batch_size
@@ -1023,12 +1262,24 @@ GruSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const a
                                  train, yOutDirec, outputHOutDirec, rOutDirec, zOutDirec, nOutDirec, nHOutDirec,
                                  executor);
 
-    OP_CHECK_NULL(std::get<0>(layerResult), return gruNullptrInner);
-    OP_CHECK_NULL(std::get<1>(layerResult), return gruNullptrInner);
-    OP_CHECK_NULL(std::get<2>(layerResult), return gruNullptrInner);
-    OP_CHECK_NULL(std::get<3>(layerResult), return gruNullptrInner);
-    OP_CHECK_NULL(std::get<4>(layerResult), return gruNullptrInner);
-    OP_CHECK_NULL(std::get<5>(layerResult), return gruNullptrInner);
+    OP_CHECK(std::get<0>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
+    OP_CHECK(std::get<1>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
+    OP_CHECK(std::get<2>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
+    OP_CHECK(std::get<3>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
+    OP_CHECK(std::get<4>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
+    OP_CHECK(std::get<5>(layerResult) != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "aclnnGRU: l0op::Gru returned nullptr"),
+             return gruNullptrInner);
 
     return layerResult;
 }
@@ -1055,7 +1306,6 @@ aclnnStatus aclnnGRUGetWorkspaceSize(const aclTensor* input, const aclTensorList
     //  定长模式
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(input, params, hx, hasBias, numLayers, train, bidirection, batchFirst, output, hy, rOut,

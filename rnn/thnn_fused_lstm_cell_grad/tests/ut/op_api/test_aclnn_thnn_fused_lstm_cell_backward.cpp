@@ -75,3 +75,90 @@ TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_dhy_dim_invalid)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// 负向用例:gradHyOptional 为空指针,由 EZ1011 入口上报,返回 ACLNN_ERR_PARAM_NULLPTR
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_grad_hy_nullptr)
+{
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {1, 32};
+
+    auto dc = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cx = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cy = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dc_prev_out = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_out = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgates_out = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(nullptr, dc, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 负向用例:dtype 不在支持列表内,由 EZ0019 入口上报,返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_dtype_not_support)
+{
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {1, 32};
+
+    auto dhy = TensorDesc({1, 8}, ACL_INT32, ACL_FORMAT_ND); // 仅支持 FLOAT/FLOAT16
+    auto dc = TensorDesc({1, 8}, ACL_INT32, ACL_FORMAT_ND);
+    auto cx = TensorDesc({1, 8}, ACL_INT32, ACL_FORMAT_ND);
+    auto cy = TensorDesc({1, 8}, ACL_INT32, ACL_FORMAT_ND);
+    auto storage = TensorDesc(gates_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto dc_prev_out = TensorDesc({1, 8}, ACL_INT32, ACL_FORMAT_ND);
+    auto db_out = TensorDesc(b_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto dgates_out = TensorDesc(gates_shape, ACL_INT32, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(dhy, dc, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 负向用例:dc dtype 与 dhy 不一致,由 EZ0020 入口上报,返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_dtype_mismatch)
+{
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {1, 32};
+
+    auto dhy = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dc = TensorDesc({1, 8}, ACL_FLOAT16, ACL_FORMAT_ND); // 与 dhy 不一致
+    auto cx = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cy = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dc_prev_out = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_out = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgates_out = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(dhy, dc, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 负向用例:gradCxOut shape 与 dhy 不一致,由 EZ0009 入口上报,返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(l2_thnn_fused_lstm_cell_backward_test, ascend910B2_grad_cx_shape_invalid)
+{
+    vector<int64_t> b_shape = {32};
+    vector<int64_t> gates_shape = {1, 32};
+
+    auto dhy = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dc = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cx = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto cy = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto storage = TensorDesc(gates_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dc_prev_out = TensorDesc({1, 8}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto db_out = TensorDesc(b_shape, ACL_FLOAT, ACL_FORMAT_ND);
+    auto dgates_out = TensorDesc({1, 9}, ACL_FLOAT, ACL_FORMAT_ND); // 末维应为 32
+    auto ut = OP_API_UT(aclnnThnnFusedLstmCellBackward, INPUT(dhy, dc, cx, cy, storage, true),
+                        OUTPUT(dgates_out, dc_prev_out, db_out));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}

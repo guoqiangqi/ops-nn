@@ -44,17 +44,47 @@ const uint32_t SIZE_UNIT_BYTE = 256;
 const uint32_t FP32CNT_UNIT = SIZE_UNIT_BYTE / sizeof(float);
 const uint32_t UB_RSV_SIZE = 8 * 1024;
 
+// EZ1008 自建入口：op_host 侧 OP_LOGE_WITHOUT_REPORT(opName, fmt, ...) 可见，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1008 的 Arglist 保持一致。
+[[maybe_unused]] ge::graphStatus ReportTilingExecutionError(const char* opName, const char* reason)
+{
+    std::string opNameStr = opName == nullptr ? "" : opName;
+    std::string reasonStr = reason == nullptr ? "" : reason;
+    std::string msg = "Failed to execute operator " + opNameStr + ". Reason: " + reasonStr + ".";
+    OP_LOGE_WITHOUT_REPORT(opNameStr.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opNameStr.c_str(), reasonStr.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+    return ge::GRAPH_FAILED;
+}
+
+// EZ1011 自建入口：上报字段与 nnopbase_error_msg.h 中 EZ1011 的 Arglist 保持一致。
+[[maybe_unused]] ge::graphStatus ReportNullPointerError(const char* opName, const char* paraName)
+{
+    std::string opNameStr = opName == nullptr ? "" : opName;
+    std::string paramName = paraName == nullptr ? "" : paraName;
+    std::string msg = opNameStr + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_WITHOUT_REPORT(opNameStr.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {opNameStr.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+    return ge::GRAPH_FAILED;
+}
+
 ge::graphStatus GetInfo(gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubByteSize);
     info.aivNum = ascendcPlatform.GetCoreNumAiv();
     if (info.aivNum == 0U) {
-        OP_LOGE(context->GetNodeName(), "Invalid number of aicore!");
-        return ge::GRAPH_FAILED;
+        return ReportTilingExecutionError(context->GetNodeName(), "invalid number of aiv cores");
     }
     info.sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    info.cxShape = context->GetInputShape(INDEX_2)->GetOriginShape();
+    auto cxShapePtr = context->GetInputShape(INDEX_2);
+    if (cxShapePtr == nullptr) {
+        return ReportNullPointerError(context->GetNodeName(), "cx");
+    }
+    info.cxShape = cxShapePtr->GetOriginShape();
     return ge::GRAPH_SUCCESS;
 }
 
