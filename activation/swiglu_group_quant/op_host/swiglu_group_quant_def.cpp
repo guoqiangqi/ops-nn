@@ -159,15 +159,16 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
 
         OpAICoreConfig config960dt;
         config960dt.Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,
-                       ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,
-                       ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
-                       ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16,
-                       ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16})
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,          ge::DT_FLOAT16,
+                       ge::DT_BF16,    ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT16,       ge::DT_BF16,
+                       ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,   ge::DT_FLOAT16,       ge::DT_BF16,
+                       ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,          ge::DT_FLOAT16,
+                       ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_BF16,    Ops::NN::DT_HIFLOAT4, Ops::NN::DT_HIFLOAT4})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -215,10 +216,31 @@ public:
                                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         config960dt.Input("scale")
             .ParamType(OPTIONAL)
-            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                       ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .DataType({ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       ge::DT_FLOAT,
+                       Ops::NN::DT_HIFLOAT4_SCALE,
+                       Ops::NN::DT_HIFLOAT4_SCALE})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                      ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
@@ -310,7 +332,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
         this->AICore().AddConfig("ascend960dt", config960dt);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 
