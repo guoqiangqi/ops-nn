@@ -15,6 +15,7 @@
 
 #include "exe_graph/runtime/shape.h"
 #include "op_host/tiling_util.h"
+#include "pooling/pool_utils/op_host/dav3510_util.h"
 #include "max_pool_v3_tiling.h"
 
 using namespace ge;
@@ -537,7 +538,7 @@ uint64_t MaxPoolV3BaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolV3BaseTiling::GetWorkspaceSize()
 {
-    uint32_t sysWorkspace = WS_SYS_SIZE;
+    uint32_t sysWorkspace = Ops::NN::OpTiling::IsDav3510SocVersion(context_) ? 0U : WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspace;
