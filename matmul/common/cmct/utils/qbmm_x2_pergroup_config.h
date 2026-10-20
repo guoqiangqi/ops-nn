@@ -28,19 +28,6 @@
 #error "QBMM_X2_PERGROUP_A_FULL_LOAD must be 0 or 1"
 #endif
 
-// 0: load the complete-K B/Scale window when each output tile starts.
-// 1: on the A-full-load, non-segmented path, preload the next tile's
-//    complete-K B and all Scale rows into the inactive L1 window while the
-//    current tile continues through MTE1/MMAD/FixPipe/AIV.
-// This reuses the existing two B/Scale windows and changes no tiling ABI.
-#ifndef QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH
-#define QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH 1
-#endif
-
-#if (QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH != 0) && (QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH != 1)
-#error "QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH must be 0 or 1"
-#endif
-
 // 0: return a direct-UB ring slot only after the complete Vector Cast/Add.
 // 1: return it as soon as Cast has finished reading the FP16 group result;
 //    the following FP32 Add can then overlap Cube/FixPipe work for later groups.

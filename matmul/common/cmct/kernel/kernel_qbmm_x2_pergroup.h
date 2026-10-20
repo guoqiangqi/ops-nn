@@ -54,28 +54,9 @@ private:
         aiv.BeginProcess();
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
         QbmmX2PerGroupTile tile{};
-        bool hasTile = scheduler.GetTile(tile);
-        while (hasTile) {
-            // Keep one scheduler item in hand so the inactive full-K L1
-            // window can be filled while this tile is still computing.
-            QbmmX2PerGroupTile nextTile{};
-            const bool hasNextTile = scheduler.GetTile(nextTile);
+        while (scheduler.GetTile(tile)) {
             if (groupCount_ == 0UL) {
-                if (hasNextTile) {
-                    tile = nextTile;
-                }
-                hasTile = hasNextTile;
                 continue;
-            }
-
-            // Full-K A-full-load prologue:
-            //   1. issue current tile B/Scale;
-            //   2. immediately issue next tile B/Scale into the other window;
-            //   3. only then let current group0 wait and consume its inputs.
-            // Other paths keep their original behavior through no-op helpers.
-            groupMmad_.PrepareTile(tile);
-            if (hasNextTile) {
-                groupMmad_.PrefetchNextTile(nextTile);
             }
 
             // One full M tile per group. UB and L0C ping/pong by group.
@@ -98,10 +79,6 @@ private:
             }
             aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) & 1UL));
             aiv.StoreTile(tile);
-            if (hasNextTile) {
-                tile = nextTile;
-            }
-            hasTile = hasNextTile;
         }
         DrainRingCredits();
         // Drain the final asynchronous MTE3 store and release dynamically

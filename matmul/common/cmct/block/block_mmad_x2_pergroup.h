@@ -139,10 +139,6 @@ public:
         l0PingPong_ = 0U;
         aFullLoad_ = false;
         aFullLoaded_ = false;
-#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        fullKCurrentPrepared_ = false;
-        fullKTilePrefetched_ = false;
-#endif
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
             // Each ping/pong slot owns its event for the whole kernel. FetchEventID
             // does not reserve IDs and would return the same ID for both slots.
@@ -244,50 +240,6 @@ public:
     __aicore__ inline bool IsAFullLoad() const
     {
         return aFullLoad_;
-    }
-
-    __aicore__ inline void PrepareTile(const QbmmX2PerGroupTile& tile)
-    {
-#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (!aFullLoad_ || !fullKLoad_ || fullKCurrentPrepared_) {
-            return;
-        }
-
-        if (fullKTilePrefetched_) {
-            // The previous tile prologue already filled this window. Adopt it
-            // without waiting; the actual consumers wait immediately before
-            // Scale/FixPipe and B/MTE1 use the data.
-            fullKBufferId_ = prefetchedFullKBufferId_;
-            fullKTilePrefetched_ = false;
-        } else {
-            // First tile: issue its complete-K input and all Scale rows now.
-            // CopyInputsA loads the core-private full A only on this first use.
-            fullKBufferId_ ^= 1U;
-            BeginCopyInputs(tile, 0UL, tilingData_->matmulTiling.k, fullKBufferId_);
-            BeginCopyAllScales(tile, fullKBufferId_);
-        }
-        fullKCurrentPrepared_ = true;
-#else
-        (void)tile;
-#endif
-    }
-
-    __aicore__ inline void PrefetchNextTile(const QbmmX2PerGroupTile& tile)
-    {
-#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        // Called directly after PrepareTile. Issue the inactive window's B and
-        // Scale MTE2 before group0 waits on the current window, creating the
-        // intended current/next PING-PONG MTE2 prologue.
-        if (aFullLoad_ && fullKLoad_ && fullKCurrentPrepared_ && !fullKTilePrefetched_) {
-            const uint8_t nextBufferId = static_cast<uint8_t>(fullKBufferId_ ^ 1U);
-            BeginCopyInputs(tile, 0UL, tilingData_->matmulTiling.k, nextBufferId);
-            BeginCopyAllScales(tile, nextBufferId);
-            prefetchedFullKBufferId_ = nextBufferId;
-            fullKTilePrefetched_ = true;
-        }
-#else
-        (void)tile;
-#endif
     }
 
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
@@ -398,41 +350,22 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
-            bool consumePreparedTile = false;
-#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            if (fullKCurrentPrepared_) {
-                fullKCurrentPrepared_ = false;
-                // Preparation and next-tile prefetch have both been issued.
-                // Only now consume the current tile's Scale readiness.
-                WaitAllScalesReady(fullKBufferId_);
-                consumePreparedTile = true;
-            } else if (fullKTilePrefetched_) {
-                // Defensive compatibility path for callers that do not invoke
-                // PrepareTile before ComputeGroup.
-                fullKBufferId_ = prefetchedFullKBufferId_;
-                fullKTilePrefetched_ = false;
-                WaitAllScalesReady(fullKBufferId_);
-                consumePreparedTile = true;
-            }
-#endif
-            if (!consumePreparedTile) {
-                fullKBufferId_ ^= 1U;
-                CopyAllScales(tile, fullKBufferId_);
+            fullKBufferId_ ^= 1U;
+            CopyAllScales(tile, fullKBufferId_);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-                // The release credit protects the WHOLE resident window. Segment
-                // readiness below is independent and alternates event phases 0/1.
-                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[fullKBufferId_]);
-                fullKReadyK_ = 0UL;
-                fullKSegmentIndex_ = 0UL;
-                const uint32_t firstK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                    fullKSegmentK_, static_cast<uint64_t>(mm.k)));
-                BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
+            // The release credit protects the WHOLE resident window. Segment
+            // readiness below is independent and alternates event phases 0/1.
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[fullKBufferId_]);
+            fullKReadyK_ = 0UL;
+            fullKSegmentIndex_ = 0UL;
+            const uint32_t firstK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                fullKSegmentK_, static_cast<uint64_t>(mm.k)));
+            BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
 #else
-                // Bulk baseline: one complete-K copy per operand, using only the
-                // resident-window event. No segment events/control are issued.
-                BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
+            // Bulk baseline: one complete-K copy per operand, using only the
+            // resident-window event. No segment events/control are issued.
+            BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
 #endif
-            }
         }
 
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -646,12 +579,6 @@ private:
 
     __aicore__ inline void CopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
     {
-        BeginCopyAllScales(tile, bufferId);
-        WaitAllScalesReady(bufferId);
-    }
-
-    __aicore__ inline void BeginCopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
-    {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
 #if PROFILE_AIC_MTE2_SCALE
         const auto& mm = tilingData_->matmulTiling;
@@ -682,10 +609,6 @@ private:
         (void)tile;
 #endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-    }
-
-    __aicore__ inline void WaitAllScalesReady(uint8_t bufferId)
-    {
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
@@ -892,11 +815,6 @@ private:
     bool fullKLoad_{false};
     bool aFullLoad_{false};
     bool aFullLoaded_{false};
-#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-    bool fullKCurrentPrepared_{false};
-    bool fullKTilePrefetched_{false};
-    uint8_t prefetchedFullKBufferId_{0};
-#endif
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
     uint8_t l0cBufferCount_{1};
