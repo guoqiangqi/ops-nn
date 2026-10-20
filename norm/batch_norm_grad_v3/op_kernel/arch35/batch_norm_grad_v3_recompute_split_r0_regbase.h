@@ -24,6 +24,40 @@ using namespace AscendC;
 using namespace BatchNormGradV3;
 
 template <typename WEIGHT_TYPE>
+namespace BatchNormGradV3 {
+using namespace AscendC;
+
+/* !
+ * \brief UB 内二分累加：binaryAddAddr 上按 VL_FP32 分块的两两相加，最后归约出 1 个元素。
+ *
+ * 由 recompute_split_r0 的 __simd_vf__ 体内调用的 __simd_callee__ 自由函数。
+ */
+__simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float* binaryAddAddr, uint16_t binaryAddLoop,
+                                      uint16_t binaryAddKLoop, uint32_t binaryAddLastNum)
+{
+    Reg::RegTensor<float> binaryAddQ1;
+    Reg::RegTensor<float> binaryAddR1;
+    Reg::RegTensor<float> sum;
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / BatchNormGradV3::TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ1, ((__ubuf__ float*)binaryAddAddr + j * VL_FP32));
+            Reg::LoadAlign(binaryAddR1, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoop) * VL_FP32));
+            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAddAddr) + j * VL_FP32, binaryAddQ1, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg2 = binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+}
+
+} // namespace BatchNormGradV3
+
 __simd_vf__ inline void RecomputeSplitR0CastDbetaDgammaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
 {
     Reg::RegTensor<float> dgammaValue;
@@ -996,38 +1030,5 @@ private:
 };
 } // namespace BNGV3RARRecomputeSplitR0
 
-namespace BatchNormGradV3 {
-using namespace AscendC;
-
-/* !
- * \brief UB 内二分累加：binaryAddAddr 上按 VL_FP32 分块的两两相加，最后归约出 1 个元素。
- *
- * 由 recompute_split_r0 的 __simd_vf__ 体内调用的 __simd_callee__ 自由函数。
- */
-__simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float* binaryAddAddr, uint16_t binaryAddLoop,
-                                      uint16_t binaryAddKLoop, uint32_t binaryAddLastNum)
-{
-    Reg::RegTensor<float> binaryAddQ1;
-    Reg::RegTensor<float> binaryAddR1;
-    Reg::RegTensor<float> sum;
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    uint16_t curBinaryAddLoop = binaryAddLoop;
-    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / BatchNormGradV3::TWO;
-        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, ((__ubuf__ float*)binaryAddAddr + j * VL_FP32));
-            Reg::LoadAlign(binaryAddR1, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoop) * VL_FP32));
-            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAddAddr) + j * VL_FP32, binaryAddQ1, pregMain);
-        }
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg2 = binaryAddLastNum;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
-    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
-}
-
-} // namespace BatchNormGradV3
 
 #endif // __BATCH_NORM_GRAD_V3_RECOMPUTE_SPLIT_RO_REGBASE_H_
