@@ -24,7 +24,8 @@ public:
             .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8})
             .Format({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z})
-            .UnknownShapeFormat({ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z});
+            .UnknownShapeFormat(
+                {ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z, ge::FORMAT_FRACTAL_Z});
         this->Input("bias")
             .ParamType(DYNAMIC)
             .DataType({ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32})
@@ -79,4 +80,4 @@ public:
 };
 
 OP_ADD(FusedMultiConv2d);
-}
+} // namespace ops

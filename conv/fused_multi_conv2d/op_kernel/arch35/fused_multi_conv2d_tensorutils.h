@@ -11,7 +11,8 @@
 #pragma once
 
 #if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-#error "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
+#error \
+    "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
 #endif
 
 #include "kernel_operator.h"
@@ -22,45 +23,46 @@ using namespace AscendC;
 #define PIPE_FIX (pipe_t)10
 
 // 返回 src 到 dst 流水之间的硬件事件类型。
-__aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst){
-    if (src==PIPE_MTE2){
-        if (dst==PIPE_MTE1){
+__aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst)
+{
+    if (src == PIPE_MTE2) {
+        if (dst == PIPE_MTE1) {
             return HardEvent::MTE2_MTE1;
-        }else if(dst==PIPE_V){
+        } else if (dst == PIPE_V) {
             return HardEvent::MTE2_V;
-        }else if(dst==PIPE_MTE3){
+        } else if (dst == PIPE_MTE3) {
             return HardEvent::MTE2_MTE3;
         }
-    }else if(src==PIPE_MTE1){
-        if (dst==PIPE_MTE2){
+    } else if (src == PIPE_MTE1) {
+        if (dst == PIPE_MTE2) {
             return HardEvent::MTE1_MTE2;
-        }else if(dst==PIPE_M){
+        } else if (dst == PIPE_M) {
             return HardEvent::MTE1_M;
-        }else if(dst==PIPE_FIX){
+        } else if (dst == PIPE_FIX) {
             return HardEvent::MTE1_FIX;
         }
-    }else if(src==PIPE_M){
-        if (dst==PIPE_MTE1){
+    } else if (src == PIPE_M) {
+        if (dst == PIPE_MTE1) {
             return HardEvent::M_MTE1;
-        }else if (dst==PIPE_FIX){
+        } else if (dst == PIPE_FIX) {
             return HardEvent::M_FIX;
         }
-    }else if(src==PIPE_FIX){
-        if (dst==PIPE_M){
+    } else if (src == PIPE_FIX) {
+        if (dst == PIPE_M) {
             return HardEvent::FIX_M;
-        }else if (dst==PIPE_MTE1){
+        } else if (dst == PIPE_MTE1) {
             return HardEvent::FIX_MTE1;
         }
-    }else if(src==PIPE_V){
-        if (dst==PIPE_MTE2){
+    } else if (src == PIPE_V) {
+        if (dst == PIPE_MTE2) {
             return HardEvent::V_MTE2;
-        }else if(dst==PIPE_MTE3){
+        } else if (dst == PIPE_MTE3) {
             return HardEvent::V_MTE3;
         }
-    }else if(src==PIPE_MTE3){
-        if (dst==PIPE_V){
+    } else if (src == PIPE_MTE3) {
+        if (dst == PIPE_V) {
             return HardEvent::MTE3_V;
-        }else if(dst==PIPE_MTE2){
+        } else if (dst == PIPE_MTE2) {
             return HardEvent::MTE3_MTE2;
         }
     }
@@ -68,8 +70,9 @@ __aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst){
 }
 
 template <typename T1, typename T2>
-__aicore__ inline T1 Min(T1 a, T2 b){
-    return (a<b) ? a : b;
+__aicore__ inline T1 Min(T1 a, T2 b)
+{
+    return (a < b) ? a : b;
 }
 
 // 在指定片上字节地址构造包含 elems 个元素的张量。
@@ -80,65 +83,63 @@ __aicore__ inline LocalTensor<T> TensorAt(int byteAddr, int elems)
 }
 
 template <typename T, TPosition pos>
-class DBuff{
+class DBuff {
 public:
-    __aicore__ inline DBuff(){}
+    __aicore__ inline DBuff() {}
 
-    __aicore__ inline void InitAt(int byteAddr, int len){
+    __aicore__ inline void InitAt(int byteAddr, int len)
+    {
         tsr1 = LocalTensor<T>(pos, (uint32_t)byteAddr, (uint32_t)len);
         tsr2 = LocalTensor<T>(pos, (uint32_t)(byteAddr + len * (int)sizeof(T)), (uint32_t)len);
     }
 
-    __aicore__ inline LocalTensor<T> get(int i){
-        if (i%2==0){
+    __aicore__ inline LocalTensor<T> get(int i)
+    {
+        if (i % 2 == 0) {
             return tsr1;
-        }else{
+        } else {
             return tsr2;
         }
     }
+
 private:
     LocalTensor<T> tsr1, tsr2;
 };
 
 template <pipe_t p1, pipe_t p2, bool preset, int ID>
-class SEvent{
+class SEvent {
 public:
-    __aicore__ inline SEvent(){
+    __aicore__ inline SEvent()
+    {
 #if FC2D_FIXED_EVID
         id1 = (event_t)ID;
 #else
         id1 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
 #endif
-        if constexpr (preset){
+        if constexpr (preset) {
             setall();
         }
     }
-    __aicore__ inline ~SEvent(){
-        if constexpr (preset){
+    __aicore__ inline ~SEvent()
+    {
+        if constexpr (preset) {
             release();
         }
     }
-    __aicore__ inline void wait(){
-        wait_flag(p1, p2, id1);
-    }
-    __aicore__ inline void set(){
-        set_flag(p1, p2, id1);
-    }
-    __aicore__ inline void setall(){
-        set();
-    }
-    __aicore__ inline void release(){
-        wait();
-    }
+    __aicore__ inline void wait() { wait_flag(p1, p2, id1); }
+    __aicore__ inline void set() { set_flag(p1, p2, id1); }
+    __aicore__ inline void setall() { set(); }
+    __aicore__ inline void release() { wait(); }
 
 private:
     event_t id1;
 };
 
 template <pipe_t p1, pipe_t p2, bool preset, int ID0, int ID1>
-class DEvent{
+class DEvent {
 public:
-    __aicore__ inline DEvent(){
+    __aicore__ inline DEvent()
+    {
 #if FC2D_FIXED_EVID
         id1 = (event_t)ID0;
         id2 = (event_t)ID1;
@@ -146,37 +147,42 @@ public:
         id1 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
         id2 = (event_t)GetTPipePtr()->AllocEventID<GetHardEventByPipe(p1, p2)>();
 #endif
-        if constexpr (preset){
+        if constexpr (preset) {
             setall();
         }
     }
-    __aicore__ inline ~DEvent(){
-        if constexpr (preset){
+    __aicore__ inline ~DEvent()
+    {
+        if constexpr (preset) {
             release();
         }
     }
-    __aicore__ inline void wait(){
-        if (wait_cnt%2==0){
+    __aicore__ inline void wait()
+    {
+        if (wait_cnt % 2 == 0) {
             wait_flag(p1, p2, id1);
-        }else{
+        } else {
             wait_flag(p1, p2, id2);
         }
-        wait_cnt ++;
+        wait_cnt++;
     }
-    __aicore__ inline void set(){
-        if (set_cnt%2==0){
+    __aicore__ inline void set()
+    {
+        if (set_cnt % 2 == 0) {
             set_flag(p1, p2, id1);
-        }else{
+        } else {
             set_flag(p1, p2, id2);
         }
-        set_cnt ++;
+        set_cnt++;
     }
-    __aicore__ inline void setall(){
+    __aicore__ inline void setall()
+    {
         set();
         set();
     }
-    __aicore__ inline void release(){
-        for (int i=wait_cnt; i<set_cnt; ++i){
+    __aicore__ inline void release()
+    {
+        for (int i = wait_cnt; i < set_cnt; ++i) {
             wait();
         }
     }
@@ -188,9 +194,10 @@ private:
 };
 
 // 将 GM 数据分段搬入 L1，burstLen 和 stride 以 32 字节块计。
-template<typename T>
-__aicore__ inline void GM2L1(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
-
+template <typename T>
+__aicore__ inline void GM2L1(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride,
+                             int dstStride)
+{
     constexpr int MAX_BLOCKS = 2047;
     if (nBurst == 1 && burstLen > MAX_BLOCKS) {
         int done = 0;
@@ -217,8 +224,10 @@ __aicore__ inline void GM2L1(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst
 }
 
 // 将 GM 数据搬入 L1 并补零，源长度和源跨距以字节计。
-template<typename T>
-__aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLenByte, int srcStrideByte, int dstStride){
+template <typename T>
+__aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLenByte,
+                                int srcStrideByte, int dstStride)
+{
     DataCopyExtParams param;
     param.blockCount = nBurst;
     param.blockLen = burstLenByte;
@@ -242,11 +251,9 @@ struct Load3DCtx {
 
 // 配置 Load3D 的输入尺寸、卷积窗口、补边和步长。
 template <typename T>
-__aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& ctx,
-    int h, int w, int c, int kh, int kw,
-    int padL, int padR, int padT, int padB,
-    int strideH, int strideW, int dilationH, int dilationW,
-    int kFracPerWeightFrac = 1)
+__aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& ctx, int h, int w, int c, int kh, int kw, int padL, int padR,
+                                    int padT, int padB, int strideH, int strideW, int dilationH, int dilationW,
+                                    int kFracPerWeightFrac = 1)
 {
     ctx.khkw = kh * kw;
     ctx.kFracPerWeightFrac = kFracPerWeightFrac;
@@ -261,26 +268,37 @@ __aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& ctx,
     SetLoadDataRepeat(rptParam);
 
     LoadData3DParamsV2<T> p;
-    p.padList[0] = (uint8_t)padL; p.padList[1] = (uint8_t)padR;
-    p.padList[2] = (uint8_t)padT; p.padList[3] = (uint8_t)padB;
-    p.l1H = (uint16_t)h; p.l1W = (uint16_t)w;
+    p.padList[0] = (uint8_t)padL;
+    p.padList[1] = (uint8_t)padR;
+    p.padList[2] = (uint8_t)padT;
+    p.padList[3] = (uint8_t)padB;
+    p.l1H = (uint16_t)h;
+    p.l1W = (uint16_t)w;
     p.channelSize = (uint16_t)c;
 
     p.kExtension = (uint16_t)(32 / sizeof(T));
-    p.mExtension = 0; p.kStartPt = 0; p.mStartPt = 0;
-    p.strideW = (uint8_t)strideW; p.strideH = (uint8_t)strideH;
-    p.filterW = (uint8_t)kw; p.filterH = (uint8_t)kh;
-    p.dilationFilterW = (uint8_t)dilationW; p.dilationFilterH = (uint8_t)dilationH;
-    p.enTranspose = false; p.enSmallK = false;
+    p.mExtension = 0;
+    p.kStartPt = 0;
+    p.mStartPt = 0;
+    p.strideW = (uint8_t)strideW;
+    p.strideH = (uint8_t)strideH;
+    p.filterW = (uint8_t)kw;
+    p.filterH = (uint8_t)kh;
+    p.dilationFilterW = (uint8_t)dilationW;
+    p.dilationFilterH = (uint8_t)dilationH;
+    p.enTranspose = false;
+    p.enSmallK = false;
     p.padValue = (T)0;
-    p.filterSizeW = false; p.filterSizeH = false; p.fMatrixCtrl = false;
+    p.filterSizeW = false;
+    p.filterSizeH = false;
+    p.fMatrixCtrl = false;
     ctx.bp = Load3DBitModeParam(p);
 }
 
 // 从 m0、k0 起搬入 mExt × kExt 的卷积矩阵块到 L0A。
 template <typename T>
-__aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src,
-                                   int k0, int m0, int kExt, int mExt)
+__aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& ctx, LocalTensor<T> dst, LocalTensor<T> src, int k0, int m0, int kExt,
+                                  int mExt)
 {
     constexpr int C0 = 32 / sizeof(T);
     const int dstKFracStride = ((mExt + 15) / 16 * 16) * C0;
@@ -289,7 +307,6 @@ __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& ctx, LocalTensor<T> dst, LocalTe
     ctx.bp.SetMStartPt((uint16_t)m0);
     const int r = ctx.kFracPerWeightFrac;
     if (r == 1) {
-
         for (int i = 0; i < nChunk; i++) {
             ctx.bp.SetKStartPt((uint16_t)(k0 + i * C0));
             LoadData<TPosition::A2, TPosition::A1, T>(dst[i * dstKFracStride], src, ctx.bp);
@@ -315,21 +332,21 @@ __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& ctx, LocalTensor<T> dst, LocalTe
 }
 
 // 将 FRACTAL_Z 权重从 L1 搬入 L0B，mdst 为对齐后的输出通道数。
-template<typename T>
-__aicore__ inline void L0NZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-
+template <typename T>
+__aicore__ inline void L0NZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc)
+{
     LoadData2DParamsV2 param;
-    param.mStep = (mdst+15)/16;
-    param.kStep = (ndst+32/sizeof(T)-1)/(32/sizeof(T));
-    param.srcStride = (msrc+15)/16;
-    param.dstStride = (mdst+15)/16;
+    param.mStep = (mdst + 15) / 16;
+    param.kStep = (ndst + 32 / sizeof(T) - 1) / (32 / sizeof(T));
+    param.srcStride = (msrc + 15) / 16;
+    param.dstStride = (mdst + 15) / 16;
     LoadData(dst, src, param);
 }
 
 // 将 n 个偏置从 L1 搬入 BT；fixShiftVal 指定定点偏置的定标。
 template <typename TDst, typename TSrc>
-__aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1, int n, uint8_t fixShiftVal = 0){
-
+__aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1, int n, uint8_t fixShiftVal = 0)
+{
     constexpr int oneDataLen = (sizeof(TDst) == sizeof(TSrc)) ? 2 : 1;
     uint16_t lenBurst = (uint16_t)(((n * oneDataLen * 2) + 31) / 32);
     if (sizeof(TDst) == sizeof(TSrc)) {
@@ -343,12 +360,14 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
 
 // 按 scaleL1 逐通道重量化 L0C，并以 NZ 布局写入 L1。
 template <typename T, typename T2>
-__aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
-                                    int m, int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0, int nzStride = 0){
+__aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1, int m,
+                                    int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0,
+                                    int nzStride = 0)
+{
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
-        "L0C2L1_VREQ8: VREQ8 is the int32 -> 8-bit requant; the L1 destination must be int8_t or uint8_t");
+                  "L0C2L1_VREQ8: VREQ8 is the int32 -> 8-bit requant; the L1 destination must be int8_t or uint8_t");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2L1_VREQ8: the L0C source must be an int32 accumulator (the 5102 cube has no other kind)");
+                  "L0C2L1_VREQ8: the L0C source must be an int32 accumulator (the 5102 cube has no other kind)");
     FixpipeParamsArch3510<CO2Layout::NZ> p;
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;
@@ -366,14 +385,13 @@ __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, Loc
 
 // 按 scaleL1 逐通道重量化 L0C，并以 NCHW 布局写入 GM。
 template <typename T, typename T2>
-__aicore__ inline void L0C2GM_NZ2DN_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> src,
-                                          LocalTensor<uint64_t> scaleL1, int m, int n, int N, int nz_M,
-                                          bool reluEn = false, uint8_t unitFlag = 0)
+__aicore__ inline void L0C2GM_NZ2DN_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
+                                          int m, int n, int N, int nz_M, bool reluEn = false, uint8_t unitFlag = 0)
 {
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
-        "L0C2GM_NZ2DN_VREQ8: VREQ8 destination must be int8_t or uint8_t");
+                  "L0C2GM_NZ2DN_VREQ8: VREQ8 destination must be int8_t or uint8_t");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2GM_NZ2DN_VREQ8: source must be an int32 accumulator");
+                  "L0C2GM_NZ2DN_VREQ8: source must be an int32 accumulator");
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;
@@ -395,10 +413,10 @@ __aicore__ inline void L0C2GM_NZ2DN_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
 // 按 scaleL1 逐通道反量化 L0C 为 FLOAT16，并写入 GM。
 template <typename T, typename T2>
 __aicore__ inline void L0C2GM_NZ2DN_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
-                                            int m, int n, int N, int nz_M, bool reluEn = false, uint8_t unitFlag = 0){
+                                            int m, int n, int N, int nz_M, bool reluEn = false, uint8_t unitFlag = 0)
+{
     static_assert(sizeof(T) == 2, "L0C2GM_NZ2DN_VDEQF16: VDEQF16 的目标必须是 16 位浮点(half)");
-    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2GM_NZ2DN_VDEQF16: L0C 源必须是 int32 累加器");
+    static_assert(std::is_integral<T2>::value && sizeof(T2) == 4, "L0C2GM_NZ2DN_VDEQF16: L0C 源必须是 int32 累加器");
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> p;
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;
@@ -419,8 +437,8 @@ __aicore__ inline void L0C2GM_NZ2DN_VDEQF16(GlobalTensor<T> dst, LocalTensor<T2>
 }
 
 // 构造矩阵乘参数；cmatrixInitVal 控制清零，cmatrixSource 选择 BT 初值。
-__aicore__ inline MmadParams MakeMmadParams(uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal,
-                                            bool cmatrixSource, uint8_t fixShiftVal, uint8_t unitFlag)
+__aicore__ inline MmadParams MakeMmadParams(uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, bool cmatrixSource,
+                                            uint8_t fixShiftVal, uint8_t unitFlag)
 {
     MmadParams p;
     p.m = (uint16_t)((m + 15) / 16 * 16);
@@ -435,27 +453,27 @@ __aicore__ inline MmadParams MakeMmadParams(uint16_t m, uint16_t k, uint16_t n, 
 
 // 执行矩阵乘累加，cmatrixInitVal 控制是否初始化 L0C。
 template <typename T1, typename T2, typename T3>
-__aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t fixShiftVal = 0, uint8_t unitFlag = 0){
-
-    static_assert(!std::is_floating_point<T1>::value && !std::is_same<T1, half>::value &&
-                      !std::is_same<T1, bfloat16_t>::value,
+__aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k,
+                            uint16_t n, bool cmatrixInitVal, uint8_t fixShiftVal = 0, uint8_t unitFlag = 0)
+{
+    static_assert(
+        !std::is_floating_point<T1>::value && !std::is_same<T1, half>::value && !std::is_same<T1, bfloat16_t>::value,
         "MMAD requires an int32 L0C accumulator on MC62.");
 
-    MmadParams param = MakeMmadParams(m, k, n, cmatrixInitVal,  false, fixShiftVal, unitFlag);
+    MmadParams param = MakeMmadParams(m, k, n, cmatrixInitVal, false, fixShiftVal, unitFlag);
     Mmad(dst, src0, src1, param);
 }
 
 // 以 BT 偏置初始化 L0C 并执行首个矩阵乘。
 template <typename T1, typename T2, typename T3, typename TB>
-__aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1,
-                                 LocalTensor<TB> bias, uint16_t m, uint16_t k, uint16_t n,
-                                 uint8_t fixShiftVal = 0, uint8_t unitFlag = 0){
-
-    static_assert(!std::is_floating_point<T1>::value && !std::is_same<T1, half>::value &&
-                      !std::is_same<T1, bfloat16_t>::value,
+__aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, LocalTensor<TB> bias,
+                                 uint16_t m, uint16_t k, uint16_t n, uint8_t fixShiftVal = 0, uint8_t unitFlag = 0)
+{
+    static_assert(
+        !std::is_floating_point<T1>::value && !std::is_same<T1, half>::value && !std::is_same<T1, bfloat16_t>::value,
         "MMAD_BIAS requires an int32 L0C accumulator on MC62.");
 
-    MmadParams param = MakeMmadParams(m, k, n,  false,  true, fixShiftVal, unitFlag);
+    MmadParams param = MakeMmadParams(m, k, n, false, true, fixShiftVal, unitFlag);
     Mmad(dst, src0, src1, bias, param);
 }
 
@@ -466,10 +484,9 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED = {CO2Layout::COLUMN_MAJOR, false
 
 // 将 NCHW 输入搬入 L1 的 NC1HWC0 布局，positions 为本次空间位置数。
 template <typename T>
-__aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int channels, int positions,
-                                   int srcPlane, int dstNzC0Stride = 0)
+__aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int channels, int positions, int srcPlane,
+                                   int dstNzC0Stride = 0)
 {
-
     Dn2NzParams p;
     p.dnNum = 1;
     p.nValue = (uint16_t)positions;
@@ -490,7 +507,7 @@ __aicore__ inline void L0C2L1_DEQF16(LocalTensor<T> dst, LocalTensor<T2> src, in
 {
     static_assert(std::is_same<T, half>::value, "L0C2L1_DEQF16: DEQF16 的目的必须是 half");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
-        "L0C2L1_DEQF16: L0C 源必须是 int32 累加器（5102 的 cube 没有别的）");
+                  "L0C2L1_DEQF16: L0C 源必须是 int32 累加器（5102 的 cube 没有别的）");
     FixpipeParamsArch3510<CO2Layout::NZ> p;
     p.nSize = (uint16_t)n;
     p.mSize = (uint16_t)m;

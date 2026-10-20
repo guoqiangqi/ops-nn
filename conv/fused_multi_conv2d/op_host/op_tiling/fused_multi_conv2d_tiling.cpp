@@ -125,8 +125,8 @@ inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char*
 }
 
 // 读取每层一个的整型列表，缺省时使用给定默认值。
-inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
-                            int64_t dflt, const char* nodeName, int64_t out[NUM_CONVS])
+inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const char* name, int64_t dflt,
+                            const char* nodeName, int64_t out[NUM_CONVS])
 {
     for (size_t c = 0; c < NUM_CONVS; ++c) {
         out[c] = dflt;
@@ -155,8 +155,8 @@ inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const c
 }
 
 // 读取每层一个的布尔列表，缺省时使用给定默认值。
-inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
-                             const char* nodeName, bool out[NUM_CONVS])
+inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t idx, const char* name, const char* nodeName,
+                             bool out[NUM_CONVS])
 {
     for (size_t c = 0; c < NUM_CONVS; ++c) {
         out[c] = false;
@@ -191,19 +191,25 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
     if (attrs == nullptr) {
         return true;
     }
-    struct ListReq { size_t idx; const char* name; size_t count; int64_t value; };
+    struct ListReq {
+        size_t idx;
+        const char* name;
+        size_t count;
+        int64_t value;
+    };
     static const ListReq kLists[] = {
-        {ATTR_DILATIONS, "dilations", 8, 1},
-        {ATTR_GROUPS, "groups", NUM_CONVS, 1},
-        {ATTR_OFFSET_X, "offset_x", NUM_CONVS, 0},
-        {ATTR_DATA_FORMAT, "data_format", NUM_CONVS, 0},
-        {ATTR_ROUND_MODE, "round_mode", NUM_CONVS, 0},
-        {ATTR_PAD_MODE, "pad_mode", NUM_CONVS, 0},
+        {ATTR_DILATIONS, "dilations", 8, 1},           {ATTR_GROUPS, "groups", NUM_CONVS, 1},
+        {ATTR_OFFSET_X, "offset_x", NUM_CONVS, 0},     {ATTR_DATA_FORMAT, "data_format", NUM_CONVS, 0},
+        {ATTR_ROUND_MODE, "round_mode", NUM_CONVS, 0}, {ATTR_PAD_MODE, "pad_mode", NUM_CONVS, 0},
     };
     for (const auto& req : kLists) {
-        if (attrs->GetAttrNum() <= req.idx) { continue; }
+        if (attrs->GetAttrNum() <= req.idx) {
+            continue;
+        }
         const auto* values = attrs->GetListInt(req.idx);
-        if (values == nullptr) { continue; }
+        if (values == nullptr) {
+            continue;
+        }
         if (values->GetSize() != req.count) {
             OP_LOGE(nodeName, "fused_multi_conv2d: %s requires %zu entries", req.name, req.count);
             return false;
@@ -212,9 +218,8 @@ inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* node
             if (values->GetData()[i] != req.value) {
                 if (MappedEnumAttrIndex(req.name) != PUBLIC_ATTR_COUNT) {
                     const char* mapped = MappedEnumValueName(req.idx, values->GetData()[i]);
-                    OP_LOGE(nodeName,
-                            "fused_multi_conv2d: %s[%zu]=%ld (%s) is %s; only 0 (%s) is supported",
-                            req.name, i, values->GetData()[i], mapped == nullptr ? "unknown" : mapped,
+                    OP_LOGE(nodeName, "fused_multi_conv2d: %s[%zu]=%ld (%s) is %s; only 0 (%s) is supported", req.name,
+                            i, values->GetData()[i], mapped == nullptr ? "unknown" : mapped,
                             mapped == nullptr ? "an invalid enum code" : "not implemented",
                             MappedEnumValueName(req.idx, 0));
                 } else {
@@ -248,13 +253,16 @@ int64_t DimOr(const gert::StorageShape* s, size_t i)
 size_t NDims(const gert::StorageShape* s) { return s->GetStorageShape().GetDimNum(); }
 
 // 将每层 [上,下,左,右] 的 padding 转为对称高、宽补边。
-bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
-              int& ph1, int& pw1, int& ph2, int& pw2)
+bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName, int& ph1, int& pw1, int& ph2, int& pw2)
 {
     ph1 = pw1 = ph2 = pw2 = 0;
-    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_PADS) { return true; }
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_PADS) {
+        return true;
+    }
     const auto* v = attrs->GetListInt(ATTR_PADS);
-    if (v == nullptr) { return true; }
+    if (v == nullptr) {
+        return true;
+    }
     if (v->GetSize() != 8) {
         OP_LOGE(nodeName, "fused_multi_conv2d: pads requires eight entries [T1,B1,L1,R1,T2,B2,L2,R2]");
         return false;
@@ -272,8 +280,10 @@ bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
             return false;
         }
     }
-    ph1 = static_cast<int>(q[0]); pw1 = static_cast<int>(q[2]);
-    ph2 = static_cast<int>(q[4]); pw2 = static_cast<int>(q[6]);
+    ph1 = static_cast<int>(q[0]);
+    pw1 = static_cast<int>(q[2]);
+    ph2 = static_cast<int>(q[4]);
+    pw2 = static_cast<int>(q[6]);
     return true;
 }
 
@@ -285,8 +295,8 @@ struct LogicalFilter {
 };
 
 // 按 filter 原始格式读取输出通道、输入通道和卷积核高宽。
-bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDesc* desc,
-                       const char* nodeName, size_t layer, LogicalFilter& out)
+bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDesc* desc, const char* nodeName,
+                       size_t layer, LogicalFilter& out)
 {
     if (shape == nullptr || desc == nullptr || shape->GetDimNum() != 4) {
         OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu requires a four-dimensional logical origin shape", layer);
@@ -294,18 +304,29 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
     }
     size_t n = 0, c = 1, h = 2, w = 3;
     switch (static_cast<ge::Format>(ge::GetPrimaryFormat(desc->GetOriginFormat()))) {
-        case ge::FORMAT_NCHW: break;
-        case ge::FORMAT_NHWC: c = 3; h = 1; w = 2; break;
-        case ge::FORMAT_HWCN: n = 3; c = 2; h = 0; w = 1; break;
+        case ge::FORMAT_NCHW:
+            break;
+        case ge::FORMAT_NHWC:
+            c = 3;
+            h = 1;
+            w = 2;
+            break;
+        case ge::FORMAT_HWCN:
+            n = 3;
+            c = 2;
+            h = 0;
+            w = 1;
+            break;
         default:
-            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu origin format must be NCHW, NHWC or HWCN, got %d",
-                    layer, static_cast<int>(desc->GetOriginFormat()));
+            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu origin format must be NCHW, NHWC or HWCN, got %d", layer,
+                    static_cast<int>(desc->GetOriginFormat()));
             return false;
     }
     out = {shape->GetDim(n), shape->GetDim(c), shape->GetDim(h), shape->GetDim(w)};
     for (int64_t d : {out.cout, out.ci, out.kh, out.kw}) {
         if (d <= 0 || d > std::numeric_limits<int>::max()) {
-            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu requires positive static logical dimensions in int range", layer);
+            OP_LOGE(nodeName, "fused_multi_conv2d: filter%zu requires positive static logical dimensions in int range",
+                    layer);
             return false;
         }
     }
@@ -316,9 +337,13 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
 bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0, int& o1)
 {
     o0 = o1 = 1;
-    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_STRIDES) { return true; }
+    if (attrs == nullptr || attrs->GetAttrNum() <= ATTR_STRIDES) {
+        return true;
+    }
     const auto* v = attrs->GetListInt(ATTR_STRIDES);
-    if (v == nullptr) { return true; }
+    if (v == nullptr) {
+        return true;
+    }
     if (v->GetSize() != 4) {
         OP_LOGE(nodeName, "fused_multi_conv2d: strides requires four entries [H1,W1,H2,W2]");
         return false;
@@ -334,17 +359,17 @@ bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0,
         OP_LOGE(nodeName, "fused_multi_conv2d: each convolution requires equal height and width strides");
         return false;
     }
-    o0 = static_cast<int>(p[0]); o1 = static_cast<int>(p[2]);
+    o0 = static_cast<int>(p[0]);
+    o1 = static_cast<int>(p[2]);
     return true;
 }
 
 // 计算单轴卷积输出长度，并检查尺寸范围。
-bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad,
-                       const char* nodeName, int64_t& output)
+bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad, const char* nodeName, int64_t& output)
 {
     const int64_t padded = input + 2LL * pad;
-    if (input <= 0 || kernel <= 0 || stride <= 0 || pad < 0 ||
-        padded < kernel || padded > std::numeric_limits<int>::max()) {
+    if (input <= 0 || kernel <= 0 || stride <= 0 || pad < 0 || padded < kernel ||
+        padded > std::numeric_limits<int>::max()) {
         OP_LOGE(nodeName, "fused_multi_conv2d: padded convolution extent must contain its kernel and fit int");
         return false;
     }
@@ -352,7 +377,7 @@ bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad,
     return output > 0 && output <= std::numeric_limits<int>::max();
 }
 
-}
+} // namespace
 
 namespace optiling {
 
@@ -413,21 +438,21 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 &&
-                         f2Dtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
-    const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
-                         f2Dtype == ge::DT_INT8 && yDtype == ge::DT_INT8;
-    const bool s8f16 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
-                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16;
-    const bool a16w8 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_INT8 &&
-                       f2Dtype == ge::DT_INT8 && yDtype == ge::DT_FLOAT16;
+    const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 && f2Dtype == ge::DT_FLOAT16 &&
+                         yDtype == ge::DT_FLOAT16;
+    const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 && f2Dtype == ge::DT_INT8 &&
+                         yDtype == ge::DT_INT8;
+    const bool s8f16 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 && f2Dtype == ge::DT_INT8 &&
+                       yDtype == ge::DT_FLOAT16;
+    const bool a16w8 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_INT8 && f2Dtype == ge::DT_INT8 &&
+                       yDtype == ge::DT_FLOAT16;
     if (!allFp16 && !allInt8 && !s8f16 && !a16w8) {
         OP_LOGE(context->GetNodeName(),
-            "fused_multi_conv2d: unsupported dtype combination x=%d filter1=%d filter2=%d y=%d。"
-            "合法的四条是 fp16/fp16->fp16、int8/int8->int8、int8/int8->fp16、fp16/int8->fp16"
-            "（y 的 dtype 由 dtype 属性决定）",
-            static_cast<int>(xDtype), static_cast<int>(f1Dtype), static_cast<int>(f2Dtype),
-            static_cast<int>(yDtype));
+                "fused_multi_conv2d: unsupported dtype combination x=%d filter1=%d filter2=%d y=%d。"
+                "合法的四条是 fp16/fp16->fp16、int8/int8->int8、int8/int8->fp16、fp16/int8->fp16"
+                "（y 的 dtype 由 dtype 属性决定）",
+                static_cast<int>(xDtype), static_cast<int>(f1Dtype), static_cast<int>(f2Dtype),
+                static_cast<int>(yDtype));
         return ge::GRAPH_FAILED;
     }
 
@@ -437,8 +462,7 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
 
     const auto* biasAttrsEarly = context->GetAttrs();
     bool biasFlags[NUM_CONVS];
-    if (!ReadPerConvBools(biasAttrsEarly, ATTR_BIAS_MASK, "bias_mask", context->GetNodeName(),
-                          biasFlags)) {
+    if (!ReadPerConvBools(biasAttrsEarly, ATTR_BIAS_MASK, "bias_mask", context->GetNodeName(), biasFlags)) {
         return ge::GRAPH_FAILED;
     }
     const bool hasBias1 = biasFlags[0];
@@ -447,12 +471,9 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     const gert::StorageShape* b1Shape = hasBias1 ? context->GetDynamicInputShape(IR_BIAS, 0) : nullptr;
     const gert::StorageShape* b2Shape = hasBias2 ? context->GetDynamicInputShape(IR_BIAS, 1) : nullptr;
 
-    const gert::StorageShape* q1Shape =
-        hasQuantScale1 ? context->GetDynamicInputShape(IR_SCALE, 0) : nullptr;
-    const gert::StorageShape* q2Shape =
-        hasQuantScale2 ? context->GetDynamicInputShape(IR_SCALE, 1) : nullptr;
-    const gert::StorageShape* dq2Shape =
-        hasDeqScale2 ? context->GetDynamicInputShape(IR_SCALE, 1) : nullptr;
+    const gert::StorageShape* q1Shape = hasQuantScale1 ? context->GetDynamicInputShape(IR_SCALE, 0) : nullptr;
+    const gert::StorageShape* q2Shape = hasQuantScale2 ? context->GetDynamicInputShape(IR_SCALE, 1) : nullptr;
+    const gert::StorageShape* dq2Shape = hasDeqScale2 ? context->GetDynamicInputShape(IR_SCALE, 1) : nullptr;
     const gert::StorageShape* yShape = context->GetOutputShape(0);
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
@@ -485,8 +506,8 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     }
 
     int64_t fixedShift[NUM_CONVS];
-    if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, FIXED_SHIFT_ATTR, DEFAULT_FIXED_SHIFT,
-                         context->GetNodeName(), fixedShift)) {
+    if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, FIXED_SHIFT_ATTR, DEFAULT_FIXED_SHIFT, context->GetNodeName(),
+                         fixedShift)) {
         return ge::GRAPH_FAILED;
     }
     const int64_t fs1v = fixedShift[0];
@@ -495,8 +516,7 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     const int64_t fs1Limit = a16w8 ? 29 : S::FIX_SHIFT_LEN_A16W16;
     if (useFs1 < 0 || useFs1 > fs1Limit || fs2v < 0 || fs2v > S::FIX_SHIFT_LEN_A16W16) {
         OP_LOGE(context->GetNodeName(),
-                "fused_multi_conv2d: fixed_shift_value requires first entry in [0,%ld], second in [0,58]",
-                fs1Limit);
+                "fused_multi_conv2d: fixed_shift_value requires first entry in [0,%ld], second in [0,58]", fs1Limit);
         return ge::GRAPH_FAILED;
     }
 
@@ -512,8 +532,7 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
                     "（dav_m510 的 preReluMode，而且全仓只有 MC62 支持），落地时还要处理"
                     "reluEn 必须同时置 false、以及 VECTOR_RELU 会强制 fixpipe 的 n 方向"
                     "切分这两件事。合法值目前是 0（关）和 1（普通 relu）",
-                    c, static_cast<long>(reluModes[c]),
-                    reluModes[c] == RELU_SCALAR ? "SCALAR_RELU" : "VECTOR_RELU");
+                    c, static_cast<long>(reluModes[c]), reluModes[c] == RELU_SCALAR ? "SCALAR_RELU" : "VECTOR_RELU");
             return ge::GRAPH_FAILED;
         }
         if (reluModes[c] != RELU_NO && reluModes[c] != RELU_NORMAL) {
@@ -534,7 +553,8 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         !ReadLogicalFilter(&f2Shape->GetOriginShape(), f2Desc, context->GetNodeName(), 2, filter2)) {
         return ge::GRAPH_FAILED;
     }
-    if (ge::GetPrimaryFormat(xDesc->GetStorageFormat()) != ge::FORMAT_NCHW || ge::GetPrimaryFormat(yDesc->GetStorageFormat()) != ge::FORMAT_NCHW ||
+    if (ge::GetPrimaryFormat(xDesc->GetStorageFormat()) != ge::FORMAT_NCHW ||
+        ge::GetPrimaryFormat(yDesc->GetStorageFormat()) != ge::FORMAT_NCHW ||
         ge::GetPrimaryFormat(f1Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z ||
         ge::GetPrimaryFormat(f2Desc->GetStorageFormat()) != ge::FORMAT_FRACTAL_Z) {
         OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: storage formats must be NCHW/FRACTAL_Z/FRACTAL_Z/NCHW");
@@ -565,7 +585,8 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     const int64_t cout1 = filter1.cout;
     const int64_t cout2 = filter2.cout;
     if (filter1.ci != DimOr(xShape, 1) || filter2.ci != cout1) {
-        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: filter logical Cin must match x channels and preceding Cout");
+        OP_LOGE(context->GetNodeName(),
+                "fused_multi_conv2d: filter logical Cin must match x channels and preceding Cout");
         return ge::GRAPH_FAILED;
     }
 
@@ -610,43 +631,35 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     const int rc = S::PickHb(p, static_cast<int>(aicNum), l1Budget, g);
     if (rc != S::RJ_OK) {
         OP_LOGE(context->GetNodeName(),
-            "fused_multi_conv2d[%s]: 这个形状服务不了 —— %s。"
-            "x=[%d,%d,%d,%d] cout1=%d cout2=%d k=%dx%d/%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d，"
-            "L1 预算 %d 字节。"
-            "这个算子要求 conv1 的一个 band 连同两套权重全部装进 L1（中间结果不落 GM）。",
-            FC2D_GEOM_REV, S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh1, p.kw1,
-            S::Kh2(p), S::Kw2(p),
-            p.stride1, p.stride2,
-            p.padH1, p.padW1, p.padH2, p.padW2, p.elemBytes, l1Budget);
+                "fused_multi_conv2d[%s]: 这个形状服务不了 —— %s。"
+                "x=[%d,%d,%d,%d] cout1=%d cout2=%d k=%dx%d/%dx%d stride=%d/%d pad=%d,%d/%d,%d elemBytes=%d，"
+                "L1 预算 %d 字节。"
+                "这个算子要求 conv1 的一个 band 连同两套权重全部装进 L1（中间结果不落 GM）。",
+                FC2D_GEOM_REV, S::RejectText(rc), p.n, p.ci, p.hi, p.wi, p.cout1, p.cout2, p.kh1, p.kw1, S::Kh2(p),
+                S::Kw2(p), p.stride1, p.stride2, p.padH1, p.padW1, p.padH2, p.padW2, p.elemBytes, l1Budget);
         return ge::GRAPH_FAILED;
     }
 
-    const bool ok =
-        p.n >= 1 && p.ci >= 1 && p.hi >= 1 && p.wi >= 1 &&
-        DimOr(f1Shape, 0) == g.fz1K && DimOr(f1Shape, 1) == g.fz1N && DimOr(f1Shape, 2) == 16 &&
-        DimOr(f1Shape, 3) == c0 &&
-        cout2 >= 1 && DimOr(f2Shape, 0) == g.fz2K && DimOr(f2Shape, 1) == g.fz2N &&
-        DimOr(f2Shape, 2) == 16 &&
-        DimOr(f2Shape, 3) == c0 &&
-        (!hasBias1 || DimOr(b1Shape, 0) == p.cout1) && (!hasBias2 || DimOr(b2Shape, 0) == p.cout2) &&
-        (!hasDeqScale2 || DimOr(dq2Shape, 0) == p.cout2) &&
-        (!hasQuantScale1 || DimOr(q1Shape, 0) == p.cout1) &&
-        (!hasQuantScale2 || DimOr(q2Shape, 0) == p.cout2) &&
-        DimOr(yShape, 0) == p.n && DimOr(yShape, 1) == p.cout2 && DimOr(yShape, 2) == g.ho2 &&
-        DimOr(yShape, 3) == g.wo2;
+    const bool ok = p.n >= 1 && p.ci >= 1 && p.hi >= 1 && p.wi >= 1 && DimOr(f1Shape, 0) == g.fz1K &&
+                    DimOr(f1Shape, 1) == g.fz1N && DimOr(f1Shape, 2) == 16 && DimOr(f1Shape, 3) == c0 && cout2 >= 1 &&
+                    DimOr(f2Shape, 0) == g.fz2K && DimOr(f2Shape, 1) == g.fz2N && DimOr(f2Shape, 2) == 16 &&
+                    DimOr(f2Shape, 3) == c0 && (!hasBias1 || DimOr(b1Shape, 0) == p.cout1) &&
+                    (!hasBias2 || DimOr(b2Shape, 0) == p.cout2) && (!hasDeqScale2 || DimOr(dq2Shape, 0) == p.cout2) &&
+                    (!hasQuantScale1 || DimOr(q1Shape, 0) == p.cout1) &&
+                    (!hasQuantScale2 || DimOr(q2Shape, 0) == p.cout2) && DimOr(yShape, 0) == p.n &&
+                    DimOr(yShape, 1) == p.cout2 && DimOr(yShape, 2) == g.ho2 && DimOr(yShape, 3) == g.wo2;
     if (!ok) {
         OP_LOGE(context->GetNodeName(),
-            "fused_multi_conv2d: shape 对不上。期望 filter1=[%d,%d,16,%ld] filter2=[%d,%d,16,%ld] "
-            "bias1=[%d] bias2=[%d] y=[%d,%d,%d,%d]；实际 filter1=[%ld,%ld,%ld,%ld] filter2=[%ld,%ld,%ld,%ld] "
-            "y=[%ld,%ld,%ld,%ld]",
-            g.fz1K, g.fz1N, static_cast<long>(c0), g.fz2K, g.fz2N, static_cast<long>(c0), p.cout1, p.cout2,
-            p.n, p.cout2, g.ho2, g.wo2,
-            static_cast<long>(DimOr(f1Shape, 0)), static_cast<long>(DimOr(f1Shape, 1)),
-            static_cast<long>(DimOr(f1Shape, 2)), static_cast<long>(DimOr(f1Shape, 3)),
-            static_cast<long>(DimOr(f2Shape, 0)), static_cast<long>(DimOr(f2Shape, 1)),
-            static_cast<long>(DimOr(f2Shape, 2)), static_cast<long>(DimOr(f2Shape, 3)),
-            static_cast<long>(DimOr(yShape, 0)), static_cast<long>(DimOr(yShape, 1)),
-            static_cast<long>(DimOr(yShape, 2)), static_cast<long>(DimOr(yShape, 3)));
+                "fused_multi_conv2d: shape 对不上。期望 filter1=[%d,%d,16,%ld] filter2=[%d,%d,16,%ld] "
+                "bias1=[%d] bias2=[%d] y=[%d,%d,%d,%d]；实际 filter1=[%ld,%ld,%ld,%ld] filter2=[%ld,%ld,%ld,%ld] "
+                "y=[%ld,%ld,%ld,%ld]",
+                g.fz1K, g.fz1N, static_cast<long>(c0), g.fz2K, g.fz2N, static_cast<long>(c0), p.cout1, p.cout2, p.n,
+                p.cout2, g.ho2, g.wo2, static_cast<long>(DimOr(f1Shape, 0)), static_cast<long>(DimOr(f1Shape, 1)),
+                static_cast<long>(DimOr(f1Shape, 2)), static_cast<long>(DimOr(f1Shape, 3)),
+                static_cast<long>(DimOr(f2Shape, 0)), static_cast<long>(DimOr(f2Shape, 1)),
+                static_cast<long>(DimOr(f2Shape, 2)), static_cast<long>(DimOr(f2Shape, 3)),
+                static_cast<long>(DimOr(yShape, 0)), static_cast<long>(DimOr(yShape, 1)),
+                static_cast<long>(DimOr(yShape, 2)), static_cast<long>(DimOr(yShape, 3)));
         return ge::GRAPH_FAILED;
     }
 
@@ -673,12 +686,12 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     tilingData.set_relu1(relu1 ? 1U : 0U);
     tilingData.set_relu2(relu2 ? 1U : 0U);
     OP_LOGI(context->GetNodeName(),
-        "fused_multi_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
-        "mid %d 行 x %d 列, staging %d 行 x %d 列 | tileK %d/%d, M 子块上限 %d/%d 个位置, "
-        "L0B 折 %d/%d 段, 权重摆法 %d/%d | L0C 槽跨距 %d | L1 %d/%d 字节",
-        FC2D_GEOM_REV, g.hb, g.nchunk, g.wseg, g.nwseg, total, blockDim, aicNum, g.midRows, g.wSubMax,
-        g.xRows, g.wInMax, g.tileK1, g.tileK2, g.mMax1, g.mMax2, g.l0bChunks1, g.l0bChunks2,
-        g.w1Stage, g.w2Stage, g.l0cStride, g.l1Used, l1Budget);
+            "fused_multi_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u | "
+            "mid %d 行 x %d 列, staging %d 行 x %d 列 | tileK %d/%d, M 子块上限 %d/%d 个位置, "
+            "L0B 折 %d/%d 段, 权重摆法 %d/%d | L0C 槽跨距 %d | L1 %d/%d 字节",
+            FC2D_GEOM_REV, g.hb, g.nchunk, g.wseg, g.nwseg, total, blockDim, aicNum, g.midRows, g.wSubMax, g.xRows,
+            g.wInMax, g.tileK1, g.tileK2, g.mMax1, g.mMax2, g.l0bChunks1, g.l0bChunks2, g.w1Stage, g.w2Stage,
+            g.l0cStride, g.l1Used, l1Budget);
 
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);
@@ -695,19 +708,15 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
 }
 
 // 准备算子编译期信息。
-static ge::graphStatus TilingPrepareForFusedMultiConv2d(gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
+static ge::graphStatus TilingPrepareForFusedMultiConv2d(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 IMPL_OP_OPTILING(FusedMultiConv2d).Tiling(TilingForFusedMultiConv2d).TilingParse<int>(TilingPrepareForFusedMultiConv2d);
-}
+} // namespace optiling
 
 namespace ops {
 // 根据两张 filter 的逻辑形状和卷积属性推导输出形状。
 static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* context)
 {
-
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
     const size_t filtersNum = (filtersInfo == nullptr) ? 0U : filtersInfo->GetInstanceNum();
     const gert::Shape* xShape = context->GetRequiredInputShape(IR_X);
@@ -717,13 +726,11 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
 
     if (filtersNum != 2U) {
         OP_LOGE(context->GetNodeName(),
-                "infershape: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu",
-                filtersNum);
+                "infershape: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu", filtersNum);
         return ge::GRAPH_FAILED;
     }
     if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
-        OP_LOGE(context->GetNodeName(),
-                "infershape: 取形状失败 x=%d filters0=%d filters1=%d y=%d（1=拿到了）",
+        OP_LOGE(context->GetNodeName(), "infershape: 取形状失败 x=%d filters0=%d filters1=%d y=%d（1=拿到了）",
                 xShape != nullptr, f1Shape != nullptr, f2Shape != nullptr, yShape != nullptr);
         return ge::GRAPH_FAILED;
     }
@@ -731,8 +738,8 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
     const auto* f1Desc = context->GetDynamicInputDesc(IR_FILTERS, 0);
     const auto* f2Desc = context->GetDynamicInputDesc(IR_FILTERS, 1);
     LogicalFilter filter1, filter2;
-    if (xDesc == nullptr || ge::GetPrimaryFormat(xDesc->GetOriginFormat()) != ge::FORMAT_NCHW || xShape->GetDimNum() != 4 ||
-        !ReadLogicalFilter(f1Shape, f1Desc, context->GetNodeName(), 1, filter1) ||
+    if (xDesc == nullptr || ge::GetPrimaryFormat(xDesc->GetOriginFormat()) != ge::FORMAT_NCHW ||
+        xShape->GetDimNum() != 4 || !ReadLogicalFilter(f1Shape, f1Desc, context->GetNodeName(), 1, filter1) ||
         !ReadLogicalFilter(f2Shape, f2Desc, context->GetNodeName(), 2, filter2)) {
         return ge::GRAPH_FAILED;
     }
@@ -756,14 +763,12 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
         !ReadPads(attrs, context->GetNodeName(), padH1, padW1, padH2, padW2)) {
         return ge::GRAPH_FAILED;
     }
-    if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 ||
-        padW1 < 0 || padH2 < 0 || padW2 < 0) {
-
+    if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 || padW1 < 0 ||
+        padH2 < 0 || padW2 < 0) {
         OP_LOGE(context->GetNodeName(),
                 "infershape: 属性非法 k1=%dx%d k2=%dx%d strides=%d/%d pads=%d,%d/%d,%d"
                 "（全 0 一般是属性没读到，不是真传了 0；attrs=%d）",
-                kh1, kw1, kh2, kw2, stride1, stride2, padH1, padW1, padH2, padW2,
-                attrs != nullptr);
+                kh1, kw1, kh2, kw2, stride1, stride2, padH1, padW1, padH2, padW2, attrs != nullptr);
         return ge::GRAPH_FAILED;
     }
 
@@ -784,8 +789,8 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
     yShape->SetDim(1, cout2);
     yShape->SetDim(2, ho2);
     yShape->SetDim(3, wo2);
-    OP_LOGD(context->GetNodeName(), "infershape: y = [%ld, %ld, %ld, %ld]（filters 实例数 %zu）",
-            n, cout2, ho2, wo2, filtersNum);
+    OP_LOGD(context->GetNodeName(), "infershape: y = [%ld, %ld, %ld, %ld]（filters 实例数 %zu）", n, cout2, ho2, wo2,
+            filtersNum);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -794,12 +799,12 @@ static ge::graphStatus InferDataTypeForFusedMultiConv2d(gert::InferDataTypeConte
 {
     const auto* attrs = context->GetAttrs();
     int64_t outDt = ReadIntAttr(attrs, ATTR_DTYPE, -1);
-    if (outDt == -1) { outDt = static_cast<int64_t>(context->GetInputDataType(0)); }
+    if (outDt == -1) {
+        outDt = static_cast<int64_t>(context->GetInputDataType(0));
+    }
     if (outDt != static_cast<int64_t>(ge::DT_FLOAT16) && outDt != static_cast<int64_t>(ge::DT_INT8)) {
-        OP_LOGE(context->GetNodeName(),
-                "fused_multi_conv2d: dtype 只支持 DT_FLOAT16(%d) 和 DT_INT8(%d)，实际 %lld",
-                static_cast<int>(ge::DT_FLOAT16), static_cast<int>(ge::DT_INT8),
-                static_cast<long long>(outDt));
+        OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: dtype 只支持 DT_FLOAT16(%d) 和 DT_INT8(%d)，实际 %lld",
+                static_cast<int>(ge::DT_FLOAT16), static_cast<int>(ge::DT_INT8), static_cast<long long>(outDt));
         return ge::GRAPH_FAILED;
     }
     context->SetOutputDataType(0, static_cast<ge::DataType>(outDt));
@@ -813,4 +818,4 @@ IMPL_OP_INFERSHAPE(FusedMultiConv2d)
     .PrivateAttr(FusedMultiConv2dAttrs::FIXED_SHIFT_ATTR,
                  std::vector<int64_t>{FusedMultiConv2dAttrs::DEFAULT_FIXED_SHIFT,
                                       FusedMultiConv2dAttrs::DEFAULT_FIXED_SHIFT});
-}
+} // namespace ops

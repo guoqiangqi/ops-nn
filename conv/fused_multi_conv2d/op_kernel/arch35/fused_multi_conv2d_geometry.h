@@ -12,7 +12,8 @@
 #define FUSED_MULTI_CONV2D_GEOMETRY_H
 
 #if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-#error "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
+#error \
+    "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
 #endif
 
 #include <cstdint>
@@ -55,11 +56,23 @@ using FilterTypeOfT = typename FilterTypeOf<Code>::T;
 #endif
 
 namespace geom_detail {
-template <typename A, typename B> struct SameT { static constexpr bool value = false; };
-template <typename A> struct SameT<A, A> { static constexpr bool value = true; };
-template <bool C, typename T, typename F> struct Choose { using type = T; };
-template <typename T, typename F> struct Choose<false, T, F> { using type = F; };
-}
+template <typename A, typename B>
+struct SameT {
+    static constexpr bool value = false;
+};
+template <typename A>
+struct SameT<A, A> {
+    static constexpr bool value = true;
+};
+template <bool C, typename T, typename F>
+struct Choose {
+    using type = T;
+};
+template <typename T, typename F>
+struct Choose<false, T, F> {
+    using type = F;
+};
+} // namespace geom_detail
 
 template <typename X_, typename W_, typename Mid_, typename Y_>
 struct Cfg {
@@ -92,20 +105,13 @@ struct Cfg {
     static constexpr bool CONV1_USES_FIX_SHIFT = INPUT_IS_FP16;
     static constexpr bool CONV2_USES_FIX_SHIFT = MID_IS_FP16;
 
-    static_assert(INPUT_IS_FP16 || geom_detail::SameT<X_, int8_t>::value,
-        "入口只有两种：fp16 定点，或 int8 量化");
-    static_assert(WEIGHT_IS_FP16 || geom_detail::SameT<W_, int8_t>::value,
-        "权重只有两种：fp16 或 int8");
-    static_assert(MID_IS_FP16 || geom_detail::SameT<Mid_, int8_t>::value,
-        "中间结果只有两种：fp16 或 int8");
-    static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value,
-        "出口只有两种：fp16 或 int8");
-    static_assert(geom_detail::SameT<W_, Mid_>::value,
-        "filter2 dtype must match the fused mid dtype");
+    static_assert(INPUT_IS_FP16 || geom_detail::SameT<X_, int8_t>::value, "入口只有两种：fp16 定点，或 int8 量化");
+    static_assert(WEIGHT_IS_FP16 || geom_detail::SameT<W_, int8_t>::value, "权重只有两种：fp16 或 int8");
+    static_assert(MID_IS_FP16 || geom_detail::SameT<Mid_, int8_t>::value, "中间结果只有两种：fp16 或 int8");
+    static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value, "出口只有两种：fp16 或 int8");
+    static_assert(geom_detail::SameT<W_, Mid_>::value, "filter2 dtype must match the fused mid dtype");
     static_assert(!(MID_IS_FP16 && !OUT_IS_FP16), "fp16 conv2 input / int8 output is not implemented");
 };
-
-
 
 using DefaultCfg = Cfg<DTYPE_X, DTYPE_FILTER1, DTYPE_FILTER2, DTYPE_Y>;
 
@@ -139,35 +145,29 @@ static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
 #define FC2D_FIXED_EVID 0
 #endif
 
-constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFREE_A = 3,
-              EVID_WFREE_B = 4;
-constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3,
-              EVID_WREADY_A = 4, EVID_WREADY_B = 5;
+constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFREE_A = 3, EVID_WFREE_B = 4;
+constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3, EVID_WREADY_A = 4,
+              EVID_WREADY_B = 5;
 
-constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3,
-              EVID_L0BFREE_B = 4;
-constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3,
-              EVID_L0BREADY_B = 4;
+constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
+constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
 constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
 
 constexpr int EVID_MAX_PER_KIND = 8;
 
-static_assert(EVID_L1FREE0 != EVID_L1FREE1 && EVID_L1FREE0 != EVID_MTE2LAUNCH &&
-                  EVID_L1FREE1 != EVID_MTE2LAUNCH && EVID_WFREE_A != EVID_WFREE_B &&
-                  EVID_WFREE_A > EVID_MTE2LAUNCH && EVID_WFREE_B > EVID_MTE2LAUNCH,
+static_assert(EVID_L1FREE0 != EVID_L1FREE1 && EVID_L1FREE0 != EVID_MTE2LAUNCH && EVID_L1FREE1 != EVID_MTE2LAUNCH &&
+                  EVID_WFREE_A != EVID_WFREE_B && EVID_WFREE_A > EVID_MTE2LAUNCH && EVID_WFREE_B > EVID_MTE2LAUNCH,
               "MTE1_MTE2 事件重号");
-static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1_B &&
-                  EVID_L1READY0 != EVID_L1READYW2 && EVID_L1READY1_A != EVID_L1READY1_B &&
-                  EVID_L1READY1_A != EVID_L1READYW2 && EVID_L1READY1_B != EVID_L1READYW2 &&
-                  EVID_WREADY_A != EVID_WREADY_B && EVID_WREADY_A > EVID_L1READYW2 &&
-                  EVID_WREADY_B > EVID_L1READYW2,
+static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1_B && EVID_L1READY0 != EVID_L1READYW2 &&
+                  EVID_L1READY1_A != EVID_L1READY1_B && EVID_L1READY1_A != EVID_L1READYW2 &&
+                  EVID_L1READY1_B != EVID_L1READYW2 && EVID_WREADY_A != EVID_WREADY_B &&
+                  EVID_WREADY_A > EVID_L1READYW2 && EVID_WREADY_B > EVID_L1READYW2,
               "MTE2_MTE1 事件重号");
-static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B &&
-                  EVID_L0FREE1_A != EVID_L0FREE1_B && EVID_L0BFREE_B != EVID_L0BFREE &&
-                  EVID_L0BFREE_B != EVID_L0FREE1_A && EVID_L0BFREE_B != EVID_L0FREE1_B &&
-                  EVID_L0BFREE_B < EVID_MAX_PER_KIND,
+static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B &&
+                  EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
+                  EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
               "M_MTE1 事件重号");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
                   EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
@@ -184,6 +184,6 @@ static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_
                   EVID_WFREE_B < EVID_MAX_PER_KIND && EVID_WREADY_B < EVID_MAX_PER_KIND,
               "事件 ID 超出单类可用数");
 
-}
+} // namespace FusedMultiConv2d
 
 #endif

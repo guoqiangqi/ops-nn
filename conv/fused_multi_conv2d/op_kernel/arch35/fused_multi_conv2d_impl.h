@@ -19,8 +19,7 @@ namespace FusedMultiConv2d {
 // 将 cBegin 起的 channels 个输入通道搬入 L1，通道区间按 c0 对齐。
 template <typename T>
 __aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase,
-                                     const S::BandLite& currentBand, int hi, int wi, int c0,
-                                     int cBegin, int channels)
+                                      const S::BandLite& currentBand, int hi, int wi, int c0, int cBegin, int channels)
 {
     if (channels <= 0) {
         return;
@@ -35,7 +34,8 @@ __aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int 
     }
     for (int r = 0; r < currentBand.xRows; ++r) {
         GM2L1_DN2NZ(fm[dstC1Base + r * currentBand.wIn * c0],
-                    x[srcCBase + (currentBand.xRow0 + r) * wi + currentBand.xCol0], channels, currentBand.wIn, hi * wi, posAll);
+                    x[srcCBase + (currentBand.xRow0 + r) * wi + currentBand.xCol0], channels, currentBand.wIn, hi * wi,
+                    posAll);
     }
 }
 
@@ -61,7 +61,8 @@ struct KernelArgs {
 // 按 args 分块计算两个卷积，中间结果保存在 L1。
 template <typename C>
 __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
-                                         GM_ADDR dq2_, GM_ADDR q1_, GM_ADDR q2_, GM_ADDR y_, const KernelArgs& args)
+                                              GM_ADDR dq2_, GM_ADDR q1_, GM_ADDR q2_, GM_ADDR y_,
+                                              const KernelArgs& args)
 {
     using XT = typename C::XT;
     using FmT = typename C::FmT;
@@ -128,8 +129,8 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     const int yPlane = g.yPlane;
     const int yPlaneM = g.yPlaneM;
 
-    if (g.elemBytes != X_BYTES || g.weightElemBytes != WEIGHT_BYTES ||
-        g.midElemBytes != MID_BYTES || g.biasElemBytes != BIAS_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
+    if (g.elemBytes != X_BYTES || g.weightElemBytes != WEIGHT_BYTES || g.midElemBytes != MID_BYTES ||
+        g.biasElemBytes != BIAS_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
         return;
     }
 
@@ -180,10 +181,8 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     const uint8_t fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? args.fixedShift1 : 0;
     const uint8_t fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? args.fixedShift2 : 0;
 
-    const uint8_t fixShiftOut1 = C::MID_IS_FP16
-        ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1) : 0;
-    const uint8_t fixShiftOut2 = C::CONV2_USES_FIX_SHIFT
-        ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2) : 0;
+    const uint8_t fixShiftOut1 = C::MID_IS_FP16 ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1) : 0;
+    const uint8_t fixShiftOut2 = C::CONV2_USES_FIX_SHIFT ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2) : 0;
     const uint8_t biasShift1 = C::BIAS_IS_FP16 ? fixShiftOut1 : 0;
     const uint8_t biasShift2 = C::BIAS_IS_FP16 ? fixShiftOut2 : 0;
 
@@ -230,7 +229,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     }
 
     if constexpr (C::NEEDS_DEQ_TABLE) {
-
         GM2L1PAD(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
     }
     if constexpr (C::NEEDS_Q1_TABLE) {
@@ -269,7 +267,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     const int l0cSlots = (l0cStride == 0) ? 1 : 2;
     int l0cSlot = 0;
     if (l0cSlots == 1) {
-
         fixFree.wait();
         ++l0cSlot;
     }
@@ -285,7 +282,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
         S::BandLite currentBand;
         S::MakeBandLite(g, band, woSegIdx, currentBand);
         if (currentBand.conv1Tile.n == 0) {
-
             break;
         }
         const int xImgBase = img * xPlane;
@@ -308,8 +304,8 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
         if (w1Piecewise && w1SentCnt == 0) {
             while (w1SentCnt < 2) {
                 wFree.wait();
-                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1,
-                      w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1, w1SegElems * WEIGHT_BYTES / 32, 0,
+                      0);
                 wReady.set();
                 ++w1SentCnt;
             }
@@ -327,8 +323,9 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
 
         Load3DCtx<FmT> load3dCtx1;
 
-        LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, ci, kh1, kw1, currentBand.padL1, currentBand.padR1, currentBand.padT1,
-                           currentBand.padB1, stride1, stride1, 1, 1, weightC0 / c0);
+        LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, ci, kh1, kw1, currentBand.padL1,
+                          currentBand.padR1, currentBand.padT1, currentBand.padB1, stride1, stride1, 1, 1,
+                          weightC0 / c0);
 
         const int w1SegTotal = (w1Stage != 0) ? currentBand.conv1Tile.n * l0bChunks1 : 0;
         int w1Sent = 0;
@@ -372,21 +369,19 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
                     l0bFree.wait();
                     if (w1Stage != 0) {
                         wReady.wait();
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems], cout1A,
-                                l0bChunkK1, cout1A, l0bChunkK1);
+                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems],
+                                cout1A, l0bChunkK1, cout1A, l0bChunkK1);
                         wFree.set();
                         ++w1Used;
                     } else {
-
                         const bool landing = w1Piecewise && (w1DoneCnt < l0bChunks1);
                         if (landing) {
                             wReady.wait();
                             ++w1DoneCnt;
                         }
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[l0bLoadChunkIdx * w1SegElems], cout1A,
-                                l0bChunkK1, cout1A, l0bChunkK1);
+                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[l0bLoadChunkIdx * w1SegElems],
+                                cout1A, l0bChunkK1, cout1A, l0bChunkK1);
                         if (landing) {
-
                             wFree.set();
                             if (w1SentCnt < l0bChunks1) {
                                 wFree.wait();
@@ -396,7 +391,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
                                 ++w1SentCnt;
                             }
                         }
-
                     }
                     l0bReady.set();
                     if (conv1MadLag == 0) {
@@ -405,8 +399,8 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
 
                     if (w1Stage != 0 && w1Sent < w1SegTotal) {
                         wFree.wait();
-                        GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems],
-                              1, w1SegElems * WEIGHT_BYTES / 32, 0, 0);
+                        GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems], 1,
+                              w1SegElems * WEIGHT_BYTES / 32, 0, 0);
                         wReady.set();
                         ++w1Sent;
                     }
@@ -444,8 +438,7 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
                         mte2Launch.wait();
 
                         if (streamFm) {
-                            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, fmLoad.firstC,
-                                           ci - fmLoad.firstC);
+                            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, fmLoad.firstC, ci - fmLoad.firstC);
                             l1Ready1.set();
                             fmChannelsPending = true;
                         }
@@ -456,15 +449,14 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
                     }
                     l0Ready1.wait();
                     if (l0bMadChunkIdx == 0 && t == 0) {
-
                         fixFree.wait();
                         ++l0cSlot;
                         if (args.hasBias1) {
-                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], biasBT.get(0), mCt,
-                                      tileK1, cout1A, fixShiftIn1);
+                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], biasBT.get(0), mCt, tileK1,
+                                      cout1A, fixShiftIn1);
                         } else {
-                            MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A,
-                                   true, fixShiftIn1);
+                            MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, true,
+                                 fixShiftIn1);
                         }
                     } else {
                         MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, false,
@@ -483,12 +475,9 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
             fixReady.set();
             fixReady.wait();
             if constexpr (C::NEEDS_Q1_TABLE) {
-                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c1t, q1l1, mCt, cout1, midM, mCt,
-                              args.relu1,   0,   midM);
+                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c1t, q1l1, mCt, cout1, midM, mCt, args.relu1, 0, midM);
             } else if constexpr (MID_IS_FP16) {
-
-                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c1t, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1,
-                                0,   midM);
+                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c1t, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1, 0, midM);
             }
             fixFree.set();
         }
@@ -523,8 +512,9 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
 
         Load3DCtx<MidT> load3dCtx2;
 
-        LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, cout1, kh2, kw2, currentBand.padL2, currentBand.padR2, currentBand.padT2,
-                            currentBand.padB2, stride2, stride2, 1, 1, weightC0 / midC0);
+        LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, cout1, kh2, kw2, currentBand.padL2,
+                           currentBand.padR2, currentBand.padT2, currentBand.padB2, stride2, stride2, 1, 1,
+                           weightC0 / midC0);
 
         const int w2SegElems = l0bChunkK2 * cout2A;
         const int w2SegTotal = (w2Stage != 0) ? currentBand.nRun * currentBand.conv2Tile.n * l0bChunks2 : 0;
@@ -540,7 +530,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
 
         const bool w2Resident = (l0bChunks2 == 1);
         if (w2Resident) {
-
             l0bFree.wait();
             L0NZ2NZ(l0b, w2l1, cout2A, l0bChunkK2, cout2A, l0bChunkK2);
             l0bReady.set();
@@ -549,107 +538,106 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
 
         int l0bConv2SegBase = 0;
         for (int run = 0; run < currentBand.nRun; ++run) {
-        for (int q = 0; q < currentBand.conv2Tile.n; ++q) {
-            const int l0bPhase2 = l0bConv2SegBase & 1;
-            l0bConv2SegBase += l0bChunks2;
-            const int mOff = S::TileRow0(currentBand.conv2Tile, q);
-            const int mQ = S::TileRows(currentBand.conv2Tile, q);
+            for (int q = 0; q < currentBand.conv2Tile.n; ++q) {
+                const int l0bPhase2 = l0bConv2SegBase & 1;
+                l0bConv2SegBase += l0bChunks2;
+                const int mOff = S::TileRow0(currentBand.conv2Tile, q);
+                const int mQ = S::TileRows(currentBand.conv2Tile, q);
 
-            const int conv2MadLag = (l0bPP2 != 0) ? 1 : 0;
+                const int conv2MadLag = (l0bPP2 != 0) ? 1 : 0;
 
-            const bool l0bDepth1Conv2 = (l0bPP2 == 0) && !w2Resident;
-            if (l0bDepth1Conv2) {
-                l0bFree.wait();
-            }
-            for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks2 + conv2MadLag; ++l0bLoadChunkIdx) {
-                if (!w2Resident && l0bLoadChunkIdx < l0bChunks2) {
+                const bool l0bDepth1Conv2 = (l0bPP2 == 0) && !w2Resident;
+                if (l0bDepth1Conv2) {
                     l0bFree.wait();
-                    if (w2Stage != 0) {
-                        wReady.wait();
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2], w2l1[(w2Used & 1) * w2SegElems], cout2A,
-                                l0bChunkK2, cout2A, l0bChunkK2);
-                        wFree.set();
-                        ++w2Used;
-                    } else {
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2], w2l1[l0bLoadChunkIdx * w2SegElems], cout2A, l0bChunkK2,
-                                cout2A, l0bChunkK2);
+                }
+                for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks2 + conv2MadLag; ++l0bLoadChunkIdx) {
+                    if (!w2Resident && l0bLoadChunkIdx < l0bChunks2) {
+                        l0bFree.wait();
+                        if (w2Stage != 0) {
+                            wReady.wait();
+                            L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2],
+                                    w2l1[(w2Used & 1) * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
+                            wFree.set();
+                            ++w2Used;
+                        } else {
+                            L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2],
+                                    w2l1[l0bLoadChunkIdx * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
+                        }
+                        l0bReady.set();
+                        if (conv2MadLag == 0) {
+                            l0bReady.wait();
+                        }
+                        if (w2Stage != 0 && w2Sent < w2SegTotal) {
+                            wFree.wait();
+                            GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems], 1,
+                                  w2SegElems * WEIGHT_BYTES / 32, 0, 0);
+                            wReady.set();
+                            ++w2Sent;
+                        }
                     }
-                    l0bReady.set();
-                    if (conv2MadLag == 0) {
+                    const int mc2 = l0bLoadChunkIdx - conv2MadLag;
+                    if (mc2 < 0) {
+                        continue;
+                    }
+                    if (conv2MadLag != 0 && !w2Resident) {
                         l0bReady.wait();
                     }
-                    if (w2Stage != 0 && w2Sent < w2SegTotal) {
-                        wFree.wait();
-                        GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems],
-                              1, w2SegElems * WEIGHT_BYTES / 32, 0, 0);
-                        wReady.set();
-                        ++w2Sent;
-                    }
-                }
-                const int mc2 = l0bLoadChunkIdx - conv2MadLag;
-                if (mc2 < 0) {
-                    continue;
-                }
-                if (conv2MadLag != 0 && !w2Resident) {
-                    l0bReady.wait();
-                }
-                const int l0bSrc2 = ((mc2 + l0bPhase2) & 1) * l0bSlot2;
-                for (int t = 0; t < tilesPerChunk2; ++t) {
-                    const int kLocal = t * tileK2;
-                    const int k0 = mc2 * l0bChunkK2 + kLocal;
-                    if (!l0aFirst) {
-                        l0Free1.set();
-                    }
-                    l0aFirst = false;
-                    l0Free1.wait();
-                    const int sl = l0Slot++;
-
-                    LOAD3D_RUN<MidT>(load3dCtx2, l0a2.get(sl), mid, k0, run * currentBand.mRun + mOff, tileK2, mQ);
-                    l0Ready1.set();
-                    l0Ready1.wait();
-                    if (mc2 == 0 && t == 0) {
-
-                        for (int cr = 0; cr < l0cSlots; ++cr) {
-                            fixFree.wait();
-                            ++l0cSlot;
+                    const int l0bSrc2 = ((mc2 + l0bPhase2) & 1) * l0bSlot2;
+                    for (int t = 0; t < tilesPerChunk2; ++t) {
+                        const int kLocal = t * tileK2;
+                        const int k0 = mc2 * l0bChunkK2 + kLocal;
+                        if (!l0aFirst) {
+                            l0Free1.set();
                         }
-                        if (args.hasBias2) {
-                            MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], biasBT.get(1), mQ,
-                                      tileK2, cout2A, fixShiftIn2);
+                        l0aFirst = false;
+                        l0Free1.wait();
+                        const int sl = l0Slot++;
+
+                        LOAD3D_RUN<MidT>(load3dCtx2, l0a2.get(sl), mid, k0, run * currentBand.mRun + mOff, tileK2, mQ);
+                        l0Ready1.set();
+                        l0Ready1.wait();
+                        if (mc2 == 0 && t == 0) {
+                            for (int cr = 0; cr < l0cSlots; ++cr) {
+                                fixFree.wait();
+                                ++l0cSlot;
+                            }
+                            if (args.hasBias2) {
+                                MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], biasBT.get(1), mQ, tileK2,
+                                          cout2A, fixShiftIn2);
+                            } else {
+                                MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, true,
+                                     fixShiftIn2);
+                            }
                         } else {
-                            MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A,
-                                   true, fixShiftIn2);
+                            MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, false,
+                                 fixShiftIn2);
                         }
-                    } else {
-                        MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, false,
-                             fixShiftIn2);
+                    }
+                    if (!w2Resident) {
+                        l0bFree.set();
                     }
                 }
-                if (!w2Resident) {
+                if (l0bDepth1Conv2) {
                     l0bFree.set();
                 }
-            }
-            if (l0bDepth1Conv2) {
-                l0bFree.set();
-            }
 
-            fixReady.set();
-            fixReady.wait();
+                fixReady.set();
+                fixReady.wait();
 
-            const int yOff = yImgBase + (currentBand.outRow0 + run * currentBand.rowsPerRun) * wo2 + currentBand.outCol0 + mOff;
+                const int yOff = yImgBase + (currentBand.outRow0 + run * currentBand.rowsPerRun) * wo2 +
+                                 currentBand.outCol0 + mOff;
 
-            if constexpr (C::NEEDS_DEQ_TABLE) {
-
-                L0C2GM_NZ2DN_VDEQF16(y[yOff], l0c, dq2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
-            } else if constexpr (MID_IS_FP16) {
-                L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
-            } else {
-                L0C2GM_NZ2DN_VREQ8(y[yOff], l0c, q2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
+                if constexpr (C::NEEDS_DEQ_TABLE) {
+                    L0C2GM_NZ2DN_VDEQF16(y[yOff], l0c, dq2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
+                } else if constexpr (MID_IS_FP16) {
+                    L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
+                } else {
+                    L0C2GM_NZ2DN_VREQ8(y[yOff], l0c, q2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
+                }
+                for (int cr = 0; cr < l0cSlots; ++cr) {
+                    fixFree.set();
+                }
             }
-            for (int cr = 0; cr < l0cSlots; ++cr) {
-                fixFree.set();
-            }
-        }
         }
 
         if (w2Resident) {
@@ -670,6 +658,6 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     l0Free0.set();
 }
 
-}
+} // namespace FusedMultiConv2d
 
 #endif

@@ -28,11 +28,10 @@ __aicore__ inline GM_ADDR TensorListAt(GM_ADDR list, uint32_t i)
 }
 
 // 解析两层输入列表和 tiling 参数，执行融合卷积；relu_weight 当前不参与计算。
-extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias,
-                                                   GM_ADDR scale, GM_ADDR relu_weight, GM_ADDR y,
-                                                   GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filters, GM_ADDR bias, GM_ADDR scale,
+                                                         GM_ADDR relu_weight, GM_ADDR y, GM_ADDR workspace,
+                                                         GM_ADDR tiling)
 {
-
     (void)relu_weight;
     if (workspace == nullptr) {
         return;

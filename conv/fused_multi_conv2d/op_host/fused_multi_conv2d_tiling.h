@@ -114,6 +114,6 @@ TILING_DATA_FIELD_DEF(uint32_t, relu2);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(FusedMultiConv2d, FusedMultiConv2dTilingData)
-}
+} // namespace optiling
 
 #endif
