@@ -17,6 +17,7 @@
 
 #include <cstdint>
 #include "kernel_operator.h"
+#include "utils/std/algorithm.h"
 #include "op_common/op_kernel/math_util.h"
 #include "op_common/op_kernel/platform_util.h"
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_data_move.h"
@@ -142,28 +143,6 @@ protected:
     };
 
     // Schedule and memory layout
-    __aicore__ inline static uint32_t MinU32(uint32_t left, uint32_t right) { return left < right ? left : right; }
-
-    __aicore__ inline uint32_t GetAlignedCout() const { return IsDenseNzIngress() ? tiling_->cout : POLYPHASE_C0; }
-
-    __aicore__ inline bool IsDenseNzIngress() const { return tiling_->polyphaseDense != 0; }
-
-    __aicore__ inline uint32_t GetKCompact() const { return static_cast<uint32_t>(tiling_->kValueSegment); }
-
-    __aicore__ inline uint32_t GetPhaseB1Elements() const { return tiling_->baseN * GetKCompact(); }
-
-    __aicore__ inline uint32_t GetA1Elements() const
-    {
-        return static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T));
-    }
-
-    __aicore__ inline uint32_t GetB1OffsetBytes() const { return static_cast<uint32_t>(memoryLayout_.a1Bytes); }
-
-    __aicore__ inline uint32_t GetB1BankElements() const
-    {
-        return static_cast<uint32_t>(memoryLayout_.b1BankBytes / sizeof(T));
-    }
-
     __aicore__ inline uint64_t GetRounds(uint64_t blockIdx) const
     {
         const uint64_t items = static_cast<uint64_t>(tiling_->batch) * tiling_->nDim * tiling_->mDim;
@@ -179,10 +158,11 @@ protected:
         const uint64_t remainder = basic % perBatch;
         geometry.batchIdx = static_cast<uint32_t>(basic / perBatch);
         geometry.nStart = static_cast<uint32_t>(remainder / tiling_->mDim) * tiling_->baseN;
-        geometry.curN = MinU32(tiling_->baseN, tiling_->cin - geometry.nStart);
+        geometry.curN = Std::min(tiling_->baseN, tiling_->cin - geometry.nStart);
         geometry.uStart = remainder % tiling_->mDim * tiling_->singleCoreM;
         const uint64_t j = static_cast<uint64_t>(tiling_->wo) + tiling_->stepKa - 1U;
-        geometry.curJ = MinU32(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(j - geometry.uStart));
+        geometry.curJ = Std::min(static_cast<uint32_t>(tiling_->singleCoreM),
+                                 static_cast<uint32_t>(j - geometry.uStart));
         geometry.localA1W = Ops::Base::CeilAlign<uint32_t>(geometry.curJ, POLYPHASE_C0) + tiling_->stepKa - 1U;
         const uint64_t halo = tiling_->stepKa - 1U;
         geometry.xStart = geometry.uStart >= halo ? static_cast<int64_t>(geometry.uStart - halo) :

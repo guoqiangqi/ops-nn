@@ -45,12 +45,12 @@ __aicore__ inline DirectDenseWork DirectDenseGeometry(uint64_t task) const
     work.channelStart = index % tiling_->nDim * tiling_->singleCoreCin;
     index /= tiling_->nDim;
     work.groupStart = index % tiling_->groupDim * tiling_->enlarge;
-    work.liveGroups = MinU32(tiling_->enlarge, tiling_->oriGroup - work.groupStart);
+    work.liveGroups = Std::min(tiling_->enlarge, tiling_->oriGroup - work.groupStart);
     work.batchIdx = index / tiling_->groupDim;
-    work.channelCount = MinU32(tiling_->singleCoreCin,
-                               work.liveGroups * (tiling_->cin / tiling_->oriGroup) - work.channelStart);
+    work.channelCount = Std::min(tiling_->singleCoreCin,
+                                 work.liveGroups * (tiling_->cin / tiling_->oriGroup) - work.channelStart);
     work.outputStart = task % tiling_->mDim * tiling_->singleCoreM;
-    work.outputWidth = MinU32(tiling_->singleCoreM, tiling_->wi - work.outputStart);
+    work.outputWidth = Std::min(static_cast<uint32_t>(tiling_->singleCoreM), tiling_->wi - work.outputStart);
     int64_t lo = DirectDenseCeilDiv(static_cast<int64_t>(work.outputStart) + tiling_->padLeft -
                                         static_cast<int64_t>(tiling_->wk - 1) * tiling_->dilationW,
                                     tiling_->strideW);
@@ -76,7 +76,7 @@ __aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& work, uint32_t
         Ops::Base::CeilAlign<uint32_t>(tiling_->singleCoreCin, (Ops::Base::GetUbBlockSize() / sizeof(float))));
     Duplicate(output, T(0), output.GetSize());
     PipeBarrier<PIPE_V>();
-    for (uint32_t phase = 0; phase < MinU32(work.outputWidth, tiling_->strideW); ++phase) {
+    for (uint32_t phase = 0; phase < Std::min(work.outputWidth, tiling_->strideW); ++phase) {
         uint32_t first = tiling_->wk;
         uint32_t step = 1;
         uint32_t taps = 0;
@@ -88,7 +88,7 @@ __aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& work, uint32_t
             b = r;
         }
         step = tiling_->strideW / a;
-        for (uint32_t k = 0; k < MinU32(step, tiling_->wk); ++k) {
+        for (uint32_t k = 0; k < Std::min(step, tiling_->wk); ++k) {
             if ((static_cast<uint64_t>(k) * tiling_->dilationW) % tiling_->strideW ==
                 (static_cast<uint64_t>(work.outputStart) + phase + tiling_->padLeft) % tiling_->strideW) {
                 first = k;
@@ -118,7 +118,7 @@ __aicore__ inline void DirectDenseCopyA(const DirectDenseWork& work, uint32_t st
     const uint32_t ci = tiling_->cout / tiling_->oriGroup;
     const uint32_t channels = work.liveGroups * ci;
     LocalTensor<T> a1(TPosition::A1, offset, tiling_->baseM * span);
-    if (work.inputWidth != tiling_->baseM || start >= channels || MinU32(span, channels - start) != span) {
+    if (work.inputWidth != tiling_->baseM || start >= channels || Std::min(span, channels - start) != span) {
         DataMove::ZeroL1(a1);
         PipeBarrier<PIPE_MTE2>();
     }
@@ -126,7 +126,7 @@ __aicore__ inline void DirectDenseCopyA(const DirectDenseWork& work, uint32_t st
         const uint64_t channel = static_cast<uint64_t>(work.batchIdx) * tiling_->cout +
                                  static_cast<uint64_t>(work.groupStart) * ci + start;
         DataMove::GmToL1Matrix(a1, dedyGm_[channel * tiling_->wo + work.inputStart], work.inputWidth,
-                               MinU32(span, channels - start), tiling_->wo, tiling_->baseM);
+                               Std::min(span, channels - start), tiling_->wo, tiling_->baseM);
     }
 }
 __aicore__ inline void DirectDenseCopyB(const DirectDenseWork& work, uint32_t start, uint32_t span, uint32_t offset)
@@ -134,14 +134,14 @@ __aicore__ inline void DirectDenseCopyB(const DirectDenseWork& work, uint32_t st
     const uint32_t ci = tiling_->cout / tiling_->oriGroup;
     const uint32_t co = tiling_->cin / tiling_->oriGroup;
     LocalTensor<T> b1(TPosition::B1, offset, tiling_->baseN * span);
-    if (work.channelCount * tiling_->wk != tiling_->baseN || start >= ci || MinU32(span, ci - start) != span) {
+    if (work.channelCount * tiling_->wk != tiling_->baseN || start >= ci || Std::min(span, ci - start) != span) {
         DataMove::ZeroL1(b1);
         PipeBarrier<PIPE_MTE2>();
     }
     if (start < ci) {
         const uint64_t gm = ((static_cast<uint64_t>(work.groupStart) * ci + start) * co + work.channelStart) *
                             tiling_->wk;
-        DataMove::GmToL1Matrix(b1, filterGm_[gm], work.channelCount * tiling_->wk, MinU32(span, ci - start),
+        DataMove::GmToL1Matrix(b1, filterGm_[gm], work.channelCount * tiling_->wk, Std::min(span, ci - start),
                                static_cast<uint64_t>(co) * tiling_->wk, tiling_->baseN);
     }
 }
@@ -299,7 +299,7 @@ __aicore__ inline void PrepareDirectDenseTask(const DirectDenseWork& work, const
         cachedBGroup = work.groupStart;
         cachedBChannel = work.channelStart;
     }
-    for (uint32_t c = 0; c < MinU32(layout.chunks, POLYPHASE_DOUBLE_BUFFER); ++c) {
+    for (uint32_t c = 0; c < Std::min(layout.chunks, POLYPHASE_DOUBLE_BUFFER); ++c) {
         if (!layout.aFullLoad) {
             DirectDenseCopyA(work, c * layout.chunk, layout.ka, c * layout.aBytes);
         }
@@ -333,7 +333,7 @@ __aicore__ inline void ComputeDirectDenseChunk(const DirectDenseWork& work, cons
 {
     const uint32_t bank = c & 1;
     const uint32_t begin = c * layout.chunk;
-    const uint32_t end = MinU32(begin + layout.chunk, tiling_->kValueSegment);
+    const uint32_t end = Std::min(begin + layout.chunk, static_cast<uint32_t>(tiling_->kValueSegment));
     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(bank));
     for (uint32_t kk = begin; kk < end; kk += layout.k0, ++iteration) {
         ComputeDirectDenseKTile(layout, bank, begin, kk, iteration, acc);

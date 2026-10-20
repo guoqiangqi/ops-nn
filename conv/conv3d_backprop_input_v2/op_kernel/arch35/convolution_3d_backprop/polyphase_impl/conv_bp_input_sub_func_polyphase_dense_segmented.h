@@ -51,19 +51,19 @@ __aicore__ inline DenseSegmentedOutputGeometry DenseSegmentedOutput(const Polyph
 {
     DenseSegmentedOutputGeometry output;
     output.begin = group * tiling_->singleCoreGroup;
-    output.width = MinU32(tiling_->singleCoreGroup, tiling_->stepKb - output.begin);
-    output.width = MinU32(output.width, tiling_->wi - output.begin);
+    output.width = Std::min(tiling_->singleCoreGroup, tiling_->stepKb - output.begin);
+    output.width = Std::min(output.width, tiling_->wi - output.begin);
     const uint64_t first = geometry.uStart * tiling_->stepKb + output.begin;
     if (first >= tiling_->wi) {
         return output;
     }
     const uint64_t remaining = static_cast<uint64_t>(tiling_->wi) - first;
     if (remaining >= output.width) {
-        output.fullRows = MinU32(geometry.curJ,
-                                 static_cast<uint32_t>(1U + (remaining - output.width) / tiling_->stepKb));
+        output.fullRows = Std::min(geometry.curJ,
+                                   static_cast<uint32_t>(1U + (remaining - output.width) / tiling_->stepKb));
     }
     if (output.fullRows < geometry.curJ && remaining > static_cast<uint64_t>(output.fullRows) * tiling_->stepKb) {
-        output.tailWidth = MinU32(
+        output.tailWidth = Std::min(
             output.width, static_cast<uint32_t>(remaining - static_cast<uint64_t>(output.fullRows) * tiling_->stepKb));
     }
     return output;
@@ -270,7 +270,7 @@ __aicore__ inline void DenseSegment(PolyphaseWorkGeometry geometry, const PhaseS
     LocalTensor<T> b1(TPosition::B1, memoryLayout_.a1Bytes + bBank * memoryLayout_.phaseB1Bytes,
                       memoryLayout_.phaseB1Bytes / sizeof(T));
     for (uint32_t channel = 0U; channel < tiling_->singleCoreCout; channel += channelTile) {
-        const uint32_t cur = MinU32(channelTile, tiling_->singleCoreCout - channel);
+        const uint32_t cur = Std::min(channelTile, tiling_->singleCoreCout - channel);
         const uint32_t bank = static_cast<uint32_t>(kOrdinal++ & 1U);
         const event_t event = static_cast<event_t>(bank);
         WaitFlag<HardEvent::M_MTE1>(event);

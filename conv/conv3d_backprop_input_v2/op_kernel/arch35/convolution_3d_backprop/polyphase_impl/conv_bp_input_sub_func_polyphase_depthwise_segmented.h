@@ -46,7 +46,7 @@ __aicore__ inline SegmentedOutputGeometry SegmentedOutput(const PolyphaseWorkGeo
     const uint64_t remaining = static_cast<uint64_t>(tiling_->wi) - output.firstW;
     // InitValid and Decode prove 0 < validW <= S*M <= 4096 before this narrowing.
     output.validW = static_cast<uint32_t>(extent < remaining ? extent : remaining);
-    output.phases = MinU32(tiling_->stepKb, output.validW);
+    output.phases = Std::min(tiling_->stepKb, output.validW);
     const uint64_t left = output.firstW + static_cast<uint64_t>(tiling_->padLeft);
     const uint64_t right = left + output.validW - 1U;
     const uint64_t lastTap = static_cast<uint64_t>(tiling_->wk) - 1U;
@@ -61,7 +61,7 @@ __aicore__ inline SegmentedOutputGeometry SegmentedOutput(const PolyphaseWorkGeo
 __aicore__ inline SegmentedPhaseIterator SegmentedPhases(uint32_t phases) const
 {
     const uint32_t stride = tiling_->stepKb;
-    const uint32_t length = MinU32(tiling_->wk, stride);
+    const uint32_t length = Std::min(tiling_->wk, stride);
     if (length == stride) {
         return {0U, phases, 0U, 0U};
     }
@@ -69,9 +69,9 @@ __aicore__ inline SegmentedPhaseIterator SegmentedPhases(uint32_t phases) const
     const uint32_t first = (stride - residue) % stride;
     const uint32_t end = first + length;
     if (end > stride) {
-        return {0U, MinU32(end - stride, phases), MinU32(first, phases), phases};
+        return {0U, Std::min(end - stride, phases), Std::min(first, phases), phases};
     }
-    return {MinU32(first, phases), MinU32(end, phases), 0U, 0U};
+    return {Std::min(first, phases), Std::min(end, phases), 0U, 0U};
 }
 
 __aicore__ inline static bool SegmentedNextPhase(SegmentedPhaseIterator& iterator, uint32_t& phase)
@@ -142,7 +142,7 @@ __aicore__ inline SegmentedPhaseRange SegmentedRange(const PolyphaseWorkGeometry
     if (geometry.uStart >= jr) {
         return range;
     }
-    const uint64_t mr = MinU32(tiling_->baseM, static_cast<uint32_t>(jr - geometry.uStart));
+    const uint64_t mr = Std::min(tiling_->baseM, static_cast<uint32_t>(jr - geometry.uStart));
     const uint64_t q = 1U + (static_cast<uint64_t>(tiling_->wk) - 1U - range.k0) / stride;
     const int64_t lo = static_cast<int64_t>(geometry.uStart) + range.inputShift -
                        (static_cast<int64_t>(tiling_->wo) - 1);
@@ -158,7 +158,7 @@ __aicore__ inline void SegmentedPackFilter(const PolyphaseWorkGeometry& geometry
     const uint64_t firstTap = range.k0 + first * tiling_->stepKb;
     const uint32_t bytes = (POLYPHASE_C0 * POLYPHASE_C0) * tiling_->stepKa * sizeof(T);
     // Packing reverses the full capacity, so a short segment occupies [cap-length, cap).
-    PackDepthwiseFilter(geometry, firstTap, length, GetB1OffsetBytes() + bank * bytes);
+    PackDepthwiseFilter(geometry, firstTap, length, memoryLayout_.a1Bytes + bank * bytes);
 }
 
 __aicore__ inline void SegmentedStore(const PolyphaseWorkGeometry& geometry, const SegmentedOutputGeometry& output,
@@ -247,7 +247,7 @@ __aicore__ inline uint32_t SegmentedParallelBoundary(uint32_t group) const
     if (group == groups) {
         return stride;
     }
-    const uint32_t active = MinU32(tiling_->wk, stride);
+    const uint32_t active = Std::min(tiling_->wk, stride);
     const uint32_t ordinal = (group * active + groups - 1U) / groups;
     if (active == stride) {
         return ordinal;
@@ -261,9 +261,9 @@ __aicore__ inline SegmentedPhaseIterator SegmentedParallelPhases(const Segmented
 {
     auto iterator = SegmentedPhases(output.phases);
     iterator.current = iterator.current < output.begin ? output.begin : iterator.current;
-    iterator.end = MinU32(iterator.end, output.end);
+    iterator.end = Std::min(iterator.end, output.end);
     iterator.next = iterator.next < output.begin ? output.begin : iterator.next;
-    iterator.nextEnd = MinU32(iterator.nextEnd, output.end);
+    iterator.nextEnd = Std::min(iterator.nextEnd, output.end);
     return iterator;
 }
 
@@ -275,7 +275,7 @@ __aicore__ inline SegmentedParallelOutputGeometry SegmentedParallelOutput(const 
     output.end = SegmentedParallelBoundary(group + 1U);
     output.width = output.end - output.begin;
     const uint64_t firstRow = geometry.uStart * tiling_->stepKb;
-    output.phases = MinU32(output.end, static_cast<uint32_t>(static_cast<uint64_t>(tiling_->wi) - firstRow));
+    output.phases = Std::min(output.end, static_cast<uint32_t>(static_cast<uint64_t>(tiling_->wi) - firstRow));
     output.fullRows = 0U;
     output.tailWidth = 0U;
     output.allZero = true;
@@ -285,11 +285,11 @@ __aicore__ inline SegmentedParallelOutputGeometry SegmentedParallelOutput(const 
     }
     const uint64_t remaining = static_cast<uint64_t>(tiling_->wi) - first;
     if (remaining >= output.width) {
-        output.fullRows = MinU32(geometry.curJ,
-                                 static_cast<uint32_t>(1U + (remaining - output.width) / tiling_->stepKb));
+        output.fullRows = Std::min(geometry.curJ,
+                                   static_cast<uint32_t>(1U + (remaining - output.width) / tiling_->stepKb));
     }
     if (output.fullRows < geometry.curJ && remaining > static_cast<uint64_t>(output.fullRows) * tiling_->stepKb) {
-        output.tailWidth = MinU32(
+        output.tailWidth = Std::min(
             output.width, static_cast<uint32_t>(remaining - static_cast<uint64_t>(output.fullRows) * tiling_->stepKb));
     }
     auto iterator = SegmentedParallelPhases(output);
@@ -371,8 +371,8 @@ __aicore__ inline void SegmentedParallelStore(const PolyphaseWorkGeometry& geome
         ClearDepthwiseZeroRuns(geometry, phaseOut, SegmentedParallelPhases(output), output.begin, output.end);
         PipeBarrier<PIPE_V>();
         const uint64_t first = geometry.uStart * stride + output.begin;
-        const uint32_t validSpan = MinU32(geometry.curJ * stride,
-                                          static_cast<uint32_t>(static_cast<uint64_t>(tiling_->wi) - first));
+        const uint32_t validSpan = Std::min(geometry.curJ * stride,
+                                            static_cast<uint32_t>(static_cast<uint64_t>(tiling_->wi) - first));
         SegmentedParallelGatherOutput(
             reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
             reinterpret_cast<__ubuf__ T*>(phaseOut.GetPhyAddr()), reinterpret_cast<__ubuf__ T*>(dst.GetPhyAddr()),
@@ -392,11 +392,12 @@ template <bool parallel>
 __aicore__ inline void DepthwiseSegment(PolyphaseWorkGeometry geometry, const SegmentedPhaseRange& range,
                                         const PhaseSegment& segment, SegmentedParallelA1Cache& cache) const
 {
+    const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     const uint32_t m = tiling_->baseM;
     const uint32_t cap = tiling_->stepKa;
     const uint32_t a2Elements = m * tiling_->baseK;
     const uint32_t b2Elements = POLYPHASE_C0 * tiling_->baseK;
-    LocalTensor<T> a1(TPosition::A1, 0, GetA1Elements());
+    LocalTensor<T> a1(TPosition::A1, 0, static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T)));
     LocalTensor<L0cT> c0(TPosition::CO1, 0, m * POLYPHASE_C0);
     const uint64_t first = segment.first;
     const uint32_t bank = segment.bank;
@@ -416,7 +417,7 @@ __aicore__ inline void DepthwiseSegment(PolyphaseWorkGeometry geometry, const Se
     WaitFlag<HardEvent::M_MTE1>(event);
     LocalTensor<T> a2(TPosition::A2, bank * a2Elements * sizeof(T), a2Elements);
     LocalTensor<T> b2(TPosition::B2, bank * b2Elements * sizeof(T), b2Elements);
-    LocalTensor<T> b1(TPosition::B1, GetB1OffsetBytes() + bank * memoryLayout_.phaseB1Bytes, GetPhaseB1Elements());
+    LocalTensor<T> b1(TPosition::B1, memoryLayout_.a1Bytes + bank * memoryLayout_.phaseB1Bytes, phaseElements);
     LoadA1ToA2<false>(geometry, 0U, m, 0U, tiling_->baseK, 0U, a1, a2);
     LoadB1ToB2<false>(0U, tiling_->baseK, geometry.curN, 0U, b1, b2);
     // Cache hits still consume and return A1 ownership for every real segment.

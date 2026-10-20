@@ -19,8 +19,8 @@
 // GM to L1
 __aicore__ inline void LoadA1(const PolyphaseWorkGeometry& geometry, LocalTensor<T>& a1) const
 {
-    const uint32_t channelStart = IsDenseNzIngress() ? 0U : geometry.nStart;
-    const uint32_t channels = IsDenseNzIngress() ? tiling_->cout : geometry.curN;
+    const uint32_t channelStart = tiling_->polyphaseDense != 0U ? 0U : geometry.nStart;
+    const uint32_t channels = tiling_->polyphaseDense != 0U ? tiling_->cout : geometry.curN;
     const uint64_t offset = (static_cast<uint64_t>(geometry.batchIdx) * tiling_->cout + channelStart) * tiling_->wo;
     DataMove::GmToL1Window(a1, dedyGm_[offset], geometry.xStart, geometry.localA1W, tiling_->wo, channels);
 }
@@ -78,11 +78,12 @@ __aicore__ inline void CopyDenseFilterTail(const PolyphaseWorkGeometry& geometry
 __aicore__ inline void PackDenseFilterPhaseDirectNz(const PolyphaseWorkGeometry& geometry, uint32_t phase,
                                                     uint32_t bOffsetBytes) const
 {
+    const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     const uint32_t q = tiling_->stepKa;
     const uint32_t nFracPitch = tiling_->baseN / POLYPHASE_C0;
     const uint32_t coutBlocks = tiling_->cout / POLYPHASE_C0;
-    LocalTensor<T> nz(TPosition::VECIN, 0, GetPhaseB1Elements());
-    Duplicate<T>(nz, static_cast<T>(0), GetPhaseB1Elements());
+    LocalTensor<T> nz(TPosition::VECIN, 0, phaseElements);
+    Duplicate<T>(nz, static_cast<T>(0), phaseElements);
     const event_t event = static_cast<event_t>(0);
     SetFlag<HardEvent::V_MTE2>(event);
     WaitFlag<HardEvent::V_MTE2>(event);
@@ -94,8 +95,8 @@ __aicore__ inline void PackDenseFilterPhaseDirectNz(const PolyphaseWorkGeometry&
     }
     SetFlag<HardEvent::MTE2_MTE3>(event);
     WaitFlag<HardEvent::MTE2_MTE3>(event);
-    LocalTensor<T> b1(TPosition::B1, bOffsetBytes, GetPhaseB1Elements());
-    DataMove::UbToL1(b1, nz, GetPhaseB1Elements());
+    LocalTensor<T> b1(TPosition::B1, bOffsetBytes, phaseElements);
+    DataMove::UbToL1(b1, nz, phaseElements);
     SetFlag<HardEvent::MTE3_V>(event);
     WaitFlag<HardEvent::MTE3_V>(event);
 }
@@ -103,7 +104,7 @@ __aicore__ inline void PackDenseFilterPhaseDirectNz(const PolyphaseWorkGeometry&
 __aicore__ inline void PackPhaseFilter(const PolyphaseWorkGeometry& geometry, uint32_t phase,
                                        uint32_t bOffsetBytes) const
 {
-    if (IsDenseNzIngress()) {
+    if (tiling_->polyphaseDense != 0U) {
         PackDenseFilterPhaseDirectNz(geometry, phase, bOffsetBytes);
     } else {
         PackDepthwiseFilter(geometry, phase, tiling_->stepKa, bOffsetBytes);
@@ -135,9 +136,10 @@ __aicore__ inline void LoadA1ToA2(const PolyphaseWorkGeometry& geometry, uint32_
                                   uint32_t channelOffset, uint32_t curK, uint32_t tap, const LocalTensor<T>& a1,
                                   LocalTensor<T>& a2) const
 {
+    const uint32_t channels = tiling_->polyphaseDense != 0U ? tiling_->cout : POLYPHASE_C0;
     DataMove::L1ToL0A(
         a2, a1,
-        {geometry.localA1W, GetAlignedCout(), tapwise ? 1U : tiling_->stepKa, innerStart + (tapwise ? tap : 0U), mAlign,
+        {geometry.localA1W, channels, tapwise ? 1U : tiling_->stepKa, innerStart + (tapwise ? tap : 0U), mAlign,
          channelOffset, curK, static_cast<uint32_t>(Ops::Base::CeilDiv<uint64_t>(mAlign, POLYPHASE_C0))});
 }
 
@@ -145,12 +147,13 @@ template <bool tapwise>
 __aicore__ inline void LoadB1ToB2(uint32_t channelOffset, uint32_t curK, uint32_t curN, uint32_t tap,
                                   const LocalTensor<T>& b1, LocalTensor<T>& b2) const
 {
+    const uint32_t channels = tiling_->polyphaseDense != 0U ? tiling_->cout : POLYPHASE_C0;
     const uint32_t step = tapwise ? 1U : tiling_->stepKa;
     const uint32_t firstBlock = channelOffset / (step * POLYPHASE_C0);
     const uint32_t blocks = curK / (step * POLYPHASE_C0);
     const uint32_t nPitch = tiling_->baseN / POLYPHASE_C0;
     const uint32_t nBlocks = (curN + POLYPHASE_C0 - 1U) / POLYPHASE_C0;
-    const uint32_t tapOffset = tapwise ? tap * (GetAlignedCout() / POLYPHASE_C0) * (POLYPHASE_C0 * POLYPHASE_C0) : 0U;
+    const uint32_t tapOffset = tapwise ? tap * (channels / POLYPHASE_C0) * (POLYPHASE_C0 * POLYPHASE_C0) : 0U;
     for (uint32_t block = 0U; block < blocks; ++block) {
         DataMove::L1ToL0B(b2[block * step * nBlocks * (POLYPHASE_C0 * POLYPHASE_C0)], b1[tapOffset], nPitch, nBlocks,
                           (firstBlock + block) * step, step);
@@ -160,7 +163,8 @@ __aicore__ inline void LoadB1ToB2(uint32_t channelOffset, uint32_t curK, uint32_
 __aicore__ inline void PackDepthwiseFilter(const PolyphaseWorkGeometry& geometry, uint64_t firstTap, uint32_t taps,
                                            uint32_t bOffsetBytes) const
 {
-    const uint32_t rawElements = GetPhaseB1Elements();
+    const uint32_t channels = tiling_->polyphaseDense != 0U ? tiling_->cout : POLYPHASE_C0;
+    const uint32_t rawElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     const uint32_t rawBytes = rawElements * sizeof(T);
     LocalTensor<T> raw(TPosition::VECIN, 0, rawElements);
     LocalTensor<T> nz(TPosition::VECIN, rawBytes, rawElements);
@@ -179,13 +183,13 @@ __aicore__ inline void PackDepthwiseFilter(const PolyphaseWorkGeometry& geometry
     WaitFlag<HardEvent::MTE2_V>(event);
     Convolution3DBackpropFunc::PolyphaseFilterDn2Nz(
         reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()), reinterpret_cast<__ubuf__ T*>(raw.GetPhyAddr()),
-        reinterpret_cast<__ubuf__ T*>(nz.GetPhyAddr()), static_cast<uint16_t>(GetAlignedCout() / POLYPHASE_C0),
-        static_cast<uint16_t>(tiling_->stepKa), static_cast<uint16_t>(GetKCompact()));
+        reinterpret_cast<__ubuf__ T*>(nz.GetPhyAddr()), static_cast<uint16_t>(channels / POLYPHASE_C0),
+        static_cast<uint16_t>(tiling_->stepKa), static_cast<uint16_t>(tiling_->kValueSegment));
     event = static_cast<event_t>(0);
     SetFlag<HardEvent::V_MTE3>(event);
     WaitFlag<HardEvent::V_MTE3>(event);
-    LocalTensor<T> b1(TPosition::B1, bOffsetBytes, GetPhaseB1Elements());
-    DataMove::UbToL1(b1, nz, GetPhaseB1Elements());
+    LocalTensor<T> b1(TPosition::B1, bOffsetBytes, rawElements);
+    DataMove::UbToL1(b1, nz, rawElements);
     // Wait for MTE3 before the next phase overwrites the shared raw/NZ UB buffers.
     event = static_cast<event_t>(0);
     SetFlag<HardEvent::MTE3_V>(event);
@@ -203,7 +207,7 @@ __aicore__ inline uint32_t GetOutputRowAlign(uint32_t mAlign) const
 
 __aicore__ inline uint32_t GetOutputBankBytes(uint32_t mAlign) const
 {
-    if (IsDenseNzIngress()) {
+    if (tiling_->polyphaseDense != 0U) {
         return static_cast<uint32_t>(memoryLayout_.outputBankPitchBytes);
     }
     const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
@@ -268,7 +272,7 @@ __aicore__ inline bool TransformFullTapOutput(const PolyphaseWorkGeometry& geome
 {
     const uint32_t slotElements = tiling_->baseN * mAlign;
     const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
-    const bool dense = IsDenseNzIngress();
+    const bool dense = tiling_->polyphaseDense != 0U;
     if (tiling_->stepKb == POLYPHASE_INTERLEAVE_STRIDE) {
         const uint32_t vfLen = (Ops::Base::GetVRegSize() / sizeof(T));
         const uint16_t repeats = static_cast<uint16_t>(Ops::Base::CeilDiv<uint64_t>(slotElements, vfLen));
@@ -306,7 +310,7 @@ __aicore__ inline void StoreFullTapOutput(const PolyphaseWorkGeometry& geometry,
     const uint64_t outputPosition = tiling_->stepKb * (geometry.uStart + innerStart);
     const uint64_t offset = (static_cast<uint64_t>(geometry.batchIdx) * tiling_->cin + geometry.nStart) * tiling_->wi +
                             outputPosition;
-    if (IsDenseNzIngress()) {
+    if (tiling_->polyphaseDense != 0U) {
         for (uint32_t n = 0U; n < geometry.curN; ++n) {
             DataMove::UbToGm(yGm_[offset + static_cast<uint64_t>(n) * tiling_->wi], dst[n * outputRowAlign], 1U, validW,
                              0U, 0U);
@@ -323,7 +327,7 @@ __aicore__ inline void TransformAndStore(const PolyphaseWorkGeometry& geometry, 
 {
     const uint32_t slotElements = tiling_->baseN * mAlign;
     const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
-    const bool dense = IsDenseNzIngress();
+    const bool dense = tiling_->polyphaseDense != 0U;
     const uint32_t bankBase = outputBank * GetOutputBankBytes(mAlign);
     if (dense) {
         CastFullTapOutput(geometry, outputBank, mAlign, bankBase, loadBias);
