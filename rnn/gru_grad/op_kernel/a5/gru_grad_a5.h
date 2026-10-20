@@ -159,6 +159,7 @@ public:
         BuildPlans();
         InitVectorBuf();
         this->PlanDgateResident();
+        this->PlanWNz();
     }
 
     __aicore__ inline void Process()
@@ -213,6 +214,19 @@ private:
         off += H * GRU_GATE_SIZE * H * FLOAT_BYTES;
         dxF32Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ws + off), TS * I);
         off += TS * I * FLOAT_BYTES;
+        // W7: wNz 段——w_hh [3H,H] 的 NZ 像(输入 dtype)。host wNzEnabled 时分配 3H*H;
+        // kernel 侧 wNzUsable_ 复核失败则不消费(段位闲置)。
+        if (this->tiling->wNzEnabled != 0) {
+            setD(wNzGm, ws, off, static_cast<int64_t>(H) * GRU_GATE_SIZE * H);
+            this->wNzGmValid_ = true;
+            off += static_cast<int64_t>(H) * GRU_GATE_SIZE * H * dSize;
+        }
+        // S1: dgate K 切分部分和段 [aicoreCnt, B, H] fp32——宿主 s1Enabled 时分配
+        if (this->tiling->s1Enabled != 0) {
+            this->s1PartGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ws + off),
+                static_cast<int64_t>(GetBlockNum()) * this->B * this->H);
+            this->s1SegValid_ = true;
+        }
     }
 
     // workspace 段绑定辅助：base/off 均为字节粒度（dSize 在调用处折算）
@@ -408,6 +422,8 @@ private:
             }
         }
         BuildOnePlan(this->dgatePlan, dgateT);
+        // P1(L0 pingpong)已判死: M_MTE1 延迟信令在 MIX AIC 语境确定性腐蚀(P1/P1b 两轮实证,
+        // 与 R22/R23 同病), bisect A(PIPE_ALL+双槽)位级一致证明寻址无误——瓶颈在事件机制本身。
         {   // dW^T = xT @ dGi: M/N 交换消费 host tiling
             TCubeTiling t = this->tiling->dwIhMMParam;
             SwapTilingMN(t);
@@ -475,6 +491,29 @@ private:
             return;
         }
         this->dgResident_ = r;
+    }
+
+    // W7: wNz 路径判定——host 域门 + kernel 复核(驻留失效 / plan 对齐无尾 / kChunk 16 整除)。
+    // 判定通过时 T 循环内 dgate 的 B 侧装载从"每步每 chunk GM ND2NZ 变换(~75GB/s)"改为
+    // "预暂存 NZ 像线性拷贝(~250GB/s+)"，AIC 消费点在 RunGemmTiles vanilla 循环(pipelined 路径)。
+    __aicore__ inline void PlanWNz()
+    {
+        this->wNzUsable_ = false;
+        if (!this->wNzGmValid_ || this->tiling->wNzEnabled == 0 || this->tiling->isSeqLength != 0) {
+            return;
+        }
+        const GGemmPlan& p = this->dgatePlan;
+        if (this->dgResident_ > 0 || p.K <= 0 || p.kChunk <= 0 || p.N <= 0 || p.nStep <= 0) {
+            return;
+        }
+        if (p.K % p.kChunk != 0 || p.N % p.nStep != 0 || p.kChunk % ggcube::CUBE_BLOCK != 0) {
+            return;   // 尾块(k/n)与 kChunk<16 分形形态走原 ND2NZ 路径
+        }
+        this->wNzUsable_ = true;
+        // S1 复核: K 切片数(chunk 数)须 >= AIC 核数(空切片簇会产生未初始化部分和)
+        const int64_t chunks = p.K / p.kChunk;
+        const int64_t aicCnt = static_cast<int64_t>(GetBlockNum());
+        this->s1Usable_ = this->s1SegValid_ && this->tiling->s1Enabled != 0 && chunks >= aicCnt;
     }
 
     // R27: T 循环前一次性预装 w_hh 驻留槽（(nt, chunk) 平铺序前 dgResident_ 个）
@@ -670,6 +709,8 @@ private:
                 const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
                 if (pipelined && !batched && p.K > p.kChunk && this->H <= 256) {
                     // R26 门: H>256 实证 L1 error(dgate 大 K/N 形状, 8427bba48 实证)——回退原路径。
+                    // W1 复验(20261020): 放开门禁后 T32B8I256H512/T64B31I1024H1024 确定性数值损坏
+                    // (out0 86%/out2 37%, 静默错值), 门禁必须保留; 大 H 串行开销需另寻路径。
                     // R26: 深度-1 流水——L1 双缓冲(消 MTE1→MTE2 WAR 边) + CopyIn(c+1) 预发射(与
                     // Mmad(c) 重叠, MTE2/M 不同管不同存) + Mmad 后窄事件 WaitMToMte1(R20 dW 路径
                     // 已证安全)。单 MTE2 在飞——避开 R20 批装载多描述符突发的未解管线 bug。
@@ -792,7 +833,17 @@ private:
                         : kSub;
                     // GM -> L1（NZ）：srcDValue = 行起点距（元素，实现内部转 gap）
                     ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[(m0 + mSub0) * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
-                    ggcube::CopyInNd2Nz<DTYPE>(b1, bGm[k0 * bRowPitch + n0 + nSub0], kLoad, nLd0, bRowPitch, kLoad);
+                    if (pipelined && this->wNzUsable_) {
+                        // W7: dgate B 侧(w_hh, 跨 t 不变)读预暂存 NZ 像——线性 GM->L1(消每步
+                        // ND2NZ 变换)。槽址 = (nt*chunkCnt + cIdx) * l1Belems, 与 AIV writer 一致。
+                        // 位级等价: 像内容 = CopyInNd2Nz 同参输出(一次变换), SplitB/Mmad 不变。
+                        const int64_t wnFlat = nt * this->dgChunkCnt_ + k0 / p.kChunk;
+                        const int64_t wnOff = wnFlat * p.l1BElems;
+                        DataCopy(b1, this->wNzGm[wnOff], static_cast<uint32_t>(kLoad * nLd0));
+                    } else {
+                        ggcube::CopyInNd2Nz<DTYPE>(b1, bGm[k0 * bRowPitch + n0 + nSub0], kLoad, nLd0, bRowPitch,
+                                                   kLoad);
+                    }
                     ggsync::WaitMte2ToMte1();
                     // L1 -> L0A/L0B
                     ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
@@ -809,6 +860,59 @@ private:
                 gemmDone:
                 ggsync::WaitMToFix();
                 ggcube::FixpipeL0CToGm(cGm[(m0 + mSub0) * cRowPitch + n0 + nSub0], c, mSubRaw, nSub, cRowPitch);
+                ggsync::WaitFixToM();
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // S1: dgate K 维切分 GEMM——全 B 行 × 本簇 K 切片, 输出部分和 partials[本簇][B, H]。
+    // billed MMAD 从 28 簇×16 行(每簇 1-2 真实行) 降至 ceil(B/16) 行×全 K/28——m 填充 33/48。
+    // B 侧走 W7 预暂存 NZ 像(全局 chunk 索引), A 侧 dGh 全行 ND2NZ。K 累加序 = 切片内 chunk 序,
+    // 跨簇由 AIV 规约按簇序求和(与逐 chunk 序不同 → fp32 再结合级差异, 数学等价)。
+    // 同步: 调用方保证 dGh 全簇可见(SyncAll#1 前置), 返回后部分和经 SyncAll#2 发布。
+    // ---------------------------------------------------------------------------------------------
+    __aicore__ inline void RunDgateSliceGEMM(int64_t aBase, int64_t kFrom, int64_t kTo)
+    {
+        const GGemmPlan& p = this->dgatePlan;
+        const int64_t aRowPitch = this->H * GRU_GATE_SIZE;
+        const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+        GlobalTensor<DTYPE> aGm = this->workGm.dGhGm[aBase];
+        GlobalTensor<float> cGm = this->s1PartGm[blockIdx * this->B * this->H];
+        AscendC::LocalTensor<DTYPE> a1(TPosition::A1, 0, this->l1AElems_);
+        const int64_t b1OffBytes = (this->l1AElems_ * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
+        AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, this->l1BElems_);
+        AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
+        AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
+        AscendC::LocalTensor<float> c(TPosition::CO1, 0, this->l0CElems_);
+        const int64_t mTiles = (this->B + p.mStep - 1) / p.mStep;
+        const int64_t nTiles = (p.N + p.nStep - 1) / p.nStep;
+        for (int64_t mt = 0; mt < mTiles; ++mt) {
+            const int64_t mSub0 = mt * p.mStep;
+            const int64_t mSubRaw = (this->B - mSub0 < p.mStep) ? (this->B - mSub0) : p.mStep;
+            const int64_t mSub = (mSubRaw + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+            for (int64_t nt = 0; nt < nTiles; ++nt) {
+                const int64_t nSub0 = nt * p.nStep;
+                const int64_t nSub = (p.N - nSub0 < p.nStep) ? (p.N - nSub0) : p.nStep;
+                const int64_t nLd0 = (nSub + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
+                for (int64_t k0 = kFrom; k0 < kTo; k0 += p.kChunk) {
+                    const int64_t kSub = p.kChunk;   // S1 域门保证 K%kChunk==0
+                    ggcube::CopyInNd2Nz<DTYPE>(a1, aGm[mSub0 * aRowPitch + k0], mSub, kSub, aRowPitch, mSub);
+                    const int64_t wnFlat = nt * this->dgChunkCnt_ + k0 / p.kChunk;
+                    DataCopy(b1, this->wNzGm[wnFlat * p.l1BElems], static_cast<uint32_t>(kSub * nLd0));
+                    ggsync::WaitMte2ToMte1();
+                    ggcube::SplitA<DTYPE>(a2, a1, mSub, kSub);
+                    ggcube::SplitB<DTYPE>(b2, b1, kSub, nSub);
+                    ggsync::WaitMte1ToM();
+                    if (k0 == kFrom) {
+                        ggcube::MmadPlain<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                    } else {
+                        ggcube::MmadAccum<float, DTYPE, DTYPE>(c, a2, b2, mSub, nSub, kSub);
+                    }
+                    PipeBarrier<PIPE_ALL>();
+                }
+                ggsync::WaitMToFix();
+                ggcube::FixpipeL0CToGm(cGm[mSub0 * this->H + nSub0], c, mSubRaw, nSub, this->H);
                 ggsync::WaitFixToM();
             }
         }
@@ -971,6 +1075,37 @@ private:
         if (hasRows && this->dgResident_ > 0) {
             this->PreloadDgateB();
         }
+        // S1: K 切分主循环——dgate 全行×本簇 K 切片, 部分和跨簇规约(AIV 侧)。
+        // 逐步协议: SyncAll#1(dGh 全簇就绪) → 切片 GEMM → PIPE_ALL(fixpipe 落地, E2/E4 纪律)
+        //           → SyncAll#2(部分和发布)。B0/B1/C2V 逐步信号在本域全部旁路(Finals 的
+        //           V2C#1/#2 由 AIV Finalize 正常发射, 不受影响)。
+        if (this->s1Usable_) {
+            const GGemmPlan& p = this->dgatePlan;
+            const int64_t chunks = p.K / p.kChunk;
+            const int64_t aicCnt = static_cast<int64_t>(GetBlockNum());
+            const int64_t bIdx = static_cast<int64_t>(GetBlockIdx());
+            // 平衡 chunk 分配: 簇 i 得 [chunks*i/C, chunks*(i+1)/C)——无一空切片
+            // (朴素 ceil 均分曾使尾部簇空转, 其 (mt,nt) 循环仍 fixpipe 未初始化 L0C 垃圾进 partial)
+            const int64_t c0 = chunks * bIdx / aicCnt;
+            const int64_t c1 = chunks * (bIdx + 1) / aicCnt;
+            const int64_t kFrom = c0 * p.kChunk;
+            const int64_t kTo = c1 * p.kChunk;
+            for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
+                AscendC::SyncAll<false>();
+                const int64_t gateIdx = (this->tiling->direction != 0) ? (this->T - 1 - tIdx) : tIdx;
+                const int64_t aBase = gateIdx * this->B * this->H * GRU_GATE_SIZE;
+                this->RunDgateSliceGEMM(aBase, kFrom, kTo);
+                PipeBarrier<PIPE_ALL>();
+                AscendC::SyncAll<false>();
+            }
+            ggsync::CubeWaitVec();
+            this->RunDxGemm();          // dx = dGi x w_ih —— 与 AIV 转置重叠(V2C#1)
+            ggsync::CubeWaitVec2();     // V2C#2: 本簇 xT/hPrevT 就绪
+            this->RunDwGmms();          // dwIh/dwHh —— 需转置产物
+            PipeBarrier<PIPE_ALL>();
+            ggsync::CubeSignalVec();
+            return;
+        }
         // 时间逆向循环：每步一轮 V->C（消费一次）+ 一轮 C->V（set 一次）——轮次静态配对
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
@@ -1010,6 +1145,47 @@ private:
     // -------------------------------------------------------------------------------------------
     // AIV 主流程
     // -------------------------------------------------------------------------------------------
+    // ---------------------------------------------------------------------------------------------
+    // S1: 部分和规约——partials[c][own rows, H] 按簇序 fp32 求和 → dhPrevF32[own rows]。
+    // 逐行分段(段长 <= allocLength fp32 元素, 借 ubTmp 累加/ubTmp2 装载), M2→V/M3 定向同步。
+    // 簇序求和为确定性序(与 vanilla 逐 chunk K 累加序不同 → fp32 再结合级差异, 数学等价)。
+    // 调用点保证: SyncAll#2 之后(部分和全簇落地), 下轮 SyncAll#1 之前(单缓冲无 WAR)。
+    // ---------------------------------------------------------------------------------------------
+    __aicore__ inline void ReduceS1()
+    {
+        int64_t mStart = 0, mCnt = 0;
+        if (!this->GetCoreRows(mStart, mCnt) || mCnt <= 0) {
+            return;
+        }
+        const int64_t aicCnt = static_cast<int64_t>(GetBlockNum());
+        const int64_t segMax = this->allocLength;
+        for (int64_t r = 0; r < mCnt; ++r) {
+            for (int64_t h0 = 0; h0 < this->H; h0 += segMax) {
+                const int64_t seg = (this->H - h0 < segMax) ? (this->H - h0) : segMax;
+                DataCopy(this->ubTmp, this->s1PartGm[(mStart + r) * this->H + h0], static_cast<uint32_t>(seg));
+                SyncM2toV();
+                for (int64_t c = 1; c < aicCnt; ++c) {
+                    DataCopy(this->ubTmp2,
+                             this->s1PartGm[c * this->B * this->H + (mStart + r) * this->H + h0],
+                             static_cast<uint32_t>(seg));
+                    SyncM2toV();
+                    Add(this->ubTmp, this->ubTmp, this->ubTmp2, static_cast<uint32_t>(seg));
+                    SyncVtoM2();   // WAR: Add(V 读 ubTmp2) → 下一轮 MTE2 重写 ubTmp2
+                }
+                SyncVtoM3();
+                DataCopy(this->dhPrevF32Gm[(mStart + r) * this->H + h0], this->ubTmp, static_cast<uint32_t>(seg));
+                SyncM3toV();
+            }
+        }
+        // MTE3 写(dhPrevF32) → 同核后续 MTE2 读(band CopyInRow/Accumulate)跨管定序:
+        // SyncM3toV 仅排 V 管, 不覆盖 MTE2 读者——须全停排空(行级竞态实证: 同 shape 下
+        // 行 1/3 完美而行 0/2/4+ 全坏 = 各 AIV 的 M3 落地时序差异)。
+        PipeBarrier<PIPE_ALL>();
+        GlobalTensor<float> dp;
+        dp.SetGlobalBuffer(this->dhPrevF32Gm.GetPhyAddr(mStart * this->H * FLOAT_BYTES), mCnt * this->H);
+        DataCacheCleanAndInvalid<float, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dp);
+    }
+
     __aicore__ inline void DcciStepSlices(int64_t tIdx)
     {
         const bool isReverse = (this->tiling->direction != 0);
@@ -1048,11 +1224,100 @@ private:
         }
     }
 
+    // W7: 一次性把 w_hh [3H,H] 的 dgate-plan NZ 像写入 workspace(输入 dtype)。
+    // NZ 像分形寻址(与 SplitBV2 源布局同构, 生产验证): fractal(kfrac, c0) 于槽内偏移
+    // (kfrac + kFrac*c0)*512B; 每 c0 列组的 [kChunk, c0] GM 步进读恰为 kFrac 个连续分形
+    // (行主序逐行堆叠) → 逐组线性写出。槽布局: slot(nt, cIdx) = flat*l1BElems,
+    // flat = nt*chunkCnt + cIdx —— 与 RunGemmTiles 消费点一致。
+    // 借用预循环空闲的 ubGate/ubTmp/ubTmp2/ubTmp3(各 16KB)批量 64KB/轮(2 barrier/轮),
+    // 其内容本函数后均被 T 循环首写覆盖(写先于读, 无活数据)。
+    __aicore__ inline void WriteWNzImage()
+    {
+        const GGemmPlan& p = this->dgatePlan;
+        const int64_t aivCnt = static_cast<int64_t>(GetBlockNum()) * AIV_PER_AIC;
+        const int64_t aivIdx = static_cast<int64_t>(GetBlockIdx());
+        const int64_t totalSlots = this->dgTileCnt_ * this->dgChunkCnt_;
+        const int64_t kFrac = p.kChunk / ggcube::CUBE_BLOCK;
+        const int64_t c0e = ggcube::C0<DTYPE>();
+        const int64_t nBlocks = p.nStep / c0e;
+        const int64_t sliceElems = p.kChunk * c0e;
+        const int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
+        LocalTensor<DTYPE> bufs[4] = {this->ubGate.template ReinterpretCast<DTYPE>(),
+                                      this->ubTmp.template ReinterpretCast<DTYPE>(),
+                                      this->ubTmp2.template ReinterpretCast<DTYPE>(),
+                                      this->ubTmp3.template ReinterpretCast<DTYPE>()};
+        const int64_t ubElems = this->allocLength * FLOAT_BYTES / dSize;
+        const int64_t perBuf = ubElems / sliceElems;   // 每 TBuf 可容切片数(fp32 4KB 切片 → 4)
+        DataCopyPadParams pp;
+        pp.isPad = false;
+        pp.leftPadding = 0;
+        pp.rightPadding = 0;
+        pp.paddingValue = 0;
+        for (int64_t s = aivIdx; s < totalSlots; s += aivCnt) {
+            const int64_t nt = s / this->dgChunkCnt_;
+            const int64_t cIdx = s % this->dgChunkCnt_;
+            const int64_t k0 = cIdx * p.kChunk;
+            const int64_t n0 = nt * p.nStep;
+            const int64_t slotBase = s * p.l1BElems;
+            for (int64_t g = 0; g < nBlocks;) {
+                int64_t done = 0;
+                for (int64_t b = 0; b < 4 && g < nBlocks; ++b, g += perBuf) {
+                    const int64_t cnt = (nBlocks - g < perBuf) ? (nBlocks - g) : perBuf;
+                    for (int64_t j = 0; j < cnt; ++j) {
+                        DataCopyParams cp;
+                        cp.blockCount = static_cast<uint32_t>(p.kChunk);
+                        cp.blockLen = static_cast<uint32_t>(c0e * dSize);
+                        cp.srcStride = static_cast<uint32_t>((this->H - c0e) * dSize);
+                        cp.dstStride = 0;
+                        DataCopyPad(bufs[b][j * sliceElems],
+                                    this->inputGm.wHiddenGm[k0 * this->H + n0 + (g + j) * c0e], cp, pp);
+                    }
+                    done += cnt;
+                }
+                PipeBarrier<PIPE_ALL>();   // MTE2 批完成(MTE2→MTE3 边)
+                int64_t gBase = g - done;
+                for (int64_t b = 0; b < 4 && gBase < nBlocks; ++b) {
+                    const int64_t cnt = (nBlocks - gBase < perBuf) ? (nBlocks - gBase) : perBuf;
+                    for (int64_t j = 0; j < cnt; ++j) {
+                        const int64_t gg = gBase + j;
+                        DataCopy(this->wNzGm[slotBase + gg * kFrac * (ggcube::CUBE_BLOCK * c0e)],
+                                 bufs[b][j * sliceElems], static_cast<uint32_t>(sliceElems));
+                    }
+                    gBase += cnt;
+                }
+                PipeBarrier<PIPE_ALL>();   // MTE3 批排空(下一轮 MTE2 重写 TBuf 的 WAR 边)
+            }
+            // 纪律 5: 跨核读者(AIC MTE2)可见性
+            GlobalTensor<DTYPE> view;
+            view.SetGlobalBuffer(this->wNzGm.GetPhyAddr(slotBase * dSize), p.l1BElems);
+            DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(view);
+        }
+    }
+
     __aicore__ inline void VecProcess()
     {
+        // W7: 巨型 shape 时先一次性写 w_hh NZ 像(预循环 TBuf 全空闲可借用), SyncAll 全 AIV 背书——
+        // 首步 V2C 在其后, AIC 经 CubeWaitVec 消费时像已全局完备。
+        if (this->wNzUsable_) {
+            this->WriteWNzImage();
+            SyncAll();
+        }
         // R30: ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
         Duplicate(this->ubGate, 1.0f, this->allocLength);
         this->InitFastPathCache();   // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
+        if (this->s1Usable_) {       // S1: K 切分主循环（逐步双全局屏障 + 规约）
+            for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
+                this->ProcessVector(tIdx);
+                this->DcciStepSlices(tIdx);
+                AscendC::SyncAll<false>();     // #1: dGh(tIdx) 全簇就绪 → AIC 切片 GEMM
+                this->ProcessVectorTail(tIdx); // R21 窗口与 AIC GEMM 重叠
+                AscendC::SyncAll<false>();     // #2: 部分和全簇就绪
+                this->ReduceS1();              // → dhPrevF32[own rows] + DCCI
+                this->AccumulateDhPrev(tIdx);
+            }
+            this->VecProcessFinalize();
+            return;
+        }
         if (this->bandPath_) {       // A1-P2: 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
             this->VecProcessBand();
             return;
@@ -1223,6 +1488,12 @@ private:
     GlobalTensor<float> dwIF32Gm;
     GlobalTensor<float> dwHF32Gm;
     GlobalTensor<float> dxF32Gm;
+    GlobalTensor<DTYPE> wNzGm;       // W7: w_hh NZ 像预暂存段
+    bool wNzGmValid_{false};         // host 已分配该段
+    bool wNzUsable_{false};          // kernel 复核通过(writer/consumer 双方共同判据)
+    GlobalTensor<float> s1PartGm;    // S1: dgate K 切分部分和段 [aicoreCnt, B, H]
+    bool s1SegValid_{false};         // host 已分配该段
+    bool s1Usable_{false};           // S1 复核通过(K 切片非空 + wNz 域)
 
     TBuf<TPosition::VECCALC> vbGradH, vbHPrev, vbReset, vbUpdate, vbNew, vbHN, vbDHPrevFromH;
     TBuf<TPosition::VECCALC> vbTmp, vbTmp2, vbTmp3;

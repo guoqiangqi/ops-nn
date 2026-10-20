@@ -691,6 +691,78 @@ __aicore__ inline void VecProcessBand()
         }
     }
     this->DcciStepSlices(this->T - 1);
+    if (this->s1Usable_) {
+        // S1 带化主循环——B0/B1/C2V 信号替换为 SyncAll<false>×2 + 规约。
+        // 迭代序: #2(t+1) → Reduce(t+1)[dhPrevF32 物化] → 带VF/M3/Dcci → #1(t) → Tail(t)。
+        AscendC::SyncAll<false>();
+        this->ProcessVectorTail(this->T - 1);
+        for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) {
+            const bool isReverse = (this->tiling->direction != 0);
+            const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
+            const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
+            AscendC::SyncAll<false>();   // #2(t+1): 部分和全簇就绪
+            this->ReduceS1();
+            if (mCnt > 0) {
+                this->ConsumePrefetchSwaps();
+                CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H, mCnt, hAb, hAb, this->H - hAb);
+                SyncM2toV();
+                asc_vf_call<GateGradsBandVF<float>>(
+                    (__ubuf__ float*)this->ubTmp.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubNDy.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubGate.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubNew.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHN.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubReset.GetPhyAddr(),
+                    static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
+                SyncVtoM2();
+                CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
+                SyncM2toV();
+                asc_vf_call<GateGradsBandVF<float>>(
+                    (__ubuf__ float*)this->ubTmp.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubTmp2.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubDHPrevFromH.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubTmp3.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubNDy.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubGate.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubUpdate.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubNew.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHPrev.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubHN.GetPhyAddr(),
+                    (__ubuf__ float*)this->ubReset.GetPhyAddr(),
+                    static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb),
+                    static_cast<uint32_t>(hAb), vfVL);
+                this->hpPreserved_ = true;
+                SyncVtoM3();
+                if constexpr (sizeof(DTYPE) == 4) {
+                    DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cpBand);
+                    DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
+                }
+                SyncM3toV();
+            }
+            if (biasInline && mCnt > 0) {
+                const int64_t biasCnt = 3 * hA;
+                for (int64_t r = 0; r < mCnt; ++r) {
+                    Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt], biasCnt);
+                    Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt], biasCnt);
+                }
+            }
+            this->DcciStepSlices(tIdx);
+            AscendC::SyncAll<false>();   // #1(t): dGh(t) 全簇就绪 → AIC 切片 GEMM
+            this->ProcessVectorTail(tIdx);
+        }
+        AscendC::SyncAll<false>();       // #2(0)
+        this->ReduceS1();
+        this->AccumulateDhPrev(0);
+        this->VecProcessFinalize();
+        return;
+    }
     ggsync::VecSignalCube();
     this->ProcessVectorTail(this->T - 1);
     for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) {
