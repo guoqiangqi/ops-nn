@@ -155,6 +155,7 @@ bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::Til
     const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 && runInfo.pad_d == 0 &&
                                runInfo.pad_l == 0 && runInfo.pad_r == 0;
     const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
+    // splitW/balanceM当前只支持dilation=1,pad=0,outputpadding=0,stride<min(kw,255)场景
     return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) && runInfo.stride_w < maxStrideW;
 }
 
