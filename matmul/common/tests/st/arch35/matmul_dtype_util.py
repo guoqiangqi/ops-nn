@@ -14,21 +14,18 @@ dtype 常量、名称解析与转换。
 
 matmul golden 公共 util 的 dtype 分类模块，包含：
   - numpy dtype 别名（ml_dtypes / en_dtypes 扩展类型）
-  - dtype 身份表（DTypeInfo：规范名 / numpy 实体 / torch 实体元组 / 字符串
-    别名）与懒构建三向索引（by_name / by_np / by_torch）
-  - dtype 与名称字符串的转换（dtype_to_str（唯一名字入口，支持
-    tensor/dtype/字符串） / dtype_to_np / cast_output_dtype）
+  - dtype 关系表 DTypeTable：str / numpy / torch 三种表示，任一可检索另两者
+    （dtype_to_str / dtype_to_np / get_torch_dtype）
   - dtype 相关的 cast 与精度截断动作（get_intermediate_dtype / truncate /
     hf32_truncate_np）
 
 golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 """
 
-from typing import NamedTuple
-
 import numpy as np
 import en_dtypes
 import ml_dtypes
+import torch
 
 # ============================================================================
 # dtype definitions
@@ -45,185 +42,140 @@ np_int4 = ml_dtypes.int4
 
 
 # ============================================================================
-# dtype identity table / registry
+# dtype relationship table
 # ============================================================================
 
-
-class DTypeInfo(NamedTuple):
-    """一个 dtype 的跨框架身份。"""
-
-    name: str
-    np_dtype: object = None  # numpy 实体；None 表示暂无（torch 独有类型）
-    torch_dtypes: tuple = ()  # torch 实体元组；() 表示无该实体/版本缺省
-    aliases: tuple = ()  # 字符串等价拼写（仅名字解析使用）
+# numpy 名字 -> 规范名（ml_dtypes 将 float8_e8m0fnu 注册为独立名字，需归一）
+_NAME_CANON = {"float8_e8m0fnu": "float8_e8m0"}
 
 
-def _dtype_table(torch):
-    """构建 dtype 身份表（torch 侧静态直引；新类型引入时补一行）。"""
-    return (
-        DTypeInfo("float16", np.float16, (torch.float16,)),
-        DTypeInfo("float32", np.float32, (torch.float32,)),
-        DTypeInfo("float64", np.float64, (torch.float64,)),
-        DTypeInfo("bfloat16", np_bfloat16, (torch.bfloat16,)),
-        DTypeInfo("int8", np.int8, (torch.int8,)),
-        DTypeInfo("int16", np.int16, (torch.int16,)),
-        DTypeInfo("int32", np.int32, (torch.int32,)),
-        DTypeInfo("int64", np.int64, (torch.int64,)),
-        DTypeInfo("uint8", np.uint8, (torch.uint8,)),
-        DTypeInfo("uint64", np.uint64, (torch.uint64,)),
-        DTypeInfo("bool", np.bool_, (torch.bool,)),
-        DTypeInfo("float8_e4m3fn", np_fp8_e4m3, (torch.float8_e4m3fn,)),
-        DTypeInfo("float8_e5m2", np_fp8_e5m2, (torch.float8_e5m2,)),
-        DTypeInfo(
-            "float8_e8m0",
-            np_fp8_e8m0,
-            (torch.float8_e8m0fnu,),
-            ("float8_e8m0fnu",),
-        ),
-        DTypeInfo("hifloat8", np_hif8),
-        DTypeInfo("int4", np_int4),
-        DTypeInfo("float4_e2m1", np_fp4_e2m1),
-        DTypeInfo("float4_e1m2", np_fp4_e1m2),
+class DTypeTable:
+    """dtype 关系表：str / np / torch 三种表示，任一可检索另两者。
+
+    新增 dtype 只需在 _TABLE 加一行 (规范名, numpy 实体, torch 实体)；
+    无 torch 实体的 dtype 填 None。str <-> numpy 的解析由 numpy 注册表
+    承担（规范名与 ``np.dtype(x).name`` 一致），torch 是唯一需显式建表的一侧。
+    """
+
+    _TABLE = (
+        ("float16", np.float16, torch.float16),
+        ("float32", np.float32, torch.float32),
+        ("float64", np.float64, torch.float64),
+        ("bfloat16", np_bfloat16, torch.bfloat16),
+        ("int8", np.int8, torch.int8),
+        ("int16", np.int16, torch.int16),
+        ("int32", np.int32, torch.int32),
+        ("int64", np.int64, torch.int64),
+        ("uint8", np.uint8, torch.uint8),
+        ("uint64", np.uint64, torch.uint64),
+        ("bool", np.bool_, torch.bool),
+        ("float8_e4m3fn", np_fp8_e4m3, torch.float8_e4m3fn),
+        ("float8_e5m2", np_fp8_e5m2, torch.float8_e5m2),
+        ("float8_e8m0", np_fp8_e8m0, torch.float8_e8m0fnu),
+        ("hifloat8", np_hif8, None),
+        ("int4", np_int4, None),
+        ("float4_e2m1", np_fp4_e2m1, None),
+        ("float4_e1m2", np_fp4_e1m2, None),
     )
 
-
-class _Registry(NamedTuple):
-    """身份表的三向索引：by_name（规范名 + 别名）/ by_np / by_torch。"""
-
-    by_name: dict
-    by_np: dict
-    by_torch: dict
-
-
-def _build_registry(rows):
-    by_name = {}
-    for row in rows:
-        if row.name in by_name:
-            raise ValueError(f"Duplicate dtype name: {row.name}")
-        by_name[row.name] = row
-    for row in rows:
-        for alias in row.aliases:
-            if alias in by_name:
-                raise ValueError(f"Duplicate dtype alias: {alias}")
-            by_name[alias] = row
-    by_np = {}
-    by_torch = {}
-    for row in rows:
-        if row.np_dtype is not None:
-            key = np.dtype(row.np_dtype).type
-            if key in by_np:
-                raise ValueError(f"Duplicate numpy dtype: {key}")
-            by_np[key] = row
-        for torch_dtype in row.torch_dtypes:
-            if torch_dtype in by_torch:
-                raise ValueError(f"Duplicate torch dtype: {torch_dtype}")
-            by_torch[torch_dtype] = row
-    return _Registry(by_name, by_np, by_torch)
-
-
-_REGISTRY = None
-
-
-def _registry():
-    """返回懒构建的 registry（首次 dtype 查询时 import torch）。"""
-    global _REGISTRY
-    if _REGISTRY is None:
-        import torch
-
-        _REGISTRY = _build_registry(_dtype_table(torch))
-    return _REGISTRY
-
-
-# ============================================================================
-# dtype name / cast
-# ============================================================================
-
-
-def dtype_to_str(x):
-    """任意对象 -> 规范 dtype 名（None -> None）。
-
-    支持 torch.Tensor / numpy.ndarray / torch.dtype / numpy dtype（类或实例）
-    / 名称字符串；跨框架口径统一（如 torch.float8_e8m0fnu 与 en_dtypes 的
-    float8_e8m0 均归一为 "float8_e8m0"），映射表驱动，不做字符剥离。
-    """
-    if x is None:
-        return None
-
-    # 名称字符串：规范名/别名直接命中，否则按 numpy 可解析名兜底
-    if isinstance(x, str):
-        registry = _registry()
-        row = registry.by_name.get(x)
-        if row is not None:
-            return row.name
+    @classmethod
+    def _find(cls, x):
+        """任意表示 -> 命中行 (规范名, numpy 实体, torch 实体)；未命中 -> None。"""
+        if x is None:
+            return None
+        if isinstance(x, torch.Tensor):
+            x = x.dtype
+        elif isinstance(x, np.ndarray):
+            x = x.dtype
+        if isinstance(x, torch.dtype):
+            for row in cls._TABLE:
+                if row[2] is x:
+                    return row
+            return None
         try:
             name = np.dtype(x).name
         except TypeError:
-            return x
-        row = registry.by_name.get(name)
-        return row.name if row is not None else name
-
-    import torch
-
-    registry = _registry()
-
-    # torch dtype -> 规范名
-    if isinstance(x, torch.dtype):
-        row = registry.by_torch.get(x)
-        if row is None:
-            raise ValueError(f"Unsupported torch dtype: {x}")
-        return row.name
-
-    # 张量/数组 -> 取其 dtype 递归
-    if isinstance(x, np.ndarray) or isinstance(x, torch.Tensor):
-        return dtype_to_str(x.dtype)
-
-    # numpy dtype 类/实例（含字节序变体，经 .type 归一）
-    try:
-        d = np.dtype(x)
-    except TypeError:
-        raise TypeError(f"Cannot resolve dtype from {x!r}") from None
-    row = registry.by_np.get(d.type)
-    return row.name if row is not None else d.name
-
-
-def dtype_to_np(x):
-    """任意对象 -> numpy dtype 实体（None / 无法解析 / 未登记 -> None）。
-
-    torch 实体经身份表映射（如 float8_e8m0fnu -> en_dtypes.float8_e8m0）；
-    无 numpy 实体的 torch 独有类型与表外输入返回 None，由调用方决定兜底
-    （如 torch_to_numpy 在未命中时保留 torch 原始报错）。
-    """
-    if x is None:
+            return None
+        name = _NAME_CANON.get(name, name)
+        for row in cls._TABLE:
+            if row[0] == name:
+                return row
         return None
 
-    registry = _registry()
+    @classmethod
+    def get_str(cls, x):
+        """任意表示 -> 规范 dtype 名（None -> None）。
 
-    if isinstance(x, str):
-        row = registry.by_name.get(x)
-        if row is not None:
-            return row.np_dtype
+        支持 torch.Tensor / numpy.ndarray / torch.dtype / numpy dtype（类或实例）
+        / 名称字符串；跨框架口径统一（如 torch.float8_e8m0fnu 与 en_dtypes 的
+        float8_e8m0 均归一为 "float8_e8m0"）。未登记的 torch dtype 显式报错，
+        未登记的 numpy dtype 回退 ``np.dtype(x).name``，映射表驱动，不做字符剥离。
+        """
+        if x is None:
+            return None
+        if isinstance(x, str):
+            row = cls._find(x)
+            if row is not None:
+                return row[0]
+            try:
+                name = np.dtype(x).name
+            except TypeError:
+                return x
+            return _NAME_CANON.get(name, name)
+        if isinstance(x, torch.dtype):
+            row = cls._find(x)
+            if row is None:
+                raise ValueError(f"Unsupported torch dtype: {x}")
+            return row[0]
+        if isinstance(x, np.ndarray) or isinstance(x, torch.Tensor):
+            return cls.get_str(x.dtype)
         try:
             d = np.dtype(x)
         except TypeError:
+            raise TypeError(f"Cannot resolve dtype from {x!r}") from None
+        row = cls._find(d)
+        return row[0] if row is not None else _NAME_CANON.get(d.name, d.name)
+
+    @classmethod
+    def get_np_dtype(cls, x):
+        """任意表示 -> numpy dtype 实体（None / 无法解析 / 未登记 -> None）。
+
+        torch 实体经关系表映射（如 float8_e8m0fnu -> en_dtypes.float8_e8m0）；
+        无 numpy 实体的 torch 独有类型与表外输入返回 None，由调用方决定兜底
+        （如 torch_to_numpy 在未命中时保留 torch 原始报错）。
+        """
+        if x is None:
             return None
-        row = registry.by_np.get(d.type)
-        return row.np_dtype if row is not None else d.type
+        if isinstance(x, np.ndarray) or isinstance(x, torch.Tensor):
+            return cls.get_np_dtype(x.dtype)
+        row = cls._find(x)
+        if row is not None:
+            return row[1]
+        if isinstance(x, torch.dtype):
+            return None
+        try:
+            return np.dtype(x).type
+        except TypeError:
+            return None
 
-    import torch
+    @classmethod
+    def get_torch_dtype(cls, x):
+        """任意表示 -> torch dtype 实体（无 torch 实体 / 未登记 -> None）。"""
+        if x is None:
+            return None
+        if isinstance(x, np.ndarray) or isinstance(x, torch.Tensor):
+            return cls.get_torch_dtype(x.dtype)
+        row = cls._find(x)
+        return row[2] if row is not None else None
 
-    if isinstance(x, torch.dtype):
-        row = registry.by_torch.get(x)
-        return row.np_dtype if row is not None else None
 
-    if isinstance(x, np.ndarray) or isinstance(x, torch.Tensor):
-        return dtype_to_np(x.dtype)
+dtype_to_str = DTypeTable.get_str
+dtype_to_np = DTypeTable.get_np_dtype
 
-    try:
-        d = np.dtype(x)
-    except TypeError:
-        return None
-    row = registry.by_np.get(d.type)
-    return row.np_dtype if row is not None else d.type
+
+# ============================================================================
+# dtype cast
+# ============================================================================
 
 
 def cast_output_dtype(arr, dtype_name):

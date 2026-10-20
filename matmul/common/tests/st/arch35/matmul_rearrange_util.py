@@ -21,6 +21,7 @@ golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 """
 
 import numpy as np
+import torch
 
 
 # ============================================================================
@@ -45,8 +46,6 @@ def detect_transpose_from_strides(tensor):
     """
     if tensor is None or tensor.ndim < 2:
         return False
-    import torch
-
     if isinstance(tensor, torch.Tensor):
         s = tensor.stride()
     else:
