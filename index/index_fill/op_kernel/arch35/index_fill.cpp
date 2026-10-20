@@ -9,15 +9,14 @@
  */
 
 /*!
- * \file index_fill_apt.cpp
- * \brief A6(ascend960) kernel entry of index_fill
+ * \file index_fill.cpp
+ * \brief
  */
-#include "../arch35/index_fill_tiling_key.h"
-#include "../arch35/index_fill_struct.h"
-#include "../arch35/index_fill_simt.h"
-#include "../arch35/index_fill_simd.h"
-#include "../arch35/index_fill_simt_dense_indices.h"
-#include "index_fill_simd_dma.h"
+#include "index_fill_tiling_key.h"
+#include "index_fill_struct.h"
+#include "index_fill_simt.h"
+#include "index_fill_simd.h"
+#include "index_fill_simt_dense_indices.h"
 
 using namespace IndexFill;
 
@@ -26,7 +25,7 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
                                       GM_ADDR tiling)
 {
     AscendC::TPipe tpipe;
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     REGISTER_TILING_DEFAULT(IndexFillTilingData);
     if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_EMPTY) {
         return;
@@ -81,21 +80,5 @@ __global__ __aicore__ void index_fill(GM_ADDR x, GM_ADDR indices, GM_ADDR value,
         IndexFillSimtImpl<T, DTYPE_INDICES, uint64_t> op(&tilingData, &tpipe);
         op.Init(x, y, indices, value, workspace);
         op.Process((__gm__ T*)y, workspace);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32) {
-        // simddma模板
-        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B32",
-                                      IndexFillSimdDmaTilingData);
-        GET_TILING_DATA_WITH_STRUCT(IndexFillSimdDmaTilingData, tilingData, tiling);
-        IndexFillSimdDmaImpl<T, DTYPE_INDICES, uint32_t> op(tilingData, tpipe);
-        op.Init(x, indices, value, y, workspace);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B64) {
-        // simddma模板
-        REGISTER_TILING_FOR_TILINGKEY("TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMD_DMA && DYTPE_MODE == TPL_MODE_DTYPE_B64",
-                                      IndexFillSimdDmaTilingData);
-        GET_TILING_DATA_WITH_STRUCT(IndexFillSimdDmaTilingData, tilingData, tiling);
-        IndexFillSimdDmaImpl<T, DTYPE_INDICES, uint64_t> op(tilingData, tpipe);
-        op.Init(x, indices, value, y, workspace);
-        op.Process();
     }
 }

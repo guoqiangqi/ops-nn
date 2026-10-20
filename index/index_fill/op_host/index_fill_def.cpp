@@ -104,8 +104,7 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "index_fill_apt");
+            .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend950", config_950);
         this->AICore().AddConfig("ascend350", config_950);
 
@@ -134,8 +133,7 @@ public:
         config_960.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "index_fill_apt");
+            .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend960dt", config_960);
 #endif
     }

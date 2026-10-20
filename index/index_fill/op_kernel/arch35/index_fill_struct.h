@@ -103,7 +103,6 @@ public:
 class IndexFillSimtDenseIndicesTilingData : public IndexFillSimtTilingData {
 public:
     int64_t indicesUbFactor; // ub中每次加载的indicesNum数量
-    int64_t fp4Mode = 0;
 
 public:
     std::string ToString() const

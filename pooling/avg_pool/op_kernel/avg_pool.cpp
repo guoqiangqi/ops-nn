@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file avg_pool_apt.cpp
+ * \file avg_pool.cpp
  * \brief avg_pool implied
  */
 

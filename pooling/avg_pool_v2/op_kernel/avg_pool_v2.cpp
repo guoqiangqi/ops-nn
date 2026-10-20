@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
- * \file avg_pool_apt.cpp
+ * \file avg_pool_v2.cpp
  * \brief avg_pool implied
  */
 
