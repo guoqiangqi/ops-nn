@@ -49,10 +49,10 @@ namespace ge {
 * Compatible with the TensorFlow operator UnsortedSegmentSum
 */
 REG_OP(UnsortedSegmentSum)
-    .INPUT(x, TensorType::NumberType())
+    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT64, DT_UINT32, DT_UINT64}))
     .INPUT(segment_ids, TensorType::IndexNumberType())
     .INPUT(num_segments, TensorType::IndexNumberType())
-    .OUTPUT(y, TensorType::NumberType())
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT64, DT_UINT32, DT_UINT64}))
     .ATTR(is_preprocessed, Bool, false)
     .ATTR(check_ids, Bool, false)
     .OP_END_FACTORY_REG(UnsortedSegmentSum)
