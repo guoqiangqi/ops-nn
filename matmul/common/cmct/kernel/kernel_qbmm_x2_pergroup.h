@@ -58,14 +58,8 @@ private:
             tilingData_->matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH;
 #endif
         QbmmX2PerGroupTile tile{};
-        bool hasTile = scheduler.GetTile(tile);
-        while (hasTile) {
-            QbmmX2PerGroupTile nextTile{};
-            const bool hasNextTile = scheduler.GetTile(nextTile);
-            groupMmad_.SetNextTile(nextTile, hasNextTile);
+        while (scheduler.GetTile(tile)) {
             if (groupCount_ == 0UL) {
-                tile = nextTile;
-                hasTile = hasNextTile;
                 continue;
             }
 #if QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE
@@ -78,8 +72,6 @@ private:
             ProcessTileGroupByGroup(aiv, tile, groupSizeK);
 #endif
             aiv.StoreTile(tile);
-            tile = nextTile;
-            hasTile = hasNextTile;
         }
         DrainRingCredits();
         // Drain the final asynchronous MTE3 store and release dynamically
