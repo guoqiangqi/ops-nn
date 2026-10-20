@@ -749,7 +749,10 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
                 break;
             }
         }
-        if (alignedMin >= 1) {
+        // 仅当找到 >1 的对齐解时才缩放 cout1；递减到 1 仍未对齐说明该 baseK 下
+        // 无法通过对齐 cout1 满足约束，需回退到缩小 baseK 的路径（否则 baseK 与
+        // cout1*splitHkWkC0 不对齐，后续 L1 装载参数非法导致 950 L1 兜底失败）
+        if (alignedMin > 1) {
             // 按比例缩放 coutA1/coutB1，保持 AL1/BL1 利用率均衡
             uint32_t ratio = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutA1 / minCout1 : coutA1);
             uint32_t ratioB = static_cast<uint32_t>(minCout1 > 0 ? alignedMin * coutB1 / minCout1 : coutB1);
