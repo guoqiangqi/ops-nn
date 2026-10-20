@@ -18,22 +18,109 @@
  * soc: Ascend950 series registers InplaceApplyAdadelta (the kernel of this
  * repository), everything else (910B/310P/..., non-Ascend socs and query
  * failure, e.g. cross compilation without a device) falls back to the
- * built-in ApplyAdadelta. Both sides are direct mappings: AutoMappingByOpFn
- * carries the same-named inputs/attrs.
+ * built-in ApplyAdadelta.
+ *
+ * Scalar shape adaptation (sub-graph expansion): TF delivers lr/rho/epsilon
+ * as rank-0 tensors -- the TF op-def shape function rejects shape [1] on
+ * every pathway (eager, tf.function, CPU and NPU alike), so a TF graph can
+ * never carry [1] scalars, while the op contract requires non-zero-rank
+ * 1-element scalars. A parse-time input-desc rewrite does NOT reach the
+ * tiling (the compiled input desc is re-stamped from the producer edge), so
+ * the node is expanded into a small sub-graph: the three scalar inputs pass
+ * through Data -> Reshape(Const([1])) before reaching the kernel, which
+ * materializes origin/storage [1] at tiling time. The mutable state inputs
+ * (var/accum/accum_update) and grad are wired directly, preserving the
+ * in-place semantics. V1 exposes output 0 (var); Resource exposes none.
  */
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "register/register.h"
 #include "framework/plugin_util.h"                                  /* IsInplaceSoc */
+#include "stub_ops.h"                                              /* ge::op::Data/Const/Reshape */
+#include "optim/inplace_apply_adadelta/op_graph/inplace_apply_adadelta_proto.h" /* ge::op::InplaceApplyAdadelta */
 
 namespace domi {
 
 static bool gIsInplaceTarget = IsInplaceSoc();
 
+static Status ParseParamsApplyAdadelta(const ge::Operator& src, ge::Operator& dst)
+{
+    if (AutoMappingByOpFn(src, dst) != SUCCESS) {
+        return FAILED;
+    }
+    ge::AscendString srcOpType;
+    if (src.GetOpType(srcOpType) == ge::GRAPH_SUCCESS) {
+        (void)dst.SetAttr("original_type", std::string(srcOpType.GetString()));
+    } else {
+        (void)dst.SetAttr("original_type", std::string("ApplyAdadelta"));
+    }
+    return SUCCESS;
+}
+
+/* Expand into: Data(0..6) + Const([1]) + Reshape(lr/rho/epsilon) +
+ * InplaceApplyAdadelta. The scalar Reshapes materialize origin/storage [1]
+ * for the tiling scalar contract; the state inputs stay directly wired so
+ * the kernel keeps writing them back in place. */
+static Status ParseOpToGraphApplyAdadelta(const ge::Operator& op, ge::Graph& graph)
+{
+    const std::string name = GetOpName(op).empty() ? "apply_adadelta" : GetOpName(op);
+
+    bool useLocking = false;
+    (void)op.GetAttr("use_locking", useLocking);
+    std::string originalType;
+    (void)op.GetAttr("original_type", originalType);
+
+    auto dataVar = ge::op::Data((name + "_var").c_str()).set_attr_index(0);
+    auto dataAccum = ge::op::Data((name + "_accum").c_str()).set_attr_index(1);
+    auto dataAccumUpdate = ge::op::Data((name + "_accum_update").c_str()).set_attr_index(2);
+    auto dataLr = ge::op::Data((name + "_lr").c_str()).set_attr_index(3);
+    auto dataRho = ge::op::Data((name + "_rho").c_str()).set_attr_index(4);
+    auto dataEps = ge::op::Data((name + "_epsilon").c_str()).set_attr_index(5);
+    auto dataGrad = ge::op::Data((name + "_grad").c_str()).set_attr_index(6);
+
+    ge::TensorDesc shapeDesc(ge::Shape(std::vector<int64_t>{1}), ge::FORMAT_ND);
+    shapeDesc.SetDataType(ge::DT_INT32);
+    ge::Tensor shapeTensor(shapeDesc);
+    const int32_t kOne[1] = {1};
+    shapeTensor.SetData(reinterpret_cast<const uint8_t *>(kOne), sizeof(kOne));
+    auto shapeConst = ge::op::Const((name + "_scalar_shape").c_str());
+    shapeConst.set_attr_value(shapeTensor);
+
+    auto reshapeLr = ge::op::Reshape((name + "_lr_reshape").c_str());
+    reshapeLr.set_input_x(dataLr).set_input_shape(shapeConst);
+    auto reshapeRho = ge::op::Reshape((name + "_rho_reshape").c_str());
+    reshapeRho.set_input_x(dataRho).set_input_shape(shapeConst);
+    auto reshapeEps = ge::op::Reshape((name + "_epsilon_reshape").c_str());
+    reshapeEps.set_input_x(dataEps).set_input_shape(shapeConst);
+
+    auto inplace = ge::op::InplaceApplyAdadelta((name + "_inplace_apply_adadelta").c_str());
+    inplace.set_input_var(dataVar)
+        .set_input_accum(dataAccum)
+        .set_input_accum_update(dataAccumUpdate)
+        .set_input_lr(reshapeLr)
+        .set_input_rho(reshapeRho)
+        .set_input_epsilon(reshapeEps)
+        .set_input_grad(dataGrad)
+        .set_attr_use_locking(useLocking);
+
+    std::vector<ge::Operator> inputs{dataVar, dataAccum, dataAccumUpdate, dataLr, dataRho, dataEps, dataGrad};
+    if (originalType.rfind("Resource", 0) == 0) {
+        (void)graph.SetInputs(inputs);
+        return SUCCESS;
+    }
+    std::vector<std::pair<ge::Operator, std::vector<size_t>>> outputs;
+    outputs.emplace_back(inplace, std::vector<size_t>{0U});
+    (void)graph.SetInputs(inputs).SetOutputs(outputs);
+    return SUCCESS;
+}
+
 static OpReceiver registerApplyAdadelta =
     OpRegistrationData(gIsInplaceTarget ? "InplaceApplyAdadelta" : "ApplyAdadelta")
         .FrameworkType(TENSORFLOW)
         .OriginOpType(std::vector<ge::AscendString>{"ApplyAdadelta", "ResourceApplyAdadelta"})
-        .ParseParamsByOperatorFn(AutoMappingByOpFn)
+        .ParseParamsByOperatorFn(ParseParamsApplyAdadelta)
+        .ParseOpToGraphFn(ParseOpToGraphApplyAdadelta)
         .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -35,4 +35,4 @@ bash run_atc_smoke.sh --soc_version=Ascend950PR_957b     --python=/path/to/tf-ve
 
 ## 已知失败（当前代码基线）
 
-10 例编译失败——tiling C3 标量非零秩 vs TF 0 维 origin（inplace_apply_adadelta_tiling_arch35.cpp:168，修复方案待定）
+无（10 例预期全过）。

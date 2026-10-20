@@ -17,6 +17,11 @@
 结果回转原 dtype，与 kernel 内部 FP32 计算路径对齐。当前态基线：TF
 tf.raw_ops.ResourceApplyAdamWithAmsgrad → ApplyAdamWithAmsgrad（回退态直映射）；路由重做后 golden 不变，
 直接复跑 CSV 验证 AdamWithAmsgrad 路由。
+
+注意：fp16 TF 通路不支持——算子契约要求 6 个标量输入 DT_FLOAT
+（inplace_apply_adam_with_amsgrad_def.cpp:78-107，graph_infer.cpp:82），而 TF
+要求全部输入同 dtype T，var=fp16 时标量必为 fp16，被 infer 拒绝。CSV 用例
+全量 fp32（含 5d/非对齐矩阵），不保留 fp16 异常用例。
 """
 
 import numpy as np

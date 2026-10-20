@@ -24,7 +24,7 @@
 #   - --python 指向带 TensorFlow 的 python（CPU 即可，用于 gen_pb.py 生成 pb）
 # 判定:
 #   期望算子与插件装载期路由同规则（IsInplaceSoc，Ascend950 系前缀匹配）：
-#   soc 为 Ascend950 系时 om 应含 InplaceAdaMax，否则（A2 等）om 应含内置
+#   soc 为 Ascend950 系时 om 应含 InplaceApplyAdaMax，否则（A2 等）om 应含内置
 #   ApplyAdaMax 且不含 Inplace 前缀。注意：期望基于 --soc_version 与本地设备一致的
 #   假设；插件读的是本机设备，无 950 设备的机器上会保守回退注册 A2 目标。
 # 已知失败（当前代码基线，非本脚本问题）：无（10 例预期全过）。
@@ -82,11 +82,11 @@ check_om() {
     local om="$1" i
     for i in 1 2 3; do
         if [[ "$SOC_VERSION" == Ascend950* ]]; then
-            if strings "$om" 2>/dev/null | grep -qi "inplaceAdaMax"; then
+            if strings "$om" 2>/dev/null | grep -qi "inplaceApplyAdaMax"; then
                 return 0
             fi
         else
-            if strings "$om" 2>/dev/null | grep -qi "AdaMax" &&                ! strings "$om" 2>/dev/null | grep -qi "inplaceAdaMax"; then
+            if strings "$om" 2>/dev/null | grep -qi "ApplyAdaMax" &&                ! strings "$om" 2>/dev/null | grep -qi "inplaceApplyAdaMax"; then
                 return 0
             fi
         fi
@@ -99,7 +99,7 @@ for pb in "$WORKDIR"/*.pb; do
     name="$(basename "$pb" .pb)"
     [[ " ${FAILED_COMPILE[*]} " != *" $name "* ]] || continue
     if check_om "$WORKDIR/out_${name}.om"; then
-        echo "PASS $name (om contains InplaceAdaMax)"
+        echo "PASS $name (om contains InplaceApplyAdaMax)"
         PASS=$((PASS + 1))
     else
         echo "FAIL $name (compiled but om does not contain the expected op)"
