@@ -322,11 +322,14 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "offset/pertokenScale", "not null",
                         "for X2 Per-Group, offset and pertokenScale must be null"),
                     return false);
-    // 5) N must be even for INT4 weights (two elements per byte)
-    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && (inputParams_.nSize & 1UL) != 0UL,
+    // 5) INT4 packs two elements per byte along the innermost logical x2 axis:
+    // N for [K, N] (transB=false), K for [N, K] (transB=true).
+    const uint64_t packedInner = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
+    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT4 && (packedInner & 1UL) != 0UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
-                        "when the dtype of x2 is INT4, n must be an even number"),
+                        inputParams_.opName, inputParams_.transB ? "k" : "n",
+                        std::to_string(packedInner).c_str(),
+                        "for INT4 x2, its innermost logical axis must be even (K if transB, otherwise N)"),
                     return false);
     // 6) The shared CMCT kernel handles M/N tails for both weight types.
     // Scale shape: same rank as x2, last two dims are [ceilDiv(K, G), N], batch prefix equal to x2.
