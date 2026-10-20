@@ -9,16 +9,16 @@
  */
 
 /*!
- * \file quant_batch_mat_mul_v3_tiling.cpp
- * \brief QuantBatchMatMulV3 tiling implementation.
+ * \file quant_batch_matmul_int8_experiment_tiling.cpp
+ * \brief QuantBatchMatmulInt8Experiment tiling implementation.
  */
 
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../op_kernel/quant_batch_mat_mul_v3_tiling_data.h"
-#include "../op_kernel/quant_batch_mat_mul_v3_tiling_key.h"
+#include "../op_kernel/quant_batch_matmul_int8_experiment_tiling_data.h"
+#include "../op_kernel/quant_batch_matmul_int8_experiment_tiling_key.h"
 
 #include <algorithm>
 #include <climits>
@@ -196,27 +196,27 @@ static uint32_t SelectTilingKey(bool transposeX1, bool transposeX2, bool useVect
                                 bool useTransADirectFusion, bool useLargeNMediumMStagedB)
 {
     if (useTransADirectFusion) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_13);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_13);
     }
     if (useTransBDirectFusion) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_5);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_5);
     }
     if (useVectorLargeM) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_4);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_4);
     }
     if (useLargeNMediumMStagedB) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_12);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_12);
     }
     if (transposeX1 && transposeX2) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_3);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_3);
     }
     if (transposeX1) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_2);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_2);
     }
     if (transposeX2) {
-        return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_1);
+        return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_1);
     }
-    return GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_0);
+    return GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_0);
 }
 
 static bool IsLargeM(int64_t m) { return m > MATMUL_AXIS_LIMIT; }
@@ -306,7 +306,7 @@ static bool IsLargeMMidN(bool transposeX1, bool transposeX2, int64_t m, int64_t 
            k <= LARGE_N_DIRECT_K_LIMIT;
 }
 
-static ge::graphStatus QuantBatchMatMulV3TilingFunc(gert::TilingContext* context)
+static ge::graphStatus QuantBatchMatmulInt8ExperimentTilingFunc(gert::TilingContext* context)
 {
     int64_t coreNum = 0;
     fe::PlatFormInfos* platformInfoPtr = nullptr;
@@ -329,7 +329,7 @@ static ge::graphStatus QuantBatchMatMulV3TilingFunc(gert::TilingContext* context
     OP_CHECK_IF(GetVectorLength(context, context->GetInputShape(2), scaleLen, "scale") != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "invalid scale shape"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        GetVectorLength(context, context->GetInputShape(3), pertokenScaleLen, "pertokenScale") != ge::GRAPH_SUCCESS,
+        GetVectorLength(context, context->GetInputShape(3), pertokenScaleLen, "pertoken_scale") != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "invalid pertokenScale shape"), return ge::GRAPH_FAILED);
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
@@ -348,7 +348,7 @@ static ge::graphStatus QuantBatchMatMulV3TilingFunc(gert::TilingContext* context
     const int64_t totalNum = m * nTileNum;
     OP_CHECK_IF(totalNum <= 0, OP_LOGE(context, "work size is invalid"), return ge::GRAPH_FAILED);
 
-    QuantBatchMatMulV3TilingData tiling;
+    QuantBatchMatmulInt8ExperimentTilingData tiling;
     const int64_t bothTransAlgebraicOwnerCount = std::max<int64_t>(
         1, std::min<int64_t>(coreNum, BOTH_TRANS_ALGEBRAIC_OWNER_COUNT));
     const int64_t bothTransAlgebraicKSlice = AlignUp(static_cast<uint64_t>(CeilDiv(k1, bothTransAlgebraicOwnerCount)),
@@ -818,60 +818,62 @@ static ge::graphStatus QuantBatchMatMulV3TilingFunc(gert::TilingContext* context
     context->SetBlockDim(launchBlockDim);
     context->SetTilingKey(
         largeMTinyNAlgebraicTranspose ?
-            GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_27) :
+            GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_27) :
             (bothTransAlgebraicLocalA1 ?
-                 GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_26) :
+                 GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_26) :
                  (transBModerateLocalB1 ?
-                      GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_25) :
+                      GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_25) :
                       (bothTransInternalA1B1 ?
-                           GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_24) :
+                           GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_24) :
                            (transALocalB1 ?
-                                GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_23) :
+                                GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_23) :
                                 (rowMajorSingleRowLocalA1 ?
-                                     GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_22) :
+                                     GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_22) :
                                      ((rowMajorMidNAicLocalA1 || rowMajorSmallMAicLocalA1) ?
-                                          GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_21) :
+                                          GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_21) :
                                           (largeMTinyNInternalA1Nd2Nz ?
-                                               GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_20) :
+                                               GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_20) :
                                                (rowMajorSingleRowInt32Public ?
-                                                    GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_19) :
+                                                    GET_TPL_TILING_KEY(QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_19) :
                                                     (rowMajorMidNInt32Public ?
-                                                         GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_18) :
+                                                         GET_TPL_TILING_KEY(
+                                                             QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_18) :
                                                          (rowMajorTallAicLocalA1 ?
-                                                              GET_TPL_TILING_KEY(QUANTBATCHMATMULV3_TPL_SCH_MODE_17) :
+                                                              GET_TPL_TILING_KEY(
+                                                                  QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_17) :
                                                               (rowMajorAicLocalA1 ?
                                                                    GET_TPL_TILING_KEY(
-                                                                       QUANTBATCHMATMULV3_TPL_SCH_MODE_16) :
+                                                                       QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_16) :
                                                                    (internalB1Parity ?
                                                                         GET_TPL_TILING_KEY(
-                                                                            QUANTBATCHMATMULV3_TPL_SCH_MODE_15) :
+                                                                            QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_15) :
                                                                         (algebraicTransposeAligned ?
                                                                              (algebraicTransposeInternalA1B1 ?
                                                                                   GET_TPL_TILING_KEY(
-                                                                                      QUANTBATCHMATMULV3_TPL_SCH_MODE_28) :
+                                                                                      QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_28) :
                                                                                   GET_TPL_TILING_KEY(
-                                                                                      QUANTBATCHMATMULV3_TPL_SCH_MODE_14)) :
+                                                                                      QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_14)) :
                                                                              (bothTransLargeKMidN ?
                                                                                   GET_TPL_TILING_KEY(
-                                                                                      QUANTBATCHMATMULV3_TPL_SCH_MODE_4) :
+                                                                                      QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_4) :
                                                                                   (bothTransDual ?
                                                                                        GET_TPL_TILING_KEY(
-                                                                                           QUANTBATCHMATMULV3_TPL_SCH_MODE_11) :
+                                                                                           QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_11) :
                                                                                        (largeMMidNDirect ?
                                                                                             GET_TPL_TILING_KEY(
-                                                                                                QUANTBATCHMATMULV3_TPL_SCH_MODE_7) :
+                                                                                                QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_7) :
                                                                                             (largeMTinyNDirect ?
                                                                                                  GET_TPL_TILING_KEY(
-                                                                                                     QUANTBATCHMATMULV3_TPL_SCH_MODE_10) :
+                                                                                                     QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_10) :
                                                                                                  (rowMajorSmallMediumSingleColumnDual ?
                                                                                                       GET_TPL_TILING_KEY(
-                                                                                                          QUANTBATCHMATMULV3_TPL_SCH_MODE_8) :
+                                                                                                          QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_8) :
                                                                                                       (transBLargeNDirect ?
                                                                                                            GET_TPL_TILING_KEY(
-                                                                                                               QUANTBATCHMATMULV3_TPL_SCH_MODE_9) :
+                                                                                                               QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_9) :
                                                                                                            (rowMajorSingleColumnVector ?
                                                                                                                 GET_TPL_TILING_KEY(
-                                                                                                                    QUANTBATCHMATMULV3_TPL_SCH_MODE_6) :
+                                                                                                                    QUANTBATCHMATMULINT8EXPERIMENT_TPL_SCH_MODE_6) :
                                                                                                                 SelectTilingKey(
                                                                                                                     transposeX1,
                                                                                                                     transposeX2,
@@ -882,15 +884,15 @@ static ge::graphStatus QuantBatchMatMulV3TilingFunc(gert::TilingContext* context
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForQuantBatchMatMulV3([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForQuantBatchMatmulInt8Experiment([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-struct QuantBatchMatMulV3CompileInfo {};
+struct QuantBatchMatmulInt8ExperimentCompileInfo {};
 
-IMPL_OP_OPTILING(QuantBatchMatMulV3)
-    .Tiling(QuantBatchMatMulV3TilingFunc)
-    .TilingParse<QuantBatchMatMulV3CompileInfo>(TilingParseForQuantBatchMatMulV3);
+IMPL_OP_OPTILING(QuantBatchMatmulInt8Experiment)
+    .Tiling(QuantBatchMatmulInt8ExperimentTilingFunc)
+    .TilingParse<QuantBatchMatmulInt8ExperimentCompileInfo>(TilingParseForQuantBatchMatmulInt8Experiment);
 
 } // namespace optiling

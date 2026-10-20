@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file quant_batch_mat_mul_v3_infershape.cpp
- * \brief QuantBatchMatMulV3 shape inference implementation.
+ * \file quant_batch_matmul_int8_experiment_infershape.cpp
+ * \brief QuantBatchMatmulInt8Experiment shape inference implementation.
  */
 
 #include "register/op_impl_registry.h"
@@ -29,7 +29,7 @@ static bool GetTransposeAttr(const gert::RuntimeAttrs* attrs, size_t index)
     return attr != nullptr && *attr;
 }
 
-static ge::graphStatus InferShapeQuantBatchMatMulV3(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeQuantBatchMatmulInt8Experiment(gert::InferShapeContext* context)
 {
     const gert::Shape* x1Shape = context->GetInputShape(0);
     const gert::Shape* x2Shape = context->GetInputShape(1);
@@ -70,6 +70,6 @@ static ge::graphStatus InferShapeQuantBatchMatMulV3(gert::InferShapeContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(QuantBatchMatMulV3).InferShape(InferShapeQuantBatchMatMulV3);
+IMPL_OP_INFERSHAPE(QuantBatchMatmulInt8Experiment).InferShape(InferShapeQuantBatchMatmulInt8Experiment);
 
 } // namespace ops

@@ -32,16 +32,16 @@ int main(int argc, char** argv)
         perToken.Init(ACL_FLOAT, {2}, sizeof(perTokenValues), perTokenValues.data());
         output.Init(ACL_BF16, {2, 4}, 8 * sizeof(uint16_t));
         example::Attributes attrs;
-        example::Check(aclopSetAttrBool(attrs.value, "transposeX1", 0), "transposeX1");
-        example::Check(aclopSetAttrBool(attrs.value, "transposeX2", 0), "transposeX2");
+        example::Check(aclopSetAttrBool(attrs.value, "transpose_x1", 0), "transpose_x1");
+        example::Check(aclopSetAttrBool(attrs.value, "transpose_x2", 0), "transpose_x2");
         const aclTensorDesc* inputDesc[] = {x1.desc, x2.desc, scale.desc, perToken.desc};
         const aclDataBuffer* inputBuffers[] = {x1.buffer, x2.buffer, scale.buffer, perToken.buffer};
         const aclTensorDesc* outputDesc[] = {output.desc};
         aclDataBuffer* outputBuffers[] = {output.buffer};
-        example::Check(
-            aclopCompileAndExecute("QuantBatchMatMulV3", 4, inputDesc, inputBuffers, 1, outputDesc, outputBuffers,
-                                   attrs.value, ACL_ENGINE_AICORE, ACL_COMPILE_SYS, nullptr, runtime.stream),
-            "QuantBatchMatMulV3");
+        example::Check(aclopCompileAndExecute("QuantBatchMatmulInt8Experiment", 4, inputDesc, inputBuffers, 1,
+                                              outputDesc, outputBuffers, attrs.value, ACL_ENGINE_AICORE,
+                                              ACL_COMPILE_SYS, nullptr, runtime.stream),
+                       "QuantBatchMatmulInt8Experiment");
         example::Check(aclrtSynchronizeStream(runtime.stream), "synchronize");
         std::array<uint16_t, 8> actual{};
         output.Read(actual.data(), sizeof(actual));
@@ -52,11 +52,11 @@ int main(int argc, char** argv)
                 std::memcpy(&value, &bits, sizeof(value));
                 const float expected = 32 * scaleValues[column] * perTokenValues[row];
                 if (!std::isfinite(value) || value != expected) {
-                    throw std::runtime_error("QuantBatchMatMulV3 output does not match scaled dot product");
+                    throw std::runtime_error("QuantBatchMatmulInt8Experiment output does not match scaled dot product");
                 }
             }
         }
-        std::cout << "QuantBatchMatMulV3 example passed\n";
+        std::cout << "QuantBatchMatmulInt8Experiment example passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

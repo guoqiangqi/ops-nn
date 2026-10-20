@@ -9,15 +9,15 @@
  */
 
 /*!
- * \file quant_batch_mat_mul_v3_def.cpp
- * \brief QuantBatchMatMulV3 算子定义
+ * \file quant_batch_matmul_int8_experiment_def.cpp
+ * \brief QuantBatchMatmulInt8Experiment 算子定义
  */
 #include "register/op_def_registry.h"
 
 namespace ops {
-class QuantBatchMatMulV3 : public OpDef {
+class QuantBatchMatmulInt8Experiment : public OpDef {
 public:
-    explicit QuantBatchMatMulV3(const char* name) : OpDef(name)
+    explicit QuantBatchMatmulInt8Experiment(const char* name) : OpDef(name)
     {
         this->Input("x1")
             .ParamType(REQUIRED)
@@ -37,22 +37,22 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("pertokenScale")
+        this->Input("pertoken_scale")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Output("out")
+        this->Output("y")
             .ParamType(REQUIRED)
             .DataType({ge::DT_BF16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("transposeX1").AttrType(OPTIONAL).Bool();
-        this->Attr("transposeX2").AttrType(OPTIONAL).Bool();
+        this->Attr("transpose_x1").AttrType(OPTIONAL).Bool(false);
+        this->Attr("transpose_x2").AttrType(OPTIONAL).Bool(false);
         this->AICore().AddConfig("ascend910b").AddConfig("ascend910_93");
     }
 };
-OP_ADD(QuantBatchMatMulV3);
+OP_ADD(QuantBatchMatmulInt8Experiment);
 } // namespace ops

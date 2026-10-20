@@ -9,22 +9,22 @@
  */
 
 /*!
- * \file quant_batch_mat_mul_v3.h
- * \brief QuantBatchMatMulV3 kernel implementation.
+ * \file quant_batch_matmul_int8_experiment.h
+ * \brief QuantBatchMatmulInt8Experiment kernel implementation.
  */
 
-#ifndef QUANTBATCHMATMULV3_H
-#define QUANTBATCHMATMULV3_H
+#ifndef QUANTBATCHMATMULINT8EXPERIMENT_H
+#define QUANTBATCHMATMULINT8EXPERIMENT_H
 
-#include "quant_batch_mat_mul_v3_tiling_data.h"
-#include "quant_batch_mat_mul_v3_tiling_key.h"
+#include "quant_batch_matmul_int8_experiment_tiling_data.h"
+#include "quant_batch_matmul_int8_experiment_tiling_key.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "lib/matmul_intf.h"
 #include "lib/quantization/ascend_dequant.h"
 #include "adv_api/reduce/reduce.h"
 
-namespace NsQuantBatchMatMulV3 {
+namespace NsQuantBatchMatmulInt8Experiment {
 
 using namespace AscendC;
 
@@ -113,7 +113,7 @@ __aicore__ inline void CopyB1ByBlockAlignedParity(const LocalTensor<int8_t>& bMa
 
 template <bool TRANS_X1, bool TRANS_X2, bool VECTOR_LARGE_M = false, bool NO_INTRINSICS = false, bool A_IBSHARE = false,
           bool INTERNAL_B1_PARITY = false, bool MID_N_INT32_PUBLIC = false, bool DUAL_SINGLE_COLUMN_TILE = false>
-class QuantBatchMatMulV3Matmul {
+class QuantBatchMatmulInt8ExperimentMatmul {
 public:
     using ANormalMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X1>;
     using AIBShareMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X1, LayoutMode::NONE,
@@ -130,11 +130,11 @@ public:
     using MatmulCallback = typename Conditional<INTERNAL_B1_PARITY, InternalB1Callback, DefaultCallback>::type;
     matmul::Matmul<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType, QBM_CFG, MatmulCallback> mm;
 
-    __aicore__ inline QuantBatchMatMulV3Matmul() {}
+    __aicore__ inline QuantBatchMatmulInt8ExperimentMatmul() {}
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
-                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData,
-                                bool useDualAiv = false)
+                                GM_ADDR userWorkspace, TPipe* pipe,
+                                const QuantBatchMatmulInt8ExperimentTilingData* tilingData, bool useDualAiv = false)
     {
         useDualAiv_ = useDualAiv;
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx()) * (useDualAiv_ ? 2U : 1U) +
@@ -2579,7 +2579,7 @@ private:
     static constexpr uint32_t STREAMK_REDUCE_ROWS = 8;
     static constexpr uint64_t BOTH_TRANS_COMPACT_B_BYTES_LIMIT = 1UL << 20;
 
-    const QuantBatchMatMulV3TilingData* tilingData_ = nullptr;
+    const QuantBatchMatmulInt8ExperimentTilingData* tilingData_ = nullptr;
     TPipe* pipe_ = nullptr;
     TQue<QuePosition::VECIN, BUFFER_NUM> vecQueA_;
     TQue<QuePosition::VECIN, STREAMK_SRC_BUFFER_NUM> vecQueSrc_;
@@ -2629,7 +2629,7 @@ private:
 };
 
 template <bool BOTH_TRANS_DUAL = false, bool INTERNAL_B1_ND2NZ = false>
-class QuantBatchMatMulV3TransBDirectFusion {
+class QuantBatchMatmulInt8ExperimentTransBDirectFusion {
 public:
     using AMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, BOTH_TRANS_DUAL>;
     using BGmMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, true>;
@@ -2639,10 +2639,11 @@ public:
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
     static constexpr auto QBM_CFG = INTERNAL_B1_ND2NZ ? QBM_CFG_MDL_INTRINSICS : QBM_CFG_DIRECT_FUSION;
 
-    __aicore__ inline QuantBatchMatMulV3TransBDirectFusion() {}
+    __aicore__ inline QuantBatchMatmulInt8ExperimentTransBDirectFusion() {}
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
-                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
+                                GM_ADDR userWorkspace, TPipe* pipe,
+                                const QuantBatchMatmulInt8ExperimentTilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         const uint32_t taskRatio = static_cast<uint32_t>(GetTaskRation());
@@ -3405,7 +3406,7 @@ template <bool DUAL_AIV_PIPELINE = false, bool WIDE_N_MULTI_BASE = false, bool A
           bool INTERNAL_A1_ND2NZ = false, bool INTERNAL_B_TRANSPOSE = false,
           bool ALGEBRAIC_B_TRANSPOSE = ALGEBRAIC_TRANSPOSE, bool ALGEBRAIC_FLAT_OUTPUT = false,
           bool INTERNAL_B1_ONLY = false>
-class QuantBatchMatMulV3TransADirectFusion {
+class QuantBatchMatmulInt8ExperimentTransADirectFusion {
 public:
     using AGmMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, true>;
     using ALocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, true>;
@@ -3424,10 +3425,11 @@ public:
     // be transposed.
     static constexpr bool ALGEBRAIC_DIRECT_A = ALGEBRAIC_TRANSPOSE && !ALGEBRAIC_B_TRANSPOSE;
 
-    __aicore__ inline QuantBatchMatMulV3TransADirectFusion() {}
+    __aicore__ inline QuantBatchMatmulInt8ExperimentTransADirectFusion() {}
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
-                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
+                                GM_ADDR userWorkspace, TPipe* pipe,
+                                const QuantBatchMatmulInt8ExperimentTilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         const uint32_t taskRatio = static_cast<uint32_t>(GetTaskRation());
@@ -4724,7 +4726,7 @@ private:
 // partial per K owner, then reuse the proven source-order FP32 reduction.
 template <bool IS_MID_N = false, bool IS_BOTH_TRANS_LOCAL_B1 = false, bool IS_SINGLE_ROW_LOCAL_A1 = false,
           bool IS_TRANS_A_LOCAL_B1 = false, bool IS_ALGEBRAIC_TRANSPOSE = false, bool IS_SINGLE_COLUMN_CUBE = false>
-class QuantBatchMatMulV3OriginalStrideAicLocalA1 {
+class QuantBatchMatmulInt8ExperimentOriginalStrideAicLocalA1 {
 public:
     using ALocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, false>;
     using ATransGlobalMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, true>;
@@ -4738,10 +4740,11 @@ public:
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
 
-    __aicore__ inline QuantBatchMatMulV3OriginalStrideAicLocalA1() {}
+    __aicore__ inline QuantBatchMatmulInt8ExperimentOriginalStrideAicLocalA1() {}
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
-                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
+                                GM_ADDR userWorkspace, TPipe* pipe,
+                                const QuantBatchMatmulInt8ExperimentTilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         taskRatio_ = static_cast<uint32_t>(GetTaskRation());
@@ -5271,17 +5274,18 @@ private:
 // tall-M Stream-K structural path: load each original-stride A slice directly into
 // local A1 while preserving the retained Tall-M int32 partial surface and
 // twelve-row source-order reducer.
-class QuantBatchMatMulV3TallMAicLocalA1 {
+class QuantBatchMatmulInt8ExperimentTallMAicLocalA1 {
 public:
     using AMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, false>;
     using BMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, false>;
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
 
-    __aicore__ inline QuantBatchMatMulV3TallMAicLocalA1() {}
+    __aicore__ inline QuantBatchMatmulInt8ExperimentTallMAicLocalA1() {}
 
     __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
-                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
+                                GM_ADDR userWorkspace, TPipe* pipe,
+                                const QuantBatchMatmulInt8ExperimentTilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         taskRatio_ = static_cast<uint32_t>(GetTaskRation());
@@ -5586,5 +5590,5 @@ private:
     float scaleScalar_ = 1.0f;
 };
 
-} // namespace NsQuantBatchMatMulV3
-#endif // QUANTBATCHMATMULV3_H
+} // namespace NsQuantBatchMatmulInt8Experiment
+#endif // QUANTBATCHMATMULINT8EXPERIMENT_H

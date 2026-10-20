@@ -22,9 +22,9 @@ struct QuantMatMulShapeCase {
     bool valid;
 };
 
-class QuantBatchMatMulV3InferShape : public testing::TestWithParam<QuantMatMulShapeCase> {};
+class QuantBatchMatmulInt8ExperimentInferShape : public testing::TestWithParam<QuantMatMulShapeCase> {};
 
-TEST_P(QuantBatchMatMulV3InferShape, ChecksMatrixDimensionsAndTranspose)
+TEST_P(QuantBatchMatmulInt8ExperimentInferShape, ChecksMatrixDimensionsAndTranspose)
 {
     const auto& parameter = GetParam();
     auto x1 = CreateStorageShape(parameter.x1);
@@ -33,7 +33,7 @@ TEST_P(QuantBatchMatMulV3InferShape, ChecksMatrixDimensionsAndTranspose)
     auto perTokenScale = CreateStorageShape({2});
     auto output = CreateStorageShape({99});
     auto holder = gert::InferShapeContextFaker()
-                      .SetOpType("QuantBatchMatMulV3")
+                      .SetOpType("QuantBatchMatmulInt8Experiment")
                       .NodeIoNum(4, 1)
                       .IrInstanceNum({1, 1, 1, 1})
                       .InputShapes({&x1, &x2, &scale, &perTokenScale})
@@ -43,11 +43,11 @@ TEST_P(QuantBatchMatMulV3InferShape, ChecksMatrixDimensionsAndTranspose)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"transposeX1", Ops::NN::AnyValue::CreateFrom<bool>(parameter.transposeX1)},
-                                  {"transposeX2", Ops::NN::AnyValue::CreateFrom<bool>(parameter.transposeX2)}})
+                      .NodeAttrs({{"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(parameter.transposeX1)},
+                                  {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(parameter.transposeX2)}})
                       .Build();
     auto* context = holder.GetContext<gert::InferShapeContext>();
-    const auto* implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatMulV3");
+    const auto* implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantBatchMatmulInt8Experiment");
     ASSERT_NE(context, nullptr);
     ASSERT_NE(implementation, nullptr);
     ASSERT_NE(implementation->infer_shape, nullptr);
@@ -64,7 +64,7 @@ TEST_P(QuantBatchMatMulV3InferShape, ChecksMatrixDimensionsAndTranspose)
     EXPECT_EQ(shape->GetDim(1), 4);
 }
 
-INSTANTIATE_TEST_SUITE_P(TransposeAndInvalidShapes, QuantBatchMatMulV3InferShape,
+INSTANTIATE_TEST_SUITE_P(TransposeAndInvalidShapes, QuantBatchMatmulInt8ExperimentInferShape,
                          testing::Values(QuantMatMulShapeCase{{2, 3}, {3, 4}, false, false, true},
                                          QuantMatMulShapeCase{{3, 2}, {3, 4}, true, false, true},
                                          QuantMatMulShapeCase{{2, 3}, {4, 3}, false, true, true},
