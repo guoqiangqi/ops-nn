@@ -26,7 +26,8 @@ main() {
     pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_param_dir=${topdir}/build/tbe
+  # 支持通过环境变量 BUILD_PATH 指定隔离构建目录（如 build_nz/build_gnd），默认仍为 ${topdir}/build
+  local binary_param_dir=${BUILD_PATH:-${topdir}/build}/tbe
   local soc_version=$1
   local soc_version_lower=${soc_version,,}
   local binary_temp_conf_dir=${binary_param_dir}/temp
