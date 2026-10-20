@@ -427,12 +427,19 @@ static ge::graphStatus TilingFuncLstmBlockCell(gert::TilingContext* context)
             const uint64_t K64 = I + H;
             const double cubeMs = 2.0 * B * GATES * H * K64 / (SPLIT_CUBE_TFLOPS * 1e12) * 1e3;
             const double partMs = static_cast<double>(ksPartElems) * 8.0 / 1.1e12 * 1e3;
-            /* A 项按 2*ksSk 计：SplitPrepass 的 A 行 cast 由本 strip 的全部
-             * SK 个 block x 2 AIV 冗余执行（kernel 只按 mIdx/span 定址，与
-             * kIdx 无关），真实 A 侧流量 = 2*ksSk*B*(I+H)*8B——旧模型只按
-             * 单 block 的 2.0 计，SK>2 时系统性低估 cast 成本（检视修正）。 */
+            /* A 项按 2.0 计（A 侧 cast 冗余的时序模型，检视意见3 复核后
+             * 维持）：A 行 cast 确实由本 strip 全部 SK 个 block x 2 AIV
+             * 冗余执行（总流量 = 2*ksSk*B*(I+H)*8B，见 SplitPrepass 注释），
+             * 但各 block 的 cast 并行、每 AIV 份额不随 SK 变，带宽未饱和
+             * 时总流量冗余不转化为时间——按总流量线性放大（乘 ksSk）被
+             * 实测证伪：mid-K 大 ksSk 的 RND_329（B=7621,K=15780）乘
+             * ksSk 后 gateCast 翻转误关 split，native W=64 的 247 段
+             * partial 归并暴涨，实测 12.5ms->27.3ms（x2.18）；且 ANC_113
+             * （mid-K 小 cube，split 实测净亏 0.71x）仍须靠本门控拦截
+             * （UT fp32_split_gemm_small_cube_native）。带宽饱和场景的
+             * SK 冗余代价留待实测超标例再标定。 */
             const double castMs = SPLIT_CAST_FIXED_MS +
-                                  (2.0 * ksSk * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
+                                  (2.0 * B * K64 + 1.0 * K64 * GATES * H) * 8.0 / (SPLIT_CAST_TBPS * 1e12) * 1e3;
             const uint64_t partialBytes = ksPartElems * sizeof(float);
             const uint64_t fixedBytes = (uint64_t)sysWs + (uint64_t)off * sizeof(float);
             const bool gateCube = midKForceSplit || (cubeMs >= 2.0 * partMs);
