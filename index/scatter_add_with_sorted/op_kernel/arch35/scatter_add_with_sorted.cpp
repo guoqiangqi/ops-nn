@@ -9,18 +9,18 @@
  */
 
 /*!
- * \file scatter_add_with_sorted_apt.cpp
- * \brief scatter_add_with_sorted_apt.cpp
+ * \file scatter_add_with_sorted.cpp
+ * \brief scatter_add_with_sorted.cpp
  */
-#include "arch35/scatter_add_with_sorted_struct.h"
-#include "arch35/scatter_add_with_sorted_simd.h"
-#include "arch35/scatter_add_with_sorted_simd_determ.h"
-#include "arch35/scatter_add_with_sorted_determ_workspace.h"
-#include "arch35/scatter_add_with_sorted_simt.h"
-#include "arch35/scatter_add_with_sorted_simt_determ.h"
+#include "scatter_add_with_sorted_struct.h"
+#include "scatter_add_with_sorted_simd.h"
+#include "scatter_add_with_sorted_simd_determ.h"
+#include "scatter_add_with_sorted_determ_workspace.h"
+#include "scatter_add_with_sorted_simt.h"
+#include "scatter_add_with_sorted_simt_determ.h"
 #if defined(__NPU_ARCH__) && __NPU_ARCH__ == 9201
-#include "arch92/scatter_add_with_sorted_simd_dma.h"
-#include "arch92/scatter_add_with_sorted_determ_workspace_dma.h"
+#include "../arch92/scatter_add_with_sorted_simd_dma.h"
+#include "../arch92/scatter_add_with_sorted_determ_workspace_dma.h"
 #endif
 
 using namespace AscendC;
