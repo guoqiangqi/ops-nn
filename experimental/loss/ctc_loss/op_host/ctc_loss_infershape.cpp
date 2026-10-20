@@ -31,8 +31,8 @@ static ge::graphStatus InferShapeCtcLoss(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, log_probs_shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    OP_CHECK_IF(log_probs_shape->GetDimNum() != 3,
-                OP_LOGE(context->GetNodeName(), "log_probs must be rank 3"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(log_probs_shape->GetDimNum() != 3, OP_LOGE(context->GetNodeName(), "log_probs must be rank 3"),
+                return ge::GRAPH_FAILED);
 
     const char* reduction = attrs->GetAttrPointer<char>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, reduction);

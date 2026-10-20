@@ -62,10 +62,8 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     const gert::Shape& target_shape = targets->GetStorageShape();
     const gert::Shape& input_len_shape = input_lengths->GetStorageShape();
     const gert::Shape& target_len_shape = target_lengths->GetStorageShape();
-    OP_CHECK_IF(log_shape.GetDimNum() != 3, OP_LOGE(context, "log_probs must be rank 3"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(target_shape.GetDimNum() != 2, OP_LOGE(context, "targets must be rank 2"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(log_shape.GetDimNum() != 3, OP_LOGE(context, "log_probs must be rank 3"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(target_shape.GetDimNum() != 2, OP_LOGE(context, "targets must be rank 2"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(input_len_shape.GetDimNum() != 1 || target_len_shape.GetDimNum() != 1,
                 OP_LOGE(context, "length tensors must be rank 1"), return ge::GRAPH_FAILED);
 
@@ -85,8 +83,8 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, blank_ptr);
     OP_CHECK_NULL_WITH_CONTEXT(context, reduction_ptr);
     OP_CHECK_NULL_WITH_CONTEXT(context, zero_infinity_ptr);
-    OP_CHECK_IF(*blank_ptr < 0 || *blank_ptr >= num_classes,
-                OP_LOGE(context, "blank is outside [0, C)"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*blank_ptr < 0 || *blank_ptr >= num_classes, OP_LOGE(context, "blank is outside [0, C)"),
+                return ge::GRAPH_FAILED);
 
     int64_t reduction = REDUCTION_NONE;
     if (std::strcmp(reduction_ptr, "mean") == 0) {
@@ -94,8 +92,8 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     } else if (std::strcmp(reduction_ptr, "sum") == 0) {
         reduction = REDUCTION_SUM;
     } else {
-        OP_CHECK_IF(std::strcmp(reduction_ptr, "none") != 0,
-                    OP_LOGE(context, "reduction must be none, mean or sum"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(std::strcmp(reduction_ptr, "none") != 0, OP_LOGE(context, "reduction must be none, mean or sum"),
+                    return ge::GRAPH_FAILED);
     }
 
     fe::PlatFormInfos* platform_info = context->GetPlatformInfo();
@@ -116,12 +114,14 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     bool fused_short_serial = false;
     int64_t short_state_align = 0;
     int64_t short_target_align = 0;
-    if (short_fusion_shape && num_classes <= static_cast<int64_t>(ub_size_u64) /
-                                               (prob_bytes * time_step * batch_size)) {
+    if (short_fusion_shape &&
+        num_classes <= static_cast<int64_t>(ub_size_u64) / (prob_bytes * time_step * batch_size)) {
         short_state_align = batch_size == 2 && time_step <= 8 ? VECTOR_ALIGN : 2 * VECTOR_ALIGN;
         short_target_align = CeilAlign(batch_size * target_stride, VECTOR_ALIGN);
-        const int64_t short_prob_storage = CeilAlign(std::max(time_step * batch_size * num_classes,
-            2 * time_step * CeilAlign(num_classes, static_cast<int64_t>(32))), VECTOR_ALIGN);
+        const int64_t short_prob_storage = CeilAlign(
+            std::max(time_step * batch_size * num_classes,
+                     2 * time_step * CeilAlign(num_classes, static_cast<int64_t>(32))),
+            VECTOR_ALIGN);
         const int64_t short_bytes = 7 * short_state_align * FP32_BYTES + short_target_align * target_bytes +
                                     short_prob_storage * prob_bytes + 3 * BLOCK_BYTES;
         fused_short_serial = static_cast<uint64_t>(short_bytes) <= ub_size_u64;
@@ -129,8 +129,8 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     // A small total DP frontier can be reduced by one worker. Launch a full
     // eight-core scheduling group while the seven idle cores exit at entry.
     const bool serial_reduction = fused_short_serial || (reduction != REDUCTION_NONE && batch_size > 1 &&
-                                  batch_size <= 128 && time_step <= 128 / batch_size &&
-                                  2 * target_stride + 1 <= 128 / (batch_size * time_step));
+                                                         batch_size <= 128 && time_step <= 128 / batch_size &&
+                                                         2 * target_stride + 1 <= 128 / (batch_size * time_step));
     const int64_t worker_num = serial_reduction ? 1 : std::min(batch_size, aiv_core_num);
     const bool pad_launch = batch_size < 8;
 
@@ -140,17 +140,17 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     const int64_t max_tasks_per_core = (batch_size + worker_num - 1) / worker_num;
     const int64_t result_bytes = CeilAlign(max_tasks_per_core, BLOCK_BYTES / FP32_BYTES) * FP32_BYTES;
     const int64_t reduction_bytes = !serial_reduction && reduction != REDUCTION_NONE && batch_size > 1 ?
-                                        reduction_align * FP32_BYTES : 0;
+                                        reduction_align * FP32_BYTES :
+                                        0;
 
     // Four alpha-sized FP32 tensors plus emission, s-1 and legal s-2 Gather indices.
     // Multi-slice emission temporarily reuses the alpha candidate tensors.
-    const int64_t fixed_ub_bytes = 7 * alpha_align * FP32_BYTES + target_align * target_bytes +
-                                   reduction_bytes + 3 * BLOCK_BYTES +
-                                   std::max<int64_t>(0, result_bytes - BLOCK_BYTES);
+    const int64_t fixed_ub_bytes = 7 * alpha_align * FP32_BYTES + target_align * target_bytes + reduction_bytes +
+                                   3 * BLOCK_BYTES + std::max<int64_t>(0, result_bytes - BLOCK_BYTES);
     const int64_t available_for_slice = static_cast<int64_t>(ub_size_u64) - fixed_ub_bytes;
     const int64_t max_slice_align = FloorAlign(available_for_slice / prob_bytes, VECTOR_ALIGN);
-    OP_CHECK_IF(max_slice_align < VECTOR_ALIGN,
-                OP_LOGE(context, "UB is insufficient for the maximum target shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(max_slice_align < VECTOR_ALIGN, OP_LOGE(context, "UB is insufficient for the maximum target shape"),
+                return ge::GRAPH_FAILED);
     const int64_t slice_length = std::min(num_classes, max_slice_align);
     const int64_t slice_align = CeilAlign(slice_length, VECTOR_ALIGN);
     const int64_t slice_count = (num_classes + slice_length - 1) / slice_length;
@@ -158,33 +158,30 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     // E2: 32-element row alignment for the Ping-Pong slot (128B/64B >= 32B block
     // granularity) instead of 64, so more large-C single-slice cases fit two rows.
     const int64_t prob_row_align = CeilAlign(num_classes, static_cast<int64_t>(32));
-    const bool prob_ping_pong = time_step > 2 && slice_count == 1 &&
-                                2 * prob_row_align <= max_slice_align;
+    const bool prob_ping_pong = time_step > 2 && slice_count == 1 && 2 * prob_row_align <= max_slice_align;
     // Aggregate complete, 32-byte-aligned rows into one two-dimensional DMA. The two UB bands retain
     // Ping-Pong overlap while reducing descriptor and event issue rate. Misaligned rows keep the
     // established one-row pipeline.
     const int64_t row_bytes = num_classes * prob_bytes;
     const int64_t max_band_rows = max_slice_align / (2 * prob_row_align);
     const bool band_stride_representable = row_bytes <= static_cast<int64_t>(UINT32_MAX) &&
-                                           batch_size - 1 <=
-                                               (static_cast<int64_t>(UINT32_MAX) - row_bytes) / row_bytes;
+                                           batch_size - 1 <= (static_cast<int64_t>(UINT32_MAX) - row_bytes) / row_bytes;
     const int64_t candidate_band_rows = std::min<int64_t>(max_band_rows, batch_size > aiv_core_num / 2 ? 32 : 4095);
     const bool prob_band_eligible = prob_ping_pong && band_stride_representable && candidate_band_rows >= 4 &&
                                     time_step - 1 > candidate_band_rows;
     // Keep the complete short sequence resident when two such bands fit in UB.
     // This changes only the transfer schedule; the log-domain DP remains exact.
     const bool resident_short = prob_ping_pong && band_stride_representable && time_step >= PAIR_MIN_TIME &&
-                                time_step <= 32 &&
-                                alpha_align <= VECTOR_ALIGN && max_band_rows >= time_step;
+                                time_step <= 32 && alpha_align <= VECTOR_ALIGN && max_band_rows >= time_step;
     // Two small batch frontiers fit into one vector, and the entire input fits
     // in the existing two-band probability allocation.
     const bool fused_tiny_serial = serial_reduction && batch_size == 2 && time_step >= 3 && time_step <= 8 &&
                                    target_stride >= 1 && target_stride <= 15 && prob_ping_pong &&
                                    max_band_rows >= time_step;
-    const int64_t prob_band_rows = (fused_short_serial || fused_tiny_serial || resident_short) ? time_step :
-                                   (prob_band_eligible ? candidate_band_rows : 0);
-    const bool pair_resource = (log_desc->GetDataType() == ge::DT_FLOAT16 ||
-                                log_desc->GetDataType() == ge::DT_FLOAT) &&
+    const int64_t prob_band_rows = (fused_short_serial || fused_tiny_serial || resident_short) ?
+                                       time_step :
+                                       (prob_band_eligible ? candidate_band_rows : 0);
+    const bool pair_resource = (log_desc->GetDataType() == ge::DT_FLOAT16 || log_desc->GetDataType() == ge::DT_FLOAT) &&
                                target_stride >= 2 && slice_count == 1 && prob_ping_pong;
     const bool pair_mode = !serial_reduction && !resident_short && pair_resource && time_step >= PAIR_MIN_TIME &&
                            batch_size <= aiv_core_num / 2;
@@ -196,27 +193,28 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
                                  batch_size <= aiv_core_num / 8 && alpha_align % (4 * VECTOR_ALIGN) == 0;
     const bool asym_pair_mode = !serial_reduction && pair_resource && time_step >= VECTOR_ALIGN &&
                                 batch_size > aiv_core_num / 2 && batch_size < aiv_core_num;
-    const int64_t block_dim = serial_reduction ? std::min<int64_t>(8, aiv_core_num) :
-                              (pair_mode ? std::min<int64_t>(aiv_core_num,
-                                  std::max<int64_t>(8, (tiled_pair_mode ? 8 : 2) * batch_size)) :
-                              (asym_pair_mode ? aiv_core_num :
-                               (pad_launch ? std::min<int64_t>(8, aiv_core_num) : worker_num)));
+    const int64_t block_dim = serial_reduction ?
+                                  std::min<int64_t>(8, aiv_core_num) :
+                                  (pair_mode ?
+                                       std::min<int64_t>(aiv_core_num,
+                                                         std::max<int64_t>(8, (tiled_pair_mode ? 8 : 2) * batch_size)) :
+                                       (asym_pair_mode ?
+                                            aiv_core_num :
+                                            (pad_launch ? std::min<int64_t>(8, aiv_core_num) : worker_num)));
     const int64_t reverse_worker_num = asym_pair_mode ? aiv_core_num - batch_size : 0;
-    const int64_t reverse_tasks = asym_pair_mode ?
-                                      (batch_size + reverse_worker_num - 1) / reverse_worker_num : 0;
+    const int64_t reverse_tasks = asym_pair_mode ? (batch_size + reverse_worker_num - 1) / reverse_worker_num : 0;
     const int64_t prob_storage = fused_short_serial ?
-                                    CeilAlign(std::max(time_step * batch_size * num_classes,
-                                             2 * time_step * prob_row_align), VECTOR_ALIGN) :
-                                (prob_band_rows > 1 ? 2 * prob_band_rows * prob_row_align :
-                                 (prob_ping_pong ? 2 * prob_row_align : slice_align));
-    const int64_t fused_arena_bytes = reverse_tasks *
-        (7 * alpha_align * FP32_BYTES + 2 * prob_row_align * prob_bytes);
-    const bool fused_reverse = asym_pair_mode && log_desc->GetDataType() == ge::DT_FLOAT16 &&
-                               reverse_tasks >= 2 && reverse_tasks <= 4 &&
-                               3 * reverse_tasks * alpha_align / VECTOR_ALIGN <= 255 &&
+                                     CeilAlign(
+                                         std::max(time_step * batch_size * num_classes, 2 * time_step * prob_row_align),
+                                         VECTOR_ALIGN) :
+                                     (prob_band_rows > 1 ? 2 * prob_band_rows * prob_row_align :
+                                                           (prob_ping_pong ? 2 * prob_row_align : slice_align));
+    const int64_t fused_arena_bytes = reverse_tasks * (7 * alpha_align * FP32_BYTES + 2 * prob_row_align * prob_bytes);
+    const bool fused_reverse = asym_pair_mode && log_desc->GetDataType() == ge::DT_FLOAT16 && reverse_tasks >= 2 &&
+                               reverse_tasks <= 4 && 3 * reverse_tasks * alpha_align / VECTOR_ALIGN <= 255 &&
                                reverse_tasks * alpha_align * FP32_BYTES <= UINT16_MAX &&
-                               static_cast<uint64_t>(fixed_ub_bytes + prob_storage * prob_bytes +
-                                                     fused_arena_bytes) <= ub_size_u64;
+                               static_cast<uint64_t>(fixed_ub_bytes + prob_storage * prob_bytes + fused_arena_bytes) <=
+                                   ub_size_u64;
 
     CtcLossTilingData* tiling = context->GetTilingData<CtcLossTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -242,8 +240,7 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     tiling->probPingPong = prob_ping_pong ? 1 : 0;
     tiling->probRowAlign = prob_row_align;
     tiling->probBandRows = prob_band_rows;
-    tiling->pairMode = pair_mode ? (tiled_pair_mode ? 4 : 1) :
-                       (asym_pair_mode ? 2 : 0);
+    tiling->pairMode = pair_mode ? (tiled_pair_mode ? 4 : 1) : (asym_pair_mode ? 2 : 0);
     tiling->fusedReverse = fused_reverse ? 1 : 0;
     tiling->fusedShortSerial = fused_short_serial ? 1 : 0;
 
@@ -258,11 +255,9 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     } else if (pair_mode) {
         // Two-stage whole-vector reductions cover every aligned runtime
         // frontier in this resource domain; larger domains retain TPipe.
-        tiling_key += alpha_align <= VECTOR_ALIGN * VECTOR_ALIGN ?
-                          CTCLOSS_TPL_SCH_MODE_20 : CTCLOSS_TPL_SCH_MODE_8;
+        tiling_key += alpha_align <= VECTOR_ALIGN * VECTOR_ALIGN ? CTCLOSS_TPL_SCH_MODE_20 : CTCLOSS_TPL_SCH_MODE_8;
     } else if (asym_pair_mode) {
-        tiling_key += alpha_align <= VECTOR_ALIGN * VECTOR_ALIGN ?
-                          CTCLOSS_TPL_SCH_MODE_24 : CTCLOSS_TPL_SCH_MODE_12;
+        tiling_key += alpha_align <= VECTOR_ALIGN * VECTOR_ALIGN ? CTCLOSS_TPL_SCH_MODE_24 : CTCLOSS_TPL_SCH_MODE_12;
     } else if (reduction == REDUCTION_NONE || batch_size == 1) {
         tiling_key += CTCLOSS_TPL_SCH_MODE_4;
     }
@@ -331,19 +326,17 @@ ge::graphStatus CtcLossTilingFunc(gert::TilingContext* context)
     size_t* workspace_sizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace_sizes);
     const bool direct_output = serial_reduction ||
-        (!pair_mode && !asym_pair_mode && (reduction == REDUCTION_NONE || batch_size == 1));
+                               (!pair_mode && !asym_pair_mode && (reduction == REDUCTION_NONE || batch_size == 1));
     const int64_t temp_loss_bytes = direct_output ? 0 : CeilAlign(batch_size * FP32_BYTES, BLOCK_BYTES);
     const int64_t midpoint_bytes = pair_mode || asym_pair_mode ? batch_size * alpha_align * FP32_BYTES : 0;
     const int64_t tile_bytes = tiled_pair_mode ? 4 * batch_size * alpha_align * FP32_BYTES : 0;
-    workspace_sizes[0] = direct_output ? 0 :
-        platform.GetLibApiWorkSpaceSize() + temp_loss_bytes + midpoint_bytes + tile_bytes;
+    workspace_sizes[0] = direct_output ?
+                             0 :
+                             platform.GetLibApiWorkSpaceSize() + temp_loss_bytes + midpoint_bytes + tile_bytes;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingParseForCtcLoss(gert::TilingParseContext*)
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingParseForCtcLoss(gert::TilingParseContext*) { return ge::GRAPH_SUCCESS; }
 
 struct CtcLossCompileInfo {};
 } // namespace

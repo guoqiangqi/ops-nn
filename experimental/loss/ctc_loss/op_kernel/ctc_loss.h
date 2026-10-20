@@ -45,10 +45,7 @@ constexpr int64_t STATE_TILE_STEPS = 64;
 constexpr float FLOAT_LOWEST = -3.402823466e+38F;
 
 struct DirectArenaScope {
-    __aicore__ inline ~DirectArenaScope()
-    {
-        PipeBarrier<PIPE_ALL>();
-    }
+    __aicore__ inline ~DirectArenaScope() { PipeBarrier<PIPE_ALL>(); }
 };
 struct EmptyArenaStorage {};
 
@@ -59,18 +56,17 @@ __aicore__ inline T1 AlignUp(T1 value, T2 align)
 }
 } // namespace
 
-template <typename TProb, typename TTarget, bool PAIR_COMPILED, bool ASYM_PAIR_COMPILED,
-          bool SERIAL_REDUCTION_COMPILED, bool NO_SYNC_COMPILED = false, bool DIRECT_PAIR_COMPILED = false,
-          bool DIRECT_ASYM_COMPILED = false>
+template <typename TProb, typename TTarget, bool PAIR_COMPILED, bool ASYM_PAIR_COMPILED, bool SERIAL_REDUCTION_COMPILED,
+          bool NO_SYNC_COMPILED = false, bool DIRECT_PAIR_COMPILED = false, bool DIRECT_ASYM_COMPILED = false>
 class CtcLoss {
     static constexpr bool DIRECT_OUTPUT_COMPILED = SERIAL_REDUCTION_COMPILED || NO_SYNC_COMPILED;
     static constexpr bool NO_PIPE_COMPILED = DIRECT_OUTPUT_COMPILED || DIRECT_PAIR_COMPILED || DIRECT_ASYM_COMPILED;
+
 public:
     __aicore__ inline CtcLoss() {}
 
-    __aicore__ inline void Init(GM_ADDR log_probs, GM_ADDR targets, GM_ADDR input_lengths,
-                                GM_ADDR target_lengths, GM_ADDR neg_log_likelihood, GM_ADDR workspace,
-                                const CtcLossTilingData* tiling_data)
+    __aicore__ inline void Init(GM_ADDR log_probs, GM_ADDR targets, GM_ADDR input_lengths, GM_ADDR target_lengths,
+                                GM_ADDR neg_log_likelihood, GM_ADDR workspace, const CtcLossTilingData* tiling_data)
     {
         timeStep_ = tiling_data->timeStep;
         batchSize_ = tiling_data->batchSize;
@@ -150,8 +146,7 @@ public:
         targetsGm_.SetGlobalBuffer((__gm__ TTarget*)targets, batchSize_ * targetStride_);
         inputLengthsGm_.SetGlobalBuffer((__gm__ int32_t*)input_lengths, batchSize_);
         targetLengthsGm_.SetGlobalBuffer((__gm__ int32_t*)target_lengths, batchSize_);
-        outputGm_.SetGlobalBuffer((__gm__ float*)neg_log_likelihood,
-                                  reduction_ == REDUCTION_NONE ? batchSize_ : 1);
+        outputGm_.SetGlobalBuffer((__gm__ float*)neg_log_likelihood, reduction_ == REDUCTION_NONE ? batchSize_ : 1);
         if constexpr (!DIRECT_OUTPUT_COMPILED) {
             tempLossGm_.SetGlobalBuffer((__gm__ float*)workspace, batchSize_);
         }
@@ -172,8 +167,10 @@ public:
         const int64_t gather_index_bytes = timeStep_ > 1 ? alphaAlign_ * sizeof(uint32_t) : 0;
         const int64_t transition_index_bytes = timeStep_ > 1 ? 2 * alphaAlign_ * sizeof(uint32_t) : 0;
         const int64_t generic_prob_storage = timeStep_ > 1 ?
-                                         (probBandRows_ > 1 ? 2 * probBandRows_ * probRowAlign_ :
-                                          (probPingPong_ != 0 ? 2 * probRowAlign_ : sliceAlign_)) : 0;
+                                                 (probBandRows_ > 1 ?
+                                                      2 * probBandRows_ * probRowAlign_ :
+                                                      (probPingPong_ != 0 ? 2 * probRowAlign_ : sliceAlign_)) :
+                                                 0;
         int64_t prob_storage = generic_prob_storage;
         if constexpr (SERIAL_REDUCTION_COMPILED) {
             if (fusedShortSerial_) {
@@ -186,7 +183,8 @@ public:
         const int64_t max_task_count = tasksPerCore_ + (tailCoreCount_ > 0 ? 1 : 0);
         const int64_t result_bytes = AlignUp(max_task_count, BLOCK_BYTES / sizeof(float)) * sizeof(float);
         const int64_t reduction_bytes = !DIRECT_OUTPUT_COMPILED && reduction_ != REDUCTION_NONE && batchSize_ > 1 ?
-                                            AlignUp(batchSize_, VECTOR_ALIGN) * sizeof(float) : 0;
+                                            AlignUp(batchSize_, VECTOR_ALIGN) * sizeof(float) :
+                                            0;
         const int64_t arena_bytes = target_bytes + alpha_aux_bytes + alpha_b_bytes + gather_index_bytes +
                                     transition_index_bytes + prob_slice_bytes + prob_scalar_bytes + result_bytes +
                                     reduction_bytes;
@@ -221,8 +219,7 @@ public:
             if (fusedReverse_) {
                 fusedStateSpan_ = taskCount_ * alphaAlign_;
                 fusedProbSpan_ = taskCount_ * probRowAlign_;
-                const int64_t fused_bytes = 7 * fusedStateSpan_ * sizeof(float) +
-                                            2 * fusedProbSpan_ * sizeof(TProb);
+                const int64_t fused_bytes = 7 * fusedStateSpan_ * sizeof(float) + 2 * fusedProbSpan_ * sizeof(TProb);
                 LocalTensor<uint8_t> fused = MakeFusedArena(arena_bytes, fused_bytes);
                 int64_t offset = 0;
                 fusedAlphaA_ = fused[offset].ReinterpretCast<float>();
@@ -242,7 +239,6 @@ public:
                 fusedProbSlice_ = fused[offset].ReinterpretCast<TProb>();
             }
         }
-
     }
 
     __aicore__ inline void Process()
@@ -310,13 +306,13 @@ private:
             return false;
         }
         const int64_t input_lengths[2] = {inputLengthsGm_.GetValue(0), inputLengthsGm_.GetValue(1)};
-        if (input_lengths[0] < 1 || input_lengths[0] > timeStep_ ||
-            input_lengths[1] < 1 || input_lengths[1] > timeStep_) {
+        if (input_lengths[0] < 1 || input_lengths[0] > timeStep_ || input_lengths[1] < 1 ||
+            input_lengths[1] > timeStep_) {
             return false;
         }
         const int64_t target_lengths[2] = {targetLengthsGm_.GetValue(0), targetLengthsGm_.GetValue(1)};
-        if (target_lengths[0] < 0 || target_lengths[0] > targetStride_ ||
-            target_lengths[1] < 0 || target_lengths[1] > targetStride_) {
+        if (target_lengths[0] < 0 || target_lengths[0] > targetStride_ || target_lengths[1] < 0 ||
+            target_lengths[1] > targetStride_) {
             return false;
         }
 
@@ -332,9 +328,8 @@ private:
         Mte2ToS();
 
         Duplicate(alphaA_, FLOAT_LOWEST, VECTOR_ALIGN);
-        IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(),
-                                  -static_cast<int32_t>(sizeof(float)), static_cast<int32_t>(sizeof(float)),
-                                  VECTOR_ALIGN);
+        IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(), -static_cast<int32_t>(sizeof(float)),
+                         static_cast<int32_t>(sizeof(float)), VECTOR_ALIGN);
         PipeBarrier<PIPE_V>();
         for (int64_t batch = 0; batch < 2; ++batch) {
             const int64_t base = batch * (VECTOR_ALIGN / 2);
@@ -363,8 +358,7 @@ private:
             for (int64_t target_id = 0; target_id < target_lengths[batch]; ++target_id) {
                 const int64_t state = base + 2 * target_id + 1;
                 const int64_t label = static_cast<int64_t>(targets_.GetValue(batch * targetStride_ + target_id));
-                gatherIndex_.SetValue(state, static_cast<uint32_t>((batch * numClasses_ + label) *
-                                                                     sizeof(TProb)));
+                gatherIndex_.SetValue(state, static_cast<uint32_t>((batch * numClasses_ + label) * sizeof(TProb)));
                 if (target_id == 0) {
                     alphaA_.SetValue(state, static_cast<float>(probSlice_.GetValue(batch * numClasses_ + label)));
                 } else if (label != previous_label) {
@@ -379,13 +373,11 @@ private:
             VToS();
             for (int64_t batch = 0; batch < 2; ++batch) {
                 if (input_lengths[batch] == 1) {
-                    losses[batch] = FinalLoss<false>(alphaA_[batch * (VECTOR_ALIGN / 2)],
-                                                     target_lengths[batch], false);
+                    losses[batch] = FinalLoss<false>(alphaA_[batch * (VECTOR_ALIGN / 2)], target_lengths[batch], false);
                 }
             }
         }
-        const int64_t max_input_length = input_lengths[0] > input_lengths[1] ?
-                                         input_lengths[0] : input_lengths[1];
+        const int64_t max_input_length = input_lengths[0] > input_lengths[1] ? input_lengths[0] : input_lengths[1];
         // Save each result at its own last frame. Later lanes of a finished batch are ignored.
         for (int64_t time = 1; time < max_input_length; ++time) {
             Gather(aux_, alphaA_, transitionIndex_, 0, 2 * VECTOR_ALIGN);
@@ -402,8 +394,8 @@ private:
                 VToS();
                 for (int64_t batch = 0; batch < 2; ++batch) {
                     if (time + 1 == input_lengths[batch]) {
-                        losses[batch] = FinalLoss<false>(alphaA_[batch * (VECTOR_ALIGN / 2)],
-                                                         target_lengths[batch], false);
+                        losses[batch] = FinalLoss<false>(alphaA_[batch * (VECTOR_ALIGN / 2)], target_lengths[batch],
+                                                         false);
                     }
                 }
             }
@@ -434,8 +426,8 @@ private:
         for (int64_t batch = 0; batch < batchSize_; ++batch) {
             input_lengths[batch] = inputLengthsGm_.GetValue(batch);
             target_lengths[batch] = targetLengthsGm_.GetValue(batch);
-            if (input_lengths[batch] < 1 || input_lengths[batch] > timeStep_ ||
-                target_lengths[batch] < 0 || target_lengths[batch] > targetStride_) {
+            if (input_lengths[batch] < 1 || input_lengths[batch] > timeStep_ || target_lengths[batch] < 0 ||
+                target_lengths[batch] > targetStride_) {
                 return false;
             }
             max_input_length = max_input_length > input_lengths[batch] ? max_input_length : input_lengths[batch];
@@ -460,9 +452,8 @@ private:
         const uint32_t sentinel = static_cast<uint32_t>((blank_plane_offset + VECTOR_ALIGN - 1) * sizeof(float));
         Duplicate(alphaA_, FLOAT_LOWEST, VECTOR_ALIGN);
         Duplicate(max_, FLOAT_LOWEST, VECTOR_ALIGN);
-        IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(),
-                                  -static_cast<int32_t>(sizeof(float)), static_cast<int32_t>(sizeof(float)),
-                                  VECTOR_ALIGN);
+        IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(), -static_cast<int32_t>(sizeof(float)),
+                         static_cast<int32_t>(sizeof(float)), VECTOR_ALIGN);
         Duplicate(transitionIndex_[VECTOR_ALIGN], sentinel, VECTOR_ALIGN);
         Duplicate(gatherIndex_, static_cast<uint32_t>(blank_ * sizeof(TProb)), 2 * VECTOR_ALIGN);
         const bool aligned_metadata = 2 * targetStride_ % (BLOCK_BYTES / sizeof(uint32_t)) == 0;
@@ -470,8 +461,7 @@ private:
             PipeBarrier<PIPE_V>();
             for (int64_t batch = 0; batch < batchSize_; ++batch) {
                 Duplicate(gatherIndex_[batch * 2 * targetStride_],
-                          static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)),
-                          2 * targetStride_);
+                          static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)), 2 * targetStride_);
             }
         }
         VToS();
@@ -483,7 +473,7 @@ private:
             const int64_t state_count = 2 * target_lengths[batch];
             max_.SetValue(batch, static_cast<float>(probSlice_.GetValue(batch * numClasses_ + blank_)));
             gatherIndex_.SetValue(VECTOR_ALIGN + batch,
-                static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)));
+                                  static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)));
             transitionIndex_.SetValue(base, static_cast<uint32_t>((blank_plane_offset + batch) * sizeof(float)));
             for (int64_t lane = state_count; lane < 2 * targetStride_; ++lane) {
                 transitionIndex_.SetValue(base + lane, sentinel);
@@ -491,7 +481,7 @@ private:
             if (!aligned_metadata) {
                 for (int64_t lane = 0; lane < 2 * targetStride_; ++lane) {
                     gatherIndex_.SetValue(base + lane,
-                        static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)));
+                                          static_cast<uint32_t>((batch * numClasses_ + blank_) * sizeof(TProb)));
                 }
             }
             int64_t previous_label = 0;
@@ -502,8 +492,7 @@ private:
                 if (target_id == 0) {
                     alphaA_.SetValue(state, static_cast<float>(probSlice_.GetValue(batch * numClasses_ + label)));
                 } else if (label != previous_label) {
-                    transitionIndex_.SetValue(VECTOR_ALIGN + state,
-                                               static_cast<uint32_t>((state - 2) * sizeof(float)));
+                    transitionIndex_.SetValue(VECTOR_ALIGN + state, static_cast<uint32_t>((state - 2) * sizeof(float)));
                 }
                 previous_label = label;
             }
@@ -516,10 +505,9 @@ private:
             for (int64_t batch = 0; batch < batchSize_; ++batch) {
                 if (input_lengths[batch] == 1) {
                     const int64_t last_state = batch * 2 * targetStride_ + 2 * target_lengths[batch] - 1;
-                    terminal_left[batch] = target_lengths[batch] > 0 ?
-                                              alphaA_.GetValue(last_state) : max_.GetValue(batch);
-                    terminal_right[batch] = target_lengths[batch] > 0 ?
-                                               alphaA_.GetValue(last_state - 1) : FLOAT_LOWEST;
+                    terminal_left[batch] = target_lengths[batch] > 0 ? alphaA_.GetValue(last_state) :
+                                                                       max_.GetValue(batch);
+                    terminal_right[batch] = target_lengths[batch] > 0 ? alphaA_.GetValue(last_state - 1) : FLOAT_LOWEST;
                 }
             }
         }
@@ -536,12 +524,11 @@ private:
                 PipeBarrier<PIPE_V>();
                 const UnaryRepeatParams params(1, 1, state_plane_stride, HALF_DEFAULT_REPEAT_STRIDE);
                 Axpy<float, TProb, true>(alphaA_, emission, static_cast<TProb>(1.0f),
-                                        static_cast<uint64_t>(VECTOR_ALIGN), 2, params);
+                                         static_cast<uint64_t>(VECTOR_ALIGN), 2, params);
             } else {
                 Gather(alphaB_, prob_row, gatherIndex_, 0, 2 * VECTOR_ALIGN);
                 PipeBarrier<PIPE_V>();
-                const BinaryRepeatParams params(1, 1, 1, state_plane_stride, state_plane_stride,
-                                                 DEFAULT_REPEAT_STRIDE);
+                const BinaryRepeatParams params(1, 1, 1, state_plane_stride, state_plane_stride, DEFAULT_REPEAT_STRIDE);
                 Add<float, false>(alphaA_, alphaA_, alphaB_, static_cast<uint64_t>(VECTOR_ALIGN), 2, params);
             }
             PipeBarrier<PIPE_V>();
@@ -554,10 +541,10 @@ private:
                 for (int64_t batch = 0; batch < batchSize_; ++batch) {
                     if (time + 1 == input_lengths[batch]) {
                         const int64_t last_state = batch * 2 * targetStride_ + 2 * target_lengths[batch] - 1;
-                        terminal_left[batch] = target_lengths[batch] > 0 ?
-                                                  alphaA_.GetValue(last_state) : max_.GetValue(batch);
-                        terminal_right[batch] = target_lengths[batch] > 0 ?
-                                                   alphaA_.GetValue(last_state - 1) : FLOAT_LOWEST;
+                        terminal_left[batch] = target_lengths[batch] > 0 ? alphaA_.GetValue(last_state) :
+                                                                           max_.GetValue(batch);
+                        terminal_right[batch] = target_lengths[batch] > 0 ? alphaA_.GetValue(last_state - 1) :
+                                                                            FLOAT_LOWEST;
                     }
                 }
             }
@@ -574,8 +561,7 @@ private:
         float losses[4] = {0.0f, 0.0f, 0.0f, 0.0f};
         for (int64_t batch = 0; batch < batchSize_; ++batch) {
             const float likelihood = max_.GetValue(batch);
-            losses[batch] = likelihood <= FLOAT_LOWEST ?
-                                (zeroInfinity_ != 0 ? 0.0f : INFINITY) : -likelihood;
+            losses[batch] = likelihood <= FLOAT_LOWEST ? (zeroInfinity_ != 0 ? 0.0f : INFINITY) : -likelihood;
         }
         for (int64_t batch = 0; batch < batchSize_; ++batch) {
             float loss = losses[batch];
@@ -591,16 +577,14 @@ private:
         return true;
     }
 
-    __aicore__ inline void IndexProgression(LocalTensor<int32_t> dst, int32_t first,
-                                             int32_t step, int64_t count)
+    __aicore__ inline void IndexProgression(LocalTensor<int32_t> dst, int32_t first, int32_t step, int64_t count)
     {
         if constexpr (!NO_PIPE_COMPILED) {
             ArithProgression<int32_t>(dst, first, step, static_cast<int32_t>(count));
         } else {
             // Basic vector operations and fixed event IDs avoid the high-level
             // progression API's implicit dependency on an initialized TPipe.
-            const int64_t seed_count = count < BLOCK_BYTES / sizeof(int32_t) ?
-                                          count : BLOCK_BYTES / sizeof(int32_t);
+            const int64_t seed_count = count < BLOCK_BYTES / sizeof(int32_t) ? count : BLOCK_BYTES / sizeof(int32_t);
             VToS();
             for (int64_t i = 0; i < seed_count; ++i) {
                 dst.SetValue(i, first + static_cast<int32_t>(i) * step);
@@ -764,14 +748,13 @@ private:
         Mte2ToS();
     }
 
-    __aicore__ inline void BeginLoadProbSlice(int64_t time, int64_t batch, int64_t slice_id,
-                                              int64_t slice_length)
+    __aicore__ inline void BeginLoadProbSlice(int64_t time, int64_t batch, int64_t slice_id, int64_t slice_length)
     {
         BeginLoadProbSliceTo(time, batch, slice_id, slice_length, 0);
     }
 
-    __aicore__ inline void BeginLoadProbSliceTo(int64_t time, int64_t batch, int64_t slice_id,
-                                                int64_t slice_length, int64_t local_offset)
+    __aicore__ inline void BeginLoadProbSliceTo(int64_t time, int64_t batch, int64_t slice_id, int64_t slice_length,
+                                                int64_t local_offset)
     {
         VToMte2();
         const int64_t offset = (time * batchSize_ + batch) * numClasses_ + slice_id * sliceLength_;
@@ -780,29 +763,24 @@ private:
         DataCopyPad(probSlice_[local_offset], logProbsGm_[offset], copy_params, pad_params);
     }
 
-    __aicore__ inline void EndLoadProbSlice(int64_t slice_length)
-    {
-        Mte2ToV();
-    }
+    __aicore__ inline void EndLoadProbSlice(int64_t slice_length) { Mte2ToV(); }
 
-    __aicore__ inline void BeginLoadProbBand(int64_t time, int64_t batch, int64_t row_count,
-                                             int64_t slot)
+    __aicore__ inline void BeginLoadProbBand(int64_t time, int64_t batch, int64_t row_count, int64_t slot)
     {
         VToMte2();
         const int64_t row_bytes = numClasses_ * sizeof(TProb);
         const int64_t offset = (time * batchSize_ + batch) * numClasses_;
         const uint32_t src_stride = static_cast<uint32_t>((batchSize_ - 1) * row_bytes);
-        const uint32_t dst_stride = static_cast<uint32_t>((probRowAlign_ * sizeof(TProb) - row_bytes) /
-                                                          BLOCK_BYTES);
-        DataCopyExtParams copy_params{static_cast<uint16_t>(row_count), static_cast<uint32_t>(row_bytes),
-                                      src_stride, dst_stride, 0};
+        const uint32_t dst_stride = static_cast<uint32_t>((probRowAlign_ * sizeof(TProb) - row_bytes) / BLOCK_BYTES);
+        DataCopyExtParams copy_params{static_cast<uint16_t>(row_count), static_cast<uint32_t>(row_bytes), src_stride,
+                                      dst_stride, 0};
         DataCopyPadExtParams<TProb> pad_params{false, 0, 0, 0};
         const int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
         DataCopyPad(probSlice_[slot_offset], logProbsGm_[offset], copy_params, pad_params);
     }
 
-    __aicore__ inline void GatherProb(LocalTensor<float> dst, LocalTensor<TProb> src,
-                                      LocalTensor<uint32_t> indices, int64_t count)
+    __aicore__ inline void GatherProb(LocalTensor<float> dst, LocalTensor<TProb> src, LocalTensor<uint32_t> indices,
+                                      int64_t count)
     {
         if constexpr (std::is_same<TProb, float>::value) {
             Gather(dst, src, indices, 0, count);
@@ -876,9 +854,9 @@ private:
             const int64_t slice_end = slice_start + slice_length;
             for (int64_t i = 0; i < target_length; ++i) {
                 const int64_t label = static_cast<int64_t>(targets_.GetValue(i));
-                const uint32_t byte_offset = (label >= slice_start && label < slice_end)
-                                                 ? static_cast<uint32_t>((label - slice_start) * sizeof(TProb))
-                                                 : 0U;
+                const uint32_t byte_offset = (label >= slice_start && label < slice_end) ?
+                                                 static_cast<uint32_t>((label - slice_start) * sizeof(TProb)) :
+                                                 0U;
                 gatherIndex_.SetValue(i, byte_offset);
             }
             if (slice_id == 0) {
@@ -903,8 +881,7 @@ private:
     }
 
     __aicore__ inline void BuildStateMetadata(int64_t target_length, int64_t state_count, int64_t state_align,
-                                              bool exact_mode, int64_t first_target = 0,
-                                              int64_t end_target = -1)
+                                              bool exact_mode, int64_t first_target = 0, int64_t end_target = -1)
     {
         if (end_target < 0) {
             end_target = target_length;
@@ -912,7 +889,7 @@ private:
         const uint32_t sentinel_offset = static_cast<uint32_t>(state_count * sizeof(float));
         const int64_t metadata_count = exact_mode ? state_count : state_align;
         IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(), -static_cast<int32_t>(sizeof(float)),
-                                  static_cast<int32_t>(sizeof(float)), metadata_count);
+                         static_cast<int32_t>(sizeof(float)), metadata_count);
         Duplicate(transitionIndex2_, sentinel_offset, metadata_count);
         if (sliceCount_ == 1) {
             Duplicate(gatherIndex_, static_cast<uint32_t>(blank_ * sizeof(TProb)), metadata_count);
@@ -938,22 +915,21 @@ private:
     }
 
     __aicore__ inline void BuildReverseMetadata(int64_t target_length, int64_t state_count, int64_t state_align,
-                                               int64_t first_target = 0, int64_t end_target = -1)
+                                                int64_t first_target = 0, int64_t end_target = -1)
     {
         if (end_target < 0) {
             end_target = target_length;
         }
         const uint32_t sentinel_offset = static_cast<uint32_t>(state_count * sizeof(float));
         IndexProgression(transitionIndex_.ReinterpretCast<int32_t>(), static_cast<int32_t>(sizeof(float)),
-                                  static_cast<int32_t>(sizeof(float)), state_align);
+                         static_cast<int32_t>(sizeof(float)), state_align);
         Duplicate(transitionIndex2_, sentinel_offset, state_align);
         Duplicate(gatherIndex_, static_cast<uint32_t>(blank_ * sizeof(TProb)), state_align);
         VToS();
         for (int64_t state = state_count - 1; state < state_align; ++state) {
             transitionIndex_.SetValue(state, sentinel_offset);
         }
-        int64_t label = first_target < target_length ?
-            static_cast<int64_t>(targets_.GetValue(first_target)) : 0;
+        int64_t label = first_target < target_length ? static_cast<int64_t>(targets_.GetValue(first_target)) : 0;
         for (int64_t target_id = first_target; target_id < end_target; ++target_id) {
             const int64_t state = 2 * target_id + 1;
             gatherIndex_.SetValue(state, static_cast<uint32_t>(label * sizeof(TProb)));
@@ -970,13 +946,12 @@ private:
 
     __aicore__ inline bool UseCompactPredecessors(int64_t count) const
     {
-        return alphaAlign_ >= 2 * VECTOR_ALIGN && count > 0 && count < alphaAlign_ &&
-               count % VECTOR_ALIGN == 0 && 2 * count / VECTOR_ALIGN <= 255;
+        return alphaAlign_ >= 2 * VECTOR_ALIGN && count > 0 && count < alphaAlign_ && count % VECTOR_ALIGN == 0 &&
+               2 * count / VECTOR_ALIGN <= 255;
     }
 
     __aicore__ inline void CompactPredecessorLogAdd(LocalTensor<float> a, LocalTensor<float> scratch,
-                                                    LocalTensor<float> source,
-                                                    LocalTensor<uint32_t> index1,
+                                                    LocalTensor<float> source, LocalTensor<uint32_t> index1,
                                                     LocalTensor<uint32_t> index2, int64_t count)
     {
         // The predecessor planes occupy disjoint ranges of contiguous aux/max.
@@ -1070,12 +1045,12 @@ private:
                 PipeBarrier<PIPE_V>();
             }
             if (!separate_planes && count == VECTOR_ALIGN && (alphaAlign_ == VECTOR_ALIGN || fused_planes)) {
-                const BinaryRepeatParams plane_broadcast_params(1, 1, 1, DEFAULT_REPEAT_STRIDE,
-                                                                 DEFAULT_REPEAT_STRIDE, 0);
+                const BinaryRepeatParams plane_broadcast_params(1, 1, 1, DEFAULT_REPEAT_STRIDE, DEFAULT_REPEAT_STRIDE,
+                                                                0);
                 Sub<float, false>(a, a, scratch, full_fp32_mask, 3, plane_broadcast_params);
             } else if (!separate_planes && count == 2 * VECTOR_ALIGN && alphaAlign_ == 2 * VECTOR_ALIGN) {
                 const BinaryRepeatParams plane_broadcast_params(1, 1, 1, 2 * DEFAULT_REPEAT_STRIDE,
-                                                                 2 * DEFAULT_REPEAT_STRIDE, 0);
+                                                                2 * DEFAULT_REPEAT_STRIDE, 0);
                 Sub<float, false>(a, a, scratch, full_fp32_mask, 3, plane_broadcast_params);
                 Sub<float, false>(a[VECTOR_ALIGN], a[VECTOR_ALIGN], scratch[VECTOR_ALIGN], full_fp32_mask, 3,
                                   plane_broadcast_params);
@@ -1135,8 +1110,8 @@ private:
     }
 
     template <bool STABLE>
-    __aicore__ inline void LogAddTwo(LocalTensor<float> a, LocalTensor<float> b,
-                                     LocalTensor<float> scratch, int64_t count)
+    __aicore__ inline void LogAddTwo(LocalTensor<float> a, LocalTensor<float> b, LocalTensor<float> scratch,
+                                     int64_t count)
     {
         Max(scratch, a, b, count);
         PipeBarrier<PIPE_V>();
@@ -1159,9 +1134,8 @@ private:
     }
 
     template <bool STABLE, bool TWO_WAY>
-    __aicore__ inline void AdvanceAlpha(LocalTensor<float> alpha, LocalTensor<float> scratch,
-                                        int64_t time, int64_t batch, int64_t target_length,
-                                        int64_t active_count, bool exact_mode)
+    __aicore__ inline void AdvanceAlpha(LocalTensor<float> alpha, LocalTensor<float> scratch, int64_t time,
+                                        int64_t batch, int64_t target_length, int64_t active_count, bool exact_mode)
     {
         const int64_t vector_count = exact_mode ? active_count : AlignUp(active_count, VECTOR_ALIGN);
         if (sliceCount_ == 1 || target_length > 0) {
@@ -1209,9 +1183,9 @@ private:
     }
 
     template <bool STABLE, bool TWO_WAY>
-    __aicore__ inline void AdvanceAlphaPingPong(LocalTensor<float> alpha, LocalTensor<float> scratch,
-                                                int64_t time, int64_t batch, int64_t target_length,
-                                                int64_t active_count, bool exact_mode)
+    __aicore__ inline void AdvanceAlphaPingPong(LocalTensor<float> alpha, LocalTensor<float> scratch, int64_t time,
+                                                int64_t batch, int64_t target_length, int64_t active_count,
+                                                bool exact_mode)
     {
         const int64_t vector_count = exact_mode ? active_count : AlignUp(active_count, VECTOR_ALIGN);
         if constexpr (TWO_WAY) {
@@ -1248,10 +1222,10 @@ private:
     }
 
     template <bool STABLE, bool TWO_WAY>
-    __aicore__ inline void AdvanceAlphaBand(LocalTensor<float> alpha, LocalTensor<float> scratch,
-                                            int64_t batch, int64_t target_length, int64_t active_count,
-                                            bool exact_mode, LocalTensor<TProb> prob_row, bool first_in_band,
-                                            int64_t next_time, int64_t next_count, int64_t next_slot)
+    __aicore__ inline void AdvanceAlphaBand(LocalTensor<float> alpha, LocalTensor<float> scratch, int64_t batch,
+                                            int64_t target_length, int64_t active_count, bool exact_mode,
+                                            LocalTensor<TProb> prob_row, bool first_in_band, int64_t next_time,
+                                            int64_t next_count, int64_t next_slot)
     {
         const int64_t vector_count = exact_mode ? active_count : AlignUp(active_count, VECTOR_ALIGN);
         if constexpr (TWO_WAY) {
@@ -1330,8 +1304,8 @@ private:
         }
     }
 
-    __aicore__ inline void RecenterPairedAlpha(int64_t state_count, int64_t state_align,
-                                               int64_t transition_steps, float& center_scale)
+    __aicore__ inline void RecenterPairedAlpha(int64_t state_count, int64_t state_align, int64_t transition_steps,
+                                               float& center_scale)
     {
         if constexpr (std::is_same<TProb, float>::value) {
             if (transition_steps % VECTOR_ALIGN != 0) {
@@ -1341,10 +1315,10 @@ private:
             if (alphaAlign_ >= 8 * VECTOR_ALIGN) {
                 VToS();
                 const int64_t anchor_state = reverseCore_ ?
-                                                         (state_count - 1 - transition_steps > 0 ?
-                                                              state_count - 1 - transition_steps : 0) :
-                                                         (transition_steps < state_count ?
-                                                              transition_steps : state_count - 1);
+                                                 (state_count - 1 - transition_steps > 0 ?
+                                                      state_count - 1 - transition_steps :
+                                                      0) :
+                                                 (transition_steps < state_count ? transition_steps : state_count - 1);
                 center = alphaA_.GetValue(anchor_state);
                 if (!(center > FLOAT_LOWEST)) {
                     ReduceAlphaMax(alphaA_, state_align);
@@ -1375,7 +1349,7 @@ private:
     }
 
     __aicore__ inline void ComputeForwardMidpoint(int64_t batch, int64_t input_length, int64_t target_length,
-                                                   int64_t midpoint)
+                                                  int64_t midpoint)
     {
         inputLength_ = midpoint + 1;
         const int64_t state_count = 2 * target_length + 1;
@@ -1400,14 +1374,15 @@ private:
                 const int64_t next_start = band_start + band_count;
                 const int64_t next_remaining = midpoint - next_start + 1;
                 const int64_t next_count = next_remaining > 0 ?
-                                               (next_remaining < probBandRows_ ? next_remaining : probBandRows_) : 0;
+                                               (next_remaining < probBandRows_ ? next_remaining : probBandRows_) :
+                                               0;
                 const int64_t next_slot = slot ^ 1;
                 const int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
                 for (int64_t row = 0; row < band_count; ++row) {
                     UpdateForwardFrontier(frontier, state_count);
                     AdvanceAlphaBand<false, false>(alphaA_, alphaB_, batch, target_length, frontier + 1, false,
-                                                   probSlice_[slot_offset + row * probRowAlign_], row == 0,
-                                                   next_start, next_count, next_slot);
+                                                   probSlice_[slot_offset + row * probRowAlign_], row == 0, next_start,
+                                                   next_count, next_slot);
                     ++transition_steps;
                     RecenterPairedAlpha(state_count, state_align, transition_steps, center_scale);
                 }
@@ -1422,8 +1397,7 @@ private:
         BeginLoadProbSliceTo(1, batch, 0, numClasses_, 0);
         for (int64_t time = 1; time <= midpoint; ++time) {
             UpdateForwardFrontier(frontier, state_count);
-            AdvanceAlphaPingPong<false, false>(alphaA_, alphaB_, time, batch, target_length, frontier + 1,
-                                                false);
+            AdvanceAlphaPingPong<false, false>(alphaA_, alphaB_, time, batch, target_length, frontier + 1, false);
             ++transition_steps;
             RecenterPairedAlpha(state_count, state_align, transition_steps, center_scale);
         }
@@ -1445,7 +1419,7 @@ private:
         const int64_t vector_count = state_align - vector_start;
         if (UseCompactPredecessors(vector_count)) {
             CompactPredecessorLogAdd(alphaA_[vector_start], alphaB_[vector_start], alphaA_,
-                                      transitionIndex_[vector_start], transitionIndex2_[vector_start], vector_count);
+                                     transitionIndex_[vector_start], transitionIndex2_[vector_start], vector_count);
             return vector_start;
         }
         if (vector_start == 0 && vector_count == alphaAlign_) {
@@ -1460,8 +1434,8 @@ private:
         return vector_start;
     }
 
-    __aicore__ inline void AddReverseEmission(LocalTensor<TProb> prob_row, int64_t state_count,
-                                               int64_t state_align, int64_t vector_start)
+    __aicore__ inline void AddReverseEmission(LocalTensor<TProb> prob_row, int64_t state_count, int64_t state_align,
+                                              int64_t vector_start)
     {
         const int64_t active_count = state_count - vector_start;
         const int64_t vector_count = state_align - vector_start;
@@ -1475,8 +1449,8 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void InitializeReverse(LocalTensor<TProb> final_row, int64_t target_length,
-                                              int64_t state_count, int64_t state_align)
+    __aicore__ inline void InitializeReverse(LocalTensor<TProb> final_row, int64_t target_length, int64_t state_count,
+                                             int64_t state_align)
     {
         Duplicate(alphaA_, FLOAT_LOWEST, state_align);
         PipeBarrier<PIPE_V>();
@@ -1488,7 +1462,7 @@ private:
     }
 
     __aicore__ inline void ComputeBackwardSuffix(int64_t batch, int64_t input_length, int64_t target_length,
-                                                  int64_t midpoint)
+                                                 int64_t midpoint)
     {
         inputLength_ = input_length;
         const int64_t state_count = 2 * target_length + 1;
@@ -1509,8 +1483,8 @@ private:
             BeginLoadProbBand(band_start, batch, band_count, slot);
             EndLoadProbSlice(numClasses_);
             int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
-            InitializeReverse(probSlice_[slot_offset + (band_count - 1) * probRowAlign_], target_length,
-                              state_count, state_align);
+            InitializeReverse(probSlice_[slot_offset + (band_count - 1) * probRowAlign_], target_length, state_count,
+                              state_align);
             int64_t first_row = band_count - 2;
 
             while (true) {
@@ -1622,16 +1596,15 @@ private:
         DataCopyPad(tileGm_[offset + start], alphaA_[start], copy_params);
     }
 
-    __aicore__ inline float LoadStateHalo(int64_t slot, int64_t steps, int64_t& read_start,
-                                          int64_t& read_end)
+    __aicore__ inline float LoadStateHalo(int64_t slot, int64_t steps, int64_t& read_start, int64_t& read_end)
     {
         const int64_t band_size = alphaAlign_ / stateWorkerCount_;
         const int64_t band_start = stateWorker_ * band_size;
         const int64_t band_end = band_start + band_size;
-        const int64_t raw_start = reverseCore_ ? band_start :
-                                  (band_start > 2 * steps ? band_start - 2 * steps : 0);
+        const int64_t raw_start = reverseCore_ ? band_start : (band_start > 2 * steps ? band_start - 2 * steps : 0);
         const int64_t raw_end = reverseCore_ ?
-            (band_end + 2 * steps < alphaAlign_ ? band_end + 2 * steps : alphaAlign_) : band_end;
+                                    (band_end + 2 * steps < alphaAlign_ ? band_end + 2 * steps : alphaAlign_) :
+                                    band_end;
         read_start = raw_start / VECTOR_ALIGN * VECTOR_ALIGN;
         read_end = AlignUp(raw_end, VECTOR_ALIGN);
         if (read_end > alphaAlign_) {
@@ -1658,8 +1631,7 @@ private:
     __aicore__ inline void StateTileLogAdd(int64_t vector_start, int64_t vector_end)
     {
         const int64_t count = vector_end - vector_start;
-        if (count > 0 && count % VECTOR_ALIGN == 0 && 2 * count <= alphaAlign_ &&
-            2 * count / VECTOR_ALIGN <= 255) {
+        if (count > 0 && count % VECTOR_ALIGN == 0 && 2 * count <= alphaAlign_ && 2 * count / VECTOR_ALIGN <= 255) {
             // Pack both predecessor planes into the existing auxiliary arena.
             // Their independent exponentials then use one contiguous instruction.
             LocalTensor<float> a = alphaA_[vector_start];
@@ -1699,12 +1671,10 @@ private:
         Gather(aux_[vector_start], alphaA_, transitionIndex_[vector_start], 0, count);
         Gather(max_[vector_start], alphaA_, transitionIndex2_[vector_start], 0, count);
         PipeBarrier<PIPE_V>();
-        LogAddThree<false>(alphaA_[vector_start], aux_[vector_start], max_[vector_start],
-                           alphaB_[vector_start], count);
+        LogAddThree<false>(alphaA_[vector_start], aux_[vector_start], max_[vector_start], alphaB_[vector_start], count);
     }
 
-    __aicore__ inline void StateTileEmission(LocalTensor<TProb> prob_row,
-                                             int64_t vector_start, int64_t vector_end)
+    __aicore__ inline void StateTileEmission(LocalTensor<TProb> prob_row, int64_t vector_start, int64_t vector_end)
     {
         const int64_t count = vector_end - vector_start;
         if constexpr (std::is_same<TProb, half>::value) {
@@ -1716,16 +1686,18 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AdvanceStateTileStep(int64_t step, int64_t steps, int64_t step_base,
-                                               int64_t state_count, int64_t band_start, int64_t band_end,
-                                               LocalTensor<TProb> prob_row, bool add_emission)
+    __aicore__ inline void AdvanceStateTileStep(int64_t step, int64_t steps, int64_t step_base, int64_t state_count,
+                                                int64_t band_start, int64_t band_end, LocalTensor<TProb> prob_row,
+                                                bool add_emission)
     {
         const int64_t remaining = steps - step;
         int64_t vector_start = reverseCore_ ? band_start :
-            ((band_start > 2 * remaining ? band_start - 2 * remaining : 0) / VECTOR_ALIGN * VECTOR_ALIGN);
-        int64_t vector_end = reverseCore_ ?
-            AlignUp((band_end + 2 * remaining < alphaAlign_ ? band_end + 2 * remaining : alphaAlign_),
-                    VECTOR_ALIGN) : band_end;
+                                              ((band_start > 2 * remaining ? band_start - 2 * remaining : 0) /
+                                               VECTOR_ALIGN * VECTOR_ALIGN);
+        int64_t vector_end = reverseCore_ ? AlignUp((band_end + 2 * remaining < alphaAlign_ ? band_end + 2 * remaining :
+                                                                                              alphaAlign_),
+                                                    VECTOR_ALIGN) :
+                                            band_end;
         if (vector_end > alphaAlign_) {
             vector_end = alphaAlign_;
         }
@@ -1768,8 +1740,7 @@ private:
             int64_t band_step = 1;
             int64_t band_count = steps < probBandRows_ ? steps : probBandRows_;
             int64_t slot = 0;
-            int64_t band_time = reverseCore_ ? input_length - 1 - step_base - band_count :
-                                                    step_base + band_step;
+            int64_t band_time = reverseCore_ ? input_length - 1 - step_base - band_count : step_base + band_step;
             if (tile_index == 0) {
                 BeginLoadProbBand(band_time, firstBatch_, band_count, slot);
                 EndLoadProbSlice(numClasses_);
@@ -1778,11 +1749,13 @@ private:
                 const int64_t next_step = band_step + band_count;
                 const int64_t next_remaining = steps - next_step + 1;
                 const int64_t next_count = next_remaining > 0 ?
-                                               (next_remaining < probBandRows_ ? next_remaining : probBandRows_) : 0;
+                                               (next_remaining < probBandRows_ ? next_remaining : probBandRows_) :
+                                               0;
                 const int64_t next_slot = slot ^ 1;
                 if (next_count > 0) {
                     const int64_t next_time = reverseCore_ ?
-                        input_length - 1 - step_base - (next_step + next_count - 1) : step_base + next_step;
+                                                  input_length - 1 - step_base - (next_step + next_count - 1) :
+                                                  step_base + next_step;
                     BeginLoadProbBand(next_time, firstBatch_, next_count, next_slot);
                 }
                 const int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
@@ -1809,11 +1782,9 @@ private:
             const int64_t next_base = step_base + STATE_TILE_STEPS;
             if (next_base < total_steps) {
                 const int64_t remaining_steps = total_steps - next_base;
-                const int64_t next_steps = remaining_steps < STATE_TILE_STEPS ?
-                                               remaining_steps : STATE_TILE_STEPS;
+                const int64_t next_steps = remaining_steps < STATE_TILE_STEPS ? remaining_steps : STATE_TILE_STEPS;
                 const int64_t next_count = next_steps < probBandRows_ ? next_steps : probBandRows_;
-                const int64_t next_time = reverseCore_ ? input_length - 1 - next_base - next_count :
-                                                        next_base + 1;
+                const int64_t next_time = reverseCore_ ? input_length - 1 - next_base - next_count : next_base + 1;
                 BeginLoadProbBand(next_time, firstBatch_, next_count, 0);
             }
         } else {
@@ -1829,8 +1800,7 @@ private:
                     EndLoadProbSlice(numClasses_);
                     const int64_t next_time = reverseCore_ ? time - 1 : time + 1;
                     if (step < steps && (!reverseCore_ || next_time > midpoint)) {
-                        BeginLoadProbSliceTo(next_time, firstBatch_, 0, numClasses_,
-                                             (slot ^ 1) * probRowAlign_);
+                        BeginLoadProbSliceTo(next_time, firstBatch_, 0, numClasses_, (slot ^ 1) * probRowAlign_);
                     }
                 }
                 AdvanceStateTileStep(step, steps, step_base, state_count, band_start, band_end,
@@ -1844,8 +1814,7 @@ private:
         PublishStateBand(destination_slot);
     }
 
-    __aicore__ inline float CombineStateTiles(int64_t target_length,
-                                              int64_t forward_slot, int64_t reverse_slot)
+    __aicore__ inline float CombineStateTiles(int64_t target_length, int64_t forward_slot, int64_t reverse_slot)
     {
         const int64_t state_count = 2 * target_length + 1;
         const int64_t state_align = AlignUp(state_count, VECTOR_ALIGN);
@@ -1890,8 +1859,8 @@ private:
         if (active) {
             input_length = inputLengthsGm_.GetValue(firstBatch_);
             target_length = targetLengthsGm_.GetValue(firstBatch_);
-            pair_runtime = input_length >= PAIR_MIN_TIME && input_length <= timeStep_ &&
-                           target_length >= 2 && target_length <= maxTargetLength_;
+            pair_runtime = input_length >= PAIR_MIN_TIME && input_length <= timeStep_ && target_length >= 2 &&
+                           target_length <= maxTargetLength_;
             if (pair_runtime) {
                 midpoint = (input_length - 1) / 2;
                 total_steps = reverseCore_ ? input_length - 1 - midpoint : midpoint;
@@ -1899,11 +1868,14 @@ private:
                 const int64_t band_size = alphaAlign_ / stateWorkerCount_;
                 const int64_t band_start = stateWorker_ * band_size;
                 const int64_t band_end = band_start + band_size;
-                const int64_t span_start = reverseCore_ ? band_start :
-                    (band_start > 2 * STATE_TILE_STEPS ? band_start - 2 * STATE_TILE_STEPS : 0);
-                const int64_t span_end = reverseCore_ ?
-                    (band_end + 2 * STATE_TILE_STEPS < alphaAlign_ ?
-                         band_end + 2 * STATE_TILE_STEPS : alphaAlign_) : band_end;
+                const int64_t span_start = reverseCore_ ?
+                                               band_start :
+                                               (band_start > 2 * STATE_TILE_STEPS ? band_start - 2 * STATE_TILE_STEPS :
+                                                                                    0);
+                const int64_t span_end = reverseCore_ ? (band_end + 2 * STATE_TILE_STEPS < alphaAlign_ ?
+                                                             band_end + 2 * STATE_TILE_STEPS :
+                                                             alphaAlign_) :
+                                                        band_end;
                 const int64_t first_target = span_start / 2 < target_length ? span_start / 2 : target_length;
                 const int64_t end_target = span_end / 2 < target_length ? span_end / 2 : target_length;
                 LoadTargets(firstBatch_, target_length);
@@ -1914,8 +1886,7 @@ private:
                     InitializeReverse(probSlice_, target_length, state_count, alphaAlign_);
                 } else {
                     BeginLoadInitialProbs(firstBatch_, target_length);
-                    BuildStateMetadata(target_length, state_count, alphaAlign_, false,
-                                       first_target, end_target);
+                    BuildStateMetadata(target_length, state_count, alphaAlign_, false, first_target, end_target);
                     Duplicate(alphaA_, FLOAT_LOWEST, alphaAlign_);
                     PipeBarrier<PIPE_V>();
                     VToS();
@@ -1954,8 +1925,7 @@ private:
                 }
                 loss /= divisor;
             }
-            GlobalTensor<float> loss_dst = reduction_ == REDUCTION_NONE || batchSize_ == 1 ?
-                                            outputGm_ : tempLossGm_;
+            GlobalTensor<float> loss_dst = reduction_ == REDUCTION_NONE || batchSize_ == 1 ? outputGm_ : tempLossGm_;
             WriteOne(loss_dst, firstBatch_, loss);
         }
         if (reduction_ != REDUCTION_NONE && batchSize_ > 1) {
@@ -1976,8 +1946,8 @@ private:
         if (taskCount_ > 0) {
             input_length = inputLengthsGm_.GetValue(batch);
             target_length = targetLengthsGm_.GetValue(batch);
-            pair_runtime = input_length >= PAIR_MIN_TIME && input_length <= timeStep_ &&
-                           target_length >= 2 && target_length <= maxTargetLength_;
+            pair_runtime = input_length >= PAIR_MIN_TIME && input_length <= timeStep_ && target_length >= 2 &&
+                           target_length <= maxTargetLength_;
             if (pair_runtime) {
                 const int64_t midpoint = (input_length - 1) / 2;
                 if (reverseCore_) {
@@ -2023,7 +1993,7 @@ private:
     }
 
     __aicore__ inline int64_t AsymmetricMidpoint(int64_t input_length, int64_t reverse_task_count,
-                                                bool fused_runtime) const
+                                                 bool fused_runtime) const
     {
         const int64_t nominal = reverse_task_count * (input_length - 1) / (reverse_task_count + 1);
         return fused_runtime ? nominal - (reverse_task_count - 1) * (input_length - 1) / 24 : nominal;
@@ -2031,12 +2001,11 @@ private:
 
     __aicore__ inline bool CanPairRuntime(int64_t input_length, int64_t target_length) const
     {
-        return input_length >= VECTOR_ALIGN && input_length <= timeStep_ &&
-               target_length >= 2 && target_length <= maxTargetLength_;
+        return input_length >= VECTOR_ALIGN && input_length <= timeStep_ && target_length >= 2 &&
+               target_length <= maxTargetLength_;
     }
 
-    __aicore__ inline bool ForwardFusedGroupReady(int64_t batch, int64_t input_length,
-                                                   int64_t target_length)
+    __aicore__ inline bool ForwardFusedGroupReady(int64_t batch, int64_t input_length, int64_t target_length)
     {
         if (!fusedEligible_) {
             return false;
@@ -2046,35 +2015,33 @@ private:
         if (count <= 1) {
             return false;
         }
-        const int64_t first = batch < wide_batch_count ?
-                                  batch / count * count :
-                                  wide_batch_count + (batch - wide_batch_count) / count * count;
+        const int64_t first = batch < wide_batch_count ? batch / count * count :
+                                                         wide_batch_count + (batch - wide_batch_count) / count * count;
         for (int64_t task = 0; task < count; ++task) {
             const int64_t peer = first + task;
             if (peer == batch) {
                 continue;
             }
-            if (!CanPairRuntime(inputLengthsGm_.GetValue(peer),
-                                targetLengthsGm_.GetValue(peer))) {
+            if (!CanPairRuntime(inputLengthsGm_.GetValue(peer), targetLengthsGm_.GetValue(peer))) {
                 return false;
             }
         }
         return true;
     }
 
-    __aicore__ inline void BuildFusedReverseTaskMetadata(int64_t task, int64_t target_length,
-                                                         int64_t prob_offset, int64_t batch)
+    __aicore__ inline void BuildFusedReverseTaskMetadata(int64_t task, int64_t target_length, int64_t prob_offset,
+                                                         int64_t batch)
     {
         const int64_t state_offset = task * alphaAlign_;
         const int64_t state_count = 2 * target_length + 1;
         const uint32_t sentinel = static_cast<uint32_t>((state_offset + state_count) * sizeof(float));
         LoadTargets(batch, target_length);
         IndexProgression(fusedTransitionIndex_[state_offset].ReinterpretCast<int32_t>(),
-                                  static_cast<int32_t>((state_offset + 1) * sizeof(float)),
-                                  static_cast<int32_t>(sizeof(float)), alphaAlign_);
+                         static_cast<int32_t>((state_offset + 1) * sizeof(float)), static_cast<int32_t>(sizeof(float)),
+                         alphaAlign_);
         Duplicate(fusedTransitionIndex2_[state_offset], sentinel, alphaAlign_);
-        Duplicate(fusedGatherIndex_[state_offset],
-                  static_cast<uint32_t>((prob_offset + blank_) * sizeof(TProb)), alphaAlign_);
+        Duplicate(fusedGatherIndex_[state_offset], static_cast<uint32_t>((prob_offset + blank_) * sizeof(TProb)),
+                  alphaAlign_);
         VToS();
         for (int64_t state = state_count - 1; state < alphaAlign_; ++state) {
             fusedTransitionIndex_.SetValue(state_offset + state, sentinel);
@@ -2083,12 +2050,12 @@ private:
         for (int64_t target_id = 0; target_id < target_length; ++target_id) {
             const int64_t state = 2 * target_id + 1;
             fusedGatherIndex_.SetValue(state_offset + state,
-                static_cast<uint32_t>((prob_offset + label) * sizeof(TProb)));
+                                       static_cast<uint32_t>((prob_offset + label) * sizeof(TProb)));
             if (target_id + 1 < target_length) {
                 const int64_t next_label = static_cast<int64_t>(targets_.GetValue(target_id + 1));
                 if (label != next_label) {
                     fusedTransitionIndex2_.SetValue(state_offset + state,
-                        static_cast<uint32_t>((state_offset + state + 2) * sizeof(float)));
+                                                    static_cast<uint32_t>((state_offset + state + 2) * sizeof(float)));
                 }
                 label = next_label;
             }
@@ -2096,8 +2063,7 @@ private:
         SToV();
     }
 
-    __aicore__ inline void BuildFusedReverseTaskMetadata(int64_t task, int64_t target_length,
-                                                         int64_t prob_offset)
+    __aicore__ inline void BuildFusedReverseTaskMetadata(int64_t task, int64_t target_length, int64_t prob_offset)
     {
         BuildFusedReverseTaskMetadata(task, target_length, prob_offset, firstBatch_ + task);
     }
@@ -2128,14 +2094,11 @@ private:
             Gather(fusedMax_, fusedAlphaA_, fusedTransitionIndex2_, 0, state_span);
         }
         PipeBarrier<PIPE_V>();
-        LogAddThree<false>(fusedAlphaA_, fusedAux_, fusedMax_, fusedAlphaB_, state_span,
-                           state_span == fusedStateSpan_, state_span != fusedStateSpan_);
+        LogAddThree<false>(fusedAlphaA_, fusedAux_, fusedMax_, fusedAlphaB_, state_span, state_span == fusedStateSpan_,
+                           state_span != fusedStateSpan_);
     }
 
-    __aicore__ inline void FusedReverseLogAdd()
-    {
-        FusedReverseLogAdd(fusedStateSpan_);
-    }
+    __aicore__ inline void FusedReverseLogAdd() { FusedReverseLogAdd(fusedStateSpan_); }
 
     __aicore__ inline void AddFusedReverseEmission(int64_t slot, int64_t state_span)
     {
@@ -2148,11 +2111,11 @@ private:
             const uint8_t repeats = static_cast<uint8_t>(state_span / VECTOR_ALIGN);
             const UnaryRepeatParams axpy_params(1, 1, DEFAULT_REPEAT_STRIDE, HALF_DEFAULT_REPEAT_STRIDE);
             if (state_span % (2 * VECTOR_ALIGN) == VECTOR_ALIGN) {
-                Axpy<float, TProb, false>(fusedAlphaA_, gathered, static_cast<TProb>(1.0f), full_fp32_mask,
-                                          repeats, axpy_params);
+                Axpy<float, TProb, false>(fusedAlphaA_, gathered, static_cast<TProb>(1.0f), full_fp32_mask, repeats,
+                                          axpy_params);
             } else {
-                Axpy<float, TProb, true>(fusedAlphaA_, gathered, static_cast<TProb>(1.0f), full_fp32_mask,
-                                         repeats, axpy_params);
+                Axpy<float, TProb, true>(fusedAlphaA_, gathered, static_cast<TProb>(1.0f), full_fp32_mask, repeats,
+                                         axpy_params);
             }
         } else {
             Gather(fusedAlphaB_, row, fusedGatherIndex_, 0, state_span);
@@ -2162,10 +2125,7 @@ private:
         PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AddFusedReverseEmission(int64_t slot)
-    {
-        AddFusedReverseEmission(slot, fusedStateSpan_);
-    }
+    __aicore__ inline void AddFusedReverseEmission(int64_t slot) { AddFusedReverseEmission(slot, fusedStateSpan_); }
 
     __aicore__ inline bool CanFuseReverseRuntime(int64_t& input_length, int64_t& target_length)
     {
@@ -2179,8 +2139,7 @@ private:
         }
         for (int64_t task = 1; task < taskCount_; ++task) {
             const int64_t batch = firstBatch_ + task;
-            if (inputLengthsGm_.GetValue(batch) != input_length ||
-                targetLengthsGm_.GetValue(batch) != target_length) {
+            if (inputLengthsGm_.GetValue(batch) != input_length || targetLengthsGm_.GetValue(batch) != target_length) {
                 return false;
             }
         }
@@ -2203,10 +2162,8 @@ private:
         return true;
     }
 
-    __aicore__ inline void BeginLoadFusedRaggedProbRow(const int64_t ordered_batches[4],
-                                                        const int64_t input_lengths[4],
-                                                        const int64_t reverse_steps[4],
-                                                        int64_t step, int64_t slot)
+    __aicore__ inline void BeginLoadFusedRaggedProbRow(const int64_t ordered_batches[4], const int64_t input_lengths[4],
+                                                       const int64_t reverse_steps[4], int64_t step, int64_t slot)
     {
         VToMte2();
         const uint32_t row_bytes = static_cast<uint32_t>(numClasses_ * sizeof(TProb));
@@ -2216,14 +2173,13 @@ private:
             if (step < reverse_steps[task]) {
                 const int64_t time = input_lengths[task] - 1 - step;
                 const int64_t offset = (time * batchSize_ + ordered_batches[task]) * numClasses_;
-                DataCopyPad(fusedProbSlice_[slot * fusedProbSpan_ + task * probRowAlign_],
-                            logProbsGm_[offset], copy_params, pad_params);
+                DataCopyPad(fusedProbSlice_[slot * fusedProbSpan_ + task * probRowAlign_], logProbsGm_[offset],
+                            copy_params, pad_params);
             }
         }
     }
 
-    __aicore__ inline void ComputeFusedBackwardRagged(const int64_t input_lengths[4],
-                                                       const int64_t target_lengths[4])
+    __aicore__ inline void ComputeFusedBackwardRagged(const int64_t input_lengths[4], const int64_t target_lengths[4])
     {
         int64_t ordered_batches[4] = {0, 0, 0, 0};
         int64_t ordered_input_lengths[4] = {0, 0, 0, 0};
@@ -2248,8 +2204,8 @@ private:
             max_steps = max_steps > steps ? max_steps : steps;
         }
         for (int64_t task = 0; task < taskCount_; ++task) {
-            BuildFusedReverseTaskMetadata(task, ordered_target_lengths[task],
-                                          task * probRowAlign_, ordered_batches[task]);
+            BuildFusedReverseTaskMetadata(task, ordered_target_lengths[task], task * probRowAlign_,
+                                          ordered_batches[task]);
         }
         Duplicate(fusedAlphaA_, FLOAT_LOWEST, fusedStateSpan_);
         PipeBarrier<PIPE_V>();
@@ -2287,8 +2243,8 @@ private:
                         published = true;
                     }
                     DataCopyParams copy_params{1, static_cast<uint16_t>(alphaAlign_ * sizeof(float)), 0, 0};
-                    DataCopyPad(midpointGm_[ordered_batches[task] * alphaAlign_],
-                                fusedAlphaA_[task * alphaAlign_], copy_params);
+                    DataCopyPad(midpointGm_[ordered_batches[task] * alphaAlign_], fusedAlphaA_[task * alphaAlign_],
+                                copy_params);
                 }
             }
             if (published) {
@@ -2358,19 +2314,19 @@ private:
                 if (CanFuseRaggedRuntime(input_lengths, target_lengths)) {
                     ComputeFusedBackwardRagged(input_lengths, target_lengths);
                 } else {
-                for (int64_t task = 0; task < taskCount_; ++task) {
-                    const int64_t batch = firstBatch_ + task;
-                    const int64_t input_length = inputLengthsGm_.GetValue(batch);
-                    const int64_t target_length = targetLengthsGm_.GetValue(batch);
-                    if (CanPairRuntime(input_length, target_length)) {
-                        const int64_t midpoint = AsymmetricMidpoint(input_length, taskCount_, false);
-                        ComputeBackwardSuffix(batch, input_length, target_length, midpoint);
-                        WriteMidpoint(batch, AlignUp(2 * target_length + 1, VECTOR_ALIGN));
-                        if (task + 1 < taskCount_) {
-                            Mte3ToV();
+                    for (int64_t task = 0; task < taskCount_; ++task) {
+                        const int64_t batch = firstBatch_ + task;
+                        const int64_t input_length = inputLengthsGm_.GetValue(batch);
+                        const int64_t target_length = targetLengthsGm_.GetValue(batch);
+                        if (CanPairRuntime(input_length, target_length)) {
+                            const int64_t midpoint = AsymmetricMidpoint(input_length, taskCount_, false);
+                            ComputeBackwardSuffix(batch, input_length, target_length, midpoint);
+                            WriteMidpoint(batch, AlignUp(2 * target_length + 1, VECTOR_ALIGN));
+                            if (task + 1 < taskCount_) {
+                                Mte3ToV();
+                            }
                         }
                     }
-                }
                 }
             }
         } else {
@@ -2379,8 +2335,7 @@ private:
             pair_runtime = CanPairRuntime(input_length, forward_target_length);
             if (pair_runtime) {
                 const int64_t reverse_task_count = AsymmetricReverseTaskCount(forward_batch);
-                const bool fused_runtime = ForwardFusedGroupReady(forward_batch, input_length,
-                                                                    forward_target_length);
+                const bool fused_runtime = ForwardFusedGroupReady(forward_batch, input_length, forward_target_length);
                 const int64_t midpoint = AsymmetricMidpoint(input_length, reverse_task_count, fused_runtime);
                 ComputeForwardMidpoint(forward_batch, input_length, forward_target_length, midpoint);
             } else {
@@ -2450,8 +2405,7 @@ private:
     __aicore__ inline float ComputeBatch(int64_t batch, int64_t input_length, int64_t target_length)
     {
         inputLength_ = input_length;
-        if (input_length < 0 || input_length > timeStep_ || target_length < 0 ||
-            target_length > maxTargetLength_) {
+        if (input_length < 0 || input_length > timeStep_ || target_length < 0 || target_length > maxTargetLength_) {
             return zeroInfinity_ != 0 ? 0.0f : INFINITY;
         }
         if (input_length == 0) {
@@ -2537,13 +2491,14 @@ private:
                     const int64_t next_start = band_start + band_count;
                     const int64_t next_remaining = input_length - next_start;
                     const int64_t next_count = next_remaining > 0 ?
-                                                   (next_remaining < probBandRows_ ? next_remaining : probBandRows_) : 0;
+                                                   (next_remaining < probBandRows_ ? next_remaining : probBandRows_) :
+                                                   0;
                     const int64_t next_slot = slot ^ 1;
                     const int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
                     for (int64_t row = 0; row < band_count; ++row) {
                         AdvanceAlphaBand<STABLE, true>(alphaA_, alphaB_, batch, target_length, 3, exact_mode,
-                                               probSlice_[slot_offset + row * probRowAlign_], row == 0,
-                                               next_start, next_count, next_slot);
+                                                       probSlice_[slot_offset + row * probRowAlign_], row == 0,
+                                                       next_start, next_count, next_slot);
                     }
                     band_start = next_start;
                     band_count = next_count;
@@ -2552,8 +2507,7 @@ private:
             } else {
                 for (int64_t time = 1; time < input_length; ++time) {
                     if (probPingPong_ != 0 && input_length > 2) {
-                        AdvanceAlphaPingPong<STABLE, true>(alphaA_, alphaB_, time, batch, target_length, 3,
-                                                          exact_mode);
+                        AdvanceAlphaPingPong<STABLE, true>(alphaA_, alphaB_, time, batch, target_length, 3, exact_mode);
                     } else {
                         AdvanceAlpha<STABLE, true>(alphaA_, alphaB_, time, batch, target_length, 3, exact_mode);
                     }
@@ -2569,7 +2523,8 @@ private:
                     const int64_t next_start = band_start + band_count;
                     const int64_t next_remaining = input_length - next_start;
                     const int64_t next_count = next_remaining > 0 ?
-                                                   (next_remaining < probBandRows_ ? next_remaining : probBandRows_) : 0;
+                                                   (next_remaining < probBandRows_ ? next_remaining : probBandRows_) :
+                                                   0;
                     const int64_t next_slot = slot ^ 1;
                     const int64_t slot_offset = slot * probBandRows_ * probRowAlign_;
                     for (int64_t row = 0; row < band_count; ++row) {
@@ -2582,9 +2537,8 @@ private:
                             }
                         }
                         AdvanceAlphaBand<STABLE, false>(alphaA_, alphaB_, batch, target_length, frontier + 1,
-                                                        exact_mode,
-                                                probSlice_[slot_offset + row * probRowAlign_], row == 0,
-                                                next_start, next_count, next_slot);
+                                                        exact_mode, probSlice_[slot_offset + row * probRowAlign_],
+                                                        row == 0, next_start, next_count, next_slot);
                     }
                     band_start = next_start;
                     band_count = next_count;
@@ -2602,8 +2556,8 @@ private:
                     }
                     const int64_t active_count = frontier + 1;
                     if (probPingPong_ != 0 && input_length > 2) {
-                        AdvanceAlphaPingPong<STABLE, false>(alphaA_, alphaB_, time, batch, target_length,
-                                                           active_count, exact_mode);
+                        AdvanceAlphaPingPong<STABLE, false>(alphaA_, alphaB_, time, batch, target_length, active_count,
+                                                            exact_mode);
                     } else {
                         AdvanceAlpha<STABLE, false>(alphaA_, alphaB_, time, batch, target_length, active_count,
                                                     exact_mode);
@@ -2614,8 +2568,7 @@ private:
         return FinalLoss<STABLE>(alphaA_, target_length, input_length > 1);
     }
 
-    __aicore__ inline float RetryStableIfNaN(float loss, int64_t batch, int64_t input_length,
-                                              int64_t target_length)
+    __aicore__ inline float RetryStableIfNaN(float loss, int64_t batch, int64_t input_length, int64_t target_length)
     {
         if (loss == loss) {
             return loss;
@@ -2667,8 +2620,7 @@ private:
     GlobalTensor<float> midpointGm_;
     GlobalTensor<float> tileGm_;
 
-    using ArenaStorage = typename std::conditional<NO_PIPE_COMPILED,
-                                                   EmptyArenaStorage, TBuf<TPosition::VECCALC>>::type;
+    using ArenaStorage = typename std::conditional<NO_PIPE_COMPILED, EmptyArenaStorage, TBuf<TPosition::VECCALC>>::type;
     ArenaStorage arenaBuf_;
     ArenaStorage fusedBuf_;
 
