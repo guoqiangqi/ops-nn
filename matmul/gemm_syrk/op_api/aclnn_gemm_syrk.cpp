@@ -16,6 +16,7 @@
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "level0/muls.h"
 #include "level0/zero_op.h"
 #include "gemm_syrk.h"
@@ -97,15 +98,7 @@ static bool IsSameShape(const Shape& lhs, const Shape& rhs)
     return true;
 }
 
-// 判定张量的 (viewShape, viewStrides, viewOffset) 描述符能否作为线性(ND)存储上的
-// 合法视图被接受。非连续张量即以该三元组描述(见 docs/zh/context/non_contiguous_tensor.md)，
-// 其排布的物化与正确性由后续 l0op::Contiguous 统一兜底，故此处不以"是否连续"为准入门槛：
-//   - 拒绝 FRACTAL_NZ：分形存储无行主序 shape/stride 表示，无法物化；
-//   - 描述符须自洽：stride 数组与 viewShape 维度数一致，维度与 stride 均非负；
-//   - 容量校验仅在调用方显式声明了 storage（storageShape != viewShape）时才进行：
-//     storageDims 缺省时框架把 storageShape 取作 viewShape，它不携带真实 buffer 容量，
-//     据其判越界会把 (shape, stride, offset) 形式的合法非连续张量误拦。
-static bool IsAcceptableLinearView(const aclTensor* tensor)
+static bool IsNdLayout(const aclTensor* tensor)
 {
     if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         return false;
@@ -130,14 +123,14 @@ static bool IsAcceptableLinearView(const aclTensor* tensor)
         return true; // 空张量不访问数据, 调用侧已按 no-op 处理
     }
     if (IsSameShape(tensor->GetStorageShape(), viewShape)) {
-        return true; // storageDims 缺省(框架取 storageShape=viewShape), 无真实容量信息
+        return true; // storageDims 缺省(框架取 storageShape=viewShape), 无真实容量信息, 避免storage_dim=nullprt被拦截
     }
     return tensor->GetStorageShape().GetShapeSize() > maxOffset;
 }
 
 static aclnnStatus CheckFormat(const GemmSyrkParams& params)
 {
-    if (!IsAcceptableLinearView(params.a)) {
+    if (!IsNdLayout(params.a)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "a must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
                 op::ToString(params.a->GetViewShape()).GetString(),
@@ -145,7 +138,7 @@ static aclnnStatus CheckFormat(const GemmSyrkParams& params)
                 op::ToString(params.a->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!IsAcceptableLinearView(params.cRef)) {
+    if (!IsNdLayout(params.cRef)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "c must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
                 op::ToString(params.cRef->GetViewShape()).GetString(),
@@ -246,6 +239,11 @@ static aclnnStatus GemmSyrkGetWorkspaceSizeCommon(const GemmSyrkParams& params, 
     auto aContig = l0op::Contiguous(params.a, executor);
     CHECK_RET(aContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto cContig = l0op::Contiguous(params.cRef, executor);
+    CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    aContig = l0op::ReFormat(aContig, op::Format::FORMAT_ND, executor);
+    CHECK_RET(aContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    cContig = l0op::ReFormat(cContig, op::Format::FORMAT_ND, executor);
     CHECK_RET(cContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     if (k == 0 || alphaValue == 0.0F) {
