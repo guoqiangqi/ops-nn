@@ -123,8 +123,8 @@ const aclTensor* PrepareInput(const aclTensor* input, aclOpExecutor* executor)
     if (input == nullptr) {
         return nullptr;
     }
-    // Empty reductions are consumed by the vector-only kernel path.
-    auto contiguousInput = input->IsEmpty() ? input : l0op::Contiguous(input, executor);
+    // Normalize metadata for zero-element views before shape inference.
+    auto contiguousInput = l0op::Contiguous(input, executor);
     if (contiguousInput == nullptr || contiguousInput->GetStorageFormat() == Format::FORMAT_ND) {
         return contiguousInput;
     }
