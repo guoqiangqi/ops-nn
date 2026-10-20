@@ -113,7 +113,7 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | 图模式调用 | [test_geir_inplace_sub](./examples/test_geir_inplace_sub.cpp) | 通过[算子IR](./op_graph/inplace_sub_proto.h)构图方式调用InplaceSub算子。 |
 
-运行Ascend 950图模式样例前，请安装CANN Toolkit和包含本算子的算子包，加载目标CANN的`bin/setenv.bash`，并进入本仓库根目录。环境准备与安装步骤见[算子调用指导](../../docs/zh/invocation/quick_op_invocation.md)。
+运行<term>Ascend 950PR&950DT系列产品</term>的图模式样例前，请安装CANN Toolkit和包含本算子的算子包，加载目标CANN的`bin/setenv.bash`，并进入本仓库根目录。环境准备与安装步骤见[算子调用指导](../../docs/zh/invocation/quick_op_invocation.md)。
 
 ```bash
 bash build.sh -j8 --run_example inplace_sub graph --soc=ascend950

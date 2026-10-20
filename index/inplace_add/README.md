@@ -123,12 +123,20 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
-| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph与数值校验；样例覆盖FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32。 |
+| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构图方式调用InplaceAdd算子，支持FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32输入。 |
 
-运行Ascend 950图模式样例前，请安装CANN Toolkit和包含本算子的算子包，加载目标CANN的`bin/setenv.bash`，并进入本仓库根目录。环境准备与安装步骤见[算子调用指导](../../docs/zh/invocation/quick_op_invocation.md)。
+运行<term>Ascend 950PR&950DT系列产品</term>的图模式样例前，请安装CANN Toolkit和包含本算子的算子包，加载目标CANN的`bin/setenv.bash`，并进入本仓库根目录。环境准备与安装步骤见[算子调用指导](../../docs/zh/invocation/quick_op_invocation.md)。
 
 ```bash
 bash build.sh -j8 --run_example inplace_add graph --soc=ascend950
 ```
 
 该命令编译并运行`build/test_geir_inplace_add`。算子实现来自已安装的算子包；修改算子源码后，应先按[构建指导](../../docs/zh/install/build.md)完成构建和安装，再执行样例。
+
+样例默认使用FLOAT输入，也可通过第一个参数选择数据类型：
+
+```bash
+for dtype in float float16 bfloat16 int8 uint8 int32; do
+    ./build/test_geir_inplace_add "$dtype" || exit 1
+done
+```
