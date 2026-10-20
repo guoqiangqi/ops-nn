@@ -305,37 +305,15 @@ static TilingSchedule MakeSchedule(int64_t totalNum, int64_t totalBytes, int64_t
     return schedule;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    if (coreNum == 0) {
-        coreNum = ascendcPlatform.GetCoreNumAic();
-    }
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-    return ge::GRAPH_SUCCESS;
-}
-
 static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    // Reuse CANN platform utilities; assign workspace once after successful tiling.
+    const uint64_t ubSize = Ops::Base::GetUbSize(context);
+    int64_t coreNum = Ops::Base::GetAivCoreNum(context);
+    if (coreNum == 0) {
+        coreNum = Ops::Base::GetAicCoreNum(context);
+    }
+    OP_CHECK_IF(ubSize == 0 || coreNum == 0, OP_LOGE(context, "Invalid UB size or available core count"),
                 return ge::GRAPH_FAILED);
 
     InplaceUpdateTilingData* tiling = context->GetTilingData<InplaceUpdateTilingData>();
