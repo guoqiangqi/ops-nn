@@ -18,7 +18,7 @@
 //     不读属性）；
 //   - rank-0 标量拒绝（契约 rank 1–8）：GE 图管线会把 rank-0 规整为 (1) 后才到
 //     tiling，动态执行期须在此拦截（GEIR L2 负向 dimval 场景）。
-//   - 输入/输出 ND format、声明输出 shape 与输入的一致性在此校验；
+//   - 输入/输出 ND format 在此校验；原始图声明由 op_graph 的 Verify 校验。
 //     dtype 推导位于 op_graph，属性值域校验由 tiling 承载。
 //
 // CONTENTS:
@@ -40,24 +40,6 @@ namespace ops {
 static constexpr size_t INPUT_X_IDX = 0;
 static constexpr size_t OUTPUT_Y_IDX = 0;
 static constexpr size_t MAX_INPUT_RANK = 8;
-
-static bool DeclaredShapeCompatible(const gert::Shape& declared, const gert::Shape& inputShape)
-{
-    if (declared.GetDimNum() == 0U || Ops::Base::IsUnknownRank(declared) || Ops::Base::IsUnknownRank(inputShape)) {
-        return true;
-    }
-    if (declared.GetDimNum() != inputShape.GetDimNum()) {
-        return false;
-    }
-    for (size_t index = 0U; index < inputShape.GetDimNum(); ++index) {
-        const int64_t inputDim = inputShape.GetDim(index);
-        const int64_t outputDim = declared.GetDim(index);
-        if (inputDim >= 0 && outputDim >= 0 && inputDim != outputDim) {
-            return false;
-        }
-    }
-    return true;
-}
 
 static bool IsSupportedFormat(const gert::CompileTimeTensorDesc& desc)
 {
@@ -96,9 +78,6 @@ static ge::graphStatus InferShape4L2Normalize(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
     OP_CHECK_IF(!IsSupportedFormat(*inputDesc) || !IsSupportedFormat(*outputDesc),
                 OP_LOGE(context, "x and y must use ND format."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!DeclaredShapeCompatible(*output_shape, *input_shape),
-                OP_LOGE(context, "Declared y shape must match x shape."), return ge::GRAPH_FAILED);
-
     // 动态 rank 使用框架标准标记透传，避免把 {-2} 当成普通的一维 shape 参与后续 rank 校验。
     if (Ops::Base::IsUnknownRank(*input_shape)) {
         Ops::Base::SetUnknownRank(*output_shape);
