@@ -128,8 +128,9 @@ static ge::graphStatus CheckPermForTransposeBatchMatMul(const TypedContinuousVec
 
     const auto perm_x2_attr = perm_x2.GetData();
     auto check_perm_x2 = (*perm_x2_attr == 0 && *(perm_x2_attr + 1) == 1 && *(perm_x2_attr + 2) == 2) ||
-                         (*perm_x2_attr == 0 && *(perm_x2_attr + 1) == 2 && *(perm_x2_attr + 2) == 1);
-    CHECK(!check_perm_x2, CUBE_INNER_ERR_REPORT("TBMM", "[InferShape] perm_x2 should be {0, 1, 2} or {0, 2, 1}"),
+                         (*perm_x2_attr == 0 && *(perm_x2_attr + 1) == 2 && *(perm_x2_attr + 2) == 1) ||
+                         (*perm_x2_attr == 1 && *(perm_x2_attr + 1) == 0 && *(perm_x2_attr + 2) == 2);
+    CHECK(!check_perm_x2, CUBE_INNER_ERR_REPORT("TBMM", "[InferShape] perm_x2 should be {0, 1, 2}, {0, 2, 1} or {1, 0, 2}"),
           return ge::GRAPH_FAILED);
 
     const auto perm_y_attr = perm_y.GetData();

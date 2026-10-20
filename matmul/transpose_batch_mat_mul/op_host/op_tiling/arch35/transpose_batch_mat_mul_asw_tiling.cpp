@@ -111,8 +111,15 @@ ge::graphStatus TransposeBatchMatMulAswTiling::DoOpTiling()
     }
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     GetTransposeBatchMatMulInfo();
-    // AB非连续收编场景: x2为批次居中(nbk)非连续转置视图, batch作为内轴迭代
-    if (transBatchB_) {
+    // kbn(permX2=[1,0,2])仅3510系列ND tensor-api注册模板, 其余arch/NZ权重无对应tiling key组合
+    if (permX2_ == TBMMPermX2::PERM_X2_1_0_2 &&
+        (compileInfo_.npuArch != NpuArch::DAV_3510 || args_.bFormat == ge::FORMAT_FRACTAL_NZ)) {
+        CUBE_INNER_ERR_REPORT(args_.opName,
+                              "permX2=[1,0,2] (kbn non-contiguous B) is only supported on DAV_3510 with ND format.");
+        return ge::GRAPH_FAILED;
+    }
+    // AB非连续收编场景: x2为批次居中(nbk/kbn)非连续视图, batch作为内轴迭代
+    if (transBatchB_ != 0) {
         runInfo_.innerBatch = batchInfo_->batchC;
     }
     CheckApiLevelAndModel();
@@ -137,6 +144,8 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     } else if ((bPerm[BATCH_IDX] == 0L) && (bPerm[M_IDX] == NUM_TWO) && (bPerm[KA_IDX] == 1L)) {
         permX2_ = TBMMPermX2::PERM_X2_0_2_1;
+    } else if ((bPerm[BATCH_IDX] == 1L) && (bPerm[M_IDX] == 0L) && (bPerm[KA_IDX] == NUM_TWO)) {
+        permX2_ = TBMMPermX2::PERM_X2_1_0_2; // kbn: x2实际存储(k,b,n), n连续
     }
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());
     if ((yPerm[BATCH_IDX] == 0L) && (yPerm[M_IDX] == 1L) && (yPerm[KA_IDX] == NUM_TWO)) {
@@ -153,11 +162,17 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
         OP_LOGW(args_.opName, "permY=[0,1,2] is exclusive with batchSplitFactor>1, fallback to permY=[1,0,2].");
         permY_ = TBMMPermY::PERM_Y_1_0_2;
     }
-    // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合;
-    // InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
+    // 检测x2批次居中非连续视图:
+    // - kbn(permX2=[1,0,2]): perm直接推导, x2为(k,b,n)存储形状(连续), 无需stride检测
+    // - nbk(permX2=[0,2,1]): 换轴视图(b,n,k)stride降序索引{1,0,2}检测;
+    //   InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
     bool isBTransNonContiguous = context_->InputIsView(1UL) &&
                                  matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
-    transBatchB_ = isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1;
+    if (permX2_ == TBMMPermX2::PERM_X2_1_0_2) {
+        transBatchB_ = 2U; // kbn: 存储(k,b,n), n连续, Blaze运行期ND模式布局
+    } else {
+        transBatchB_ = (isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1) ? 1U : 0U; // nbk
+    }
     transBatchC_ = permY_ == TBMMPermY::PERM_Y_0_1_2;
 }
 
@@ -183,7 +198,7 @@ ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tilin
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
-    tilingData.transBatchB = transBatchB_ ? 1U : 0U;
+    tilingData.transBatchB = transBatchB_;
     tilingData.transBatchC = transBatchC_ ? 1U : 0U;
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }

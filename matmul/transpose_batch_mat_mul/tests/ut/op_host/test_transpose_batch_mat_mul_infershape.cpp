@@ -751,6 +751,41 @@ TEST_F(TransposeBatchMatMulInferShape, PermX2_021)
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
 }
 
+// perm_x2={1,0,2}: x2为kbn批次居中自然B存储形状(k,b,n), k=input[0], b=input[1], n=input[2]
+TEST_F(TransposeBatchMatMulInferShape, PermX2_102)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
+
+    // x1={16,32,512}(b,m,k), x2={512,16,128}(k,b,n), perm_x2={1,0,2}
+    // After transpose: x1={16,32,512}, x2={16,512,128}
+    // k=512, batch=16, m=32, n=128
+    // perm_y={1,0,2}: [batch,m,n] -> [m,batch,n]
+    gert::Shape x1_shape = {16, 32, 512};
+    gert::Shape x2_shape = {512, 16, 128};
+    gert::Shape expect_output_shape = {32, 16, 128};
+
+    gert::Shape output_shape = {};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x1_shape, &x2_shape, nullptr, nullptr})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"perm_x1", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({0, 1, 2})},
+                                  {"perm_x2", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"perm_y", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>({1, 0, 2})},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expect_output_shape));
+}
+
 // 覆盖 line 128: invalid perm_y error return (perm_y should be {1,0,2})
 TEST_F(TransposeBatchMatMulInferShape, InvalidPermY)
 {
