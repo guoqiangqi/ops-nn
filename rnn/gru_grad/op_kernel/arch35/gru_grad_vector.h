@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file gru_grad_a5_vector.h
- * \brief AIV 段：FP32 门控梯度链 + 偏置规约 + A5 新增的转置物化与输出回投。
+ * \file gru_grad_vector.h
+ * \brief AIV 段：FP32 门控梯度链 + 偏置规约 + 转置物化与输出回投。
  *
- * 本文件被 #include 进 GruGradA5Kernel<DTYPE> 类体（沿用基线 gru_grad_vector.h 的组织方式）。
- * 相对 A2/A3 基线的差异：
+ * 本文件被 #include 进 GruGradKernel<DTYPE> 类体（沿用基线 gru_grad_vector.h 的组织方式）。
+ * 相对基线实现的差异：
  *  1. CopyInRow/CopyOutRow 的 UB 行距修复：多行搬运的 UB 侧行距按 32B 块表达
  *     （DataCopyPad UB 侧 stride 单位为 32B 块，dav_c310/kernel_operator_data_copy_impl.h 实证）。
  *     blockLen 32B 对齐时走单次多行快路径（srcStride/dstStride = (行距-块长)/32 块）；
@@ -670,7 +670,7 @@ __aicore__ inline void VecProcessBand()
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t hAb = this->H / 2;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
-    // A5: bias 累加器清零 + 安全校验（H≤512 时 2048+6hA≤5120<allocLength=4096 不成立,
+    // bias 累加器清零 + 安全校验（H≤512 时 2048+6hA≤5120<allocLength=4096 不成立,
     // 需 hA≤448; 对 H>448 弃用本路径, ProcessBiasReduce 兜底）
     const bool biasInline = this->tiling->isBias == 1 && (2048 + 6 * hA) <= this->allocLength;
     if (biasInline) {
@@ -682,7 +682,7 @@ __aicore__ inline void VecProcessBand()
                              0);
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
-    // A5: 首步 bias 累积（在 Tail 覆写 ubTmp2 前执行, staging 仍有效）
+    // 首步 bias 累积（在 Tail 覆写 ubTmp2 前执行, staging 仍有效）
     if (biasInline && mCnt > 0) {
         const int64_t biasCnt0 = 3 * hA;
         for (int64_t r = 0; r < mCnt; ++r) {
@@ -818,7 +818,7 @@ __aicore__ inline void VecProcessBand()
             }
             SyncM3toV();
         }
-        // A5: bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
+        // bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
         // 位于 SyncM3toV(MTE3 已读完 staging)与 V2C(S 管不等 V 管)之间,
         // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
         if (biasInline && mCnt > 0) {

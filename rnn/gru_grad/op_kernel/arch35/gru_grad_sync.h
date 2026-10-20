@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file gru_grad_a5_sync.h
- * \brief A5 (dav_3510) GRU 反向跨核/核内同步控制面。
+ * \file gru_grad_sync.h
+ * \brief GRU 反向（dav_3510）跨核/核内同步控制面。
  *
  * 无 KFC 后全部同步显式化。语义依据 ascendc-regbase-best-practice RNN 范式
  * references/rnn-cv-sync-rounds.md（MEASURED，真机三配对实测），六条纪律逐条落地：
@@ -25,14 +25,14 @@
  *  - C->V：普通 set/wait，AIC set 一次、双 AIV 都能等到（PIPE_FIX 发射）。
  *  - V->C：栅栏语义，双 AIV 都 set、AIC 消费一次（PIPE_MTE3 发射 / PIPE_M 等待）。
  */
-#ifndef _GRU_GRAD_A5_SYNC_H_
-#define _GRU_GRAD_A5_SYNC_H_
+#ifndef _GRU_GRAD_ARCH35_SYNC_H_
+#define _GRU_GRAD_ARCH35_SYNC_H_
 
 #include "kernel_operator.h"
 
 namespace ggsync {
 
-// 跨核事件 ID（与 A2/A3 基线 gru_grad.h 的 SYNC_AIC_AIV_FLAG/SYNC_AIV_AIC_FLAG 同值，便于对照）
+// 跨核事件 ID（与基线实现的 SYNC_* 同值，便于对照）
 constexpr uint16_t FLAG_C2V = 8;  // cube -> vector：dhPrevF32 就绪
 constexpr uint16_t FLAG_V2C = 9;  // vector -> cube：dGi/dGh/hPrevWs 步切片就绪（栅栏）
 constexpr uint16_t FLAG_V2C2 = 10; // vector -> cube 终轮第二栅栏：本簇转置完成(与 V2C 分离,
@@ -113,4 +113,4 @@ __aicore__ inline void CubeWaitVec2()
 
 } // namespace ggsync
 
-#endif // _GRU_GRAD_A5_SYNC_H_
+#endif // _GRU_GRAD_ARCH35_SYNC_H_
