@@ -61,16 +61,16 @@ void MaxPoolV3NHWCSmallKernelTiling::InitializationVars()
     }
     if (dtypeSize == B8 || dtypeSize == B16) {
         // b8, b16使用uint16索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B16;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B16;
     } else if (dtypeSize == B32 || dtypeSize == B64) {
         // b32, b64 使用uint32索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B32;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B32;
     } else {
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / dtypeSize;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / dtypeSize;
     }
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     // 并发度
-    paraNum_ = Ops::Base::GetVRegSize(context_) / DIGIT_FOUR / dtypeSize;
+    paraNum_ = GetVecRegWidthByPlatform(context_) / DIGIT_FOUR / dtypeSize;
 }
 
 bool MaxPoolV3NHWCSmallKernelTiling::IsCapable()
