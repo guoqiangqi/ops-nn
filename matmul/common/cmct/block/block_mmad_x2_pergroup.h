@@ -39,8 +39,7 @@ public:
         mm_ = mm;
         x2_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(x2));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        x2_.SetL2CacheHint(QBMM_X2_PERGROUP_X2_L2_CACHE ?
-                              AscendC::CacheMode::CACHE_MODE_NORMAL : AscendC::CacheMode::CACHE_MODE_DISABLE);
+        x2_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
     }
 
@@ -156,10 +155,8 @@ public:
         x1_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(args.x1));
         scale_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(args.scale));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        x1_.SetL2CacheHint(QBMM_X2_PERGROUP_X1_L2_CACHE ?
-                              AscendC::CacheMode::CACHE_MODE_NORMAL : AscendC::CacheMode::CACHE_MODE_DISABLE);
-        scale_.SetL2CacheHint(QBMM_X2_PERGROUP_SCALE_L2_CACHE ?
-                                 AscendC::CacheMode::CACHE_MODE_NORMAL : AscendC::CacheMode::CACHE_MODE_DISABLE);
+        x1_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        scale_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 #endif
         weightCopy_.Init(args.x2, &tilingData_->matmulTiling);
 

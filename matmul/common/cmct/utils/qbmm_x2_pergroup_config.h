@@ -14,30 +14,6 @@
  */
 #pragma once
 
-// Kernel-only L2 experiments on 5102: 0 keeps CACHE_MODE_DISABLE, 1 uses
-// CACHE_MODE_NORMAL (a cache hint, not a residency guarantee).
-// Test activation caching alone; keep X2/scale disabled for attribution.
-// Recompile the kernel after changing these switches; tiling is unaffected.
-#ifndef QBMM_X2_PERGROUP_X1_L2_CACHE
-#define QBMM_X2_PERGROUP_X1_L2_CACHE 1
-#endif
-#ifndef QBMM_X2_PERGROUP_X2_L2_CACHE
-#define QBMM_X2_PERGROUP_X2_L2_CACHE 0
-#endif
-#ifndef QBMM_X2_PERGROUP_SCALE_L2_CACHE
-#define QBMM_X2_PERGROUP_SCALE_L2_CACHE 0
-#endif
-
-#if (QBMM_X2_PERGROUP_X1_L2_CACHE != 0) && (QBMM_X2_PERGROUP_X1_L2_CACHE != 1)
-#error "QBMM_X2_PERGROUP_X1_L2_CACHE must be 0 or 1"
-#endif
-#if (QBMM_X2_PERGROUP_X2_L2_CACHE != 0) && (QBMM_X2_PERGROUP_X2_L2_CACHE != 1)
-#error "QBMM_X2_PERGROUP_X2_L2_CACHE must be 0 or 1"
-#endif
-#if (QBMM_X2_PERGROUP_SCALE_L2_CACHE != 0) && (QBMM_X2_PERGROUP_SCALE_L2_CACHE != 1)
-#error "QBMM_X2_PERGROUP_SCALE_L2_CACHE must be 0 or 1"
-#endif
-
 // 0: original per-output-tile A loading and N-fast linear scheduling.
 // 1: select A8W4/A8W8 A-full-load reuse when batch/layout/L1 permit;
 //    otherwise retain the original full-K or group-streaming path.
