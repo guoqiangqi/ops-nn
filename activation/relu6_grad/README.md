@@ -57,23 +57,28 @@
     <tr>
       <td>features</td>
       <td>输入</td>
-      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。其shape须与gradients一致，或为标量[1]。</td>
+      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。其shape须与gradients可广播。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>backprops</td>
       <td>输出</td>
-      <td>公式中的输出张量，shape与gradients一致。</td>
+      <td>公式中的输出张量，shape为gradients与features广播后的形状。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
+### 产品差异说明
+
+- <term>Ascend 950PR&950DT系列产品</term>：gradients和features的维度数均不超过8。
+- <term>Ascend 950PR&950DT系列产品</term>：GE图模式支持满足广播关系的空Tensor，输出保持广播后的shape，元素数为0。
+
 ## 约束说明
 
 - gradients、features、backprops的数据类型须保持一致，不支持混合数据类型。
-- 不支持广播：features的shape须与gradients完全一致，或为标量[1]。
+- gradients与features按NumPy规则广播，支持标量、单维广播和跨rank广播。
 - 支持动态shape与动态rank。
 
 ## 实现方案
@@ -83,6 +88,7 @@
 | 计算图原型 | `op_graph/relu6_grad_proto.h` | `REG_OP(Relu6Grad)`，二输入一输出 |
 | 算子定义 | `op_host/relu6_grad_def.cpp` | `OpDef::AddConfig("ascend950", ...)` |
 | InferShape | `op_host/relu6_grad_infershape.cpp` | 复用`Ops::Base::InferShape4Broadcast` |
+| GE静态图InferShape | `op_graph/relu6_grad_graph_infer.cpp` | 复用`Ops::Base::BroadcastShape`推导广播后的输出shape |
 | Tiling | `op_host/arch35/relu6_grad_tiling_arch35.{h,cpp}` | 按dtype分支调用`Ops::Base::BroadcastBaseTiling<OpDag>` |
 | DAG | `op_kernel/arch35/relu6_grad_dag.h` | fp32通路原生计算；fp16/bf16通路提升fp32中间精度 |
 | Struct | `op_kernel/arch35/relu6_grad_struct.h` | `BRC_TEMP_SCH_MODE_KEY_DECL/SEL` |
@@ -90,7 +96,7 @@
 
 ### fp32通路
 
-```Cpp
+```text
 In0(dy) ─CopyInBrc─+
                    +──────────────────────────────+
                                                   |
@@ -102,13 +108,13 @@ In1(x)  ─CopyInBrc─+                              |
    Const(0,fp32) ─Duplicate─ Zero ─────────────── ┴ Select(mask, dy, Zero) ─ CopyOut ─ Out0
 ```
 
-```Cpp
 `Vec::Compare<u8, fp32, GT/LT>`输出位掩码，`Vec::And<u8>`合成`(0 < x < 6)`
 区间mask；`Vec::Select<u8, fp32, TENSOR_TENSOR>`按`mask ? dy : 0`逐元素
 选择，避免分支，硬件原生vsel实现。
 
 ### fp16 / bf16通路
 
+```text
 In0/In1 ─CopyInBrc─ Cast(->fp32) ─+
                                   +─ Compare ── And ─ Select ── Cast(->T,RINT) ─ CopyOut ─ Out0
               Const(0,fp32) ── Zero ─+
@@ -126,4 +132,15 @@ In0/In1 ─CopyInBrc─ Cast(->fp32) ─+
 
 | 调用方式   | 样例代码           | 说明                                            |
 | ---------------- | --------------------------- |-----------------------------------------------|
-| 图模式 | [test_geir_relu6_grad.cpp](examples/arch35/test_geir_relu6_grad.cpp)  | 通过[算子IR](op_graph/relu6_grad_proto.h)构图方式调用Relu6Grad算子。 |
+| GE图模式 | [test_geir_relu6_grad.cpp](examples/arch35/test_geir_relu6_grad.cpp)  | 通过[算子IR](op_graph/relu6_grad_proto.h)构图方式调用Relu6Grad算子。 |
+
+示例编译及运行方法参见[GE图模式调用](../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。示例支持`--list`列出场景，传入场景名称可单独执行。
+
+安装算子包并加载CANN环境变量后，在仓库根目录使用示例自带的[CMake配置](examples/arch35/CMakeLists.txt)编译运行：
+
+```bash
+cmake -S activation/relu6_grad/examples/arch35 -B build/geir_relu6_grad
+cmake --build build/geir_relu6_grad --parallel 8
+./build/geir_relu6_grad/test_geir_relu6_grad --list
+./build/geir_relu6_grad/test_geir_relu6_grad fp16_broadcast
+```

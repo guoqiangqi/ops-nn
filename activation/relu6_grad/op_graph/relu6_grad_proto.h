@@ -24,25 +24,26 @@ namespace ge {
 * @brief Gradient of ReLU6. Strict open-interval semantics:
 *        dx[i] = gradients[i]  if  0 < features[i] < 6
 *        dx[i] = 0              otherwise (including features[i] == 0 and 6)
-*        Broadcasting is NOT supported: features must have the same shape as
-*        gradients, or be a scalar ([1]). backprops always has the same shape
-*        as gradients.
+*        gradients and features follow NumPy broadcasting rules, including
+*        scalar and cross-rank broadcasting. backprops has the broadcast shape.
 
 * @par Inputs:
 * Two inputs, including:
 * @li gradients: A ND tensor. Upstream gradient (dy). Must be one of the
 *     following types: float16, float32, bfloat16.
-* @li features:  A ND tensor. Forward input x of ReLU6 (NOT the forward
-*     output). Must have the same dtype as gradients; shape must be the same
-*     as gradients, or be a scalar ([1]). \n
+* @li features: A ND tensor. Forward input or output of ReLU6; either gives
+*     the same interval mask. Must have the same dtype as gradients and a
+*     broadcast-compatible shape. \n
 
 * @par Outputs:
 * backprops: A ND tensor. Has the same dtype as gradients; shape is the
-*            same as gradients. \n
+*            broadcast shape of gradients and features. \n
 
 * @par Third-party framework compatibility
-* Compatible with the TensorFlow operator Relu6Grad and PyTorch
-* hardtanh_backward(min=0, max=6) at boundary x in {0, 6} returning 0.
+* For finite gradients, matches TensorFlow Relu6Grad and PyTorch
+* hardtanh_backward(min=0, max=6) at features in {0, 6}, returning 0. Unlike multiplication by a zero mask,
+* the selection semantics above also return 0 for NaN/Inf gradients
+* outside the open interval.
 */
 #ifndef OPS_PROTO_DEF_RELU6GRAD
 #define OPS_PROTO_DEF_RELU6GRAD
