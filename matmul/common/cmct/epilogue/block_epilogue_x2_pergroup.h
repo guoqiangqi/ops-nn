@@ -81,7 +81,6 @@ public:
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
         }
         outputInFlight_ = false;
-        accumulationPending_ = false;
     }
 
     __aicore__ inline void BeginProcess()
@@ -102,14 +101,6 @@ public:
                                              uint32_t actualN)
     {
         WaitRingReady(slot);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        // The previous group's Add was left in flight while the producer
-        // issued this group's MTE2/MMAD/FixPipe work. Drain it after FIX has
-        // made the current slot ready, but before relaying readiness through
-        // MTE2 -> V. Otherwise the relay can sit behind outstanding Vector
-        // work and turn the intended overlap into MTE2/control-pipe stalls.
-        WaitPendingAccumulation();
-#endif
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
@@ -145,12 +136,6 @@ public:
         // completed Cube/Fix/Vector accumulation. Its independent FP16
         // output buffer makes that overlap safe.
         WaitPreviousStore();
-#endif
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        // The last group has no following ConsumeGroup to drain its Add.
-        // Output Cast/Bias reads accumulation_, so complete it at the actual
-        // dependency boundary instead of at the end of every group.
-        WaitPendingAccumulation();
 #endif
         if (hasBias_) {
             CopyBiasToUb(tile);
@@ -244,21 +229,11 @@ private:
 #endif
 #if QBMM_X2_PERGROUP_PROFILE_AIV_ADD
             AscendC::Add(accumulation_, accumulation_, castTmp_, count);
-            // Do not immediately block on PIPE_V. The coupled scheduler can
-            // now issue the next group's B prefetch/MMAD/FixPipe while this
-            // FP32 Add is executing. BeginConsumeGroup/StoreTile drains it
-            // immediately before the next true accumulation dependency.
-            accumulationPending_ = true;
 #endif
         }
-    }
-
-    __aicore__ inline void WaitPendingAccumulation()
-    {
-        if (accumulationPending_) {
-            AscendC::PipeBarrier<PIPE_V>();
-            accumulationPending_ = false;
-        }
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST || QBMM_X2_PERGROUP_PROFILE_AIV_ADD
+        AscendC::PipeBarrier<PIPE_V>();
+#endif
     }
 
     __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
@@ -374,7 +349,6 @@ private:
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool outputInFlight_{false};
-    bool accumulationPending_{false};
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
