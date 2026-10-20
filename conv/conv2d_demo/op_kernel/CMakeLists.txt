@@ -12,5 +12,5 @@ add_kernel_sources(
     KERNEL_SRC conv2d_demo.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush"
+    OPTIONS "-DENABLE_CV_COMM_VIA_SSBUF=true" "--cce-no-dcache-flush" "-DFORCE_TILING_CONST_PROPAGATION"
 )

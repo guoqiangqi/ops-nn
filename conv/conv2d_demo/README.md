@@ -100,24 +100,25 @@ python3 -m ttk kernel \
   事件号动态分配——对本案均无影响；
 - 无栈帧最小 kernel（入口+tiling 读取+守卫）同链路 PASS（BIN 3.93μs）⇒ 入口/tiling/守卫无罪。
 
-**kernel 内部二分表**（手写流水线版）：
+**kernel 内部二分表**（手写流水线版，AIC_ONLY 基线）：
 | kernel 内容 | 结果 |
 |---|---|
-| 入口+tiling+守卫+return | PASS (3.93μs) |
-| + GlobalTensor SetGlobalBuffer | PASS |
-| + TPipe/TQue<TPosition::A1/B1>/TBuf 声明与构造 | **AIC 263** |
-| 事件号改 pipe.AllocEventID 动态分配 | 仍 263 |
-| 换 tensor API（asc::te copy_gm_to_l1/img2col/mmad，HardEvent 同步，无 TPipe） | 仍 263（PC 变化）|
+| 入口+tiling+守卫+return（空体） | PASS (3.9μs) |
+| 空体 + KERNEL_TYPE_MIX_AIC_1_2 | **AIC 263**（任务类型即崩）|
+| + GlobalTensor SetGlobalBuffer（AIC_ONLY） | PASS |
+| + `TPipe pipe;` 仅构造（AIC_ONLY） | **AIC 263** |
+| TPipe 构造 + TPipe::Init() 整体禁用 | PASS |
+| TPipe 构造 + 仅注释 c310 Init 内 ResetPool() 调用 | PASS |
+| TPipe 构造 + ResetPool 函数体清空但调用保留 | **AIC 263** |
 
-两种实现的公共嫌疑（与 conv2d_v2 的差异）：demo 用**运行期可变**的 tensor 布局
-（m/k 来自 tiling 的 make_frame_layout / LoadData3D mExtension），而 conv2d_v2 按
-tiling key 模板特化为编译期常量布局；以及 TPipe/TQue 栈对象机制。npusim 仿真同报
-scalar 访存未对齐/未映射（`pem_lsu invalid ldst addr`）。
+**当前结论**：故障为 **ccec 对本算子编译单元的代码生成敏感性问题**——c310 版
+`TPipe::Init()` 中 `ResetPool()` 调用点的在与不在决定生死（函数体是否为空无关），
+同时 `KERNEL_TYPE_MIX_AIC_1_2` 任务类型使空体 kernel 也崩。同机自编 conv2d_v2
+（同样构造 TPipe、同样 MIX 形态）正常，差异尚未定位到最后一层。
+npusim 仿真同报 scalar 访存未对齐/未映射（`pem_lsu invalid ldst addr`）。
 
 **下一步**：需要 3510 上验证过的最小 Cube kernel 参考模式（TPipe+TQue<A1>+LoadData3D+
-Mmad+Fixpipe，或 tensor API 在 CANN 9.2.0 的正确 PIPE 枚举/asc_lock 用法）或 CANN
-内部支持。官方 conv2d_forward_tensor_api 样例属新一代 devkit（ASC 语言，`find_package(ASC)`），
-与 9.2.0 的 ccec/ttk 管线存在版本漂移（`asc_lock` 的 `PIPE_MTE1` 常量 9.2.0 头文件中无定义）。
+Mmad+Fixpipe 的正确用法）或 CANN 编译器侧支持（可携本表提单）。
 
 复验（问题解决后一条命令链）：
 
