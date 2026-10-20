@@ -70,7 +70,8 @@ protected:
 
 static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape boundShape, bool out_int32, bool right,
                             ge::DataType xDtype, ge::DataType boundDtype, ge::DataType yDtype,
-                            uint64_t except_tilingkey, std::string expect, bool is_failed = false)
+                            uint64_t except_tilingkey, std::string expect, bool is_failed = false,
+                            const std::string& npuArch = "")
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -87,6 +88,10 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape boundS
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    // 通过 version res 中的 NpuArch 键模拟指定平台（如 5162A 取值 5162），验证 dav_5162 选路
+    if (!npuArch.empty()) {
+        soc_version_infos["NpuArch"] = npuArch;
+    }
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -262,4 +267,58 @@ TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test5_FAILED)
     std::string expect = " ";
     ExecuteTestCase(xShape, boundShape, out_int32, right, xDtype, boundDtype, yDtype, except_tilingkey, expect,
                     is_failed);
+}
+
+// dav_5162 不支持 simt-vf：fp32 边界数>16 时 950 上选 simt（见 Test8 基线 key=6），5162A 上应回退 full_load
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test6_5162A_SimtFallbackFullLoad)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{100}, {100}};
+
+    ge::DataType xDtype = ge::DT_FLOAT;
+    ge::DataType boundDtype = ge::DT_FLOAT;
+    ge::DataType yDtype = ge::DT_INT64;
+    bool right = true;
+
+    bool out_int32 = false;
+    uint64_t except_tilingkey = 5;
+    std::string expect = "64 6259200 6259200 10158 416 40704 81408 100 8 ";
+    ExecuteTestCase(xShape, boundShape, out_int32, right, xDtype, boundDtype, yDtype, except_tilingkey, expect, false,
+                    "5162");
+}
+
+// dav_5162 大 boundaries 场景：cascade/simt 不支持且 full_load 放不下，tiling 应报错而非错误选路
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test7_5162A_LargeBoundFailed)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{216300}, {216300}};
+
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType boundDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_INT64;
+    bool right = true;
+
+    bool out_int32 = true;
+    uint64_t except_tilingkey = 4;
+    bool is_failed = true;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, boundShape, out_int32, right, xDtype, boundDtype, yDtype, except_tilingkey, expect,
+                    is_failed, "5162");
+}
+
+// Test6 的 950 基线：相同配置（fp32 边界数>16）在 950 上仍选 simt，验证 5162A 回落逻辑不影响 950 行为
+TEST_F(BucketizeV2Tiling, BucketizeV2Tiling_Test8_950_SimtBaseline)
+{
+    gert::StorageShape xShape = {{4, 163, 1024, 600}, {4, 163, 1024, 600}};
+    gert::StorageShape boundShape = {{100}, {100}};
+
+    ge::DataType xDtype = ge::DT_FLOAT;
+    ge::DataType boundDtype = ge::DT_FLOAT;
+    ge::DataType yDtype = ge::DT_INT64;
+    bool right = true;
+
+    bool out_int32 = false;
+    uint64_t except_tilingkey = 6;
+    std::string expect = "100 8 400588800 ";
+    ExecuteTestCase(xShape, boundShape, out_int32, right, xDtype, boundDtype, yDtype, except_tilingkey, expect);
 }
