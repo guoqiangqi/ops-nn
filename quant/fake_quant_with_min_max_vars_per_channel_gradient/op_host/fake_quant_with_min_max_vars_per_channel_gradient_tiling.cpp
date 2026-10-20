@@ -37,7 +37,7 @@ constexpr uint64_t MAX_ROW_MERGE_WORKSPACE_BYTES = 512ull * 1024ull * 1024ull;
 
 class FakeQuantWithMinMaxVarsPerChannelGradientTiling {
 public:
-    explicit FakeQuantWithMinMaxVarsPerChannelGradientTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit FakeQuantWithMinMaxVarsPerChannelGradientTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -134,13 +134,12 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         OP_LOGE(tilingContext, "totalRows <= 0");
         return ge::GRAPH_FAILED;
     }
-    // Guard the narrowing into uint32 TilingData fields, and leave headroom below UINT32_MAX for
-    // ceil(channelNum, VL) so channelNum_ + VL never wraps around (a wrap would make dCap/dTileLen
-    // collapse to 0 and the following d-chunk division divide by zero).
+    // Guard the narrowing into the uint32 TilingData fields. All later arithmetic that adds to
+    // channelNum_ (ceil to VL, d-chunk count) is done in 64-bit, so representing channelNum in
+    // uint32 is sufficient here; a silent truncation would still corrupt the split decisions.
     constexpr int64_t kUint32Max = static_cast<int64_t>(0xFFFFFFFFu);
-    constexpr int64_t kChannelNumMax = kUint32Max - static_cast<int64_t>(VL_FP32);
-    if (totalRows > kUint32Max || channelNum > kChannelNumMax) {
-        OP_LOGE(tilingContext, "totalRows %ld or channelNum %ld exceeds representable range", totalRows, channelNum);
+    if (totalRows > kUint32Max || channelNum > kUint32Max) {
+        OP_LOGE(tilingContext, "totalRows %ld or channelNum %ld exceeds uint32 range", totalRows, channelNum);
         return ge::GRAPH_FAILED;
     }
     totalRows_ = static_cast<uint32_t>(totalRows);
@@ -183,12 +182,16 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         return ge::GRAPH_FAILED;
     }
     // Cap dTileLen at ceil(D, VL): no benefit to going larger than D itself.
-    uint32_t dCap = ((channelNum_ + VL_FP32 - 1) / VL_FP32) * VL_FP32;
-    if (alignedDTileLen > static_cast<int64_t>(dCap)) {
+    // 64-bit intermediates on purpose: channelNum_ + VL_FP32 and channelNum_ + dTileLen_ wrap in
+    // uint32 once channelNum_ approaches UINT32_MAX, which would collapse dCap/numDChunks to 0 and
+    // make the d-chunk division below divide by zero.
+    const uint64_t dCapWide = ((static_cast<uint64_t>(channelNum_) + VL_FP32 - 1) / VL_FP32) * VL_FP32;
+    const int64_t dCap = dCapWide > static_cast<uint64_t>(kUint32Max) ? kUint32Max : static_cast<int64_t>(dCapWide);
+    if (alignedDTileLen > dCap) {
         alignedDTileLen = dCap;
     }
     dTileLen_ = static_cast<uint32_t>(alignedDTileLen);
-    numDChunks_ = (channelNum_ + dTileLen_ - 1) / dTileLen_;
+    numDChunks_ = static_cast<uint32_t>((static_cast<uint64_t>(channelNum_) + dTileLen_ - 1) / dTileLen_);
     // Keep tileLen_ (legacy field) identical to dTileLen_ — the kernel now uses dTileLen
     // everywhere, but old field is preserved in TilingData for compatibility.
     tileLen_ = dTileLen_;
@@ -200,7 +203,9 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     // that grows unbounded with the full channel axis; when it would exceed the cap, fall back to
     // the bounded d-chunk split (each core owns disjoint channels and writes GM directly).
     const uint32_t rowSplitCores = totalRows_ < coreNumPlatform_ ? totalRows_ : coreNumPlatform_;
-    const uint32_t rowWsStride = ((channelNum_ + VL_FP32 - 1) / VL_FP32) * VL_FP32;
+    // 64-bit: ceil(channelNum_, VL) can wrap in uint32 near UINT32_MAX and would understate the
+    // merge workspace, wrongly selecting the row split.
+    const uint64_t rowWsStride = ((static_cast<uint64_t>(channelNum_) + VL_FP32 - 1) / VL_FP32) * VL_FP32;
     const uint64_t rowMergeWorkspaceBytes = static_cast<uint64_t>(2) * rowSplitCores * rowWsStride *
                                             static_cast<uint64_t>(sizeof(float));
     if (totalRows_ > 1 && rowMergeWorkspaceBytes <= MAX_ROW_MERGE_WORKSPACE_BYTES) {
