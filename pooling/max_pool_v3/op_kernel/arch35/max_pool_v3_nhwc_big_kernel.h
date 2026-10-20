@@ -88,7 +88,7 @@ private:
     int64_t beginIdx_ = 0;
     int64_t endIdx_ = 0;
     int64_t channelAlign_ = 0;
-    int64_t vRegLen_ = Ops::Base::GetVRegSize() / sizeof(T);
+    int64_t vRegLen_ = AscendC::VECTOR_REG_WIDTH / sizeof(T);
     int64_t eleBlockSize_ = Ops::Base::GetUbBlockSize() / sizeof(T);
 };
 
@@ -319,11 +319,11 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
     }
     LocalTensor<T> maxOutLocal = maxUBOutput_.Get<T>();
     __ubuf__ T* dstAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
     if constexpr (sizeof(T) == B64) {
-        constexpr uint32_t twoTraitElm = 2 * Ops::Base::GetVRegSize() / sizeof(T);
+        constexpr uint32_t twoTraitElm = 2 * AscendC::VECTOR_REG_WIDTH / sizeof(T);
         repeatTimes = CeilDivision(maxLocalLen, twoTraitElm);
     }
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
@@ -340,7 +340,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleNorm(int32_t loca
     T negInf = GetNegInf<T>();
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ T* dstLocalAddr = (__ubuf__ T*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
     uint16_t repeatTimes = CeilDivision(dataCount, repeatElm);
     uint32_t num = dataCount;
     uint32_t channelStride = Ops::Base::CeilAlign(dataCount, eleBlockSize_);
@@ -395,7 +395,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::ComputeSingleWithGather(int32_
     T negInf = GetNegInf<T>();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr() + localCurIdx * tilingData_->channel;
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint16_t repeatTimes = loop / repeatElm;
     uint16_t tailLoop = loop - repeatTimes * repeatElm;
     uint32_t channelNum = dataCount;
