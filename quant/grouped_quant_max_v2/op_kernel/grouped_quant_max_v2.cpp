@@ -33,7 +33,7 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
         SyncAll();
         op.MergeScale();
         if (tilingData.outputAmax) { op.MergeAmax(); }
-        op.template Process<true, false>();
+        op.template Process<true, false, true>();
     } else {
         if (tilingData.outputAmax) {
             op.template Process<true, true>();
