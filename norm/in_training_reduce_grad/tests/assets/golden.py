@@ -44,10 +44,18 @@ import numpy
 import torch
 
 
-__spec__ = {"in_training_reduce_grad": "INTrainingReduceGradTestSpec"}
+# 双拼写注册：opInterface 名（安装包 op-info 键，TTK kernel/geir 通路按 CSV op_name
+# 精确匹配）与 GE 算子类型名（生成侧 op_name 拼写）均可直接解析，无需执行副本归一。
+__spec__ = {
+    "in_training_reduce_grad": "INTrainingReduceGradTestSpec",
+    "INTrainingReduceGrad": "INTrainingReduceGradTestSpec",
+}
 
 __golden__ = {
-    "kernel": {"in_training_reduce_grad": "in_training_reduce_grad_golden"},
+    "kernel": {
+        "in_training_reduce_grad": "in_training_reduce_grad_golden",
+        "INTrainingReduceGrad": "in_training_reduce_grad_golden",
+    },
 }
 
 
