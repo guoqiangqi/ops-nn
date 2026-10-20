@@ -144,6 +144,7 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
         return ge::GRAPH_FAILED;
     }
 
+    const gert::Shape* channelRefShape = nullptr;
     for (size_t i = 0; i < PARAM_NUM; ++i) {
         const gert::Shape* paramShape = context->GetInputShape(PARAM_INDEX_BEGIN + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, paramShape);
@@ -155,6 +156,18 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
             OP_LOGE(context->GetNodeName(),
                     "Input %zu must be a 4D channel tensor of [N,C,1,1] (NCHW) or [N,1,1,C] (NHWC) matching dy.",
                     PARAM_INDEX_BEGIN + i);
+            return ge::GRAPH_FAILED;
+        }
+        // 通道张量互一致性（README 约束五者 shape 必须一致）：逐张量各自匹配
+        // 某一模式但模式互不相同的输入（如 mean 为 NHWC 形态、其余为 NCHW 形态）
+        // 不存在使全部通道合法的单一张量形态，须在 Host 关口拒绝
+        if (channelRefShape == nullptr) {
+            channelRefShape = paramShape;
+        } else if (!KnownDimsEqual(paramShape, channelRefShape)) {
+            OP_LOGE(context->GetNodeName(),
+                    "Channel tensors (variance/mean/res_gamma/res_beta/gamma) must share the same shape: input %zu "
+                    "differs from input %zu.",
+                    PARAM_INDEX_BEGIN + i, PARAM_INDEX_BEGIN);
             return ge::GRAPH_FAILED;
         }
     }
