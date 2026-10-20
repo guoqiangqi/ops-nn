@@ -12,7 +12,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
-#include "acl_op_runner.h"
+#include "../../../common/examples/acl_op_runner.h"
 
 int main(int argc, char** argv)
 {
