@@ -17,6 +17,10 @@
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+
 using namespace op;
 
 namespace l0op {
@@ -45,7 +49,8 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST_AXIS 
 
 static bool IsAiCoreSupport(const aclTensor* self, const aclTensor* indices, const aclTensor* axis)
 {
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    // ascend5162a 对应 NpuArch DAV_5162，公共 IsRegbase 集合未覆盖，与 RegBase 芯片共用同一套实现
+    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162) {
         auto checkSelfTypeD = CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_WITH_BF16);
         auto checkIndicesTypeD = CheckType(indices->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_INDICES);
         auto checkAxisTypeD = CheckType(axis->GetDataType(), AICORE_DTYPE_SUPPORT_LIST_AXIS);
