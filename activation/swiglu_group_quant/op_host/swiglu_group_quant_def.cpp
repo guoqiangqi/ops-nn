@@ -159,7 +159,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
         this->AICore().AddConfig("ascend950", aicoreConfig);
-        this->AICore().AddConfig("ascend350", aicoreConfig);
 
         OpAICoreConfig config960dt;
         config960dt.Input("x")
@@ -311,6 +310,7 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "swiglu_group_quant");
         this->AICore().AddConfig("ascend960dt", config960dt);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 
