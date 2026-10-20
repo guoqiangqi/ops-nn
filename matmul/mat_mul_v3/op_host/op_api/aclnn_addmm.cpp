@@ -806,6 +806,11 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
     if (selfShape.GetDim(0) != mat1Shape.GetDim(0) || selfShape.GetDim(1) != mat2Shape.GetDim(1)) {
         return false;
     }
+    // K=0 (mat1 列数为 0): 保持 addmm 既有的空tensor广播处理(ProcessEmptyTensor -> β·self 广播链),
+    // 不路由 fmm, 行为与 master 基线完全一致。
+    if (mat1Shape.GetDim(1) == 0 || mat2Shape.GetDim(0) == 0) {
+        return false;
+    }
     // fmm dtype 组合约束：x1/x2/y/x3 同 dtype 且 ∈ {FP16, BF16, FP32}（默认通路的隐式提升不覆盖）
     const op::DataType matDtype = mat1->GetDataType();
     if (matDtype != op::DataType::DT_FLOAT16 && matDtype != op::DataType::DT_BF16 &&
