@@ -77,3 +77,27 @@ Return results through the sibling remote_log directory, with:
 Stop after this admission-only commit. If precision fails, execution hangs, or
 routing differs, investigate that result before adding K segmentation or changing
 L1 slots. No on-device correctness or performance claim is made by the local checks.
+
+## Standalone FP16 ACLNN example
+
+`examples/arch35/test_aclnn_batchmatmul_fp16.cpp` follows the existing arch35
+BatchMatMul example. It runs B=32, M=16, K=128, N=512 with all three tensors
+explicitly declared ACL_FLOAT16, contiguous ND, no transpose and no bias.
+It checks every output against a CPU reference and exits nonzero on mismatch.
+The deterministic binary fractions make this a correctness and routing smoke
+test; it does not report performance.
+
+After installing the modified baseline_nn operator package, run from the repo root:
+
+```bash
+ASCEND_GLOBAL_LOG_LEVEL=0 ASCEND_SLOG_PRINT_TO_STDOUT=1 \
+bash build.sh --run_example batch_mat_mul_v3 eager cust \
+  --example_name=batchmatmul_fp16 --vendor_name=baseline_nn --soc=ascend950 \
+  > case_a_fp16.log 2>&1
+
+grep -E 'iterbatch_case_a_v1|FP16 Case A' case_a_fp16.log
+```
+
+Expect probe types(A,B,C)=(1,1,1), an accept marker, and FP16 Case A PASS.
+Verify the final runtime tiling key separately (expected 0x102); PASS alone
+only establishes numerical correctness, not strategy selection.
